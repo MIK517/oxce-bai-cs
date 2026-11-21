@@ -38,8 +38,8 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason SpawnContentInvalid = new("battle.generation-failed",
         "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.");
 
-    internal static readonly CampaignReason VisibilityScriptUnsupported = new("battle.visibility-script-unsupported",
-        "The battle's rules bind a visibility script (visibilityUnit), which changes whether a unit is seen; script bindings in battle arrive with Phase 7 branch 8.");
+    internal static readonly CampaignReason VisibilityScriptBindingUnsupported = new("battle.visibility-script-binding-unsupported",
+        "A visibility script of the battle (an armor's or a global event's visibilityUnit) calls a binding the battle's script host lacks: the mod's runtime sound and sprite offsets (RuleMod getSoundOffset and getSpriteOffset), which the port does not build, or the geoscape soldier's own tags, which it does not keep.");
 
     internal static readonly CampaignReason LineOfFireDataInvalid = new("battle.line-of-fire-data-invalid",
         "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.");

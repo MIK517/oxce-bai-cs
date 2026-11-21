@@ -287,7 +287,7 @@ setters, `getSpotterDuration`, the sight values the constructors set), `Tile.cpp
   as before); `BattleUnitInfo.VisibleUnitIds` (was `VisibleHostileUnitIds`) is `updateSoldierInfo`'s list: the units the selected unit
   sees in list order (only a hostile unit's list holds neutrals), then the hostile units its side has spotted. `BattleOverview` still shows a unit to a faction
   that has spotted it.
-- **Refused.** `battle.visibility-script-unsupported` (branch 8): an armor in the battle with a `visibilityUnit` script, or a global event
+- **Refused.** `battle.visibility-script-unsupported` (branch 8; retired by branch 6 S8, which runs the scripts): an armor in the battle with a `visibilityUnit` script, or a global event
   of that name, refuses the briefing's confirmation, the first turn and, for a battle in progress, every battle command (the gate in
   `CampaignBattles`). A load accepts such a battle but skips its field of view recalculation (`BattleStatePersistence`: the saved spotting and discovery stay). The private corpus's Rosigma mod binds
   one, so its battles stop at the briefing until branch 8. `battle.line-of-fire-data-invalid` as above.
@@ -612,7 +612,7 @@ Reference: the whole movement stack; no new rules except one refusal (below).
   battle has discovered, shaded tiles for the local player and a player unit on the map, and the driver must return an outcome: a walk, turn, kneel and stand, or a named `battle.*-unsupported` refusal (own-rule refusals fail the test).
   Results (`artifacts/private-battle-acceptance-walks.json`): the vanilla UFO `battlescape.sav` and `battlescape 2.sav` and TFTD `battlescape 1.sav` walk (TFTD's also opens a UFO door); TFTD `battlescape 2.sav` is refused
   with `battle.reaction-fire-unsupported` even with the opponents spent; vanilla UFO `_autobattle_.asav` is refused with `battle.walk-unit-busy-unsupported` (its first soldier is held mid-panic); the **three Rosigma saves are
-  refused with `battle.visibility-script-unsupported` (branch 8)**: the mod binds a `visibilityUnit` script, so the gate in `CampaignBattles` refuses every battle command, `SelectUnit` included, and the driver reports that
+  refused with `battle.visibility-script-unsupported` (branch 8; retired by branch 6 S8)**: the mod binds a `visibilityUnit` script, so the gate in `CampaignBattles` refuses every battle command, `SelectUnit` included, and the driver reports that
   refused selection as the outcome. Their queries (path, reachable, level) still answer, and are timed. Because of the same refusal the load skips `RecalculateFov` for them (`BattleStatePersistence`): a loaded
   Rosigma battle has its lighting computed (`CalculateLighting`) but keeps its saved spotting and discovery, so "lighting and field of view computed on load" holds for the other five saves only.
 - **Found by acceptance, fixed.** A save can hold a unit mid-panic (status 8, which `OxceBattleSave` already reports as a warning): `WalkUnit` on it threw "The walk of battle unit 7 does not end" (the port's `RunWalk`
@@ -671,7 +671,7 @@ The branch audit's findings are fixed (section above), and the branch is merged 
 - **S9's notes still apply.** Commands that can meet fire refuse with `battle.hit-unit-unsupported` or `battle.terrain-explosion-unsupported` (branch 5) before any change; the walk commands run on a trial copy first
   (`CampaignBattles.TrialRefusal`, not available without terrain files).
 - **Refusals this branch added or touched and still leaves in place, and their owners.** Branch 5: `battle.reaction-fire-unsupported`, `battle.proximity-unsupported`, `battle.hit-unit-unsupported`, `battle.terrain-explosion-unsupported`, `battle.module-map-unsupported`. Branch 6: `battle.hostile-reserve-unsupported`,
-  `battle.fall-knockout-unsupported`, `battle.casualties-unsupported`, `battle.walk-unit-busy-unsupported`. Branch 8: `battle.new-turn-script-unsupported`, `battle.flare-power-bonus-unsupported`, `battle.visibility-script-unsupported`. Refusals from earlier branches (`battle.casualties-unsupported` and the other branch 3 codes: turn recovery script, turn one revive, reinforcements, preview) stay with their owners in the plan. The S10 client's
+  `battle.fall-knockout-unsupported`, `battle.casualties-unsupported`, `battle.walk-unit-busy-unsupported`. Branch 8: `battle.new-turn-script-unsupported`, `battle.flare-power-bonus-unsupported`, `battle.visibility-script-unsupported` (retired by branch 6 S8). Refusals from earlier branches (`battle.casualties-unsupported` and the other branch 3 codes: turn recovery script, turn one revive, reinforcements, preview) stay with their owners in the plan. The S10 client's
   `battle.cancel-walk-unsupported`, `battle.wounded-indicators-unsupported` and `battle.visible-unit-carried-unsupported` wait for the branch that owns the feature (see S10's section).
 - **Performance.** A walk or up and down command on a battle with terrain files restores a trial copy (a full lighting and field of view); the command's total cost is not measured (the performance doc says so).
 - **Gotchas.** A post-edit hook reformats edited C# files, so read a file again before a second edit. A backslash-n written through a script or heredoc reaches a C# file as a real newline: add string literals that

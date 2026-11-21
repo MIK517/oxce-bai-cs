@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Oxce.UnitTests;
+namespace Oxce.TestSupport;
 
 // Tests that assert exactly zero bytes with GC.GetAllocatedBytesForCurrentThread run alone, after the parallel tests.
 // Runtime work driven by other tests in the process (GCs, tier-up) can land a few hundred bytes on the measuring

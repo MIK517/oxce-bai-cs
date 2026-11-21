@@ -21,8 +21,8 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S4 contracts and layering (B5) | Done (uncommitted, awaiting audit) |
 | S5 one projection per rule family (A5, first part) | Done (uncommitted, awaiting audit) |
 | S6 rule references on units and items (A5, second part) | Done (uncommitted, audit findings closed) |
-| S7 battle script object model (C2, first part) | Done except the tag getters and the mod's resource offsets (uncommitted, audit findings closed, awaiting the driver's full verify) |
-| S8 the visibility script family end to end (C2, second part) | Not started |
+| S7 battle script object model (C2, first part) | Done (uncommitted, audit findings closed; its 20 left-out declarations are S8's: 11 bound, 9 refused at the gate) |
+| S8 the visibility script family end to end (C2, second part) | Done (uncommitted, audit findings closed) |
 | S9 the end of a side's turn | Not started |
 | S10 the start of a unit's turn, environmental conditions | Not started |
 | S11 morale, panic and the `EndTurn` command | Not started |
@@ -115,7 +115,7 @@ Reference studied:
 | Refusal | From | Retired by |
 |---|---|---|
 | Branch 3's named gap "queries carry no player yet" | branch 3 | S1 |
-| `battle.visibility-script-unsupported` (owner was branch 8) | branch 4 S4 | S8 (plan change, audit C2) |
+| `battle.visibility-script-unsupported` (owner was branch 8) | branch 4 S4 | S8 (plan change, audit C2): retired, replaced by the narrower `battle.visibility-script-binding-unsupported` |
 | `battle.turn-recovery-script-unsupported` (branch 8) | branch 3 S3 | S10 narrows it to the scripted form (still branch 8) |
 | `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11 |
 | `battle.reinforcements-unsupported` | branch 3 S3 | S12 |
@@ -466,22 +466,72 @@ Reference: `Savegame/BattleUnit.cpp` (`ScriptRegister`, the `*Script` wrappers a
   for a Position declaration's clear and initialiser, the clear and swap expansion, the uncallable set, the Position condition refusal, the VM's `foreach` (the endurance test).
 - Verified: `BattleScriptBindingTests` passes (25) and `NamespaceLayeringTests` (4); `StrategicWorldEnduranceTests` passes (6); `verify.py --quick` passed (format, code map, refusal inventory); the driver runs the full suites.
 
+## S8 — The visibility script family end to end (C2, second part)
+
+Reference: `Battlescape/TileEngine.cpp` (`visible`, `isTileInLOS`, `getVisibleDistanceMaxHelper`, `getTrajectoryDataHelper`), `Savegame/BattleUnit.cpp`
+(`VisibilityUnitParser`: the registers), `Mod/ModScript.h`, `Mod/Mod.cpp` (`offset`, the `RuleMod` registrations), `Engine/Script.h` (`ScriptValues::getTag`).
+
+- **The hook.** `IBattleHooks.VisibilityUnit(in BattleVisibilityInputs, int quality)` replaces the old four-argument form. `BattleVisibilityInputs` (a struct, no allocation)
+  carries the parser's inputs: the battle, the observer, the target unit (null for `isTileInLOS`, as the reference passes `nullptr`), the target tile, `distance`,
+  `distance_max`, `distance_target_max`, the smoke and fire densities and the two near the observer. `BattleSight.VisibleDistanceMax` (was `...MaxVoxel`) now also returns the
+  unit's own largest distance in tiles (`visibleDistanceUnitMaxTile`: the better of its dark and day distances, camouflage applied, under the global maximum); both call
+  sites build the inputs from what they had worked out.
+- **The runner.** `BattleVisibilityScripts` (`Oxce.Gameplay.Battles`, internal) is the content's hooks: `For(content)` is null when no armor script and no global event of
+  `visibilityUnit` exists (the battle keeps `DefaultBattleHooks`, so a battle with no script costs nothing and sees as before). It runs the events before, the armor's script (the
+  identity `return current_visibility visibility_mode;` for an armor without one) and the events after, through `ScriptEventRunner` (one program: `ScriptVm.ExecuteWithInputs`), on the
+  viewer's armor, with the outputs `current_visibility` (the quality) and `visibility_mode` (the tag, null; the engine reads only the first). Per armor type the invocation (programs,
+  input order, buffers, frame) is built on first use and reused; the VM's providers are built once per host (`BattleScriptHost.ProvidersFor`). A run allocates nothing (an endurance
+  test asserts zero bytes; a closure in the cache lookup allocated 24 bytes per call until the lookup and the build were split). A script that fails at run time (it runs out of steps) is a
+  defect, as an exception in a command always is: it faults the battle. The hooks are installed where the battle is made: `BattleState.Restore` installs them for the load's `recalculateFOV` and leaves them,
+  and `CampaignBattles.SetBattle` (the runtime) keeps those or, for a generated battle, installs the content's (`VisibilityHooksOf`), so one instance and one set of providers serve a battle. A battle whose
+  scripts the gate refuses never gets them (it keeps `DefaultBattleHooks`: a refused battle can only come from a load, and its sight, in the load, in a fall, a casualty or an aim query, must not run a script
+  that lacks a binding). A trial copy (`BattleRuntime.Adopt`) takes the live hooks and drops the host its own restore made, so it gets its own host and tag table from the live hooks.
+- **The tag getters** (11 of S7's 20 left-out declarations). `ScriptTagTable` (`Oxce.Gameplay.Campaigns`, internal) is the strategic detection scripts' tag reader lifted out of `CampaignWorld`
+  (the tag index to name table, the rules' initial values by owner, the mod's globals), which both now use (the price scripts keep their own copy, untouched). One difference: a research
+  topic's tags were keyed by reference and are keyed by its ID's value (`OwnerComparer`); an ID names one topic, so a lookup finds the same tags as before. `BattleScriptTagBindings`:
+  `BattleUnit.getTag` and `BattleItem.getTag` read the object's own values (`ScriptValues`; null reads 0: the generator leaves them null until a script or a save gives one, and Rosigma's
+  stealth tag is such a value) or, for the `RuleArmor` and `RuleItem` tag overloads, the unit's armor's and the item's rule's initial value; `RuleArmor`, `RuleItem`, `RuleSoldier`, `RuleSkill`
+  and `RuleResearch` read their rule's initial value, `RuleMod` the global, and `GeoscapeSoldier.getTag` with a `RuleSoldier` tag the soldier rule's. A null receiver or an index with no tag reads 0.
+- **Left out, and refused at the gate (9 declarations).** `GeoscapeSoldier.getTag` with a `GeoscapeSoldier` tag (no soldier state in the port keeps tag values: a campaign soldier has none)
+  and the eight `RuleMod.getSoundOffset*` and `getSpriteOffset*` (`offset()` compares with the vanilla resource sets' `getMaxSharedFrames` and `getMaxSharedSounds`, which the loader builds from
+  the game's own files and the port does not). `BattleScriptBindings.IsBound(declaration)` says which declaration is provided (the name has a handler, and the soldier's own tag is not).
+- **The gate and the refusal.** `battle.visibility-script-unsupported` is retired. `BattleState.VisibilityScriptRefusal` still runs at the briefing, the first turn and every command, but now looks
+  at every program that can run (the global events' and the scripts of the reachable armors, `ReachableRules`) and refuses with `battle.visibility-script-binding-unsupported` when one
+  declares a binding that `IsBound` denies: a script never fails after a command's first change. A load keeps its saved spotting for such a battle (and its default hooks), and otherwise runs `recalculateFOV` with the script.
+  `RequireLaterBranch` in the acceptance driver accepts the new code (`battle.*-unsupported`).
+- Tests (`BattleVisibilityScriptTests`, 48 cases, `BattleVisibilityScriptAllocationTests` for the zero-byte run alone in the shared `AllocationMeasurement` collection (now in `tests/Shared`), and the three existing classes that named the old refusal, now with a script that calls an offset): every scalar input of the parser reaches the script,
+  and the observer, target, tile and `rules`; the null target of a tile-only sight; the values a real sight call passes (a recording hook: the quality equals the engine's formula over the passed inputs,
+  `distance_target_max` 20, `distance_max` 324); no script keeps `DefaultBattleHooks` and an identity script sees alike; a unit hidden past a distance for the viewer's armor only; a unit in smoke hidden
+  by the script that the engine alone sees, and one raised by a script; the events' order (before, armor, after: `(3 + 100) * 2`) and the identity between events for an armor with no script; 15 tag reads
+  (own and rule values of the unit, item, armor, mod, skill, research and soldier, null receivers); the eight offset refusals, and the soldier's own tag refused where its rule tag passes; a scripted battle
+  saved and loaded with equal spotting and the load running the script; a load of a refused battle keeping its saved spotting, its default hooks and a sight that does not throw; a load that runs the script (a unit the script hides is not added to the saved spotting,
+  the same battle with no script adds it); `distance_target_max` as the better of the dark and day distances, camouflaged, under the global maximum; a getter on a host with no tables reading 0 and the table's
+  missing index, rule and mod values; a trial copy running the live hooks on its own units and host; the zero-allocation run. The private `PrivateBattleSaveTests` now also checks that every corpus battle
+  holds the content's visibility hooks exactly when it binds scripts and none is refused, and that the three Rosigma saves do (they pass the gate: no offset, no soldier own tag). `BattleScriptBindingTests`' pin lists the nine left names.
+  Mutation-checked (each fails a test): the `distance_target_max` input reduced by one, the item's own tag value replaced by 0, the hooks installed for a refused battle, the load not installing them.
+- **Sight timings with a script.** A one-off probe (not kept in the tree, so the figures cannot be re-run; the probe was a stopwatch around `RecalculateFov` and the hook) on the 30x30 flat arena (Debug): the whole `RecalculateFov` takes 3.0 ms with no script, with an identity script and with a distance script alike (two
+  units, one cross-faction look), and one hook call takes about 2 us. A script that calls `getInventoryItem` or `getSpecialItem` in a loop pays the list rebuild noted below (not measured; none of the
+  corpus's visibility scripts that were read does). The private acceptance numbers in `docs/performance-baselines.md` (Rosigma's whole field of view) are the driver's full run to refresh: those battles
+  now run the script on a load.
+- Verified: `BattleVisibilityScriptTests` (48) and `BattleVisibilityScriptAllocationTests` (1), `BattleScriptBindingTests` (25), `BattleSightTests`, `BattleSightCoverageTests`, `BattleCombatGroundworkTests`, `BattleRuntimeTests`, the four strategic detection
+  tag classes (the lifted reader), `NamespaceLayeringTests` (4) and the private `PrivateBattleSaveTests` pass; `verify.py --quick` passed after the code map and the refusal inventory were regenerated; the
+  driver runs the full suites.
+
 ## Next
 
-1. S7 last part (C2): the 20 declarations the pin names. The tag getters first: give the battle the content's tags (`RuntimeContent.Tags`, `InitialValues`; the
-   strategic scripts' `CampaignWorld.InvokeDetectionTag` and `PrepareDetectionRuleTags` are the pattern, but they are private to `CampaignWorld` and read the campaign's
-   content, so lift the tag name table and the per-rule initial values into a shared reader the battle host also uses), the unit's and item's own script values (state on
-   `BattleUnit` and `BattleItem` that does not exist yet and must be saved), the soldier's tags (`GeoscapeSoldier.getTag`, through the link) and `RuleMod.getTag` (the
-   mod's globals). Then the `RuleMod` sound and sprite offsets, if the mod loader keeps the runtime sets (otherwise a named refusal that says so). The pin in
-   `BattleScriptBindingTests` then becomes "no reachable binding unbound". S8 retires `battle.visibility-script-unsupported` only after this (the plan's S8 row
-   says so). Known cost for S8's sight-timing baseline: `getInventoryItem` and `getSpecialItem` rebuild and sort the unit's list on every call and loop step
+1. S9 (the end of a side's turn), the first slice after the script work. What S8 leaves to build on: scripts run through `IBattleHooks` with the content's hooks installed by `BattleState.Restore` and
+   `CampaignBattles.SetBattle` (only when the gate passes), a script host per battle (`BattleState.ScriptHost`, made by the hooks with the content's tag table), `BattleVisibilityScripts` as the pattern for the next family
+   (`For(content)`, an invocation per armor type, a gate that refuses unbound declarations before any change, zero allocation per run: split the cache hit from the build so no closure is made on
+   the hit), and `ScriptTagTable` as the shared tag reader. The unit's and the item's own script values are still null unless a save gave them; the first slice that sets one (a writable family, branch 8)
+   creates them. Open refusals of S8: `battle.visibility-script-binding-unsupported` (the eight `RuleMod` offsets and `GeoscapeSoldier` own tags; branch 8 binds the offsets if the loader keeps the runtime
+   sets, and the soldier's own tags if the campaign soldier keeps them). Known cost: `getInventoryItem` and `getSpecialItem` rebuild and sort the unit's list on every call and loop step
    (O(n^2 log n) over a loop of n items); cache the list per call when it shows up. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are
    `item.Rule` and `item.BattleRule`; a code path that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`).
    Build on S4: new battle commands, events, views and reasons go in
    `Oxce.Gameplay.Contracts` (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still
    needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's interception queries) and the engine's geoscape
    screens name `Campaigns` and `Campaigns.World`: both allowed for now. S3–S8 (the audit rows) come before S9, the first rule
-   slice. No refusal of this branch's own is open.
+   slice. The only refusal of this branch's own that is open is S8's `battle.visibility-script-binding-unsupported` (above; branch 8 owns its end).
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
 3. S9–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle

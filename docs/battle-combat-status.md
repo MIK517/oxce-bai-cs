@@ -101,7 +101,7 @@ Reference studied:
 Kept by their owners: `battle.hostile-reserve-unsupported`, `battle.walk-unit-busy-unsupported`,
 `battle.reinforcements-unsupported` (branch 6; `battle.inventory-danger-zone-unsupported` was retired by the branch audit); `battle.no-live-aliens`,
 `battle.no-live-soldiers` (branch 7); `battle.new-turn-script-unsupported`, `battle.turn-recovery-script-unsupported`,
-`battle.visibility-script-unsupported` (branch 8); `battle.cancel-walk-unsupported` (ADR 0037),
+`battle.visibility-script-unsupported` (branch 8; retired by branch 6 S8); `battle.cancel-walk-unsupported` (ADR 0037),
 `battle.wounded-indicators-unsupported`, `battle.preview-unsupported` (Phase 8). The inventory screen's
 `battle.inventory-layout-screens-unsupported`, `-clear-unsupported`, `-autoequip-unsupported`, `-template-unsupported`
 and `-rename-unsupported` name no owner ("not ported yet", `BattleInventoryContracts.cs`); they are not this branch's.

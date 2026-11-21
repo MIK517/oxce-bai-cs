@@ -64,8 +64,11 @@ internal interface IBattleHooks
     /// <summary><c>ModScript::ReactionUnitReaction</c> (<c>TileEngine::tryReaction</c>, run on the armor of the unit that reacts).</summary>
     BattleReactionHookValues ReactionUnitReaction(in BattleReactionHookContext context, BattleReactionHookValues values) => values;
 
-    /// <summary><c>ModScript::VisibilityUnit</c> (<c>TileEngine::visible</c> and <c>isTileInLOS</c>): the visibility quality; the unit is seen above 0.</summary>
-    int VisibilityUnit(BattleUnit viewer, BattleUnit? target, int tile, int quality) => quality;
+    /// <summary>
+    /// <c>ModScript::VisibilityUnit</c> (<c>TileEngine::visible</c> and <c>isTileInLOS</c>, run on the viewer's armor): the visibility quality the
+    /// <paramref name="inputs"/> were worked out to; the unit is seen above 0.
+    /// </summary>
+    int VisibilityUnit(in BattleVisibilityInputs inputs, int quality) => quality;
 
     /// <summary>
     /// <c>ModScript::TryMeleeAttackItem</c> (<c>TileEngine::meleeAttackCalculate</c>, run on the weapon's rules): the success of a melee attack, which the default script

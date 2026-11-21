@@ -313,19 +313,19 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The armor's <c>visibilityUnit</c> script (or a global event of that name) changes whether a unit is seen, in <c>TileEngine::visible</c>;
-    /// battle scripts are branch 8's, so a battle whose units wear such an armor, or whose mods bind the event, stops.
+    /// The armor's <c>visibilityUnit</c> script (or a global event of that name) runs in <c>TileEngine::visible</c> (<see cref="BattleVisibilityScripts"/>).
+    /// A script that calls a binding the script host lacks would fail in the middle of a command, after its first change, so a battle whose units wear
+    /// such an armor, or whose mods bind such an event, stops here, before any change.
     /// </summary>
     internal CampaignReason? VisibilityScriptRefusal(RuntimeContent content) => VisibilityScriptRefusal(content, ReachableRules(content.RuntimeRules).Armors);
 
     /// <summary><see cref="VisibilityScriptRefusal(RuntimeContent)"/> for the reachable armors the caller already computed.</summary>
     internal static CampaignReason? VisibilityScriptRefusal(RuntimeContent content, HashSet<string> reachableArmors)
     {
-        if (HasEventPlan(content, "visibilityUnit")) return BattleFlowReasons.VisibilityScriptUnsupported;
         // The armors of the units a command can create (a zombie's conversion, a spawn) are looked at as well (ReachableRules).
-        foreach (var artifact in content.Scripts)
-            if (artifact.OwnerSection == "armors" && artifact.ParserName == "visibilityUnit" && reachableArmors.Contains(artifact.OwnerId))
-                return BattleFlowReasons.VisibilityScriptUnsupported;
+        foreach (var script in BattleVisibilityScripts.Programs(content, reachableArmors))
+            foreach (var binding in script.Program.Bindings)
+                if (!BattleScriptBindings.IsBound(binding)) return BattleFlowReasons.VisibilityScriptBindingUnsupported;
         return null;
     }
 

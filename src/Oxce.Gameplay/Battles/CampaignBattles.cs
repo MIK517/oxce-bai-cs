@@ -51,8 +51,15 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void SetBattle(BattleState? battle)
     {
         _battle = battle;
-        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link);
+        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, VisibilityHooksOf(battle));
     }
+
+    /// <summary>
+    /// The visibility hooks a battle runs: the ones a load already installed, or the content's when its scripts pass the gate. A battle whose
+    /// scripts the gate refuses keeps the default sight (a script that meets a binding the host lacks would throw out of a load or a query).
+    /// </summary>
+    private IBattleHooks? VisibilityHooksOf(BattleState battle) =>
+        battle.Hooks as BattleVisibilityScripts ?? (battle.VisibilityScriptRefusal(campaign.Content) is null ? BattleVisibilityScripts.For(campaign.Content) : null);
 
     /// <summary>Hands a battle command to the battle's runtime; with no battle it is refused with <paramref name="unavailable"/>.</summary>
     private CampaignCommandResult Forward(IBattleCommand command, CampaignReason unavailable) =>
@@ -102,8 +109,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             if (_battle is null) return null;
             if (command is not (AdvanceCampaignTime or IBattleCommand)) return Blocked(BattleHostReasons.BattleInProgress);
             if (_battle is not { Phase: BattlePhase.InProgress } running) return null;
-            // Sight runs the armors' visibility scripts, which battle scripts (branch 8) will; until then such a battle's commands are refused.
-            // The combat hooks and the stat bonuses written as code are branch 8's too (checked after the visibility scripts).
+            // A visibility script that calls a binding the script host lacks is refused, as are the combat hooks and the stat bonuses written
+            // as code (branch 8's).
             if (command is IBattleCommand && running.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
             return null;
         });

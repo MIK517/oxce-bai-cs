@@ -481,8 +481,9 @@ kneel and personal-light fields, `allowsMoving`, `allowsKneeling`).
   `battle.visible-unit-center-unsupported`, `battle.secondary-action-unsupported` and
   `battle.middle-button-unsupported` become commands or views in S10 (or are reassigned there with a reason).
 - **Scripts.** The armor's `visibilityUnit` script changes whether a unit is seen. Battle script bindings are branch
-  8's, so a battle whose rules bind it is refused at the briefing and for a loaded battle's commands with
-  `battle.visibility-script-unsupported` (branch 8), as branch 3 refuses the new-turn scripts. `selectMoveSoundUnit`
+  8's, so a battle whose rules bind it was refused at the briefing and for a loaded battle's commands with
+  `battle.visibility-script-unsupported`, as branch 3 refuses the new-turn scripts; branch 6 S8 retired that refusal (the script runs; a script that
+  calls a binding the host lacks is refused with `battle.visibility-script-binding-unsupported`). `selectMoveSoundUnit`
   only picks a sound the client plays; the client's sound is presentation (Phase 8), and S8 confirms that the hook
   changes no battle state.
 
@@ -612,7 +613,7 @@ corpses, the melee dodge and threat fields, `selfDestructItem`, pain and zombie 
   `tryMeleeAttack` (item and unit), `reactionWeaponAction`, `reactionUnitAction`, `reactionUnitReaction` and
   `awardExperience` run on every hit, reaction and experience award. A battle whose rules bind one is refused at the
   briefing and for its commands with `battle.combat-script-unsupported` (branch 8), checked where
-  `battle.visibility-script-unsupported` is (`CampaignBattles`' gate). The corpses and converted units this branch
+  `battle.visibility-script-binding-unsupported` is (`CampaignBattles`' gate). The corpses and converted units this branch
   creates follow the generator's handling of `createItem` and `createUnit` (`UnitEquipment`, branch 8). The
   `vaporParticle*`, `recolor*` and `select*Sprite` hooks are presentation (Phase 8).
 - **Death and unconsciousness belong here (plan change).** A hit takes units out, and the reference handles that within
@@ -808,7 +809,7 @@ S16), psi and the item uses S13–S15, the events S2. The details are in the
   needs the copy back, with its cost.
 
 **Branch 8 (`claude/battle-scripts-corpus`).** The combat and stat-bonus script bindings (`battle.combat-script-unsupported`,
-`battle.stat-bonus-script-unsupported`; `battle.visibility-script-unsupported` moved to branch 6 S8, audit C2), which the battle checks for everything a
+`battle.stat-bonus-script-unsupported`; `battle.visibility-script-unsupported` moved to branch 6 S8, audit C2, and retired there, leaving `battle.visibility-script-binding-unsupported` for the `RuleMod` resource offsets and the soldier's own tags), which the battle checks for everything a
 command can create (`ReachableRules`) and not only for what is in play; `CreateUnit` and `CreateItem`; `origTarg`,
 `skillRules` and `moveUpDown`'s move type for the reaction scripts; the attack and explosion timings on the largest
 acceptance map (Rosigma), which `battle.new-turn-script-unsupported` keeps refused at the briefing until the new-turn
@@ -879,7 +880,7 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
 - **One script family end to end (C2; S7, S8): visibility.** The family is `visibilityUnit`, for four reasons:
   - its parser is read-only (const units and tiles), so it needs no writable bindings;
   - its call sites exist (branch 4's `TileEngine::visible` and `isTileInLOS`, `IBattleHooks.VisibilityUnit`);
-  - its refusal exists (`battle.visibility-script-unsupported`);
+  - its refusal existed (`battle.visibility-script-unsupported`, retired by S8);
   - the Rosigma acceptance battles need it, along with the new-turn family.
 
   S7 binds the battle object model the const parsers reach. S8 binds the hook, runs a mod's script and retires the

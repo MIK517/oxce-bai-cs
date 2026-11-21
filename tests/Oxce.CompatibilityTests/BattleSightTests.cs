@@ -884,12 +884,12 @@ public sealed class BattleSightTests
     [Fact]
     public void ABoundVisibilityScriptRefusesTheBriefingsConfirmationAndATerrainWithoutLineOfFireDataStops()
     {
-        var rules = Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    scripts:\n      visibilityUnit: |\n        return;\n");
+        var rules = Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    scripts:\n      visibilityUnit: |\n        rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n");
         var (campaign, _) = Requested(rules, "UFO_ALIENS");
         Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-        Assert.Equal("battle.visibility-script-unsupported", blocked.Code);
+        Assert.Equal("battle.visibility-script-binding-unsupported", blocked.Code);
         Assert.Equal(BattlePhase.Briefing, Battle(campaign).Phase);
 
         // An armor that points past the end of LOFTEMPS.DAT is where the reference's sight would throw.

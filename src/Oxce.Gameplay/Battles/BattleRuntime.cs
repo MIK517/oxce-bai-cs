@@ -60,6 +60,8 @@ internal sealed class BattleRuntime
         copy.Random = Random;
         copy.CampaignLink = Link is null ? null : new TrialLink(Link);
         copy.Hooks = State.Hooks;
+        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own, with their own tag table.
+        copy.ScriptHost = null;
         copy.Options = State.Options;
     }
 

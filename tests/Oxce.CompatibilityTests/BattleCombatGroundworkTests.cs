@@ -431,7 +431,7 @@ public sealed class BattleCombatGroundworkTests
         return Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
     }
 
-    private static string WithArmorScript(string parser) => Replaced(Rules, VehicleArmorText, VehicleArmorText + "\n    scripts:\n      " + parser + ": |\n        return;\n");
+    private static string WithArmorScript(string parser) => Replaced(Rules, VehicleArmorText, VehicleArmorText + "\n    scripts:\n      " + parser + ": |\n        " + (parser == "visibilityUnit" ? "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;" : "return;") + "\n");
 
     [Theory]
     [InlineData("hitUnit")]
@@ -484,7 +484,7 @@ public sealed class BattleCombatGroundworkTests
         var hook = Replaced(Replaced(Rules, TankText, "- type: VEHICLE_B\n    armor: FLOAT_SUIT"), FloatSuitText,
             FloatSuitText + "\n    scripts:\n      hitUnit: |\n        return;\n");
         var visible = Replaced(Replaced(Rules, TankText, "- type: VEHICLE_B\n    armor: FLOAT_SUIT"), FloatSuitText,
-            FloatSuitText + "\n    scripts:\n      visibilityUnit: |\n        return;\n");
+            FloatSuitText + "\n    scripts:\n      visibilityUnit: |\n        rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n");
         var (campaign, _) = Requested(hook, "UFO_SUITED");
         Started(campaign);
         campaign.Execute(new BeginBriefing("T", "C"));
@@ -494,7 +494,7 @@ public sealed class BattleCombatGroundworkTests
         // An item of the battle that spawns that unit, or infects into it, or an ammunition the weapon takes, brings the armor's hooks in: refused at the briefing.
         Assert.Equal("battle.combat-script-unsupported", Confirmed(Replaced(hook, GunText, GunText + "\n    spawnUnit: VEHICLE_B")).Code);
         Assert.Equal("battle.combat-script-unsupported", Confirmed(Replaced(hook, GunText, GunText + "\n    zombieUnit: VEHICLE_B")).Code);
-        Assert.Equal("battle.visibility-script-unsupported", Confirmed(Replaced(visible, GunText, GunText + "\n    spawnUnit: VEHICLE_B")).Code);
+        Assert.Equal("battle.visibility-script-binding-unsupported", Confirmed(Replaced(visible, GunText, GunText + "\n    spawnUnit: VEHICLE_B")).Code);
         // A unit type another spawns, and the items a spawn item or a creatable unit's weapon brings: the reach is transitive.
         var chained = Replaced(Replaced(hook, GunText, GunText + "\n    spawnUnit: ALIEN"), "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR", "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n    spawnUnit: VEHICLE_B");
         Assert.Equal("battle.combat-script-unsupported", Confirmed(chained).Code);
@@ -510,9 +510,9 @@ public sealed class BattleCombatGroundworkTests
         const string FloatSuitText = "- type: FLOAT_SUIT\n    movementType: 3";
         const string AlienText = "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR";
         static string Spawning(string parser) => Replaced(Replaced(Replaced(Rules, "- type: VEHICLE_B\n    armor: SMALL_VEHICLE_ARMOR", "- type: VEHICLE_B\n    armor: FLOAT_SUIT"),
-            FloatSuitText, FloatSuitText + "\n    scripts:\n      " + parser + ": |\n        return;\n"), AlienText, AlienText + "\n    spawnUnit: VEHICLE_B");
+            FloatSuitText, FloatSuitText + "\n    scripts:\n      " + parser + ": |\n        " + (parser == "visibilityUnit" ? "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;" : "return;") + "\n"), AlienText, AlienText + "\n    spawnUnit: VEHICLE_B");
         Assert.Equal("battle.combat-script-unsupported", Confirmed(Spawning("hitUnit")).Code);
-        Assert.Equal("battle.visibility-script-unsupported", Confirmed(Spawning("visibilityUnit")).Code);
+        Assert.Equal("battle.visibility-script-binding-unsupported", Confirmed(Spawning("visibilityUnit")).Code);
     }
 
     [Fact]

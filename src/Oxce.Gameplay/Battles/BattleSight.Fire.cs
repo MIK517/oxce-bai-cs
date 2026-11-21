@@ -433,7 +433,7 @@ internal sealed partial class BattleSight
     /// TileEngine::isTileInLOS: whether the actor sees the tile, a tile that may hold no unit (the no line of sight accuracy penalty asks): its line
     /// of fire reaches a voxel of the tile (the first of the object, walls and floor, or the tile's middle), with a hit that is not on the tile
     /// itself checked as <c>Projectile::calculateTrajectory</c> does, and the sight origin sees it through the smoke and fire within the actor's
-    /// view distance. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>; a battle that binds one is refused until branch 8.) <paramref name="drawing"/> asks as the cursor does: the tile's
+    /// view distance. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>.) <paramref name="drawing"/> asks as the cursor does: the tile's
     /// own unit, not the one overlapping it.
     /// </summary>
     public bool IsTileInLos(BattleAimAction action, int tile, bool drawing)
@@ -443,7 +443,7 @@ internal sealed partial class BattleSight
         var tilePosition = _map.PositionOf(tile);
         // If beyond the global max. range, nobody can see anything.
         if (BattleGeometry.HorizontalDistanceSquared(actor.RequiredPosition, tilePosition) > _maxViewDistanceSq) return false;
-        var maxVoxel = VisibleDistanceMaxVoxel(tile, actor, null);
+        var (maxVoxel, unitMaxTile) = VisibleDistanceMax(tile, actor, null);
 
         // A temporary action, because the current action does not have its target yet (when only aiming).
         var temp = new BattleAimAction(actor, action.Type, action.Weapon, tilePosition);
@@ -509,7 +509,8 @@ internal sealed partial class BattleSight
             var (distance, smoke, fire, smokeNear, fireNear) = TrajectoryData(actor, originVoxel, scan);
             var quality = unchecked(maxVoxel - distance -
                 ((smoke - smokeNear / 2) * smokeFactor + (fire - fireNear / 2) * fireFactor) * maxVoxel / (3 * 20 * 100 * 16));
-            seen = 0 < _battle.Hooks.VisibilityUnit(actor, null, tile, quality);
+            var inputs = new BattleVisibilityInputs(_battle, actor, null, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear);
+            seen = 0 < _battle.Hooks.VisibilityUnit(inputs, quality);
         }
         return seen;
     }

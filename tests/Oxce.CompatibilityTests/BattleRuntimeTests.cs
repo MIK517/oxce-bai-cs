@@ -253,9 +253,9 @@ public sealed class BattleRuntimeTests
             return Experience ?? multiplier;
         }
 
-        public int VisibilityUnit(BattleUnit viewer, BattleUnit? target, int tile, int quality)
+        public int VisibilityUnit(in BattleVisibilityInputs inputs, int quality)
         {
-            Calls.Add("visibility:" + viewer.Id + ":" + (target?.Id ?? -1));
+            Calls.Add("visibility:" + inputs.Viewer.Id + ":" + (inputs.Target?.Id ?? -1));
             return SeeNothing ? 0 : quality;
         }
 
@@ -657,9 +657,9 @@ public sealed class BattleRuntimeTests
 
     private sealed class ViewerRecorder(List<BattleUnit> viewers) : IBattleHooks
     {
-        public int VisibilityUnit(BattleUnit viewer, BattleUnit? target, int tile, int quality)
+        public int VisibilityUnit(in BattleVisibilityInputs inputs, int quality)
         {
-            viewers.Add(viewer);
+            viewers.Add(inputs.Viewer);
             return quality;
         }
     }

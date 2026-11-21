@@ -43,11 +43,11 @@ public sealed class PrivateBattleSaveTests
                 .Where(static path => path.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".asav", StringComparison.OrdinalIgnoreCase))
                 .Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(count, paths.Length);
-            foreach (var path in paths) Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options);
+            foreach (var path in paths) Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options, family == "modded/rosigma");
         }
     }
 
-    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options)
+    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options, bool scriptedVisibility)
     {
         // The campaign's soldiers, which the soldier units are made from (SavedGame::getSoldier).
         var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
@@ -72,6 +72,12 @@ public sealed class PrivateBattleSaveTests
         // S5: the campaign's load restores the same battle (its deployment from the UFO in the battlescape), which the
         // campaign may save (past its first turn), and its rewrite holds the battle as the module writes it.
         var held = BattleStartTests.Battle(loaded.Campaign);
+        // Phase 7 branch 6 S8: the content's visibility scripts run in the load's sight when none calls a binding the host lacks (else the battle keeps the
+        // default sight and refuses its commands).
+        var runsScripts = BattleVisibilityScripts.For(content) is not null && held.VisibilityScriptRefusal(content) is null;
+        Assert.Equal(runsScripts, held.Hooks is BattleVisibilityScripts);
+        // Rosigma binds visibilityUnit scripts and events, and none of them calls a binding the host lacks, so its battles run them on the load.
+        if (scriptedVisibility) Assert.True(runsScripts, name);
         AssertFreeUnitWalks(path, content, options);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.

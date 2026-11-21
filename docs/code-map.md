@@ -18,16 +18,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 286 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 289 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 372 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 373 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 117 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -353,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 286 files.
+`src/Oxce.Gameplay` - 289 files.
 
 ### `Oxce.Gameplay`
 
@@ -1404,7 +1404,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 372 files.
+`tests/Oxce.CompatibilityTests` - 373 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1417,7 +1417,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>364 test classes</summary>
+<details><summary>365 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1463,6 +1463,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleThrowingTests` ([BattleThrowingTests.cs](../tests/Oxce.CompatibilityTests/BattleThrowingTests.cs))
 - `BattleTurnKneelTests` ([BattleTurnKneelTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnKneelTests.cs))
 - `BattleViewTests` ([BattleViewTests.cs](../tests/Oxce.CompatibilityTests/BattleViewTests.cs))
+- `BattleVisibilityScriptTests` ([BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs))
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))
 - `BinaryFixtureTests` ([BinaryFixtureTests.cs](../tests/Oxce.CompatibilityTests/BinaryFixtureTests.cs))
 - `CampaignFoundationFixtureTests` ([CampaignFoundationFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignFoundationFixtureTests.cs))
@@ -1797,11 +1798,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 117 files.
-
-### `Oxce.UnitTests`
-
-- `AllocationMeasurement` (class) [AllocationMeasurement.cs](../tests/Oxce.UnitTests/AllocationMeasurement.cs)
+`tests/Oxce.UnitTests` - 116 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2031,11 +2028,6 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `ThrowOnEventExtension` (class)
 - members: `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`, `CaptureState`, `RestoreState`, `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`
 
-### [tests/Oxce.UnitTests/AllocationMeasurement.cs](../tests/Oxce.UnitTests/AllocationMeasurement.cs)
-
-- `AllocationMeasurement` (class)
-- members: `Name`
-
 ### [tests/Oxce.UnitTests/Architecture/PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
 - `PlantedInterface` (interface)
@@ -2054,6 +2046,11 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `PlantedRoot` (class)
 - `PlantedAllowed` (class)
 - members: `Field`, `Value`, `Take`, `Items`, `Make`, `Count`, `Make`, `Is`, `Campaign`, `Count`, `Read`, `Count`, `Marker`, `Player`, `Event`
+
+### [tests/Shared/AllocationMeasurement.cs](../tests/Shared/AllocationMeasurement.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `AllocationMeasurement` (class)
+- members: `Name`
 
 ### [tests/Shared/GameplayVerification.cs](../tests/Shared/GameplayVerification.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
@@ -2079,6 +2076,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleMeleeTests.Recorder` (private class) [BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs)
 - `BattleRuntimeTests.Recorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
 - `BattleRuntimeTests.ViewerRecorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
+- `BattleVisibilityScriptTests.Recorder` (private class) [BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs)
 - `CampaignFoundationFixtureTests.FixedClock` (private class) [CampaignFoundationFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignFoundationFixtureTests.cs)
 - `FlcFixtureTests.CaptureSink` (private class) [FlcFixtureTests.cs](../tests/Oxce.CompatibilityTests/FlcFixtureTests.cs)
 - `Phase3ContentCorpusTests.CorpusOutcome` (private record) [Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs)

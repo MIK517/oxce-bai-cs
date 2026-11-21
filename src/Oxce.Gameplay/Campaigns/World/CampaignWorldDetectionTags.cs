@@ -7,9 +7,7 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private Dictionary<(ushort Owner, int Index), DetectionTagName>? _detectionTagNames;
-    private Dictionary<object, Dictionary<string, int>>? _detectionRuleTags;
-    private readonly Dictionary<string, int> _detectionModTags = new(StringComparer.Ordinal);
+    private ScriptTagTable? _detectionTags;
 
     private bool DetectionTagSupported(ScriptBindingDeclaration binding)
     {
@@ -67,7 +65,7 @@ internal sealed partial class CampaignWorld
             else if (receiver is CampaignState state)
                 value = state.ScriptValue(tag.Qualified);
             else if (receiver is RuntimeRuleCatalog)
-                value = _detectionModTags.GetValueOrDefault(tag.Qualified);
+                value = _detectionTags!.ModValue(tag.Qualified);
             else if (receiver is string researchId && tag.Owner == "RuleResearch")
                 value = DetectionRuleTag(researchId, tag.Qualified);
             else if (receiver is RuntimeUfoRule or RuntimeCraftRule or RuntimeCountryRule or RuntimeItemRule or RuntimeArmorRule or RuntimeSoldierRule or RuntimeIdentityRule)
@@ -77,58 +75,8 @@ internal sealed partial class CampaignWorld
         return ScriptBindingResult.Success;
     }
 
-    private DetectionTagName? GetDetectionTagName(ushort owner, int index)
-    {
-        if (_detectionTagNames is null)
-        {
-            _detectionTagNames = [];
-            foreach (var tag in campaign.Content.Tags.Tags)
-                _detectionTagNames.Add((tag.OwnerType.Value, tag.Index),
-                    new DetectionTagName(tag.Name, tag.Name.StartsWith("Tag.", StringComparison.Ordinal) ? tag.Name[4..] : tag.Name,
-                        campaign.Content.Tags.Types.Single(type => type.Id == tag.OwnerType).Name));
-            PrepareDetectionRuleTags();
-        }
-        return _detectionTagNames.TryGetValue((owner, index), out var name) ? name : null;
-    }
+    private ScriptTagName? GetDetectionTagName(ushort owner, int index) =>
+        (_detectionTags ??= new ScriptTagTable(campaign.Content)).NameOf(owner, index);
 
-    private void PrepareDetectionRuleTags()
-    {
-        if (_detectionRuleTags is not null) return;
-        _detectionRuleTags = new(ReferenceEqualityComparer.Instance);
-        var rules = campaign.Content.RuntimeRules;
-        foreach (var initial in campaign.Content.InitialValues)
-        {
-            object? owner = null;
-            if (initial.OwnerSection == "extended" && initial.OwnerId == "globals")
-            {
-                _detectionModTags[initial.TagName] = initial.Value;
-                continue;
-            }
-            if (initial.OwnerSection == "ufos" && rules.Ufos.TryGet(initial.OwnerId, out var ufo))
-                owner = rules.Ufos[ufo].Value;
-            if (initial.OwnerSection == "crafts" && rules.Crafts.TryGet(initial.OwnerId, out var craft))
-                owner = rules.Crafts[craft].Value;
-            if (initial.OwnerSection == "research" && rules.Research.TryGet(initial.OwnerId, out var research))
-                owner = rules.Research.GetExternalId(research);
-            if (initial.OwnerSection == "items" && rules.Items.TryGet(initial.OwnerId, out var item))
-                owner = rules.Items[item].Value;
-            if (initial.OwnerSection == "armors" && rules.Armors.TryGet(initial.OwnerId, out var armor))
-                owner = rules.Armors[armor].Value;
-            if (initial.OwnerSection == "soldiers" && rules.Soldiers.TryGet(initial.OwnerId, out var soldier))
-                owner = rules.Soldiers[soldier].Value;
-            if (initial.OwnerSection == "skills" && rules.Skills.TryGet(initial.OwnerId, out var skill))
-                owner = rules.Skills[skill].Value;
-            if (initial.OwnerSection == "countries" && rules.Countries.TryGet(initial.OwnerId, out var country))
-                owner = rules.Countries[country].Value;
-            if (owner is null) continue;
-            if (!_detectionRuleTags.TryGetValue(owner, out var values))
-                _detectionRuleTags.Add(owner, values = new(StringComparer.Ordinal));
-            values[initial.TagName] = initial.Value;
-        }
-    }
-
-    private int DetectionRuleTag(object owner, string name) =>
-        _detectionRuleTags!.TryGetValue(owner, out var values) ? values.GetValueOrDefault(name) : 0;
-
-    private sealed record DetectionTagName(string Qualified, string Bare, string Owner);
+    private int DetectionRuleTag(object owner, string name) => _detectionTags!.RuleValue(owner, name);
 }

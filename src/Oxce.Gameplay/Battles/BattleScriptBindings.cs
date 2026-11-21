@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Api;
@@ -18,9 +19,12 @@ internal sealed class BattleScriptTile(BattleState battle, int index)
 }
 
 /// <summary>What the battle's script bindings read: the battle, and through it the rules.</summary>
-internal sealed partial class BattleScriptHost(BattleState battle)
+internal sealed partial class BattleScriptHost(BattleState battle, ScriptTagTable? tags = null)
 {
     public BattleState Battle { get; } = battle;
+
+    /// <summary>The content's tag names, initial values and globals the <c>getTag</c> getters read; without it (a battle built by hand) a tag reads 0.</summary>
+    public ScriptTagTable? Tags { get; } = tags;
     public RuntimeRuleCatalog Rules => Battle.RequiredRules;
 
     /// <summary>The script value for a tile index (<c>Tile*</c>), null for an index off the map.</summary>
@@ -33,22 +37,35 @@ internal sealed partial class BattleScriptHost(BattleState battle)
 
     private readonly Dictionary<int, BattleScriptTile> _tiles = [];
 
+    private readonly Dictionary<object, ScriptHostBindings> _providers = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The provider of every binding of <paramref name="program"/> this host has, for the script VM; the others stay unbound.</summary>
-    public ScriptHostBindings Providers(ScriptProgram program)
+    public ScriptHostBindings Providers(ScriptProgram program) => Providers([program]);
+
+    /// <summary>The provider of every binding of the <paramref name="programs"/> (a script and the events around it) this host has.</summary>
+    public ScriptHostBindings Providers(IReadOnlyList<ScriptProgram> programs)
     {
-        ArgumentNullException.ThrowIfNull(program);
+        ArgumentNullException.ThrowIfNull(programs);
         var builder = new ScriptHostBindingsBuilder();
         var added = new HashSet<int>();
-        foreach (var declaration in program.Bindings)
-        {
-            if (!BattleScriptBindings.TryGet(declaration.Name, out var handler) || !added.Add(declaration.Id.Value)) continue;
-            builder.Add(declaration.Id, (_, arguments) =>
+        foreach (var program in programs)
+            foreach (var declaration in program.Bindings)
             {
-                handler(this, declaration, arguments);
-                return ScriptBindingResult.Success;
-            });
-        }
+                if (!BattleScriptBindings.TryGet(declaration.Name, out var handler) || !BattleScriptBindings.IsBound(declaration) || !added.Add(declaration.Id.Value)) continue;
+                builder.Add(declaration.Id, (_, arguments) =>
+                {
+                    handler(this, declaration, arguments);
+                    return ScriptBindingResult.Success;
+                });
+            }
         return builder.Build();
+    }
+
+    /// <summary><see cref="Providers(IReadOnlyList{ScriptProgram})"/>, built once per <paramref name="key"/> (the caller's own invariant: a script and its events).</summary>
+    public ScriptHostBindings ProvidersFor(object key, IReadOnlyList<ScriptProgram> programs)
+    {
+        if (!_providers.TryGetValue(key, out var providers)) _providers[key] = providers = Providers(programs);
+        return providers;
     }
 }
 
@@ -88,6 +105,7 @@ internal static partial class BattleScriptBindings
         RegisterRules();
         RegisterSoldier();
         RegisterInventory();
+        RegisterTags();
         RegisterNullOnly();
     }
 

@@ -59,8 +59,7 @@ internal static partial class BattleScriptBindings
 
     private static void RegisterRules()
     {
-        // Every rule getter a const visibility script reaches, but the tag getters (they read the content's tag tables and initial values, which the battle
-        // does not hold yet) and the mod's resource offsets (the loader's runtime sound and sprite sets).
+        // Every rule getter a const visibility script reaches, but the tag getters (BattleScriptTagBindings binds them) and the mod's resource offsets (the loader's runtime sound and sprite sets).
         var names = Reachable(ReferenceScriptApiCatalog.Instance, "visibilityUnit").Select(static binding => binding.Name).Distinct(StringComparer.Ordinal).ToArray();
         foreach (var name in names)
         {

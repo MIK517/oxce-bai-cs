@@ -9,7 +9,7 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// What the combat code (Phase 7 branch 5) would run scripts for. The stat bonuses of items and armors are evaluated natively as
 /// <see cref="RuleStatBonus"/> when written as coefficients; the combat hooks and any bonus written as code are tactical script bindings
-/// (Phase 7 branch 8), so a battle that binds one is refused where <c>battle.visibility-script-unsupported</c> is: at the briefing, at the first
+/// (Phase 7 branch 8), so a battle that binds one is refused where <c>battle.visibility-script-binding-unsupported</c> is: at the briefing, at the first
 /// turn and for every command of a running battle (a loaded battle still loads).
 /// </summary>
 internal sealed partial class BattleState

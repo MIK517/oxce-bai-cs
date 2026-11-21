@@ -319,14 +319,18 @@ internal sealed partial class BattleState
             battle.VoxelData = voxels;
             if (battle.VoxelDataFault() is { } voxelFault) throw new InvalidDataException($"Battle save: {voxelFault}");
             // load's resetUnitTiles has put the units on their tiles. A save from before the first turn (which the reference cannot make)
-            // waits for the first turn's sight, and a battle whose armors bind a visibility script keeps its saved spotting: the script
-            // is branch 8's, and commands on it are refused.
+            // waits for the first turn's sight, and a battle whose visibility script calls a binding the host lacks keeps its saved spotting
+            // (its commands are refused); otherwise the scripts run in the recomputation, so the hooks are installed before it.
             var sees = snapshot.Turn >= 1;
             battle.IsBeforeGame = !sees;
             // loadMapResources: the lighting of the restored map, then every unit's field of view. The saved spotting and discovery stay:
             // the recomputation only adds to them.
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
-            if (sees && battle.VisibilityScriptRefusal(content) is null) battle.RecalculateFov();
+            if (sees && battle.VisibilityScriptRefusal(content) is null)
+            {
+                if (BattleVisibilityScripts.For(content) is { } scripts) battle.Hooks = scripts;
+                battle.RecalculateFov();
+            }
         }
         catch (Exception failure) when (failure is InvalidOperationException or MapGenerationException)
         {

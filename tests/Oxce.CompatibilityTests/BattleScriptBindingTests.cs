@@ -257,15 +257,15 @@ public sealed partial class BattleScriptBindingTests
         var names = reachable.Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);
         // Every bound name is a catalog binding a const visibilityUnit script can call, or the hidden loop start of a bound list.
         Assert.Equal("", string.Join(",", BattleScriptBindings.Names.Where(name => !names.Contains(name) && !(name.EndsWith(".init", StringComparison.Ordinal) && names.Contains(name[..^5] + ".list")))));
-        var unbound = reachable.Where(static binding => !BattleScriptBindings.TryGet(binding.Name, out _)).ToArray();
+        var unbound = reachable.Where(static binding => !BattleScriptBindings.IsBound(binding)).ToArray();
         Assert.Equal(382, reachable.Count);
-        // The deferred part: the tag getters (they read the content's tag tables and initial values, which the battle does not hold) and the mod's
-        // runtime sound and sprite offsets (the loader's resource sets).
+        // What the host leaves out, which the visibility gate refuses before a command changes anything: the mod's runtime sound and sprite offsets (the
+        // loader's resource sets, which the port does not build) and the geoscape soldier's own tags (no soldier state keeps tag values). The getTag getters
+        // of the units, the items and the rules are bound.
         Assert.Equal(
-            "BattleItem.getTag BattleUnit.getTag GeoscapeSoldier.getTag RuleArmor.getTag RuleItem.getTag RuleMod.getSoundOffsetBattle RuleMod.getSoundOffsetGeo RuleMod.getSpriteOffsetBasebits " +
-            "RuleMod.getSpriteOffsetBigobs RuleMod.getSpriteOffsetFloorob RuleMod.getSpriteOffsetHandob RuleMod.getSpriteOffsetHit RuleMod.getSpriteOffsetSmoke RuleMod.getTag RuleResearch.getTag " +
-            "RuleSkill.getTag RuleSoldier.getTag",
+            "GeoscapeSoldier.getTag RuleMod.getSoundOffsetBattle RuleMod.getSoundOffsetGeo RuleMod.getSpriteOffsetBasebits RuleMod.getSpriteOffsetBigobs " +
+            "RuleMod.getSpriteOffsetFloorob RuleMod.getSpriteOffsetHandob RuleMod.getSpriteOffsetHit RuleMod.getSpriteOffsetSmoke",
             string.Join(" ", unbound.Select(static binding => binding.Name).Distinct().Order(StringComparer.Ordinal)));
-        Assert.Equal(20, unbound.Length);
+        Assert.Equal(9, unbound.Length);
     }
 }

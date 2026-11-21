@@ -437,7 +437,7 @@ internal sealed partial class BattleSight
     /// camouflage and its own anti-camouflage; a burning target has none and is never dark), the tile's darkness deciding, and a quarter tile of
     /// buffer.
     /// </summary>
-    internal int VisibleDistanceMaxVoxel(int tile, BattleUnit current, BattleUnit? target)
+    internal (int Voxel, int UnitMaxTile) VisibleDistanceMax(int tile, BattleUnit current, BattleUnit? target)
     {
         var targetIsDark = _map.Shade(tile) > _maxDarknessToSeeUnits;
         BattleUnit? seen = target;
@@ -458,8 +458,9 @@ internal sealed partial class BattleSight
             day = MaxViewDistance(day, targetArmor.CamouflageAtDay, ownArmor.AntiCamouflageAtDay);
         }
         var result = Math.Min(_maxVoxelViewDistance, (targetIsDark ? dark : day) * TileXy);
-        // A small buffer that lets a very short visibility distance work in smoke, and some diagonal directions still be visible.
-        return result + TileXy / 4;
+        // A small buffer that lets a very short visibility distance work in smoke, and some diagonal directions still be visible; the second value
+        // is the unit's own distance in tiles, the better of its dark and day ones under the global maximum, whatever the tile's darkness.
+        return (result + TileXy / 4, Math.Min(_maxViewDistance, Math.Max(dark, day)));
     }
 
     /// <summary>
@@ -498,7 +499,7 @@ internal sealed partial class BattleSight
     /// <summary>
     /// TileEngine::visible: whether the unit sees the unit on a tile. Friends are always seen; nobody sees beyond the maximum view distance;
     /// psi vision senses a unit through anything; otherwise the unit's eye must reach the target (<see cref="CanTargetUnit"/>) with enough
-    /// visibility quality left after the distance, smoke and fire. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>; a battle that binds one is refused until branch 8.)
+    /// visibility quality left after the distance, smoke and fire. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>.)
     /// </summary>
     public bool Visible(BattleUnit current, int tile)
     {
@@ -522,7 +523,7 @@ internal sealed partial class BattleSight
             if (distanceSq <= psiVision * psiVision) return true; // we already sense the unit, no need to check obstacles or smoke
         }
 
-        var maxVoxel = VisibleDistanceMaxVoxel(tile, current, target);
+        var (maxVoxel, unitMaxTile) = VisibleDistanceMax(tile, current, target);
         var origin = SightOriginVoxel(current);
         var seen = CanTargetUnit(origin, tile, out var scan, current);
 
@@ -536,7 +537,8 @@ internal sealed partial class BattleSight
             // 16 the voxel scale; a larger maximum view distance from the ruleset keeps the smoke's effect.
             var quality = unchecked(maxVoxel - distance -
                 ((smoke - smokeNear / 2) * smokeFactor + (fire - fireNear / 2) * fireFactor) * maxVoxel / (3 * 20 * 100 * 16));
-            seen = 0 < _battle.Hooks.VisibilityUnit(current, target, tile, quality);
+            var inputs = new BattleVisibilityInputs(_battle, current, target, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear);
+            seen = 0 < _battle.Hooks.VisibilityUnit(inputs, quality);
         }
         return seen;
     }

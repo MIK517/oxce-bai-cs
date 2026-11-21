@@ -91,6 +91,9 @@ internal sealed partial class BattleState
     /// <summary>The tactical script hooks the rules call; the default does nothing (see <see cref="IBattleHooks"/>).</summary>
     internal IBattleHooks Hooks { get; set; } = DefaultBattleHooks.Instance;
 
+    /// <summary>The battle's script host (the object model its scripts read), made by the hooks that run a script; null until one runs.</summary>
+    internal BattleScriptHost? ScriptHost { get; set; }
+
     /// <summary>BattleUnit::deriveHostileRank: the alien ranks whose index is a hostile unit's unified rank.</summary>
     private static readonly string[] HostileRanks =
     [
