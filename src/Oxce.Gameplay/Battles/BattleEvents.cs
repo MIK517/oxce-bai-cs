@@ -58,15 +58,79 @@ public sealed record UnitCloseQuartersFailed(int UnitId, int DefenderId, BattleP
 /// a runtime command (the generator's explosions, the battlescape's opening falls) stays in the sink until the next command empties it, so no
 /// command returns it. Where a handler's own event must follow the events of the rules it runs, it raises it through the sink.
 /// </summary>
-internal sealed class BattleEventSink
+internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = null, Func<BattlePosition, byte>? factionsKnowing = null)
 {
     private readonly List<ICampaignEvent> _events = [];
+    private readonly Dictionary<ICampaignEvent, BattleEventStamp> _stamps = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Raises <paramref name="battleEvent"/> after what was raised before it.</summary>
+    /// <summary>Raises <paramref name="battleEvent"/> after what was raised before it, stamped with who sees the units it names.</summary>
     public void Add(ICampaignEvent battleEvent)
     {
         ArgumentNullException.ThrowIfNull(battleEvent);
         _events.Add(battleEvent);
+        Stamp(battleEvent);
+    }
+
+    /// <summary>
+    /// Stamps an event this sink did not raise (a command's own result event) with who sees its units now, unless it is stamped or
+    /// names no unit. The stamps live until the next command empties the sink, so the session can filter what the command returned.
+    /// </summary>
+    public void Stamp(ICampaignEvent battleEvent)
+    {
+        if (factionsSeeing is null || _stamps.ContainsKey(battleEvent)) return;
+        if (BattleEventAudience.PlaceOf(battleEvent) is { } place)
+        {
+            _stamps[battleEvent] = new BattleEventStamp(new Dictionary<int, byte>(), new Dictionary<int, byte>(), factionsKnowing?.Invoke(place) ?? 0);
+            return;
+        }
+        if (BattleEventAudience.Named(battleEvent) is not { } named) return;
+        var masks = new Dictionary<int, byte>();
+        var owners = new Dictionary<int, byte>();
+        foreach (var id in named.Ids)
+        {
+            if (id < 0) continue;
+            masks[id] = factionsSeeing(id, named.Own);
+            owners[id] = factionsSeeing(id, true);
+        }
+        _stamps[battleEvent] = new BattleEventStamp(masks, owners);
+    }
+
+    /// <summary>Stamps the events of a command's result.</summary>
+    public void Stamp(IEnumerable<ICampaignEvent> battleEvents)
+    {
+        foreach (var battleEvent in battleEvents) Stamp(battleEvent);
+    }
+
+    /// <summary>
+    /// The events as the viewer may see them (see <see cref="BattleEventAudience"/>): an event with no rule passes, one with a rule and
+    /// no stamp is dropped, and a viewer of no side (null) sees no unit. The same list comes back when nothing changed.
+    /// </summary>
+    public IReadOnlyList<ICampaignEvent> ShownTo(IReadOnlyList<ICampaignEvent> events, Func<BattleViewer?> readViewer)
+    {
+        var read = false;
+        BattleViewer? viewer = null;
+        List<ICampaignEvent>? shown = null;
+        for (var index = 0; index < events.Count; index++)
+        {
+            var original = events[index];
+            ICampaignEvent? result = original;
+            if (_stamps.TryGetValue(original, out var stamp))
+            {
+                if (!read)
+                {
+                    viewer = readViewer();
+                    read = true;
+                }
+                var view = new BattleEventAudience.Viewing(
+                    id => viewer is { } side && stamp.Sees(id, side.Faction), id => viewer is { } side && stamp.Owns(id, side.Faction),
+                    viewer is { } placeSide && stamp.KnowsPlace(placeSide.Faction));
+                result = BattleEventAudience.Show(original, view);
+            }
+            else if (BattleEventAudience.IsFiltered(original)) result = null;
+            if (!ReferenceEquals(result, original) && shown is null) shown = [.. events.Take(index)];
+            if (shown is not null && result is not null) shown.Add(result);
+        }
+        return shown ?? events;
     }
 
     public int Count => _events.Count;
@@ -78,7 +142,11 @@ internal sealed class BattleEventSink
     public IReadOnlyList<T> Of<T>() where T : ICampaignEvent => [.. _events.OfType<T>()];
 
     /// <summary>Forgets what was raised (a command starts with an empty sink).</summary>
-    public void Clear() => _events.Clear();
+    public void Clear()
+    {
+        _events.Clear();
+        _stamps.Clear();
+    }
 
     /// <summary>Takes the raised events and empties the sink.</summary>
     public IReadOnlyList<ICampaignEvent> Drain()

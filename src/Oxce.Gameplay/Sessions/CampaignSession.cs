@@ -149,7 +149,9 @@ public sealed class CampaignSession
             if (command is IUnitCommand unit && Authorize(actor, unit) is { } refusal) return Refuse(refusal);
             var result = _commands.Execute(actor, command);
             Broadcast(new SessionEvents(actor, command, result.Events));
-            return result;
+            // The sender's own answer is filtered for its viewer too: a reaction shot by a unit it has not spotted keeps its trajectory only.
+            var shown = ViewFor(actor, result.Events);
+            return ReferenceEquals(shown, result.Events) ? result : new CampaignCommandResult(shown);
         }
     }
 
@@ -178,6 +180,10 @@ public sealed class CampaignSession
             : SessionReasons.Unknown(command.UnitId);
     }
 
+    /// <summary>The events a player may see: the battle's filter for the player's viewer (null viewer: no unit), other events as they are.</summary>
+    private IReadOnlyList<ICampaignEvent> ViewFor(PlayerId player, IReadOnlyList<ICampaignEvent> events) =>
+        _battle is { } battle && _ownership is { } ownership ? battle.FilterEvents(events, () => ownership.ViewerOf(player)) : events;
+
     private void Broadcast(SessionEvents batch)
     {
         // A refusal changed nothing, so it is the sender's answer only (ADR 0037 rule 3).
@@ -188,7 +194,13 @@ public sealed class CampaignSession
             foreach (var attachment in _attachments.ToArray())
             {
                 if (attachment.Client is not { } client) continue;
-                try { client.OnEvents(batch); }
+                // Each client hears the events its viewer may see; one with nothing left to hear is not called. The sender's command goes to
+                // the sender (and to everyone for a host command), not to the other players.
+                var shown = ViewFor(attachment.Player, batch.Events);
+                if (shown.Count == 0) continue;
+                var own = batch.Actor == attachment.Player || batch.Actor == PlayerId.Host;
+                var heard = ReferenceEquals(shown, batch.Events) && (own || batch.Command is null) ? batch : new SessionEvents(batch.Actor, own ? batch.Command : null, shown);
+                try { client.OnEvents(heard); }
                 catch (Exception exception)
                 {
                     // A broken observer must not undo a committed command or starve the other clients.
@@ -244,7 +256,7 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
     /// </summary>
     public TQuery? GetQuery<TQuery>() where TQuery : class =>
         _session.GetQuery<TQuery>() is { } query and not (CampaignState or ICampaignCommandTarget or IActorCommandTarget
-            or IBattleControllerQuery or IBattleQuery or IBattleViewQuery or IBattleInventoryQuery or IBattleBriefingQuery)
+            or IBattleControllerQuery or IBattleEventAudience or IBattleQuery or IBattleViewQuery or IBattleInventoryQuery or IBattleBriefingQuery)
             ? query
             : null;
 

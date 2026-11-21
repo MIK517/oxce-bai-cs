@@ -182,6 +182,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1)).ToArray()
         : []);
 
+    public IReadOnlyList<ICampaignEvent> FilterEvents(IReadOnlyList<ICampaignEvent> events, Func<BattleViewer?> viewer) =>
+        campaign.Read(() => _battle is { } battle ? battle.Events.ShownTo(events, viewer) : [.. events.Where(static raised => !BattleEventAudience.IsFiltered(raised))]);
+
     public BattleOverview? QueryBattle(BattleViewer viewer) => campaign.Read(() => _battle?.Overview(viewer));
 
     private CampaignCommandResult Start(StartBattle command)

@@ -113,9 +113,12 @@ public sealed class CampaignSessionTests
 
         var batch = Assert.Single(left.Batches);
         Assert.Equal(Second, batch.Actor);
-        Assert.Same(command, batch.Command);
+        // The other players hear the events, not the sender's command (audit B2); the sender hears its own.
+        Assert.Null(batch.Command);
         Assert.IsType<UfoContactLost>(Assert.Single(batch.Events));
-        Assert.Same(batch, Assert.Single(right.Batches));
+        var own = Assert.Single(right.Batches);
+        Assert.Same(command, own.Command);
+        Assert.Equal(batch.Events, own.Events);
     }
 
     [Fact]

@@ -1,0 +1,478 @@
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Sessions;
+using Xunit;
+using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleTestSupport;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// Phase 7 branch 6 S2 (audit B2; port structure, no reference function): the sink stamps each event, when it is raised, with the
+/// factions that see each unit it names, and the session filters a committed batch for every client's viewer and for the sender's own
+/// answer (ADR 0037, the plan's "Hidden information").
+/// </summary>
+public sealed class BattleEventFilterTests
+{
+    private const int FirstVehicle = BattleState.MaximumSoldierId;
+    private static readonly PlayerId HostilePlayer = new(1);
+
+    private sealed class Recorder : ISessionClient
+    {
+        public List<SessionEvents> Batches { get; } = [];
+
+        public void OnEvents(SessionEvents batch) => Batches.Add(batch);
+    }
+
+    private static (CampaignState Campaign, BattleState Battle, CampaignSession Session, BattleUnit Alien) Playing()
+    {
+        var (campaign, _) = Requested(Rules, "UFO_CRAFTED", [new("VEHICLE", 0), new("VEHICLE_B", 0)]);
+        Started(campaign);
+        var battle = Battle(campaign);
+        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+        Assert.IsType<BattleFirstTurnStarted>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
+        var alien = battle.Units.First(static unit => unit.Faction == BattleFaction.Hostile);
+        // A second slot owns the alien, so its player has a viewer of the hostile side; nobody has spotted anyone yet.
+        alien.Controller = BattleController.Human(1);
+        battle.SetSpotted(alien, BattleFaction.Player, false);
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, false);
+        var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        session.UseCampaign(campaign);
+        battle.Events.Clear();
+        return (campaign, battle, session, alien);
+    }
+
+    /// <summary>What each of two viewers gets of events the battle raised (through the host's filter, as the session applies it).</summary>
+    private static (IReadOnlyList<ICampaignEvent> Player, IReadOnlyList<ICampaignEvent> Hostile) Shown(CampaignState campaign, params ICampaignEvent[] events)
+    {
+        var host = ((ICampaignQueryProvider)campaign).GetQuery<IBattleHostQueries>()!;
+        return (host.FilterEvents(events, static () => new BattleViewer(BattleFaction.Player)), host.FilterEvents(events, static () => new BattleViewer(BattleFaction.Hostile, 1)));
+    }
+
+    private static BattleUnit Vehicle(BattleState battle) => battle.Units.First(static unit => unit.Id == FirstVehicle);
+
+    private static BattleUnit SecondVehicle(BattleState battle) => battle.Units.First(static unit => unit.Id == FirstVehicle + 1);
+
+    [Fact]
+    public void AnEventAboutAnUnseenUnitIsDroppedAndOneAboutASeenUnitPasses()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var died = new UnitDied(alien.Id, FirstVehicle);
+        battle.Events.Add(died);
+        var (player, hostile) = Shown(campaign, died);
+        Assert.Empty(player);
+        // The hostile side sees its alien die, but not the vehicle that killed it.
+        Assert.Equal(new UnitDied(alien.Id, -1), Assert.Single(hostile));
+        // Once spotted the player sees the next one; the earlier one keeps the stamp of the moment it was raised.
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        var ignited = new UnitIgnited(alien.Id, 2);
+        battle.Events.Add(ignited);
+        Assert.Empty(Shown(campaign, died).Player);
+        Assert.Same(ignited, Assert.Single(Shown(campaign, ignited).Player));
+    }
+
+    [Fact]
+    public void AnUnseenKillerOrAttackerIsBlankedAndTheEventKept()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var hit = new UnitHit(FirstVehicle, alien.Id, 12, 30);
+        var died = new UnitDied(FirstVehicle, alien.Id);
+        var down = new UnitKnockedOut(FirstVehicle, alien.Id);
+        battle.Events.Add(hit);
+        battle.Events.Add(died);
+        battle.Events.Add(down);
+        var (player, hostile) = Shown(campaign, hit, died, down);
+        Assert.Equal<ICampaignEvent>([new UnitHit(FirstVehicle, -1, 12, 30), new UnitDied(FirstVehicle, -1), new UnitKnockedOut(FirstVehicle, -1)], player);
+        // The hostile side has not spotted the vehicle: it sees neither the hit nor the death of the vehicle.
+        Assert.Empty(hostile);
+    }
+
+    [Fact]
+    public void AShotByAnUnseenShooterKeepsItsTrajectoryAndLosesTheShooterAndItsItems()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        BattlePosition[] path = [new(1, 1, 0), new(2, 1, 0), new(3, 1, 0)];
+        var shot = new UnitFired(alien.Id, 40, 41, BattleAimKind.SnapShot, path, 4);
+        battle.Events.Add(shot);
+        var (player, hostile) = Shown(campaign, shot);
+        var blanked = Assert.IsType<UnitFired>(Assert.Single(player));
+        Assert.Equal((-1, -1, -1), (blanked.UnitId, blanked.ItemId, blanked.AmmoItemId));
+        Assert.Equal(path, blanked.Trajectory);
+        Assert.Equal((BattleAimKind.SnapShot, 4), (blanked.Kind, blanked.Impact));
+        Assert.Same(shot, Assert.Single(hostile));
+    }
+
+    [Fact]
+    public void AMeleeStrikeShowsTheSideTheViewerSeesAndIsDroppedWhenItSeesNeither()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var voxel = new BattlePosition(8, 8, 0);
+        var strike = new UnitMeleeAttacked(alien.Id, 50, FirstVehicle, voxel, 0, true);
+        var terrain = new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 3, false);
+        battle.Events.Add(strike);
+        battle.Events.Add(terrain);
+        Assert.Equal(new UnitMeleeAttacked(-1, -1, FirstVehicle, voxel, 0, true), Assert.Single(Shown(campaign, strike, terrain).Player));
+        var target = new BattlePosition(1, 1, 0);
+        var seenFirst = new UnitCloseQuartersFailed(alien.Id, FirstVehicle, target, 2, 4, 3);
+        var seenSecond = new UnitCloseQuartersFailed(FirstVehicle, alien.Id, target, 2, 4, 3);
+        battle.Events.Add(seenFirst);
+        battle.Events.Add(seenSecond);
+        // The unseen defender's time units and energy are not shown.
+        Assert.Equal(new UnitCloseQuartersFailed(FirstVehicle, -1, target, 2, 0, 0), Assert.Single(Shown(campaign, seenFirst, seenSecond).Player));
+    }
+
+    [Fact]
+    public void AnEventAboutAUnitsOwnStateReachesItsOwnFactionOnlyEvenWhenSpotted()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, true);
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        ICampaignEvent[] own =
+        [
+            new UnitSelected(FirstVehicle, true), new UnitSkipped(FirstVehicle, -1, true), new TimeUnitReserveChanged(FirstVehicle, BattleReserveKind.None, false, true),
+            new ItemPrimed(FirstVehicle, 9, 2), new UnitsSpotted(FirstVehicle, [alien.Id]), new ActiveHandChanged(FirstVehicle, true),
+            new InventoryItemMoved(FirstVehicle, 9, "STR_RIGHT_HAND", "STR_BELT", 0, 0, 4),
+        ];
+        foreach (var raised in own) battle.Events.Add(raised);
+        var (player, hostile) = Shown(campaign, own);
+        Assert.Equal(own, player);
+        Assert.Empty(hostile);
+        // Seen movement of the same spotted unit is shown to the hostile side, without what it cost.
+        var step = new UnitStepped(FirstVehicle, new BattlePosition(1, 1, 0), new BattlePosition(2, 1, 0), 2, 4, 3);
+        battle.Events.Add(step);
+        Assert.Equal(step with { TimeUnitsSpent = 0, EnergySpent = 0 }, Assert.Single(Shown(campaign, step).Hostile));
+        Assert.Same(step, Assert.Single(Shown(campaign, step).Player));
+    }
+
+    [Fact]
+    public void EventsThatNameNoUnitAndNonBattleEventsPassToEveryViewer()
+    {
+        var (campaign, battle, _, _) = Playing();
+        ICampaignEvent[] open = [new BriefingOpened("A", "B"), new CampaignActionBlocked("no")];
+        var (player, hostile) = Shown(campaign, open);
+        Assert.Equal(open, player);
+        Assert.Equal(open, hostile);
+        // A viewer of no side sees no unit but still gets the rest.
+        var host = ((ICampaignQueryProvider)campaign).GetQuery<IBattleHostQueries>()!;
+        var mixed = new UnitIgnited(FirstVehicle, 1);
+        battle.Events.Add(mixed);
+        Assert.Equal(open, host.FilterEvents([.. open, mixed], static () => null));
+    }
+
+    [Fact]
+    public void ACommandsOwnResultEventsAreStampedAndEveryBattleEventTypeHasARule()
+    {
+        var (campaign, _, session, _) = Playing();
+        using var local = session.Attach(PlayerId.Local);
+        var selected = local.Execute(new SelectUnit(FirstVehicle)).Events.OfType<UnitSelected>().Single();
+        Assert.Empty(Shown(campaign, selected).Hostile);
+        Assert.Same(selected, Assert.Single(Shown(campaign, selected).Player));
+        var events = typeof(BattleState).Assembly.GetTypes()
+            .Where(static type => type.Namespace == typeof(BattleState).Namespace && !type.IsAbstract && typeof(ICampaignEvent).IsAssignableFrom(type)).ToArray();
+        Assert.NotEmpty(events);
+        Assert.All(events, type => Assert.True(BattleEventAudience.Classified.Contains(type) || BattleEventAudience.Placed.Contains(type) || BattleEventAudience.UnitLess.Contains(type), $"{type.Name} has no audience rule"));
+        Assert.Empty(BattleEventAudience.Classified.Intersect(BattleEventAudience.UnitLess));
+        Assert.Empty(BattleEventAudience.Placed.Intersect(BattleEventAudience.UnitLess));
+        Assert.Empty(BattleEventAudience.Placed.Intersect(BattleEventAudience.Classified));
+    }
+
+    [Fact]
+    public void TheSessionFiltersEachClientsBatchAndKeepsTheSendersCommandFromTheOthers()
+    {
+        var (_, battle, session, _) = Playing();
+        // A second slot of the first side, the hostile slot (the alien) and the sender.
+        SecondVehicle(battle).Controller = BattleController.Human(2);
+        var senderEars = new Recorder();
+        var friendEars = new Recorder();
+        var enemyEars = new Recorder();
+        using var sender = session.Attach(PlayerId.Local, senderEars);
+        using var friend = session.Attach(new PlayerId(2), friendEars);
+        using var enemy = session.Attach(HostilePlayer, enemyEars);
+        var command = new SelectUnit(FirstVehicle);
+        var selected = sender.Execute(command).Events.OfType<UnitSelected>().Single();
+        // The sender hears its own command with its events; the other player of the side hears the events only; the hostile side hears nothing.
+        var own = Assert.Single(senderEars.Batches);
+        Assert.Same(command, own.Command);
+        Assert.Same(selected, Assert.Single(own.Events));
+        var heard = Assert.Single(friendEars.Batches);
+        Assert.Equal(PlayerId.Local, heard.Actor);
+        Assert.Null(heard.Command);
+        Assert.Same(selected, Assert.Single(heard.Events));
+        Assert.Empty(enemyEars.Batches);
+    }
+
+    /// <summary>A command target that makes the battle raise a shot by the alien during the sender's command, as a reaction would.</summary>
+    private sealed class ReactionTarget(BattleState battle, BattleUnit alien) : IActorCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command) => Execute(PlayerId.Local, command);
+
+        public CampaignCommandResult Execute(PlayerId actor, ICampaignCommand command)
+        {
+            var shot = new UnitFired(alien.Id, 40, 41, BattleAimKind.SnapShot, [new BattlePosition(1, 1, 0)], 4);
+            battle.Events.Add(shot);
+            var selected = new UnitSelected(FirstVehicle, true);
+            battle.Events.Stamp(selected);
+            return new CampaignCommandResult([selected, shot]);
+        }
+    }
+
+    [Fact]
+    public void TheSendersOwnAnswerAndItsClientsBatchAreFilteredForItsViewer()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var session = new CampaignSession(new ReactionTarget(battle, alien), campaign, static () => TimeSpan.Zero);
+        session.UseCampaign(campaign);
+        var ears = new Recorder();
+        using var sender = session.Attach(PlayerId.Local, ears);
+        var answered = sender.Execute(new SelectUnit(FirstVehicle));
+        var fired = answered.Events.OfType<UnitFired>().Single();
+        Assert.Equal((-1, -1, -1), (fired.UnitId, fired.ItemId, fired.AmmoItemId));
+        Assert.Equal(2, answered.Events.Count);
+        Assert.Equal(answered.Events, Assert.Single(ears.Batches).Events);
+    }
+
+    private static ICampaignEvent Single(IReadOnlyList<ICampaignEvent> events) => Assert.Single(events);
+
+    [Fact]
+    public void ATargetsHealthAndHealthLostReachItsOwnSideOnly()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, true);
+        var onAlien = new UnitHit(alien.Id, FirstVehicle, 12, 30);
+        var onVehicle = new UnitHit(FirstVehicle, alien.Id, 7, 21);
+        battle.Events.Add(onAlien);
+        battle.Events.Add(onVehicle);
+        var (player, hostile) = Shown(campaign, onAlien, onVehicle);
+        Assert.Equal<ICampaignEvent>([new UnitHit(alien.Id, FirstVehicle, -1, -1), onVehicle], player);
+        Assert.Equal<ICampaignEvent>([onAlien, new UnitHit(FirstVehicle, alien.Id, -1, -1)], hostile);
+    }
+
+    [Fact]
+    public void AnAttackStopReasonIsItsOwnSidesAndAWalkOrTurnKeepsOnlyItsMovementForTheOtherSide()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var vehicle = Vehicle(battle);
+        battle.SetSpotted(vehicle, BattleFaction.Hostile, true);
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        var stopped = new UnitAttackStopped(FirstVehicle, 9, BattleAimKind.AimedShot, "STR_NO_AMMUNITION_LOADED");
+        var end = new UnitWalkEnded(FirstVehicle, BattleWalkStop.NotEnoughTimeUnits, 2, 8, 4, new BattlePosition(3, 1, 0));
+        var turn = new UnitTurned(FirstVehicle, 3, 2, 2, BattleTurnStop.ReservedTimeUnits);
+        var step = new UnitStepped(FirstVehicle, new BattlePosition(1, 1, 0), new BattlePosition(2, 1, 0), 2, 4, 3);
+        var walkTurn = new UnitWalkTurned(FirstVehicle, 3, 1);
+        var door = new UnitWalkOpenedDoor(FirstVehicle, BattleDoorResult.None, 1, null, 4);
+        var kneel = new UnitKneeled(FirstVehicle, true, 4);
+        ICampaignEvent[] all = [stopped, step, walkTurn, door, turn, end, kneel];
+        foreach (var raised in all) battle.Events.Add(raised);
+        var (player, hostile) = Shown(campaign, all);
+        // The vehicle's own side gets everything; the attack's stop reason is not told to the other side at all.
+        Assert.Equal(all, player);
+        Assert.Equal<ICampaignEvent>(
+        [
+            step with { TimeUnitsSpent = 0, EnergySpent = 0 }, walkTurn with { TimeUnitsSpent = 0 }, door with { TimeUnitsSpent = 0 },
+            turn with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived },
+            end with { Stop = BattleWalkStop.Arrived, TimeUnitsSpent = 0, EnergySpent = 0 }, kneel with { TimeUnitsSpent = 0 },
+        ], hostile);
+        // The alien's stop reason is the hostile side's only.
+        var alienStopped = new UnitAttackStopped(alien.Id, 9, BattleAimKind.AimedShot, "STR_NO_LINE_OF_FIRE");
+        battle.Events.Add(alienStopped);
+        Assert.Empty(Shown(campaign, alienStopped).Player);
+        Assert.Same(alienStopped, Single(Shown(campaign, alienStopped).Hostile));
+    }
+
+    [Fact]
+    public void ABlastOrFireReachesTheSideOnTurnAndTheFactionsThatKnowItsTile()
+    {
+        var (campaign, battle, _, _) = Playing();
+        var tile = battle.Map.TileIndex(new BattlePosition(3, 3, 0));
+        battle.Map.SetVisibility(tile, 0);
+        battle.Map.SetLastExplored(tile, BattleFaction.Hostile, 0);
+        battle.Map.SetDiscovered(tile, BattleTilePart.Floor, false, BattleFaction.Hostile);
+        var blast = new BattleExploded(new BattlePosition(3 * 16 + 8, 3 * 16 + 8, 12), 40, 4, false);
+        var fire = new TileIgnited(new BattlePosition(3, 3, 0), 2);
+        battle.Side = BattleFaction.Player;
+        battle.Events.Add(blast);
+        battle.Events.Add(fire);
+        var (player, hostile) = Shown(campaign, blast, fire);
+        Assert.Equal<ICampaignEvent>([blast, fire], player);
+        Assert.Empty(hostile);
+        // On the other side's turn the unseen blast stays hidden from the player and the side on turn gets it.
+        battle.Side = BattleFaction.Hostile;
+        var next = new BattleExploded(new BattlePosition(3 * 16 + 8, 3 * 16 + 8, 12), 20, 2, true);
+        var nextFire = new TileIgnited(new BattlePosition(3, 3, 0), 1);
+        battle.Events.Add(next);
+        battle.Events.Add(nextFire);
+        (player, hostile) = Shown(campaign, next, nextFire);
+        Assert.Empty(player);
+        Assert.Equal<ICampaignEvent>([next, nextFire], hostile);
+        // A tile the player sees shows it; one the hostile side has discovered shows it on the player's turn.
+        battle.Map.SetVisibility(tile, 1);
+        var seen = new BattleExploded(new BattlePosition(3 * 16 + 8, 3 * 16 + 8, 12), 20, 2, true);
+        battle.Events.Add(seen);
+        Assert.Same(seen, Single(Shown(campaign, seen).Player));
+        battle.Side = BattleFaction.Player;
+        battle.Map.SetVisibility(tile, 0);
+        battle.Map.SetDiscovered(tile, BattleTilePart.Floor, true, BattleFaction.Hostile);
+        var discovered = new TileIgnited(new BattlePosition(3, 3, 0), 3);
+        battle.Events.Add(discovered);
+        Assert.Same(discovered, Single(Shown(campaign, discovered).Hostile));
+    }
+
+    [Fact]
+    public void TheFirstTurnReachesEveryViewerWithTheSelectedUnitOfItsOwnSideOnly()
+    {
+        var (campaign, battle, _, _) = Playing();
+        var started = new BattleFirstTurnStarted(FirstVehicle);
+        var noUnit = new BattleFirstTurnStarted(-1);
+        battle.Events.Add(started);
+        battle.Events.Add(noUnit);
+        var (player, hostile) = Shown(campaign, started, noUnit);
+        Assert.Equal<ICampaignEvent>([started, noUnit], player);
+        Assert.Equal<ICampaignEvent>([new BattleFirstTurnStarted(-1), noUnit], hostile);
+    }
+
+    [Fact]
+    public void AConversionShowsTheUnitTheViewerSeesAndBlanksTheOther()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var converted = new UnitConverted(FirstVehicle, alien.Id);
+        battle.Events.Add(converted);
+        var (player, hostile) = Shown(campaign, converted);
+        Assert.Equal(new UnitConverted(FirstVehicle, -1), Single(player));
+        Assert.Equal(new UnitConverted(-1, alien.Id), Single(hostile));
+        var neither = new UnitConverted(999_990, 999_991);
+        battle.Events.Add(neither);
+        Assert.Empty(Shown(campaign, neither).Hostile);
+    }
+
+    [Fact]
+    public void EveryOtherUnitEventHasItsAudienceChecked()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var vehicle = Vehicle(battle);
+        // The vehicle is seen by both sides: whole-event types pass to both; the own-state types only to the vehicle's side.
+        battle.SetSpotted(vehicle, BattleFaction.Hostile, true);
+        ICampaignEvent[] shared =
+        [
+            new UnitFell(FirstVehicle, new BattlePosition(1, 1, 1), new BattlePosition(1, 1, 0)), new UnitIgnited(FirstVehicle, 2),
+            new UnitDied(FirstVehicle, -1), new UnitKnockedOut(FirstVehicle, -1),
+        ];
+        ICampaignEvent[] own =
+        [
+            new ItemUnprimed(FirstVehicle, 9), new InventoryAmmoLoaded(FirstVehicle, 9, 10, 0, -1, "", 4), new InventoryItemUnloaded(FirstVehicle, 9, 10, "STR_RIGHT_HAND", "STR_BELT", 4),
+            new HandForReactionsChanged(FirstVehicle, "STR_RIGHT_HAND", false, false), new UnitsSpotted(FirstVehicle, [alien.Id]),
+        ];
+        foreach (var raised in shared.Concat(own)) battle.Events.Add(raised);
+        var (player, hostile) = Shown(campaign, [.. shared, .. own]);
+        Assert.Equal<ICampaignEvent>([.. shared, .. own], player);
+        Assert.Equal(shared, hostile);
+        // The alien is unseen by the player: its walk's turn, fall and kneel never reach the player.
+        ICampaignEvent[] alienEvents = [new UnitFell(alien.Id, new BattlePosition(1, 1, 1), new BattlePosition(1, 1, 0)), new UnitKneeled(alien.Id, true, 4), new UnitWalkTurned(alien.Id, 1, 1)];
+        foreach (var raised in alienEvents) battle.Events.Add(raised);
+        Assert.Empty(Shown(campaign, alienEvents).Player);
+        Assert.Equal(alienEvents, Shown(campaign, alienEvents).Hostile);
+        // The briefing and the battle's start reach everyone.
+        ICampaignEvent[] open = [new BattleStarted("M", "D"), new BriefingOpened("A", "B"), new BriefingConfirmed(1, 2)];
+        var (openPlayer, openHostile) = Shown(campaign, open);
+        Assert.Equal(open, openPlayer);
+        Assert.Equal(open, openHostile);
+    }
+
+    [Fact]
+    public void ABattleEventWithARuleAndNoStampIsDroppedForEveryViewer()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var unstamped = new UnitDied(alien.Id, -1);
+        var blast = new BattleExploded(new BattlePosition(3, 3, 0), 40, 4, false);
+        var (player, hostile) = Shown(campaign, unstamped, blast);
+        Assert.Empty(player);
+        Assert.Empty(hostile);
+        // With no battle in play nothing of the battle's is delivered, the rest still is.
+        var (empty, _) = Requested(Rules, "UFO_CRAFTED", [new("VEHICLE", 0)]);
+        var host = ((ICampaignQueryProvider)empty).GetQuery<IBattleHostQueries>()!;
+        var open = new CampaignActionBlocked("no");
+        Assert.Same(open, Assert.Single(host.FilterEvents([unstamped, blast, open], static () => new BattleViewer(BattleFaction.Player))));
+        Assert.NotNull(battle);
+    }
+
+    [Fact]
+    public void AnAlwaysVisibleArmorIsSeenByThePlayerAndANeutralViewerSeesOnlySpottedUnits()
+    {
+        var arena = BattleSightTests.Flat(edit: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    alwaysVisible: true\n"));
+        var alien = arena.Alien;
+        arena.Forget();
+        Assert.False(alien.IsSpottedBy(BattleFaction.Player));
+        var burning = new UnitIgnited(alien.Id, 2);
+        var soldierBurning = new UnitIgnited(arena.Soldier.Id, 2);
+        arena.Battle.Events.Add(burning);
+        arena.Battle.Events.Add(soldierBurning);
+        var host = ((ICampaignQueryProvider)arena.Campaign).GetQuery<IBattleHostQueries>()!;
+        // The player sees the alien without having spotted it; a neutral viewer sees neither unit.
+        Assert.Same(burning, Single(host.FilterEvents([burning], static () => new BattleViewer(BattleFaction.Player))));
+        Assert.Empty(host.FilterEvents([burning, soldierBurning], static () => new BattleViewer(BattleFaction.Neutral)));
+        // Spotted by the neutral side, the alien shows to it.
+        arena.Battle.SetSpotted(alien, BattleFaction.Neutral, true);
+        var later = new UnitIgnited(alien.Id, 1);
+        arena.Battle.Events.Add(later);
+        Assert.Same(later, Single(host.FilterEvents([later], static () => new BattleViewer(BattleFaction.Neutral))));
+    }
+
+    /// <summary>A command target that raises a shot by the alien, as a reaction would, during a command of any sender.</summary>
+    [Fact]
+    public void OneHiddenShotReachesTwoClientsOfDifferentFactionsInDifferentForms()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var session = new CampaignSession(new ReactionTarget(battle, alien), campaign, static () => TimeSpan.Zero);
+        session.UseCampaign(campaign);
+        var playerEars = new Recorder();
+        var hostileEars = new Recorder();
+        using var sender = session.Attach(PlayerId.Local, playerEars);
+        using var enemy = session.Attach(HostilePlayer, hostileEars);
+        sender.Execute(new SelectUnit(FirstVehicle));
+        var forPlayer = Assert.IsType<UnitFired>(Assert.Single(playerEars.Batches).Events.OfType<UnitFired>().Single());
+        var forHostile = Assert.IsType<UnitFired>(Assert.Single(Assert.Single(hostileEars.Batches).Events));
+        Assert.Equal((-1, -1, -1), (forPlayer.UnitId, forPlayer.ItemId, forPlayer.AmmoItemId));
+        Assert.Equal(alien.Id, forHostile.UnitId);
+        Assert.Equal(forPlayer.Trajectory, forHostile.Trajectory);
+        Assert.Null(Assert.Single(hostileEars.Batches).Command);
+    }
+
+    [Fact]
+    public void AnUnseenWalkersStepsReachNeitherTheOtherFactionsClientNorItsQuery()
+    {
+        var arena = BattleSightTests.Flat(distance: 12);
+        var (soldier, alien) = (arena.Soldier, arena.Alien);
+        alien.Controller = BattleController.Human(1);
+        arena.Forget();
+        arena.Stand(alien, 22, 10, 2);
+        arena.Stand(soldier, 10, 10, 6);
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+        session.UseCampaign(arena.Campaign);
+        var localEars = new Recorder();
+        var hostileEars = new Recorder();
+        using var local = session.Attach(PlayerId.Local, localEars);
+        using var enemy = session.Attach(HostilePlayer, hostileEars);
+        Assert.False(soldier.IsSpottedBy(BattleFaction.Hostile));
+        var walked = local.Execute(new WalkUnit(soldier.Id, new BattlePosition(8, 10, 0)));
+        Assert.Contains(walked.Events, static raised => raised is UnitStepped);
+        Assert.False(soldier.IsSpottedBy(BattleFaction.Hostile));
+        // The walker's own client heard the steps; the hostile client heard nothing about the soldier, and its overview lacks it.
+        Assert.Contains(Assert.Single(localEars.Batches).Events, static raised => raised is UnitStepped);
+        Assert.Empty(hostileEars.Batches);
+        Assert.DoesNotContain(soldier.Id, enemy.Battle!.QueryBattle()!.Units.Select(static unit => unit.Id));
+    }
+
+    [Fact]
+    public void ASingleLocalClientOfTheOnlySideHearsTheWholeBatchWithItsCommand()
+    {
+        var (_, _, session, _) = Playing();
+        var ears = new Recorder();
+        using var local = session.Attach(PlayerId.Local, ears);
+        var command = new SelectUnit(FirstVehicle);
+        var answered = local.Execute(command);
+        var heard = Assert.Single(ears.Batches);
+        Assert.Same(command, heard.Command);
+        Assert.Same(answered.Events.Single(), Assert.Single(heard.Events));
+    }
+}

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
+using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
@@ -51,7 +52,41 @@ internal sealed partial class BattleState
     /// The ordered events the rules raise where an outcome happens (hits, deaths, blasts, fire, steps and falls). A battle in play has the
     /// <see cref="BattleRuntime"/>'s command empty it; every state, a trial copy included, has a sink of its own.
     /// </summary>
-    internal BattleEventSink Events { get; } = new();
+    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing);
+
+    private BattleEventSink? _events;
+
+    /// <summary>
+    /// The factions that see a unit now, a bit per <see cref="BattleFaction"/>, for the event sink's stamp (S2): its own faction always, the
+    /// player also through an always visible armor, the others once spotted. With <paramref name="ownOnly"/> only the unit's own faction.
+    /// A unit the battle does not hold is seen by nobody.
+    /// </summary>
+    private byte FactionsSeeing(int unitId, bool ownOnly)
+    {
+        var unit = _units.Find(candidate => candidate.Id == unitId);
+        if (unit is null) return 0;
+        if (ownOnly) return (byte)(1 << (int)unit.Faction);
+        byte mask = 0;
+        foreach (var faction in Enum.GetValues<BattleFaction>())
+            if (faction == BattleFaction.Player && Rules is not null ? unit.IsVisibleToPlayer(Rules) : Sees(faction, unit)) mask |= (byte)(1 << (int)faction);
+        return mask;
+    }
+
+    /// <summary>
+    /// The factions that know a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a blast or a fire: the side on turn
+    /// always (it draws what happens), the player through a visible tile (<c>Tile::getVisible</c>), the others through a tile they
+    /// have discovered or explored.
+    /// </summary>
+    private byte FactionsKnowing(BattlePosition tile)
+    {
+        var mask = (byte)(1 << (int)Side);
+        if (!Contains(tile)) return mask;
+        var index = Map.TileIndex(tile);
+        foreach (var faction in Enum.GetValues<BattleFaction>())
+            if (faction == BattleFaction.Player ? Map.IsVisible(index) : Map.LastExplored(index, faction) > 0 || Map.IsDiscovered(index, BattleTilePart.Floor, faction))
+                mask |= (byte)(1 << (int)faction);
+        return mask;
+    }
 
     /// <summary>The tactical script hooks the rules call; the default does nothing (see <see cref="IBattleHooks"/>).</summary>
     internal IBattleHooks Hooks { get; set; } = DefaultBattleHooks.Instance;

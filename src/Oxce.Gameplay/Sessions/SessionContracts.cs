@@ -49,16 +49,20 @@ public interface IUnitControllers
 }
 
 /// <summary>
-/// Receives every event the session commits, whoever caused it (ADR 0037 rule 3). Calls come in commit order, on
-/// the thread that executed the command, and must not submit commands.
+/// Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with
+/// nothing left to see is not delivered. Calls come in commit order, on the thread that executed the command, and must not submit commands.
 /// </summary>
 public interface ISessionClient
 {
     void OnEvents(SessionEvents batch);
 }
 
-/// <summary>The events of one committed command and the player who sent it.</summary>
-public sealed record SessionEvents(PlayerId Actor, ICampaignCommand Command, IReadOnlyList<ICampaignEvent> Events);
+/// <summary>
+/// The events of one committed command, as the receiving client may see them, and the player who sent it. <see cref="Command"/> is the
+/// sender's own command: the sender and every client hearing a host command get it, other players get null (they get the events,
+/// not what another player asked for).
+/// </summary>
+public sealed record SessionEvents(PlayerId Actor, ICampaignCommand? Command, IReadOnlyList<ICampaignEvent> Events);
 
 /// <summary>Classified refusals the session itself produces.</summary>
 public static class SessionReasons

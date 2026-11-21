@@ -126,6 +126,7 @@ public sealed class BattleSessionQueryTests
         Assert.Null(local.GetQuery<IActorCommandTarget>());
         Assert.Null(local.GetQuery<IBattleHostQueries>());
         Assert.Null(local.GetQuery<IBattleControllerQuery>());
+        Assert.Null(local.GetQuery<IBattleEventAudience>());
         Assert.Null(local.GetQuery<IBattleQuery>());
         Assert.Null(local.GetQuery<IBattleViewQuery>());
         Assert.Null(local.GetQuery<IBattleInventoryQuery>());

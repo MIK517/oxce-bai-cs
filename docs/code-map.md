@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 275 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 276 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 367 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 368 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 114 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -352,7 +352,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 275 files.
+`src/Oxce.Gameplay` - 276 files.
 
 ### `Oxce.Gameplay`
 
@@ -403,7 +403,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitMeleeAttacked` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A melee hit was struck (`ExplosionBState` for `BA_HIT`, after the roll): the unit that struck (-1 for none), its weapon, the unit it stru...
 - `BattleUnitController` (record) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - A unit and the player slot that controls it (ADR 0038); `ControllerSlot` is -1 for the AI.
 - `IBattleControllerQuery` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's controller table, for every faction.
-- `IBattleHostQueries` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's host-side queries: the viewer-taking ones and the controller table.
+- `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events the last battle command returned.
+- `IBattleHostQueries` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's host-side queries: the viewer-taking ones, the controller table and the event filter.
 - `MoveInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s drop: a unit's item goes to a position of an inventory section (a hand, a grid slot, or the ground of the unit'...
 - `AutoPlaceInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s Ctrl click: a ground item goes to the best section that holds it (the cheapest to reach a hand when `Smart`, th...
 - `InventoryFeature` (enum) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - What an inventory screen can ask for beyond the moves: the unload and the pre-battle priming run, the others are refused by their own names.
@@ -791,8 +792,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IHostRoutedCommands` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - A layer under the session that originates commands of its own (extensions).
 - `IUnitCommand` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - A command that addresses one battle unit by its stable ID.
 - `IUnitControllers` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - Which player controls a unit.
-- `ISessionClient` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - Receives every event the session commits, whoever caused it (ADR 0037 rule 3).
-- `SessionEvents` (record) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - The events of one committed command and the player who sent it.
+- `ISessionClient` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with nothing lef...
+- `SessionEvents` (record) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - The events of one committed command, as the receiving client may see them, and the player who sent it.
 - `SessionReasons` (class) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - Classified refusals the session itself produces.
 
 ## Oxce.Mods
@@ -1391,7 +1392,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 367 files.
+`tests/Oxce.CompatibilityTests` - 368 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1404,7 +1405,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>359 test classes</summary>
+<details><summary>360 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1417,6 +1418,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleDamageTests` ([BattleDamageTests.cs](../tests/Oxce.CompatibilityTests/BattleDamageTests.cs))
 - `BattleDoorTests` ([BattleDoorTests.cs](../tests/Oxce.CompatibilityTests/BattleDoorTests.cs))
 - `BattleEntryPointTests` ([BattleEntryPointTests.cs](../tests/Oxce.CompatibilityTests/BattleEntryPointTests.cs))
+- `BattleEventFilterTests` ([BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs))
 - `BattleExplosionTests` ([BattleExplosionTests.cs](../tests/Oxce.CompatibilityTests/BattleExplosionTests.cs))
 - `BattleFireTests` ([BattleFireTests.cs](../tests/Oxce.CompatibilityTests/BattleFireTests.cs))
 - `BattleFirstTurnTests` ([BattleFirstTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleFirstTurnTests.cs))
@@ -2018,6 +2020,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 ### Helpers nested in test classes
 
+- `BattleEventFilterTests.Recorder` (private class) [BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs)
 - `BattleMeleeTests.Recorder` (private class) [BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs)
 - `BattleRuntimeTests.Recorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
 - `BattleRuntimeTests.ViewerRecorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)

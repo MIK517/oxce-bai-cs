@@ -16,7 +16,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 |---|---|
 | S0 planning | Done (2026-11-21) |
 | S1 session queries and unit ownership (B1, B4) | Done (uncommitted, awaiting audit) |
-| S2 per-viewer events (B2) | Not started |
+| S2 per-viewer events (B2) | Done (uncommitted, awaiting audit) |
 | S3 host clock (B3) | Not started |
 | S4 contracts and layering (B5) | Not started |
 | S5 one projection per rule family (A5, first part) | Not started |
@@ -180,18 +180,66 @@ Port structure, no reference function. Plan row: [S1](phase-7-plan.md#branch-6--
   `Oxce.Engine`. The existing geoscape, screen and battle loop tests changed only in how they build the context.
 
 Open: `BattleInventoryScreen`'s default unit is the viewer's lowest slot's first unit, so a player holding two slots in
-its faction never defaults to the higher slot's units (Low; the engine has no player-to-slot map, so it stays open). `IBattlePlayerQueries.Refusal` is read by no client yet (S26). Events still go to every attached
-client unfiltered (S2). The viewer is recomputed from the controller table on every query, with allocations (cache it by
+its faction never defaults to the higher slot's units (Low; the engine has no player-to-slot map, so it stays open). `IBattlePlayerQueries.Refusal` is read by no client yet (S26). The viewer is recomputed from the controller table on every query, with allocations (cache it by
 battle revision if S16's AI turns make it a cost).
+
+## S2 — Per-viewer events (B2)
+
+Port structure, no reference function. Plan row: [S2](phase-7-plan.md#branch-6--battle-turns-and-ai).
+
+- **Stamp when raised.** `BattleEventSink` stamps every event with the factions that see each unit it names (a bit per
+  `BattleFaction`, `BattleState.FactionsSeeing`: the unit's own faction, the player also through an always visible armor,
+  others once spotted), the faction each unit belongs to, and for a blast or a fire the factions that know its tile
+  (`BattleState.FactionsKnowing`: the side on turn, the player through a visible tile, the others through a discovered or
+  explored one). A command's own result events (`UnitSelected`, the inventory and reserve events and the like) are
+  stamped in `BattleRuntime.Guard` when the result is assembled. The stamps live until the next command empties the sink.
+- **One table, `BattleEventAudience`.** Per event type: the unit IDs it names, whether only the unit's own faction hears it,
+  and what a viewer who does not see them gets. A test requires every `ICampaignEvent` of the `Battles` namespace to be in
+  the table, the place table or `UnitLess`, so a branch 6 event cannot be added unfiltered. A battle event with a rule and no
+  stamp is dropped (the filter fails closed), and with no battle in play the battle's events are dropped.
+  - Dropped when the unit it is about is unseen: `UnitHit`, `UnitDied`, `UnitKnockedOut`, `UnitIgnited`,
+    `UnitCloseQuartersFailed`, the walk and turn events, `UnitFell`, `UnitKneeled`, `UnitConverted` (both units unseen).
+  - Blanked to -1 when only mentioned: the attacker of a hit, the killer of a death or knock-out, the defender of a failed
+    close quarters check, and the unseen unit of a conversion. `UnitFired` by an unseen shooter keeps trajectory, kind and
+    impact and loses the unit, weapon and ammunition IDs. `UnitMeleeAttacked` shows the seen side and is dropped when neither is seen.
+  - Hidden state of a seen unit of another side (the reference shows health, time units and energy for the selected own unit
+    only): `UnitHit` shows -1 for the health lost and left, `UnitStepped`, `UnitWalkTurned`, `UnitWalkOpenedDoor`, `UnitTurned`,
+    `UnitWalkEnded`, `UnitKneeled` show 0 time units and energy spent, `UnitTurned.Stop` and `UnitWalkEnded.Stop` show
+    `Arrived`, and a failed close quarters check shows its defender's spend as 0 when the viewer's side does not own the defender.
+  - Own faction only (even when spotted): `UnitSelected`, `UnitSkipped`, `TimeUnitReserveChanged`, `ActiveHandChanged`,
+    `HandForReactionsChanged`, the inventory events, `ItemPrimed`/`ItemUnprimed`, `UnitsSpotted`, `UnitAttackStopped` (popState warns
+    the player's side only). `BattleFirstTurnStarted` reaches everyone; its selected unit shows to its own side only (-1 is no unit).
+  - By tile: `BattleExploded` (its voxel's tile) and `TileIgnited` reach the side on turn and the factions that know the tile.
+  - Everyone: the briefing events, `BattleStarted`, and every event that is not the battle's.
+- **The session applies it.** `IBattleEventAudience.FilterEvents(events, viewer)` is part of `IBattleHostQueries` (so
+  `SessionHandle.GetQuery` hands it out to nobody). `CampaignSession` filters each attached client's batch for its player's
+  viewer (`BattleUnitControllers.ViewerOf`, read once and only when a stamped event is in the batch) and the sender's returned
+  result. A client with nothing left to hear is not called. A player with no viewer sees no unit and gets the rest.
+- **The sender's command stays with the sender.** `SessionEvents.Command` is nullable: the sender, and every client for a host
+  command (clock, extensions), get it; other players get null. `CampaignSessionTests` changed for it.
+- Tests (`BattleEventFilterTests`): dropping and the stamp of the moment of raising, blanked killers and attackers, a shot by an
+  unseen shooter, melee and close quarters, health, spend and stop reasons, blasts and fires by tile and turn, the first turn,
+  conversions, an audience check for every other unit event type, an always visible armor and a neutral viewer, the fail-closed
+  cases, the table's coverage, the session's batches (sender, a player of the same side, the hostile side), one hidden shot to two
+  clients of different factions, an unseen walker's real `WalkUnit` reaching neither the other client nor its overview, and the sender's own answer.
+
+Moved to S26 (plan row and B2 decision updated): the battle client's replay of the session's batches (an `ISessionClient` in
+`src/`), with the AI turns' replay; no client in `src/` implements `ISessionClient` yet. Not a refusal: no player can reach it.
+Left as is: a blast shows its power and radius to every faction that knows its tile (the reference draws a big blast on any turn
+and does not hide the numbers; a client may use them). A unit that is only mentioned (an attacker, a killer) and seen keeps its ID.
 
 ## Next
 
-1. S2, per-viewer events (B2). S1 left the sink and the session's broadcast untouched: `CampaignSession.Broadcast`
-   still sends every batch to every client. Build on `IBattleHostQueries.QueryControllers` (the viewer of a player is
-   `BattleUnitControllers.ViewerOf`) and `SessionHandle.Battle`. S2–S8 (the audit rows) come before S9, the first rule
-   slice. No refusal of this branch's own is open after S1.
+1. S3, the host clock (B3): clock requests (speed, cover, interrupt, advance) become commands with a sender, the host loop
+   pumps the clock once per frame, and the dogfight timer and "time can run" move to the host. `GeoscapeClient` stops
+   interpreting a host failure (A4's remainder). S2 left `SessionEvents.Command` null for other players (host commands keep
+   it) and filters every batch through `IBattleHostQueries.FilterEvents`; a clock command raised by the host reaches all
+   clients with its command. S3–S8 (the audit rows) come before S9, the first rule slice. No refusal of this branch's own is
+   open after S2.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
-3. S9–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own.
-4. S26 and S27 (client), then S28 (acceptance and the AI timings).
+3. S9–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
+   event type needs a row in `BattleEventAudience` (a test fails without it).
+4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
+   in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result.
 5. The branch audit (`git diff main...HEAD`), after every refusal this branch owns has retired.

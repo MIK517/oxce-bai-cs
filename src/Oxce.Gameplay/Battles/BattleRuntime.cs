@@ -121,15 +121,22 @@ internal sealed class BattleRuntime
             if (!returnRaised)
             {
                 Events.Clear();
+                Events.Stamp(result.Events);
                 return result;
             }
             // A command's own result carries its own events; what the rules raised along the way follows in order. A refusal returns its reason alone.
-            if (Events.Count == 0) return result;
+            // The result's events are stamped with who sees their units (the rules' events were stamped as they were raised), for the session's per-viewer filter.
+            if (Events.Count == 0)
+            {
+                Events.Stamp(result.Events);
+                return result;
+            }
             if (result.Events.Any(static raised => raised is CampaignActionBlocked))
             {
                 Events.Clear();
                 return result;
             }
+            Events.Stamp(result.Events);
             return new CampaignCommandResult([.. result.Events, .. Events.Drain()]);
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
