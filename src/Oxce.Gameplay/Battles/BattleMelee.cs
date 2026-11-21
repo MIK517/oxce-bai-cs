@@ -21,8 +21,8 @@ internal sealed partial class BattleState
     /// <summary>RuleItem::getMeleeBonus(attack): the item's melee power with the bonus of the attacker (a bonus written as code is refused at the briefing).</summary>
     private int MeleeBonus(BattleItem item, in BattleAttack attack)
     {
-        var rule = ItemRuleOf(item.ItemType);
-        var bonus = RequiredRules.BattleItem(item.ItemType).Combat.StatBonuses.Melee;
+        var rule = item.Rule;
+        var bonus = item.BattleRule.Combat.StatBonuses.Melee;
         var power = bonus.IsScript ? rule.MeleePower : bonus.Evaluate(attack.Attacker, rule.MeleePower);
         return Hooks.StatBonus(BattleStatBonusKind.MeleeBonus, attack.Attacker, item, power);
     }
@@ -151,7 +151,7 @@ internal sealed partial class BattleState
         if (weapon is not null)
         {
             // is the melee weapon able to hit terrain?
-            var rule = ItemRuleOf(weapon.ItemType);
+            var rule = weapon.Rule;
             if (rule.BattleType == RuntimeBattleItem.MeleeBattleType ? rule.Damage.Conversions.Tile == 0 : rule.MeleeDamage.Conversions.Tile == 0) return false;
         }
 
@@ -265,14 +265,14 @@ internal sealed partial class BattleState
     private void SpendAmmoForHit(BattleItem weapon) => SpendAmmoForAction(weapon, MeleeActionIndex);
 
     /// <summary>The config of an action by its index (0 aimed or launch, 1 auto, 2 snap, 3 melee): <c>getActionConf</c>.</summary>
-    internal RuntimeItemAction ActionConfig(BattleItem weapon, int action)
+    internal static RuntimeItemAction ActionConfig(BattleItem weapon, int action)
     {
-        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
+        var combat = weapon.BattleRule.Combat;
         return action switch { AimedActionIndex => combat.Aimed, AutoActionIndex => combat.Auto, SnapActionIndex => combat.Snap, MeleeActionIndex => combat.Melee, _ => throw new ArgumentOutOfRangeException(nameof(action)) };
     }
 
     /// <summary>BattleItem::getAmmoQuantity: an item with no clip size (-1) never runs dry (255).</summary>
-    internal int AmmoQuantityOf(BattleItem item) => ItemRuleOf(item.ItemType).ClipSize == -1 ? 255 : item.AmmoQuantity;
+    internal static int AmmoQuantityOf(BattleItem item) => item.Rule.ClipSize == -1 ? 255 : item.AmmoQuantity;
 
     /// <summary>
     /// BattleItem::getAmmoForAction(action, &amp;message, &amp;spendPerShot) by the action's index: the item the action feeds on (the weapon itself for a self-use slot), or null
@@ -281,7 +281,7 @@ internal sealed partial class BattleState
     internal BattleItem? AmmoForActionWithMessage(BattleItem weapon, int action, out string message, out int spendPerShot)
     {
         message = "";
-        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
+        var battleRule = weapon.BattleRule;
         spendPerShot = ActionConfig(weapon, action).SpendPerShot;
         var slot = battleRule.ActionAmmoSlots[action];
         if (slot == -1) return weapon;
@@ -304,13 +304,13 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::spendAmmoForAction: a round (or the action's share of the battery) leaves the ammunition, and a spent clip leaves the battle and the weapon.</summary>
     internal void SpendAmmoForAction(BattleItem weapon, int action)
     {
-        if (RequiredRules.BattleItem(weapon.ItemType).ActionAmmoSlots[action] == -1) return;
+        if (weapon.BattleRule.ActionAmmoSlots[action] == -1) return;
         if (AmmoForActionWithMessage(weapon, action, out _, out var spendPerShot) is not { } ammo) return;
-        var rule = ItemRuleOf(ammo.ItemType);
+        var rule = ammo.Rule;
         if (rule.ClipSize <= 0) return;
         // BattleItem::spendBullet: false when nothing is left.
         if (ammo.AmmoQuantity >= spendPerShot) ammo.AmmoQuantity -= spendPerShot;
-        if (ammo.AmmoQuantity != 0 || RequiredRules.BattleItem(ammo.ItemType).AmmoRechargeable) return;
+        if (ammo.AmmoQuantity != 0 || ammo.BattleRule.AmmoRechargeable) return;
         RemoveItem(ammo);
         ammo.IsAmmo = false;
         if (ammo == weapon) return;
@@ -412,7 +412,7 @@ internal sealed partial class BattleState
             }
 
             if (unit.Faction == BattleFaction.Hostile)
-                _hitNumber = battle.RequiredRules.BattleItem(weapon.ItemType).Combat.AiMeleeHitCount - 1;
+                _hitNumber = weapon.BattleRule.Combat.AiMeleeHitCount - 1;
             PerformMeleeAttack(0);
         }
 
@@ -512,12 +512,12 @@ internal sealed partial class BattleState
 
     /// <summary>ActionMenuState's constructor: the hit is listed for a weapon the unit can shoot with (no psi weapon without the skill, no mana weapon without the feature) that has a melee cost.</summary>
     private bool WeaponOffersHit(BattleResearchGate research, BattleUnit unit, BattleItem weapon) =>
-        WeaponShoots(research, unit, weapon) && RequiredRules.BattleItem(weapon.ItemType).ActionCosts.Of(RuntimeItemActionCosts.Melee).Cost.Time > 0;
+        WeaponShoots(research, unit, weapon) && weapon.BattleRule.ActionCosts.Of(RuntimeItemActionCosts.Melee).Cost.Time > 0;
 
     /// <summary>A psi weapon needs psi skill, a mana weapon the unlocked feature: without them the action menu lists the throw only.</summary>
     private bool WeaponShoots(BattleResearchGate research, BattleUnit unit, BattleItem weapon)
     {
-        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
+        var battleRule = weapon.BattleRule;
         return !(battleRule.PsiRequired && unit.Stats.PsiSkill <= 0) && !(battleRule.ManaRequired && unit.OriginalFaction == BattleFaction.Player &&
             !(RequiredRules.Campaign.Combat.ManaEnabled && ManaUnlocked(research)));
     }

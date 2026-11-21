@@ -253,7 +253,7 @@ internal static class BattleGenerator
         foreach (var placement in items)
         {
             var item = equipment.CreateItemForTile(placement.ItemType, placement.Tile);
-            if (placement.FuseTimer is { } fuse) item.SetFuseTimer(fuse, equipment.BattleItemRule(item.ItemType));
+            if (placement.FuseTimer is { } fuse) item.SetFuseTimer(fuse, item.BattleRule);
             if (placement.AmmoQuantity is { } quantity) item.AmmoQuantity = quantity;
             if (placement.LoadInto >= 0)
             {

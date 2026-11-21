@@ -27,7 +27,7 @@ internal sealed partial class BattleState
         var originPosition = unit.RequiredPosition;
         var targetPosition = target.RequiredPosition;
         var targetTile = Map.TileIndex(targetPosition);
-        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
+        var combat = weapon.BattleRule.Combat;
         var campaign = RequiredRules.Campaign;
 
         // Get base accuracy for the action
@@ -81,12 +81,12 @@ internal sealed partial class BattleState
         if (cost.Time == 0) return 0;
         // action->weapon->getAmmoForAction(type): the non-const form, which also needs one use's full spendPerShot.
         if (ActionIndex(type) is not { } index || AmmoForActionWithMessage(weapon, index, out _, out _) is not { } ammo) return 0;
-        float damage = ItemRuleOf(ammo.ItemType).Power;
+        float damage = ammo.Rule.Power;
         var radius = ExplosionRadius(ammo, new BattleAttack(type, unit, null, ammo));
         if (radius > 0) explosionMod *= BrutalExplosiveEfficacy(targetPosition, unit, radius, false);
-        var ammoCombat = RequiredRules.BattleItem(ammo.ItemType).Combat;
+        var ammoCombat = ammo.BattleRule.Combat;
         if (ammoCombat.ShotgunPellets > 0) numberOfShots *= ammoCombat.ShotgunPellets;
-        var damageType = ItemRuleOf(ammo.ItemType).Damage;
+        var damageType = ammo.Rule.Damage;
 
         // The power bonus is mutually exclusive with the ammunition's damage, so that a laser's power does not count twice.
         var powerBonus = PowerBonus(weapon, new BattleAttack(type, unit, weapon, ammo));

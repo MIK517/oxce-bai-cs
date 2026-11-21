@@ -174,7 +174,7 @@ internal sealed partial class BattleState
             var rangeAttack = true;
             if (_attack.DamageItem is { } damageItem)
             {
-                var itemRule = _battle.ItemRuleOf(damageItem.ItemType);
+                var itemRule = damageItem.Rule;
                 var type = itemRule.BattleType;
                 var hit = _attack.Type == BattleActionType.Hit;
                 _hit = hit;
@@ -192,15 +192,15 @@ internal sealed partial class BattleState
                 }
                 else
                 {
-                    if (_attack.Weapon is { } weapon && _rules.BattleItem(weapon.ItemType).Combat.IgnoreAmmoPower)
+                    if (_attack.Weapon is { } weapon && weapon.BattleRule.Combat.IgnoreAmmoPower)
                     {
                         _power += _battle.PowerBonus(weapon, _attack);
-                        _power = (int)(_power - _rules.BattleItem(weapon.ItemType).Combat.PowerRangeReductionAt(_range));
+                        _power = (int)(_power - weapon.BattleRule.Combat.PowerRangeReductionAt(_range));
                     }
                     else
                     {
                         _power += _battle.PowerBonus(damageItem, _attack);
-                        _power = (int)(_power - _rules.BattleItem(damageItem.ItemType).Combat.PowerRangeReductionAt(_range));
+                        _power = (int)(_power - damageItem.BattleRule.Combat.PowerRangeReductionAt(_range));
                     }
                     _radius = _battle.ExplosionRadius(damageItem, _attack);
                     _damageType = itemRule.Damage;
@@ -214,7 +214,7 @@ internal sealed partial class BattleState
                 var miss = false;
                 if (_attack.Type == BattleActionType.SelfDestruct)
                 {
-                    if (!RandomChance.Percent(_battle.Random, _rules.BattleItem(damageItem.ItemType).Combat.SpecialChance)) _power = 0;
+                    if (!RandomChance.Percent(_battle.Random, damageItem.BattleRule.Combat.SpecialChance)) _power = 0;
                 }
                 else if (type == RuntimeBattleItem.MeleeBattleType || hit)
                 {
@@ -233,7 +233,7 @@ internal sealed partial class BattleState
                 }
                 // (A psi amplifier's self-destruct is a plain hit: its area test fails, and no psi attack runs for BA_SELF_DESTRUCT.)
                 _areaOfEffect = type != RuntimeBattleItem.MeleeBattleType && type != RuntimeBattleItem.PsiAmpBattleType && _radius != 0 && !hit && !miss;
-                rangeAttack = !(hit || _attack.Weapon is { } held && _battle.ItemRuleOf(held.ItemType).BattleType == RuntimeBattleItem.PsiAmpBattleType);
+                rangeAttack = !(hit || _attack.Weapon is { } held && held.Rule.BattleType == RuntimeBattleItem.PsiAmpBattleType);
             }
             else if (_tile is { } tile)
             {
@@ -305,7 +305,7 @@ internal sealed partial class BattleState
             // if this explosion was caused by a unit shooting, now it's the time to put the gun down
             if (_attack.Attacker is { IsOut: false } attacker && _lowerWeapon) attacker.Status = BattleUnitStatus.Standing;
 
-            if (_attack.DamageItem is { } item && _battle.ItemRuleOf(item.ItemType).BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
+            if (_attack.DamageItem is { } item && item.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
                 _battle.RemoveItem(item);
 
             _battle.PopState();
@@ -332,8 +332,8 @@ internal sealed partial class BattleState
     /// <summary>RuleItem::getPowerBonus(attack): the item's damage bonus over its power, for the unit that attacks (a bonus written as code is refused at the briefing).</summary>
     private int PowerBonus(BattleItem item, in BattleAttack attack)
     {
-        var rule = ItemRuleOf(item.ItemType);
-        var bonus = RequiredRules.BattleItem(item.ItemType).Combat.StatBonuses.Damage;
+        var rule = item.Rule;
+        var bonus = item.BattleRule.Combat.StatBonuses.Damage;
         var power = bonus.IsScript ? rule.Power : bonus.Evaluate(attack.Attacker, rule.Power);
         return Hooks.StatBonus(BattleStatBonusKind.Damage, attack.Attacker, item, power);
     }
@@ -344,7 +344,7 @@ internal sealed partial class BattleState
     /// </summary>
     private int ExplosionRadius(BattleItem item, in BattleAttack attack)
     {
-        var type = ItemRuleOf(item.ItemType).Damage;
+        var type = item.Rule.Damage;
         if (type.FixedRadius != -1) return type.FixedRadius;
         var radius = (int)(PowerBonus(item, attack) * type.RadiusEffectiveness);
         if (type.FireBlastCalc) radius += 1;
@@ -399,7 +399,7 @@ internal sealed partial class BattleState
     private BattleUnit? SpawnOwner(in BattleAttack attack) => attack.Attacker ?? OwnerOf(attack.DamageItem!);
 
     /// <summary>The chance of a spawn: the item's, or the ammunition override of the weapon's action configuration.</summary>
-    private int SpawnChance(in BattleAttack attack, int chance, Func<RuntimeItemAction, int> overrideOf)
+    private static int SpawnChance(in BattleAttack attack, int chance, Func<RuntimeItemAction, int> overrideOf)
     {
         if (attack.Weapon is { } weapon && ActionIndex(attack.Type) is { } index)
         {
@@ -417,7 +417,7 @@ internal sealed partial class BattleState
     internal bool SpawnNewUnit(in BattleAttack attack, BattlePosition position)
     {
         if (attack.DamageItem is not { } damageItem) return false;
-        var rule = RequiredRules.BattleItem(damageItem.ItemType);
+        var rule = damageItem.BattleRule;
         if (rule.SpawnUnit.Length == 0) return false;
         var chance = SpawnChance(attack, rule.SpawnUnitChance, static action => action.AmmoSpawnUnitChanceOverride);
         if (!RandomChance.Percent(Random, chance)) return false;
@@ -440,7 +440,7 @@ internal sealed partial class BattleState
     internal bool SpawnNewItem(in BattleAttack attack, BattlePosition position)
     {
         if (attack.DamageItem is not { } damageItem) return false;
-        var rule = RequiredRules.BattleItem(damageItem.ItemType);
+        var rule = damageItem.BattleRule;
         if (rule.SpawnItem.Length == 0) return false;
         var chance = SpawnChance(attack, rule.SpawnItemChance, static action => action.AmmoSpawnItemChanceOverride);
         if (!RandomChance.Percent(Random, chance)) return false;
@@ -625,7 +625,7 @@ internal sealed partial class BattleState
                 {
                     var hit = HitUnit(attack, item.CorpseUnitId is { } body ? UnitById(body) : null, new BattlePosition(0, 0, 0), itemDamage, type,
                         rangeAttack);
-                    if (!hit && type.ItemFinalDamage(itemDamage, Random) > ItemRuleOf(item.ItemType).ArmorValue) toRemove.Add(item);
+                    if (!hit && type.ItemFinalDamage(itemDamage, Random) > item.Rule.ArmorValue) toRemove.Add(item);
                 }
             }
         }
@@ -633,7 +633,7 @@ internal sealed partial class BattleState
         foreach (var item in ItemsOnTile(position).ToArray())
         {
             var hit = HitUnit(attack, item.CorpseUnitId is { } body ? UnitById(body) : null, new BattlePosition(0, 0, 0), damage, type, true);
-            if (!hit && type.ItemFinalDamage(damage, Random) > ItemRuleOf(item.ItemType).ArmorValue) toRemove.Add(item);
+            if (!hit && type.ItemFinalDamage(damage, Random) > item.Rule.ArmorValue) toRemove.Add(item);
         }
         foreach (var item in toRemove) RemoveItem(item);
 
@@ -809,14 +809,14 @@ internal sealed partial class BattleState
         foreach (var item in _items)
         {
             if (item.Tile is not { } tile || item.XcomProperty || item.IsSpecialWeapon) continue;
-            if (RequiredRules.BattleItem(item.ItemType).Spawns) continue;
+            if (item.BattleRule.Spawns) continue;
             // fuseTimer == 0 cannot be used, because it is already used for "explode after the first player turn"; -1 is an unprimed grenade
-            if (ItemRuleOf(item.ItemType).BattleType == RuntimeBattleItem.GrenadeBattleType && item.FuseTimer == -2) goBoom.Add((tile, item));
+            if (item.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType && item.FuseTimer == -2) goBoom.Add((tile, item));
         }
         foreach (var (_, item) in goBoom) RemoveItem(item);
         foreach (var (tile, item) in goBoom)
         {
-            var rule = ItemRuleOf(item.ItemType);
+            var rule = item.Rule;
             var voxel = BattleGeometry.TileCentreVoxel(tile, -Map.TerrainLevel(Map.TileIndex(tile)));
             var radius = ExplosionRadius(item, default);
             Events.Add(new BattleExploded(voxel, rule.Power, radius, false));

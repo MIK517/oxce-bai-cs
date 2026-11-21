@@ -15,6 +15,33 @@ internal sealed partial class BattleUnit
     public const int ArmorSides = 9;
     public const int BodyParts = 6;
 
+    /// <summary>
+    /// The unit rule object (<c>BattleUnit::_unitRules</c>) by <see cref="UnitType"/>: null for a soldier (the reference sets it only in the unit constructor) or a type the catalog lacks.
+    /// Resolved by <see cref="BindRules"/> at creation and restore.
+    /// </summary>
+    internal RuntimeBattleUnitRule? UnitRule { get; private set; }
+
+    /// <summary>The armor rule object (<c>BattleUnit::_armor</c>) by <see cref="ArmorId"/>, after any transformation; null when the catalog lacks it.</summary>
+    internal RuntimeArmorRule? Armor { get; private set; }
+
+    /// <summary>Whether <see cref="BindRules"/> has run.</summary>
+    internal bool RulesBound { get; private set; }
+
+    /// <summary>Resolves the unit type and the armor in the catalog (the unit and armor IDs stay for saves and queries).</summary>
+    internal void BindRules(RuntimeRuleCatalog rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        UnitRule = SoldierId is null && rules.Units.TryGet(UnitType, out var unitHandle) ? rules.Units[unitHandle].Value.Battle : null;
+        Armor = rules.Armors.TryGet(ArmorId, out var handle) ? rules.Armors[handle].Value : null;
+        RulesBound = true;
+    }
+
+    /// <summary>Binds the rules from <paramref name="rules"/> when the unit has none yet: a unit built by hand and never added to a battle reads through the catalog it is asked with.</summary>
+    internal void EnsureBound(RuntimeRuleCatalog rules)
+    {
+        if (!RulesBound) BindRules(rules);
+    }
+
     /// <summary>BattleUnit::getOriginalFaction: the faction the unit was created for (mind control changes the faction only).</summary>
     public BattleFaction OriginalFaction { get; set; }
 

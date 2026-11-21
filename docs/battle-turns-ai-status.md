@@ -20,7 +20,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S3 host clock (B3) | Done (uncommitted, audit findings closed) |
 | S4 contracts and layering (B5) | Done (uncommitted, awaiting audit) |
 | S5 one projection per rule family (A5, first part) | Done (uncommitted, awaiting audit) |
-| S6 rule references on units and items (A5, second part) | Not started |
+| S6 rule references on units and items (A5, second part) | Done (uncommitted, audit findings closed) |
 | S7 battle script object model (C2, first part) | Not started |
 | S8 the visibility script family end to end (C2, second part) | Not started |
 | S9 the end of a side's turn | Not started |
@@ -359,12 +359,42 @@ Port structure, no reference function. Plan row: [S5](phase-7-plan.md). Mechanic
   lookup call. Run: the eleven changed compatibility classes (353 tests), `BattleStartTests`, `BattleEntryPointTests` (fresh versus
   restored content), `BattleStateTests`.
 
+## S6 — Rule references on units and items (A5, second part)
+
+Port structure, no reference function (`BattleItem::_rules`, `BattleUnit::_unitRules` and `_armor` are the reference's own pointers). Plan row:
+[S6](phase-7-plan.md). Mechanical, like S5: no rule outcome, refusal or save output changes.
+
+- **`BattleItem.Rule`** (`RuntimeItemRule`, with `BattleRule` for its `Battle` projection and `HasRule`) and **`BattleUnit.UnitRule`**
+  (`RuntimeBattleUnitRule?`, null for a soldier, as the reference sets `_unitRules` only in the unit constructor, and for a type the catalog lacks; the guards `SoldierId is null` stay where the old lookups had them, now redundant) and
+  **`BattleUnit.Armor`** (`RuntimeArmorRule?`). `ItemType`, `UnitType` and `ArmorId` stay for saves and queries.
+- **Where they are resolved.** `ConstructItem` (every generated and restored item) and `ConvertItemToCorpse` (`ItemType` is the only
+  setter and clears the rule, so it must `BindRule` again) bind items; `NewUnit` and `SoldierUnit` (every generated and restored unit: the
+  load goes through `NewUnit`) bind units; `AddItem` and `AddUnit` bind what is still unbound when the battle has rules (items and units
+  built by hand in tests). An armor transformation chooses the armor before the unit is created (`TempUnitArmor`), so the handle needs no later update: `ArmorId` is init-only.
+- **Reads.** `RequiredRules.BattleItem(x.ItemType)`, `ItemRuleOf(x.ItemType)`, `UnitEquipment.BattleItemRule(x.ItemType)`, `TryGetBattleUnit(x.UnitType, ...)`,
+  `TryGetBattleArmor(x.ArmorId, ...)` and the `Items`/`Armors` `TryGet` forms keyed by an item's or a unit's own type became `x.BattleRule`,
+  `x.Rule`, `x.UnitRule` and `x.Armor` (about 130 sites in `Oxce.Gameplay.Battles`). The catalog's string lookups stay for the sites that hold only a
+  string (a type read from a rule, a save, a deployment or a test), which `Oxce.Savegames` and the generator still use.
+- **Statics.** Nineteen helpers that read only the rule now are `static` (the analyzer requires it: `IsSniper`, `IntelligenceOf`, `ArcingShot`,
+  `IsOutOfRange`, `CalculateLimits`, `ActionConfig`, `AmmoQuantityOf` and others); the callers in `src` and three test classes name `BattleState`.
+- **Unbound units and items.** A unit built by hand and never added to a battle with rules is unbound. The unit methods that take a catalog
+  (`ArmorOf(catalog, unit)`, `UsesBrutalAi`, `AvoidsFire`, `SpotterDuration`, `HeightsOf`) call `EnsureBound(catalog)` first, so they bind to the
+  catalog they are asked with (one contract, no `RulesBound` special case in `ArmorOf`); the battle's own readers see only units that `AddUnit`
+  bound. An unbound item's `Rule` throws `InvalidOperationException` (as `ItemRuleOf` did, which `BattleState.Restore` and `CampaignSession` catch).
+  The generator's item reads (`UnitEquipment`, `XcomCargo`) use `item.Rule`. The binds in `NewUnit` and `SoldierUnit` matter for code that reads a
+  unit between construction and `AddUnit` (the equipment). The refusal inventory classes "Item {ItemType} has no bound rule." as an invariant (override in the generator).
+- Mechanical scripts (local, not in the repository): a regex rewrite of the lookups above, a loop that qualified the instance calls of the new statics with the build's CS0176 errors; the build is the check. Hand edits: `BattleInventory` (`RuleBattleType`, `ItemRule`), `BattleLighting`, `BattleFirstTurn`, `BattleStateItems.CaptureItem`, `BattleCasualties.CorpseItems`.
+- Tests: `BattleSaveItemTests.UnitsAndItemsHoldTheCatalogsRuleObjectsWhenGeneratedAndWhenRestored` (generated and restored items, armors and non-soldier unit rules are the catalog's own
+  objects, including the conditionally recovered items, and the restored unit's rules equal the generated unit's), `AnItemWhoseTypeChangesDropsItsRuleUntilItIsBoundAgain` (the type setter and the unknown-type case),
+  `ASoldiersUnitRuleIsNullAndAnUnboundUnitBindsToTheCatalogItIsAskedWith`, `BattleCasualtyTests.ACarriedUnitsBodyItemTakesTheCorpseRuleOfItsArmorAndIsBoundToIt`
+  (the corpse conversion rebinds; mutation-checked) and `BattleStartTests` (`TheEnvironmentOrTheStartingConditionChangesTheSoldiersBattleArmor` and the
+  depth case assert `soldier.Armor` is the transformed armor's rule object). The existing battle classes are the "no outcome changes" check.
+- Verified: the full suites passed (5117/5117) before the audit's fixes; after them `BattleSaveItemTests`, `BattleCasualtyTests` and `BattleStartTests` pass and `verify.py --quick` ran (below).
+
 ## Next
 
-1. S6 (A5, second part): `BattleUnit` holds its unit rule and armor, `BattleItem` its item rule (resolved at generation, spawns,
-   conversions and restore); the string lookups `RuntimeRuleCatalog.BattleItem`, `BattleArmor`, `BattleUnit` and their `TryGet` forms
-   (S5, about 230 call sites, not counting `BattleState`'s private `BattleArmor` helper, in `Oxce.Gameplay`, `Oxce.Savegames` and the tests) read the handle; IDs stay for saves and queries; an armor
-   transformation updates the handle; a restored unit's rules equal the generated unit's. S5 left the families ready: `Items[handle].Value.Battle`.
+1. S7 (C2, first part): the battle script object model, see the plan row. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are
+   `item.Rule` and `item.BattleRule`; a code path that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`).
    Build on S4: new battle commands, events, views and reasons go in
    `Oxce.Gameplay.Contracts` (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still
    needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's interception queries) and the engine's geoscape

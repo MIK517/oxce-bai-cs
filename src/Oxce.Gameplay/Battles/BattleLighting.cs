@@ -248,10 +248,10 @@ internal sealed partial class BattleState
     /// </summary>
     private int? GlowRange(BattleItem item)
     {
-        if (!RequiredRules.Items.TryGet(item.ItemType, out var handle)) return null;
-        var rule = RequiredRules.Items[handle].Value;
+        if (!item.HasRule) return null;
+        var rule = item.Rule;
         if (rule.BattleType != RuntimeBattleItem.FlareBattleType) return null;
-        var equipment = RequiredRules.BattleItem(item.ItemType);
+        var equipment = item.BattleRule;
         var glows = equipment.FuseTrigger.DefaultBehavior && equipment.FuseType == NoFuseType || item.FuseEnabled && item.FuseTimer >= 0;
         return glows ? FlareRange(item, rule, equipment) : null;
     }
@@ -267,9 +267,9 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::getVisibilityUpdateRange: a flare's glow range (whether or not it glows now), else 1.</summary>
     private int VisibilityUpdateRange(BattleItem item)
     {
-        if (!RequiredRules.Items.TryGet(item.ItemType, out var handle)) return 1;
-        var rule = RequiredRules.Items[handle].Value;
-        return rule.BattleType == RuntimeBattleItem.FlareBattleType ? FlareRange(item, rule, RequiredRules.BattleItem(item.ItemType)) : 1;
+        if (!item.HasRule) return 1;
+        var rule = item.Rule;
+        return rule.BattleType == RuntimeBattleItem.FlareBattleType ? FlareRange(item, rule, item.BattleRule) : 1;
     }
 
     /// <summary>The item is the body of a unit that burns (a stunned unit lying as an item).</summary>
@@ -283,9 +283,9 @@ internal sealed partial class BattleState
         {
             if (unit.IsOut || unit.Position is not { } position || !Map.Contains(position)) continue;
             var light = 0;
-            if (RequiredRules.Armors.TryGet(unit.ArmorId, out var armorHandle))
+            if (unit.Armor is { } armorRule)
             {
-                var vision = RequiredRules.Armors[armorHandle].Value.Vision;
+                var vision = armorRule.Vision;
                 light = Math.Max(light, unit.Faction switch
                 {
                     BattleFaction.Player => TogglePersonalLight ? vision.PersonalLight : 0,

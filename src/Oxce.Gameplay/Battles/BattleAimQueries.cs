@@ -104,8 +104,8 @@ internal sealed partial class BattleState
     {
         ArgumentNullException.ThrowIfNull(research);
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon) return null;
-        var rule = ItemRuleOf(weapon.ItemType);
-        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
+        var rule = weapon.Rule;
+        var battleRule = weapon.BattleRule;
         var costs = battleRule.ActionCosts;
         var items = new List<BattleAimMenuItem>();
         void Add(BattleAimKind kind, string name)
@@ -207,7 +207,7 @@ internal sealed partial class BattleState
         else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
         // The penalty for the tile out of the unit's sight (the cursor does not ask for a tile outside the unit's view, the shot does not either).
         var unitOnTile = UnitOnTile(targetTile);
-        var noLosPenalty = RequiredRules.BattleItem(weapon.ItemType).Combat.NoLosAccuracyPenalty;
+        var noLosPenalty = weapon.BattleRule.Combat.NoLosAccuracyPenalty;
         if (noLosPenalty != -1)
         {
             var hasLos = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? sight.Visible(unit, targetTile) : sight.IsTileInLos(action, targetTile, true);

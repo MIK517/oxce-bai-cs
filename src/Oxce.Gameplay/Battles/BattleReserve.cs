@@ -48,9 +48,11 @@ internal sealed partial class BattleState
     private const string LeftHand = "STR_LEFT_HAND";
 
     /// <summary>The unit's armor in the given rules; a unit reads it without a battle (the battle's own form is <see cref="ArmorOf(BattleUnit)"/>).</summary>
-    internal static RuntimeBattleArmor ArmorOf(RuntimeRuleCatalog catalog, BattleUnit unit) =>
-        catalog.TryGetBattleArmor(unit.ArmorId, out var armor) ? armor
-            : throw new InvalidOperationException($"Battle unit {unit.Id} wears armor {unit.ArmorId}, which does not exist.");
+    internal static RuntimeBattleArmor ArmorOf(RuntimeRuleCatalog catalog, BattleUnit unit)
+    {
+        unit.EnsureBound(catalog);
+        return unit.Armor?.Battle ?? throw new InvalidOperationException($"Battle unit {unit.Id} wears armor {unit.ArmorId}, which does not exist.");
+    }
 
     internal RuntimeBattleArmor ArmorOf(BattleUnit unit) => ArmorOf(RequiredRules, unit);
 
@@ -78,19 +80,19 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::getAmmoForAction (const): the item feeding an action (0 aimed or launch, 1 auto, 2 snap, 3 hit), null when unloaded or spent.</summary>
     private BattleItem? AmmoForAction(BattleItem item, int action)
     {
-        var slot = RequiredRules.BattleItem(item.ItemType).ActionAmmoSlots[action];
+        var slot = item.BattleRule.ActionAmmoSlots[action];
         if (slot == -1) return item;
         if (slot < 0 || slot >= BattleItem.AmmoSlotCount) throw new InvalidOperationException($"Item {item.ItemType} names ammo slot {slot}.");
         if (item.AmmoSlots[slot] is not { } id) return null;
         var ammo = id == item.Id ? item : _items.First(candidate => candidate.Id == id);
-        return AmmoQuantityOf(ammo) == 0 && !RequiredRules.BattleItem(ammo.ItemType).AmmoRechargeable ? null : ammo;
+        return AmmoQuantityOf(ammo) == 0 && !ammo.BattleRule.AmmoRechargeable ? null : ammo;
     }
 
     /// <summary>BattleItem::haveAnyAmmo: loaded (an empty clip counts) for its aimed, auto or snap shot, or its hit for melee.</summary>
     internal bool HaveAnyAmmo(BattleItem item)
     {
         if (!item.IsWeaponWithAmmo) return true;
-        return ItemRuleOf(item.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType
+        return item.Rule.BattleType == RuntimeBattleItem.MeleeBattleType
             ? AmmoForAction(item, MeleeActionIndex) is not null
             : AmmoForAction(item, AimedActionIndex) is not null || AmmoForAction(item, AutoActionIndex) is not null || AmmoForAction(item, SnapActionIndex) is not null;
     }
@@ -98,8 +100,8 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::getCurrentWaypoints: the item's waypoints, else those of the ammo its launch uses.</summary>
     private int CurrentWaypoints(BattleItem item)
     {
-        var waypoints = ItemRuleOf(item.ItemType).Waypoints;
-        if (waypoints == 0 && AmmoForAction(item, AimedActionIndex) is { } ammo && ammo != item) waypoints = ItemRuleOf(ammo.ItemType).Waypoints;
+        var waypoints = item.Rule.Waypoints;
+        if (waypoints == 0 && AmmoForAction(item, AimedActionIndex) is { } ammo && ammo != item) waypoints = ammo.Rule.Waypoints;
         return waypoints;
     }
 
@@ -127,10 +129,10 @@ internal sealed partial class BattleState
         if (right is null)
         {
             // The AI may also use a special weapon, when both hands are empty: the first special firearm.
-            return SpecialWeapons(unit).FirstOrDefault(special => ItemRuleOf(special.ItemType).BattleType == RuntimeBattleItem.FirearmBattleType);
+            return SpecialWeapons(unit).FirstOrDefault(special => special.Rule.BattleType == RuntimeBattleItem.FirearmBattleType);
         }
-        var timeRight = unit.ActionCost(RequiredRules.BattleItem(right.ItemType).ActionCosts, BattleActionType.SnapShot).Time;
-        var timeLeft = unit.ActionCost(RequiredRules.BattleItem(left!.ItemType).ActionCosts, BattleActionType.SnapShot).Time;
+        var timeRight = unit.ActionCost(right.BattleRule.ActionCosts, BattleActionType.SnapShot).Time;
+        var timeLeft = unit.ActionCost(left!.BattleRule.ActionCosts, BattleActionType.SnapShot).Time;
         // getActiveHand: the active hand's weapon, else the left one, else the right one.
         var active = unit.ActiveHand == RightHand ? right : left;
         if (!quickest && unit.Faction != BattleFaction.Player)

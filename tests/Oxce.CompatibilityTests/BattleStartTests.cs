@@ -1054,6 +1054,8 @@ public sealed class BattleStartTests
         Started(campaign);
         var soldier = Assert.Single(Battle(campaign).Units, static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal(("SUIT", "ARMOR", 1), (soldier.ArmorId, soldier.OriginalArmorId, soldier.MovementType));
+        // The handle is the transformed armor's rule object (BattleUnit::_armor), not the soldier's own.
+        Assert.Same(campaign.Content.RuntimeRules.Armors.GetRequiredValue("SUIT"), soldier.Armor);
         var personal = campaign.Capture().Bases[0].Soldiers.Single(state => state.Id == Assert.Single(request.Soldiers)).Personal!;
         Assert.Equal(deployment == "UFO_SUITED" ? ("SUIT", "ARMOR", "") : ("SUIT", "", "ARMOR"),
             (personal.Armor, personal.TransformedArmor, personal.ReplacedArmor));
@@ -1071,6 +1073,7 @@ public sealed class BattleStartTests
         var battle = Battle(campaign);
         var soldier = Assert.Single(battle.Units, static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal((depth, "FLOAT_SUIT", movementType), (battle.Depth, soldier.ArmorId, soldier.MovementType));
+        Assert.Same(campaign.Content.RuntimeRules.Armors.GetRequiredValue("FLOAT_SUIT"), soldier.Armor);
     }
 
     [Fact]

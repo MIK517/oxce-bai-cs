@@ -309,7 +309,7 @@ public sealed class BattleReactionTests
         var nearProbe = Make(Near);
         var nearGun = Arm(nearProbe, nearProbe.Alien);
         var plain = nearProbe.Battle.FiringAccuracy(nearProbe.Alien, nearGun, BattleActionType.SnapShot);
-        Assert.Equal(3, nearProbe.Battle.CalculateLimits(nearGun, BattleActionType.SnapShot, out _, out var lowerLimit));
+        Assert.Equal(3, BattleState.CalculateLimits(nearGun, BattleActionType.SnapShot, out _, out var lowerLimit));
         Assert.Equal(8, lowerLimit);
         Assert.True(plain - 9 > 0);
         var kept = Make(rules => Near(rules) + $"\nai:\n  reactionFireThreshold: {plain - 9}\n");
@@ -426,7 +426,7 @@ public sealed class BattleReactionTests
         var shortProbe = Make(Short);
         var shortGun = Arm(shortProbe, shortProbe.Alien);
         var plain = shortProbe.Battle.FiringAccuracy(shortProbe.Alien, shortGun, BattleActionType.SnapShot);
-        Assert.Equal(3, shortProbe.Battle.CalculateLimits(shortGun, BattleActionType.SnapShot, out var upperLimit, out _));
+        Assert.Equal(3, BattleState.CalculateLimits(shortGun, BattleActionType.SnapShot, out var upperLimit, out _));
         Assert.Equal(3, upperLimit);
         Assert.True(plain - 6 > 0);
         var kept = Make(rules => Short(rules) + Threshold(plain - 6));

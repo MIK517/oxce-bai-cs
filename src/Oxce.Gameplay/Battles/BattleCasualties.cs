@@ -82,7 +82,7 @@ internal sealed partial class BattleState
         var result = 100;
         var equipment = RequiredRules.Battle.Equipment;
         if (unit.SoldierId is not null) result = equipment.SoldierMoraleLossWhenKilled.GetValueOrDefault(unit.UnitType, 100);
-        else if (RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule)) result = rule.MoraleLossWhenKilled;
+        else if (unit.UnitRule is { } rule) result = rule.MoraleLossWhenKilled;
         return Math.Max(0, result);
     }
 
@@ -112,12 +112,12 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::isCosmetic: a unit rule's <c>cosmetic</c>.</summary>
-    private bool IsCosmetic(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) && rule.Cosmetic;
+    private static bool IsCosmetic(BattleUnit unit) =>
+        unit.SoldierId is null && unit.UnitRule is { } rule && rule.Cosmetic;
 
     /// <summary>BattleUnit::getCapturable: a unit rule's <c>capturable</c>; soldiers are.</summary>
-    private bool IsCapturable(BattleUnit unit) =>
-        unit.SoldierId is not null || !RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) || rule.Capturable;
+    private static bool IsCapturable(BattleUnit unit) =>
+        unit.SoldierId is not null || unit.UnitRule is not { } rule || rule.Capturable;
 
     /// <summary>
     /// Whether the unit's <c>spawnUnit</c> names a unit the mod has. The reference dereferences a missing rule when it converts such a unit
@@ -219,7 +219,7 @@ internal sealed partial class BattleState
             if (attack.DamageItem is { } damageItem)
             {
                 // The secondary melee data is represented by the ammunition "__GUNBUTT"; a melee item's own attack uses the item itself.
-                tempAmmo = attack.Type == BattleActionType.Hit && ItemRuleOf(damageItem.ItemType).BattleType != RuntimeBattleItem.MeleeBattleType
+                tempAmmo = attack.Type == BattleActionType.Hit && damageItem.Rule.BattleType != RuntimeBattleItem.MeleeBattleType
                     ? GunButtAmmo : damageItem.ItemType;
             }
         }
@@ -327,7 +327,7 @@ internal sealed partial class BattleState
         var described = unit.SoldierId is { } soldierId ? CampaignLink?.DescribeSoldier(soldierId) : null;
         if (unit.SoldierId is not null) name = described?.Name ?? "";
         else type = unit.UnitType;
-        var rule = unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var found) ? found : null;
+        var rule = unit.SoldierId is null && unit.UnitRule is { } found ? found : null;
         switch (unit.OriginalFaction)
         {
             case BattleFaction.Player:
@@ -647,17 +647,18 @@ internal sealed partial class BattleState
     /// <summary>Armor::getCorpseBattlescape: the item type of each tile part of the unit's body (null for a part the armor lacks).</summary>
     private IReadOnlyList<string?> CorpseItems(BattleUnit unit)
     {
-        if (!RequiredRules.Armors.TryGet(unit.ArmorId, out var armor)) return [];
-        return [.. RequiredRules.Armors[armor].Value.Script.CorpseBattle.Select(handle => handle is { } item ? RequiredRules.Items.GetExternalId(item) : null)];
+        if (unit.Armor is not { } armor) return [];
+        return [.. armor.Script.CorpseBattle.Select(handle => handle is { } item ? RequiredRules.Items.GetExternalId(item) : null)];
     }
 
     /// <summary>BattleItem::convertToCorpse: a corpse item takes the corpse rule of another armor.</summary>
     private void ConvertItemToCorpse(BattleItem item, string corpseType)
     {
-        if (item.CorpseUnitId is null || ItemRuleOf(item.ItemType).BattleType != RuntimeBattleItem.CorpseBattleType ||
+        if (item.CorpseUnitId is null || item.Rule.BattleType != RuntimeBattleItem.CorpseBattleType ||
             ItemRuleOf(corpseType).BattleType != RuntimeBattleItem.CorpseBattleType)
             return;
         item.ItemType = corpseType;
+        item.BindRule(RequiredRules);
         MarkChanged();
     }
 
@@ -683,7 +684,7 @@ internal sealed partial class BattleState
     {
         foreach (var item in OrderedInventoryOf(unit).ToArray())
         {
-            if (!RequiredRules.BattleItem(item.ItemType).Fixed)
+            if (!item.BattleRule.Fixed)
             {
                 MoveToOwner(item, null);
                 item.Slot = GroundSlot;
@@ -729,11 +730,11 @@ internal sealed partial class BattleState
     internal void ItemDrop(BattlePosition tile, BattleItem item, bool updateLight)
     {
         if (!Contains(tile)) return;
-        if (RequiredRules.BattleItem(item.ItemType).Fixed) return;
+        if (item.BattleRule.Fixed) return;
         var index = Map.TileIndex(tile);
         var dropper = UnitOnTile(index);
         // A primed grenade dropped where a unit stands makes a danger zone (the AI keeps away from it for the turn).
-        var dropRule = ItemRuleOf(item.ItemType);
+        var dropRule = item.Rule;
         if (dropper is not null && dropRule.BattleType == RuntimeBattleItem.GrenadeBattleType && item.FuseEnabled && dropRule.Damage.ResistType != RuntimeItemDamageRule.DamageNone)
             SetDangerZone(tile, ExplosionRadius(item, new BattleAttack(BattleActionType.Throw, dropper, item, item)), dropper);
         if (Side != BattleFaction.Player) item.DroppedOnAlienTurn = true;

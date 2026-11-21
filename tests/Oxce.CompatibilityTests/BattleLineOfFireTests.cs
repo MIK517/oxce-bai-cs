@@ -302,8 +302,8 @@ public sealed class BattleLineOfFireTests
     public void AnArcingShotFliesLikeAThrowAndAnOrdinaryShotDoesNot()
     {
         var (arena, gun, _) = Armed(gun: "confAimed: {arcing: true}");
-        Assert.True(arena.Battle.ArcingShot(gun, BattleActionType.AimedShot));
-        Assert.False(arena.Battle.ArcingShot(gun, BattleActionType.SnapShot));
+        Assert.True(BattleState.ArcingShot(gun, BattleActionType.AimedShot));
+        Assert.False(BattleState.ArcingShot(gun, BattleActionType.SnapShot));
         // Over a full wall an ordinary shot has no line, an arc finds one by a high curvature.
         arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         arena.See();
@@ -420,11 +420,11 @@ public sealed class BattleLineOfFireTests
         Assert.Equal((0, false), (gone.Accuracy, gone.InRange));
         // A range of 1 or 2 reaches one diagonal step.
         var (arena, _, _) = Armed(gun: "maxRange: 1");
-        Assert.False(arena.Battle.IsOutOfRange(GunItem(arena), 3));
-        Assert.True(arena.Battle.IsOutOfRange(GunItem(arena), 4));
+        Assert.False(BattleState.IsOutOfRange(GunItem(arena), 3));
+        Assert.True(BattleState.IsOutOfRange(GunItem(arena), 4));
         var (two, _, _) = Armed(gun: "maxRange: 2");
-        Assert.False(two.Battle.IsOutOfRange(GunItem(two), 6));
-        Assert.True(two.Battle.IsOutOfRange(GunItem(two), 7));
+        Assert.False(BattleState.IsOutOfRange(GunItem(two), 6));
+        Assert.True(BattleState.IsOutOfRange(GunItem(two), 7));
     }
 
     private static BattleItem GunItem(Arena arena) => arena.Battle.InventoryOf(arena.Soldier).Single(static item => item.ItemType == "GUN");

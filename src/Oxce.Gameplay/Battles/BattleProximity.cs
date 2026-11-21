@@ -23,7 +23,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal bool FuseProximityEvent(BattleItem item)
     {
-        var rule = RequiredRules.BattleItem(item.ItemType);
+        var rule = item.BattleRule;
         var trigger = rule.FuseTrigger;
         if (trigger.ProximityTrigger)
         {
@@ -42,11 +42,11 @@ internal sealed partial class BattleState
     }
 
     /// <summary>The check of <see cref="FuseProximityEvent"/> before its draw: the fuse is lit and the item's trigger says it explodes (<c>proximityExplode</c>, or by default a proximity grenade).</summary>
-    private bool ProximityExplodes(BattleItem item, bool fuseEnabled, int fuseTimer)
+    private static bool ProximityExplodes(BattleItem item, bool fuseEnabled, int fuseTimer)
     {
-        var trigger = RequiredRules.BattleItem(item.ItemType).FuseTrigger;
+        var trigger = item.BattleRule.FuseTrigger;
         return fuseEnabled && fuseTimer >= 0 &&
-            (trigger.ProximityExplode || trigger.DefaultBehavior && ItemRuleOf(item.ItemType).BattleType == RuntimeBattleItem.ProximityGrenadeBattleType);
+            (trigger.ProximityExplode || trigger.DefaultBehavior && item.Rule.BattleType == RuntimeBattleItem.ProximityGrenadeBattleType);
     }
 
     /// <summary>
@@ -56,7 +56,7 @@ internal sealed partial class BattleState
     /// </summary>
     private BattleAttack ProximityAttack(BattleActionType type, BattleItem item)
     {
-        var battleType = ItemRuleOf(item.ItemType).BattleType;
+        var battleType = item.Rule.BattleType;
         var damage = battleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.PsiAmpBattleType ? item
             : ActionIndex(type) is { } index ? AmmoForActionWithMessage(item, index, out _, out _) : null;
         var attacker = battleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType && item.PreviousOwnerUnitId is { } previous
@@ -136,7 +136,7 @@ internal sealed partial class BattleState
                 _proximityRemoval.Clear();
                 foreach (var item in _proximityItems)
                 {
-                    var itemRule = ItemRuleOf(item.ItemType);
+                    var itemRule = item.Rule;
                     var glowing = GlowRange(item) is not null;
                     if (FuseProximityEvent(item))
                     {

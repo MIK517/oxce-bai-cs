@@ -47,6 +47,7 @@ internal sealed partial class BattleState
             InventoryMoveCostPercent = battleRule.InventoryMoveCostPercent,
             AmmoQuantity = rule.ClipSize,
         };
+        item.BindRule(rules);
         if (rule.BattleType == RuntimeBattleItem.MedikitBattleType)
         {
             item.HealQuantity = battleRule.HealQuantity;
@@ -101,8 +102,8 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::save's values for one item, with the rule values its conditions read.</summary>
     private BattleItemSnapshot CaptureItem(BattleItem item)
     {
-        var battleRule = Rules is { } itemRules && itemRules.TryGetBattleItem(item.ItemType, out var found) ? found : null;
-        var battleType = Rules is not null && Rules.Items.TryGet(item.ItemType, out var handle) ? Rules.Items[handle].Value.BattleType : -1;
+        var battleRule = item.HasRule ? item.BattleRule : null;
+        var battleType = item.HasRule ? item.Rule.BattleType : -1;
         // untilLastIf: the slots up to the last filled one, an empty slot as -1.
         var last = Array.FindLastIndex(item.AmmoSlots, static slot => slot is not null);
         return new BattleItemSnapshot(item.Id, item.ItemType)
@@ -207,7 +208,7 @@ internal sealed partial class BattleState
         var equipment = new Generation.UnitEquipment(this, rules, Seedless);
         foreach (var unit in _units)
             if (unit.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe))
-                equipment.RestoreSpecialWeapons(unit, unit.SoldierId is null && rules.TryGetBattleUnit(unit.UnitType, out var unitRule) ? unitRule : null,
+                equipment.RestoreSpecialWeapons(unit, unit.SoldierId is null && unit.UnitRule is { } unitRule ? unitRule : null,
                     unit.SoldierId is null ? "" : unit.UnitType);
         foreach (var (saved, _) in lists)
             foreach (var entry in saved)

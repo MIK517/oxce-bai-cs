@@ -278,6 +278,7 @@ internal sealed partial class BattleState
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.Tile is { } position && !Contains(position)) throw new InvalidOperationException($"Item tile {position} is outside the map.");
+        if (Rules is { } itemRules && !item.HasRule) item.BindRule(itemRules);
         _items.Add(item);
         MarkChanged();
     }
@@ -321,6 +322,7 @@ internal sealed partial class BattleState
             // BattleUnit::setTile: every tile under the unit's armor.
             foreach (var covered in BattleMap.Footprint(position, unit.ArmorSize)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
         }
+        if (Rules is { } unitRules && !unit.RulesBound) unit.BindRules(unitRules);
         _units.Add(unit);
         unit.Options = _options;
         // setTile ends with updateTileFloorState (a unit on no tile has floor).

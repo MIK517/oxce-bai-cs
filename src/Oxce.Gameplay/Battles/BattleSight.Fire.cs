@@ -332,7 +332,7 @@ internal sealed partial class BattleSight
         var xDifference = action.Target.X - position.X;
         var yDifference = action.Target.Y - position.Y;
         var realDistanceSq = xDifference * xDifference + yDifference * yDifference;
-        if (_battle.IsOutOfThrowRange(action.Weapon, DistanceSquared(actor, action.Target), depth)) return false; // no need to check weight and strength
+        if (BattleState.IsOutOfThrowRange(action.Weapon, DistanceSquared(actor, action.Target), depth)) return false; // no need to check weight and strength
         var realDistance = Math.Sqrt(realDistanceSq);
         const int offset = 2;
         var zd = originVoxel.Z - (action.Target.Z * TileZ + offset - _map.TerrainLevel(targetTile));

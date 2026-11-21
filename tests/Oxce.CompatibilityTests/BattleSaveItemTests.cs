@@ -167,6 +167,74 @@ public sealed class BattleSaveItemTests
     }
 
     [Fact]
+    public void UnitsAndItemsHoldTheCatalogsRuleObjectsWhenGeneratedAndWhenRestored()
+    {
+        var (campaign, _) = BattleStartTests.Requested(ItemRules, "UFO_ARMORY");
+        BattleStartTests.Started(campaign);
+        var battle = BattleStartTests.Battle(campaign);
+        var content = campaign.Content;
+        var restored = BattleState.Restore(OxceBattleSave.Read(Parse(Emit(OxceBattleSave.Write(battle.Capture()))), content), content, Terrain(),
+            campaign: BattleRestoreCampaign.From(campaign));
+        var rules = battle.RequiredRules;
+        foreach (var side in new[] { battle, restored })
+        {
+            Assert.NotEmpty(side.Items);
+            foreach (var item in side.Items.Concat(side.GuaranteedRecoveredItems).Concat(side.ConditionalRecoveredItems))
+                Assert.Same(rules.Items[rules.Items.GetRequired(item.ItemType)].Value, item.Rule);
+            foreach (var unit in side.Units)
+            {
+                Assert.Same(rules.Armors[rules.Armors.GetRequired(unit.ArmorId)].Value, unit.Armor);
+                if (unit.SoldierId is null) Assert.Same(rules.BattleUnit(unit.UnitType), unit.UnitRule);
+            }
+        }
+        // A restored unit's and item's rules are the generated ones.
+        Assert.Equal(battle.Units.Select(static unit => (unit.Id, unit.Armor?.Type, unit.UnitRule)),
+            restored.Units.Select(static unit => (unit.Id, unit.Armor?.Type, unit.UnitRule)));
+    }
+
+    [Fact]
+    public void ASoldiersUnitRuleIsNullAndAnUnboundUnitBindsToTheCatalogItIsAskedWith()
+    {
+        // BattleUnit::_unitRules is set only by the Unit* constructor: a soldier of a type that names a unit rule has none.
+        var rules = Fixture.Value.Battle.RequiredRules;
+        var soldier = new BattleUnit(901, BattleFaction.Player, BattleController.Human(0)) { UnitType = "ALIEN", ArmorId = "SMALL_VEHICLE_ARMOR", SoldierId = 7 };
+        soldier.BindRules(rules);
+        Assert.Null(soldier.UnitRule);
+        Assert.NotNull(soldier.Armor);
+        // A unit built by hand and never added to a battle reads through the catalog it is asked with, as the armor lookup always did.
+        var alien = new BattleUnit(902, BattleFaction.Hostile, BattleController.Ai) { UnitType = "ALIEN", ArmorId = "SMALL_VEHICLE_ARMOR" };
+        Assert.False(alien.RulesBound);
+        Assert.Same(rules.Armors.GetRequiredValue("SMALL_VEHICLE_ARMOR").Battle, BattleState.ArmorOf(rules, alien));
+        Assert.True(alien.RulesBound);
+        Assert.Same(rules.BattleUnit("ALIEN"), alien.UnitRule);
+        var other = new BattleUnit(903, BattleFaction.Hostile, BattleController.Ai) { UnitType = "ALIEN", ArmorId = "SMALL_VEHICLE_ARMOR" };
+        Assert.Equal(rules.BattleUnit("ALIEN").SpotterDuration, other.SpotterDuration(rules));
+        Assert.True(other.RulesBound);
+        var third = new BattleUnit(904, BattleFaction.Hostile, BattleController.Ai) { UnitType = "ALIEN", ArmorId = "SMALL_VEHICLE_ARMOR" };
+        Assert.Equal(rules.BattleUnit("ALIEN").AvoidsFireOrDefault, third.AvoidsFire(rules));
+        Assert.True(third.RulesBound);
+    }
+
+    [Fact]
+    public void AnItemWhoseTypeChangesDropsItsRuleUntilItIsBoundAgain()
+    {
+        var battle = Fixture.Value.Battle;
+        var rules = battle.RequiredRules;
+        var item = new BattleItem(900, "GUN");
+        Assert.False(item.HasRule);
+        Assert.Throws<InvalidOperationException>(() => item.Rule);
+        item.BindRule(rules);
+        Assert.Same(rules.Items[rules.Items.GetRequired("GUN")].Value, item.Rule);
+        item.ItemType = "CLIP";
+        Assert.False(item.HasRule);
+        item.BindRule(rules);
+        Assert.Same(rules.BattleItem("CLIP"), item.BattleRule);
+        item.ItemType = "NO_SUCH_ITEM";
+        item.BindRule(rules);
+        Assert.False(item.HasRule);
+    }
+
+    [Fact]
     public void EveryKeyRoundTripsInSavesOrder()
     {
         var source = Parse(Root + Units + AllKeys);

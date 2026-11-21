@@ -50,6 +50,8 @@ OVERRIDES = {
     'Battle item {item.Id} lies at {position}, outside the map.': 'input',
     # The AI's start node is set only on units the generator gives an AI module.
     'Battle unit {Id} has no AI module.': 'invariant',
+    # An item built by hand and never added to a battle with rules (every real item is bound when created or restored).
+    'Item {ItemType} has no bound rule.': 'invariant',
 }
 
 

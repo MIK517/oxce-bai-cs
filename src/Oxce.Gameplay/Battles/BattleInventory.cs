@@ -54,7 +54,7 @@ internal sealed partial class BattleState
             return BattleInventoryReasons.Unavailable;
         unit = UnitById(unitId);
         if (unit is null || unit.Faction != BattleFaction.Player || unit.IsOut || unit.Position is null ||
-            !RequiredRules.TryGetBattleArmor(unit.ArmorId, out var armor) || !armor.HasInventory)
+            unit.Armor?.Battle is not { } armor || !armor.HasInventory)
         {
             unit = null;
             return BattleInventoryReasons.UnitUnavailable;
@@ -70,10 +70,10 @@ internal sealed partial class BattleState
     {
         if (other is not null && other.Id == holder.Id || holder.Slot.Length == 0) return false;
         if (Section(holder.Slot) is { Type: RuntimeBattleInventory.Hand }) return true;
-        var rule = RequiredRules.BattleItem(holder.ItemType);
+        var rule = holder.BattleRule;
         if (other is null)
             return x >= holder.SlotX && x < holder.SlotX + rule.InventoryWidth && y >= holder.SlotY && y < holder.SlotY + rule.InventoryHeight;
-        var otherRule = RequiredRules.BattleItem(other.ItemType);
+        var otherRule = other.BattleRule;
         return !(x >= holder.SlotX + rule.InventoryWidth || x + otherRule.InventoryWidth <= holder.SlotX ||
             y >= holder.SlotY + rule.InventoryHeight || y + otherRule.InventoryHeight <= holder.SlotY);
     }
@@ -148,7 +148,7 @@ internal sealed partial class BattleState
         if (InventoryAvailable(unitId, out var unit) is { } closed) return closed;
         var item = ItemById(itemId);
         if (item is null || !IsHeld(unit!, item) && !IsOnTileOf(unit!, item)) return BattleInventoryReasons.ItemUnknown;
-        var itemRule = RequiredRules.BattleItem(item.ItemType);
+        var itemRule = item.BattleRule;
         if (itemRule.Fixed) return BattleInventoryReasons.ItemFixed;
         if (Section(slotId) is not { } to) return BattleInventoryReasons.SlotUnknown;
         var from = Section(item.Slot) ?? Ground()!;
@@ -207,8 +207,8 @@ internal sealed partial class BattleState
             a.PainKillerQuantity == b.PainKillerQuantity && a.HealQuantity == b.HealQuantity && a.StimulantQuantity == b.StimulantQuantity;
     }
 
-    private int RuleBattleType(BattleItem item) =>
-        RequiredRules.Items.TryGet(item.ItemType, out var handle) ? RequiredRules.Items[handle].Value.BattleType : 0;
+    private static int RuleBattleType(BattleItem item) =>
+        item.HasRule ? item.Rule.BattleType : 0;
 
     /// <summary>
     /// TileEngine::itemMoveInventory: to the ground the item leaves its owner and lies on the unit's tile (<see cref="TileOf"/>; an unconscious unit it
@@ -234,7 +234,7 @@ internal sealed partial class BattleState
                 // TileEngine::itemMoveInventory: a live grenade with a blast dropped where a unit stands sets the danger zone, and that dropper (the unit
                 // on the tile) learns the tile as a clue (updateEnemyKnowledge).
                 var dropper = Map.UnitAt(Map.TileIndex(tile)) is { } standing ? UnitById(standing) : null;
-                if (dropper is not null && ItemRuleOf(item.ItemType) is { BattleType: RuntimeBattleItem.GrenadeBattleType } grenadeRule && item.FuseEnabled &&
+                if (dropper is not null && item.Rule is { BattleType: RuntimeBattleItem.GrenadeBattleType } grenadeRule && item.FuseEnabled &&
                     grenadeRule.Damage.ResistType != RuntimeItemDamageRule.DamageNone)
                     SetDangerZone(tile, ExplosionRadius(item, new BattleAttack(BattleActionType.Throw, dropper, item, item)), dropper);
                 dropper?.UpdateEnemyKnowledge(Map.TileIndex(tile));
@@ -260,8 +260,8 @@ internal sealed partial class BattleState
     private BattleItem? HandItem(BattleUnit unit, bool right) =>
         OrderedInventoryOf(unit).FirstOrDefault(item => Section(item.Slot) is { } section && (right ? section.IsRightHand : section.IsLeftHand));
 
-    private RuntimeItemRule? ItemRule(BattleItem item) =>
-        RequiredRules.Items.TryGet(item.ItemType, out var handle) ? RequiredRules.Items[handle].Value : null;
+    private static RuntimeItemRule? ItemRule(BattleItem item) =>
+        item.HasRule ? item.Rule : null;
 
     /// <summary>
     /// The Ctrl click of <c>Inventory::mouseClick</c>. A carried item drops to the ground. A ground item is tried in the smart
@@ -274,7 +274,7 @@ internal sealed partial class BattleState
         if (InventoryAvailable(unitId, out var unit) is { } closed) return closed;
         var item = ItemById(itemId);
         if (item is null || !IsHeld(unit!, item) && !IsOnTileOf(unit!, item)) return BattleInventoryReasons.ItemUnknown;
-        var itemRule = RequiredRules.BattleItem(item.ItemType);
+        var itemRule = item.BattleRule;
         if (itemRule.Fixed) return BattleInventoryReasons.ItemFixed;
         var ground = Ground();
         if (ground is null) return BattleInventoryReasons.SlotUnknown;
@@ -417,7 +417,7 @@ internal sealed partial class BattleState
             var entries = new List<Campaigns.SoldierLayoutItem>();
             foreach (var item in OrderedInventoryOf(unit))
             {
-                var rule = RequiredRules.BattleItem(item.ItemType);
+                var rule = item.BattleRule;
                 if (rule.Fixed)
                 {
                     if (!(item.IsWeaponWithAmmo && item.AmmoSlots[0] != item.Id && item.AmmoSlots[0] is not null)) continue;
@@ -442,7 +442,7 @@ internal sealed partial class BattleState
         if (viewer.Faction != BattleFaction.Player || InventoryAvailable(unitId, out var unit) is not null) return null;
         BattleInventoryItemView View(BattleItem item)
         {
-            var rule = RequiredRules.BattleItem(item.ItemType);
+            var rule = item.BattleRule;
             var loaded = new List<string>();
             for (var slot = 0; slot < item.AmmoSlots.Length; slot++)
                 loaded.Add(item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && FindItem(id) is { } ammo ? ammo.ItemType : "");

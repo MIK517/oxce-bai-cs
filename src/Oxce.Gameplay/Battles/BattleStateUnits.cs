@@ -141,6 +141,7 @@ internal sealed partial class BattleState
             Health = stats.Health,
             Mana = stats.Mana,
         };
+        unit.BindRules(RequiredRules);
         unit.OriginalFaction = faction;
         unit.KilledBy = (int)faction;
         unit.OriginalMovementType = movement;
@@ -209,6 +210,7 @@ internal sealed partial class BattleState
             Morale = morale,
             Rank = rank,
         };
+        unit.BindRules(RequiredRules);
         unit.OriginalFaction = BattleFaction.Player;
         unit.KilledBy = (int)BattleFaction.Player;
         unit.RankIntUnified = rank;

@@ -54,7 +54,7 @@ internal sealed class XcomCargo
         ReloadFixedWeaponsByLayout(tile);
         // Ammo loads in a predictable and moddable order (std::sort leaves equal load orders unspecified; the port keeps
         // the tile's order for them).
-        LoadWeapons([.. TileItems(tile).OrderBy(item => _equipment.BattleItemRule(item.ItemType).LoadOrder)]);
+        LoadWeapons([.. TileItems(tile).OrderBy(item => item.BattleRule.LoadOrder)]);
         items = TileItems(tile);
         foreach (var item in items)
             if (Type(item) == RuntimeBattleItem.AmmoBattleType) PlaceItemByLayout(item, items);
@@ -66,7 +66,7 @@ internal sealed class XcomCargo
 
     private static bool OnGround(BattleItem item) => item.Slot == BattleState.GroundSlot;
 
-    private int Type(BattleItem item) => _equipment.ItemRule(item.ItemType).BattleType;
+    private static int Type(BattleItem item) => item.Rule.BattleType;
 
     private IReadOnlyList<SoldierLayoutItem> Layout(BattleUnit unit) =>
         unit.SoldierId is { } id && _layouts.TryGetValue(id, out var layout) ? layout : [];
@@ -75,7 +75,7 @@ internal sealed class XcomCargo
     private bool PlaceItemByLayout(BattleItem item, List<BattleItem> items)
     {
         if (!OnGround(item)) return false;
-        var rule = _equipment.BattleItemRule(item.ItemType);
+        var rule = item.BattleRule;
         foreach (var unit in _battle.Units)
         {
             foreach (var entry in Layout(unit))
@@ -156,7 +156,7 @@ internal sealed class XcomCargo
     {
         foreach (var weapon in items)
         {
-            if (!weapon.IsWeaponWithAmmo || UnitEquipment.HaveAllAmmo(weapon) || _equipment.BattleItemRule(weapon.ItemType).Fixed) continue;
+            if (!weapon.IsWeaponWithAmmo || UnitEquipment.HaveAllAmmo(weapon) || weapon.BattleRule.Fixed) continue;
             foreach (var ammo in items)
                 if (OnGround(ammo) && _equipment.SetAmmoPreMission(weapon, ammo) && UnitEquipment.HaveAllAmmo(weapon)) break;
         }
@@ -185,11 +185,11 @@ internal sealed class XcomCargo
                 {
                     var type = Type(candidate);
                     if (type == RuntimeBattleItem.FlareBattleType && _worldShade <= _rules.Campaign.MaximumDarknessToSeeUnits) continue;
-                    var rule = _equipment.BattleItemRule(candidate.ItemType);
+                    var rule = candidate.BattleRule;
                     if (rule.InventoryHeight == 0 || rule.InventoryWidth == 0 || !OnGround(candidate)) continue;
                     var count = 0;
                     var baseScore = 1.0;
-                    var name = _equipment.ItemRule(candidate.ItemType).Name;
+                    var name = candidate.Rule.Name;
                     foreach (var carried in _battle.InventoryOf(unit))
                     {
                         // Ammo for an item the unit has doubles the score; more of a kind lowers it.
@@ -197,7 +197,7 @@ internal sealed class XcomCargo
                         else if (type == Type(carried))
                         {
                             if (type is RuntimeBattleItem.FirearmBattleType or RuntimeBattleItem.MeleeBattleType or RuntimeBattleItem.MindProbeBattleType or RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.ScannerBattleType) count += 10;
-                            else if (_equipment.ItemRule(carried.ItemType).Name == name) count++;
+                            else if (carried.Rule.Name == name) count++;
                         }
                     }
                     var score = baseScore / (1.0 + count);
@@ -222,9 +222,9 @@ internal sealed class XcomCargo
             {
                 var type = Type(item);
                 if (type is not (RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)) continue;
-                if (_options.PreprimeGrenades < 2 && _equipment.ItemRule(item.ItemType).Damage.ResistType != Smoke) continue;
+                if (_options.PreprimeGrenades < 2 && item.Rule.Damage.ResistType != Smoke) continue;
                 if (_options.PreprimeGrenades < 3 && type == RuntimeBattleItem.ProximityGrenadeBattleType) continue;
-                item.SetFuseTimer(0, _equipment.BattleItemRule(item.ItemType));
+                item.SetFuseTimer(0, item.BattleRule);
             }
         }
     }

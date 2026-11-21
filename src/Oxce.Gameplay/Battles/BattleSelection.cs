@@ -23,11 +23,11 @@ internal sealed partial class BattleState
     internal BattleUnit? UnitOnTile(int tile) => Map.UnitAt(tile) is { } id ? UnitById(id) : null;
 
     /// <summary>BattleUnit::hasInventory: the unit's armor has an inventory.</summary>
-    private bool HasInventory(BattleUnit unit) =>
-        RequiredRules.TryGetBattleArmor(unit.ArmorId, out var armor) && armor.HasInventory;
+    private static bool HasInventory(BattleUnit unit) =>
+        unit.Armor?.Battle is { } armor && armor.HasInventory;
 
     /// <summary>BattleUnit::isSelectable.</summary>
-    private bool IsSelectable(BattleUnit unit, BattleFaction side, bool checkReselect, bool checkInventory) =>
+    private static bool IsSelectable(BattleUnit unit, BattleFaction side, bool checkReselect, bool checkInventory) =>
         unit.Faction == side && !unit.IsOut && (!checkReselect || !unit.DontReselect) && (!checkInventory || HasInventory(unit));
 
     /// <summary>

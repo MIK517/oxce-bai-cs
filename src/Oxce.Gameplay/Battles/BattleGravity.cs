@@ -244,7 +244,7 @@ internal sealed partial class BattleState
     {
         var armor = ArmorOf(unit).SpecialAbility;
         if (armor != 0 || unit.SoldierId is not null) return armor;
-        return RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) ? rule.SpecialAbility : 0;
+        return unit.UnitRule is { } rule ? rule.SpecialAbility : 0;
     }
 
     /// <summary>

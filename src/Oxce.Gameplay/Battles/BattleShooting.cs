@@ -24,12 +24,12 @@ internal sealed partial class BattleState
     /// offers the launch in place of the aimed shot, and no shot whose ammunition slot it shares with the launch.
     /// </summary>
     private bool WeaponOffersShot(BattleResearchGate research, BattleUnit unit, BattleItem weapon, BattleAimKind kind) =>
-        ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.FirearmBattleType && WeaponShoots(research, unit, weapon) && FirearmOffers(weapon, kind);
+        weapon.Rule.BattleType == RuntimeBattleItem.FirearmBattleType && WeaponShoots(research, unit, weapon) && FirearmOffers(weapon, kind);
 
     /// <summary>The menu's rule for a firearm (shared by <see cref="AimMenu"/> and the shooting command): the launcher offers the launch and no aimed shot, and no shot of the slot it launches from.</summary>
     private bool FirearmOffers(BattleItem weapon, BattleAimKind kind)
     {
-        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
+        var battleRule = weapon.BattleRule;
         var costs = battleRule.ActionCosts;
         var launcher = CurrentWaypoints(weapon) != 0;
         var slotLauncher = battleRule.ActionAmmoSlots[0];
@@ -68,7 +68,7 @@ internal sealed partial class BattleState
         var spray = sprayWaypoints is { Count: > 0 };
         if (spray)
         {
-            if (kind != BattleAimKind.AutoShot || sprayWaypoints!.Count > RequiredRules.BattleItem(weapon.ItemType).Combat.SprayWaypoints)
+            if (kind != BattleAimKind.AutoShot || sprayWaypoints!.Count > weapon.BattleRule.Combat.SprayWaypoints)
                 return BattleShotReasons.SprayNotOffered;
             if (sprayWaypoints.Any(waypoint => !Contains(waypoint))) return BattleShotReasons.TargetOutside;
             target = sprayWaypoints[0];
@@ -95,7 +95,7 @@ internal sealed partial class BattleState
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
-        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
+        var battleRule = weapon.BattleRule;
         // The menu's throw line: an item that is not fixed with a time cost for the throw.
         if (battleRule.Fixed || battleRule.ActionCosts.Of(RuntimeItemActionCosts.Throw).Cost.Time <= 0) return BattleShotReasons.ShotNotOffered;
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
@@ -354,7 +354,7 @@ internal sealed partial class BattleState
                 if (battle.Map.TerrainLevel(targetTile) == -24 && action.Target.Z + 1 < battle.Map.Height)
                     action.Target = action.Target with { Z = action.Target.Z + 1 };
             }
-            else if (battle.IsOutOfRange(weapon, BattleSight.DistanceSquared(_unit, action.Target)))
+            else if (BattleState.IsOutOfRange(weapon, BattleSight.DistanceSquared(_unit, action.Target)))
             {
                 action.Result = "STR_OUT_OF_RANGE";
                 battle.PopState();
@@ -373,7 +373,7 @@ internal sealed partial class BattleState
                 _targetVoxel = choice.Voxel;
                 _originVoxel = choice.OriginVoxel;
             }
-            else if (!battle.ArcingShot(weapon, action.Type))
+            else if (!BattleState.ArcingShot(weapon, action.Type))
             {
                 // aim at the centre of the unit, the object, the walls or the floor (in that priority); if there is no line of fire to the centre, try elsewhere
                 _targetVoxel = battle.ChooseTargetVoxel(action, _origin).Voxel;
@@ -470,10 +470,10 @@ internal sealed partial class BattleState
                 var targetPosition = BattleGeometry.TileOfVoxel(_targetVoxel.Value);
                 // The waypoint is possibly out of range of the gun, so move the voxel to the max range of the gun if it is.
                 var distanceSquared = BattleSight.DistanceSquared(_unit, targetPosition);
-                if (battle.IsOutOfRange(weapon, distanceSquared))
+                if (BattleState.IsOutOfRange(weapon, distanceSquared))
                 {
                     var actorPosition = _unit.RequiredPosition;
-                    var maxRange = battle.RequiredRules.BattleItem(weapon.ItemType).Combat.MaxRange;
+                    var maxRange = weapon.BattleRule.Combat.MaxRange;
                     var distance = (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
                     var tile = new BattlePosition(actorPosition.X + (targetPosition.X - actorPosition.X) * maxRange / distance,
                         actorPosition.Y + (targetPosition.Y - actorPosition.Y) * maxRange / distance, actorPosition.Z + (targetPosition.Z - actorPosition.Z) * maxRange / distance);
@@ -502,7 +502,7 @@ internal sealed partial class BattleState
 
             BattleVoxelType impact;
             bool lineOfFire;
-            if (battle.ArcingShot(weapon, action.Type))
+            if (BattleState.ArcingShot(weapon, action.Type))
             {
                 impact = projectile.CalculateThrow(accuracy);
                 lineOfFire = impact != BattleVoxelType.Empty && impact != BattleVoxelType.OutOfBounds;
@@ -520,7 +520,7 @@ internal sealed partial class BattleState
             {
                 // no line of fire
                 if ((battle.Random as IStatefulRandomSource)?.State != drawn) Touched = true;
-                if (action.PanicHandled) action.Result = battle.ArcingShot(weapon, action.Type) ? "STR_NO_TRAJECTORY" : "STR_NO_LINE_OF_FIRE";
+                if (action.PanicHandled) action.Result = BattleState.ArcingShot(weapon, action.Type) ? "STR_NO_TRAJECTORY" : "STR_NO_LINE_OF_FIRE";
                 _unit.AbortTurn();
                 battle.PopState();
                 return false;
@@ -559,8 +559,8 @@ internal sealed partial class BattleState
                 return false;
             }
 
-            var equipment = battle.RequiredRules.BattleItem(weapon.ItemType);
-            if (_unit.Faction != BattleFaction.Player && battle.ItemRuleOf(weapon.ItemType).BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
+            var equipment = weapon.BattleRule;
+            if (_unit.Faction != BattleFaction.Player && weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
                 weapon.SetFuseTimer(BattleState.FuseTimerDefault(equipment), equipment);
             BattleState.MoveToOwner(weapon, null);
             if (battle.GlowRange(weapon) is { } glow)
@@ -589,7 +589,7 @@ internal sealed partial class BattleState
             if (landing.Y > battle.Map.Length) landing = landing with { Y = landing.Y - 1 };
             if (landing.X > battle.Map.Width) landing = landing with { X = landing.X - 1 };
 
-            var rule = battle.ItemRuleOf(weapon.ItemType);
+            var rule = weapon.Rule;
             if (battle.FuseThrowEvent(weapon))
             {
                 if (rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
@@ -623,7 +623,7 @@ internal sealed partial class BattleState
         };
 
         /// <summary>BattleItem::haveNextShotsForAction: the shots fired so far are fewer than the action's.</summary>
-        private bool HaveNextShots() => action.Type != BattleActionType.Throw && action.AutoShotCounter < battle.ActionConfig(action.Weapon, ConfigIndex).Shots;
+        private bool HaveNextShots() => action.Type != BattleActionType.Throw && action.AutoShotCounter < BattleState.ActionConfig(action.Weapon, ConfigIndex).Shots;
 
         /// <summary>The lambda <c>noMoreShotsToShoot</c> of think.</summary>
         private bool NoMoreShotsToShoot() => !HaveNextShots() || battle.AmmoForActionWithMessage(action.Weapon, ConfigIndex, out _, out _) is null;
@@ -638,7 +638,7 @@ internal sealed partial class BattleState
                 {
                     var hasFloor = !_unit.HaveNoFloorBelow;
                     var unitCanFly = _unit.MovementType == MovementTypeFly;
-                    if (HaveNextShots() && !_unit.IsOut && battle.AmmoQuantityOf(_ammo!) != 0 && (hasFloor || unitCanFly))
+                    if (HaveNextShots() && !_unit.IsOut && BattleState.AmmoQuantityOf(_ammo!) != 0 && (hasFloor || unitCanFly))
                     {
                         // the next shot of the burst
                         if (!CreateNewProjectile()) return;
@@ -706,8 +706,8 @@ internal sealed partial class BattleState
 
             if (_impact != BattleVoxelType.OutOfBounds)
             {
-                var ammoCombat = rules.BattleItem(ammo.ItemType).Combat;
-                var ammoRule = battle.ItemRuleOf(ammo.ItemType);
+                var ammoCombat = ammo.BattleRule.Combat;
+                var ammoRule = ammo.Rule;
                 var shotgun = ammoCombat.ShotgunPellets != 0 && ammoRule.Damage.IsDirect;
                 var offset = 0;
                 // explosions impact not inside the voxel but two steps back (projectiles generally move 2 voxels at a time)
@@ -737,8 +737,8 @@ internal sealed partial class BattleState
         {
             var weapon = action.Weapon;
             var rules = battle.RequiredRules;
-            var ammoCombat = rules.BattleItem(ammo.ItemType).Combat;
-            var weaponCombat = rules.BattleItem(weapon.ItemType).Combat;
+            var ammoCombat = ammo.BattleRule.Combat;
+            var weaponCombat = weapon.BattleRule.Combat;
             var behavior = ammoCombat.ShotgunBehavior;
             var spread = ammoCombat.ShotgunSpread;
             var choke = weaponCombat.ShotgunChoke;
@@ -770,7 +770,7 @@ internal sealed partial class BattleState
                 var power = weaponCombat.IgnoreAmmoPower
                     ? (int)(battle.PowerBonus(weapon, attack) - weaponCombat.PowerRangeReductionAt(pelletDistance))
                     : (int)(battle.PowerBonus(ammo, attack) - ammoCombat.PowerRangeReductionAt(pelletDistance));
-                battle.Hit(attack, at, power, battle.ItemRuleOf(ammo.ItemType).Damage, true);
+                battle.Hit(attack, at, power, ammo.Rule.Damage, true);
             }
         }
 
@@ -797,7 +797,7 @@ internal sealed partial class BattleState
                 var distanceSquared = (from.X - to.X) * (from.X - to.X) + (from.Y - to.Y) * (from.Y - to.Y) + (from.Z - to.Z) * (from.Z - to.Z);
                 var distance = (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
                 var accuracy = battle.FiringAccuracy(_unit, action.Weapon, action.Type);
-                var dropoff = battle.CalculateLimits(action.Weapon, action.Type, out var upperLimit, out var lowerLimit);
+                var dropoff = BattleState.CalculateLimits(action.Weapon, action.Type, out var upperLimit, out var lowerLimit);
                 if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
                 else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
                 if (accuracy < 0) accuracy = 0;

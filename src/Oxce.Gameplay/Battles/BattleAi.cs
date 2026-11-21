@@ -27,12 +27,12 @@ internal sealed partial class BattleState
         unit.Ai is { } ai ? (BattleFaction)ai.TargetFaction : BattleAiState.DefaultTargetFaction(unit.OriginalFaction);
 
     /// <summary>BattleUnit::getIntelligence: the turns the AI remembers a target (a soldier's is 2).</summary>
-    private int IntelligenceOf(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) ? rule.Intelligence : 2;
+    private static int IntelligenceOf(BattleUnit unit) =>
+        unit.SoldierId is null && unit.UnitRule is { } rule ? rule.Intelligence : 2;
 
     /// <summary>BattleUnit::isSniper: the unit rule's <c>sniper</c> is above 0 (a soldier has none).</summary>
-    private bool IsSniper(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) && rule.SniperPercentage > 0;
+    private static bool IsSniper(BattleUnit unit) =>
+        unit.SoldierId is null && unit.UnitRule is { } rule && rule.SniperPercentage > 0;
 
     /// <summary>
     /// <c>AIModule::getTargetAttackWeight</c>: how much the unit wants the target: a friend's negative weight (for blasts), nothing for a unit the unit does not
@@ -58,7 +58,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>AIModule::isEnemy (without the mind control argument): another unit the AI does not ignore, of a side the unit fights.</summary>
-    private bool IsAiEnemy(BattleUnit unit, BattleUnit other)
+    private static bool IsAiEnemy(BattleUnit unit, BattleUnit other)
     {
         if (unit == other || IgnoredByAi(other)) return false;
         // A mind-controlled unit counts as the side it began on.
@@ -97,7 +97,7 @@ internal sealed partial class BattleState
     internal bool ShouldAvoidMeleeRange(BattleUnit unit, BattleUnit enemy)
     {
         var weapon = MainHandWeapon(unit);
-        var maxRange = weapon is null ? 0 : ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : RequiredRules.BattleItem(weapon.ItemType).Combat.MaxRange;
+        var maxRange = weapon is null ? 0 : weapon.Rule.BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : weapon.BattleRule.Combat.MaxRange;
         if (maxRange == 1) return false;
         return RequiredRules.Campaign.Combat.EnableCloseQuartersCombat != 0 && !(ArmorOf(unit).IgnoresMeleeThreat ?? false) && (ArmorOf(enemy).CreatesMeleeThreat ?? true);
     }

@@ -361,6 +361,26 @@ public sealed class BattleCasualtyTests
     }
 
     [Fact]
+    public void ACarriedUnitsBodyItemTakesTheCorpseRuleOfItsArmorAndIsBoundToIt()
+    {
+        // BattleItem::convertToCorpse: the body item takes the corpse of the armor, and its rule object (BattleItem::_rules) follows the type.
+        var arena = Duel(more: rules => Replaced(Replaced(rules, "  - type: AMP\n    battleType: 9\n", "  - type: AMP\n    battleType: 9\n  - type: CORPSE\n    battleType: 11\n  - type: CORPSE_B\n    battleType: 11\n"),
+            "allowInv: false\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [3]", "allowInv: false\n    corpseBattle: [CORPSE_B]\n    corpseGeo: CORPSE\n    loftempsSet: [3]"));
+        var carried = Extra(arena, 933, BattleFaction.Player, 12, 12);
+        var body = Lie(arena, carried);
+        Assert.Equal("CORPSE", body.Rule.Type);
+        body.Tile = null;
+        body.OwnerUnitId = arena.Soldier.Id;
+        body.Slot = "STR_BACK_PACK";
+        carried.Health = 0;
+        Check(arena);
+        var rules = arena.Battle.RequiredRules;
+        Assert.Equal("CORPSE_B", body.ItemType);
+        Assert.Same(rules.Items[rules.Items.GetRequired("CORPSE_B")].Value, body.Rule);
+        Assert.Equal("CORPSE_B", Assert.Single(arena.Battle.Capture().Items, item => item.Id == body.Id).ItemType);
+    }
+
+    [Fact]
     public void ADyingHostileMakesTheNodesAroundItDangerousAndTheyAreSaved()
     {
         var arena = Duel();
