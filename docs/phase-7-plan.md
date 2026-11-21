@@ -7,8 +7,9 @@ Status: branch 1 (`claude/battle-generation`) is complete and merged (PR #78); i
 recorded in [battle generation status](battle-generation-status.md). Branch 2 (`claude/battle-save`) is complete and merged (PR #79):
 [battle save status](battle-save-status.md). Branch 3 (`claude/battle-session-ui`) is complete and merged (PR #80):
 [battle session and UI status](battle-session-ui-status.md). Branch 4 (`claude/battle-movement`) is complete and merged (PR #81):
-[battle movement status](battle-movement-status.md). Branch 5 (`claude/battle-combat`) is in progress:
-[battle combat status](battle-combat-status.md).
+[battle movement status](battle-movement-status.md). Branch 5 (`claude/battle-combat`) is complete and merged (PR #82):
+[battle combat status](battle-combat-status.md). Branch 6 (`claude/battle-turns-ai`) is in progress:
+[battle turns and AI status](battle-turns-ai-status.md).
 
 ## Goal and scope
 
@@ -75,15 +76,15 @@ D1–D7 above. No decision changes; the work below makes the code match them. Ea
 |---|---|---|
 | A1 no battle registry, A2 context threaded by hand | A battle runtime object owns the state, rules, random source, campaign link, options and revision, set once when a battle is generated or restored, with its own command registry; `CampaignBattles` keeps start, restore and one forward (later debriefing). S5b did the registry, the stream, the link and the hooks; the `rules` parameters (about a thousand call sites), the `Revision++` sites (38) and `BattleOptions` are a mechanical change of their own, S5c, before S6 | Branch 5 S5b, S5c |
 | A3 trial copy | S5b gives the copy the campaign link. S9 retires the last refusal that needs a copy, and S11 deletes `TrialRefusal`. A copy that must stay is listed in the branch 5 status record with its reason and its Release cost, and branch 6 does not add callers. Done in S11: the commands' copy is deleted (no state refuses after a change; branch 6 must not add one); `TrialRefusal` stays for the briefing's one caller (`TrialSpawnRefusal`, refusing `battle.no-live-aliens` or a spawned unit's `FirstTurnRefusal` code), listed in the status record with its Release cost; `TrialFirstTurnRefusal`, the dry run of the falls (`FallsRefusal`) and `battle.fall-proximity-explosion-unsupported` are deleted | Branch 5 S5b, S9, S11 |
-| A4 fault path | An exception in a battle command faults the battle (ADR 0038); an unknown command is a refusal, not an exception; `GeoscapeClient` stops deciding what a host failure means (the clock's, not a battle command's: moved to branch 6 B3 with the host pumping the clock) | Branch 5 S5b; branch 6 B3 (`GeoscapeClient`) |
+| A4 fault path | An exception in a battle command faults the battle (ADR 0038); an unknown command is a refusal, not an exception; `GeoscapeClient` stops deciding what a host failure means (the clock's, not a battle command's: moved to branch 6 B3 with the host pumping the clock) | Branch 5 S5b; branch 6 S3 (`GeoscapeClient`) |
 | C1 combat events | An ordered event sink in the battle runtime; S3–S5's outcomes raise events through it, and S6–S9 raise theirs as they are ported | Branch 5 S5b, then each slice |
-| C2 script hooks | A hooks interface with no-op defaults, called where the reference runs a tactical script. S5b adds the call sites in S1–S5's code, and every later slice of branches 5–7 adds its own while it ports the function. Branch 6 carries one hook family end to end (bindings, a mod's script, the refusal for it retired). Branch 8 then binds the remaining hooks without moving rule code. The `CreateUnit` and `CreateItem` scripts (`SavedBattleGame::initUnit`, `initItem`) are called in the generator's equipment code (branch 8) and, for S4/S5's own conversions, explosion spawns and corpse items, in branch 8 too | Branch 5 S5b onward; branch 6 (one family); branch 8 (the rest) |
-| B1 queries, B2 events, B3 clock, B4 ownership | The session hands each player a query facade that fixes the viewer; the battle filters events per viewer and the session no longer sends one player's command to the others; clock requests are commands, and the host pumps the clock and the dogfight timer; unit ownership comes from the battle's controllers for every faction | Branch 6, first slice after its planning, before any AI action raises an event |
-| A5 rule references | Units and items hold their rule objects, resolved at creation and restore; one projection per family for items, armors and units | Branch 6, with the AI's rule reads |
-| B5 layering | Commands, events, views and reasons in a contracts namespace; a namespace-level architecture test; `Oxce.Engine` reads through the session, not `CampaignState` | Branch 6, with the session slice |
+| C2 script hooks | A hooks interface with no-op defaults, called where the reference runs a tactical script. S5b adds the call sites in S1–S5's code, and every later slice of branches 5–7 adds its own while it ports the function. Branch 6 carries one hook family end to end (bindings, a mod's script, the refusal for it retired). Branch 8 then binds the remaining hooks without moving rule code. The `CreateUnit` and `CreateItem` scripts (`SavedBattleGame::initUnit`, `initItem`) are called in the generator's equipment code (branch 8) and, for S4/S5's own conversions, explosion spawns and corpse items, in branch 8 too | Branch 5 S5b onward; branch 6 S7–S8 (the visibility family); branch 8 (the rest) |
+| B1 queries, B2 events, B3 clock, B4 ownership | The session hands each player a query facade that fixes the viewer; the battle filters events per viewer and the session no longer sends one player's command to the others; clock requests are commands, and the host pumps the clock and the dogfight timer; unit ownership comes from the battle's controllers for every faction | Branch 6 S1 (B1, B4), S2 (B2), S3 (B3), before any AI action raises an event |
+| A5 rule references | Units and items hold their rule objects, resolved at creation and restore; one projection per family for items, armors and units | Branch 6 S5, S6, before the AI's rule reads |
+| B5 layering | Commands, events, views and reasons in a contracts namespace; a namespace-level architecture test; `Oxce.Engine` reads through the session, not `CampaignState` | Branch 6 S4 (S1 removes `CampaignState` from `Oxce.Engine`) |
 
-Branch 6's planning slice schedules its rows above before its first rule slice and may split them into slices of its
-own.
+Branch 6's plan schedules these rows as its slices S1–S8, before its first rule slice
+([branch 6](#branch-6--battle-turns-and-ai)).
 
 ## Delivery shape
 
@@ -97,7 +98,7 @@ saves and UI actions integrated for what it adds; headless acceptance comes befo
 | 3 | `claude/battle-session-ui` | Session layer (player identity, event broadcast, host clock and pause policy, per-actor quotes), screen stack, briefing and the first turn (`startFirstTurn`), battlescape view: camera, levels, selection, inventory, legal-action display |
 | 4 | `claude/battle-movement` | Pathfinding, walking, flying, kneeling, turning, doors, falling, per-faction visibility, light, fire and smoke spread, terrain destruction from movement |
 | 5 | `claude/battle-combat` | Line of fire and voxel tests, accuracy, projectiles, explosions, armor and damage, wounds, death and unconsciousness, melee, reaction fire |
-| 6 | `claude/battle-turns-ai` | The session boundary for queries, events and the clock, rule references and the contracts namespace ([audit follow-up](#audit-follow-up-2026-11-14)), then: turn and phase processing, morale and panic, psi, item uses (medikit, scanner, mind probe), skills, special abilities, environmental conditions, AI controller |
+| 6 | `claude/battle-turns-ai` | The session boundary for queries, events and the clock, rule references and the contracts namespace ([audit follow-up](#audit-follow-up-2026-11-14)), then: turn and phase processing, morale and panic, psi, item uses (medikit, scanner, mind probe), skills, special abilities, environmental conditions, reinforcements, AI controller, and one script family end to end (visibility) |
 | 7 | `claude/battle-outcome` | Objectives, abort and end of mission, recovery, debriefing and its campaign effects, final-mission victory; the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario) closes |
 | 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, Phase 7 closure |
 
@@ -774,13 +775,15 @@ once; a live blast updates its radius), and each viewer still sees only its own 
 exploded; S11 stages one from the corpus if none of branch 1's battles is one. Each private active-battle save loads,
 and a player unit with a weapon attacks, or the attack is refused for a named reason of a later branch. Attack and
 explosion costs on the acceptance maps are recorded in the performance baselines; the largest map (Rosigma, whose
-soldiers' commands branch 8's visibility script refuses) is recorded by branch 8.
+soldiers' commands the visibility script, until branch 6 S8, and then `battle.new-turn-script-unsupported` refuse) is
+recorded by branch 8.
 
 ## Handed on from branch 5
 
-The branch audit (2026-11-15) assigns what branch 5 leaves to the places below. Branch 6's planning slice expands its
-list into the branch's own section (this plan has only its [delivery row](#delivery-shape) yet); each item names the
-reference function and the refusal or flag that stands until then. The details are in the
+The branch audit (2026-11-15) assigns what branch 5 leaves to the places below. Branch 6's planning expanded its list
+into [its section](#branch-6--battle-turns-and-ai): the turn's end is S9, the AI's combat S16–S25 (`StrikeMelee`'s
+target S19, the no-sight score form S22, the throw's danger zone S19 and S23, panic shots S11, `checkForReactivation`
+S16), psi and the item uses S13–S15, the events S2. The details are in the
 [battle combat status](battle-combat-status.md#handed-on-to-branches-6-and-8).
 
 **Branch 6 (`claude/battle-turns-ai`).**
@@ -798,15 +801,18 @@ reference function and the refusal or flag that stands until then. The details a
   (`battle.psi-unsupported`, `battle.item-use-unsupported`), the skills button and `skillMenuCheck`
   (`battle.skills-unsupported`).
 - *Events.* The per-viewer event filter (B2) filters every event, the replay's unit ids, falls, hits and deaths included
-  (branch audit M5); and the three events listed under "Built in branch 5" above, if the replay needs them before Phase 8.
+  (branch audit M5). The three events listed under "Built in branch 5" above (item created or removed, terrain part
+  destroyed, unit spawned) stay Phase 8's: clients refresh from their queries after the revision moves (ADR 0037),
+  which meets the rule, so the AI turns' replay in S26 does not need them.
 - *The failure model.* A state branch 6 adds never refuses after a change (ADR 0038); a refusal that cannot be met first
   needs the copy back, with its cost.
 
 **Branch 8 (`claude/battle-scripts-corpus`).** The combat and stat-bonus script bindings (`battle.combat-script-unsupported`,
-`battle.stat-bonus-script-unsupported`, `battle.visibility-script-unsupported`), which the battle checks for everything a
+`battle.stat-bonus-script-unsupported`; `battle.visibility-script-unsupported` moved to branch 6 S8, audit C2), which the battle checks for everything a
 command can create (`ReachableRules`) and not only for what is in play; `CreateUnit` and `CreateItem`; `origTarg`,
 `skillRules` and `moveUpDown`'s move type for the reaction scripts; the attack and explosion timings on the largest
-acceptance map (Rosigma), which its visibility script refuses until then.
+acceptance map (Rosigma), which `battle.new-turn-script-unsupported` keeps refused at the briefing until the new-turn
+family is bound.
 
 **Phase 8 (client).** The reactor's free turn, the three missing events, `battleConfirmFireMode`, the middle click's
 Ufopaedia, and the inventory screen's choice of a ground item as the target of a drop (`MoveInventoryItem.OntoItemId`
@@ -814,6 +820,263 @@ carries it; the screen has no ground positions yet).
 
 Decided by the plan and the ADRs already: branch 5's refusals before a change and the fault after one (ADR 0038), the
 animation-time differences (ADR 0041), the per-viewer filtering of events (ADR 0037 and the plan's "Hidden information").
+
+## Branch 6 — Battle turns and AI
+
+Reference (`../oxce-bai/src`): `Battlescape/BattlescapeGame.cpp` (`think`, `init`, `handleAI`, `endTurn`, `requestEndTurn`,
+`handlePanickingPlayer`, `handlePanickingUnit`, `psiButtonAction`, `psiAttackMessage`, `primaryAction`'s psi and mind
+probe branches, `findItem`, `surveyItems`, `worthTaking`, `takeItemFromGround`, `takeItem`, `checkReservedTU` for the
+hostile side), `Savegame/SavedBattleGame.cpp` (`endTurn`, `prepareNewTurn`'s unit part, `selectNextPlayerUnit` for AI
+units, `getEnvironmentalConditionsEnabled`, `resetUnitHitStates`, `getPatrolNode`, `newTurnUpdateScripts`,
+`ScriptRegister`), `Battlescape/NextTurnState.cpp` (the constructor's rule part, `applyEnvironmentalConditionToFaction`,
+`checkBugHuntMode`, `determineReinforcements`, `deployReinforcements`, `addReinforcement`,
+`placeReinforcementNearFriend`, `close`), `Battlescape/UnitPanicBState.cpp`, `Battlescape/PsiAttackBState.cpp`,
+`Battlescape/ExplosionBState.cpp` (the psi form), `Savegame/BattleUnit.cpp` (`prepareNewTurn`, `updateUnitStats`,
+`prepareTimeUnits`, `prepareEnergy`, `prepareHealth`, `prepareMana`, `prepareStun`, `prepareMorale`,
+`calculateEnviDamage`, `updateTurnsSince`, `incTurnsSinceStunned`, `convertToFaction`, `getPsiAccuracy`, `heal`,
+`painKillers`, `stimulant`, `getMotionPoints`, `clearTimeUnits`, `isAIControlled`, `isAvoidMines`, `isFearable`,
+`ScriptRegister` and the script parsers), `Savegame/BattleItem.cpp` (`fuseEndTurnUpdate`, `fuseTimeEvent`, the medikit
+quantities, `ScriptRegister`), `Savegame/Tile.cpp` (`ScriptRegister`), `Battlescape/TileEngine.cpp` (`psiAttackCalculate`,
+`psiAttack`, `medikitUse`, `medikitRemoveIfEmpty`, `skillUse`), `Battlescape/AIModule.cpp` (all of it: the classic
+`think` with its parts, `brutalThink` with its parts, `medikit_think`), `Battlescape/MedikitState.cpp`, `MedikitView.cpp`,
+`ScannerState.cpp`, `ScannerView.cpp`, `SkillMenuState.cpp`, `ActionMenuState.cpp` (the medikit, scanner, mind probe and
+psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiClick`, `btnSkillsClick`,
+`btnZeroTUsClick`, `btnNextStopMClick`), `Mod/RuleEnviroEffects.cpp` (environmental conditions), `Mod/RuleSkill.cpp`,
+`Mod/RuleItem.cpp` (the medikit, psi and scanner fields), `Mod/Armor.cpp` (the recovery stat bonuses, `psiDefence`,
+`fearImmune`), `Mod/Unit.cpp` (`canPanic`, `canBeMindControlled`, `berserkChance`, `isLeeroyJenkins`, `aggression`,
+`intelligence`, `pickUpWeaponsMoreActively`), `Mod/RuleSoldierBonus.cpp` (recovery), `Mod/Mod.cpp` (the `ai` constants,
+`extendedBerserkWithAimed`), `Engine/Options.cpp` (the defaults below), `Mod/ModScript.h` (`visibilityUnit`).
+
+### Branch decisions
+
+- **The session boundary comes first (audit B1–B5; S1–S4).** Hostile units act in this branch, so before any of them
+  raises an event the session is finished as ADR 0037 describes:
+  - B1, B4 (S1): the session hands each player the battle queries with the viewer fixed from the player's controller
+    slots; clients stop choosing a `BattleViewer`. `CampaignUiSession` is built from the session handle, so
+    `Oxce.Engine` holds no `CampaignState`. Unit ownership comes from the battle's controller table for every faction,
+    so a human slot can own hostile units. This closes branch 3's named gap "queries carry no player yet".
+  - B2 (S2): the sink stamps each event, when it is raised, with the factions that see each unit it names. The session
+    filters a committed batch for each attached client's viewer, so an event about a unit the viewer has not spotted is
+    dropped, and a shot by an unseen shooter keeps its trajectory but loses the shooter's ID (branch 5's "Hidden
+    information"). Other players get the events, not the sender's command, and the battle client replays what the
+    session delivers to it. Every event of branches 4 and 5 is covered, including the falls, hits and deaths
+    (branch 5 audit M5).
+  - B3 (S3): clock requests (speed, cover, interrupt, advance) are commands with a sender. The host loop pumps the clock
+    once per frame, and the dogfight timer and the "time can run" decision move to the host. `GeoscapeClient` stops
+    interpreting a host failure (A4's remainder).
+  - B5 (S4): battle and session commands, events, views and reasons move to a contracts namespace, so `Sessions` and
+    `Battles` no longer reference each other's implementation. A namespace-level architecture test keeps it that way
+    and checks that `Oxce.Engine` uses contracts and the session only. Read-only content (`RuntimeRuleCatalog`) stays
+    readable by clients: it is shared immutable data, not host state. B5 is the `Sessions`/`Battles` cycle (the audit's
+    text), so the geoscape screens' use of `Oxce.Gameplay.Campaigns` and `Campaigns.World` (campaign commands, events
+    and views, in 17 and 10 files) is not moved. The test lists those two namespaces as an exemption for `Oxce.Engine`, with
+    the reason; Phase 8's client work, which finishes the geoscape screens' contracts, removes it.
+- **Rule references (A5; S5, S6).** Items, armors and units get one runtime projection each, the catalog's handle
+  family, linked through their own registrations. Units and items then hold their rule objects, resolved at creation
+  and restore. Both slices are mechanical, like S5c: no rule outcome, refusal or save output changes. They come before
+  the AI, which reads rules on every think.
+- **One script family end to end (C2; S7, S8): visibility.** The family is `visibilityUnit`, for four reasons:
+  - its parser is read-only (const units and tiles), so it needs no writable bindings;
+  - its call sites exist (branch 4's `TileEngine::visible` and `isTileInLOS`, `IBattleHooks.VisibilityUnit`);
+  - its refusal exists (`battle.visibility-script-unsupported`);
+  - the Rosigma acceptance battles need it, along with the new-turn family.
+
+  S7 binds the battle object model the const parsers reach. S8 binds the hook, runs a mod's script and retires the
+  refusal. The family is done when every binding its parser can reach is bound (checked against the reference script
+  API catalog) and its refusal is gone. The new-turn family (`newTurnUnit` and `newTurnItem`, which write units and
+  items) stays with branch 8, as do the other families. Plan change: branch 8's list loses the visibility family.
+- **A turn is one command (D3).** `EndTurn` (`requestEndTurn`) resolves the end of the current side's turn and every
+  following side whose live units the AI controls, up to the start of the next side with a human controller (with one
+  player: the player's next turn). Within that span it runs:
+  - the end-of-turn processing;
+  - the side changes;
+  - each new turn's unit processing, environmental conditions and reinforcements;
+  - the panics;
+  - every AI unit's actions with the reactions they draw.
+
+  It returns ordered events filtered per viewer (S2). The AI and panicking units act through the state-level entries
+  that commands use (the walk routine, the attack chain, `StrikeMelee`), not through session commands, because the AI
+  is the host's controller. `NextTurnState` is the client's screen for a side change. Its rule parts (environmental
+  conditions, bug hunt, reinforcements) are rules of the side change and run in the command. Animation time collapses.
+  ADR 0042 (battle turns and AI intentional differences), created by the first slice that needs it, records where that
+  changes an outcome.
+- **The failure model inside a turn.** All of an AI turn runs after the command's first change, so nothing in it may
+  refuse (ADR 0038, and branch 5's [hand-off](#handed-on-from-branch-5)). An AI choice that is not ported yet is
+  refused before the command, by state conditions. A completed command never skips or fakes a choice. A rule that
+  would fault on valid state is a validation gap.
+- **Interim refusals between slices.**
+  - S9 and S10 port routines that tests drive through a state-level entry. S11 registers `EndTurn`.
+  - From S11 until S25, `EndTurn` keeps the interim `battle.ai-turn-unsupported` before any change. It must cover
+    every AI-controlled unit that can act in the span after the command's first change, not only the live ones at its
+    start. It refuses when a side the command would run (an AI-controlled side: the neutral side, and the hostile side
+    with no human slot) has:
+    - a live unit;
+    - an unconscious unit (`prepareStun` in its new turn wakes it, and a woken brutal unit acts in the same turn,
+      `BattlescapeGame::think`);
+    - a unit in play that can become one (a spawn unit or a conversion, which `ReachableRules` lists, by a death at the
+      turn's end, a bleed or burn death, or an end-of-turn blast);
+    - after S12, a reinforcement wave that could deploy and brings one.
+
+    From S20 it applies only to units of the brutal AI (the same conditions), and S25 retires it. S11's tests cover
+    each condition.
+  - From S11 until S12, `EndTurn` also refuses with `battle.reinforcements-unsupported`, before any change, when a
+    wave could deploy in the span (the hostile turn's start, or the player's turn 0); a wave brings units for any
+    controller, a human slot's included.
+  - A battle whose hostile side a second player slot controls ends the player's turn without the AI refusal (S1's
+    ownership), because that slot's units are not the host's to command.
+  - The player's psi, item uses and skills keep `battle.psi-unsupported`, `battle.item-use-unsupported` and
+    `battle.skills-unsupported` in the rules until S13–S15, and in the client until S27.
+- **The end of the battle is branch 7's.** `finishBattle` is called from two places, at different points of the turn:
+  - `endTurn`'s check (S9), after the side change and the lighting: a destroyed `MUST_DESTROY` objective, and the turn
+    limit's `chronoTrigger`. It returns before `NextTurnState`, so no environment or reinforcement follows;
+  - `NextTurnState::close` (S11's `EndTurn`), after the new side's environmental conditions and reinforcements have
+    run, on a fresh tally: no live aliens (unless the objective is `MUST_DESTROY` or it is an escort mission with a
+    VIP escape), or no live soldiers. A reinforcement wave that brings live aliens therefore continues the battle, and
+    an environmental condition that kills the last soldier ends it here.
+
+  Branch 6 ports both and records a pending outcome on the battle, with an event: the aborted flag and the count
+  `finishBattle` receives. The tally is `tallyUnits` as the reference has it, with its exclusions: a psi-captured
+  hostile unit under `allowPsionicCapture` and a surrendering capturable one (`isSurrendering`: the mod's
+  `surrenderMode`, `autoSurrender`, `canSurrender` and panic or berserk status; `prepareNewTurn` clears the flag).
+  These are rules of the end check and of `_cheating`, so S9 ports `tallyUnits` with `isSurrendering`; branch 7 keeps
+  surrender's effect on the debriefing. Every later battle command, and saving, is then refused with
+  `battle.outcome-unsupported` (branch 7), which branch 7 retires with the debriefing. The reference calls
+  `finishBattle` at once and never saves in that state, so the refusal loses nothing. ADR 0042 records the pending
+  state. (`areAllEnemiesNeutralized`, a `battleAutoEnd` path, is off with its option.)
+- **The order of a turn is the reference's.**
+  1. `endTurn`: UFO doors close; hot grenades and expiring items fire (not when the ending side is neutral); terrain
+     explosions run; fuses update (not for the neutral side).
+  2. `SavedBattleGame::endTurn`: turrets reset; the side changes; at the neutral-to-player change fire and smoke
+     spread (`prepareNewTurn`: `Tile::prepareNewTurn`, `applyEnvi`, then every unit's `calculateEnviDamage`), before the
+     turn counts on, with `_cheating` and the turns-since counters; each unit's new turn runs; the danger flags clear;
+     the new-turn scripts run.
+  3. The terrain explosions run again, then the casualty check, the lighting and the field of view, then `endTurn`'s end
+     check (`MUST_DESTROY` and the turn limit only).
+  4. At a player or hostile side's start, `NextTurnState` applies the environmental conditions, runs the bug hunt check
+     (player) and deploys reinforcements (hostile; the player at turn 0), then `close` runs the live-unit end check.
+  5. Panics: the player's at the start of its turn, before any command, and when a loaded battle opens at turn 2 or
+     later (`BattlescapeGame::init` resets `_playerPanicHandled` only for the player's side above turn 1); an AI unit's
+     before its think. A human-controlled hostile or neutral side has no reference. Its panicking units run like the
+     player's: at the start of that slot's turn, before its first command and when a loaded battle opens (ADR 0042).
+     The reads of `isAIControlled` (the panic path, `handleAI`'s unit choice, `think`'s side and the medikit think)
+     follow the unit's controller, which is the host only for the AI sides; the reference's faction test is the
+     default case.
+  6. Then the AI.
+- **Recovery bonuses.** The armor's recovery fields and `RuleSoldierBonus`'s recovery are `RuleStatBonus` values. S10
+  ports their coefficient form, as branch 5 did for the other stat bonuses. `battle.turn-recovery-script-unsupported`
+  (branch 8) narrows to the scripted form.
+- **Morale and panic.** `prepareMorale` rolls panic at `100 - 2 * morale`, with berserk at one in three or the unit's
+  `berserkChance`. A panicking unit flees (half the time: it drops both hands' weapons and walks to one of 20 tries
+  within 5 tiles) or freezes. A berserk unit turns and shoots (`UnitPanicBState`, `extendedBerserkWithAimed`). The state
+  aborts the unit's turn at its construction (`abortTurn`), fires at most 10 berserk shots, and ends by standing the
+  unit, clearing its time units and adding 15 morale. These are branch 5's "berserk and panic shots" (`PanicHandled`). A player can never command a
+  panicking unit, because the panic runs first. `battle.walk-unit-busy-unsupported` therefore retires (S11), and a walk
+  of a unit in the middle of another action becomes input validation.
+- **Psi, item uses and skills are commands; their results are hidden information.**
+  - Psi attacks are `Attack` kinds (`BA_PANIC`, `BA_MINDCONTROL`, the psi amp's `BA_USE`). Mind control moves the unit
+    to the attacker's faction and controller until `prepareNewTurn` returns it, and the session's ownership follows (S1).
+  - Each medikit action (heal a body part, stimulant, painkiller) is one command; `MedikitState` is the client's screen.
+  - The scanner and the mind probe spend time units in a command. What they reveal (the motion points of
+    `getMotionPoints`, the target's statistics) is a query for the user's viewer only.
+  - A skill is a command through `skillUse`. Almost all skill behaviour is the `skillUseUnit` script, which refuses as a
+    combat script (branch 8) when bound.
+  - Their scripts (`tryPsiAttackItem`, `tryPsiAttackUnit`, `healUnit`, `skillUseUnit`) and the armor's `psiDefence`
+    get hook call sites (audit C2). Their bindings are branch 8's.
+- **Special abilities.** The three `SpecialAbility` values are done: burning floors in branch 4, exploding on death and
+  burn-and-explode in branch 5. What the delivery row calls special abilities is the per-unit abilities that turn
+  processing, psi and the AI read: `fearImmune`, `canPanic`, `berserkChance`, `canBeMindControlled`,
+  `isLeeroyJenkins`, the armor's recovery. Each is ported by the slice that reads it.
+- **Both AIs.** `isBrutal` picks `brutalThink` or the classic `think`:
+  - hostile units are brutal by `brutalAI` (default on);
+  - neutral units are not, by `brutalCivilians` (default off);
+  - the unit rule's `isBrutal` and `isNotBrutal` override.
+
+  So civilians and non-brutal units need the classic AI, and both are ported whole (classic S17–S20, brutal S21–S25).
+  Choices draw from the battle's stream in the reference's call order; tests pin them with scripted draws. The AI
+  reads what the reference's AI reads (its own unit's lists, the turns-since-spotted memory, `_cheating`). That is host
+  state, and it reaches clients only through filtered events and queries. Saved AI state is branch 2's
+  (`AIModule::load` and `save`); the per-think state (`_reachable`, the target counts) is recomputed. `BAM_MISSILE`, the
+  AI's waypoint search, arrives with the waypoint actions (S19, S23).
+- **Reinforcements (S12).** Waves deploy at the start of the hostile turn, and at turn 0 for the player's side, as
+  `NextTurnState` does. Their units come from the generator's unit code. `ReachableRules` adds the deployment's wave
+  units, so the script gate sees them. Branch 3's `battle.reinforcements-unsupported` retires at the briefing and in
+  the turn.
+- **User options at their defaults** (added to branches 4 and 5's lists):
+  - `brutalAI` 1, `brutalCivilians` 0, `sneakyAI` off, `aiCheatMode` 0, `aiPerformanceOptimization` off, `avoidMines`
+    on (`isAvoidMines`);
+  - `autoCombat` off: no player unit is AI-controlled;
+  - `strafe` off: a brutal unit never runs, since `handleAI` runs only with it;
+  - `traceAI` off (logging only), `skipNextTurnScreen` and `noAlienPanicMessages` off (client), `autosaveFrequency`
+    5 (S11), `battleAutoEnd` off.
+
+  The `ai` constants are rule data: `useDelayBlaster`, `useDelayFirearm`, `useDelayGrenade`, `aiUseDelayProxy`,
+  `useDelayMelee`, `useDelayPsionic`, `useDelayMedikit`, `fireChoiceIntelCoeff`, `fireChoiceAggroCoeff`,
+  `extendedFireModeChoice`, `respectMaxRange`, `destroyBaseFacilities`, `pickUpWeaponsMoreActively`,
+  `pickUpWeaponsMoreActivelyCiv`, `reactionFireThreshold`, `reactionFireThresholdCiv` (branch 5) and the
+  `targetWeight*` fields; the legacy top-level keys `turnAIUseGrenade` and `turnAIUseBlaster` (read before the `ai`
+  node, which overrides them) set `useDelayGrenade` and `useDelayBlaster`. Three more are top-level mod keys:
+  `maxLookVariant`, `tooMuchSmokeThreshold` (read with them) and `extendedBerserkWithAimed`; `fireDamageRange` is
+  branch 5's.
+- **Saved state.** What this branch changes is typed battle state since branch 2: the side and turn, units' turn state
+  (time units, energy, health, stun, morale, mana, fire, wounds, panicking and berserk status, the turns-since
+  counters, `dontReselect`), the AI module, fuses and the items a turn removes. A battle saved at a player turn and
+  reloaded continues like a never-saved one, and the reload comparisons check this. Danger flags and hit states stay
+  unsaved (branch 5).
+- **Out of scope.** These belong to other branches:
+  - branch 7: `finishBattle`, abort, the debriefing, and surrender's effect on the debriefing's recovery (the end
+    check's `tallyUnits` with `isSurrendering` is S9's);
+  - branch 8: script bindings other than the visibility family;
+  - Phase 8: the hit log and `TurnDiaryState`, sounds, the next-turn screen's art, `UnitInfoState`'s look (the mind
+    probe shows its query in a plain panel);
+  - not ported while their options are off: `autoCombat` and debug play.
+
+### Slices
+
+| Slice | Scope | Tests beyond the corpus |
+|---|---|---|
+| S0 | This plan and the [battle turns and AI status](battle-turns-ai-status.md) record | none |
+| S1 | Session queries and unit ownership (B1, B4; port structure, no reference function): `SessionHandle` hands its player the battle queries (overview, view, inventory, aim, movement, briefing) with the viewer fixed from its controller slots; `GeoscapeClient.Battle.cs` and the battle screens stop passing `BattleViewer`; `CampaignUiSession` built from the handle, so `Oxce.Engine` holds no `CampaignState`; `BattleUnitControllers` reads the battle's controller table by unit ID for every faction | a query answers for the attached player's faction only; a player with no slot gets the session's refusal; a hostile unit owned by a second slot is commanded by it and refused to the first; the geoscape and battle loop tests unchanged |
+| S2 | Per-viewer events (B2): the sink stamps each event with the factions that see the units it names when it is raised; the session's per-viewer batches (unseen units' events dropped, an unseen shooter's ID removed from its shot), other players get events without the sender's command; the battle client replays the session's batches (an `ISessionClient` in `src/`) | two clients of different factions get different batches for one hidden shot; an unseen walker's steps reach neither the other faction's client nor its query; an audience test per event type of branches 4 and 5; the single-player replay unchanged |
+| S3 | Host clock (B3, A4's `GeoscapeClient` part): clock requests as commands with a sender under the session's lock; the host loop (`Oxce.App`) pumps `SessionClock.Tick` once per frame; the dogfight timer (`_dogfightElapsed`) and the "time can run" decision move to the host; `GeoscapeClient` shows the host's fault instead of deciding what it means | two attached clients tick the clock once; another player's cover pauses the clock; the dogfight advances with no client; a request from a detached player refused; the existing geoscape tests unchanged |
+| S4 | Contracts and layering (B5): battle and session commands, events, views and reasons (with `IUnitCommand` and `IUnitControllers`) move to a contracts namespace; a namespace-level architecture test (contracts depend on no implementation namespace, `Sessions` on no `Battles` implementation, `Oxce.Engine` on contracts and the session only, with the listed exemption for the geoscape screens' `Oxce.Gameplay.Campaigns` and `Campaigns.World`, which Phase 8 removes); the code map regenerated | the architecture test fails on a planted reference (mutation-checked) and on an Engine use of a battle implementation namespace; no other test changes but for `using` lines |
+| S5 | One projection per rule family (A5, first part): items, armors and units projected once, as the catalog's handle families; `RuntimeBattleEquipment`'s string-keyed dictionaries removed and it stops taking `Phase3ContentCatalog`; the three families linked through their own registrations in `RuntimeRuleLinker` (ADR 0038); the compiled content cache follows | each family's fields equal the old projection on the corpus content; the cache restores the same content (`ContentStateDump`); a missing reference fails at link with the same error |
+| S6 | Rule references on units and items (A5, second part): `BattleUnit` holds its unit rule and armor, `BattleItem` its item rule, resolved at generation, spawns, conversions and restore; the string lookups into `rules.Battle.Equipment` read the handle; IDs stay for saves and queries | no rule outcome, refusal or save output changes; an armor transformation updates the handle; a restored unit's rules equal the generated unit's |
+| S7 | Battle script object model (C2, first part): the script host bindings that the const battle parsers reach, from `BattleUnit::ScriptRegister`, `BattleItem::ScriptRegister`, `Tile::ScriptRegister` and `SavedBattleGame::ScriptRegister` (const getters: statistics, current values, wounds, armor per side, faction, position, hand items, rule references, tags), with the rule getters they lead to (`RuleArmor`, `RuleItem`, `Unit`, `RuleSoldier`) that the strategic bindings lack; coverage checked against the reference script API catalog (`ReferenceScriptApiCatalog`) | each bound getter against its value on a generated battle; a test lists the catalog's bindings reachable from `visibilityUnit` and finds none unbound |
+| S8 | The visibility family end to end (C2, second part): `ModScript::VisibilityUnit` bound through `IBattleHooks.VisibilityUnit` at `TileEngine::visible` and `isTileInLOS` with the parser's inputs (observer and target units, target tile, the distances, smoke and fire densities, `visibility_mode`, the `BattleUnitVisibility` tag), the armor's script and the global event scripts in the reference's order; `battle.visibility-script-unsupported` retires; sight timings with a script in the performance baselines; the docs that name the refusal are updated (`phase-7-plan.md` branch 5 acceptance and the hand-off, `performance-baselines.md`, `phase-6-refusal-inventory.md`), the Rosigma battles staying refused by `battle.new-turn-script-unsupported` | a synthetic mod's script hiding a unit past a distance and one in smoke; a corpus mod that binds it (private, skipping); no change with no script; a scripted battle saved and reloaded with equal spotting |
+| S9 | The end of a side's turn: `BattlescapeGame::endTurn` (`closeUfoDoors`, the hot grenades on the ground and in inventories with `fuseTimeEvent`, `getExplodeInventory` and `GetBeforeShoot(BA_TRIGGER_TIMED_GRENADE, owner, item)` with `UpdateAttacker`, expiring items removed and a special weapon's fuse disabled, `checkForTerrainExplosions` before and after, `fuseEndTurnUpdate`, `checkForCasualties`, lighting and field of view), `SavedBattleGame::endTurn` (the turret reset, the side order and turn counter, the last selected unit, `_cheating`, `updateTurnsSince`, `turnsSinceSeen`, `AIModule::reset`, hiding non-player units, the danger flags cleared), `SavedBattleGame::prepareNewTurn` at the neutral-to-player change (`Tile::prepareNewTurn` with `applyEnvi`, `setEnviFire` and `setEnviSmoke` and the smoke averaging, which are the `environment` callback of branch 4's `SpreadFireAndSmoke`, then every unit's `calculateEnviDamage`; its danger flags), `BattlescapeGame::tallyUnits` with `isSurrendering` and `_cheating`'s use of it, and `endTurn`'s end check (`MUST_DESTROY`, the turn limit and `chronoTrigger`) recording the pending outcome; the live-unit check is S11's; driven through a state-level entry | a grenade at fuse 1 exploding with its carrier as the attacker and one on the ground with its previous owner; `explodeInventory` 1 and 2; an expiring item and a special weapon (none for the neutral side's end); a terrain explosion chain at the turn's end; the side order over a whole turn; the danger flags cleared; a unit in fire and in smoke hurt at the change; the tally with a surrendering and a psi-captured unit; a pending outcome for a destroyed objective and each chrono trigger |
+| S10 | The start of a unit's turn: `BattleUnit::prepareNewTurn` (the per-turn flags, `incTurnsSinceStunned`, a mind-controlled unit's return, `fullProcess`), `updateUnitStats` with `prepareTimeUnits`, `prepareEnergy`, `prepareHealth` (fatal wounds, burning with `fireDamageRange`), `prepareMana`, `prepareStun`, `prepareMorale`'s recovery (its panic roll is S11's), the armor's and `RuleSoldierBonus`'s recovery in coefficient form (`battle.turn-recovery-script-unsupported` narrows to scripts), `SavedBattleGame::endTurn`'s unit part (the hostile unit turned neutral, `updateUnitStats(false, true)` for the other side, `newTurnUpdateScripts`), `NextTurnState`'s environmental conditions (`applyEnvironmentalConditionToFaction`, `RuleEnviroEffects`, `getEnvironmentalConditionsEnabled`) | bleeding from two wounds; burning; stun recovery of a small and a big unconscious unit; armor regeneration, a soldier bonus's recovery and a negative one; a mind-controlled unit returning; the environment hitting the hostile side in its turn range and sparing the player at turn 1; a death from bleeding and its casualty check |
+| S11 | Morale, panic and the `EndTurn` command: `prepareMorale`'s panic roll (`berserkChance`, `wantsToSurrender`, bravery experience), `isFearable` and `fearImmune`, `canPanic`; `handlePanickingPlayer`, `handlePanickingUnit` (the flee draws, dropping the hands' weapons, the flee walk), `UnitPanicBState` (`abortTurn`, berserk turns and at most 10 shots, `extendedBerserkWithAimed`, stand, time units cleared, morale +15); a loaded battle's panics on opening at turn 2 or later; a human-controlled hostile side's panics at its slot's turn start (ADR 0042); `EndTurn` (`requestEndTurn`) in the runtime's registry running S9, S10 and the panics over every side up to the next human side, then `NextTurnState::close`'s live-unit end check (after S10's environment, and S12's reinforcements once they exist) recording the pending outcome, and the autosave request (turn 1 and every `autosaveFrequency` turns at the player side's start: the result and an event ask the host to save, as the campaign's report does, ADR 0036; the client does nothing); the interim `battle.ai-turn-unsupported` (every condition of the branch decisions) and `battle.reinforcements-unsupported`; `battle.walk-unit-busy-unsupported` retires | panic with a freeze, a flight (weapons dropped, with and without a path) and berserk shots; a fear-immune unit; a panic handled before the player's first command; `EndTurn` refused for a live AI unit, an unconscious one of an AI side, a unit that a death could convert, and a wave; completed with a second slot on the hostile side (its panics at its turn start); a last alien killed completing with the pending outcome and a last soldier killed by the environment ending it only after it; later commands and saving refused by branch 7's name; the autosave requested at turns 1 and 5; saved and reloaded equal at the next player turn |
+| S12 | Reinforcements: `determineReinforcements` (waves, difficulty range, turn and objective triggers, the odds draw), `deployReinforcements`, `addReinforcement` (rank, items, the generator's unit code), `placeReinforcementNearFriend`, the wave's nodes and blocks, at the hostile turn's start and the player's turn 0; `ReachableRules` adds the wave units; the live-unit end check follows them; `battle.reinforcements-unsupported` retires at the briefing and in `EndTurn`, and the interim AI refusal covers a wave that brings AI units | a wave bringing live aliens after the last one died continuing the battle; a wave by turn, by odds, outside its difficulty, at turn 0; units placed on nodes, in blocks, near a friend; a wave with no room; a reloaded battle deploying the same wave as a never-saved one |
+| S13 | Psi: `psiButtonAction`, the psi amp's menu lines, `primaryAction`'s psi branch (target, `isLOSRequired`, faction, `canPanic`, `canBeMindControlled`), `PsiAttackBState`, `ExplosionBState`'s psi form, `psiAttackCalculate`, `psiAttack` (panic, mind control by `convertToFaction` with the controller, morale, statistics, mana and psi experience), `getPsiAccuracy`, the `psiDefence`, `tryPsiAttackItem` and `tryPsiAttackUnit` hooks, `psiAttackMessage`; a psi amplifier as a firearm's ammunition (the gate's psi case and `ExplosionState.Init`'s exception go); `battle.psi-unsupported` retires in the rules | panic and mind control succeeding and failing; a controlled alien commanded by the player's slot until it returns; line of sight required and not; a unit that cannot panic or be controlled; psi skill 0 and natural psi; range; a firearm firing psi ammunition; experience |
+| S14 | Item uses: the medikit (`ActionMenuState::handleAction`'s target choice by the `allowTarget*` fields, the auto types, `MedikitState`'s three actions as one command with the body part, `medikitUse` with the `healUnit` hook, `heal`, `painKillers`, `stimulant`, `medikitRemoveIfEmpty`, a revival it causes), the scanner (time units; `getMotionPoints` as a viewer-scoped query), the mind probe (`primaryAction`'s branch: target, line of sight, time units; the target's statistics as a viewer-scoped query); `battle.item-use-unsupported` retires in the rules | a wound healed; a stimulant waking a unit; painkillers and morale; a spent medikit removed; a 2x2 unit on the ground refused; each target rule; the scanner's and probe's answers reaching only the user's viewer; the probe's line of sight |
+| S15 | Skills: `skillMenuCheck`, `SkillMenuState` (the soldier's `RuleSkill`s, the cost with `skillRules` in `BattleActionCost`, the psi and research requirements, the item used or the empty hand), `skillUse` with the `skillUseUnit` hook (a bound script refused as a combat script), the action a skill continues into (S13, S14, branch 5's attacks); `battle.skills-unsupported` retires in the rules | a skill listed and one hidden by research; its cost spent; a skill continuing into a psi attack; a scripted skill refused by branch 8's name |
+| S16 | The AI turn driver: `BattleUnit::think` (`reloadAmmo`, then `medikit_think` once per turn for every AI unit, brutal included; `medikit_think` itself is S20's, so the call is a no-op until then), `BattlescapeGame::think`'s AI side and `handleAI` (next AI unit, the action counter, the rethink, `dontReselect`, `wantToEndTurn`, the panic before the think, the walk, the turn, the attacks through the chain with `StrikeMelee` and the shooting and throwing entries, `BA_WAIT`, the unit's field of view), the pick-up (`findItem`, `surveyItems`, `worthTaking`, `takeItemFromGround`, `takeItem`), `resetUnitHitStates`, `checkForReactivation`, the `ai` constants, `getReserveMode` with the hostile `checkReservedTU` (`battle.hostile-reserve-unsupported` retires), the turn-then-kneel; tests drive it with fixed decisions until S17 | a unit walking to a weapon and taking it; an attack by a unit off the player's side with its reactions; the hostile reserve; a spotted unit waking its side's brutal units; hit states cleared before a think; the constants at default and read |
+| S17 | Classic AI, the decision: `AIModule::think`, `evaluateAIMode`, `countKnownTargets`, `getSpottingUnits`, `selectNearestTarget`, `selectClosestKnownEnemy`, `selectRandomTarget`, `selectPointNearTarget`, `validTarget`, `visibleToAnyFriend`; `isBrutal` routing civilians and `isNotBrutal` units here | the mode for each weight case under scripted draws; targets among known, visible and spotting units; a civilian and a non-brutal alien take this AI |
+| S18 | Classic AI, the moves: `setupPatrol` (`getPatrolNode`, ranks, `freePatrolTarget`, `destroyBaseFacilities`), `setupAmbush`, `setupAttack`, `setupEscape`, `findFirePoint`, `getNodeOfBestEfficacy` | a patrol to a higher rank; an ambush out of sight; a fire point; an escape from spotters; a base module targeted |
+| S19 | Classic AI, the attacks: `selectMeleeOrRanged`, `meleeAction`, `meleeAttack` (`StrikeMelee`'s target), `projectileAction`, `extendedFireModeChoice`, `scoreFiringMode`, `wayPointAction` with `BAM_MISSILE` (`Pathfinding`'s missile form), `sniperAction`, `selectSpottedUnitForSniper`, `grenadeAction` (the throw's danger zone), the use delays, `respectMaxRange` | each attack under scripted draws; a blaster bomb's waypoints; a sniper shot; a grenade with its danger zone; a use delay holding a weapon back |
+| S20 | Classic AI, psi, healing and charging: `psiAction`, `medikit_think` (also called by `BattleUnit::think` for the brutal AI), `dont_think` (the Leeroy path of `think`, with `setupPatrol` from S18), `meleeActionLeeroy`, `selectNearestTargetLeeroy`, `selectPointNearTargetLeeroy`; the interim AI refusal narrows to brutal units | a classic psi attack; an alien healing itself; a Leeroy charge; `EndTurn` completing with civilians on the map |
+| S21 | Brutal AI, reach and cover: `brutalThink`'s reach and turn-cost maps, `getReachableBy`, `tuCostToReachPosition`, `getTurnCostTowards`, `getPositionsOnPathTo`, `getEnergyRecovery`, `getMaxTU`, `isAnyMovementPossible`, `getClosestSpawnTileId`, `isEnemy`, `isAlly`, `hasTileSight`, `clearSight`, `quickLineOfFire`, `getSmokeFearMap`, `isPositionVisibleToEnemy`, `getCoverValue`, `highestCoverInRange`, `isAvoidMines` | each helper on synthetic maps: reach under time units and energy, cover behind a wall, a tile an enemy sees, smoke fear, mines avoided |
+| S22 | Brutal AI, turn order and attacks in place: `brutalThink`'s waiting for team mates (the doorway rule), the turret case, the target-selection loop before phase 1 (`AIModule.cpp:3339-3486`: the known, visible and spotting targets and their counts), `brutalValidTarget`, `brutalSelectSpottedUnitForSniper`, `brutalExtendedFireModeChoice` with `brutalScoreFiringMode`'s no-sight form, `damagePotential`, `projectileMayHarmFriends`, `inRangeOfAnyFriend` | a unit waiting for a friend in a doorway; a turret case; targets chosen from known, visible and spotting units; a shot chosen by score; no shot that would hit a friend; a no-sight shot |
+| S23 | Brutal AI weapons and phase 1: `maxExtenderRangeWith`, `brutalThink`'s phase 1 (attacking from the current tile; it calls the four functions below and S22's sniper selection), `brutalBlaster` with `BAM_MISSILE` and `requiredWayPointCount`, `brutalGrenadeAction`, `grenadeThrowAction`, `tryToPickUpGrenade`, `grenadeRiddingUrgency`, `brutalPsiAction`, `blindFire` | a turret attacking from its tile; a launch's waypoints around a wall; a grenade at a group away from friends; a grenade thrown off the unit's own tile; a psi attack chosen; blind fire at a remembered position |
+| S24 | Brutal AI movement (`AIModule.cpp:3713-4592`, about 880 lines, and its helpers): the movement scoring of `brutalThink` (the advance, the peek, the retreat, the end of the unit's turn), `furthestToGoTowards`, `closestToGoTowards`, `isPathToPositionSave`, `closestPositionEnemyCouldReach`, `wantToRun`, `getPeakPosition`, `IsEnemyExposedEnough`, `scoreVisibleTiles` | an advance to cover in reach; a peek and a retreat; a tile an enemy could reach scored down; a unit that wants to run (never, with `strafe` off); the unit's turn ending |
+| S25 | Brutal AI items and search: `getNewTileIDToLookForEnemy` (the search for a lost enemy), `improveItemization`, `getItemPickUpScore`, `getCorpseTiles`, `isArmed`, `getUnitPower`; `battle.ai-turn-unsupported` retires | a search for a lost enemy; an item taken by score; a corpse's tiles; `EndTurn` over a full turn of a generated battle with every AI unit acting |
+| S26 | Battlescape client, the turn: the end turn button and key as `EndTurn`; the next-turn screen from the side-change events (turn, side, the environmental messages, the reinforcement alert); the replay of the AI turns from the session's batches; panic and berserk notices; the zero time units button (`btnZeroTUsClick`, `clearTimeUnits` as a command) and the deselect key (`btnNextStopMClick`); the pending outcome shown with branch 7's refusal; `battle.end-turn-unsupported`, `battle.zero-time-units-unsupported` and `battle.deselect-unsupported` retire (the autosave is the host's, S11) | scripted loop tests: a turn ended, a seen alien's walk replayed and an unseen one's not; the next-turn screen's lines; a panic notice; zero time units |
+| S27 | Battlescape client, item uses, psi and skills: the psi button and the psi amp's lines with targeting, the medikit screen (`MedikitState`, `MedikitView`), the scanner screen (`ScannerState`, `ScannerView` from the query), the mind probe's panel, the skills button and `SkillMenuState`; `battle.psi-unsupported`, `battle.item-use-unsupported` and `battle.skills-unsupported` leave the client | scripted loop tests: a mind control, a heal, a scan, a probe, a skill; a refused action showing its reason |
+| S28 | Acceptance on branch 1's battles and the private active-battle saves (below); AI turn timings in the performance baselines | none beyond acceptance |
+| — | Branch audit (`git diff main...HEAD`) | — |
+
+Acceptance: this covers each acceptance battle of branch 1 that starts. The three Rosigma battles stay refused at the
+briefing by branch 8's `battle.new-turn-script-unsupported`. The player ends turns until the battle's outcome is
+pending, or for ten turns. On each turn:
+- the AI's units patrol, attack, throw and use psi where the rules and their items say;
+- units bleed, recover, panic and burn as the rules say;
+- reinforcements arrive where the deployment has them;
+- the battle validates, saves and reloads at the player's turn, and continues like a never-saved battle.
+
+Each viewer receives only its own faction's events and sees only its own spotted units. A battle with the hostile side
+under a second player slot hands the turn to that slot. Each private active-battle save loads and ends a turn, or the
+command is refused for a named reason of a later branch. AI turn costs on the acceptance maps are recorded in the
+performance baselines.
 
 ## Inherited refusals
 
