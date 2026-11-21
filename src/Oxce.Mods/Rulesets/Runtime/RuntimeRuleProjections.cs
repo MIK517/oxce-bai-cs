@@ -22,6 +22,18 @@ public sealed record RuntimeUnitRule(string Type)
     public RuleHandle<UnitRuleFamily>? SpawnUnit { get; init; }
     public RuleHandle<ItemRuleFamily>? LiveAlien { get; init; }
     public RuleHandle<ItemRuleFamily>? CivilianRecoveryItem { get; init; }
+
+    private readonly RuntimeBattleUnitRule? _battle;
+
+    /// <summary>The battle's fields of the unit rule, projected with the family (see <see cref="RuntimeBattleUnitRule"/>).</summary>
+    public RuntimeBattleUnitRule Battle
+    {
+        get => _battle ?? throw new InvalidOperationException($"Unit rule {Type} has no battle projection.");
+        init => _battle = value;
+    }
+
+    /// <summary>Prints the type only: the record's own printing would read <see cref="Battle"/>, which throws on a projection built by hand.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Type = ").Append(Type); return true; }
 }
 
 public sealed record RuntimeResearchRule(
@@ -369,6 +381,18 @@ public sealed record RuntimeItemRule(
     public int PrisonType { get; init; }
     public int MonthlyMaintenance { get; init; }
     public int MonthlySalary { get; init; }
+
+    private readonly RuntimeBattleItem? _battle;
+
+    /// <summary>The battle's fields of the item rule, projected with the family (see <see cref="RuntimeBattleItem"/>).</summary>
+    public RuntimeBattleItem Battle
+    {
+        get => _battle ?? throw new InvalidOperationException($"Item rule {Type} has no battle projection.");
+        init => _battle = value;
+    }
+
+    /// <summary>Prints the type only: the record's own printing would read <see cref="Battle"/>, which throws on a projection built by hand.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Type = ").Append(Type); return true; }
 }
 
 public sealed record RuntimeArmorRule(
@@ -387,6 +411,18 @@ public sealed record RuntimeArmorRule(
     public int Group { get; init; }
     public IReadOnlyDictionary<string, short> Stats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public RuntimeArmorScriptFields Script { get; init; } = RuntimeArmorScriptFields.Default;
+
+    private readonly RuntimeBattleArmor? _battle;
+
+    /// <summary>The battle's fields of the armor rule, projected with the family (see <see cref="RuntimeBattleArmor"/>).</summary>
+    public RuntimeBattleArmor Battle
+    {
+        get => _battle ?? throw new InvalidOperationException($"Armor rule {Type} has no battle projection.");
+        init => _battle = value;
+    }
+
+    /// <summary>Prints the type only: the record's own printing would read <see cref="Battle"/>, which throws on a projection built by hand.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Type = ").Append(Type); return true; }
 }
 
 /// <summary>

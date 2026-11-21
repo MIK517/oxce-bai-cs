@@ -90,7 +90,7 @@ public sealed class BattleScreensTests
             StringComparison.Ordinal);
         Assert.NotEqual(Rules, vehicles);
         var (_, battle, context) = Open(BattlePhase.Briefing, vehicles);
-        Assert.All(battle.Units.Where(static unit => unit.Faction == BattleFaction.Player), unit => Assert.False(battle.Rules!.Battle.Equipment.Armors[unit.ArmorId].HasInventory, unit.ArmorId));
+        Assert.All(battle.Units.Where(static unit => unit.Faction == BattleFaction.Player), unit => Assert.False(battle.Rules!.BattleArmor(unit.ArmorId).HasInventory, unit.ArmorId));
         Assert.True(context.Open());
         Press(context.Screens, Enter);
         Assert.Equal(BattlePhase.InProgress, battle.Phase);

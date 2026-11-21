@@ -141,7 +141,7 @@ public sealed class BattleCombatGroundworkTests
     public void AnItemsCombatFieldsDefault()
     {
         var rules = Open(Rules);
-        var combat = rules.Battle.Equipment.Items["GUN"].Combat;
+        var combat = rules.BattleItem("GUN").Combat;
         Assert.Equal(new RuntimeItemAction(200, 1, 1, true, 0, -1, -1, -1, false, "STR_AIMED_SHOT", ""), combat.Aimed);
         Assert.Equal(new RuntimeItemAction(7, 3, 1, true, 0, -1, -1, -1, false, "STR_AUTO_SHOT", ""), combat.Auto);
         Assert.Equal(new RuntimeItemAction(15, 1, 1, true, 0, -1, -1, -1, false, "STR_SNAP_SHOT", ""), combat.Snap);
@@ -225,7 +225,7 @@ public sealed class BattleCombatGroundworkTests
                 zombieUnitByType: {ALIEN: CIVILIAN}
                 specialChance: 30
             """));
-        var combat = rules.Battle.Equipment.Items["GUN"].Combat;
+        var combat = rules.BattleItem("GUN").Combat;
         // confAimed's keys come after the aimRange key and win; an out-of-range ammo slot (9) is ignored.
         Assert.Equal(new RuntimeItemAction(25, 2, 3, false, 1, 5, -1, -1, true, "STR_X", "XS"), combat.Aimed);
         Assert.Equal(new RuntimeItemAction(9, 6, 1, true, 0, -1, -1, -1, false, "STR_AUTO_SHOT", ""), combat.Auto);
@@ -251,39 +251,39 @@ public sealed class BattleCombatGroundworkTests
     public void AnItemsGlobalsGiveWayToItsOwnValuesAndZombieChanceIsItsOwnWhenSet()
     {
         var rules = Open(Rules + "\nkneelBonusGlobal: 120\noneHandedPenaltyGlobal: 70\nnoLOSAccuracyPenaltyGlobal: 30\ncloseQuartersAccuracyGlobal: 90\nexplodeInventoryGlobal: 2\n");
-        var gun = rules.Battle.Equipment.Items["GUN"].Combat;
+        var gun = rules.BattleItem("GUN").Combat;
         Assert.Equal((120, 70, 30, 90), (gun.KneelBonus, gun.OneHandedPenalty, gun.NoLosAccuracyPenalty, gun.AccuracyCloseQuarters));
         // Only a grenade explodes in the inventory by the global; anything else by its own setting (or not).
-        Assert.Equal((0, 2), (gun.ExplodeInventory, rules.Battle.Equipment.Items["GRENADE"].Combat.ExplodeInventory));
+        Assert.Equal((0, 2), (gun.ExplodeInventory, rules.BattleItem("GRENADE").Combat.ExplodeInventory));
         var own = Open(Replaced(Rules, GrenadeText, GrenadeText + "\n    explodeInventory: 0\n    zombieUnitChance: 40\n    specialChance: 20\n    isExplodingInHands: true"));
-        var grenade = own.Battle.Equipment.Items["GRENADE"].Combat;
+        var grenade = own.BattleItem("GRENADE").Combat;
         // isExplodingInHands is the legacy 2 or 0, and explodeInventory comes after it.
         Assert.Equal((0, 40), (grenade.ExplodeInventory, grenade.ZombieUnitChance));
         var legacy = Open(Replaced(Rules, GrenadeText, GrenadeText + "\n    isExplodingInHands: true"));
-        Assert.Equal(2, legacy.Battle.Equipment.Items["GRENADE"].Combat.ExplodeInventory);
+        Assert.Equal(2, legacy.BattleItem("GRENADE").Combat.ExplodeInventory);
     }
 
     [Fact]
     public void AnItemsAiUseDelayIsItsOwnOrTheModsByBattleType()
     {
         var rules = Open(Rules + "\nai: {useDelayBlaster: 4, useDelayFirearm: 1, useDelayGrenade: 6, aiUseDelayProxy: 7, useDelayMelee: 2, useDelayPsionic: 3, useDelayMedikit: 5}\n");
-        int Delay(string item) => rules.Battle.Equipment.Items[item].Combat.AiUseDelay;
+        int Delay(string item) => rules.BattleItem(item).Combat.AiUseDelay;
         Assert.Equal((1, 6, 3, -1, -1), (Delay("GUN"), Delay("GRENADE"), Delay("AMP"), Delay("CLIP"), Delay("VEHICLE_B")));
         var more = Open(Replaced(Rules + "\nai: {useDelayBlaster: 4, useDelayMelee: 2, useDelayMedikit: 5, aiUseDelayProxy: 7}\n", GunText, GunText + "\n    waypoints: 3\n" +
             "  - type: STAB\n    battleType: 3\n    clipSize: -1\n  - type: MEDI\n    battleType: 6\n  - type: MINE\n    battleType: 5\n  - type: OWN\n    battleType: 4\n    ai: {useDelay: 11}"));
-        Assert.Equal((4, 2, 5, 7, 11), (more.Battle.Equipment.Items["GUN"].Combat.AiUseDelay, more.Battle.Equipment.Items["STAB"].Combat.AiUseDelay,
-            more.Battle.Equipment.Items["MEDI"].Combat.AiUseDelay, more.Battle.Equipment.Items["MINE"].Combat.AiUseDelay, more.Battle.Equipment.Items["OWN"].Combat.AiUseDelay));
+        Assert.Equal((4, 2, 5, 7, 11), (more.BattleItem("GUN").Combat.AiUseDelay, more.BattleItem("STAB").Combat.AiUseDelay,
+            more.BattleItem("MEDI").Combat.AiUseDelay, more.BattleItem("MINE").Combat.AiUseDelay, more.BattleItem("OWN").Combat.AiUseDelay));
     }
 
     [Fact]
     public void ThePowerLosesWhatTheRangeReducesPastTheThreshold()
     {
-        var combat = Open(WithGun("powerRangeReduction: 2\n    powerRangeThreshold: 3")).Battle.Equipment.Items["GUN"].Combat;
+        var combat = Open(WithGun("powerRangeReduction: 2\n    powerRangeThreshold: 3")).BattleItem("GUN").Combat;
         // 2 power per tile (16 voxels) beyond 3 tiles (48 voxels): at 80 voxels, 32 over, 4.
         Assert.Equal(4f, combat.PowerRangeReductionAt(80));
         Assert.Equal(0f, combat.PowerRangeReductionAt(48));
         Assert.Equal(0f, combat.PowerRangeReductionAt(10));
-        Assert.Equal(0f, Open(Rules).Battle.Equipment.Items["GUN"].Combat.PowerRangeReductionAt(500));
+        Assert.Equal(0f, Open(Rules).BattleItem("GUN").Combat.PowerRangeReductionAt(500));
     }
 
     // ---- the damage types ----
@@ -317,7 +317,7 @@ public sealed class BattleCombatGroundworkTests
     public void AnArmorsCombatFieldsDefault()
     {
         var rules = Open(Rules);
-        var armor = rules.Battle.Equipment.Armors["SUIT"];
+        var armor = rules.BattleArmor("SUIT");
         Assert.Equal(Enumerable.Repeat(1f, 20), armor.DamageModifiers);
         Assert.Equal((null, null, null, null, null), (armor.PainImmune, armor.BleedImmune, armor.ZombieImmune, armor.IgnoresMeleeThreat, armor.CreatesMeleeThreat));
         Assert.Equal((0.5f, 0f, 0, false), (armor.OverKill, armor.MeleeDodgeBackPenalty, armor.MeleeOriginVoxelVerticalOffset, armor.InstantWoundRecovery));
@@ -327,7 +327,7 @@ public sealed class BattleCombatGroundworkTests
         Assert.Single(StrategicArmor(rules, "SUIT").Script.CorpseBattle);
         Assert.Equal(4, StrategicArmor(rules, "VEHICLE_ARMOR").Script.CorpseBattle.Count);
         // Unit rules: capturable, and the morale lost when it dies.
-        Assert.Equal((true, 100), (rules.Battle.Equipment.Units["ALIEN"].Capturable, rules.Battle.Equipment.Units["ALIEN"].MoraleLossWhenKilled));
+        Assert.Equal((true, 100), (rules.BattleUnit("ALIEN").Capturable, rules.BattleUnit("ALIEN").MoraleLossWhenKilled));
         Assert.All(rules.Battle.Equipment.SoldierMoraleLossWhenKilled.Values, static value => Assert.Equal(100, value));
     }
 
@@ -348,7 +348,7 @@ public sealed class BattleCombatGroundworkTests
                 psiDefence: {psiStrength: [2, 0.1]}
                 meleeDodge: {melee: 0.5}
             """));
-        var armor = rules.Battle.Equipment.Armors["SUIT"];
+        var armor = rules.BattleArmor("SUIT");
         // A short list sets the first types and leaves the rest at 1.
         Assert.Equal(new float[] { 0.5f, 0.25f, 2 }.Concat(Enumerable.Repeat(1f, 17)), armor.DamageModifiers);
         Assert.Equal((true, false, true, true, false), (armor.PainImmune, armor.BleedImmune, armor.ZombieImmune, armor.IgnoresMeleeThreat, armor.CreatesMeleeThreat));
@@ -359,7 +359,7 @@ public sealed class BattleCombatGroundworkTests
         Assert.Equal([("melee", 0.5f)], armor.StatBonuses.MeleeDodge.Terms.Select(static term => (term.Stat, term.Coefficients.Single())));
 
         // A big armor is immune to fear, bleeding and pain and creates no melee threat; it cannot be zombified however the rule says.
-        var big = rules.Battle.Equipment.Armors["VEHICLE_ARMOR"];
+        var big = rules.BattleArmor("VEHICLE_ARMOR");
         Assert.Equal((true, true, true, true, false), (big.FearImmune, big.BleedImmune, big.PainImmune, big.IgnoresMeleeThreat, big.CreatesMeleeThreat));
         Assert.True(big.ZombieImmune);
     }
@@ -369,10 +369,56 @@ public sealed class BattleCombatGroundworkTests
     {
         var rules = Replaced(Rules, "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR", "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n    capturable: false\n    moraleLossWhenKilled: 150") +
             "\nsoldiers:\n  - type: RECRUIT\n    moraleLossWhenKilled: 130\n";
-        var equipment = Open(rules).Battle.Equipment;
-        Assert.Equal((false, 150), (equipment.Units["ALIEN"].Capturable, equipment.Units["ALIEN"].MoraleLossWhenKilled));
-        Assert.Equal((true, 100), (equipment.Units["CIVILIAN"].Capturable, equipment.Units["CIVILIAN"].MoraleLossWhenKilled));
+        var catalog = Open(rules);
+        var equipment = catalog.Battle.Equipment;
+        Assert.Equal((false, 150), (catalog.BattleUnit("ALIEN").Capturable, catalog.BattleUnit("ALIEN").MoraleLossWhenKilled));
+        Assert.Equal((true, 100), (catalog.BattleUnit("CIVILIAN").Capturable, catalog.BattleUnit("CIVILIAN").MoraleLossWhenKilled));
         Assert.Equal(130, equipment.SoldierMoraleLossWhenKilled["RECRUIT"]);
+    }
+
+    [Fact]
+    public void TheBattleFieldsAreTheCatalogsOwnFamilyProjectionsLookedUpByType()
+    {
+        var catalog = Open(Rules);
+        Assert.Same(catalog.Items[catalog.Items.GetRequired("GUN")].Value.Battle, catalog.BattleItem("GUN"));
+        Assert.Same(catalog.Armors[catalog.Armors.GetRequired("SUIT")].Value.Battle, catalog.BattleArmor("SUIT"));
+        Assert.Same(catalog.Units[catalog.Units.GetRequired("ALIEN")].Value.Battle, catalog.BattleUnit("ALIEN"));
+        Assert.True(catalog.TryGetBattleItem("GUN", out var gun));
+        Assert.Same(catalog.BattleItem("GUN"), gun);
+        Assert.False(catalog.TryGetBattleItem("NO_SUCH_ITEM", out _));
+        Assert.False(catalog.TryGetBattleArmor("NO_SUCH_ARMOR", out _));
+        Assert.False(catalog.TryGetBattleUnit("NO_SUCH_UNIT", out _));
+        Assert.Throws<KeyNotFoundException>(() => catalog.BattleItem("NO_SUCH_ITEM"));
+        // A projection built by hand, without the linker, has no battle fields and says so.
+        Assert.Throws<InvalidOperationException>(() => new RuntimeArmorRule(0, 1, 1, "", null).Battle);
+        // ... and still prints, so a failed assertion over one does not throw while it is being described.
+        Assert.Equal("RuntimeArmorRule { Type = SUIT }", new RuntimeArmorRule(0, 1, 1, "", null) { Type = "SUIT" }.ToString());
+        Assert.Equal("RuntimeUnitRule { Type = ALIEN }", new RuntimeUnitRule("ALIEN").ToString());
+    }
+
+    [Fact]
+    public void EveryFamilyProjectionsBattleFieldsAgreeWithItsStrategicFieldsFromTheSameRule()
+    {
+        // The battle fields were moved into the families from the old string-keyed dictionaries: where a battle field and a strategic field
+        // are read from the same rule (item categories after the mod's replacements, an armor's side values), they must stay the same.
+        var catalog = Open(Rules);
+        Assert.NotEmpty(catalog.Items.Rules);
+        foreach (var item in catalog.Items.Rules)
+        {
+            Assert.True(item.Value.Categories.SetEquals(item.Value.Battle.Categories), item.Id);
+        }
+
+        Assert.NotEmpty(catalog.Armors.Rules);
+        foreach (var armor in catalog.Armors.Rules)
+        {
+            Assert.Equal(armor.Value.Script.Sides, armor.Value.Battle.Sides);
+        }
+
+        Assert.NotEmpty(catalog.Units.Rules);
+        foreach (var unit in catalog.Units.Rules)
+        {
+            Assert.Same(unit.Value.Battle, catalog.BattleUnit(unit.Id));
+        }
     }
 
     // ---- the script refusals ----
@@ -515,10 +561,10 @@ public sealed class BattleCombatGroundworkTests
     [Fact]
     public void AStatBonusWrittenAsCoefficientsIsRunNotRefused()
     {
-        var rules = Open(Replaced(WithGun("damageBonus: {strength: 1}\n    accuracyMultiplier: {firing: 0.5}"), SuitText, SuitText + "\n    meleeDodge: {melee: 1}\n    psiDefence: {psiStrength: 1}")).Battle.Equipment;
-        Assert.False(rules.Items["GUN"].Combat.StatBonuses.AnyScript);
-        Assert.False(rules.Armors["SUIT"].StatBonuses.MeleeDodge.IsScript);
-        Assert.True(rules.Items["GUN"].Combat.StatBonuses.Damage.Modded);
+        var rules = Open(Replaced(WithGun("damageBonus: {strength: 1}\n    accuracyMultiplier: {firing: 0.5}"), SuitText, SuitText + "\n    meleeDodge: {melee: 1}\n    psiDefence: {psiStrength: 1}"));
+        Assert.False(rules.BattleItem("GUN").Combat.StatBonuses.AnyScript);
+        Assert.False(rules.BattleArmor("SUIT").StatBonuses.MeleeDodge.IsScript);
+        Assert.True(rules.BattleItem("GUN").Combat.StatBonuses.Damage.Modded);
     }
 
     [Fact]

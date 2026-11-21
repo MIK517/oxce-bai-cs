@@ -27,7 +27,7 @@ internal sealed partial class BattleState
         var originPosition = unit.RequiredPosition;
         var targetPosition = target.RequiredPosition;
         var targetTile = Map.TileIndex(targetPosition);
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
         var campaign = RequiredRules.Campaign;
 
         // Get base accuracy for the action
@@ -84,7 +84,7 @@ internal sealed partial class BattleState
         float damage = ItemRuleOf(ammo.ItemType).Power;
         var radius = ExplosionRadius(ammo, new BattleAttack(type, unit, null, ammo));
         if (radius > 0) explosionMod *= BrutalExplosiveEfficacy(targetPosition, unit, radius, false);
-        var ammoCombat = RequiredRules.Battle.Equipment.Items[ammo.ItemType].Combat;
+        var ammoCombat = RequiredRules.BattleItem(ammo.ItemType).Combat;
         if (ammoCombat.ShotgunPellets > 0) numberOfShots *= ammoCombat.ShotgunPellets;
         var damageType = ItemRuleOf(ammo.ItemType).Damage;
 

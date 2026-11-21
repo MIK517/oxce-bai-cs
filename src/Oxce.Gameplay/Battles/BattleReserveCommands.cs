@@ -64,7 +64,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal BattleItem? SpecialIconWeapon(BattleUnit unit)
     {
-        var icon = SpecialWeapons(unit).FirstOrDefault(special => RequiredRules.Battle.Equipment.Items[special.ItemType].Combat.SpecialIconSprite != -1);
+        var icon = SpecialWeapons(unit).FirstOrDefault(special => RequiredRules.BattleItem(special.ItemType).Combat.SpecialIconSprite != -1);
         return icon is not null && ItemRuleOf(icon.ItemType).BattleType is not (RuntimeBattleItem.NoneBattleType or RuntimeBattleItem.AmmoBattleType or RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.FlareBattleType or RuntimeBattleItem.CorpseBattleType) ? icon : null;
     }
 

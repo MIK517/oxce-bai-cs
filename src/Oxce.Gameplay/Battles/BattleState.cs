@@ -103,7 +103,7 @@ internal sealed partial class BattleState
     internal (RuntimeBattleUnitRule Rule, RuntimeArmorRule Armor) UnitRule(string type)
     {
         var rules = RequiredRules;
-        if (!rules.Battle.Equipment.Units.TryGetValue(type, out var unitRule) || !rules.Units.TryGet(type, out var handle))
+        if (!rules.TryGetBattleUnit(type, out var unitRule) || !rules.Units.TryGet(type, out var handle))
             throw new Generation.MapGenerationException($"Unit {type} does not exist.");
         return rules.Units[handle].Value.Armor is { } armor ? (unitRule, TempUnitArmor(rules.Armors[armor].Value))
             : throw new Generation.MapGenerationException($"Unit {type} has no armor.");

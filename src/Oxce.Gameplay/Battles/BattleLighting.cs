@@ -251,7 +251,7 @@ internal sealed partial class BattleState
         if (!RequiredRules.Items.TryGet(item.ItemType, out var handle)) return null;
         var rule = RequiredRules.Items[handle].Value;
         if (rule.BattleType != RuntimeBattleItem.FlareBattleType) return null;
-        var equipment = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var equipment = RequiredRules.BattleItem(item.ItemType);
         var glows = equipment.FuseTrigger.DefaultBehavior && equipment.FuseType == NoFuseType || item.FuseEnabled && item.FuseTimer >= 0;
         return glows ? FlareRange(item, rule, equipment) : null;
     }
@@ -269,7 +269,7 @@ internal sealed partial class BattleState
     {
         if (!RequiredRules.Items.TryGet(item.ItemType, out var handle)) return 1;
         var rule = RequiredRules.Items[handle].Value;
-        return rule.BattleType == RuntimeBattleItem.FlareBattleType ? FlareRange(item, rule, RequiredRules.Battle.Equipment.Items[item.ItemType]) : 1;
+        return rule.BattleType == RuntimeBattleItem.FlareBattleType ? FlareRange(item, rule, RequiredRules.BattleItem(item.ItemType)) : 1;
     }
 
     /// <summary>The item is the body of a unit that burns (a stunned unit lying as an item).</summary>

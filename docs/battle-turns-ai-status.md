@@ -19,7 +19,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S2 per-viewer events (B2) | Done (uncommitted, awaiting audit) |
 | S3 host clock (B3) | Done (uncommitted, audit findings closed) |
 | S4 contracts and layering (B5) | Done (uncommitted, awaiting audit) |
-| S5 one projection per rule family (A5, first part) | Not started |
+| S5 one projection per rule family (A5, first part) | Done (uncommitted, awaiting audit) |
 | S6 rule references on units and items (A5, second part) | Not started |
 | S7 battle script object model (C2, first part) | Not started |
 | S8 the visibility script family end to end (C2, second part) | Not started |
@@ -324,10 +324,48 @@ Port structure, no reference function. Plan row: [S4](phase-7-plan.md#branch-6--
 
 Open: the architecture test does not look at `Oxce.Savegames` or `Oxce.Extensions`, which also use contract types.
 
+## S5 — One projection per rule family (A5, first part)
+
+Port structure, no reference function. Plan row: [S5](phase-7-plan.md). Mechanical, like S5c: no rule outcome, refusal or save output changes.
+
+- **One projection per family.** The catalog's `Items`, `Armors` and `Units` families (`RuntimeItemRule`, `RuntimeArmorRule`,
+  `RuntimeUnitRule`) now carry the battle's fields as `Battle` (`RuntimeBattleItem`, `RuntimeBattleArmor`, `RuntimeBattleUnitRule`),
+  built once inside the family's own registration in `RuntimeRuleLinker` (the existing `BuildFamily` lambdas of the one `Link` method; the audit's
+  split of that method is still not done) (`RuntimeBattleEquipment.ItemOf`, `ArmorOf`, `UnitOf`; the
+  field mapping is the old `Link` code moved, not changed). The battle types stay separate records, so the strategic projection and
+  every battle read keep their shape; `Battle` throws `InvalidOperationException` on a projection built by hand without it (their
+  `ToString` prints the type only, so describing one in a failed assertion does not throw). Residual duplication inside one projection: an item's
+  replaced categories (`Categories` and `Battle.Categories`) and `fixedWeapon` (`VehicleArmor` and `Battle.Fixed`) are computed twice from the same input.
+- **`RuntimeBattleEquipment`** lost its `Items`, `Armors` and `Units` dictionaries and no longer takes `Phase3ContentCatalog`:
+  `Link(personnel, equipmentProduction)` builds what is left (inventories, the soldiers' special weapons, heights and morale, category
+  inventory orders, weapon sets).
+- **Lookups.** `RuntimeRuleCatalog.BattleItem`, `BattleArmor`, `BattleUnit` (throw `KeyNotFoundException` like `GetRequiredValue`) and
+  `TryGetBattleItem`, `TryGetBattleArmor`, `TryGetBattleUnit` replace the dictionary reads (S6 replaces the string lookups with handles
+  held by units and items). The three families come from the same typed sections the dictionaries did, so every old `ContainsKey`
+  next to a family `TryGet` was redundant and is gone; a missing reference still fails at link with the same error (none of the
+  linking changed).
+- **The compiled content cache** needed no change: it restores the typed content and links again, so the restored catalog carries the
+  projections; `StrategicReadinessTestContent` (fresh versus restored, `ContentStateDump`) now compares them as part of the families.
+- Mechanical script (a local temporary one, not in the repository): rewrote `X.Battle.Equipment.Items[e]` to `X.BattleItem(e)`, and the `Armors`, `Units`
+  forms, and `.TryGetValue(` to `.TryGetBattleItem(` (the files that held the lookups in `src` and `tests`); the build and the tests of the changed classes pass.
+  Hand edits: the `GetValueOrDefault`, `ContainsKey` and local-`equipment` sites (`BattleCasualties`, `BattleMovement`,
+  `BattleStateItems`, `BattleStateUnits`, `UnitEquipment`, `OxceBattleSave.Units`).
+- Tests: `BattleCombatGroundworkTests.TheBattleFieldsAreTheCatalogsOwnFamilyProjectionsLookedUpByType` (the lookup is the family's
+  projection by handle; missing types; a hand-built projection has no battle fields and still prints) and
+  `EveryFamilyProjectionsBattleFieldsAgreeWithItsStrategicFieldsFromTheSameRule` (corpus: item categories, armor sides, unit lookups). The plan's
+  "fields equal the old projection" test is covered by the existing groundwork and oracle classes, which read every moved field on the corpus
+  and passed unchanged apart from the lookup call, and by the mapping being the old code moved; "a missing reference fails at link" is covered by
+  the existing link-failure tests, since no linking changed. Every other changed test differs only in the
+  lookup call. Run: the eleven changed compatibility classes (353 tests), `BattleStartTests`, `BattleEntryPointTests` (fresh versus
+  restored content), `BattleStateTests`.
+
 ## Next
 
-1. S5 (A5, first part): one runtime projection per rule family for items, armors and units, mechanical like S5c (no rule outcome,
-   refusal or save output changes); see the plan row. Build on S4: new battle commands, events, views and reasons go in
+1. S6 (A5, second part): `BattleUnit` holds its unit rule and armor, `BattleItem` its item rule (resolved at generation, spawns,
+   conversions and restore); the string lookups `RuntimeRuleCatalog.BattleItem`, `BattleArmor`, `BattleUnit` and their `TryGet` forms
+   (S5, about 230 call sites, not counting `BattleState`'s private `BattleArmor` helper, in `Oxce.Gameplay`, `Oxce.Savegames` and the tests) read the handle; IDs stay for saves and queries; an armor
+   transformation updates the handle; a restored unit's rules equal the generated unit's. S5 left the families ready: `Items[handle].Value.Battle`.
+   Build on S4: new battle commands, events, views and reasons go in
    `Oxce.Gameplay.Contracts` (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still
    needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's interception queries) and the engine's geoscape
    screens name `Campaigns` and `Campaigns.World`: both allowed for now. S3–S8 (the audit rows) come before S9, the first rule

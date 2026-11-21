@@ -375,7 +375,7 @@ public sealed class BattleLightingTests
         var fused = arena.Drop("FLARE_FUSED", 15, 15);
         arena.Relight();
         Assert.Equal(15, arena.Shade(15, 15));
-        fused.SetFuseTimer(2, arena.Rules.Battle.Equipment.Items["FLARE_FUSED"]);
+        fused.SetFuseTimer(2, arena.Rules.BattleItem("FLARE_FUSED"));
         arena.Battle.CalculateLighting(BattleLightLayer.Items, fused.Tile);
         Assert.Equal(9, arena.Shade(15, 15));
         // Anything else lying there does not glow.
@@ -660,8 +660,8 @@ public sealed class BattleLightingTests
         // flat hundred at 5 percent adds 5. A flare nobody carried (no unit to read) keeps its power.
         var strength = Flat(flares: false, edit: static rules => Replaced(WithFlares(rules), "power: 8", "power: 8\n    strengthApplied: true"));
         strength.Soldier.Stats = strength.Soldier.Stats with { Strength = 4 };
-        Assert.True(strength.Rules.Battle.Equipment.Items["FLARE"].StrengthApplied);
-        Assert.Equal([("strength", 1f)], strength.Rules.Battle.Equipment.Items["FLARE"].Combat.StatBonuses.Damage.Terms.Select(static term => (term.Stat, term.Coefficients.Single())));
+        Assert.True(strength.Rules.BattleItem("FLARE").StrengthApplied);
+        Assert.Equal([("strength", 1f)], strength.Rules.BattleItem("FLARE").Combat.StatBonuses.Damage.Terms.Select(static term => (term.Stat, term.Coefficients.Single())));
         var carried = strength.Drop("FLARE", 5, 5);
         carried.PreviousOwnerUnitId = strength.Soldier.Id;
         strength.Drop("FLARE", 15, 15);

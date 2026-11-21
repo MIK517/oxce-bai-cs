@@ -302,6 +302,7 @@ public static class RuntimeRuleLinker
                 PrisonType = rule.Value.Values.GetInteger("prisonType"),
                 MonthlyMaintenance = rule.Value.Values.GetInteger("monthlyMaintenance"),
                 MonthlySalary = rule.Value.Values.GetInteger("monthlySalary"),
+                Battle = RuntimeBattleEquipment.ItemOf(rule, categoryReplacements, content.CampaignStart.Settings.Combat),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -331,6 +332,7 @@ public static class RuntimeRuleLinker
                     rule.Value.Integers["personalLightHostile"],
                     rule.Value.Integers["personalLightNeutral"]),
                 Script = ArmorScriptFields(rule.Value, itemHandles, researchHandles),
+                Battle = RuntimeBattleEquipment.ArmorOf(rule),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -459,6 +461,7 @@ public static class RuntimeRuleLinker
             BuildFamily<UnitRuleFamily, UnitRule, RuntimeUnitRule>(generation,
                 content.PersonnelTactical.Units, rule => new(rule.Id)
                 {
+                    Battle = RuntimeBattleEquipment.UnitOf(rule),
                     // The typed catalog already rejects missing unit armor.
                     Armor = OptionalRuntime(armorHandles, rule.Value.Strings["armor"]),
                     SpawnUnit = OptionalRequired(unitHandles, rule.Value.Strings["spawnUnit"], "units", rule, "spawnUnit"),
@@ -599,7 +602,7 @@ public static class RuntimeRuleLinker
             scriptBuild.Family,
             settings)
         {
-            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content, categoryReplacements)),
+            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content.PersonnelTactical, content.EquipmentProduction)),
         };
         cancellationToken.ThrowIfCancellationRequested();
         return new RuntimeRuleLinkResult(catalog, compatibility, Array.AsReadOnly(issues.ToArray()));

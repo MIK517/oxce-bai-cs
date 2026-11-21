@@ -54,7 +54,7 @@ internal sealed partial class BattleState
             return BattleInventoryReasons.Unavailable;
         unit = UnitById(unitId);
         if (unit is null || unit.Faction != BattleFaction.Player || unit.IsOut || unit.Position is null ||
-            !RequiredRules.Battle.Equipment.Armors.TryGetValue(unit.ArmorId, out var armor) || !armor.HasInventory)
+            !RequiredRules.TryGetBattleArmor(unit.ArmorId, out var armor) || !armor.HasInventory)
         {
             unit = null;
             return BattleInventoryReasons.UnitUnavailable;
@@ -70,10 +70,10 @@ internal sealed partial class BattleState
     {
         if (other is not null && other.Id == holder.Id || holder.Slot.Length == 0) return false;
         if (Section(holder.Slot) is { Type: RuntimeBattleInventory.Hand }) return true;
-        var rule = RequiredRules.Battle.Equipment.Items[holder.ItemType];
+        var rule = RequiredRules.BattleItem(holder.ItemType);
         if (other is null)
             return x >= holder.SlotX && x < holder.SlotX + rule.InventoryWidth && y >= holder.SlotY && y < holder.SlotY + rule.InventoryHeight;
-        var otherRule = RequiredRules.Battle.Equipment.Items[other.ItemType];
+        var otherRule = RequiredRules.BattleItem(other.ItemType);
         return !(x >= holder.SlotX + rule.InventoryWidth || x + otherRule.InventoryWidth <= holder.SlotX ||
             y >= holder.SlotY + rule.InventoryHeight || y + otherRule.InventoryHeight <= holder.SlotY);
     }
@@ -148,7 +148,7 @@ internal sealed partial class BattleState
         if (InventoryAvailable(unitId, out var unit) is { } closed) return closed;
         var item = ItemById(itemId);
         if (item is null || !IsHeld(unit!, item) && !IsOnTileOf(unit!, item)) return BattleInventoryReasons.ItemUnknown;
-        var itemRule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var itemRule = RequiredRules.BattleItem(item.ItemType);
         if (itemRule.Fixed) return BattleInventoryReasons.ItemFixed;
         if (Section(slotId) is not { } to) return BattleInventoryReasons.SlotUnknown;
         var from = Section(item.Slot) ?? Ground()!;
@@ -274,7 +274,7 @@ internal sealed partial class BattleState
         if (InventoryAvailable(unitId, out var unit) is { } closed) return closed;
         var item = ItemById(itemId);
         if (item is null || !IsHeld(unit!, item) && !IsOnTileOf(unit!, item)) return BattleInventoryReasons.ItemUnknown;
-        var itemRule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var itemRule = RequiredRules.BattleItem(item.ItemType);
         if (itemRule.Fixed) return BattleInventoryReasons.ItemFixed;
         var ground = Ground();
         if (ground is null) return BattleInventoryReasons.SlotUnknown;
@@ -417,7 +417,7 @@ internal sealed partial class BattleState
             var entries = new List<Campaigns.SoldierLayoutItem>();
             foreach (var item in OrderedInventoryOf(unit))
             {
-                var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+                var rule = RequiredRules.BattleItem(item.ItemType);
                 if (rule.Fixed)
                 {
                     if (!(item.IsWeaponWithAmmo && item.AmmoSlots[0] != item.Id && item.AmmoSlots[0] is not null)) continue;
@@ -442,7 +442,7 @@ internal sealed partial class BattleState
         if (viewer.Faction != BattleFaction.Player || InventoryAvailable(unitId, out var unit) is not null) return null;
         BattleInventoryItemView View(BattleItem item)
         {
-            var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+            var rule = RequiredRules.BattleItem(item.ItemType);
             var loaded = new List<string>();
             for (var slot = 0; slot < item.AmmoSlots.Length; slot++)
                 loaded.Add(item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && FindItem(id) is { } ammo ? ammo.ItemType : "");

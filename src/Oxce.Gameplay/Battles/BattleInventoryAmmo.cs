@@ -57,7 +57,7 @@ internal sealed partial class BattleState
         load = null;
         var slotAmmo = UnitEquipment.SlotForAmmo(RequiredRules, ItemRuleOf(weapon.ItemType), selected.ItemType);
         if (slotAmmo == -1) return BattleInventoryReasons.WrongAmmunition;
-        var weaponRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var weaponRule = RequiredRules.BattleItem(weapon.ItemType);
         var charges = InventoryChargesTimeUnits;
         var right = RequiredSection(RightHand);
         var left = RequiredSection(LeftHand);
@@ -127,7 +127,7 @@ internal sealed partial class BattleState
             else if (itemSection.Type != RuntimeBattleInventory.Hand) return BattleInventoryReasons.UnloadNotHeld;
         }
 
-        var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var rule = RequiredRules.BattleItem(item.ItemType);
         // Inventory::mouseClick never picks a fixed item up, so the button has no item to unload; only the Shift click (above the isFixed test) reaches it.
         if (!shift && rule.Fixed) return BattleInventoryReasons.ItemFixed;
         var battleType = ItemRuleOf(item.ItemType).BattleType;
@@ -251,7 +251,7 @@ internal sealed partial class BattleState
         var unit = found!;
         if (InventoryChargesTimeUnits) return BattleInventoryReasons.PrimeInBattle;
         if (InventoryItem(unit, itemId) is not { } item) return BattleInventoryReasons.ItemUnknown;
-        var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var rule = RequiredRules.BattleItem(item.ItemType);
         if (rule.FuseType == NoFuseType) return BattleInventoryReasons.ItemNeedsNoFuse;
         if (item.FuseTimer == -1)
         {

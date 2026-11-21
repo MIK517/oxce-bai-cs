@@ -82,7 +82,7 @@ internal sealed partial class BattleState
         var result = 100;
         var equipment = RequiredRules.Battle.Equipment;
         if (unit.SoldierId is not null) result = equipment.SoldierMoraleLossWhenKilled.GetValueOrDefault(unit.UnitType, 100);
-        else if (equipment.Units.TryGetValue(unit.UnitType, out var rule)) result = rule.MoraleLossWhenKilled;
+        else if (RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule)) result = rule.MoraleLossWhenKilled;
         return Math.Max(0, result);
     }
 
@@ -113,18 +113,18 @@ internal sealed partial class BattleState
 
     /// <summary>BattleUnit::isCosmetic: a unit rule's <c>cosmetic</c>.</summary>
     private bool IsCosmetic(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) && rule.Cosmetic;
+        unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) && rule.Cosmetic;
 
     /// <summary>BattleUnit::getCapturable: a unit rule's <c>capturable</c>; soldiers are.</summary>
     private bool IsCapturable(BattleUnit unit) =>
-        unit.SoldierId is not null || !RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) || rule.Capturable;
+        unit.SoldierId is not null || !RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) || rule.Capturable;
 
     /// <summary>
     /// Whether the unit's <c>spawnUnit</c> names a unit the mod has. The reference dereferences a missing rule when it converts such a unit
     /// (undefined behaviour); the port treats a unit that names a missing one as having none (ADR 0041).
     /// </summary>
     private bool HasSpawnUnit(BattleUnit unit) =>
-        unit.SpawnUnit.Length != 0 && RequiredRules.Units.TryGet(unit.SpawnUnit, out _) && RequiredRules.Battle.Equipment.Units.ContainsKey(unit.SpawnUnit);
+        unit.SpawnUnit.Length != 0 && RequiredRules.Units.TryGet(unit.SpawnUnit, out _);
 
     /// <summary>
     /// <c>UnitDieBState::init</c>: a unit that is no longer on the map (dead already, or carried) is skipped, but for an X-COM unit, unless its notice
@@ -327,7 +327,7 @@ internal sealed partial class BattleState
         var described = unit.SoldierId is { } soldierId ? CampaignLink?.DescribeSoldier(soldierId) : null;
         if (unit.SoldierId is not null) name = described?.Name ?? "";
         else type = unit.UnitType;
-        var rule = unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var found) ? found : null;
+        var rule = unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var found) ? found : null;
         switch (unit.OriginalFaction)
         {
             case BattleFaction.Player:
@@ -683,7 +683,7 @@ internal sealed partial class BattleState
     {
         foreach (var item in OrderedInventoryOf(unit).ToArray())
         {
-            if (!RequiredRules.Battle.Equipment.Items[item.ItemType].Fixed)
+            if (!RequiredRules.BattleItem(item.ItemType).Fixed)
             {
                 MoveToOwner(item, null);
                 item.Slot = GroundSlot;
@@ -729,7 +729,7 @@ internal sealed partial class BattleState
     internal void ItemDrop(BattlePosition tile, BattleItem item, bool updateLight)
     {
         if (!Contains(tile)) return;
-        if (RequiredRules.Battle.Equipment.Items[item.ItemType].Fixed) return;
+        if (RequiredRules.BattleItem(item.ItemType).Fixed) return;
         var index = Map.TileIndex(tile);
         var dropper = UnitOnTile(index);
         // A primed grenade dropped where a unit stands makes a danger zone (the AI keeps away from it for the turn).

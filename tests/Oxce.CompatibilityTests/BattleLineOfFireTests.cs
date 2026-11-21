@@ -829,7 +829,7 @@ public sealed class BattleLineOfFireTests
     {
         var (arena, gun, _) = Armed(gun: "twoHanded: true\naccuracyAimed: 100\noneHandedPenalty: 50\naccuracyCloseQuarters: 50");
         var soldier = arena.Soldier;
-        var combat = arena.Rules.Battle.Equipment.Items["GUN"].Combat;
+        var combat = arena.Rules.BattleItem("GUN").Combat;
         Assert.Equal(combat.StatBonuses.CloseQuarters.Evaluate(soldier) * 50 / 100, arena.Battle.FiringAccuracy(soldier, gun, BattleActionType.CloseQuarters));
         // Alone in a hand it is held with an empty hand: no penalty.
         Assert.Equal(Firing(soldier), arena.Battle.FiringAccuracy(soldier, gun, BattleActionType.AimedShot));

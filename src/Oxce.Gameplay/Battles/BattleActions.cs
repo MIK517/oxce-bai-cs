@@ -111,7 +111,7 @@ internal sealed class BattleActionCost(BattleUnit? actor = null)
         ArgumentNullException.ThrowIfNull(rules);
         if (Actor is not null && Weapon is not null)
         {
-            var cost = Actor.ActionCost(rules.Battle.Equipment.Items[Weapon.ItemType].ActionCosts, Type);
+            var cost = Actor.ActionCost(rules.BattleItem(Weapon.ItemType).ActionCosts, Type);
             (Time, Energy, Morale, Health, Stun, Mana) = (cost.Time, cost.Energy, cost.Morale, cost.Health, cost.Stun, cost.Mana);
         }
         else ClearTimeUnits();

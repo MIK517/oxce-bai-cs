@@ -1274,7 +1274,7 @@ internal sealed class BattleMapGenerator
                 }
                 else Rule(type, "Item");
                 var tile = Tile(random.Position, "Random item", type);
-                int? fuse = _catalog.Battle.Equipment.Items[type].FuseType != NoFuse && random.FuseTimerMinimum > -1 &&
+                int? fuse = _catalog.BattleItem(type).FuseType != NoFuse && random.FuseTimerMinimum > -1 &&
                     random.FuseTimerMaximum > -1 && random.FuseTimerMinimum <= random.FuseTimerMaximum
                     ? _random.NextInclusive(random.FuseTimerMinimum, random.FuseTimerMaximum) : null;
                 _items.Add(new(type, tile, fuse));

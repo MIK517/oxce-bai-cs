@@ -255,7 +255,7 @@ internal sealed class BattleProjectile
         else zShift = xyShift + zDist / 2;
 
         // Apply the penalty for having no line of sight to the target.
-        var noLosAccuracyPenalty = _rules.Battle.Equipment.Items[_action.Weapon.ItemType].Combat.NoLosAccuracyPenalty;
+        var noLosAccuracyPenalty = _rules.BattleItem(_action.Weapon.ItemType).Combat.NoLosAccuracyPenalty;
         if (noLosAccuracyPenalty != -1)
         {
             var tile = _map.TileAt(target.X / 16, target.Y / 16, target.Z / 24);

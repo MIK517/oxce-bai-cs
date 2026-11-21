@@ -160,7 +160,7 @@ internal sealed partial class BattleState
 
     /// <summary>BattleUnit::isIgnoredByAI: the unit rule's (a soldier has none).</summary>
     private bool IgnoredByAi(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) && rule.IgnoredByAi;
+        unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) && rule.IgnoredByAi;
 
     /// <summary>
     /// <c>TileEngine::getSpottingUnits</c> whole (what <c>checkReactionFire</c> runs first): for every opposing unit that passes the state filters, faces the mover (or was hit

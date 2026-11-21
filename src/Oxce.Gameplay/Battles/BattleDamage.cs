@@ -174,7 +174,7 @@ internal sealed partial class BattleState
         var overKillMinimum = type.IgnoreOverKill ? 0 : -OverkillMultiplier * unit.Stats.Health;
 
         // The ammunition that turns its victims into others, if this victim can be.
-        var damageRule = attack.DamageItem is { } damageItem ? RequiredRules.Battle.Equipment.Items[damageItem.ItemType].Combat : null;
+        var damageRule = attack.DamageItem is { } damageItem ? RequiredRules.BattleItem(damageItem.ItemType).Combat : null;
         var transformUnit = damageRule is null ? "" : ZombieUnitFor(damageRule, unit);
         var transformChance = 0;
         var transforms = damageRule is not null && transformUnit.Length != 0 && !(armor.ZombieImmune ?? false);
@@ -268,8 +268,8 @@ internal sealed partial class BattleState
         // fire extinguisher
         if (fire > 0)
         {
-            if (attack.Weapon is { } extinguisher && RequiredRules.Battle.Equipment.Items[extinguisher.ItemType].Combat.IsFireExtinguisher) fire = 0;
-            else if (attack.DamageItem is { } ammo && RequiredRules.Battle.Equipment.Items[ammo.ItemType].Combat.IsFireExtinguisher) fire = 0;
+            if (attack.Weapon is { } extinguisher && RequiredRules.BattleItem(extinguisher.ItemType).Combat.IsFireExtinguisher) fire = 0;
+            else if (attack.DamageItem is { } ammo && RequiredRules.BattleItem(ammo.ItemType).Combat.IsFireExtinguisher) fire = 0;
         }
 
         // AI direct hit tracking
@@ -288,7 +288,7 @@ internal sealed partial class BattleState
                 var spotting = RequiredRules.Campaign.Combat.ExtendedSpotOnHitForSniping;
                 // 0 = don't spot, 1 = spot only if the victim doesn't die or pass out, 2 = always spot
                 if (spotting > 0 && (spotting > 1 || !IsOutThresholdExceeded(unit)))
-                    attackerTurnsLeftSpottedForSnipers = Math.Max(attackerTurnsLeftSpottedForSnipers, unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var unitRule) ? unitRule.SpotterDuration : 0);
+                    attackerTurnsLeftSpottedForSnipers = Math.Max(attackerTurnsLeftSpottedForSnipers, unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var unitRule) ? unitRule.SpotterDuration : 0);
             }
         }
 
@@ -409,7 +409,7 @@ internal sealed partial class BattleState
     internal bool AwardExperience(in BattleAttack attack, BattleUnit target, bool rangeAttack)
     {
         if (attack.Attacker is not { } unit || attack.Weapon is not { } weapon) return false;
-        var equipment = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var equipment = RequiredRules.BattleItem(weapon.ItemType);
         var weaponRule = ItemRuleOf(weapon.ItemType);
         var extended = RequiredRules.Campaign.Combat.ExtendedExperienceAwardSystem;
         AddManaExperience(unit, equipment.Combat.ManaExperience);

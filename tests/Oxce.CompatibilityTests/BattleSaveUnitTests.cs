@@ -672,7 +672,7 @@ public sealed class BattleSaveUnitTests
         var painted = rules.Armors[rules.Armors.GetRequired("PAINTED_ARMOR")].Value;
         Assert.True(battle.SoldierUnit(id, soldier, "PAINTED_ARMOR", painted, "").BannedInNextStage);
         Assert.False(battle.SoldierUnit(id, soldier, "PAINTED_ARMOR", painted, "", startingCondition: false).BannedInNextStage);
-        Assert.False(battle.TempUnit(1000006, BattleFaction.Neutral, BattleController.Ai, "PAINTED", rules.Battle.Equipment.Units["PAINTED"],
+        Assert.False(battle.TempUnit(1000006, BattleFaction.Neutral, BattleController.Ai, "PAINTED", rules.BattleUnit("PAINTED"),
             rules.Armors[rules.Armors.GetRequired("ARMOR")].Value).BannedInNextStage);
         // The load passes no starting condition: only the save's flag counts.
         var loaded = BattleState.Restore(OxceBattleSave.Read(Parse(Root + "startingConditionType: SC_BAN\nunits:\n  - " + Alien + "}\n  - " +

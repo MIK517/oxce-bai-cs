@@ -69,7 +69,7 @@ public sealed class BattleMovementGroundworkTests
     public void TheArmorsMovementFieldsDefaultAndAreRead()
     {
         var (_, _, _, defaults) = Open();
-        var plain = defaults.Battle.Equipment.Armors["SUIT"];
+        var plain = defaults.BattleArmor("SUIT");
         Assert.Equal((1, false, true, (bool?)null, (bool?)null, (bool?)null, (bool?)null), (plain.TurnCost, plain.TurnBeforeFirstStep, plain.AllowsMoving,
             plain.AllowsKneeling, plain.AllowsRunning, plain.AllowsStrafing, plain.AllowsSneaking));
         Assert.Equal(new RuntimeArmorStepCosts((100, 50), (75, 75), (100, 50), (100, 50), (100, 50), (75, 75), (100, 50), (100, 0), (100, 0), (100, 50),
@@ -83,16 +83,16 @@ public sealed class BattleMovementGroundworkTests
             "flyStrafePercent: [110, 55], flyUpPercent: [130, 10], flyDownPercent: [50, 5], " +
             "climbUpPercent: [140, 20], climbDownPercent: [60, 25], gravLiftPercent: [30, 15]}");
         var (_, _, _, set) = Open(rules);
-        var armor = set.Battle.Equipment.Armors["SUIT"];
+        var armor = set.BattleArmor("SUIT");
         Assert.Equal((3, true, false, (bool?)false, (bool?)true, (bool?)false, (bool?)true), (armor.TurnCost, armor.TurnBeforeFirstStep, armor.AllowsMoving,
             armor.AllowsKneeling, armor.AllowsRunning, armor.AllowsStrafing, armor.AllowsSneaking));
         Assert.Equal(new RuntimeArmorStepCosts((90, 40), (70, 70), (120, 60), (80, 30), (95, 45), (65, 65), (110, 55), (130, 10), (50, 5), (140, 20),
             (60, 25), (30, 15)), armor.StepCosts);
         Assert.Equal((22, 12, 2), (armor.StandHeight, armor.KneelHeight, armor.FloatHeight));
         // The unit's own heights come from its unit rule or soldier rule when the armor sets none.
-        Assert.Equal(new RuntimeUnitHeights(0, 0, 0), defaults.Battle.Equipment.Units["ALIEN"].Heights);
+        Assert.Equal(new RuntimeUnitHeights(0, 0, 0), defaults.BattleUnit("ALIEN").Heights);
         var withHeights = Replaced(Rules, "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR", "- type: ALIEN\n    standHeight: 20\n    kneelHeight: 14\n    floatHeight: 3\n    armor: SMALL_VEHICLE_ARMOR");
-        Assert.Equal(new RuntimeUnitHeights(20, 14, 3), Open(withHeights).Rules.Battle.Equipment.Units["ALIEN"].Heights);
+        Assert.Equal(new RuntimeUnitHeights(20, 14, 3), Open(withHeights).Rules.BattleUnit("ALIEN").Heights);
     }
 
     [Fact]
@@ -100,13 +100,13 @@ public sealed class BattleMovementGroundworkTests
     {
         var rules = WithGun("tuAuto: 40\n    tuSnap: 25\n    tuAimed: 80\n    costAimed: {energy: 20}\n    flatSnap: true");
         var (_, _, _, set) = Open(rules);
-        var gun = set.Battle.Equipment.Items["GUN"].ActionCosts;
+        var gun = set.BattleItem("GUN").ActionCosts;
         // Time: each action's own percentage. Energy falls back from auto and snap to aimed, then each flag to the use flags (time percent, the rest flat).
         Assert.Equal((new RuntimeUseCost(80, 20, 0, 0, 0, 0), new RuntimeUseFlat(false, true, true, true, true, true)), gun.Of(RuntimeItemActionCosts.Aimed));
         Assert.Equal((new RuntimeUseCost(40, 20, 0, 0, 0, 0), new RuntimeUseFlat(false, true, true, true, true, true)), gun.Of(RuntimeItemActionCosts.Auto));
         Assert.Equal((new RuntimeUseCost(25, 20, 0, 0, 0, 0), new RuntimeUseFlat(true, true, true, true, true, true)), gun.Of(RuntimeItemActionCosts.Snap));
         // Defaults: use, throw and unprime cost 25 percent, prime 50; mind control and panic follow the use cost.
-        var grenade = set.Battle.Equipment.Items["GRENADE"].ActionCosts;
+        var grenade = set.BattleItem("GRENADE").ActionCosts;
         Assert.Equal(25, grenade.Of(RuntimeItemActionCosts.Use).Cost.Time);
         Assert.Equal(25, grenade.Of(RuntimeItemActionCosts.Throw).Cost.Time);
         Assert.Equal(50, grenade.Of(RuntimeItemActionCosts.Prime).Cost.Time);
@@ -114,11 +114,11 @@ public sealed class BattleMovementGroundworkTests
         Assert.Equal(25, grenade.Of(RuntimeItemActionCosts.MindControl).Cost.Time);
         Assert.Equal(25, grenade.Of(RuntimeItemActionCosts.Panic).Cost.Time);
         // The use cost of a psi amplifier without an attack name is none; with one it is the rule's. An item with no prime action name primes for nothing.
-        var psi = set.Battle.Equipment.Items["AMP"].ActionCosts;
+        var psi = set.BattleItem("AMP").ActionCosts;
         Assert.Equal(0, psi.Of(RuntimeItemActionCosts.Use).Cost.Time);
         Assert.Equal(25, psi.Of(RuntimeItemActionCosts.MindControl).Cost.Time);
         var named = Replaced(Rules, "- type: AMP\n    battleType: 9", "- type: AMP\n    battleType: 9\n    psiAttackName: STR_PSI\n    primeActionName: ''\n    flatRate: true");
-        var amp = Open(named).Rules.Battle.Equipment.Items["AMP"].ActionCosts;
+        var amp = Open(named).Rules.BattleItem("AMP").ActionCosts;
         Assert.Equal(25, amp.Of(RuntimeItemActionCosts.Use).Cost.Time);
         Assert.Equal(0, amp.Of(RuntimeItemActionCosts.Prime).Cost.Time);
         // flatRate makes the use time flat, and the flat melee and aimed times follow it unless they say otherwise.

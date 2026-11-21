@@ -107,7 +107,7 @@ public sealed class BattleSightCoverageTests
     public void ASoldiersSightAddsItsBonusesAndIsClamped()
     {
         var arena = Flat();
-        var armor = arena.Rules.Battle.Equipment.Armors["SUIT"];
+        var armor = arena.Rules.BattleArmor("SUIT");
         var stats = new Dictionary<string, short>();
         RuntimeSoldierBonusRule Bonus(int dark, int day, int psi, int smoke, int fire) =>
             new(0, stats) { VisibilityAtDark = dark, VisibilityAtDay = day, PsiVision = psi, VisibilityThroughSmoke = smoke, VisibilityThroughFire = fire };

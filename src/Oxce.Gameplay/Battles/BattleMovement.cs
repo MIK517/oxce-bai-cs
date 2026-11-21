@@ -63,7 +63,7 @@ internal sealed partial class BattleUnit
             BattleFaction.Neutral => options.BrutalCivilians,
             _ => options.AutoCombat && (!options.AutoCombatControlPerUnit || AllowAutoCombat),
         };
-        if (SoldierId is null && rules.Battle.Equipment.Units.TryGetValue(UnitType, out var rule))
+        if (SoldierId is null && rules.TryGetBattleUnit(UnitType, out var rule))
         {
             if (rule.IsBrutal) brutal = true;
             if (rule.IsNotBrutal) brutal = false;
@@ -79,7 +79,7 @@ internal sealed partial class BattleUnit
     public bool AvoidsFire(RuntimeRuleCatalog rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        if (SoldierId is null && rules.Battle.Equipment.Units.TryGetValue(UnitType, out var rule)) return rule.AvoidsFireOrDefault;
+        if (SoldierId is null && rules.TryGetBattleUnit(UnitType, out var rule)) return rule.AvoidsFireOrDefault;
         return BattleState.ArmorOf(rules, this).SpecialAbility < 2;
     }
 
@@ -234,7 +234,7 @@ internal sealed partial class BattleState
         var equipment = rules.Battle.Equipment;
         var own = unit.SoldierId is not null
             ? equipment.SoldierHeights.GetValueOrDefault(unit.UnitType)
-            : equipment.Units.TryGetValue(unit.UnitType, out var unitRule) ? unitRule.Heights : null;
+            : rules.TryGetBattleUnit(unit.UnitType, out var unitRule) ? unitRule.Heights : null;
         if (own is null) throw new InvalidOperationException($"Battle unit {unit.Id} is a {unit.UnitType}, which does not exist.");
         return new RuntimeUnitHeights(armor.StandHeight == -1 ? own.Stand : armor.StandHeight, armor.KneelHeight == -1 ? own.Kneel : armor.KneelHeight,
             armor.FloatHeight == -1 ? own.Floating : armor.FloatHeight);

@@ -40,7 +40,7 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(rules);
         var rule = rules.Items.TryGet(itemType, out var handle) ? rules.Items[handle].Value
             : throw new Generation.MapGenerationException($"Item {itemType} does not exist.");
-        var battleRule = rules.Battle.Equipment.Items.TryGetValue(itemType, out var equipment) ? equipment
+        var battleRule = rules.TryGetBattleItem(itemType, out var equipment) ? equipment
             : throw new Generation.MapGenerationException($"Item {itemType} does not exist.");
         var item = new BattleItem(id, itemType)
         {
@@ -101,7 +101,7 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::save's values for one item, with the rule values its conditions read.</summary>
     private BattleItemSnapshot CaptureItem(BattleItem item)
     {
-        var battleRule = Rules?.Battle.Equipment.Items.GetValueOrDefault(item.ItemType);
+        var battleRule = Rules is { } itemRules && itemRules.TryGetBattleItem(item.ItemType, out var found) ? found : null;
         var battleType = Rules is not null && Rules.Items.TryGet(item.ItemType, out var handle) ? Rules.Items[handle].Value.BattleType : -1;
         // untilLastIf: the slots up to the last filled one, an empty slot as -1.
         var last = Array.FindLastIndex(item.AmmoSlots, static slot => slot is not null);
@@ -166,7 +166,7 @@ internal sealed partial class BattleState
             foreach (var entry in saved)
             {
                 // OxceBattleSave.Read leaves out an item whose rule is gone (the load's continue).
-                if (!rules.Items.TryGet(entry.ItemType, out _) || !rules.Battle.Equipment.Items.TryGetValue(entry.ItemType, out var battleRule))
+                if (!rules.Items.TryGet(entry.ItemType, out _) || !rules.TryGetBattleItem(entry.ItemType, out var battleRule))
                     throw new InvalidDataException($"Battle save item {entry.Id} names unknown item '{entry.ItemType}'.");
                 var item = ConstructItem(rules, entry.Id, entry.ItemType);
                 LoadItem(item, entry, battleRule, content);
@@ -207,7 +207,7 @@ internal sealed partial class BattleState
         var equipment = new Generation.UnitEquipment(this, rules, Seedless);
         foreach (var unit in _units)
             if (unit.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe))
-                equipment.RestoreSpecialWeapons(unit, unit.SoldierId is null ? rules.Battle.Equipment.Units.GetValueOrDefault(unit.UnitType) : null,
+                equipment.RestoreSpecialWeapons(unit, unit.SoldierId is null && rules.TryGetBattleUnit(unit.UnitType, out var unitRule) ? unitRule : null,
                     unit.SoldierId is null ? "" : unit.UnitType);
         foreach (var (saved, _) in lists)
             foreach (var entry in saved)

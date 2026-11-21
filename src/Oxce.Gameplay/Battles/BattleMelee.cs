@@ -22,7 +22,7 @@ internal sealed partial class BattleState
     private int MeleeBonus(BattleItem item, in BattleAttack attack)
     {
         var rule = ItemRuleOf(item.ItemType);
-        var bonus = RequiredRules.Battle.Equipment.Items[item.ItemType].Combat.StatBonuses.Melee;
+        var bonus = RequiredRules.BattleItem(item.ItemType).Combat.StatBonuses.Melee;
         var power = bonus.IsScript ? rule.MeleePower : bonus.Evaluate(attack.Attacker, rule.MeleePower);
         return Hooks.StatBonus(BattleStatBonusKind.MeleeBonus, attack.Attacker, item, power);
     }
@@ -267,7 +267,7 @@ internal sealed partial class BattleState
     /// <summary>The config of an action by its index (0 aimed or launch, 1 auto, 2 snap, 3 melee): <c>getActionConf</c>.</summary>
     internal RuntimeItemAction ActionConfig(BattleItem weapon, int action)
     {
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
         return action switch { AimedActionIndex => combat.Aimed, AutoActionIndex => combat.Auto, SnapActionIndex => combat.Snap, MeleeActionIndex => combat.Melee, _ => throw new ArgumentOutOfRangeException(nameof(action)) };
     }
 
@@ -281,7 +281,7 @@ internal sealed partial class BattleState
     internal BattleItem? AmmoForActionWithMessage(BattleItem weapon, int action, out string message, out int spendPerShot)
     {
         message = "";
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
         spendPerShot = ActionConfig(weapon, action).SpendPerShot;
         var slot = battleRule.ActionAmmoSlots[action];
         if (slot == -1) return weapon;
@@ -304,13 +304,13 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::spendAmmoForAction: a round (or the action's share of the battery) leaves the ammunition, and a spent clip leaves the battle and the weapon.</summary>
     internal void SpendAmmoForAction(BattleItem weapon, int action)
     {
-        if (RequiredRules.Battle.Equipment.Items[weapon.ItemType].ActionAmmoSlots[action] == -1) return;
+        if (RequiredRules.BattleItem(weapon.ItemType).ActionAmmoSlots[action] == -1) return;
         if (AmmoForActionWithMessage(weapon, action, out _, out var spendPerShot) is not { } ammo) return;
         var rule = ItemRuleOf(ammo.ItemType);
         if (rule.ClipSize <= 0) return;
         // BattleItem::spendBullet: false when nothing is left.
         if (ammo.AmmoQuantity >= spendPerShot) ammo.AmmoQuantity -= spendPerShot;
-        if (ammo.AmmoQuantity != 0 || RequiredRules.Battle.Equipment.Items[ammo.ItemType].AmmoRechargeable) return;
+        if (ammo.AmmoQuantity != 0 || RequiredRules.BattleItem(ammo.ItemType).AmmoRechargeable) return;
         RemoveItem(ammo);
         ammo.IsAmmo = false;
         if (ammo == weapon) return;
@@ -412,7 +412,7 @@ internal sealed partial class BattleState
             }
 
             if (unit.Faction == BattleFaction.Hostile)
-                _hitNumber = battle.RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.AiMeleeHitCount - 1;
+                _hitNumber = battle.RequiredRules.BattleItem(weapon.ItemType).Combat.AiMeleeHitCount - 1;
             PerformMeleeAttack(0);
         }
 
@@ -512,12 +512,12 @@ internal sealed partial class BattleState
 
     /// <summary>ActionMenuState's constructor: the hit is listed for a weapon the unit can shoot with (no psi weapon without the skill, no mana weapon without the feature) that has a melee cost.</summary>
     private bool WeaponOffersHit(BattleResearchGate research, BattleUnit unit, BattleItem weapon) =>
-        WeaponShoots(research, unit, weapon) && RequiredRules.Battle.Equipment.Items[weapon.ItemType].ActionCosts.Of(RuntimeItemActionCosts.Melee).Cost.Time > 0;
+        WeaponShoots(research, unit, weapon) && RequiredRules.BattleItem(weapon.ItemType).ActionCosts.Of(RuntimeItemActionCosts.Melee).Cost.Time > 0;
 
     /// <summary>A psi weapon needs psi skill, a mana weapon the unlocked feature: without them the action menu lists the throw only.</summary>
     private bool WeaponShoots(BattleResearchGate research, BattleUnit unit, BattleItem weapon)
     {
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
         return !(battleRule.PsiRequired && unit.Stats.PsiSkill <= 0) && !(battleRule.ManaRequired && unit.OriginalFaction == BattleFaction.Player &&
             !(RequiredRules.Campaign.Combat.ManaEnabled && ManaUnlocked(research)));
     }

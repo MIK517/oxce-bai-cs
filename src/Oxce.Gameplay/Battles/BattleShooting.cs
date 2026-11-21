@@ -29,7 +29,7 @@ internal sealed partial class BattleState
     /// <summary>The menu's rule for a firearm (shared by <see cref="AimMenu"/> and the shooting command): the launcher offers the launch and no aimed shot, and no shot of the slot it launches from.</summary>
     private bool FirearmOffers(BattleItem weapon, BattleAimKind kind)
     {
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
         var costs = battleRule.ActionCosts;
         var launcher = CurrentWaypoints(weapon) != 0;
         var slotLauncher = battleRule.ActionAmmoSlots[0];
@@ -68,7 +68,7 @@ internal sealed partial class BattleState
         var spray = sprayWaypoints is { Count: > 0 };
         if (spray)
         {
-            if (kind != BattleAimKind.AutoShot || sprayWaypoints!.Count > RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.SprayWaypoints)
+            if (kind != BattleAimKind.AutoShot || sprayWaypoints!.Count > RequiredRules.BattleItem(weapon.ItemType).Combat.SprayWaypoints)
                 return BattleShotReasons.SprayNotOffered;
             if (sprayWaypoints.Any(waypoint => !Contains(waypoint))) return BattleShotReasons.TargetOutside;
             target = sprayWaypoints[0];
@@ -95,7 +95,7 @@ internal sealed partial class BattleState
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
         // The menu's throw line: an item that is not fixed with a time cost for the throw.
         if (battleRule.Fixed || battleRule.ActionCosts.Of(RuntimeItemActionCosts.Throw).Cost.Time <= 0) return BattleShotReasons.ShotNotOffered;
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
@@ -473,7 +473,7 @@ internal sealed partial class BattleState
                 if (battle.IsOutOfRange(weapon, distanceSquared))
                 {
                     var actorPosition = _unit.RequiredPosition;
-                    var maxRange = battle.RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.MaxRange;
+                    var maxRange = battle.RequiredRules.BattleItem(weapon.ItemType).Combat.MaxRange;
                     var distance = (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
                     var tile = new BattlePosition(actorPosition.X + (targetPosition.X - actorPosition.X) * maxRange / distance,
                         actorPosition.Y + (targetPosition.Y - actorPosition.Y) * maxRange / distance, actorPosition.Z + (targetPosition.Z - actorPosition.Z) * maxRange / distance);
@@ -559,7 +559,7 @@ internal sealed partial class BattleState
                 return false;
             }
 
-            var equipment = battle.RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+            var equipment = battle.RequiredRules.BattleItem(weapon.ItemType);
             if (_unit.Faction != BattleFaction.Player && battle.ItemRuleOf(weapon.ItemType).BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
                 weapon.SetFuseTimer(BattleState.FuseTimerDefault(equipment), equipment);
             BattleState.MoveToOwner(weapon, null);
@@ -706,7 +706,7 @@ internal sealed partial class BattleState
 
             if (_impact != BattleVoxelType.OutOfBounds)
             {
-                var ammoCombat = rules.Battle.Equipment.Items[ammo.ItemType].Combat;
+                var ammoCombat = rules.BattleItem(ammo.ItemType).Combat;
                 var ammoRule = battle.ItemRuleOf(ammo.ItemType);
                 var shotgun = ammoCombat.ShotgunPellets != 0 && ammoRule.Damage.IsDirect;
                 var offset = 0;
@@ -737,8 +737,8 @@ internal sealed partial class BattleState
         {
             var weapon = action.Weapon;
             var rules = battle.RequiredRules;
-            var ammoCombat = rules.Battle.Equipment.Items[ammo.ItemType].Combat;
-            var weaponCombat = rules.Battle.Equipment.Items[weapon.ItemType].Combat;
+            var ammoCombat = rules.BattleItem(ammo.ItemType).Combat;
+            var weaponCombat = rules.BattleItem(weapon.ItemType).Combat;
             var behavior = ammoCombat.ShotgunBehavior;
             var spread = ammoCombat.ShotgunSpread;
             var choke = weaponCombat.ShotgunChoke;

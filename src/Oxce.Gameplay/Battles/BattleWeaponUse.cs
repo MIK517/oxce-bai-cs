@@ -66,7 +66,7 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::getArcingShot: the item arcs every shot, or the action's config does.</summary>
     internal bool ArcingShot(BattleItem weapon, BattleActionType type)
     {
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
         if (combat.ArcingShot) return true;
         return type switch
         {
@@ -81,7 +81,7 @@ internal sealed partial class BattleState
     /// <summary>RuleItem::isOutOfRange: the squared distance in tiles is past the range, but a diagonal step is allowed to a range of 1 or 2.</summary>
     internal bool IsOutOfRange(BattleItem weapon, int distanceSquared)
     {
-        var maxRange = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.MaxRange;
+        var maxRange = RequiredRules.BattleItem(weapon.ItemType).Combat.MaxRange;
         var outOfRange = distanceSquared > maxRange * maxRange;
         if (outOfRange)
         {
@@ -95,7 +95,7 @@ internal sealed partial class BattleState
     /// <summary>RuleItem::isOutOfThrowRange: past the throw range (the underwater one under water); a diagonal gets no allowance.</summary>
     internal bool IsOutOfThrowRange(BattleItem weapon, int distanceSquared, int depth)
     {
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
         var range = depth > 0 ? combat.UnderwaterThrowRange : combat.ThrowRange;
         return distanceSquared > range * range;
     }
@@ -106,7 +106,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal int CalculateLimits(BattleItem weapon, BattleActionType type, out int upperLimit, out int lowerLimit)
     {
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
         upperLimit = type == BattleActionType.Throw ? 200 : combat.Aimed.Range;
         lowerLimit = type == BattleActionType.Throw ? 0 : combat.MinRange;
         return type == BattleActionType.Throw ? combat.ThrowDropoff : combat.Dropoff;
@@ -141,7 +141,7 @@ internal sealed partial class BattleState
     internal int FiringAccuracy(BattleUnit attacker, BattleItem weapon, BattleActionType type)
     {
         var rule = ItemRuleOf(weapon.ItemType);
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        var combat = RequiredRules.BattleItem(weapon.ItemType).Combat;
         var modifier = AccuracyModifier(attacker, weapon);
         var result = 0;
         var kneeled = attacker.Kneeled;
@@ -194,11 +194,11 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(research);
         if (weapon is null || unit is null) return BattleWeaponUse.Refused;
         var rule = ItemRuleOf(weapon.ItemType);
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var battleRule = RequiredRules.BattleItem(weapon.ItemType);
         // The action type selected by the player, a leeroy jenkins AI, all reaction fire and every berserk unit know their ammunition; the standard AI does not.
         var ammo = type != BattleActionType.None ? AmmoForActionType(weapon, type) : null;
         var ammoRule = ammo is null ? null : ItemRuleOf(ammo.ItemType);
-        var ammoBattleRule = ammo is null ? null : RequiredRules.Battle.Equipment.Items[ammo.ItemType];
+        var ammoBattleRule = ammo is null ? null : RequiredRules.BattleItem(ammo.ItemType);
 
         if (unit.Faction == BattleFaction.Hostile && Turn < battleRule.Combat.AiUseDelay) return NoMessage;
         if (unit.OriginalFaction == BattleFaction.Player && !research.DebugMode &&

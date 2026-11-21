@@ -52,7 +52,7 @@ public static partial class OxceBattleSave
                 armor = map.TryGet("genUnitArmor", out var armorNode) ? Value(armorNode!, "genUnitArmor", YamlValueReader.ReadString)
                     : throw new InvalidDataException($"Battle save unit {id} 'genUnitArmor' is missing.");
                 // if (!mod->getUnit(type) || !mod->getArmor(armor)) continue;
-                if (!content.RuntimeRules.Units.TryGet(type, out _) || !content.RuntimeRules.Battle.Equipment.Units.ContainsKey(type) ||
+                if (!content.RuntimeRules.Units.TryGet(type, out _) ||
                     !content.RuntimeRules.Armors.TryGet(armor, out _))
                 {
                     Skipped(diagnostics, map, $"Battle save unit {id} of unit '{type}' in armor '{armor}' is not a unit of the mods; it is left out.");

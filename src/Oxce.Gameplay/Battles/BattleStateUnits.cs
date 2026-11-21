@@ -243,7 +243,7 @@ internal sealed partial class BattleState
         RequiredRules.StartingConditions[handle].Value.ForbiddenArmorsInNextStage.Contains(armorId, StringComparer.Ordinal);
 
     private RuntimeBattleArmor BattleArmor(string armorId) =>
-        RequiredRules.Battle.Equipment.Armors.TryGetValue(armorId, out var armor) ? armor
+        RequiredRules.TryGetBattleArmor(armorId, out var armor) ? armor
             : throw new Generation.MapGenerationException($"Armor {armorId} does not exist.");
 
     /// <summary>
@@ -467,7 +467,7 @@ internal sealed partial class BattleState
         var personal = soldier.Personal;
         // new BattleUnit(mod, savedGame->getSoldier(id), _depth, nullptr): the soldier's armor, which StartBattle set to the
         // battle armor (deployXCOM); genUnitArmor is not read, so a unit saved in other armor takes the soldier's.
-        if (!RequiredRules.Armors.TryGet(personal.Armor, out var handle) || !RequiredRules.Battle.Equipment.Armors.ContainsKey(personal.Armor))
+        if (!RequiredRules.Armors.TryGet(personal.Armor, out var handle))
             throw new InvalidDataException($"Battle save unit {saved.Id}: soldier {saved.Id} wears unknown armor '{personal.Armor}'.");
         var original = personal.TransformedArmor.Length != 0 ? personal.TransformedArmor : personal.ReplacedArmor;
         var unit = SoldierUnit(saved.Id, soldier, personal.Armor, RequiredRules.Armors[handle].Value, original, startingCondition: false);
@@ -478,8 +478,7 @@ internal sealed partial class BattleState
     private BattleUnit RestoreGenerated(BattleUnitSnapshot saved, BattleRestoreCampaign? campaign)
     {
         // OxceBattleSave.Read leaves out a unit whose rule or armor is gone (the load's continue).
-        if (!RequiredRules.Battle.Equipment.Units.TryGetValue(saved.UnitType, out var rule) || !RequiredRules.Armors.TryGet(saved.ArmorId, out var armor) ||
-            !RequiredRules.Battle.Equipment.Armors.ContainsKey(saved.ArmorId))
+        if (!RequiredRules.TryGetBattleUnit(saved.UnitType, out var rule) || !RequiredRules.Armors.TryGet(saved.ArmorId, out var armor))
             throw new InvalidDataException($"Battle save unit {saved.Id} names unknown unit '{saved.UnitType}' or armor '{saved.ArmorId}'.");
         // The BattleUnit(Unit*) constructor with the save's original faction and armor, no enviro effects and the
         // campaign's difficulty; the load creates no AI module unless the save has one.

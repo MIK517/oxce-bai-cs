@@ -353,14 +353,14 @@ public sealed class BattleInventoryAmmoTests
         var rules = WithGrenade("fuseType: 2");
         var (campaign, battle, soldier) = Open(rules);
         var grenade = Item(battle, Grenade);
-        grenade.SetFuseTimer(2, battle.RequiredRules.Battle.Equipment.Items["GRENADE"]);
+        grenade.SetFuseTimer(2, battle.RequiredRules.BattleItem("GRENADE"));
         var events = Run(campaign, new UseInventoryFeature(soldier.Id, Grenade, InventoryFeature.UnloadAmmo, Shift: true));
         Assert.Equal([new InventoryItemUnloaded(soldier.Id, Grenade, -1, "STR_BACK_PACK", "", 0), new ItemUnprimed(soldier.Id, Grenade)], events);
         Assert.Equal(-1, grenade.FuseTimer);
 
         var (second, secondBattle, secondSoldier) = Open(rules, firstTurn: true);
         var primed = Item(secondBattle, Grenade);
-        primed.SetFuseTimer(2, secondBattle.RequiredRules.Battle.Equipment.Items["GRENADE"]);
+        primed.SetFuseTimer(2, secondBattle.RequiredRules.BattleItem("GRENADE"));
         // The gun holds the right hand: the grenade goes to the left (the unprime's cost, 5% of 60 is 3, and the move from the back pack, 2).
         var moved = Run(second, new UseInventoryFeature(secondSoldier.Id, Grenade, InventoryFeature.UnloadAmmo));
         Assert.Equal([new InventoryItemUnloaded(secondSoldier.Id, Grenade, -1, "STR_LEFT_HAND", "", 5), new ItemUnprimed(secondSoldier.Id, Grenade)], moved);
@@ -413,14 +413,14 @@ public sealed class BattleInventoryAmmoTests
 
         // A primed grenade of a rule with no fuse type is not unprimed by the unload.
         var (noType, noTypeBattle, noTypeSoldier) = Open(WithGrenade("fuseType: -3"));
-        Item(noTypeBattle, Grenade).SetFuseTimer(2, noTypeBattle.RequiredRules.Battle.Equipment.Items["GRENADE"]);
+        Item(noTypeBattle, Grenade).SetFuseTimer(2, noTypeBattle.RequiredRules.BattleItem("GRENADE"));
         Assert.Equal("battle.inventory-nothing-to-unload", Refusal(noType, new UseInventoryFeature(noTypeSoldier.Id, Grenade, InventoryFeature.UnloadAmmo)));
         Assert.Equal("battle.inventory-prime-not-offered", Refusal(noType, new UseInventoryFeature(noTypeSoldier.Id, Grenade, InventoryFeature.Prime)));
 
         // A primed grenade with no unprime cost is neither unloaded nor unprimed by the pre-battle right click.
         var noCost = WithGrenade("fuseType: 2").Replace("costUnprime: {time: 5}", "costUnprime: {time: 0}", StringComparison.Ordinal);
         var (free, freeBattle, freeSoldier) = Open(noCost);
-        Item(freeBattle, Grenade).SetFuseTimer(2, freeBattle.RequiredRules.Battle.Equipment.Items["GRENADE"]);
+        Item(freeBattle, Grenade).SetFuseTimer(2, freeBattle.RequiredRules.BattleItem("GRENADE"));
         Assert.Equal("battle.inventory-nothing-to-unload", Refusal(free, new UseInventoryFeature(freeSoldier.Id, Grenade, InventoryFeature.UnloadAmmo, Shift: true)));
         Assert.Equal("battle.inventory-prime-not-offered", Refusal(free, new UseInventoryFeature(freeSoldier.Id, Grenade, InventoryFeature.Prime)));
         Assert.Equal(2, Item(freeBattle, Grenade).FuseTimer);

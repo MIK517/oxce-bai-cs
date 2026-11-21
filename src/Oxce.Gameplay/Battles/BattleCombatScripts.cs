@@ -79,7 +79,7 @@ internal sealed partial class BattleState
                     if (rules.Armors.TryGet(id, out var armorHandle))
                         foreach (var corpse in rules.Armors[armorHandle].Value.Script.CorpseBattle)
                             if (corpse is { } corpseItem) Item(rules.Items.GetExternalId(corpseItem));
-                    if (rules.Battle.Equipment.Armors.TryGetValue(id, out var armor))
+                    if (rules.TryGetBattleArmor(id, out var armor))
                     {
                         foreach (var builtIn in armor.BuiltInWeapons) Item(builtIn);
                         Item(armor.SpecialWeapon);
@@ -87,7 +87,7 @@ internal sealed partial class BattleState
                     }
                     break;
                 case 'i':
-                    if (!rules.Battle.Equipment.Items.TryGetValue(id, out var rule)) break;
+                    if (!rules.TryGetBattleItem(id, out var rule)) break;
                     Item(rule.SpawnItem);
                     UnitType(rule.SpawnUnit);
                     UnitType(rule.Combat.ZombieUnit);
@@ -96,7 +96,7 @@ internal sealed partial class BattleState
                     foreach (var ammo in rule.Combat.CompatibleAmmo.SelectMany(static slot => slot)) Item(ammo);
                     break;
                 default:
-                    if (rules.Battle.Equipment.Units.TryGetValue(id, out var unitRule))
+                    if (rules.TryGetBattleUnit(id, out var unitRule))
                     {
                         UnitType(unitRule.SpawnUnit);
                         Item(unitRule.MeleeWeapon);
@@ -149,18 +149,18 @@ internal sealed partial class BattleState
         foreach (var armorId in armorIds)
         {
             if (armorsWithHooks.Contains(armorId)) return BattleFlowReasons.CombatScriptUnsupported;
-            armorBonus |= rules.Battle.Equipment.Armors.TryGetValue(armorId, out var armor) &&
+            armorBonus |= rules.TryGetBattleArmor(armorId, out var armor) &&
                 (armor.StatBonuses.PsiDefence.IsScript || armor.StatBonuses.MeleeDodge.IsScript);
         }
         foreach (var itemType in itemTypes)
         {
             if (itemsWithHooks.Contains(itemType)) return BattleFlowReasons.CombatScriptUnsupported;
-            itemBonus |= rules.Battle.Equipment.Items.TryGetValue(itemType, out var rule) && rule.Combat.StatBonuses.AnyScript;
+            itemBonus |= rules.TryGetBattleItem(itemType, out var rule) && rule.Combat.StatBonuses.AnyScript;
         }
         if (armorBonus || itemBonus) return BattleFlowReasons.StatBonusScriptUnsupported;
         foreach (var itemType in itemTypes)
             if (rules.Items.TryGet(itemType, out var handle) && rules.Items[handle].Value.BattleType == RuntimeBattleItem.FirearmBattleType &&
-                rules.Battle.Equipment.Items.TryGetValue(itemType, out var firearm) &&
+                rules.TryGetBattleItem(itemType, out var firearm) &&
                 firearm.Combat.CompatibleAmmo.SelectMany(static slot => slot).Any(ammo => rules.Items.TryGet(ammo, out var ammoHandle) &&
                     rules.Items[ammoHandle].Value.BattleType == RuntimeBattleItem.PsiAmpBattleType))
                 return BattleFlowReasons.PsiUnsupported;

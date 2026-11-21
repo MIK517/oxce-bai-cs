@@ -120,6 +120,39 @@ public sealed class RuntimeRuleCatalog
     public RuntimeRuleFamily<RuntimeScriptFamily, RuntimeScriptRule> Scripts { get; }
     public RuntimeCampaignSettings Campaign { get; }
 
+    /// <summary>The battle's fields of an item rule, by item type; throws like <see cref="RuntimeRuleFamily{TFamily, TProjection}.GetRequired"/> when it is missing.</summary>
+    public RuntimeBattleItem BattleItem(string itemType) => Items.GetRequiredValue(itemType).Battle;
+
+    /// <summary>The battle's fields of an item rule, by item type, or false when there is none.</summary>
+    public bool TryGetBattleItem(string itemType, out RuntimeBattleItem item)
+    {
+        var found = Items.TryGet(itemType, out var handle);
+        item = found ? Items[handle].Value.Battle : null!;
+        return found;
+    }
+
+    /// <summary>The battle's fields of an armor rule, by armor type.</summary>
+    public RuntimeBattleArmor BattleArmor(string armorType) => Armors.GetRequiredValue(armorType).Battle;
+
+    /// <summary>The battle's fields of an armor rule, by armor type, or false when there is none.</summary>
+    public bool TryGetBattleArmor(string armorType, out RuntimeBattleArmor armor)
+    {
+        var found = Armors.TryGet(armorType, out var handle);
+        armor = found ? Armors[handle].Value.Battle : null!;
+        return found;
+    }
+
+    /// <summary>The battle's fields of a unit rule, by unit type.</summary>
+    public RuntimeBattleUnitRule BattleUnit(string unitType) => Units.GetRequiredValue(unitType).Battle;
+
+    /// <summary>The battle's fields of a unit rule, by unit type, or false when there is none.</summary>
+    public bool TryGetBattleUnit(string unitType, out RuntimeBattleUnitRule unit)
+    {
+        var found = Units.TryGet(unitType, out var handle);
+        unit = found ? Units[handle].Value.Battle : null!;
+        return found;
+    }
+
     /// <summary>The battlescape-only families (terrains, map scripts, MCD patches).</summary>
     public RuntimeBattleRules Battle { get; init; } = RuntimeBattleRules.Empty;
 }

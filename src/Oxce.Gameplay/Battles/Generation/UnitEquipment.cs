@@ -98,7 +98,7 @@ internal sealed class UnitEquipment
         return ammo > 0 && weapon > 0 ? weapon : ammo;
     }
 
-    public RuntimeBattleItem BattleItemRule(string itemType) => _equipment.Items.TryGetValue(itemType, out var rule)
+    public RuntimeBattleItem BattleItemRule(string itemType) => _rules.TryGetBattleItem(itemType, out var rule)
         ? rule : throw new MapGenerationException($"Item {itemType} does not exist.");
 
     /// <summary>The BattleItem constructor with the battle's next item ID (<see cref="BattleState.ConstructItem"/>).</summary>
@@ -512,7 +512,7 @@ internal sealed class UnitEquipment
     public RuntimeItemRule ItemRule(string itemType) => _rules.Items.TryGet(itemType, out var handle)
         ? _rules.Items[handle].Value : throw new MapGenerationException($"Item {itemType} does not exist.");
 
-    private RuntimeBattleArmor Armor(string armorId) => _equipment.Armors.TryGetValue(armorId, out var armor)
+    private RuntimeBattleArmor Armor(string armorId) => _rules.TryGetBattleArmor(armorId, out var armor)
         ? armor : throw new MapGenerationException($"Armor {armorId} does not exist.");
 
     /// <summary>Mod::getInventory with the required flag.</summary>

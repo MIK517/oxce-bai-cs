@@ -28,11 +28,11 @@ internal sealed partial class BattleState
 
     /// <summary>BattleUnit::getIntelligence: the turns the AI remembers a target (a soldier's is 2).</summary>
     private int IntelligenceOf(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) ? rule.Intelligence : 2;
+        unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) ? rule.Intelligence : 2;
 
     /// <summary>BattleUnit::isSniper: the unit rule's <c>sniper</c> is above 0 (a soldier has none).</summary>
     private bool IsSniper(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) && rule.SniperPercentage > 0;
+        unit.SoldierId is null && RequiredRules.TryGetBattleUnit(unit.UnitType, out var rule) && rule.SniperPercentage > 0;
 
     /// <summary>
     /// <c>AIModule::getTargetAttackWeight</c>: how much the unit wants the target: a friend's negative weight (for blasts), nothing for a unit the unit does not
@@ -97,7 +97,7 @@ internal sealed partial class BattleState
     internal bool ShouldAvoidMeleeRange(BattleUnit unit, BattleUnit enemy)
     {
         var weapon = MainHandWeapon(unit);
-        var maxRange = weapon is null ? 0 : ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.MaxRange;
+        var maxRange = weapon is null ? 0 : ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : RequiredRules.BattleItem(weapon.ItemType).Combat.MaxRange;
         if (maxRange == 1) return false;
         return RequiredRules.Campaign.Combat.EnableCloseQuartersCombat != 0 && !(ArmorOf(unit).IgnoresMeleeThreat ?? false) && (ArmorOf(enemy).CreatesMeleeThreat ?? true);
     }

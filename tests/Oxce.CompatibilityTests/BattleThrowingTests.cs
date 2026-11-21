@@ -46,7 +46,7 @@ public sealed class BattleThrowingTests
 
     private static int Fuse(Arena arena, BattleItem item, int turns)
     {
-        item.SetFuseTimer(turns, arena.Rules.Battle.Equipment.Items[item.ItemType]);
+        item.SetFuseTimer(turns, arena.Rules.BattleItem(item.ItemType));
         return item.FuseTimer;
     }
 
@@ -378,7 +378,7 @@ public sealed class BattleThrowingTests
     public void TheDefaultFuseOfEachFuseType()
     {
         var (arena, _) = Load();
-        var rule = arena.Rules.Battle.Equipment.Items["GRENADE"];
+        var rule = arena.Rules.BattleItem("GRENADE");
         Assert.Equal(0, BattleState.FuseTimerDefault(rule with { FuseType = -1 }));
         Assert.Equal(0, BattleState.FuseTimerDefault(rule with { FuseType = -2 }));
         Assert.Equal(-1, BattleState.FuseTimerDefault(rule with { FuseType = -3 }));
@@ -408,8 +408,8 @@ public sealed class BattleThrowingTests
     {
         var (arena, _) = Load(blast: Blast.Replace("\nunprimeActionName: STR_UNPRIME_GRENADE", "", StringComparison.Ordinal));
         // getCostUnprime has no name check (the inventory's unpriming and the drop of primed items read it as it is).
-        Assert.Equal(5, arena.Rules.Battle.Equipment.Items["GRENADE"].ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
-        Assert.Equal(5, Load().Arena.Rules.Battle.Equipment.Items["GRENADE"].ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
+        Assert.Equal(5, arena.Rules.BattleItem("GRENADE").ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
+        Assert.Equal(5, Load().Arena.Rules.BattleItem("GRENADE").ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
     }
 
     [Fact]

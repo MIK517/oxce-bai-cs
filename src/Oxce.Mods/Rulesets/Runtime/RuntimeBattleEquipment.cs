@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Mods.Rulesets.CampaignStart;
+using Oxce.Mods.Rulesets.EquipmentProduction;
 using Oxce.Mods.Rulesets.Items;
 using Oxce.Mods.Rulesets.PersonnelTactical;
 using Oxce.Mods.Rulesets.Phase3;
@@ -8,39 +9,32 @@ namespace Oxce.Mods.Rulesets.Runtime;
 
 /// <summary>
 /// What the battle reads when it equips units (SavedBattleGame::initUnit, createItemForUnit, BattleUnit::addItem,
-/// setSpecialWeapon): the inventory sections in Mod::getInvsList order, the item, armor, unit and soldier fields the
-/// strategic families do not carry, item category inventory orders and weapon sets. Item references stay names; the
+/// setSpecialWeapon): the inventory sections in Mod::getInvsList order, the soldier fields the strategic families do not carry,
+/// item category inventory orders and weapon sets. The item, armor and unit
+/// fields are the catalog's own families' (<see cref="RuntimeItemRule.Battle"/>, <see cref="RuntimeArmorRule.Battle"/>,
+/// <see cref="RuntimeUnitRule.Battle"/>), projected once by <see cref="RuntimeRuleLinker"/>. Item references stay names; the
 /// battle refuses a name that resolves to no item, where the reference fails at load.
 /// </summary>
 public sealed class RuntimeBattleEquipment
 {
     private static readonly string[] AmmoActions = ["Aimed", "Auto", "Snap", "Melee"];
 
-    private RuntimeBattleEquipment(IReadOnlyList<RuntimeBattleInventory> inventories, IReadOnlyDictionary<string, RuntimeBattleItem> items,
-        IReadOnlyDictionary<string, RuntimeBattleArmor> armors, IReadOnlyDictionary<string, RuntimeBattleUnitRule> units,
+    private RuntimeBattleEquipment(IReadOnlyList<RuntimeBattleInventory> inventories,
         IReadOnlyDictionary<string, string> soldierSpecialWeapons, IReadOnlyDictionary<string, IReadOnlyList<string>> categoryInventoryOrders,
         IReadOnlyDictionary<string, IReadOnlyList<string>> weaponSets)
     {
         Inventories = inventories;
-        Items = items;
-        Armors = armors;
-        Units = units;
         SoldierSpecialWeapons = soldierSpecialWeapons;
         CategoryInventoryOrders = categoryInventoryOrders;
         WeaponSets = weaponSets;
     }
 
     public static RuntimeBattleEquipment Empty { get; } = new(Array.AsReadOnly(Array.Empty<RuntimeBattleInventory>()),
-        Map(new Dictionary<string, RuntimeBattleItem>()), Map(new Dictionary<string, RuntimeBattleArmor>()),
-        Map(new Dictionary<string, RuntimeBattleUnitRule>()), Map(new Dictionary<string, string>()),
-        Map(new Dictionary<string, IReadOnlyList<string>>()), Map(new Dictionary<string, IReadOnlyList<string>>()));
+        Map(new Dictionary<string, string>()), Map(new Dictionary<string, IReadOnlyList<string>>()),
+        Map(new Dictionary<string, IReadOnlyList<string>>()));
 
     /// <summary>Mod::getInvsList: the inventory sections by list order (ties by ID, where std::sort leaves them unspecified).</summary>
     public IReadOnlyList<RuntimeBattleInventory> Inventories { get; }
-
-    public IReadOnlyDictionary<string, RuntimeBattleItem> Items { get; }
-    public IReadOnlyDictionary<string, RuntimeBattleArmor> Armors { get; }
-    public IReadOnlyDictionary<string, RuntimeBattleUnitRule> Units { get; }
 
     /// <summary>RuleSoldier::getSpecialWeapon, by soldier type (only soldiers that have one).</summary>
     public IReadOnlyDictionary<string, string> SoldierSpecialWeapons { get; }
@@ -57,19 +51,36 @@ public sealed class RuntimeBattleEquipment
     /// <summary>RuleWeaponSet::getWeapons, by weapon set.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> WeaponSets { get; }
 
-    internal static RuntimeBattleEquipment Link(Phase3ContentCatalog content, IReadOnlyDictionary<string, string> categoryReplacements)
+    internal static RuntimeBattleEquipment Link(PersonnelTacticalRuleCatalog personnel, EquipmentProductionRuleCatalog equipmentProduction)
     {
-        ArgumentNullException.ThrowIfNull(content);
-        var personnel = content.PersonnelTactical;
+        ArgumentNullException.ThrowIfNull(personnel);
+        ArgumentNullException.ThrowIfNull(equipmentProduction);
         var inventories = personnel.Inventories.Rules
             .OrderBy(static rule => rule.Value.ListOrder).ThenBy(static rule => rule.Id, StringComparer.Ordinal)
             .Select(static rule => new RuntimeBattleInventory(rule.Id, rule.Value.Type,
                 List(rule.Value.Slots.Select(static slot => new RuntimeInventorySlot(slot.X, slot.Y))),
                 Map(rule.Value.Costs.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal))));
-        var items = content.Items.Items.Rules.ToDictionary(static rule => rule.Id, rule =>
+        var soldierWeapons = personnel.Soldiers.Rules.Where(static rule => rule.Value.Strings["specialWeapon"].Length != 0)
+            .ToDictionary(static rule => rule.Id, static rule => rule.Value.Strings["specialWeapon"], StringComparer.Ordinal);
+        var categories = equipmentProduction.ItemCategories.Rules.Where(static rule => rule.Value.InventoryOrder.Count != 0)
+            .ToDictionary(static rule => rule.Id, static rule => (IReadOnlyList<string>)List(rule.Value.InventoryOrder), StringComparer.Ordinal);
+        var weaponSets = equipmentProduction.WeaponSets.Rules
+            .ToDictionary(static rule => rule.Id, static rule => (IReadOnlyList<string>)List(rule.Value.Weapons), StringComparer.Ordinal);
+        var soldierHeights = personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, static rule => HeightsOf(rule.Value.Integers), StringComparer.Ordinal);
+        var soldierMorale = personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, static rule => rule.Value.Integers["moraleLossWhenKilled"], StringComparer.Ordinal);
+        return new(List(inventories), Map(soldierWeapons), Map(categories), Map(weaponSets))
         {
-            var values = rule.Value.Values;
-            return new RuntimeBattleItem(
+            SoldierHeights = Map(soldierHeights),
+            SoldierMoraleLossWhenKilled = Map(soldierMorale),
+        };
+    }
+
+    /// <summary>The battle's fields of an item rule, with the mod's category replacements and combat globals applied.</summary>
+    internal static RuntimeBattleItem ItemOf(TypedRule<ItemRule> rule, IReadOnlyDictionary<string, string> categoryReplacements,
+        CampaignCombatSettings combat)
+    {
+        var values = rule.Value.Values;
+        return new RuntimeBattleItem(
                 values.Boolean("fixedWeapon"),
                 values.NullableName("defaultInventorySlot") ?? "",
                 values.GetInteger("defaultInvSlotX"),
@@ -89,26 +100,29 @@ public sealed class RuntimeBattleEquipment
                 values.GetInteger("fuseType"),
                 rule.Value.EffectiveLoadOrder,
                 !string.IsNullOrEmpty(values.NullableName("spawnUnit")) || !string.IsNullOrEmpty(values.NullableName("spawnItem")))
-            {
-                BigSprite = rule.Value.ResourceIndexes["bigSprite"].Index,
-                IgnoreInBaseDefense = values.Boolean("ignoreInBaseDefense"),
-                StrengthApplied = values.Boolean("strengthApplied"),
-                IgnoreInCraftEquip = values.Boolean("ignoreInCraftEquip"),
-                InventoryMoveCostPercent = values.GetInteger("inventoryMoveCostPercent"),
-                PrimeActionName = values.GetString("primeActionName"),
-                UnprimeActionName = values.GetString("unprimeActionName"),
-                SpawnUnit = values.NullableName("spawnUnit") ?? "",
-                SpawnItem = values.NullableName("spawnItem") ?? "",
-                SpawnUnitFaction = values.GetInteger("spawnUnitFaction"),
-                SpawnUnitChance = values.GetInteger("spawnUnitChance") == -1 ? values.GetInteger("specialChance") : values.GetInteger("spawnUnitChance"),
-                SpawnItemChance = values.GetInteger("spawnItemChance") == -1 ? values.GetInteger("specialChance") : values.GetInteger("spawnItemChance"),
-                ActionCosts = ActionCostsOf(rule.Value),
-                FuseTrigger = new RuntimeFuseTrigger(rule.Value.FuseTriggers.DefaultBehavior, rule.Value.FuseTriggers.ThrowTrigger,
+        {
+            BigSprite = rule.Value.ResourceIndexes["bigSprite"].Index,
+            IgnoreInBaseDefense = values.Boolean("ignoreInBaseDefense"),
+            StrengthApplied = values.Boolean("strengthApplied"),
+            IgnoreInCraftEquip = values.Boolean("ignoreInCraftEquip"),
+            InventoryMoveCostPercent = values.GetInteger("inventoryMoveCostPercent"),
+            PrimeActionName = values.GetString("primeActionName"),
+            UnprimeActionName = values.GetString("unprimeActionName"),
+            SpawnUnit = values.NullableName("spawnUnit") ?? "",
+            SpawnItem = values.NullableName("spawnItem") ?? "",
+            SpawnUnitFaction = values.GetInteger("spawnUnitFaction"),
+            SpawnUnitChance = values.GetInteger("spawnUnitChance") == -1 ? values.GetInteger("specialChance") : values.GetInteger("spawnUnitChance"),
+            SpawnItemChance = values.GetInteger("spawnItemChance") == -1 ? values.GetInteger("specialChance") : values.GetInteger("spawnItemChance"),
+            ActionCosts = ActionCostsOf(rule.Value),
+            FuseTrigger = new RuntimeFuseTrigger(rule.Value.FuseTriggers.DefaultBehavior, rule.Value.FuseTriggers.ThrowTrigger,
                     rule.Value.FuseTriggers.ProximityTrigger, rule.Value.FuseTriggers.ProximityExplode, rule.Value.FuseTriggers.ThrowExplode),
-                Combat = CombatOf(rule.Value, content.CampaignStart.Settings.Combat),
-            };
-        }, StringComparer.Ordinal);
-        var armors = personnel.Armors.Rules.ToDictionary(static rule => rule.Id, static rule => new RuntimeBattleArmor(
+            Combat = CombatOf(rule.Value, combat),
+        };
+    }
+
+    /// <summary>The battle's fields of an armor rule.</summary>
+    internal static RuntimeBattleArmor ArmorOf(TypedRule<ArmorRule> rule) =>
+        new RuntimeBattleArmor(
             List(rule.Value.BuiltInWeapons), rule.Value.Strings["specialWeapon"], rule.Value.Strings["selfDestructItem"],
             rule.Value.Booleans["allowTwoMainWeapons"], rule.Value.Booleans["allowInv"], rule.Value.Integers["weight"])
         {
@@ -167,8 +181,11 @@ public sealed class RuntimeBattleEquipment
             HairColors = List(rule.Value.SpriteColors["spriteHairColor"]),
             UtileColors = List(rule.Value.SpriteColors["spriteUtileColor"]),
             RankColors = List(rule.Value.SpriteColors["spriteRankColor"]),
-        }, StringComparer.Ordinal);
-        var units = personnel.Units.Rules.ToDictionary(static rule => rule.Id, static rule => new RuntimeBattleUnitRule(
+        };
+
+    /// <summary>The battle's fields of a unit rule.</summary>
+    internal static RuntimeBattleUnitRule UnitOf(TypedRule<UnitRule> rule) =>
+        new RuntimeBattleUnitRule(
             Map(rule.Value.Stats.Values.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal)),
             List(rule.Value.BuiltInWeaponSets.Select(static set => (IReadOnlyList<string>)List(set))),
             List(rule.Value.WeightedBuiltInWeaponSets.Select(static set =>
@@ -193,22 +210,7 @@ public sealed class RuntimeBattleEquipment
             MoraleLossWhenKilled = rule.Value.Integers["moraleLossWhenKilled"],
             SpotterDuration = rule.Value.Integers["spotter"] == -1 ? rule.Value.Integers["intelligence"] : rule.Value.Integers["spotter"],
             Heights = HeightsOf(rule.Value.Integers),
-        },
-            StringComparer.Ordinal);
-        var soldierWeapons = personnel.Soldiers.Rules.Where(static rule => rule.Value.Strings["specialWeapon"].Length != 0)
-            .ToDictionary(static rule => rule.Id, static rule => rule.Value.Strings["specialWeapon"], StringComparer.Ordinal);
-        var categories = content.EquipmentProduction.ItemCategories.Rules.Where(static rule => rule.Value.InventoryOrder.Count != 0)
-            .ToDictionary(static rule => rule.Id, static rule => (IReadOnlyList<string>)List(rule.Value.InventoryOrder), StringComparer.Ordinal);
-        var weaponSets = content.EquipmentProduction.WeaponSets.Rules
-            .ToDictionary(static rule => rule.Id, static rule => (IReadOnlyList<string>)List(rule.Value.Weapons), StringComparer.Ordinal);
-        var soldierHeights = personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, static rule => HeightsOf(rule.Value.Integers), StringComparer.Ordinal);
-        var soldierMorale = personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, static rule => rule.Value.Integers["moraleLossWhenKilled"], StringComparer.Ordinal);
-        return new(List(inventories), Map(items), Map(armors), Map(units), Map(soldierWeapons), Map(categories), Map(weaponSets))
-        {
-            SoldierHeights = Map(soldierHeights),
-            SoldierMoraleLossWhenKilled = Map(soldierMorale),
         };
-    }
 
     /// <summary>
     /// The combat fields of RuleItem with the mod's globals applied where the item leaves its own at -1 (getKneelBonus, getOneHandedPenalty,

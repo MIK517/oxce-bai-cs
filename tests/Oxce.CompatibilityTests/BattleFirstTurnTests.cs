@@ -131,7 +131,7 @@ public sealed class BattleFirstTurnTests
             catalog.Campaign.BughuntTimeUnitsLeft, catalog.Campaign.BughuntMinTurn));
         Assert.Equal(["A"], catalog.Campaign.OperationNamesFirst);
         Assert.Equal(["B"], catalog.Campaign.OperationNamesLast);
-        Assert.Equal(12, catalog.Battle.Equipment.Units["ALIEN"].EnergyRecovery);
+        Assert.Equal(12, catalog.BattleUnit("ALIEN").EnergyRecovery);
         var deployment = catalog.AlienDeployments[catalog.AlienDeployments.GetRequired("UFO_SCOUT")].Value.Battle;
         Assert.Equal(new RuntimeBriefing(2, 4, "STR_T", "STR_D", "M", "B.SCR", "C", false, false), deployment.Briefing);
         Assert.Equal(2, deployment.Reinforcements.Count);
@@ -148,10 +148,10 @@ public sealed class BattleFirstTurnTests
         Assert.Equal(Soldier(battle).EnergyRegeneration, campaign.Capture().Bases[0].Soldiers.Single(state => state.Id == Soldier(battle).SoldierId).Personal!.InitialStats["tu"] / 3);
         // The item's spawn values: chances default to specialChance.
         var items = SpawnRules(chance: 30);
-        var spawning = Begun(items, "UFO_ARMORY").Campaign.Content.RuntimeRules.Battle.Equipment.Items["GRENADE"];
+        var spawning = Begun(items, "UFO_ARMORY").Campaign.Content.RuntimeRules.BattleItem("GRENADE");
         Assert.Equal(("ALIEN", "CLIP", 1, 30, 30, true), (spawning.SpawnUnit, spawning.SpawnItem, spawning.SpawnUnitFaction, spawning.SpawnUnitChance,
             spawning.SpawnItemChance, spawning.Spawns));
-        var plain = Begun(Rules, "UFO_ARMORY").Campaign.Content.RuntimeRules.Battle.Equipment.Items["GRENADE"];
+        var plain = Begun(Rules, "UFO_ARMORY").Campaign.Content.RuntimeRules.BattleItem("GRENADE");
         Assert.Equal(("", "", -1, 100, 100, false), (plain.SpawnUnit, plain.SpawnItem, plain.SpawnUnitFaction, plain.SpawnUnitChance, plain.SpawnItemChance, plain.Spawns));
     }
 

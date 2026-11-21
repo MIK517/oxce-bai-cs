@@ -50,7 +50,7 @@ internal sealed partial class BattleState
     private BattleItem? FirstEmptyHandSpecialWeapon(BattleUnit unit, int[] types, bool shown)
     {
         foreach (var type in types)
-            if (SpecialWeapon(unit, type) is { } special && RequiredRules.Battle.Equipment.Items[special.ItemType].Combat is var combat && combat.SpecialUseEmptyHand &&
+            if (SpecialWeapon(unit, type) is { } special && RequiredRules.BattleItem(special.ItemType).Combat is var combat && combat.SpecialUseEmptyHand &&
                 (!shown || combat.SpecialUseEmptyHandShow)) return special;
         return null;
     }
@@ -73,7 +73,7 @@ internal sealed partial class BattleState
         if (ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType) return weapon;
         // ignore weapons without ammo (rules out grenades)
         if (!HaveAnyAmmo(weapon)) return null;
-        return unit.ActionCost(RequiredRules.Battle.Equipment.Items[weapon.ItemType].ActionCosts, BattleActionType.SnapShot).Time > 0 ? weapon : null;
+        return unit.ActionCost(RequiredRules.BattleItem(weapon.ItemType).ActionCosts, BattleActionType.SnapShot).Time > 0 ? weapon : null;
     }
 
     /// <summary>

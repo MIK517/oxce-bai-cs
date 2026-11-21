@@ -30,7 +30,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal bool FuseThrowEvent(BattleItem item)
     {
-        var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var rule = RequiredRules.BattleItem(item.ItemType);
         var trigger = rule.FuseTrigger;
         if (trigger.ThrowTrigger)
         {
@@ -56,7 +56,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal bool WeaponOffersPrime(BattleResearchGate research, BattleUnit unit, BattleItem weapon, bool prime)
     {
-        var rule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var rule = RequiredRules.BattleItem(weapon.ItemType);
         if (!WeaponShoots(research, unit, weapon) || rule.FuseType == NoFuseType) return false;
         if (prime != (weapon.FuseTimer == -1)) return false;
         // ActionMenuState.cpp:110: only the menu asks for the unprime name; the cost's own readers (inventory, itemDropInventory) do not.
@@ -82,7 +82,7 @@ internal sealed partial class BattleState
         var usable = CanUseWeapon(research, weapon, unit, false, type);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
 
-        var rule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var rule = RequiredRules.BattleItem(weapon.ItemType);
         if (prime)
         {
             // Only a settable fuse is bounded by the menu's 24 buttons; any other type primes for its default (a fixed fuse may be up to 63).

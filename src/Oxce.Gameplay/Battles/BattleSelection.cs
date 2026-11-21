@@ -24,7 +24,7 @@ internal sealed partial class BattleState
 
     /// <summary>BattleUnit::hasInventory: the unit's armor has an inventory.</summary>
     private bool HasInventory(BattleUnit unit) =>
-        RequiredRules.Battle.Equipment.Armors.TryGetValue(unit.ArmorId, out var armor) && armor.HasInventory;
+        RequiredRules.TryGetBattleArmor(unit.ArmorId, out var armor) && armor.HasInventory;
 
     /// <summary>BattleUnit::isSelectable.</summary>
     private bool IsSelectable(BattleUnit unit, BattleFaction side, bool checkReselect, bool checkInventory) =>

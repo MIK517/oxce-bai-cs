@@ -96,7 +96,7 @@ internal sealed partial class BattleState
         foreach (var item in _items)
         {
             if (item.Tile is null || item.XcomProperty || item.IsSpecialWeapon) continue;
-            if (!RequiredRules.Battle.Equipment.Items.TryGetValue(item.ItemType, out var battleRule) || !battleRule.Spawns) continue;
+            if (!RequiredRules.TryGetBattleItem(item.ItemType, out var battleRule) || !battleRule.Spawns) continue;
             if (RequiredRules.Items.GetRequiredValue(item.ItemType).BattleType == RuntimeBattleItem.GrenadeBattleType && item.FuseTimer == 0 && item.FuseEnabled)
                 result.Add(item);
         }
@@ -108,7 +108,7 @@ internal sealed partial class BattleState
     {
         var levels = RequiredRules.Campaign.AlienItemLevels;
         var missing = AlienItemLevel < 0 || AlienItemLevel >= levels.Count || levels[AlienItemLevel].Count < 10;
-        return missing && PrimedSpawnItems().Any(item => RequiredRules.Battle.Equipment.Items[item.ItemType].SpawnUnit.Length != 0);
+        return missing && PrimedSpawnItems().Any(item => RequiredRules.BattleItem(item.ItemType).SpawnUnit.Length != 0);
     }
 
     /// <summary>The briefing is confirmed: the pre-battle inventory follows.</summary>
@@ -137,7 +137,7 @@ internal sealed partial class BattleState
         var items = 0;
         foreach (var item in PrimedSpawnItems())
         {
-            var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+            var rule = RequiredRules.BattleItem(item.ItemType);
             if (SpawnNewUnit(item, rule, equipment, difficulty, random)) units++;
             if (SpawnNewItem(item, rule, equipment, random)) items++;
             RemoveItem(item);
@@ -165,7 +165,7 @@ internal sealed partial class BattleState
     internal bool PrimedSpawnsMayAddAliens() =>
         PrimedSpawnItems().Any(item =>
         {
-            var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+            var rule = RequiredRules.BattleItem(item.ItemType);
             return rule.SpawnUnit.Length != 0 && rule.SpawnUnitChance > 0 && SpawnFaction(OwnerOf(item), rule) == BattleFaction.Hostile;
         });
 
@@ -198,7 +198,7 @@ internal sealed partial class BattleState
             return null;
         var direction = facing ?? random.NextInclusive(0, 7);
         // A tank is armed with its weapon (the item named like the unit) and that weapon's clip.
-        if (RequiredRules.Battle.Equipment.Items.TryGetValue(unit.UnitType, out var weaponRule) && weaponRule.Fixed)
+        if (RequiredRules.TryGetBattleItem(unit.UnitType, out var weaponRule) && weaponRule.Fixed)
         {
             equipment.CreateItemForUnit(unit.UnitType, unit, fixedWeapon: true);
             if (equipment.VehicleClipAmmo(unit.UnitType) is { } clip && equipment.CreateItemForUnit(clip, unit) is { } ammo)
@@ -263,7 +263,7 @@ internal sealed partial class BattleState
             if (unit.IsSpottedBy(BattleFaction.Player) || unit.Rank <= campaign.BughuntRank) return;
             if (++count > campaign.BughuntMaxEnemies) return;
             var hasWeapon = InventoryOf(unit).Any(static item => item.Slot is "STR_LEFT_HAND" or "STR_RIGHT_HAND");
-            var ruleTime = RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var unitRule) ? unitRule.Stats.GetValueOrDefault("tu") : 0;
+            var ruleTime = RequiredRules.TryGetBattleUnit(unit.UnitType, out var unitRule) ? unitRule.Stats.GetValueOrDefault("tu") : 0;
             if (hasWeapon && unit.Morale >= campaign.BughuntLowMorale && unit.TimeUnits <= ruleTime * campaign.BughuntTimeUnitsLeft / 100) return;
         }
         BughuntMode = true;

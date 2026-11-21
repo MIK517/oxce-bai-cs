@@ -649,13 +649,13 @@ public sealed class BattlePathfindingTests
         const string AlienRule = "\n  - type: ALIEN\n";
         Assert.Contains(AlienRule, Rules, StringComparison.Ordinal);
         var arena = Flat();
-        Assert.False(arena.Rules.Battle.Equipment.Units["ALIEN"].IsBrutal);
-        Assert.False(arena.Rules.Battle.Equipment.Units["ALIEN"].IsNotBrutal);
+        Assert.False(arena.Rules.BattleUnit("ALIEN").IsBrutal);
+        Assert.False(arena.Rules.BattleUnit("ALIEN").IsNotBrutal);
         Assert.True(arena.Alien.AvoidsFire(arena.Rules));
         Assert.True(arena.Soldier.AvoidsFire(arena.Rules));
         var brutalRules = Rules.Replace(AlienRule, AlienRule + "    isBrutal: true\n    specab: 2\n", StringComparison.Ordinal);
         var other = Flat(rules: brutalRules);
-        Assert.True(other.Rules.Battle.Equipment.Units["ALIEN"].IsBrutal);
+        Assert.True(other.Rules.BattleUnit("ALIEN").IsBrutal);
         Assert.False(other.Alien.AvoidsFire(other.Rules));
         Assert.True(other.Alien.UsesBrutalAi(other.Rules, new BattlePathingOptions { BrutalAi = false }));
         var notBrutal = Rules.Replace(AlienRule, AlienRule + "    isNotBrutal: true\n    avoidsFire: false\n", StringComparison.Ordinal);
@@ -812,7 +812,7 @@ public sealed class BattlePathfindingTests
     {
         var rules = Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    alwaysVisible: true\n");
         var arena = Flat(rules: rules);
-        Assert.True(arena.Rules.Battle.Equipment.Armors["SMALL_VEHICLE_ARMOR"].AlwaysVisible);
+        Assert.True(arena.Rules.BattleArmor("SMALL_VEHICLE_ARMOR").AlwaysVisible);
         var finder = arena.Finder();
         var alien = arena.Alien;
         arena.Stand(alien, 6, 5, 0);
