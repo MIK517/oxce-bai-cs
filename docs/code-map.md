@@ -14,20 +14,20 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 8 | - |
-| [Oxce.Engine](#oxceengine) | 41 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 42 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 276 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 277 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 368 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 369 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 114 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 115 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -106,13 +106,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 41 files.
+`src/Oxce.Engine` - 42 files.
 
 ### `Oxce.Engine`
 
 - `CampaignUiSession` (record) [CampaignLogisticsClient.cs](../src/Oxce.Engine/CampaignLogisticsClient.cs) - The queries and command target a campaign client operates.
 - `CampaignLogisticsClient` (class) [CampaignLogisticsClient.cs](../src/Oxce.Engine/CampaignLogisticsClient.cs) - Keyboard-operated indexed logistics UI; persistence is supplied by App.
 - `CampaignLogisticsScreen` (class) [CampaignLogisticsScreen.cs](../src/Oxce.Engine/CampaignLogisticsScreen.cs) - Paused logistics interaction.
+- `HostPumpedLoopClient` (class) [HostPumpedLoopClient.cs](../src/Oxce.Engine/HostPumpedLoopClient.cs) - The host loop of a session (ADR 0037 rule 5): pumps the session's clock and dogfight timer once per frame, then ticks the client.
 - `IGameHost` (interface) [IGameHost.cs](../src/Oxce.Engine/IGameHost.cs) - Owns the application loop without exposing a specific windowing backend.
 - `IIndexedLoopClient` (interface) [IIndexedLoopClient.cs](../src/Oxce.Engine/IIndexedLoopClient.cs) - Platform-neutral indexed-frame client driven by a window host.
 - `PresentationRevisionGate` (class) [PresentationRevisionGate.cs](../src/Oxce.Engine/PresentationRevisionGate.cs) - Tracks the last frame revision accepted by a presenter so unchanged simulation ticks do not repeat conversion and upload work.
@@ -352,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 276 files.
+`src/Oxce.Gameplay` - 277 files.
 
 ### `Oxce.Gameplay`
 
@@ -785,6 +786,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleUnitControllers` (class) [BattleUnitControllers.cs](../src/Oxce.Gameplay/Sessions/BattleUnitControllers.cs) - The battle's unit ownership for the session (ADR 0037 rule 2), read from the battle's controller table for every faction: a unit controll...
 - `CampaignSession` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - The host's session layer (ADR 0037): players attach to it, every command carries its sender, unit commands are authorized before the simu...
 - `SessionHandle` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - One player's view of the session: commands are sent as that player and queries are read for that player.
+- `IClockCommand` (interface) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A request to the host clock (ADR 0037 rule 5): a player asks, the host decides.
+- `SelectClockSpeed` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A speed button: selects the speed and resumes a halted clock.
+- `ResetClockSpeed` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - GeoscapeState::timerReset: back to five-second speed.
+- `InterruptClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A popup, a window or a loaded campaign stops what the current clock step still owes.
+- `ReportClockCover` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - Whether the sender's screens cover the geoscape; the clock and the dogfight timer wait while any player covers it.
+- `AdvanceClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A manual advance under the host's pause policy: refused while a player covers the geoscape or the clock is halted.
+- `ClockChanged` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - The clock's speed or running state changed: another client may show it.
+- `HostNotice` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - What one host pump left for a player: the events of a clock step or a dogfight step the host ran (with the command that ran), and the fai...
 - `SessionClockStep` (record struct) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - The outcome of one host tick of the geoscape clock.
 - `SessionClock` (class) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - GeoscapeState::timeAdvance driven by the host clock.
 - `PlayerId` (record struct) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - A player of the host's session (ADR 0037).
@@ -1392,7 +1401,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 368 files.
+`tests/Oxce.CompatibilityTests` - 369 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1405,7 +1414,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>360 test classes</summary>
+<details><summary>361 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1463,6 +1472,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GeoscapeBattleHostTests` ([GeoscapeBattleHostTests.cs](../tests/Oxce.CompatibilityTests/GeoscapeBattleHostTests.cs))
 - `GlobeSceneTests` ([GlobeSceneTests.cs](../tests/Oxce.CompatibilityTests/GlobeSceneTests.cs))
 - `GmCatFixtureTests` ([GmCatFixtureTests.cs](../tests/Oxce.CompatibilityTests/GmCatFixtureTests.cs))
+- `HostClockTests` ([HostClockTests.cs](../tests/Oxce.CompatibilityTests/HostClockTests.cs))
 - `IndexedBmpFixtureTests` ([IndexedBmpFixtureTests.cs](../tests/Oxce.CompatibilityTests/IndexedBmpFixtureTests.cs))
 - `IndexedGifFixtureTests` ([IndexedGifFixtureTests.cs](../tests/Oxce.CompatibilityTests/IndexedGifFixtureTests.cs))
 - `IndexedImageFixtureTests` ([IndexedImageFixtureTests.cs](../tests/Oxce.CompatibilityTests/IndexedImageFixtureTests.cs))
@@ -1781,13 +1791,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 114 files.
+`tests/Oxce.UnitTests` - 115 files.
 
 ### `Oxce.UnitTests`
 
 - `AllocationMeasurement` (class) [AllocationMeasurement.cs](../tests/Oxce.UnitTests/AllocationMeasurement.cs)
 
-<details><summary>113 test classes</summary>
+<details><summary>114 test classes</summary>
 
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
 - `DiagnosticTests` ([DiagnosticTests.cs](../tests/Oxce.UnitTests/Core/DiagnosticTests.cs))
@@ -1800,6 +1810,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GeoscapeScreensTests` ([GeoscapeScreensTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeScreensTests.cs))
 - `GlobeRendererTests` ([GlobeRendererTests.cs](../tests/Oxce.UnitTests/Engine/GlobeRendererTests.cs))
 - `GlobeViewTests` ([GlobeViewTests.cs](../tests/Oxce.UnitTests/Engine/GlobeViewTests.cs))
+- `HostPumpedLoopClientTests` ([HostPumpedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/HostPumpedLoopClientTests.cs))
 - `InputAudioTests` ([InputAudioTests.cs](../tests/Oxce.UnitTests/Engine/InputAudioTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))

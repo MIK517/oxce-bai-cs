@@ -15,8 +15,9 @@ public readonly record struct SessionClockStep(int Ticks, IReadOnlyList<ICampaig
 /// when a frame's budget runs out. A tick that raises notifications pauses, as a popup does in the
 /// reference: the rest of that step is dropped and the clock waits for the next step. A refused
 /// tick (a battle exists, for one) halts the clock until the player selects a speed again.
-/// The clock is host state (ADR 0037 rule 5): clients only report that they cover the geoscape
-/// (<see cref="SetCovered"/>), request a speed and interrupt a step; the clock does not run while any attached
+/// The clock is host state (ADR 0037 rule 5): clients ask through clock commands (<see cref="IClockCommand"/>: report a
+/// cover, select a speed, interrupt a step, advance by hand) that only <see cref="CampaignSession"/> runs, and the host pumps
+/// <see cref="Tick"/> once per frame (<see cref="CampaignSession.Pump"/>). The clock does not run while any attached
 /// client reports a cover, so a popup, a destination choice or a screen above the geoscape pauses everyone.
 /// </summary>
 public sealed class SessionClock
@@ -48,7 +49,7 @@ public sealed class SessionClock
     public bool Covered => _covering.Count != 0;
 
     /// <summary>A client reports whether it covers the geoscape; only the host clock decides what that pauses.</summary>
-    public void SetCovered(PlayerId player, bool covered)
+    internal void SetCovered(PlayerId player, bool covered)
     {
         if (covered) _covering.Add(player);
         else _covering.Remove(player);
@@ -67,7 +68,7 @@ public sealed class SessionClock
     public static int StepTicks(CampaignTimeSpeed speed) => TicksPerStep[(int)speed];
 
     /// <summary>A speed button: selects the speed and resumes a halted clock.</summary>
-    public void Select(CampaignTimeSpeed speed)
+    internal void Select(CampaignTimeSpeed speed)
     {
         if (!Enum.IsDefined(speed)) throw new ArgumentOutOfRangeException(nameof(speed));
         if (speed != Speed) _owed = 0;
@@ -77,14 +78,14 @@ public sealed class SessionClock
     }
 
     /// <summary>GeoscapeState::timerReset: back to five-second speed; a halted clock stays halted.</summary>
-    public void Reset()
+    internal void Reset()
     {
         if (Speed != CampaignTimeSpeed.FiveSeconds) _owed = 0;
         Speed = CampaignTimeSpeed.FiveSeconds;
     }
 
     /// <summary>Stops the clock after a failure outside the guarded transitions.</summary>
-    public void Halt(string reason)
+    internal void Halt(string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         Running = false;
@@ -93,7 +94,7 @@ public sealed class SessionClock
     }
 
     /// <summary>Stops owing the rest of a step, as the reference does when a popup opens.</summary>
-    public void Interrupt()
+    internal void Interrupt()
     {
         _owed = 0;
         _accumulated = TimeSpan.Zero;
@@ -103,7 +104,7 @@ public sealed class SessionClock
     /// A manual advance (a client's "advance time" key) under the same host policy as the clock: refused while a
     /// client covers the geoscape or the clock is halted, and a refused advance halts the clock.
     /// </summary>
-    public CampaignCommandResult Advance(int ticks)
+    internal CampaignCommandResult Advance(int ticks)
     {
         if (Covered) return new([CampaignActionBlocked.From(SessionReasons.Covered())]);
         if (!Running) return new([CampaignActionBlocked.From(SessionReasons.Halted(HaltReason))]);
@@ -112,7 +113,7 @@ public sealed class SessionClock
         return result;
     }
 
-    public SessionClockStep Tick(TimeSpan elapsed)
+    internal SessionClockStep Tick(TimeSpan elapsed)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
         if (!Running || Covered) return SessionClockStep.None;

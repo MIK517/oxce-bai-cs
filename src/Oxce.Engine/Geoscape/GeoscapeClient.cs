@@ -57,8 +57,6 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     private readonly GeoscapeClientSetup _setup;
     private readonly IndexedSurface _frame = new(Width, Height);
     private readonly GlobeRenderer _renderer;
-    private SessionClock _time;
-    private readonly Func<TimeSpan> _stopwatch;
     private readonly ScreenNavigator _screens;
     private readonly Dictionary<GeoscapeMode, GeoscapeModeScreen> _modeScreens = [];
     private readonly List<PopupEntry> _popups = [];
@@ -89,14 +87,12 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         ArgumentNullException.ThrowIfNull(setup);
         _setup = setup;
         _screens = new ScreenNavigator(new GeoscapeGlobeScreen(this));
-        _session = setup.Session;
+        _session = Hosted(setup.Session);
         if (_session.World is null) throw new ArgumentException("The geoscape needs the campaign world query.", nameof(setup));
         _options = setup.Options;
         View = new GlobeView(GlobeWidth, Height, PixelScale);
         _renderer = new GlobeRenderer(View, setup.Assets, setup.Rules.Campaign.Globe, setup.Font);
-        // A session behind a host takes the host's clock; a bare campaign gets a clock of its own for this one client.
-        _stopwatch = setup.Stopwatch ?? CreateStopwatch();
-        _time = _session.Clock ?? new SessionClock(_session.Commands, _stopwatch);
+        _session.Handle!.TakeHostNotices();
         _world = _session.World.QueryWorld();
         _overview = _session.Queries.QueryOverview();
         ApplyView(_session.GlobeView);
@@ -126,7 +122,39 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     public bool ExitRequested { get; private set; }
 
     public GlobeView View { get; }
-    public SessionClock Time => _time;
+    /// <summary>The host's clock, read only: the client asks it by command (<see cref="IClockCommand"/>) and reports its cover.</summary>
+    public SessionClock Time => _session.Clock!;
+
+    /// <summary>
+    /// A session behind a host takes the host's clock. A bare campaign has no host, so this client runs a session of its own for the
+    /// clock and the dogfight timer; its other commands still go straight to the campaign.
+    /// </summary>
+    private CampaignUiSession Hosted(CampaignUiSession session)
+    {
+        if (session.Handle is not null) return session;
+        var host = new CampaignSession(new IgnoreActor(session.Commands), session.Queries, _setup.Stopwatch ?? CreateStopwatch());
+        if (session.Queries is ICampaignQueryProvider provider) host.UseQueries(provider);
+        var handle = host.Attach(session.Player);
+        return session with { Handle = handle };
+    }
+
+    private sealed class IgnoreActor(ICampaignCommandTarget target) : IActorCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command) => target.Execute(command);
+
+        public CampaignCommandResult Execute(PlayerId actor, ICampaignCommand command) => target.Execute(command);
+    }
+
+    private void Send(IClockCommand command) => _session.Handle!.Execute(command);
+
+    private void ReportCover(bool covered) => Send(new ReportClockCover(covered));
+
+    /// <summary>A popup, a choice or a name box opens: the host stops what the clock owes and learns of the cover now, not a frame later.</summary>
+    private void InterruptForCover()
+    {
+        Send(new InterruptClock());
+        ReportCover(true);
+    }
     public CampaignWorldOverview World => _world;
     public GlobeTarget? Selected => _selected;
     public IReadOnlyList<GeoscapePopup> Popups => _popups.Select(static entry => entry.Popup).ToArray();
@@ -135,10 +163,17 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     public GlobeRenderOptions Options => _options;
 
     /// <summary>
-    /// Time may run: nothing sits above the globe on the screen stack (no popup, name box, destination or site choice,
-    /// base or battle screen), no interception window is open and the world has been entered.
+    /// The host's answer to whether time may run: this client's cover (a popup, name box, destination or site choice, base or battle
+    /// screen) is reported first, then the host weighs it with every player's cover, the interception windows and the world entry.
     /// </summary>
-    public bool TimeCanRun => _worldReady && !InterceptionWindowsOpen && !Covered;
+    public bool TimeCanRun
+    {
+        get
+        {
+            ReportCover(Covered || _entryBlocked is not null);
+            return _session.Handle!.TimeCanRun;
+        }
+    }
 
     /// <summary>The globe is covered when any screen sits above it: <see cref="ScreenNavigator.Covers"/> of the root.</summary>
     private bool Covered
@@ -190,7 +225,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         PollBattle();
         SyncScreens();
         // Base and battle screens above the geoscape cover it for the host clock even though this client stops ticking it.
-        if (ForeignScreens != 0) _time.SetCovered(_session.Player, true);
+        if (ForeignScreens != 0) ReportCover(true);
         _screens.Tick(fixedInterval);
         SyncScreens();
     }
@@ -199,7 +234,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     /// A popup or the name box is the top state: the reference thinks only the top state, so the globe's timers wait
     /// beneath it. Only the clock cover is reported.
     /// </summary>
-    internal void TickCovered(TimeSpan fixedInterval) => _time.SetCovered(_session.Player, true);
+    internal void TickCovered(TimeSpan fixedInterval) => ReportCover(true);
 
     /// <summary>The globe's own tick: the root and the geoscape's mode screens run it.</summary>
     internal void TickGlobe(TimeSpan fixedInterval)
@@ -222,37 +257,15 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
                 _globeDirty = redraw = true;
             }
         }
-        redraw |= TickInterceptions(fixedInterval);
         if (_pendingSave is { } save && _popups.Count == 0)
         {
             _pendingSave = null;
             if (_setup.SaveRequested is { } requested) Guard(() => requested(save));
         }
-        // The client reports its cover; the host clock decides what that pauses.
-        _time.SetCovered(_session.Player, !TimeCanRun);
-        if (TimeCanRun)
-        {
-            SessionClockStep step;
-            try
-            {
-                step = _time.Tick(fixedInterval);
-            }
-            catch (Exception error) when (error is InvalidOperationException or InvalidDataException or OverflowException)
-            {
-                // A failure after the transaction gate may leave the tick partly applied.
-                _time.Halt("Time stopped after an internal error; load a save to continue. " + error.Message);
-                Refresh();
-                Redraw();
-                return;
-            }
-            // GeoscapeState::timeAdvance redraws once its step ends or a popup interrupts it.
-            if (step.Events.Count > 0 || (step.Ticks > 0 && _time.Owed == 0))
-            {
-                Refresh();
-                Notify(step.Events);
-                redraw = true;
-            }
-        }
+        // The client reports its cover; the host decides what that pauses and runs the clock and the dogfight timer.
+        ReportCover(Covered || _entryBlocked is not null);
+        _session.Handle!.PumpWithoutHostLoop(fixedInterval);
+        redraw |= ApplyHostNotices();
         if (redraw) Redraw();
     }
 
@@ -369,7 +382,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         switch (key)
         {
             case >= '1' and <= '6':
-                _time.Select((CampaignTimeSpeed)(key - '1'));
+                Send(new SelectClockSpeed((CampaignTimeSpeed)(key - '1')));
                 break;
             case '+' or '=' or 0x40000057:
                 View.ZoomIn();
@@ -452,7 +465,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
                 return;
             }
             var row = (y - SpeedTop) / SpeedHeight;
-            if (input.PointerButton == 1 && y >= SpeedTop && row < SpeedLabels.Length) _time.Select((CampaignTimeSpeed)row);
+            if (input.PointerButton == 1 && y >= SpeedTop && row < SpeedLabels.Length) Send(new SelectClockSpeed((CampaignTimeSpeed)row));
             else if (input.PointerButton == 1 && y >= InterceptTop && y < InterceptTop + SpeedHeight)
                 OpenIntercept(new InterceptIntent(), NewGroup());
             return;
@@ -554,7 +567,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
             return;
         }
         _popups.RemoveAt(0);
-        if (action.ResetSpeed) _time.Reset();
+        if (action.ResetSpeed) Send(new ResetClockSpeed());
         if (action.Center is { } center)
         {
             View.Center(center.Longitude, center.Latitude);
@@ -593,8 +606,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         else _popups.Add(new(popup, chosen, 0));
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.Interrupt();
-        if (popup.ResetsSpeedWhenShown) _time.Reset();
+        InterruptForCover();
+        if (popup.ResetsSpeedWhenShown) Send(new ResetClockSpeed());
     }
 
     private void SelectNext(int direction)
@@ -626,7 +639,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
                 return session;
             }, advanceTime: false, baseId: baseId, buildNewBase: () => _buildNewBase = true);
         _screens.Push(bases, closed: AfterBasesClosed);
-        _time.SetCovered(_session.Player, true);
+        ReportCover(true);
         _revision++;
     }
 
@@ -652,14 +665,13 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     private void Replace(CampaignUiSession session)
     {
         if (session.World is null) throw new InvalidOperationException("The loaded session has no world query.");
-        _time.SetCovered(_session.Player, false);
-        _session = session;
-        _time = session.Clock ?? new SessionClock(session.Commands, _stopwatch);
+        ReportCover(false);
+        _session = Hosted(session);
+        _session.Handle!.TakeHostNotices();
         // Nothing owed by the old campaign's clock may run on the loaded one, nor a save it requested.
-        _time.Interrupt();
+        Send(new InterruptClock());
         _pendingSave = null;
         ForgetBattle();
-        _dogfightElapsed = TimeSpan.Zero;
         _popups.Clear();
         _selected = null;
         _selecting = null;
@@ -672,7 +684,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         _dragging = false;
         _buildNewBase = false;
         _suppressText = null;
-        _time.Select(CampaignTimeSpeed.FiveSeconds);
+        Send(new SelectClockSpeed(CampaignTimeSpeed.FiveSeconds));
         SyncScreens();
         // A loaded save always has a view: SavedGame's defaults are 0, 0, 0.
         ApplyView(session.GlobeView ?? new GlobeViewState(0, 0, 0));
@@ -770,13 +782,13 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         for (var index = 0; index < SpeedLabels.Length; index++)
         {
             var top = SpeedTop + index * SpeedHeight;
-            var current = (int)_time.Speed == index;
+            var current = (int)Time.Speed == index;
             _frame.FillRectangle(GlobeWidth + 2, top, Width - GlobeWidth - 4, SpeedHeight - 2, current ? HighlightColor : ButtonColor);
             Text(_setup.Localize(SpeedLabels[index]), SidebarLeft, top + 4, current ? (byte)0 : TextColor);
         }
         var y = SpeedTop + SpeedLabels.Length * SpeedHeight + 8;
         if (!_worldReady) Text(_entryBlocked is null ? "Place a base (B)" : "World entry blocked", SidebarLeft, y);
-        else if (!_time.Running) Text("Time halted", SidebarLeft, y);
+        else if (!Time.Running) Text("Time halted", SidebarLeft, y);
         y += 14;
         Text("B " + _setup.Localize("STR_BASES"), SidebarLeft, y);
         // GeoscapeState's Intercept button (also the I key).
@@ -790,7 +802,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
             if (selected.Target is { Status.Length: > 0 } target) Text(target.Status, SidebarLeft, y + 12);
             if (selected.Craft is { } craft) Text(_setup.Localize(craft.Status), SidebarLeft, y + 12);
         }
-        var message = _time.HaltReason ?? _status;
+        var message = Time.HaltReason ?? _status;
         if (message.Length != 0) Wrap(message, SidebarLeft, Height - 60, Width - SidebarLeft - 2);
     }
 

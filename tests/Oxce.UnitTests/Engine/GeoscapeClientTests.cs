@@ -110,6 +110,40 @@ public sealed class GeoscapeClientTests
     }
 
     [Fact]
+    public void AClientBehindAHostLoopLeavesTheClockToTheHostAndSendsItsRequestsAsCommands()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var campaign = Placed(content);
+        var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        var heard = new List<SessionEvents>();
+        using var observer = host.Attach(new PlayerId(2), new Heard(heard));
+        using var local = host.Attach(PlayerId.Local);
+        var texture = new IndexedSurface(32, 32);
+        texture.Clear(0x41);
+        var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
+            new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
+            new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
+        var client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local),
+            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text));
+        host.HostLoopRunning = true;
+
+        // The client's tick does not run the clock; the host's pump does.
+        var before = campaign.QueryOverview().Time;
+        client.Tick(Step);
+        Assert.Equal(before, campaign.QueryOverview().Time);
+        host.Pump(Step);
+        Assert.NotEqual(before, campaign.QueryOverview().Time);
+        client.Tick(Step);
+
+        // A speed key is a clock command: the other client hears the change, with the sender's command withheld.
+        heard.Clear();
+        Key(client, '4');
+        Assert.Equal(CampaignTimeSpeed.ThirtyMinutes, host.Clock.Speed);
+        Assert.Equal(new ClockChanged(CampaignTimeSpeed.ThirtyMinutes, true), Assert.IsType<ClockChanged>(Assert.Single(Assert.Single(heard).Events)));
+        Assert.Null(Assert.Single(heard).Command);
+    }
+
+    [Fact]
     public void AHostedClientReportsItsCoverToTheHostClock()
     {
         var content = CampaignLogisticsTests.LoadFixture();

@@ -17,7 +17,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S0 planning | Done (2026-11-21) |
 | S1 session queries and unit ownership (B1, B4) | Done (uncommitted, awaiting audit) |
 | S2 per-viewer events (B2) | Done (uncommitted, awaiting audit) |
-| S3 host clock (B3) | Not started |
+| S3 host clock (B3) | Done (uncommitted, audit findings closed) |
 | S4 contracts and layering (B5) | Not started |
 | S5 one projection per rule family (A5, first part) | Not started |
 | S6 rule references on units and items (A5, second part) | Not started |
@@ -228,18 +228,67 @@ Moved to S26 (plan row and B2 decision updated): the battle client's replay of t
 Left as is: a blast shows its power and radius to every faction that knows its tile (the reference draws a big blast on any turn
 and does not hide the numbers; a client may use them). A unit that is only mentioned (an attacker, a killer) and seen keeps its ID.
 
+## S3 — Host clock (B3, A4's `GeoscapeClient` part)
+
+Port structure; the reference timers are `GeoscapeState::think` (the dogfight timer, then the geoscape timer) and `timeAdvance`.
+Plan row: [S3](phase-7-plan.md#branch-6--battle-turns-and-ai).
+
+- **Clock requests are commands** (`ClockCommands.cs`, `IClockCommand`): `SelectClockSpeed`, `ResetClockSpeed`, `InterruptClock`,
+  `ReportClockCover(bool)` and `AdvanceClock(ticks)`. `CampaignSession.Execute` runs them itself under its lock after the attachment
+  check, so a detached sender is refused (`session.player-not-attached`). A speed or reset raises `ClockChanged` (broadcast like any
+  event; other players get no sender command). A cover and an interrupt raise nothing (a cover is sent every frame). An undefined
+  speed is refused (`session.clock-speed-invalid`) before any change; `ExecuteAsHost` refuses a clock command
+  (`session.clock-command-from-host`). `AdvanceClock` is `SessionClock.Advance` (refused while any player covers, or halted). An `IClockCommand` the session does not know is
+  refused `session.clock-request-unknown`.
+  `SessionClock`'s mutators are internal (visible to the test assemblies): only the session calls them; clients read `Speed`, `Running`, `HaltReason`, `Owed`, `Covered`.
+  A cover or an interrupt raises no event (a cover is observable through `Clock.Covered`, but no client shows another player's yet).
+- **The host pumps.** `CampaignSession.Pump(elapsed)` is one host frame: the dogfight timer (`DogfightClock`, 30 ms, one
+  `AdvanceInterceptions` per step, at most one extra step banked, nothing while a player covers; a step the client answers with a popup
+  (a refusal) or that fails stops the timer and leaves the clock no time that frame; an ended interception does not stop it, as
+  `Timer::think` breaks only when the state is no longer on top; `InterruptClock` drops the remainder) and then the clock.
+  A session nobody wired (`UseCampaign`/`UseQueries`) reads the interceptions from its own queries when they are a provider. The clock runs only when the host's own decision allows it
+  (`TimeCanRun`: no player covers, the world was entered, every interception window minimized). "World entered" latches once the
+  starting base was seen placed, so a lost base does not stop the tick that finds no base (the campaign's end).
+  An internal error after the transaction gate halts the clock (the old client message) or is a notice for the dogfight step; the
+  session no longer needs a client to decide what a failure means.
+- **Notices.** A client reads what the pump left through `SessionHandle.TakeHostNotices()` (`HostNotice`: the command that ran, its
+  events filtered for the player's viewer, the fault; the command is `AdvanceInterceptions` or the clock's `AdvanceCampaignTime`). The first call asks for notices and
+  returns none; a client that never asked keeps none. This is the pull side of the delivery the session already gives
+  `ISessionClient.OnEvents` (the broadcast still reaches every attached client); S26's battle client may use either.
+- **Host loop.** `Oxce.App` wraps the geoscape client in `HostPumpedLoopClient` (`Oxce.Engine`), which pumps the current session once
+  per frame and then ticks the client. It sets `HostLoopRunning`; while that is true `SessionHandle.PumpWithoutHostLoop` (what
+  `GeoscapeClient` calls from its tick) does nothing, so no client ticks the clock on top of the host. Without a host loop (tests, a client over
+  a bare campaign) the client's tick is the frame, so the existing geoscape tests run unchanged; two clients ticking without a host loop pump twice.
+- **`GeoscapeClient`.** It sends every clock request as a command through its handle, reports `Covered || entry blocked` (the
+  window and world checks are the host's now; `TimeCanRun` reports the cover and returns `SessionHandle.TimeCanRun`; a popup, choice or name
+  box that opens sends the interrupt and the cover together so the host does not step beneath it), applies notices (refresh, popups for the events, a refused dogfight step as a popup, a fault
+  as status) and no longer holds a clock, a dogfight timer or the interpretation of a host failure. A client over a bare campaign
+  (`CampaignUiSession.ForCampaign(campaign, campaign, campaign)`) runs a private session over it for the clock only (`CampaignSession.UseQueries`
+  wires the typed queries without battle ownership); its other commands still go straight to the campaign. `CampaignUiSession.Handle`
+  carries the handle (`Clock` is derived from it), and the logistics client's manual advance is `AdvanceClock`.
+- Tests: `HostClockTests` (compat: the dogfight timer with no client and time waiting for the open window, another player's cover pausing both
+  timers and a leaving player releasing it, two clients ticking once, a speed request with a sender and the refusals, the manual advance's
+  policy, a failing clock and a failing dogfight step, notices, an unwired session, an interrupt dropping the remainder, a refused step
+  skipping the clock, an ended interception leaving the timer, the world latch, the unknown request, the client's status and popup for a
+  failed or refused step); `GeoscapeClientTests` (a client behind a host loop leaves the clock to the host and
+  its speed key is a command others hear); `HostPumpedLoopClientTests`. The existing geoscape, interception, landing, base attack and
+  hunting tests are unchanged.
+
+Open: `SessionClock.Tick` still blocks a frame's remaining chunks only by its own budget.
+
 ## Next
 
-1. S3, the host clock (B3): clock requests (speed, cover, interrupt, advance) become commands with a sender, the host loop
-   pumps the clock once per frame, and the dogfight timer and "time can run" move to the host. `GeoscapeClient` stops
-   interpreting a host failure (A4's remainder). S2 left `SessionEvents.Command` null for other players (host commands keep
-   it) and filters every batch through `IBattleHostQueries.FilterEvents`; a clock command raised by the host reaches all
-   clients with its command. S3–S8 (the audit rows) come before S9, the first rule slice. No refusal of this branch's own is
-   open after S2.
+1. S4, contracts and layering (B5): battle and session commands, events, views and reasons move to a contracts namespace so `Sessions`
+   and `Battles` no longer reference each other's implementation, with a namespace-level architecture test (plan row B5). S3 added
+   `Sessions` types (`ClockCommands.cs`, `HostNotice`) and made `CampaignSession` reference `Campaigns.World` (`ICampaignInterceptionQuery`,
+   `AdvanceInterceptions`); the audit's row for B5 should place them. S3 leaves the geoscape's `Oxce.Gameplay.Campaigns` use in `Oxce.Engine`
+   as the plan's exemption already says. S3–S8 (the audit rows) come before S9, the first rule slice. No refusal of this branch's own is open.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
 3. S9–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
    event type needs a row in `BattleEventAudience` (a test fails without it).
 4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
-   in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result.
+   in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result. The AI turn
+   driver (S16) runs inside a host command; the host loop of S3 (`CampaignSession.Pump`) is where a battle's AI turn replay pacing belongs
+   if it is ever timed by the host.
 5. The branch audit (`git diff main...HEAD`), after every refusal this branch owns has retired.

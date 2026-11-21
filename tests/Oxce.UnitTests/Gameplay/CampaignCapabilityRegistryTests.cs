@@ -101,7 +101,9 @@ public sealed class CampaignCapabilityRegistryTests
                 "research and production", "craft target removal", "transfers"],
             table.PreflightNames);
         var commandTypes = typeof(ICampaignCommand).Assembly.GetTypes()
-            .Where(static type => type is { IsClass: true, IsAbstract: false } && typeof(ICampaignCommand).IsAssignableFrom(type))
+            // Clock requests are answered by the session (ADR 0037), not by a campaign handler.
+            .Where(static type => type is { IsClass: true, IsAbstract: false } && typeof(ICampaignCommand).IsAssignableFrom(type)
+                && !typeof(Oxce.Gameplay.Sessions.IClockCommand).IsAssignableFrom(type))
             .OrderBy(static type => type.FullName, StringComparer.Ordinal);
         Assert.Equal(commandTypes, table.CommandTypes.OrderBy(static type => type.FullName, StringComparer.Ordinal));
     }

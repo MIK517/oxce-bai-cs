@@ -2,6 +2,8 @@ using Oxce.Engine.Battlescape;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Sessions;
+
 
 namespace Oxce.Engine.Geoscape;
 
@@ -56,7 +58,7 @@ public sealed partial class GeoscapeClient
         _battleShown = true;
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.SetCovered(_session.Player, true);
+        ReportCover(true);
         _revision++;
     }
 

@@ -74,6 +74,9 @@ public static class SessionReasons
     public const string UnitUnknown = "session.unit-unknown";
     public const string PlayerHasNoSlot = "session.player-has-no-slot";
     public const string UnitCommandsUnavailable = "session.unit-commands-unavailable";
+    public const string ClockSpeedInvalid = "session.clock-speed-invalid";
+    public const string ClockCommandFromHost = "session.clock-command-from-host";
+    public const string ClockRequestUnknownCode = "session.clock-request-unknown";
 
     public static CampaignReason NotAttached(PlayerId player) =>
         new(PlayerNotAttached, $"{player} is not attached to the session.");
@@ -95,4 +98,13 @@ public static class SessionReasons
 
     public static CampaignReason NoUnits() =>
         new(UnitCommandsUnavailable, "The session has no battle whose units can be commanded.");
+
+    public static CampaignReason SpeedInvalid(CampaignTimeSpeed speed) =>
+        new(ClockSpeedInvalid, $"{(int)speed} is not a clock speed.");
+
+    public static CampaignReason ClockRequestUnknown(ICampaignCommand command) =>
+        new(ClockRequestUnknownCode, $"{command.GetType().Name} is not a known clock request.");
+
+    public static CampaignReason ClockFromHost() =>
+        new(ClockCommandFromHost, "A clock request comes from a player; the host runs its own clock.");
 }

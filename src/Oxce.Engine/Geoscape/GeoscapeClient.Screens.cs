@@ -1,6 +1,8 @@
 using System.Globalization;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Sessions;
+
 
 namespace Oxce.Engine.Geoscape;
 
@@ -51,7 +53,7 @@ public sealed partial class GeoscapeClient
         _popups.Insert(0, new(popup, chosen, group));
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.Interrupt();
+        InterruptForCover();
     }
 
     /// <summary>MultipleTargetsState::popupTarget without a wing: the screen for one clicked target.</summary>
@@ -165,7 +167,7 @@ public sealed partial class GeoscapeClient
         _selecting = new SelectionState(wing, group);
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.Interrupt();
+        InterruptForCover();
         _globeDirty = true;
     }
 

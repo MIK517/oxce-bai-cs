@@ -35,7 +35,9 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     /// <summary>The player this client acts as; it reports its geoscape cover to the host clock under this identity.</summary>
     public PlayerId Player { get; init; } = PlayerId.Local;
     /// <summary>The host's clock when the commands go through a session; a bare campaign has none.</summary>
-    public SessionClock? Clock { get; init; }
+    public SessionClock? Clock => Handle?.Clock;
+    /// <summary>The player's session handle when the commands go through a session: clock requests and the host's notices go through it.</summary>
+    public SessionHandle? Handle { get; init; }
 
     /// <summary>
     /// Reads every typed query from <paramref name="host"/> (the campaign, or a session handle) while commands use <paramref name="commands"/>.
@@ -49,7 +51,7 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
         return new(queries, commands)
         {
             Player = handle?.Player ?? PlayerId.Local,
-            Clock = handle?.Clock,
+            Handle = handle,
             Readiness = host.GetQuery<ICampaignReadinessQuery>(),
             ResearchProduction = host.GetQuery<ICampaignResearchProductionQuery>(),
             World = host.GetQuery<ICampaignWorldQuery>(),
@@ -227,8 +229,8 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 _screen = null;
                 var ticks = (input.Modifiers & InputKeyModifiers.Shift) != 0 ? 720 : 12;
                 // On a hosted session the host clock's pause policy and halt apply to a manual advance too.
-                Feedback(_session.Clock is { } clock
-                    ? clock.Advance(ticks)
+                Feedback(_session.Handle is { } handle
+                    ? handle.Execute(new AdvanceClock(ticks))
                     : _session.Commands.Execute(new AdvanceCampaignTime(ticks)));
             }
             else if (key is (uint)'i' or (uint)'b' or (uint)'t' || key == 's' && _view != CampaignView.Management)

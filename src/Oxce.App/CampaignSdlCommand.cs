@@ -55,6 +55,7 @@ internal static class CampaignSdlCommand
         var savePath = destination == "-" ? null : Path.GetFullPath(destination);
         CampaignUiSession session;
         SessionHandle? hostSession = null;
+        CampaignSession? hostLoop = null;
         try
         {
             session = loadAtStart ? Load() : Attach();
@@ -83,7 +84,8 @@ internal static class CampaignSdlCommand
         Console.WriteLine("Bases: a new game starts by clicking the starting base's site; N (or N in the base screens) builds");
         Console.WriteLine("a new base: click a site, confirm the cost, type a name and press Enter.");
         Console.WriteLine("Bases: I stores; B/S/T buy/sell/transfer; arrows and +/- quantities; Enter then Y confirm; Esc back.");
-        var host = new SdlIndexedWindowHost(client, new SdlWindowOptions("OXCE .NET geoscape")
+        // The host loop pumps the session's clock and dogfight timer once per frame; the geoscape client only shows the result.
+        var host = new SdlIndexedWindowHost(new HostPumpedLoopClient(() => hostLoop!, client), new SdlWindowOptions("OXCE .NET geoscape")
         {
             Scale = 2,
             ExitOnEscape = false,
@@ -138,6 +140,7 @@ internal static class CampaignSdlCommand
             // Every battle unit is the local player's to command until a second player attaches.
             host.UseCampaign(campaign);
             hostSession = local;
+            hostLoop = host;
             return CampaignUiSession.ForSession(local);
         }
 
