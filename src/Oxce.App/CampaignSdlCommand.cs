@@ -136,9 +136,9 @@ internal static class CampaignSdlCommand
             var host = new CampaignSession(extensionSession, extensionSession);
             var local = host.Attach(PlayerId.Local);
             // Every battle unit is the local player's to command until a second player attaches.
-            host.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+            host.UseCampaign(campaign);
             hostSession = local;
-            return CampaignUiSession.ForCampaign(campaign, local, local);
+            return CampaignUiSession.ForSession(local);
         }
 
         CampaignUiSession Load()

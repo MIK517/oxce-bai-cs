@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 
 namespace Oxce.Gameplay.Sessions;
@@ -15,6 +16,10 @@ public sealed class CampaignSession
     private readonly List<Attachment> _attachments = [];
     private readonly List<string> _faults = [];
     private IUnitControllers? _controllers;
+    private BattleUnitControllers? _ownership;
+    private IBattleHostQueries? _battle;
+    private ICampaignQueryProvider? _provider;
+    private readonly Dictionary<PlayerId, IBattlePlayerQueries> _playerQueries = [];
     private bool _dispatching;
 
     /// <param name="stopwatch">Monotonic time for the clock's frame budget; the system stopwatch by default.</param>
@@ -66,6 +71,42 @@ public sealed class CampaignSession
     {
         get { lock (_gate) return _controllers; }
         set { lock (_gate) _controllers = value; }
+    }
+
+    /// <summary>
+    /// Wires the session to the campaign's battle and typed queries: unit ownership comes from the battle's controller table
+    /// (<paramref name="slotPlayer"/> maps a slot to its player; slot n is player n by default), each player's battle queries get the
+    /// viewer from the slots it controls, and clients read the typed queries through their handle.
+    /// </summary>
+    public void UseCampaign(ICampaignQueryProvider campaign, Func<int, PlayerId>? slotPlayer = null)
+    {
+        ArgumentNullException.ThrowIfNull(campaign);
+        lock (_gate)
+        {
+            _provider = campaign;
+            _battle = campaign.GetQuery<IBattleHostQueries>();
+            _ownership = _battle is null ? null : new BattleUnitControllers(_battle, slotPlayer);
+            _playerQueries.Clear();
+            // A provider with no battle capability leaves the ownership a caller set on its own.
+            if (_ownership is not null) _controllers = _ownership;
+        }
+    }
+
+    internal TQuery? GetQuery<TQuery>() where TQuery : class
+    {
+        lock (_gate) return _provider?.GetQuery<TQuery>();
+    }
+
+    /// <summary>The battle queries of a player, or null when <see cref="UseCampaign"/> found no battle capability.</summary>
+    internal IBattlePlayerQueries? BattleQueriesOf(PlayerId player)
+    {
+        lock (_gate)
+        {
+            if (_battle is not { } battle || _ownership is not { } ownership) return null;
+            if (!_playerQueries.TryGetValue(player, out var queries))
+                _playerQueries[player] = queries = new BattlePlayerQueries(battle, () => ownership.ViewerOf(player));
+            return queries;
+        }
     }
 
     /// <summary>Clients detached because their callback threw, in order, for the host to report.</summary>
@@ -171,7 +212,7 @@ public sealed class CampaignSession
 /// One player's view of the session: commands are sent as that player and queries are read for that player. A
 /// handle whose player was detached refuses every command.
 /// </summary>
-public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, IDisposable
+public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICampaignQueryProvider, IDisposable
 {
     private readonly CampaignSession _session;
     private readonly CampaignSession.Attachment _attachment;
@@ -190,6 +231,22 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, IDis
     public SessionClock Clock => _session.Clock;
 
     public CampaignCommandResult Execute(ICampaignCommand command) => _session.Execute(_attachment, command);
+
+    /// <summary>
+    /// This player's battle queries, with the viewer fixed from the controller slots the player holds; null when the session
+    /// was not wired to a campaign (<see cref="CampaignSession.UseCampaign"/>).
+    /// </summary>
+    public IBattlePlayerQueries? Battle => _session.BattleQueriesOf(Player);
+
+    /// <summary>
+    /// A typed host query (the strategic ones), or null when the session has none. Nothing that commands or chooses a viewer is
+    /// handed out: the campaign, command targets and the battle's host queries (<see cref="Battle"/> is the player's own) are null.
+    /// </summary>
+    public TQuery? GetQuery<TQuery>() where TQuery : class =>
+        _session.GetQuery<TQuery>() is { } query and not (CampaignState or ICampaignCommandTarget or IActorCommandTarget
+            or IBattleControllerQuery or IBattleQuery or IBattleViewQuery or IBattleInventoryQuery or IBattleBriefingQuery)
+            ? query
+            : null;
 
     public CampaignOverview QueryOverview() => _session.Queries.QueryOverview();
 

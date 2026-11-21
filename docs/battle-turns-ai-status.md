@@ -15,7 +15,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-11-21) |
-| S1 session queries and unit ownership (B1, B4) | Not started |
+| S1 session queries and unit ownership (B1, B4) | Done (uncommitted, awaiting audit) |
 | S2 per-viewer events (B2) | Not started |
 | S3 host clock (B3) | Not started |
 | S4 contracts and layering (B5) | Not started |
@@ -114,7 +114,7 @@ Reference studied:
 
 | Refusal | From | Retired by |
 |---|---|---|
-| Branch 3's named gap "queries carry no player yet" (the client chooses its `BattleViewer`) | branch 3 | S1 |
+| Branch 3's named gap "queries carry no player yet" | branch 3 | S1 |
 | `battle.visibility-script-unsupported` (owner was branch 8) | branch 4 S4 | S8 (plan change, audit C2) |
 | `battle.turn-recovery-script-unsupported` (branch 8) | branch 3 S3 | S10 narrows it to the scripted form (still branch 8) |
 | `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11 |
@@ -145,9 +145,51 @@ Refusals this branch adds:
 - The interim `battle.reinforcements-unsupported` in `EndTurn` (S11 until S12): refused before any change when a wave
   could deploy in the span.
 
+## S1 — Session queries and unit ownership (B1, B4)
+
+Port structure, no reference function. Plan row: [S1](phase-7-plan.md#branch-6--battle-turns-and-ai).
+
+- The battle's host-side queries are one interface, `IBattleHostQueries` (the four viewer-taking query interfaces plus
+  `IBattleControllerQuery`, the controller table of every unit with its faction and slot, not viewer-scoped).
+  `CampaignBattles` registers it.
+- `CampaignSession.UseCampaign(provider, slotPlayer)` wires the session to the campaign through the new
+  `ICampaignQueryProvider` (`CampaignState` implements it) and sets `Controllers` to a `BattleUnitControllers` over the
+  controller table. A provider with no battle capability leaves a `Controllers` the caller set. A second call rewires
+  the session and the handles already attached (the per-player queries are cached per session and cleared on rewiring).
+- `BattleUnitControllers.ControllerOf` reads that table for every faction, so a human slot owns hostile units. An AI
+  unit and an unknown unit belong to nobody, and a command for either is refused as `session.unit-unknown` ("No unit N is
+  available to command"): on purpose, so the refusal does not say whether a hidden unit exists. `ViewerOf(player)` is
+  decided in ADR 0038 ("Controllers, factions, viewers").
+- `SessionHandle.Battle` is that player's `IBattlePlayerQueries`: the same queries without a viewer parameter, the
+  viewer read from the session on every call. A player with no slot gets null and empty answers, `CheckInventoryMove`
+  answers `battle.inventory-unit-unavailable`, and `Refusal` is `session.player-has-no-slot` while a battle exists. A
+  session that was not wired gives null. `BattlePlayerQueries.ForViewer(host, viewer)` is for hosts with no session (a
+  bare campaign in the geoscape and screen tests).
+- `SessionHandle.GetQuery` hands out the strategic queries only: it returns null for the campaign, any command target
+  and the battle's host queries (the viewer-taking ones and the controller table), so a client cannot choose a viewer
+  or command around the session. `CampaignState` publishes its readiness and research queries through an adapter that
+  holds no command surface.
+- What still chooses a viewer: `ForCampaign` for a host with no session (commands not a `SessionHandle`) builds
+  `BattlePlayerQueries.ForViewer(host, BattleViewer.LocalPlayer)`, and `BattleViewModel.Viewer` falls back to
+  `LocalPlayer` while the player's viewer is null (a player with no slot). A client built on a handle whose session
+  was not wired gets no battle at all. `Oxce.Engine` holds no `CampaignState` (a test walks member types, generic
+  arguments and arrays) and none through the handle at run time (a test reads the handle's queries).
+- Tests (`BattleSessionQueryTests`): a query answers for the player's faction only; a player with no slot (its
+  refusal, the briefing); a hostile unit owned by a second slot; an AI unit refused; the viewer's majority, tie, lowest
+  slot, slot map and change of ownership; the session's rewiring; the handle's nulls; no `CampaignState` in
+  `Oxce.Engine`. The existing geoscape, screen and battle loop tests changed only in how they build the context.
+
+Open: `BattleInventoryScreen`'s default unit is the viewer's lowest slot's first unit, so a player holding two slots in
+its faction never defaults to the higher slot's units (Low; the engine has no player-to-slot map, so it stays open). `IBattlePlayerQueries.Refusal` is read by no client yet (S26). Events still go to every attached
+client unfiltered (S2). The viewer is recomputed from the controller table on every query, with allocations (cache it by
+battle revision if S16's AI turns make it a cost).
+
 ## Next
 
-1. S1, session queries and unit ownership. S1–S8 (the audit rows) come before S9, the first rule slice.
+1. S2, per-viewer events (B2). S1 left the sink and the session's broadcast untouched: `CampaignSession.Broadcast`
+   still sends every batch to every client. Build on `IBattleHostQueries.QueryControllers` (the viewer of a player is
+   `BattleUnitControllers.ViewerOf`) and `SessionHandle.Battle`. S2–S8 (the audit rows) come before S9, the first rule
+   slice. No refusal of this branch's own is open after S1.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
 3. S9–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own.

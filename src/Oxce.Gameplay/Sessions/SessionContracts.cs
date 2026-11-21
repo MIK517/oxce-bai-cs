@@ -68,6 +68,7 @@ public static class SessionReasons
     public const string ClockHalted = "session.clock-halted";
     public const string UnitNotControlled = "session.unit-not-controlled";
     public const string UnitUnknown = "session.unit-unknown";
+    public const string PlayerHasNoSlot = "session.player-has-no-slot";
     public const string UnitCommandsUnavailable = "session.unit-commands-unavailable";
 
     public static CampaignReason NotAttached(PlayerId player) =>
@@ -82,7 +83,11 @@ public static class SessionReasons
     public static CampaignReason NotControlled(PlayerId player, int unitId) =>
         new(UnitNotControlled, $"{player} does not control unit {unitId}.");
 
-    public static CampaignReason Unknown(int unitId) => new(UnitUnknown, $"Unit {unitId} does not exist.");
+    public static CampaignReason NoSlot() =>
+        new(PlayerHasNoSlot, "The player controls no unit of the battle, so it has no view of it.");
+
+    /// <summary>A unit no human slot controls: an AI unit or none at all, which the refusal does not tell apart (a hidden unit stays hidden).</summary>
+    public static CampaignReason Unknown(int unitId) => new(UnitUnknown, $"No unit {unitId} is available to command.");
 
     public static CampaignReason NoUnits() =>
         new(UnitCommandsUnavailable, "The session has no battle whose units can be commanded.");

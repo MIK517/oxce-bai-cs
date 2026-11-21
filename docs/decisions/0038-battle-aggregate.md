@@ -36,6 +36,12 @@ results change the campaign. While a battle exists the campaign refuses strategi
 - Visibility is kept per faction: discovered tiles and spotted units for each faction that has a human controller,
   the player faction always. The reference only keeps player-side state; hostile-side state is port-only data.
 - Every battle query takes a `BattleViewer` (faction, and later player). A viewer sees what its faction sees.
+- A client never chooses its viewer: the session derives it per player, on every call, from the controller table. The
+  viewer's faction is the one most of the player's units (dead ones included) belong to, so a unit a psi attack converts
+  does not move the player to another side unless it holds most of them; the lowest faction wins a tie, and the viewer's
+  slot is the lowest slot the player controls in that faction. A player that controls no unit has no viewer: its
+  queries answer nothing and the session refuses it as having no slot. A command for a unit no human slot controls
+  (an AI unit, or none) is refused without saying which.
 - Commands that act on a unit carry its stable battle unit ID (soldiers keep their soldier ID; other units are
   numbered from `BattleUnit::MAX_SOLDIER_ID`, as in the reference). The session checks that the sender controls the
   unit; rules never ask who sent a command.

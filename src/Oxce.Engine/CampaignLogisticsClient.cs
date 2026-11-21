@@ -1,6 +1,7 @@
 using System.Globalization;
 using Oxce.Core.Graphics;
 using Oxce.Engine.Input;
+using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Sessions;
@@ -25,14 +26,8 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public ICampaignBaseDefenseQuery? BaseDefense { get; init; } = Queries as ICampaignBaseDefenseQuery;
     /// <summary>The countries' funding (FundingState).</summary>
     public ICampaignFundingQuery? Funding { get; init; } = Queries as ICampaignFundingQuery;
-    /// <summary>The battle queries of the battle screens; all four must be present for the geoscape to open a battle.</summary>
-    public Oxce.Gameplay.Battles.IBattleQuery? Battle { get; init; }
-    /// <summary>The battle's view query (selection, levels, visible tiles).</summary>
-    public Oxce.Gameplay.Battles.IBattleViewQuery? BattleView { get; init; }
-    /// <summary>The battle's inventory query.</summary>
-    public Oxce.Gameplay.Battles.IBattleInventoryQuery? BattleInventory { get; init; }
-    /// <summary>The battle's briefing query.</summary>
-    public Oxce.Gameplay.Battles.IBattleBriefingQuery? BattleBriefing { get; init; }
+    /// <summary>The player's battle queries (the session fixes the viewer); the geoscape opens a battle only when they are present.</summary>
+    public IBattlePlayerQueries? Battle { get; init; }
     /// <summary>The open interception windows.</summary>
     public ICampaignInterceptionQuery? Interceptions { get; init; } = Queries as ICampaignInterceptionQuery;
     /// <summary>Where the geoscape globe looked when the campaign was saved (SavedGame globe fields).</summary>
@@ -42,28 +37,33 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     /// <summary>The host's clock when the commands go through a session; a bare campaign has none.</summary>
     public SessionClock? Clock { get; init; }
 
-    /// <summary>Reads every typed query from the campaign while commands use <paramref name="commands"/>.</summary>
-    public static CampaignUiSession ForCampaign(CampaignState campaign, ICampaignQuery queries,
-        ICampaignCommandTarget commands)
+    /// <summary>
+    /// Reads every typed query from <paramref name="host"/> (the campaign, or a session handle) while commands use <paramref name="commands"/>.
+    /// The battle queries are the handle's own (the viewer comes from its controller slots); a host with no session answers for the local player.
+    /// </summary>
+    public static CampaignUiSession ForCampaign(ICampaignQueryProvider host, ICampaignQuery queries, ICampaignCommandTarget commands)
     {
-        ArgumentNullException.ThrowIfNull(campaign);
+        ArgumentNullException.ThrowIfNull(host);
+        var handle = commands as SessionHandle;
+        var battleHost = host.GetQuery<IBattleHostQueries>();
         return new(queries, commands)
         {
-            Player = (commands as SessionHandle)?.Player ?? PlayerId.Local,
-            Clock = (commands as SessionHandle)?.Clock,
-            Readiness = campaign,
-            ResearchProduction = campaign,
-            World = campaign.GetQuery<ICampaignWorldQuery>(),
-            Landings = campaign.GetQuery<ICampaignLandingQuery>(),
-            BaseDefense = campaign.GetQuery<ICampaignBaseDefenseQuery>(),
-            Interceptions = campaign.GetQuery<ICampaignInterceptionQuery>(),
-            Funding = campaign.GetQuery<ICampaignFundingQuery>(),
-            Battle = campaign.GetQuery<Oxce.Gameplay.Battles.IBattleQuery>(),
-            BattleView = campaign.GetQuery<Oxce.Gameplay.Battles.IBattleViewQuery>(),
-            BattleInventory = campaign.GetQuery<Oxce.Gameplay.Battles.IBattleInventoryQuery>(),
-            BattleBriefing = campaign.GetQuery<Oxce.Gameplay.Battles.IBattleBriefingQuery>(),
+            Player = handle?.Player ?? PlayerId.Local,
+            Clock = handle?.Clock,
+            Readiness = host.GetQuery<ICampaignReadinessQuery>(),
+            ResearchProduction = host.GetQuery<ICampaignResearchProductionQuery>(),
+            World = host.GetQuery<ICampaignWorldQuery>(),
+            Landings = host.GetQuery<ICampaignLandingQuery>(),
+            BaseDefense = host.GetQuery<ICampaignBaseDefenseQuery>(),
+            Interceptions = host.GetQuery<ICampaignInterceptionQuery>(),
+            Funding = host.GetQuery<ICampaignFundingQuery>(),
+            // A session's player gets the session's queries (null while it is unwired); only a host with no session reads the battle itself.
+            Battle = handle is not null ? handle.Battle : battleHost is null ? null : BattlePlayerQueries.ForViewer(battleHost, BattleViewer.LocalPlayer),
         };
     }
+
+    /// <summary>A client built from a player's session handle alone: no campaign is held (ADR 0037).</summary>
+    public static CampaignUiSession ForSession(SessionHandle handle) => ForCampaign(handle, handle, handle);
 }
 
 /// <summary>Keyboard-operated indexed logistics UI; persistence is supplied by App.</summary>

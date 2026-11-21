@@ -192,8 +192,13 @@ public sealed class CampaignLogisticsClientTests
         Assert.Null(wrapped.World);
 
         var typed = CampaignUiSession.ForCampaign(campaign, session, session);
-        Assert.Same(campaign, typed.Readiness);
-        Assert.Same(campaign, typed.ResearchProduction);
+        // The provider publishes adapters, never the campaign itself, and they answer as the campaign does.
+        Assert.NotNull(typed.Readiness);
+        Assert.IsNotType<CampaignState>(typed.Readiness);
+        Assert.IsNotType<CampaignState>(typed.ResearchProduction);
+        Assert.Equal(campaign.QueryNewBaseRestriction(), typed.Readiness.QueryNewBaseRestriction());
+        Assert.Equal(campaign.QueryBaseSites(true).Count, typed.Readiness.QueryBaseSites(true).Count);
+        Assert.NotNull(typed.ResearchProduction);
         Assert.NotNull(typed.World);
         Assert.Same(session, typed.Commands);
 

@@ -16,7 +16,7 @@ public sealed class BattleBriefingScreen : BattleScreenBase
     {
         // The names are the client's composed lines; a second open of the briefing is refused by the rules and ignored.
         Context.Commands.Execute(new BeginBriefing(targetName, craftOrBaseName));
-        _briefing = Context.Briefing.QueryBriefing();
+        _briefing = Context.Queries.QueryBriefing();
         Changed();
     }
 
@@ -37,7 +37,7 @@ public sealed class BattleBriefingScreen : BattleScreenBase
 
     protected override bool Poll()
     {
-        var current = Context.Briefing.QueryBriefing();
+        var current = Context.Queries.QueryBriefing();
         if (Equals(current, _briefing)) return false;
         _briefing = current;
         return true;

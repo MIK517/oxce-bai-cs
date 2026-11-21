@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 272 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 275 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 366 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 367 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 114 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -352,7 +352,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 272 files.
+`src/Oxce.Gameplay` - 275 files.
 
 ### `Oxce.Gameplay`
 
@@ -401,6 +401,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitAttackStopped` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - An attack that turned its unit stopped before it fired (`ProjectileFlyBState::init`'s checks, or the turn running out of time units): the...
 - `UnitCloseQuartersFailed` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A close quarters combat check failed before a shot (the mod's `enableCloseQuartersCombat`): the shooter, the neighbour who struck first,...
 - `UnitMeleeAttacked` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A melee hit was struck (`ExplosionBState` for `BA_HIT`, after the roll): the unit that struck (-1 for none), its weapon, the unit it stru...
+- `BattleUnitController` (record) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - A unit and the player slot that controls it (ADR 0038); `ControllerSlot` is -1 for the AI.
+- `IBattleControllerQuery` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's controller table, for every faction.
+- `IBattleHostQueries` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's host-side queries: the viewer-taking ones and the controller table.
 - `MoveInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s drop: a unit's item goes to a position of an inventory section (a hand, a grid slot, or the ground of the unit'...
 - `AutoPlaceInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s Ctrl click: a ground item goes to the best section that holds it (the cheapest to reach a hand when `Smart`, th...
 - `InventoryFeature` (enum) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - What an inventory screen can ask for beyond the moves: the unload and the pre-battle priming run, the others are refused by their own names.
@@ -592,6 +595,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignOverview` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
 - `CampaignBaseOverview` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
 - `CampaignFacilityOverview` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
+- `ICampaignQueryProvider` (interface) [CampaignQueryProvider.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueryProvider.cs) - The typed read-only queries a host publishes beyond `ICampaignQuery` (world, landings, funding, battle and so on), so a client built from...
+- `CampaignState` (class) [CampaignQueryProvider.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueryProvider.cs)
 - `ICampaignReadinessQuery` (interface) [CampaignReadinessQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignReadinessQueries.cs)
 - `CampaignWeaponReadiness` (record) [CampaignReadinessQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignReadinessQueries.cs)
 - `CampaignCraftReadiness` (record) [CampaignReadinessQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignReadinessQueries.cs)
@@ -774,7 +779,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Gameplay.Sessions`
 
-- `BattleUnitControllers` (class) [BattleUnitControllers.cs](../src/Oxce.Gameplay/Sessions/BattleUnitControllers.cs) - The battle's unit ownership for the session (ADR 0037 rule 2): a unit controlled by a human slot belongs to the player the host maps the...
+- `IBattlePlayerQueries` (interface) [BattlePlayerQueries.cs](../src/Oxce.Gameplay/Sessions/BattlePlayerQueries.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
+- `BattlePlayerQueries` (class) [BattlePlayerQueries.cs](../src/Oxce.Gameplay/Sessions/BattlePlayerQueries.cs) - The `IBattlePlayerQueries` over the battle's host queries and a viewer that is read on every call.
+- `BattleUnitControllers` (class) [BattleUnitControllers.cs](../src/Oxce.Gameplay/Sessions/BattleUnitControllers.cs) - The battle's unit ownership for the session (ADR 0037 rule 2), read from the battle's controller table for every faction: a unit controll...
 - `CampaignSession` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - The host's session layer (ADR 0037): players attach to it, every command carries its sender, unit commands are authorized before the simu...
 - `SessionHandle` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - One player's view of the session: commands are sent as that player and queries are read for that player.
 - `SessionClockStep` (record struct) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - The outcome of one host tick of the geoscape clock.
@@ -1384,7 +1391,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 366 files.
+`tests/Oxce.CompatibilityTests` - 367 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1397,7 +1404,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>358 test classes</summary>
+<details><summary>359 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1430,6 +1437,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleSaveRootTests` ([BattleSaveRootTests.cs](../tests/Oxce.CompatibilityTests/BattleSaveRootTests.cs))
 - `BattleSaveUnitTests` ([BattleSaveUnitTests.cs](../tests/Oxce.CompatibilityTests/BattleSaveUnitTests.cs))
 - `BattleScreensTests` ([BattleScreensTests.cs](../tests/Oxce.CompatibilityTests/BattleScreensTests.cs))
+- `BattleSessionQueryTests` ([BattleSessionQueryTests.cs](../tests/Oxce.CompatibilityTests/BattleSessionQueryTests.cs))
 - `BattleShootingTests` ([BattleShootingTests.cs](../tests/Oxce.CompatibilityTests/BattleShootingTests.cs))
 - `BattleSightCoverageTests` ([BattleSightCoverageTests.cs](../tests/Oxce.CompatibilityTests/BattleSightCoverageTests.cs))
 - `BattleSightTests` ([BattleSightTests.cs](../tests/Oxce.CompatibilityTests/BattleSightTests.cs))

@@ -212,7 +212,7 @@ public sealed class BattleViewTests
         // The session authorizes a unit command by the controller: player 1 cannot select player 0's unit.
         var session = new CampaignSession(campaign, campaign)
         {
-            Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!),
+            Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleHostQueries>()!),
         };
         using var other = session.Attach(new PlayerId(1));
         Assert.Equal("session.unit-not-controlled", Assert.IsType<CampaignActionBlocked>(Assert.Single(other.Execute(new SelectUnit(soldier)).Events)).Code);
@@ -386,7 +386,7 @@ public sealed class BattleViewTests
     public void TheViewModelReadsTheQueriesSelectsThroughCommandsAndKeepsTheCameraWithinTheMap()
     {
         var (campaign, battle, soldier) = Playing();
-        var model = new BattleViewModel(campaign, campaign.GetQuery<IBattleQuery>()!, View(campaign), BattleViewer.LocalPlayer);
+        var model = new BattleViewModel(campaign, Player(campaign));
         Assert.True(model.Refresh());
         Assert.False(model.Refresh());
         Assert.Equal((FirstVehicle, battle.Revision), (model.SelectedUnitId, model.Overview!.Revision));
@@ -429,7 +429,7 @@ public sealed class BattleViewTests
     public void TheViewModelStartsFromTheFirstSelectableUnitWithoutASelectionAndRefusesTheButtonsOnTheEnemysTurn()
     {
         var (campaign, battle, soldier) = Playing();
-        var model = new BattleViewModel(campaign, campaign.GetQuery<IBattleQuery>()!, View(campaign), BattleViewer.LocalPlayer);
+        var model = new BattleViewModel(campaign, Player(campaign));
         battle.SelectedUnitId = null;
         Assert.True(model.Refresh());
         Assert.Null(model.SelectedUnitId);
@@ -437,14 +437,14 @@ public sealed class BattleViewTests
         Assert.Equal(FirstVehicle, model.SelectedUnitId);
         Assert.Equal(FirstVehicle, battle.SelectedUnitId);
         battle.Side = BattleFaction.Hostile;
-        model = new BattleViewModel(campaign, campaign.GetQuery<IBattleQuery>()!, View(campaign), BattleViewer.LocalPlayer);
+        model = new BattleViewModel(campaign, Player(campaign));
         model.Refresh();
         Assert.False(model.LevelUp());
         Assert.False(model.Next());
         Assert.Equal("battle.selection-unavailable", model.Message);
         Assert.NotEqual(soldier, model.SelectedUnitId);
         // A model over nothing reads nothing.
-        var empty = new BattleViewModel(campaign, new NoBattle(), View(campaign), BattleViewer.LocalPlayer);
+        var empty = new BattleViewModel(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, static () => null));
         Assert.False(empty.Refresh());
         Assert.False(empty.CenterOnSelection());
     }
@@ -453,8 +453,8 @@ public sealed class BattleViewTests
     public void TheViewModelFallsBackToTheSavedSelectionFollowsTheBattleAwayAndStartsFromTheEndGoingBack()
     {
         var (campaign, battle, soldier) = Playing();
-        var query = new Switch(campaign.GetQuery<IBattleQuery>()!);
-        var model = new BattleViewModel(campaign, query, View(campaign), BattleViewer.LocalPlayer);
+        var query = new Switch();
+        var model = new BattleViewModel(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, () => query.Off ? null : BattleViewer.LocalPlayer));
         Assert.True(model.Select(soldier));
         // The client's unit goes out; the next refresh follows the saved selection.
         Unit(battle, soldier).Status = BattleUnitStatus.Dead;
@@ -466,7 +466,7 @@ public sealed class BattleViewTests
         Unit(battle, soldier).Status = BattleUnitStatus.Standing;
         Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle, InventoryOnly: true));
         battle.SelectedUnitId = null;
-        model = new BattleViewModel(campaign, query, View(campaign), BattleViewer.LocalPlayer);
+        model = new BattleViewModel(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, () => query.Off ? null : BattleViewer.LocalPlayer));
         model.Refresh();
         Assert.True(model.Next(backwards: true));
         Assert.Equal(soldier, model.SelectedUnitId);
@@ -510,15 +510,11 @@ public sealed class BattleViewTests
         Assert.Null(battle.UndoUnitId);
     }
 
-    private sealed class Switch(IBattleQuery inner) : IBattleQuery
+    private sealed class Switch
     {
         public bool Off { get; set; }
-
-        public BattleOverview? QueryBattle(BattleViewer viewer) => Off ? null : inner.QueryBattle(viewer);
     }
 
-    private sealed class NoBattle : IBattleQuery
-    {
-        public BattleOverview? QueryBattle(BattleViewer viewer) => null;
-    }
+    private static BattlePlayerQueries Player(CampaignState campaign) =>
+        BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer);
 }

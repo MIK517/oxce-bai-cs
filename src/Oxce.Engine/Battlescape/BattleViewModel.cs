@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Sessions;
 
 namespace Oxce.Engine.Battlescape;
 
@@ -11,8 +12,7 @@ namespace Oxce.Engine.Battlescape;
 public sealed class BattleViewModel
 {
     private readonly ICampaignCommandTarget _commands;
-    private readonly IBattleQuery _battle;
-    private readonly IBattleViewQuery _view;
+    private readonly IBattlePlayerQueries _queries;
     private readonly PresentationRevisionGate _gate = new();
     private int? _selected;
     private int _levelRead = -1;
@@ -20,15 +20,14 @@ public sealed class BattleViewModel
     private bool _previewDirty;
     private bool _showReachable;
 
-    public BattleViewModel(ICampaignCommandTarget commands, IBattleQuery battle, IBattleViewQuery view, BattleViewer viewer)
+    public BattleViewModel(ICampaignCommandTarget commands, IBattlePlayerQueries queries)
     {
         _commands = commands ?? throw new ArgumentNullException(nameof(commands));
-        _battle = battle ?? throw new ArgumentNullException(nameof(battle));
-        _view = view ?? throw new ArgumentNullException(nameof(view));
-        Viewer = viewer;
+        _queries = queries ?? throw new ArgumentNullException(nameof(queries));
     }
 
-    public BattleViewer Viewer { get; }
+    /// <summary>Whose view the queries answer for, fixed by the session from the player's controller slots (a player with none shows the local side's).</summary>
+    public BattleViewer Viewer => _queries.Viewer ?? BattleViewer.LocalPlayer;
 
     public BattleCamera Camera { get; } = new();
 
@@ -103,7 +102,7 @@ public sealed class BattleViewModel
     /// </summary>
     public bool Refresh()
     {
-        var overview = _battle.QueryBattle(Viewer);
+        var overview = _queries.QueryBattle();
         if (overview is null)
         {
             var had = Overview is not null;
@@ -117,23 +116,23 @@ public sealed class BattleViewModel
         if (!changed && Camera.ViewLevel == _levelRead && !_previewDirty) return false;
         Overview = overview;
         Camera.SetMap(overview.Width, overview.Length, overview.Height);
-        Selection = _view.QuerySelection(Viewer);
+        Selection = _queries.QuerySelection();
         // The client keeps its own selection while the unit is still the viewer's; otherwise it follows the saved one.
-        if (_selected is not { } own || _view.QueryUnitInfo(Viewer, own) is null) _selected = Selection?.SelectedUnitId;
-        SelectedUnit = _selected is { } id ? _view.QueryUnitInfo(Viewer, id) : null;
-        Actions = _selected is { } unit ? _view.QueryLegalActions(Viewer, unit) : null;
+        if (_selected is not { } own || _queries.QueryUnitInfo(own) is null) _selected = Selection?.SelectedUnitId;
+        SelectedUnit = _selected is { } id ? _queries.QueryUnitInfo(id) : null;
+        Actions = _selected is { } unit ? _queries.QueryLegalActions(unit) : null;
         _levelRead = Camera.ViewLevel;
-        Level = _view.QueryLevel(Viewer, Camera.ViewLevel);
+        Level = _queries.QueryLevel(Camera.ViewLevel);
         // The preview and the reachable tiles are the rules' answers for the selected unit now; a new revision or level asks again.
         // No path preview while an action is aimed (ActionMenuState::btnActionMenuItemClick removes it, and targeting draws none).
-        Path = Aiming is null && _selected is { } walker && _previewTile is var (x, y) ? _view.QueryPath(Viewer, walker, new BattlePosition(x, y, Camera.ViewLevel)) : null;
-        Reachable = _showReachable && _selected is { } reacher ? _view.QueryReachable(Viewer, reacher) : null;
+        Path = Aiming is null && _selected is { } walker && _previewTile is var (x, y) ? _queries.QueryPath(walker, new BattlePosition(x, y, Camera.ViewLevel)) : null;
+        Reachable = _showReachable && _selected is { } reacher ? _queries.QueryReachable(reacher) : null;
         _previewDirty = false;
         // An aim belongs to the unit and weapon it was opened for: another selection, or a weapon that left the hand, ends it.
         if ((Aiming?.ItemId ?? Menu?.ItemId) is { } weapon && (SelectedUnit is null || SelectedUnit.UnitId != (Menu?.UnitId ?? SelectedUnit.UnitId) ||
                 SelectedUnit.RightHand?.ItemId != weapon && SelectedUnit.LeftHand?.ItemId != weapon && SelectedUnit.SpecialWeaponIds?.Contains(weapon) != true)) CancelAim();
         Aim = Aiming is { Kind: not (BattleAimKind.Launch or BattleAimKind.Hit) } aiming && _aimTile is var (ax, ay, force) && _selected is { } shooter
-            ? _view.QueryAim(Viewer, shooter, aiming.ItemId, aiming.Kind, new BattlePosition(ax, ay, Camera.ViewLevel), force)
+            ? _queries.QueryAim(shooter, aiming.ItemId, aiming.Kind, new BattlePosition(ax, ay, Camera.ViewLevel), force)
             : null;
         return true;
     }
@@ -203,7 +202,7 @@ public sealed class BattleViewModel
             Message = UfopaediaCode;
             return false;
         }
-        Menu = _view.QueryAimMenu(Viewer, unit.UnitId, item.ItemId);
+        Menu = _queries.QueryAimMenu(unit.UnitId, item.ItemId);
         // The medikit, scanner, mind probe and psi amp lines are branch 6's: the menu opens with what it can list, and says what it cannot.
         if (Menu is { Unsupported.Length: > 0 }) Message = Menu.Unsupported;
         return Menu is not null;

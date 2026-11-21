@@ -399,7 +399,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private bool OpenInventory()
     {
         // Asked of the rules now: the camera's cached actions may be older than the battle.
-        var actions = Model.SelectedUnitId is { } unit ? Context.View.QueryLegalActions(Context.Viewer, unit) : null;
+        var actions = Model.SelectedUnitId is { } unit ? Context.Queries.QueryLegalActions(unit) : null;
         if (actions is null || !actions.Actions.Contains(BattleActionKind.OpenInventory))
         {
             Message = "battle.inventory-unavailable";

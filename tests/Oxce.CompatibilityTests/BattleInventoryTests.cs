@@ -486,11 +486,11 @@ public sealed class BattleInventoryTests
     public void TheSessionMapsAHumanControlledUnitToItsPlayerAndAiUnitsToNobody()
     {
         var (campaign, _, soldier) = Open();
-        var controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        var controllers = new BattleUnitControllers(campaign.GetQuery<IBattleHostQueries>()!);
         Assert.Equal(PlayerId.Local, controllers.ControllerOf(soldier.Id));
         Assert.Null(controllers.ControllerOf(1000000));
         Assert.Null(controllers.ControllerOf(12345));
-        Assert.Equal(new PlayerId(3), new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!, static _ => new PlayerId(3)).ControllerOf(soldier.Id));
+        Assert.Equal(new PlayerId(3), new BattleUnitControllers(campaign.GetQuery<IBattleHostQueries>()!, static _ => new PlayerId(3)).ControllerOf(soldier.Id));
         Assert.True(new MoveInventoryItem(soldier.Id, Grenade, "STR_BELT", 0, 0) is IUnitCommand { UnitId: var id } && id == soldier.Id);
     }
 

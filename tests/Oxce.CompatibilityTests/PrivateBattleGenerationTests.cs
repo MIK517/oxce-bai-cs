@@ -329,7 +329,7 @@ public sealed class PrivateBattleGenerationTests
     private static string? AssertPlaysOrIsRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, string staged = "")
     {
         var label = battle.TerrainId + "/" + battle.MapScriptId + staged;
-        var context = Context(campaign, BattleViewer.LocalPlayer);
+        var context = Context(campaign);
         Assert.True(context.Open("Target", "Craft"));
         Assert.IsType<BattleBriefingScreen>(context.Screens.Top);
         Press(context.Screens, 13);
@@ -373,7 +373,7 @@ public sealed class PrivateBattleGenerationTests
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
         var restored = BattleStartTests.Battle(reloaded);
         Assert.Equal((BattlePhase.InProgress, 1), (restored.Phase, restored.Turn));
-        var again = Context(reloaded, BattleViewer.LocalPlayer);
+        var again = Context(reloaded);
         Assert.True(again.Open());
         var shown = Assert.IsType<BattlescapeClient>(again.Screens.Top);
         Assert.Equal(1, again.Screens.Count);
@@ -420,7 +420,7 @@ public sealed class PrivateBattleGenerationTests
         var reloaded = OxceSaveAdapter.Load(text, "battle.sav", loaded.Content, new SplitMix64RandomSource(17),
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
         Assert.Equal(BattlePhase.Briefing, BattleStartTests.Battle(reloaded).Phase);
-        var again = Context(reloaded, BattleViewer.LocalPlayer);
+        var again = Context(reloaded);
         Assert.True(again.Open("Target", "Craft"));
         Assert.IsType<BattleBriefingScreen>(again.Screens.Top);
         return code;
@@ -430,13 +430,12 @@ public sealed class PrivateBattleGenerationTests
     /// The screens' context over a session: the commands go through the local player's handle, so unit commands are authorized against the
     /// battle's controllers as in the host (the session lives as long as the campaign it wraps).
     /// </summary>
-    internal static BattleUiContext Context(CampaignState campaign, BattleViewer viewer)
+    internal static BattleUiContext Context(CampaignState campaign)
     {
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        session.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        session.UseCampaign(campaign);
         var local = session.Attach(PlayerId.Local);
-        return new(local, campaign.GetQuery<IBattleQuery>()!, campaign.GetQuery<IBattleViewQuery>()!, campaign.GetQuery<IBattleInventoryQuery>()!,
-            campaign.GetQuery<IBattleBriefingQuery>()!, viewer, new ScreenNavigator());
+        return new(local, local.Battle!, new ScreenNavigator());
     }
 
     private static void Press(ScreenNavigator screens, uint key) =>

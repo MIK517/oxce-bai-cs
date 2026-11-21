@@ -27,7 +27,7 @@ public sealed class GeoscapeBattleHostTests
     {
         host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         local = host.Attach(PlayerId.Local);
-        host.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        host.UseCampaign(campaign);
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
@@ -117,7 +117,7 @@ public sealed class GeoscapeBattleHostTests
         campaign.Execute(new ConfirmBriefing());
         campaign.Execute(new StartFirstTurn());
         var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        host.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        host.UseCampaign(campaign);
         using var local = host.Attach(PlayerId.Local);
         using var guest = host.Attach(new PlayerId(7));
         var battle = campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer)!;

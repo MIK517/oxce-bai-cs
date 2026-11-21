@@ -22,7 +22,7 @@ public sealed partial class GeoscapeClient
     /// <summary>The battle screens' shared context while a battle is open, for tests and the host.</summary>
     public BattleUiContext? BattleContext => _battle;
 
-    private bool CanHostBattle => _session is { Battle: not null, BattleView: not null, BattleInventory: not null, BattleBriefing: not null };
+    private bool CanHostBattle => _session.Battle is not null;
 
     /// <summary>
     /// Watches the session's battle and opens its screens once when the stack is free. The turn-1 save is requested by the
@@ -33,7 +33,7 @@ public sealed partial class GeoscapeClient
     private void PollBattle()
     {
         if (!CanHostBattle) return;
-        var overview = _session.Battle!.QueryBattle(BattleViewer.LocalPlayer);
+        var overview = _session.Battle!.QueryBattle();
         if (overview is null)
         {
             _battleShown = false;
@@ -48,8 +48,7 @@ public sealed partial class GeoscapeClient
     /// <summary>Pushes the screen of the battle's phase. The briefing names are the client's; this client has none yet.</summary>
     private void OpenBattle()
     {
-        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _session.BattleView!, _session.BattleInventory!,
-            _session.BattleBriefing!, BattleViewer.LocalPlayer, _screens, _setup.Font, _setup.Localize);
+        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _screens, _setup.Font, _setup.Localize);
         _battle.FirstTurnStarted = RequestTurnOneSave;
         if (!_battle.Open(_briefingNames.Target, _briefingNames.CraftOrBase)) return;
         // The lines are the briefing's of this battle only: a battle loaded later is named by its save, not by these.

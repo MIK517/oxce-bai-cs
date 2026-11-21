@@ -74,7 +74,7 @@ public sealed class PrivateBattleSaveTests
         AssertFreeUnitWalks(path, content, options);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.
-        var context = PrivateBattleGenerationTests.Context(loaded.Campaign, BattleViewer.LocalPlayer);
+        var context = PrivateBattleGenerationTests.Context(loaded.Campaign);
         Assert.True(context.Open());
         Assert.Equal(1, context.Screens.Count);
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
@@ -132,7 +132,7 @@ public sealed class PrivateBattleSaveTests
         var name = Path.GetFileName(path);
         var campaign = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign;
         var battle = BattleStartTests.Battle(campaign);
-        var context = PrivateBattleGenerationTests.Context(campaign, BattleViewer.LocalPlayer);
+        var context = PrivateBattleGenerationTests.Context(campaign);
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         var view = campaign.GetQuery<IBattleViewQuery>()!;

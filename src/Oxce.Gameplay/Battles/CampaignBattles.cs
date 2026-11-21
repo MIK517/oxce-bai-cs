@@ -31,7 +31,7 @@ internal interface ICampaignDeploymentHandOver
 /// The campaign's battle (<c>SavedGame::_battleGame</c>): at most one, generated from the pending deployment
 /// request. While it exists the campaign refuses every strategic command and time.
 /// </summary>
-internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery
+internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries
 {
     internal static readonly CampaignReason BattleInProgress = new("battle.in-progress",
         "A battle is in progress; the campaign continues after its debriefing.");
@@ -78,6 +78,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Query<IBattleBriefingQuery>(this);
         registry.Query<IBattleInventoryQuery>(this);
         registry.Query<IBattleViewQuery>(this);
+        registry.Query<IBattleHostQueries>(this);
         registry.Command<StartBattle>(command => Start(command));
         // The pre-battle flow needs the campaign's storage, layouts and trial, so its handlers stay here; they run through the runtime's fault path.
         registry.Command<BeginBriefing>(command => Guarded(() => BeginBriefing(command)));
@@ -175,6 +176,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>The runtime of the held battle, or null for none.</summary>
     internal BattleRuntime? Runtime => _runtime;
+
+    public IReadOnlyList<BattleUnitController> QueryControllers() => campaign.Read(() => _battle is { } battle
+        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction,
+            unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1)).ToArray()
+        : []);
 
     public BattleOverview? QueryBattle(BattleViewer viewer) => campaign.Read(() => _battle?.Overview(viewer));
 

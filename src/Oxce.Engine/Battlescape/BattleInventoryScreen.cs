@@ -74,7 +74,7 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
 
     private void Reload()
     {
-        _view = UnitId() is { } id ? Context.Inventory.QueryInventory(Context.Viewer, id) : null;
+        _view = UnitId() is { } id ? Context.Queries.QueryInventory(id) : null;
         _item = Math.Clamp(_item, 0, Math.Max(0, Items.Count - 1));
         _slot = Math.Clamp(_slot, 0, Math.Max(0, (_view?.Slots.Count ?? 1) - 1));
     }
@@ -137,13 +137,13 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
         if (_view is not { } view || CurrentItem is not { } item || CurrentSlot is not { } slot) return;
         IReadOnlyList<BattleInventoryCell> cells = slot.Cells.Count == 0 ? [new BattleInventoryCell(0, 0)] : slot.Cells;
         foreach (var cell in cells)
-            if (Context.Inventory.CheckInventoryMove(Context.Viewer, view.UnitId, item.ItemId, slot.Id, cell.X, cell.Y) is null)
+            if (Context.Queries.CheckInventoryMove(view.UnitId, item.ItemId, slot.Id, cell.X, cell.Y) is null)
             {
                 Run(new MoveInventoryItem(view.UnitId, item.ItemId, slot.Id, cell.X, cell.Y, shift));
                 return;
             }
         // No place accepts it: the rules' reason for the first cell is the one shown.
-        Message = Context.Inventory.CheckInventoryMove(Context.Viewer, view.UnitId, item.ItemId, slot.Id, cells[0].X, cells[0].Y) ?? "";
+        Message = Context.Queries.CheckInventoryMove(view.UnitId, item.ItemId, slot.Id, cells[0].X, cells[0].Y) ?? "";
     }
 
     private void Run(ICampaignCommand command)

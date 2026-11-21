@@ -153,7 +153,7 @@ internal static class BattleAcceptanceCombat
     {
         (times, blastTimes) = ([], []);
         var model = screen.Model;
-        var view = context.View;
+        var view = context.Queries;
         string? refusal = null;
         string? description = null;
         var blasts = 0;
@@ -196,7 +196,7 @@ internal static class BattleAcceptanceCombat
                 refusal ??= model.Message.Length != 0 ? model.Message : $"no prime line ({string.Join(",", model.Menu?.Items.Select(line => line.Kind) ?? [])}; {model.Menu?.Reason})";
                 model.CancelAim();
             }
-            var targets = (view.QueryLevel(BattleViewer.LocalPlayer, at.Z)?.Tiles ?? []).Where(tile => tile.UnitId is null && Distance(tile.Position, at) is >= 3 and <= 9)
+            var targets = (view.QueryLevel(at.Z)?.Tiles ?? []).Where(tile => tile.UnitId is null && Distance(tile.Position, at) is >= 3 and <= 9)
                 .OrderBy(tile => Distance(tile.Position, at)).ThenBy(tile => tile.Position.X).ThenBy(tile => tile.Position.Y).Take(30).ToList();
             var landed = false;
             if (targets.Count == 0) refusal ??= "no discovered tile to throw at";
