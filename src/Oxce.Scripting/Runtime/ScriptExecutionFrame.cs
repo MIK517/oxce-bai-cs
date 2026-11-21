@@ -19,6 +19,21 @@ public struct ScriptRuntimeValue
 
     public int Scalar { get; private set; }
 
+    /// <summary>The second and third component of a <c>Position</c> value (the first is <see cref="Scalar"/>); zero for any other value.</summary>
+    public int Y { get; private set; }
+
+    /// <inheritdoc cref="Y"/>
+    public int Z { get; private set; }
+
+    /// <summary>A <c>Position</c> value as a host binding sees it: three consecutive registers read or written as one argument.</summary>
+    public static ScriptRuntimeValue FromPosition(int x, int y, int z) => new()
+    {
+        Kind = ScriptRuntimeValueKind.Scalar,
+        Scalar = x,
+        Y = y,
+        Z = z,
+    };
+
     public readonly string? Text => Kind == ScriptRuntimeValueKind.Text ? _text : null;
 
     public readonly object? Reference => Kind == ScriptRuntimeValueKind.Reference ? _reference : null;

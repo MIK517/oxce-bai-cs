@@ -27,7 +27,7 @@ internal sealed partial class BattleState
         unit.Ai is { } ai ? (BattleFaction)ai.TargetFaction : BattleAiState.DefaultTargetFaction(unit.OriginalFaction);
 
     /// <summary>BattleUnit::getIntelligence: the turns the AI remembers a target (a soldier's is 2).</summary>
-    private static int IntelligenceOf(BattleUnit unit) =>
+    internal static int IntelligenceOf(BattleUnit unit) =>
         unit.SoldierId is null && unit.UnitRule is { } rule ? rule.Intelligence : 2;
 
     /// <summary>BattleUnit::isSniper: the unit rule's <c>sniper</c> is above 0 (a soldier has none).</summary>

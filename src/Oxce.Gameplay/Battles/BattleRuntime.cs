@@ -74,6 +74,8 @@ internal sealed class BattleRuntime
 
         public BattleSoldierDescription? DescribeSoldier(int soldierId) => live.DescribeSoldier(soldierId);
 
+        public BattleSoldier? SoldierOf(int soldierId) => live.SoldierOf(soldierId);
+
         public void KillSoldier(int soldierId, BattleUnitKillSnapshot cause)
         {
         }

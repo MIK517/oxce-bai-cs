@@ -509,6 +509,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             return new(soldier.Personal.Name, RankString(soldier));
         }
 
+        public BattleSoldier? SoldierOf(int soldierId) => campaign.BattleSoldier(soldierId);
+
         /// <summary>Soldier::getRankString: the soldier type's own rank names, or the defaults.</summary>
         private string RankString(BattleSoldier soldier)
         {

@@ -392,6 +392,20 @@ public static partial class ScriptVm
             {
                 arguments[index] = ReadValue(operands[index + 1]);
             }
+            // A Position argument occupies three registers; the provider sees it as one value.
+            var runtimeIndex = 0;
+            for (var declared = 0; declared < declaration.Parameters.Count; declared++)
+            {
+                var parameter = declaration.Parameters[declared];
+                if (parameter.Type.Id == ScriptPrimitiveTypes.Separator) continue;
+                if (IsPosition(parameter.Type) && operands[runtimeIndex + 1].Kind == ScriptOperandKind.Register)
+                {
+                    var first = RegisterIndex(_program, operands[runtimeIndex + 1].Scalar);
+                    arguments[runtimeIndex] = ScriptRuntimeValue.FromPosition(
+                        _registers[first].Scalar, _registers[first + 1].Scalar, _registers[first + 2].Scalar);
+                }
+                runtimeIndex++;
+            }
             ScriptBindingResult result;
             if (provider.ContextHandler is not null)
             {
@@ -435,6 +449,16 @@ public static partial class ScriptVm
                 }
                 if (parameter.Writable)
                 {
+                    if (provider.ContextHandler is not null && IsPosition(parameter.Type))
+                    {
+                        var at = operands[runtimeParameterIndex + 1].Scalar;
+                        var position = arguments[runtimeParameterIndex];
+                        WriteValue(at, ScriptRuntimeValue.FromScalar(position.Scalar));
+                        WriteValue(at + sizeof(int), ScriptRuntimeValue.FromScalar(position.Y));
+                        WriteValue(at + 2 * sizeof(int), ScriptRuntimeValue.FromScalar(position.Z));
+                        runtimeParameterIndex++;
+                        continue;
+                    }
                     WriteValue(operands[runtimeParameterIndex + 1].Scalar, arguments[runtimeParameterIndex]);
                     if (arguments[runtimeParameterIndex].Kind == ScriptRuntimeValueKind.Scalar)
                     {
@@ -446,6 +470,11 @@ public static partial class ScriptVm
             arguments.Clear();
             return true;
         }
+
+        private static readonly ScriptTypeId PositionType =
+            ReferenceScriptApiCatalog.Instance.TryGetType("Position", out var position) ? position!.Id : default;
+
+        private static bool IsPosition(ScriptTypeRef type) => type.Id == PositionType && !type.IsReference;
 
         private bool EvaluateCondition(ReadOnlySpan<ScriptOperand> operands)
         {

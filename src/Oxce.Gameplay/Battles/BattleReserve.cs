@@ -71,7 +71,7 @@ internal sealed partial class BattleState
         KneelReserved && !unit.Kneeled && AllowsKneeling(unit) ? BattleUnit.KneelDownCost : 0;
 
     /// <summary>BattleUnit::getSpecialWeapon's candidates: the unit's special weapons that are in the battle, in its order.</summary>
-    private IEnumerable<BattleItem> SpecialWeapons(BattleUnit unit)
+    internal IEnumerable<BattleItem> SpecialWeapons(BattleUnit unit)
     {
         foreach (var id in unit.SpecialWeaponIds)
             if (ItemById(id) is { } special) yield return special;

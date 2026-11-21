@@ -40,7 +40,7 @@ internal sealed partial class BattleState
     internal IEnumerable<BattleItem> ItemsOnTile(BattlePosition tile) =>
         _items.Where(item => item.Tile == tile && item.Slot == GroundSlot).OrderBy(static item => item.ArrivalOrder);
 
-    private RuntimeBattleInventory? Section(string id) =>
+    internal RuntimeBattleInventory? Section(string id) =>
         RequiredRules.Battle.Equipment.Inventories.FirstOrDefault(inventory => inventory.Id == id);
 
     private RuntimeBattleInventory? Ground() =>
@@ -108,7 +108,7 @@ internal sealed partial class BattleState
     /// BattleItem::getMoveToCost: the cost between two sections (none within one), free stays free, a drop from a hand costs the
     /// section's cost, else the item's move cost percentage (at least 1). Null when the table has no entry (the reference reads past it).
     /// </summary>
-    private static int? MoveToCost(BattleItem item, RuntimeBattleInventory from, RuntimeBattleInventory to)
+    internal static int? MoveToCost(BattleItem item, RuntimeBattleInventory from, RuntimeBattleInventory to)
     {
         int cost;
         if (from.Id == to.Id) cost = 0;
@@ -257,7 +257,7 @@ internal sealed partial class BattleState
         item.SlotY = y;
     }
 
-    private BattleItem? HandItem(BattleUnit unit, bool right) =>
+    internal BattleItem? HandItem(BattleUnit unit, bool right) =>
         OrderedInventoryOf(unit).FirstOrDefault(item => Section(item.Slot) is { } section && (right ? section.IsRightHand : section.IsLeftHand));
 
     private static RuntimeItemRule? ItemRule(BattleItem item) =>

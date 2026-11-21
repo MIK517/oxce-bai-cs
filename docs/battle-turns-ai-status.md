@@ -21,7 +21,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S4 contracts and layering (B5) | Done (uncommitted, awaiting audit) |
 | S5 one projection per rule family (A5, first part) | Done (uncommitted, awaiting audit) |
 | S6 rule references on units and items (A5, second part) | Done (uncommitted, audit findings closed) |
-| S7 battle script object model (C2, first part) | Not started |
+| S7 battle script object model (C2, first part) | Done except the tag getters and the mod's resource offsets (uncommitted, audit findings closed, awaiting the driver's full verify) |
 | S8 the visibility script family end to end (C2, second part) | Not started |
 | S9 the end of a side's turn | Not started |
 | S10 the start of a unit's turn, environmental conditions | Not started |
@@ -391,9 +391,91 @@ Port structure, no reference function (`BattleItem::_rules`, `BattleUnit::_unitR
   depth case assert `soldier.Armor` is the transformed armor's rule object). The existing battle classes are the "no outcome changes" check.
 - Verified: the full suites passed (5117/5117) before the audit's fixes; after them `BattleSaveItemTests`, `BattleCasualtyTests` and `BattleStartTests` pass and `verify.py --quick` ran (below).
 
+## S7 — Battle script object model (C2, first part)
+
+Reference: `Savegame/BattleUnit.cpp` (`ScriptRegister`, the `*Script` wrappers above it), `Savegame/BattleItem.cpp`, `Savegame/Tile.cpp` (`Position` and `Tile`),
+`Engine/Script.cpp` (the host-call and register layout), `Battlescape/Position.h` (`Sint16` components).
+
+- **Scope: the const closure.** `BattleScriptBindings.Reachable(catalog, "visibilityUnit")` is the catalog's bindings of the parser's group that a const
+  parser can call: every binding with no `ptre` parameter (a script may declare `var ptr X x;` of any type, so the reach from the parser's inputs is not a limit),
+  but the four `ByFaction` forms (below). It is 382 bindings (an editable receiver, such as `getMoraleMax`, `getSpawnUnit*` and `getVisibleUnitsCount`, which the
+  reference registers non-const, is not in it). The write side (setters, `makeDiscovered`, `disableIndicators`) is branch 8's, with the writable families. The
+  const getters of `BattleGame`, `GeoscapeGame`, `Time`, `Country` and `RuleCountry` (37 declarations) are in the closure but are not the write side: no input of
+  `visibilityUnit` is such an object, so a script holds only a null of them, and `RegisterNullOnly` answers each result's default (0, null, empty text) as the
+  reference's null receiver does. The real values come with the parsers that hand those objects over (branch 8); `phase-7-plan.md`'s S7 row says so.
+- **Bound now (140 declarations, 12 binding families; the whole closure is 140 + 185 + 37 null-only + 20 left).** `BattleScriptBindings` (`Oxce.Gameplay.Battles`, internal) holds one handler per catalog name;
+  `BattleScriptHost(battle).Providers(program)` builds the VM's `ScriptHostBindings` for a compiled program (unbound names are left out, so the VM reports
+  a missing provider). `Position` (`set`, `add`, `sub`, `mul` by int and by `Position`, `muldiv`, `getX`..`addZ`; components wrap to `Sint16` and a zero
+  `muldiv` divisor clears the position), `Tile` (position, fire, smoke, shade, discovery bits, unit, tile and voxel distances, special tile types; `BattleScriptTile`
+  is the receiver), `BattleItem` (id, rule, corpse unit, owner, previous owner, slot, glow, total weight, ammunition and fuse values, heal items, move cost
+  percent) and `BattleUnit` (identity and rank, status flags, stats and current values with their maxima, armor by side, wounds, `Stats.*`, `Exp.*`, move
+  costs, view distances, hands, position, spotted counters, `reduceBy*`, rule references, tile shade).
+- **VM change.** A `Position` is three registers; a host call now sees it as one value (`ScriptRuntimeValue.FromPosition`, `Y`, `Z`) and writes it back to the
+  three registers (`ScriptVmCore.InvokeHost`, only for context providers). Before, no binding could read or write a `Position`. The compiler follows (audit
+  closure): `var Position q p;`, `set q p` (the compiler's own two-parameter `set`, which the battle host answers with a whole-value copy, as it does for pointers
+  and `null`; the four-parameter `set` stays the three-int constructor), `clear p` and `swap p q` act on all three registers, a declaration with no value clears all
+  three, and `if eq p q` (the reference's `test_eq` on Positions) is refused at compile time with a message naming Position (no clause form for a three-register
+  compare; scripts compare the components). The VM's per-call loop over a declaration's parameters is an indexed loop: a `foreach` allocated an enumerator per host
+  call, which broke `StrategicWorldEnduranceTests`' per-UFO allocation bound (the full verify's one failure).
+- **The `ByFaction` getters are not callable.** `getTurnsSinceSpottedByFaction` and `getTurnsLeftSpottedForSnipersByFaction` (and the two setters) take a
+  `UnitFaction` the script metadata leaves out, so the reference's `overloadCustomProc` never matches them and no script compiles a call. `ScriptCompiler.ReferenceUncallableBindings`
+  makes them an unknown operation here too, and `Reachable` leaves them out (the catalog lists them with a parameter fewer than the native function has).
+- **Decisions.** A unit off the map reads position (-1, -1, -1) (the reference's value for a unit outside the map); `getWalkingPhase` is 0 (the walking
+  animation phase is client state in this port); `getReactionScore` truncates with the x64 conversion (NaN and out of range become `int.MinValue`).
+  `RuleUnit` is the family value (`rules.Units[...]`), not its battle projection, and a soldier has none. Made internal for the bindings:
+  `BattleState.IsFearable`, `IsWoundable`, `ReduceByBravery`, `ReduceByResistance`, `IntelligenceOf`, `GlowRange`, `Glows`, `HandItem`.
+- **Second portion (the remaining 205 declarations: 185 bound, 20 deferred).**
+  - *Rule getters* (`BattleScriptRuleBindings.cs`): each reachable `RuleArmor`, `RuleDamageType`, `RuleInventory`, `RuleItem`, `RuleMod`, `RuleResearch`,
+    `RuleSkill`, `RuleSoldier` and `RuleUnit` name is registered by the catalog and answered by the strategic scripts' own readers
+    (`WorldDetectionRuleQueries`, `WorldDetectionTextQueries`, `WorldDetectionDamageQueries`, `WorldDetectionItemQueries`, `WorldDetectionArmorLinks`), so the
+    battle and the strategic scripts see one object per rule (`RuntimeItemRule`, `RuntimeArmorRule`, `RuntimeSoldierRule`, `RuntimeUnitRule`,
+    `RuntimeInventoryRule`, `RuntimeItemDamageRule`, the topic's id string for `RuleResearch`, the catalog for `RuleMod`) and the rule getters have one implementation.
+    The `getDamageTo*` results truncate with the x64 conversion. `RuleInventory.getMoveToCost` answers 0 for a null slot or a missing cost entry (the reference
+    reads through a null pointer or past the table there). `RuleMod.getSmokeReduction` leaves its value for a null mod.
+  - *Soldier resolver (the open design).* The battle holds only `SoldierId`, so `IBattleCampaignLink` gained `SoldierOf(int)` (a default member answering null; `BattleLink`
+    answers `CampaignState.BattleSoldier`, `TrialLink` delegates), the link `Battles` already had for the kill statistics and the memorial. `BattleScriptHost.Soldier(unit)`
+    turns it into `BattleScriptSoldier` (id, `BattleSoldier`, the type's `RuntimeSoldierRule`), one object per soldier for the host's life (so `eq` on two reads is true, as for the
+    reference's `Soldier*`; `Tile(index)` likewise): null for a non-soldier, a battle with no link, an unknown ID and a soldier with no personal state (the reference still has a `Soldier*` there; the case is unreachable for a campaign soldier). Nothing in
+    `Battles` names `Sessions`; `Battles` names `Campaigns` already (`CampaignBattles`, `IBattleCampaignLink`), and `NamespaceLayeringTests` still passes. A dead soldier resolves (as `getSoldier`
+    in the reference finds the memorial). `GeoscapeSoldier` binds id, rank, gender, look, look variant, health and mana missing, wound recovery (`ceil` of the recovery), the
+    `Stats.*` current stats and `getRuleSoldier`; `BattleUnit` binds `getGeoscapeSoldier`, `getRuleSoldier`, `getLook` and `getLookVariant` (0 for a non-soldier).
+  - *Items and inventory* (`BattleScriptInventoryBindings.cs`): `getAmmoItem` and `getAmmoForSlot` (the raw loaded item, slot checked), `getAmmoForAction` (the const form,
+    `AmmoForActionType`), `getMoveToCost` (`MoveToCost`, 0 without slot or target), `getActionCost.getTimeUnits` (`BattleUnit.ActionCost`, -1 without the unit),
+    `getFuseTimerDefault` (`FuseTimerDefault`, -1 for null); `BattleUnit.getInventoryItem` (index, rule, section, section and rule) and `getSpecialItem` (index) with
+    `.size` and the loop (`.init` and `.list`, the compiler's hidden pair, registered under their names). Made internal: `Section`, `MoveToCost`, `SpecialWeapons`.
+- **Left (20 declarations, named in the pin).** The `getTag` getters (`BattleItem`, `BattleUnit`, `GeoscapeSoldier`, `RuleArmor`, `RuleItem`, `RuleMod`,
+  `RuleResearch`, `RuleSkill`, `RuleSoldier`: 9 names, 12 declarations with the three that have two overloads): they read the content's tag tables, owner-by-owner initial values and the
+  mod's globals, which `RuntimeContent.Tags` and `InitialValues` hold and `RuntimeRuleCatalog` does not, and the unit's and item's own script values (state the
+  port does not keep on `BattleUnit` and `BattleItem` yet). `RuleMod`'s eight `getSoundOffset*` and `getSpriteOffset*` (the loader's runtime sound and sprite
+  sets, which the port does not build). Each stays unbound, so the VM reports a missing provider. The last test of `BattleScriptBindingTests` pins these names and the
+  count, so a new binding or a deferral has to change it.
+- Tests (`BattleScriptBindingTests`, compiled `visibilityUnit` scripts run with the parser's inputs on the sight tests' arena): unit getters against the
+  unit's own values (out-of-range side and body part answer 0), statuses, the view-distance rule, null receivers, `Position` operations and wrapping, tile
+  getters and distances, the tile's unit, items through the hands, and the reachable/bound/deferred partition. Mutation-checked: `SideMax` 6 and a dropped `Position.Z` write each fail a test.
+- Second-portion tests (`BattleScriptRuleBindingTests`, a partial of the same class): rule getters against the unit's armor, its item's rule and damage, the inventories and the mod
+  (including a rule found by type being the item's own object), the soldier through a fake link (every getter, ceil, the missing-stat zero, the non-soldier, an unknown ID and no
+  link), the real campaign link resolving the arena's soldier, and the ammunition, fuse, action cost, loop, size, index, rule and section lookups. The pin lists the 17 names left.
+  Mutation-checked: `Floor` for the wound recovery's `Ceiling` fails a test.
+- Audit closure (`BattleScriptBindingCoverageTests.cs`, a third partial of the class, 12 tests): every unit getter against a distinctive field value (rank, gender,
+  mana, energy, floating, kneeled, aggression, the move costs, the spotted counters, `Exp.*`, recolor, `reduceBy*` with the out-of-range type, the rule unit, the
+  camouflage branch), every item getter (weight with ammunition, ammo, special, heal, painkiller, stimulant, move cost percent, fuse, owners, slot), a clipless item
+  reading 255 rounds (`BattleState.AmmoQuantityOf`), `getGlow` as the flare predicate alone (`BattleState.Glows`: no `StatBonus` call, a counting hook proves it), the
+  integer `RuleItem` getters of a null rule answering 0, the rule lookups with a target that is not the first item and the exact move-to-cost, pointer and `Position`
+  assignment, the `Position` clear, swap and refused compare, the refused `ByFaction` forms, one object per soldier and per tile, and the 37 null-only getters. Mutation-checked
+  (each fails a test): `AmmoQuantity` for `AmmoQuantityOf`, `GlowRange` for `Glows`, the null item rule, the soldier and tile caches, the two-parameter `set`, one register
+  for a Position declaration's clear and initialiser, the clear and swap expansion, the uncallable set, the Position condition refusal, the VM's `foreach` (the endurance test).
+- Verified: `BattleScriptBindingTests` passes (25) and `NamespaceLayeringTests` (4); `StrategicWorldEnduranceTests` passes (6); `verify.py --quick` passed (format, code map, refusal inventory); the driver runs the full suites.
+
 ## Next
 
-1. S7 (C2, first part): the battle script object model, see the plan row. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are
+1. S7 last part (C2): the 20 declarations the pin names. The tag getters first: give the battle the content's tags (`RuntimeContent.Tags`, `InitialValues`; the
+   strategic scripts' `CampaignWorld.InvokeDetectionTag` and `PrepareDetectionRuleTags` are the pattern, but they are private to `CampaignWorld` and read the campaign's
+   content, so lift the tag name table and the per-rule initial values into a shared reader the battle host also uses), the unit's and item's own script values (state on
+   `BattleUnit` and `BattleItem` that does not exist yet and must be saved), the soldier's tags (`GeoscapeSoldier.getTag`, through the link) and `RuleMod.getTag` (the
+   mod's globals). Then the `RuleMod` sound and sprite offsets, if the mod loader keeps the runtime sets (otherwise a named refusal that says so). The pin in
+   `BattleScriptBindingTests` then becomes "no reachable binding unbound". S8 retires `battle.visibility-script-unsupported` only after this (the plan's S8 row
+   says so). Known cost for S8's sight-timing baseline: `getInventoryItem` and `getSpecialItem` rebuild and sort the unit's list on every call and loop step
+   (O(n^2 log n) over a loop of n items); cache the list per call when it shows up. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are
    `item.Rule` and `item.BattleRule`; a code path that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`).
    Build on S4: new battle commands, events, views and reasons go in
    `Oxce.Gameplay.Contracts` (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still

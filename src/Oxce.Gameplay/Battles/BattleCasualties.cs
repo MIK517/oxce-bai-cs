@@ -22,6 +22,12 @@ internal interface IBattleCampaignLink
     /// <summary>A geoscape soldier's name and rank string (<c>Soldier::getName</c>, <c>getRankString</c>), or null for an ID no soldier has.</summary>
     BattleSoldierDescription? DescribeSoldier(int soldierId);
 
+    /// <summary>
+    /// <c>SavedGame::getSoldier</c> for a battle unit's <c>SoldierId</c>, as the script object model reads it (<c>BattleUnit::getGeoscapeSoldier</c>): the soldier's
+    /// type and personal state, or null for an ID no soldier has. A link without soldiers answers null.
+    /// </summary>
+    BattleSoldier? SoldierOf(int soldierId) => null;
+
     /// <summary><c>SavedGame::killSoldier(false, soldier, cause)</c>: the soldier goes to the memorial during the battle.</summary>
     void KillSoldier(int soldierId, BattleUnitKillSnapshot cause);
 

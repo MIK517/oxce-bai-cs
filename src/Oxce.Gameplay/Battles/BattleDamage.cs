@@ -40,14 +40,14 @@ internal sealed partial class BattleState
     private static int Bound(int value, int low, int high) => Math.Min(Math.Max(value, low), high);
 
     /// <summary>BattleUnit::reduceByResistance: the power times the armor's modifier for the damage type, rounded down.</summary>
-    private static int ReduceByResistance(RuntimeBattleArmor armor, int power, int resistType) =>
+    internal static int ReduceByResistance(RuntimeBattleArmor armor, int power, int resistType) =>
         (int)MathF.Floor(power * ((uint)resistType < (uint)armor.DamageModifiers.Count ? armor.DamageModifiers[resistType] : 1f));
 
     /// <summary>BattleUnit::reduceByBravery.</summary>
-    private static int ReduceByBravery(BattleUnit unit, int change) => (110 - unit.Stats.Bravery) * change / 100;
+    internal static int ReduceByBravery(BattleUnit unit, int change) => (110 - unit.Stats.Bravery) * change / 100;
 
     /// <summary>BattleUnit::isFearable: the armor is not immune to fear.</summary>
-    private static bool IsFearable(RuntimeBattleArmor armor) => !(armor.FearImmune ?? false);
+    internal static bool IsFearable(RuntimeBattleArmor armor) => !(armor.FearImmune ?? false);
 
     /// <summary>BattleUnit::moraleChange.</summary>
     private static void MoraleChange(RuntimeBattleArmor armor, BattleUnit unit, int change)
@@ -57,7 +57,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::isWoundable: a bleed immune armor does not wound; the default is immune unless the unit is a soldier (aliens bleed only under <c>alienBleeding</c>, off).</summary>
-    private static bool IsWoundable(RuntimeBattleArmor armor, BattleUnit unit) => !(armor.BleedImmune ?? unit.SoldierId is null);
+    internal static bool IsWoundable(RuntimeBattleArmor armor, BattleUnit unit) => !(armor.BleedImmune ?? unit.SoldierId is null);
 
     /// <summary>BattleUnit::isOutThresholdExceed: no health, or the stun reaches the health.</summary>
     internal static bool IsOutThresholdExceeded(BattleUnit unit) => unit.Health <= 0 || unit.Health <= unit.StunLevel;

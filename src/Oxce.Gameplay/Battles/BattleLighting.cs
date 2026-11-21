@@ -246,14 +246,14 @@ internal sealed partial class BattleState
     /// last, would get it. A damage bonus written as code is not run (the briefing refuses such a battle, Phase 7 branch 8): the power stands.
     /// Null when the item does not glow.
     /// </summary>
-    private int? GlowRange(BattleItem item)
+    internal int? GlowRange(BattleItem item) => Glows(item) ? FlareRange(item, item.Rule, item.BattleRule) : null;
+
+    /// <summary>BattleItem::getGlow alone: the predicate, without the range (which evaluates the damage bonus).</summary>
+    internal static bool Glows(BattleItem item)
     {
-        if (!item.HasRule) return null;
-        var rule = item.Rule;
-        if (rule.BattleType != RuntimeBattleItem.FlareBattleType) return null;
+        if (!item.HasRule || item.Rule.BattleType != RuntimeBattleItem.FlareBattleType) return false;
         var equipment = item.BattleRule;
-        var glows = equipment.FuseTrigger.DefaultBehavior && equipment.FuseType == NoFuseType || item.FuseEnabled && item.FuseTimer >= 0;
-        return glows ? FlareRange(item, rule, equipment) : null;
+        return equipment.FuseTrigger.DefaultBehavior && equipment.FuseType == NoFuseType || item.FuseEnabled && item.FuseTimer >= 0;
     }
 
     private int FlareRange(BattleItem item, RuntimeItemRule rule, RuntimeBattleItem equipment)
