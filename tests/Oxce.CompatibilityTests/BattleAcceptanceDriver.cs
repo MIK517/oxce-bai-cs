@@ -1,10 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Oxce.Engine.Battlescape;
-using Oxce.TestSupport;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Oxce.Engine.Battlescape;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;

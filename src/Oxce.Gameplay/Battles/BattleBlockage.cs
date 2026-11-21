@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using static Oxce.Gameplay.Battles.BattleBigWalls;
 
 namespace Oxce.Gameplay.Battles;

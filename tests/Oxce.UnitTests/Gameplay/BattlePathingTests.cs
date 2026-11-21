@@ -2,6 +2,7 @@ using Oxce.Formats.Binary;
 using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Xunit;
 
 namespace Oxce.UnitTests.Gameplay;

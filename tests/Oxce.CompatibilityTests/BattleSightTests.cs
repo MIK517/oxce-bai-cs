@@ -1,9 +1,10 @@
-using Oxce.Savegames.Oxce;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Savegames.Oxce;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
 using static Oxce.CompatibilityTests.BattleStartTests;
@@ -895,7 +896,7 @@ public sealed class BattleSightTests
         var (broken, _) = Requested(Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]",
             "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [9]"));
         var failed = Assert.IsType<CampaignActionBlocked>(Assert.Single(broken.Execute(new StartBattle()).Events));
-        Assert.Equal(CampaignBattles.GenerationFailedCode, failed.Code);
+        Assert.Equal(BattleHostReasons.GenerationFailedCode, failed.Code);
         Assert.Contains("template 9", failed.Reason, StringComparison.Ordinal);
     }
 
@@ -905,7 +906,7 @@ public sealed class BattleSightTests
         var (campaign, _) = Requested(Rules);
         campaign.BattleTerrainFiles = TerrainFiles(static files => files.Remove("GEODATA/LOFTEMPS.DAT"));
         var failed = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal(CampaignBattles.GenerationFailedCode, failed.Code);
+        Assert.Equal(BattleHostReasons.GenerationFailedCode, failed.Code);
         Assert.Contains("LOFTEMPS", failed.Reason, StringComparison.Ordinal);
     }
 }

@@ -3,6 +3,7 @@ using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleStartTests;

@@ -1,5 +1,6 @@
 using System.Text;
 using Oxce.Core.Random;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles.Generation;

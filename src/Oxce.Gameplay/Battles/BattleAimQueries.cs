@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -150,12 +151,6 @@ internal sealed partial class BattleState
             SprayWaypoints = battleRule.Combat.SprayWaypoints,
             LaunchRefusal = items.Any(static item => item.Kind == BattleAimKind.Launch) && LaunchPrecheck(unit, weapon) is { } unready ? unready.Code : "",
         };
-    }
-
-    /// <summary>The refusal codes of the menu lines that belong to branch 6 (the medikit, scanner, mind probe and psi amp actions).</summary>
-    private static class BattleAimReasons
-    {
-        public const string ItemUseUnsupported = "battle.item-use-unsupported", PsiUnsupported = "battle.psi-unsupported";
     }
 
     /// <summary>ItemDamageType DT_STUN.</summary>

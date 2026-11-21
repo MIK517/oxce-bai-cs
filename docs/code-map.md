@@ -18,7 +18,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 277 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 283 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 369 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 115 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 117 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -353,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 277 files.
+`src/Oxce.Gameplay` - 283 files.
 
 ### `Oxce.Gameplay`
 
@@ -361,87 +361,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Gameplay.Battles`
 
-- `BattleAimKind` (enum) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - The attacks a weapon offers that take aim (`ActionMenuState`'s throw, shots, launch and hit).
-- `BattleAimMenuItem` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - One line of a weapon's action menu (`ActionMenuState::addItem`): the action, its name key, the accuracy it shows and the time units it co...
-- `BattleAimMenuView` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - The aiming actions a weapon in a viewer's unit's hand offers (`ActionMenuState`'s constructor): a throw for an item that is not fixed, th...
-- `BattleAimView` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - What aiming a weapon at a tile shows (the cursor of `Map::drawTerrain` and the checks of `ProjectileFlyBState`): whether the unit may use...
-- `Attack` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - An attack with a weapon in the hand of a unit of the side on turn (`ActionMenuState`'s choice, then `BattlescapeGame::primaryAction` for...
-- `PrimeItem` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - Primes the item in the unit's hand (`BA_PRIME` of the action menu, Phase 7 branch 5 S8): the time units are paid and the fuse is set.
-- `UnprimeItem` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - Unprimes the item in the unit's hand (`BA_UNPRIME`): the time units are paid and the fuse is cleared.
-- `ItemPrimed` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - An item was primed: its fuse is `Turns` turns.
-- `ItemUnprimed` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Battles/BattleAimContracts.cs) - An item was unprimed.
-- `BattleFaction` (enum) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - UnitFaction: the side a battle unit fights for.
-- `BattleControllerKind` (enum) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs)
-- `BattleController` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - Who decides a unit's actions (ADR 0038): the AI, or the human in a player slot.
-- `BattleViewer` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - Whose view a battle query answers for (ADR 0038): a faction, and the player slot within it.
-- `BattlePosition` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - A tile position: x along the width, y along the length, z the level (0 is the ground level).
-- `StartBattle` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - Starts the battle the pending deployment request asks for (`ConfirmLandingState::btnYesClick`, `BaseDefenseState` and `ConfirmCydoniaStat...
-- `BattleStarted` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - The battle a deployment request asked for has started.
-- `BattlePhase` (enum) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - Where a battle stands before and in play: the briefing (`BriefingState`), the pre-battle inventory (`InventoryState(false)`) and then the...
-- `IBattleCommand` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - A command of the running battle: it is not held back by the battle itself, as the campaign's commands are.
-- `BeginBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - `BriefingState`'s constructor: the mission target and the craft or base line (the already localized `strTarget` and `strCraftOrBase` line...
-- `ConfirmBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - `BriefingState::btnOkClick` with `NextTurnState`'s turn-0 work: spawns the units and items of primed spawn items, tallies the units and c...
-- `StartFirstTurn` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - `SavedBattleGame::startFirstTurn`, run when the pre-battle inventory closes: the first turn of the X-COM side.
-- `BriefingOpened` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - The briefing named the mission target and the craft or base.
-- `BriefingConfirmed` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - The briefing was confirmed; primed spawn items created units and items.
-- `BattleFirstTurnStarted` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - The first turn began (turn 1, the X-COM side).
-- `BattleBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - What the briefing screen shows (`BriefingState`): title and description keys, music, background and cutscene, the palette and text offset...
-- `IBattleBriefingQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - The briefing of the current battle, or null while there is none or it is in progress.
-- `BattleUnitView` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - A unit as a viewer sees it.
-- `BattleOverview` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - The battle as a viewer sees it; `Revision` changes with every committed battle change.
-- `IBattleQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Battles/BattleContracts.cs) - The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).
-- `BattleDoorResult` (enum) [BattleDoors.cs](../src/Oxce.Gameplay/Battles/BattleDoors.cs) - What a unit's try at a door did (the result of `TileEngine::unitOpensDoor`).
-- `BattleExploded` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A blast the explosion state set off (`ExplosionBState`): where its center is (a voxel), its power and radius, and whether a terrain explo...
-- `UnitHit` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A unit took a hit (`TileEngine::hitUnit`): who, by whom (-1 for no attacker), the health it lost and what it has left.
-- `UnitDied` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A unit died (`checkForCasualties`'s death state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast).
-- `UnitKnockedOut` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A unit's stun reached its health and it fell unconscious.
-- `UnitConverted` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A unit turned into another (`convertUnit`): the one that died and the one that stands where it was.
-- `TileIgnited` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A tile caught fire (`Tile::ignite`): where, and for how many turns it burns.
-- `UnitIgnited` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A unit started burning (`BattleUnit::damage` set its fire): the turns it burns for.
-- `UnitFired` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A shot left the weapon (`ProjectileFlyBState::createNewProjectile`, after the ammunition was spent): the unit, the weapon, the ammunition...
-- `UnitAttackStopped` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - An attack that turned its unit stopped before it fired (`ProjectileFlyBState::init`'s checks, or the turn running out of time units): the...
-- `UnitCloseQuartersFailed` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A close quarters combat check failed before a shot (the mod's `enableCloseQuartersCombat`): the shooter, the neighbour who struck first,...
-- `UnitMeleeAttacked` (record) [BattleEvents.cs](../src/Oxce.Gameplay/Battles/BattleEvents.cs) - A melee hit was struck (`ExplosionBState` for `BA_HIT`, after the roll): the unit that struck (-1 for none), its weapon, the unit it stru...
-- `BattleUnitController` (record) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - A unit and the player slot that controls it (ADR 0038); `ControllerSlot` is -1 for the AI.
-- `IBattleControllerQuery` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's controller table, for every faction.
-- `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events the last battle command returned.
-- `IBattleHostQueries` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Battles/BattleHostContracts.cs) - The battle's host-side queries: the viewer-taking ones, the controller table and the event filter.
-- `MoveInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s drop: a unit's item goes to a position of an inventory section (a hand, a grid slot, or the ground of the unit'...
-- `AutoPlaceInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s Ctrl click: a ground item goes to the best section that holds it (the cheapest to reach a hand when `Smart`, th...
-- `InventoryFeature` (enum) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - What an inventory screen can ask for beyond the moves: the unload and the pre-battle priming run, the others are refused by their own names.
-- `UseInventoryFeature` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - A feature of the inventory screen: the unload and the pre-battle priming run; the others arrive later and are always refused by the featu...
-- `InventoryItemMoved` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - An item moved between sections, or to or from the ground.
-- `InventoryAmmoLoaded` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - An ammunition item loaded into a weapon's slot.
-- `InventoryItemUnloaded` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - A weapon unloaded: its ammunition `AmmoId` went to the section `AmmoTo` and the weapon is in `WeaponSlot`.
-- `BattleInventoryItemView` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - An item as the inventory screen draws it: its section and position, size and what it holds.
-- `BattleInventoryCell` (record struct) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - A grid cell of a section.
-- `BattleInventorySlotView` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - An inventory section: `Type` is 0 for a grid, 1 for a hand and 2 for the ground.
-- `BattleInventoryView` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - A unit's inventory screen: sections, carried items and the items on its tile.
-- `IBattleInventoryQuery` (interface) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Battles/BattleInventoryContracts.cs) - What the inventory screen reads (ADR 0038: a viewer sees only its own faction's inventory).
 - `BattleItemSnapshot` (record) [BattleItemSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleItemSnapshot.cs) - One saved item (`SavedBattleGame::load`'s item passes and `BattleItem::load` and `save`, Phase 7 branch 2 S4).
-- `TurnUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - Turning a unit towards a tile (`BattlescapeGame::secondaryAction`, the right click: `UnitTurnBState`): the unit turns one eighth at a tim...
-- `KneelUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - The kneel button (`BattlescapeState::btnKneelClick`, `BattlescapeGame::kneel`): the unit kneels, or stands up when it kneels, for the tim...
-- `BattleMoveType` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - How a unit moves along a path (`BattleActionMove` without the guided missile): the player's client sends `Normal`.
-- `WalkUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - Walking, or flying, to a tile (`BattlescapeGame::primaryAction`'s "start walking" and `UnitWalkBState`): the path is calculated for the m...
-- `MoveUnitUpDown` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - The unit up and down buttons (`BattlescapeGame::moveUpDown`): a flying unit, or one on a ladder or a lift, moves one level.
-- `BattleWalkStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - Why a walk ended.
-- `UnitStepped` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or o...
-- `UnitWalkTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - A turn of one eighth during a walk: the direction now and the time units it cost (turning is free except before the first step).
-- `UnitWalkOpenedDoor` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - A door opened on the way: what happened, how many door parts opened, where light and sight were updated and the time units it cost.
-- `UnitFell` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - A unit moved by gravity during a walk: a unit that fell, or one that moved out of the way of a falling unit.
-- `UnitsSpotted` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - The units a walker saw for the first time this turn (the walk stopped there unless it ignores them).
-- `UnitWalkEnded` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - A walk ended: why, how many steps it took and what it cost in all (the kneel, the doors, the turns before the first step and the steps).
-- `BattleTurnStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - Why a turn ended.
-- `UnitTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - A unit turned (possibly not all the way): its direction now, the eighths it turned and the time units it paid.
-- `UnitKneeled` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Battles/BattleMovementContracts.cs) - A unit kneeled or stood up (`Kneeling` is whether it kneels now), paying `TimeUnitsSpent`.
-- `BattleReserveKind` (enum) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - The time units a side keeps for a shot (`btnReserveClick`'s four buttons: none, snap, aimed and auto).
-- `SetTimeUnitReserve` (record) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - A reserve button of the battlescape (`BattlescapeState::btnReserveClick` calling `BattlescapeGame::setTUReserved`): the saved time unit r...
-- `ToggleKneelReserve` (record) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - The kneel reserve button (`btnReserveKneelClick`): the saved `kneelReserved` is flipped.
-- `SetActiveHand` (record) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - The hand buttons' first step (`btnLeftHandItemClick`, `btnRightHandItemClick`: `setActiveLeftHand`, `setActiveRightHand`): the unit's act...
-- `ToggleHandForReactions` (record) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - The hand buttons' right click (`toggleRightHandForReactions`, `toggleLeftHandForReactions`): without `Ctrl` the hand becomes the preferre...
-- `HandForReactionsChanged` (record) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - A hand's reaction flags were toggled: the unit's preferred hand now, and whether each hand's reactions are disabled.
-- `ActiveHandChanged` (record) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - A unit's active hand was set.
-- `TimeUnitReserveChanged` (record) [BattleReserveCommands.cs](../src/Oxce.Gameplay/Battles/BattleReserveCommands.cs) - A reserve was set: the reserve now in force for the side and whether the saved battle was written (the side-owning slot's command) or not.
 - `BattleSnapshot` (record) [BattleSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleSnapshot.cs) - The persistence boundary of `BattleState` (Phase 7 branch 2): what `SavedBattleGame::load` reads and `save` writes, as values.
 - `BattleTileSnapshot` (record struct) [BattleSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleSnapshot.cs) - One saved tile (Tile::loadBinary and saveBinary, or the old Tile::load): each part's map data ID and data set ID (-1 for none), smoke, fi...
 - `BattleFactionDiscovery` (record struct) [BattleSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleSnapshot.cs) - The tile parts the hostile and neutral factions have discovered on one tile, one bit per part (floor 1, west wall 2, north wall 4, object...
@@ -455,30 +375,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleUnitStatisticsSnapshot` (record) [BattleUnitSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleUnitSnapshot.cs) - BattleUnitStatistics (`tempUnitStatistics`): what the debriefing credits the unit with.
 - `BattleUnitKillSnapshot` (record) [BattleUnitSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleUnitSnapshot.cs) - BattleUnitKills: a kill or stun the unit made.
 - `BattleUnitStats` (record struct) [BattleUnitStats.cs](../src/Oxce.Gameplay/Battles/BattleUnitStats.cs) - UnitStats: twelve 16-bit statistics in the reference's field order.
-- `SelectUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - Clicking a unit of the side on turn (`BattlescapeGame::primaryAction`'s "select unit"): the unit becomes the selection.
-- `SelectNextUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - The next or previous soldier button (`BattlescapeState::btnNextSoldierClick`, `btnPrevSoldierClick`), walking the unit list from `UnitId`...
-- `SkipUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - "Next and stop" (`btnNextStopLClick` by list order, `btnNextStopMClick` by distance): the unit is remembered as the undo unit, may not be...
-- `ReselectSkippedUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - `btnNextStopRClick`: the unit that was skipped last (the undo unit, `UnitId`) is selected again.
-- `SelectSpotter` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - The right click of a visible-unit button (`BattlescapeState::btnVisibleUnitClick`): of the units of the side that see `TargetUnitId` and...
-- `UnitSelected` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - A unit was selected.
-- `UnitSkipped` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - A unit was skipped.
-- `BattleActionKind` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - What a battle client can ask for now that the rules list as legal for a unit; later branches add their own.
-- `BattleLegalActions` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - The legal actions for a viewer's unit now (only those the rules would accept, none faked for later branches), and the other units of its...
-- `BattleSelectionView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's), the units of the s...
-- `BattleTilePartView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - A discovered part of a tile: the terrain object (data set name and index in it) and the part it occupies.
-- `BattleTileItemView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - An item lying on a visible tile floor.
-- `BattleTileView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: `Tile::getShade`), the smoke and f...
-- `BattleLevelView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - One level of the map for a viewer: the map size and the tiles it may see, in index order.
-- `BattleUnitInfo` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - `BattlescapeState::updateSoldierInfo`: a viewer's own unit with its bars, hands, the hostile units it sees and its wounded (and burning)...
-- `BattlePathMarker` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - How a previewed step stands against the unit's time units, energy and reserve (`Pathfinding::refreshPath`'s marker colours).
-- `BattlePathStepView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - One tile of a previewed path: where the unit stands after the step, the direction it took (0-7, 8 up, 9 down), and the time units and ene...
-- `BattlePathView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - A path as a player would see it previewed (`Pathfinding::calculate` then `refreshPath`): the steps, the time units and energy the whole w...
-- `BattleReachableView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - The tiles a unit can reach with its time units and energy that the viewer has discovered, cheapest first (the first is its own).
-- `IBattleViewQuery` (interface) [BattleViewContracts.cs](../src/Oxce.Gameplay/Battles/BattleViewContracts.cs) - The queries of the battlescape screen (ADR 0038: every one takes the viewer and answers from what its side knows).
 
 ### `Oxce.Gameplay.Battles.Terrain`
 
-- `BattleTilePart` (enum) [BattleMapData.cs](../src/Oxce.Gameplay/Battles/Terrain/BattleMapData.cs) - TilePart: the four parts of a tile, in MAP record order.
 - `BattleMapData` (class) [BattleMapData.cs](../src/Oxce.Gameplay/Battles/Terrain/BattleMapData.cs) - One terrain object (MapData), read from an MCD record and patched by the data set's MCD patch.
 - `BattleMapDataSet` (class) [BattleMapData.cs](../src/Oxce.Gameplay/Battles/Terrain/BattleMapData.cs) - A loaded MapDataSet: the objects of one MCD file, patched.
 - `BattleMapBlockData` (class) [BattleMapData.cs](../src/Oxce.Gameplay/Battles/Terrain/BattleMapData.cs) - A loaded map block: its MAP tiles (height from the MAP header, which `loadMAP` takes over the rule's) and the raw RMP routes, which are d...
@@ -779,31 +678,135 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `WorldUfoShields` (class) [WorldUfoShields.cs](../src/Oxce.Gameplay/Campaigns/World/WorldUfoShields.cs) - GeoscapeState::time5Seconds flying-UFO block and Ufo::setShield at 4df3a5e.
 - `WorldWeightedOptions` (class) [WorldWeightedOptions.cs](../src/Oxce.Gameplay/Campaigns/World/WorldWeightedOptions.cs) - An ordered weighted option set.
 
+### `Oxce.Gameplay.Contracts`
+
+- `BattleAimKind` (enum) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - The attacks a weapon offers that take aim (`ActionMenuState`'s throw, shots, launch and hit).
+- `BattleAimMenuItem` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - One line of a weapon's action menu (`ActionMenuState::addItem`): the action, its name key, the accuracy it shows and the time units it co...
+- `BattleAimMenuView` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - The aiming actions a weapon in a viewer's unit's hand offers (`ActionMenuState`'s constructor): a throw for an item that is not fixed, th...
+- `BattleAimView` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - What aiming a weapon at a tile shows (the cursor of `Map::drawTerrain` and the checks of `ProjectileFlyBState`): whether the unit may use...
+- `Attack` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - An attack with a weapon in the hand of a unit of the side on turn (`ActionMenuState`'s choice, then `BattlescapeGame::primaryAction` for...
+- `PrimeItem` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - Primes the item in the unit's hand (`BA_PRIME` of the action menu, Phase 7 branch 5 S8): the time units are paid and the fuse is set.
+- `UnprimeItem` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - Unprimes the item in the unit's hand (`BA_UNPRIME`): the time units are paid and the fuse is cleared.
+- `ItemPrimed` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - An item was primed: its fuse is `Turns` turns.
+- `ItemUnprimed` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - An item was unprimed.
+- `BattleFaction` (enum) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - UnitFaction: the side a battle unit fights for.
+- `BattleControllerKind` (enum) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs)
+- `BattleController` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - Who decides a unit's actions (ADR 0038): the AI, or the human in a player slot.
+- `BattleViewer` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - Whose view a battle query answers for (ADR 0038): a faction, and the player slot within it.
+- `BattlePosition` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A tile position: x along the width, y along the length, z the level (0 is the ground level).
+- `StartBattle` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - Starts the battle the pending deployment request asks for (`ConfirmLandingState::btnYesClick`, `BaseDefenseState` and `ConfirmCydoniaStat...
+- `BattleStarted` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The battle a deployment request asked for has started.
+- `BattlePhase` (enum) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - Where a battle stands before and in play: the briefing (`BriefingState`), the pre-battle inventory (`InventoryState(false)`) and then the...
+- `IBattleCommand` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A command of the running battle: it is not held back by the battle itself, as the campaign's commands are.
+- `BeginBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - `BriefingState`'s constructor: the mission target and the craft or base line (the already localized `strTarget` and `strCraftOrBase` line...
+- `ConfirmBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - `BriefingState::btnOkClick` with `NextTurnState`'s turn-0 work: spawns the units and items of primed spawn items, tallies the units and c...
+- `StartFirstTurn` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - `SavedBattleGame::startFirstTurn`, run when the pre-battle inventory closes: the first turn of the X-COM side.
+- `BriefingOpened` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing named the mission target and the craft or base.
+- `BriefingConfirmed` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing was confirmed; primed spawn items created units and items.
+- `BattleFirstTurnStarted` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The first turn began (turn 1, the X-COM side).
+- `BattleBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - What the briefing screen shows (`BriefingState`): title and description keys, music, background and cutscene, the palette and text offset...
+- `IBattleBriefingQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing of the current battle, or null while there is none or it is in progress.
+- `BattleUnitView` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A unit as a viewer sees it.
+- `BattleOverview` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The battle as a viewer sees it; `Revision` changes with every committed battle change.
+- `IBattleQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).
+- `BattleDoorResult` (enum) [BattleDoorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleDoorContracts.cs) - What a unit's try at a door did (the result of `TileEngine::unitOpensDoor`).
+- `BattleExploded` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A blast the explosion state set off (`ExplosionBState`): where its center is (a voxel), its power and radius, and whether a terrain explo...
+- `UnitHit` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit took a hit (`TileEngine::hitUnit`): who, by whom (-1 for no attacker), the health it lost and what it has left.
+- `UnitDied` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit died (`checkForCasualties`'s death state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast).
+- `UnitKnockedOut` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit's stun reached its health and it fell unconscious.
+- `UnitConverted` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit turned into another (`convertUnit`): the one that died and the one that stands where it was.
+- `TileIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A tile caught fire (`Tile::ignite`): where, and for how many turns it burns.
+- `UnitIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit started burning (`BattleUnit::damage` set its fire): the turns it burns for.
+- `UnitFired` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A shot left the weapon (`ProjectileFlyBState::createNewProjectile`, after the ammunition was spent): the unit, the weapon, the ammunition...
+- `UnitAttackStopped` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - An attack that turned its unit stopped before it fired (`ProjectileFlyBState::init`'s checks, or the turn running out of time units): the...
+- `UnitCloseQuartersFailed` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A close quarters combat check failed before a shot (the mod's `enableCloseQuartersCombat`): the shooter, the neighbour who struck first,...
+- `UnitMeleeAttacked` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A melee hit was struck (`ExplosionBState` for `BA_HIT`, after the roll): the unit that struck (-1 for none), its weapon, the unit it stru...
+- `BattleUnitController` (record) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - A unit and the player slot that controls it (ADR 0038); `ControllerSlot` is -1 for the AI.
+- `IBattleControllerQuery` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's controller table, for every faction.
+- `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events the last battle command returned.
+- `IBattleHostQueries` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's host-side queries: the viewer-taking ones, the controller table and the event filter.
+- `MoveInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s drop: a unit's item goes to a position of an inventory section (a hand, a grid slot, or the ground of the unit'...
+- `AutoPlaceInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s Ctrl click: a ground item goes to the best section that holds it (the cheapest to reach a hand when `Smart`, th...
+- `InventoryFeature` (enum) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - What an inventory screen can ask for beyond the moves: the unload and the pre-battle priming run, the others are refused by their own names.
+- `UseInventoryFeature` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - A feature of the inventory screen: the unload and the pre-battle priming run; the others arrive later and are always refused by the featu...
+- `InventoryItemMoved` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - An item moved between sections, or to or from the ground.
+- `InventoryAmmoLoaded` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - An ammunition item loaded into a weapon's slot.
+- `InventoryItemUnloaded` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - A weapon unloaded: its ammunition `AmmoId` went to the section `AmmoTo` and the weapon is in `WeaponSlot`.
+- `BattleInventoryItemView` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - An item as the inventory screen draws it: its section and position, size and what it holds.
+- `BattleInventoryCell` (record struct) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - A grid cell of a section.
+- `BattleInventorySlotView` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - An inventory section: `Type` is 0 for a grid, 1 for a hand and 2 for the ground.
+- `BattleInventoryView` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - A unit's inventory screen: sections, carried items and the items on its tile.
+- `IBattleInventoryQuery` (interface) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - What the inventory screen reads (ADR 0038: a viewer sees only its own faction's inventory).
+- `TurnUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Turning a unit towards a tile (`BattlescapeGame::secondaryAction`, the right click: `UnitTurnBState`): the unit turns one eighth at a tim...
+- `KneelUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The kneel button (`BattlescapeState::btnKneelClick`, `BattlescapeGame::kneel`): the unit kneels, or stands up when it kneels, for the tim...
+- `BattleMoveType` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - How a unit moves along a path (`BattleActionMove` without the guided missile): the player's client sends `Normal`.
+- `WalkUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Walking, or flying, to a tile (`BattlescapeGame::primaryAction`'s "start walking" and `UnitWalkBState`): the path is calculated for the m...
+- `MoveUnitUpDown` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The unit up and down buttons (`BattlescapeGame::moveUpDown`): a flying unit, or one on a ladder or a lift, moves one level.
+- `BattleWalkStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a walk ended.
+- `UnitStepped` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or o...
+- `UnitWalkTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A turn of one eighth during a walk: the direction now and the time units it cost (turning is free except before the first step).
+- `UnitWalkOpenedDoor` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A door opened on the way: what happened, how many door parts opened, where light and sight were updated and the time units it cost.
+- `UnitFell` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit moved by gravity during a walk: a unit that fell, or one that moved out of the way of a falling unit.
+- `UnitsSpotted` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The units a walker saw for the first time this turn (the walk stopped there unless it ignores them).
+- `UnitWalkEnded` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A walk ended: why, how many steps it took and what it cost in all (the kneel, the doors, the turns before the first step and the steps).
+- `BattleTurnStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a turn ended.
+- `UnitTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit turned (possibly not all the way): its direction now, the eighths it turned and the time units it paid.
+- `UnitKneeled` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit kneeled or stood up (`Kneeling` is whether it kneels now), paying `TimeUnitsSpent`.
+- `IBattlePlayerQueries` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
+- `BattleReserveKind` (enum) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The time units a side keeps for a shot (`btnReserveClick`'s four buttons: none, snap, aimed and auto).
+- `SetTimeUnitReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve button of the battlescape (`BattlescapeState::btnReserveClick` calling `BattlescapeGame::setTUReserved`): the saved time unit r...
+- `ToggleKneelReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The kneel reserve button (`btnReserveKneelClick`): the saved `kneelReserved` is flipped.
+- `SetActiveHand` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The hand buttons' first step (`btnLeftHandItemClick`, `btnRightHandItemClick`: `setActiveLeftHand`, `setActiveRightHand`): the unit's act...
+- `ToggleHandForReactions` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The hand buttons' right click (`toggleRightHandForReactions`, `toggleLeftHandForReactions`): without `Ctrl` the hand becomes the preferre...
+- `HandForReactionsChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A hand's reaction flags were toggled: the unit's preferred hand now, and whether each hand's reactions are disabled.
+- `ActiveHandChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A unit's active hand was set.
+- `TimeUnitReserveChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve was set: the reserve now in force for the side and whether the saved battle was written (the side-owning slot's command) or not.
+- `BattleTilePart` (enum) [BattleTerrainContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTerrainContracts.cs) - TilePart: the four parts of a tile, in MAP record order.
+- `SelectUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - Clicking a unit of the side on turn (`BattlescapeGame::primaryAction`'s "select unit"): the unit becomes the selection.
+- `SelectNextUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The next or previous soldier button (`BattlescapeState::btnNextSoldierClick`, `btnPrevSoldierClick`), walking the unit list from `UnitId`...
+- `SkipUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - "Next and stop" (`btnNextStopLClick` by list order, `btnNextStopMClick` by distance): the unit is remembered as the undo unit, may not be...
+- `ReselectSkippedUnit` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - `btnNextStopRClick`: the unit that was skipped last (the undo unit, `UnitId`) is selected again.
+- `SelectSpotter` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The right click of a visible-unit button (`BattlescapeState::btnVisibleUnitClick`): of the units of the side that see `TargetUnitId` and...
+- `UnitSelected` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A unit was selected.
+- `UnitSkipped` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A unit was skipped.
+- `BattleActionKind` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What a battle client can ask for now that the rules list as legal for a unit; later branches add their own.
+- `BattleLegalActions` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The legal actions for a viewer's unit now (only those the rules would accept, none faked for later branches), and the other units of its...
+- `BattleSelectionView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's), the units of the s...
+- `BattleTilePartView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A discovered part of a tile: the terrain object (data set name and index in it) and the part it occupies.
+- `BattleTileItemView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - An item lying on a visible tile floor.
+- `BattleTileView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: `Tile::getShade`), the smoke and f...
+- `BattleLevelView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - One level of the map for a viewer: the map size and the tiles it may see, in index order.
+- `BattleUnitInfo` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - `BattlescapeState::updateSoldierInfo`: a viewer's own unit with its bars, hands, the hostile units it sees and its wounded (and burning)...
+- `BattlePathMarker` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - How a previewed step stands against the unit's time units, energy and reserve (`Pathfinding::refreshPath`'s marker colours).
+- `BattlePathStepView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - One tile of a previewed path: where the unit stands after the step, the direction it took (0-7, 8 up, 9 down), and the time units and ene...
+- `BattlePathView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A path as a player would see it previewed (`Pathfinding::calculate` then `refreshPath`): the steps, the time units and energy the whole w...
+- `BattleReachableView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The tiles a unit can reach with its time units and energy that the viewer has discovered, cheapest first (the first is its own).
+- `IBattleViewQuery` (interface) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The queries of the battlescape screen (ADR 0038: every one takes the viewer and answers from what its side knows).
+- `IClockCommand` (interface) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - A request to the host clock (ADR 0037 rule 5): a player asks, the host decides.
+- `SelectClockSpeed` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - A speed button: selects the speed and resumes a halted clock.
+- `ResetClockSpeed` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - GeoscapeState::timerReset: back to five-second speed.
+- `InterruptClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - A popup, a window or a loaded campaign stops what the current clock step still owes.
+- `ReportClockCover` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - Whether the sender's screens cover the geoscape; the clock and the dogfight timer wait while any player covers it.
+- `AdvanceClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - A manual advance under the host's pause policy: refused while a player covers the geoscape or the clock is halted.
+- `ClockChanged` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - The clock's speed or running state changed: another client may show it.
+- `HostNotice` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - What one host pump left for a player: the events of a clock step or a dogfight step the host ran (with the command that ran), and the fai...
+- `PlayerId` (record struct) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A player of the host's session (ADR 0037).
+- `IActorCommandTarget` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A command target that also learns who sent the command.
+- `IHostRoutedCommands` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A layer under the session that originates commands of its own (extensions).
+- `IUnitCommand` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A command that addresses one battle unit by its stable ID.
+- `IUnitControllers` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Which player controls a unit.
+- `ISessionClient` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with nothing lef...
+- `SessionEvents` (record) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - The events of one committed command, as the receiving client may see them, and the player who sent it.
+- `SessionReasons` (class) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Classified refusals the session itself produces.
+
 ### `Oxce.Gameplay.Sessions`
 
-- `IBattlePlayerQueries` (interface) [BattlePlayerQueries.cs](../src/Oxce.Gameplay/Sessions/BattlePlayerQueries.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
 - `BattlePlayerQueries` (class) [BattlePlayerQueries.cs](../src/Oxce.Gameplay/Sessions/BattlePlayerQueries.cs) - The `IBattlePlayerQueries` over the battle's host queries and a viewer that is read on every call.
 - `BattleUnitControllers` (class) [BattleUnitControllers.cs](../src/Oxce.Gameplay/Sessions/BattleUnitControllers.cs) - The battle's unit ownership for the session (ADR 0037 rule 2), read from the battle's controller table for every faction: a unit controll...
 - `CampaignSession` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - The host's session layer (ADR 0037): players attach to it, every command carries its sender, unit commands are authorized before the simu...
 - `SessionHandle` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - One player's view of the session: commands are sent as that player and queries are read for that player.
-- `IClockCommand` (interface) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A request to the host clock (ADR 0037 rule 5): a player asks, the host decides.
-- `SelectClockSpeed` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A speed button: selects the speed and resumes a halted clock.
-- `ResetClockSpeed` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - GeoscapeState::timerReset: back to five-second speed.
-- `InterruptClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A popup, a window or a loaded campaign stops what the current clock step still owes.
-- `ReportClockCover` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - Whether the sender's screens cover the geoscape; the clock and the dogfight timer wait while any player covers it.
-- `AdvanceClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - A manual advance under the host's pause policy: refused while a player covers the geoscape or the clock is halted.
-- `ClockChanged` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - The clock's speed or running state changed: another client may show it.
-- `HostNotice` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Sessions/ClockCommands.cs) - What one host pump left for a player: the events of a clock step or a dogfight step the host ran (with the command that ran), and the fai...
 - `SessionClockStep` (record struct) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - The outcome of one host tick of the geoscape clock.
 - `SessionClock` (class) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - GeoscapeState::timeAdvance driven by the host clock.
-- `PlayerId` (record struct) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - A player of the host's session (ADR 0037).
-- `IActorCommandTarget` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - A command target that also learns who sent the command.
-- `IHostRoutedCommands` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - A layer under the session that originates commands of its own (extensions).
-- `IUnitCommand` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - A command that addresses one battle unit by its stable ID.
-- `IUnitControllers` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - Which player controls a unit.
-- `ISessionClient` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with nothing lef...
-- `SessionEvents` (record) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - The events of one committed command, as the receiving client may see them, and the player who sent it.
-- `SessionReasons` (class) [SessionContracts.cs](../src/Oxce.Gameplay/Sessions/SessionContracts.cs) - Classified refusals the session itself produces.
 
 ## Oxce.Mods
 
@@ -1791,14 +1794,33 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 115 files.
+`tests/Oxce.UnitTests` - 117 files.
 
 ### `Oxce.UnitTests`
 
 - `AllocationMeasurement` (class) [AllocationMeasurement.cs](../tests/Oxce.UnitTests/AllocationMeasurement.cs)
 
-<details><summary>114 test classes</summary>
+### `Oxce.UnitTests.Architecture.Planted`
 
+- `PlantedInterface` (internal interface) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedField` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedProperty` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedParameter` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedGeneric` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedBody` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedStaticCall` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedLambda` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedTypeTest` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedCampaign` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedClean` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedImplements` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedLocal` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+- `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+
+<details><summary>115 test classes</summary>
+
+- `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
 - `DiagnosticTests` ([DiagnosticTests.cs](../tests/Oxce.UnitTests/Core/DiagnosticTests.cs))
 - `Position3Tests` ([Position3Tests.cs](../tests/Oxce.UnitTests/Core/Position3Tests.cs))
@@ -2010,6 +2032,25 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `AllocationMeasurement` (class)
 - members: `Name`
+
+### [tests/Oxce.UnitTests/Architecture/PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
+
+- `PlantedInterface` (interface)
+- `PlantedField` (class)
+- `PlantedProperty` (class)
+- `PlantedParameter` (class)
+- `PlantedGeneric` (class)
+- `PlantedBody` (class)
+- `PlantedStaticCall` (class)
+- `PlantedLambda` (class)
+- `PlantedTypeTest` (class)
+- `PlantedCampaign` (class)
+- `PlantedClean` (class)
+- `PlantedImplements` (class)
+- `PlantedLocal` (class)
+- `PlantedRoot` (class)
+- `PlantedAllowed` (class)
+- members: `Field`, `Value`, `Take`, `Items`, `Make`, `Count`, `Make`, `Is`, `Campaign`, `Count`, `Read`, `Count`, `Marker`, `Player`, `Event`
 
 ### [tests/Shared/GameplayVerification.cs](../tests/Shared/GameplayVerification.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 

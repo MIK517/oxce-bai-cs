@@ -2,6 +2,7 @@ using Oxce.Engine;
 using Oxce.Engine.Geoscape;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;

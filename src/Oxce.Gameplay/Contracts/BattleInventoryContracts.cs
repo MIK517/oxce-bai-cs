@@ -1,7 +1,6 @@
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Sessions;
 
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// <c>Inventory::mouseClick</c>'s drop: a unit's item goes to a position of an inventory section (a hand, a grid slot, or

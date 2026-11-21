@@ -18,7 +18,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S1 session queries and unit ownership (B1, B4) | Done (uncommitted, awaiting audit) |
 | S2 per-viewer events (B2) | Done (uncommitted, awaiting audit) |
 | S3 host clock (B3) | Done (uncommitted, audit findings closed) |
-| S4 contracts and layering (B5) | Not started |
+| S4 contracts and layering (B5) | Done (uncommitted, awaiting audit) |
 | S5 one projection per rule family (A5, first part) | Not started |
 | S6 rule references on units and items (A5, second part) | Not started |
 | S7 battle script object model (C2, first part) | Not started |
@@ -276,13 +276,62 @@ Plan row: [S3](phase-7-plan.md#branch-6--battle-turns-and-ai).
 
 Open: `SessionClock.Tick` still blocks a frame's remaining chunks only by its own budget.
 
+## S4 — Contracts and layering (B5)
+
+Port structure, no reference function. Plan row: [S4](phase-7-plan.md#branch-6--battle-turns-and-ai).
+
+- **`Oxce.Gameplay.Contracts`** (`src/Oxce.Gameplay/Contracts/`) holds what the session, the battle and the clients share, moved with
+  no change of content (types keep their names; only namespaces and `using` lines changed):
+  - session: `PlayerId`, `IActorCommandTarget`, `IHostRoutedCommands`, `IUnitCommand`, `IUnitControllers`, `ISessionClient`,
+    `SessionEvents`, `SessionReasons`, and the clock's commands, `ClockChanged` and `HostNotice` (`ClockCommands.cs`);
+  - battle: the commands, events, views and queries (`BattleContracts`, `BattleHostContracts`, `BattleViewContracts`,
+    `BattleAimContracts`, `BattleInventoryContracts`, `BattleMovementContracts`, `BattleReserveContracts`, `BattleEventContracts`),
+    the per-player `IBattlePlayerQueries`, the data enums the views carry (`BattleDoorResult`, `BattleTilePart`) and every
+    reason class: flow, attack, shot, prime, selection, inventory, movement, the aim menu's (`BattleAimReasons`) and the host
+    layer's (`BattleHostReasons`: faulted battle, unknown command, battle in progress, no deployment, no terrain files, the
+    generation failure code, the interim hostile reserve), in `BattleReasons.cs` or the contract file of their command.
+  - Left where it is: `CampaignSession`, `SessionHandle`, `SessionClock`, `BattlePlayerQueries`, `BattleUnitControllers`
+    (`Sessions`); `BattleState`, `BattleEventSink`, `BattleEventAudience`, `CampaignBattles` and the rules (`Battles`).
+- **Layering** (`NamespaceLayeringTests`, namespace level, over the compiled assemblies: base types, interfaces, member
+  signatures, locals and every type a method body names, closures and state machines included):
+  - `Contracts` is an allow-list: its own namespace and six `Campaigns` base types (`ICampaignCommand`, `ICampaignEvent`,
+    `ICampaignCommandTarget`, `CampaignCommandResult`, `CampaignReason`, `CampaignTimeSpeed`); nothing else, so no `Battles`,
+    `Sessions`, `Campaigns.World` or `CampaignState`;
+  - `Sessions` names no `Battles` type; `Battles` names no `Sessions` type;
+  - `Oxce.Engine` is an allow-list of `Contracts`, `Sessions` and the two exempt campaign namespaces (so a new `Oxce.Gameplay`
+    namespace, or the root namespace, is refused until listed), and names no `Battles` type and not `CampaignState` (which a
+    branch 6 S1 test already held).
+  - Not seen by the scan: custom attributes, generic constraints and inlined constants (an enum literal or `const` of an internal
+    `Battles` type used from `Sessions` leaves no token). None exists today.
+  - `Sessions` still names `Campaigns.World` (`ICampaignInterceptionQuery`, `AdvanceInterceptions`, from S3): the plan lists
+    no rule against it, so it is allowed; it goes when the interception queries get a contracts home.
+  - Exemption, as the plan says: the geoscape screens use `Oxce.Gameplay.Campaigns` and `Campaigns.World` (campaign commands,
+    events and views); not moved. A test requires the engine to still use both, so the exemption cannot outlive the use.
+    Phase 8's client work finishes the geoscape contracts.
+- Tests: `NamespaceLayeringTests` (the production rules; the contracts' content and that the implementations stay out; a
+  planted reference in each of eleven forms (field, property, parameter, generic argument, local, interface implemented, interface
+  signature, construction, static call, lambda, type test; a base type is not planted because no `Battles` class is unsealed), a
+  forbidden type name, the allow-list (a root-namespace type and a `Campaigns` implementation type found, a listed type and a
+  `Contracts` type not), with a clean type that must not be found; the exemptions still in use). Mutation-checked by hand: a `Battles` call
+  planted in `Sessions`, in `Oxce.Engine`, and a `Sessions` call planted in `Contracts` each fail the production test.
+  `BattleEventFilterTests` (every battle event has an audience rule) now looks for the events in `Contracts` as well as `Battles`.
+  Every other test changed only in `using` lines and namespace-qualified names (`BattleLineOfFireTests`, `BattleRuntimeTests`,
+  `CampaignLogisticsClientTests`, `CampaignCapabilityRegistryTests`, and the host reasons' new home in a few others). Mechanical
+  scripts: moved the declarations, added the `using` lines, rewrote qualified names (`Sessions.X`, `Battles.X`,
+  `Battles.Terrain.X` to `Contracts.X`) and removed the `using` lines of `Sessions`, `Battles`, `Battles.Terrain` and
+  `Battles.Generation` that no file text names any more (32 source files, the build is the check); no other edit.
+- `docs/architecture.md` records the layering in "Dependency direction".
+
+Open: the architecture test does not look at `Oxce.Savegames` or `Oxce.Extensions`, which also use contract types.
+
 ## Next
 
-1. S4, contracts and layering (B5): battle and session commands, events, views and reasons move to a contracts namespace so `Sessions`
-   and `Battles` no longer reference each other's implementation, with a namespace-level architecture test (plan row B5). S3 added
-   `Sessions` types (`ClockCommands.cs`, `HostNotice`) and made `CampaignSession` reference `Campaigns.World` (`ICampaignInterceptionQuery`,
-   `AdvanceInterceptions`); the audit's row for B5 should place them. S3 leaves the geoscape's `Oxce.Gameplay.Campaigns` use in `Oxce.Engine`
-   as the plan's exemption already says. S3–S8 (the audit rows) come before S9, the first rule slice. No refusal of this branch's own is open.
+1. S5 (A5, first part): one runtime projection per rule family for items, armors and units, mechanical like S5c (no rule outcome,
+   refusal or save output changes); see the plan row. Build on S4: new battle commands, events, views and reasons go in
+   `Oxce.Gameplay.Contracts` (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still
+   needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's interception queries) and the engine's geoscape
+   screens name `Campaigns` and `Campaigns.World`: both allowed for now. S3–S8 (the audit rows) come before S9, the first rule
+   slice. No refusal of this branch's own is open.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
 3. S9–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle

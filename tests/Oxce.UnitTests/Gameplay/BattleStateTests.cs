@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
 

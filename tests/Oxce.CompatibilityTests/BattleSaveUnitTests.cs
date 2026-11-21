@@ -2,6 +2,7 @@ using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Savegames.Oxce;
 using Xunit;

@@ -1,36 +1,7 @@
-using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Gameplay.Sessions;
-
-/// <summary>
-/// One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller
-/// slots, so a client never chooses whose view it reads. A player that controls no unit gets nothing (null, an empty answer)
-/// and <see cref="Refusal"/> says why.
-/// </summary>
-public interface IBattlePlayerQueries
-{
-    /// <summary>The viewer the answers are for, or null while the player controls no unit.</summary>
-    BattleViewer? Viewer { get; }
-
-    /// <summary>The session's refusal while a battle exists and the player controls no unit of it; otherwise null.</summary>
-    CampaignReason? Refusal { get; }
-
-    BattleOverview? QueryBattle();
-    BattleBriefing? QueryBriefing();
-    BattleSelectionView? QuerySelection();
-    BattleLevelView? QueryLevel(int level);
-    BattleUnitInfo? QueryUnitInfo(int unitId);
-    BattleLegalActions? QueryLegalActions(int unitId);
-    BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
-    BattleReachableView? QueryReachable(int unitId);
-    BattleAimMenuView? QueryAimMenu(int unitId, int itemId);
-    BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false);
-    BattleInventoryView? QueryInventory(int unitId);
-
-    /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
-    string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY);
-}
 
 /// <summary>The <see cref="IBattlePlayerQueries"/> over the battle's host queries and a viewer that is read on every call.</summary>
 public sealed class BattlePlayerQueries : IBattlePlayerQueries

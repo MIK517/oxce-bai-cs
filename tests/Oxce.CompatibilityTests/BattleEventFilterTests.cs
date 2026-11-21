@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleStartTests;
@@ -169,7 +170,7 @@ public sealed class BattleEventFilterTests
         Assert.Empty(Shown(campaign, selected).Hostile);
         Assert.Same(selected, Assert.Single(Shown(campaign, selected).Player));
         var events = typeof(BattleState).Assembly.GetTypes()
-            .Where(static type => type.Namespace == typeof(BattleState).Namespace && !type.IsAbstract && typeof(ICampaignEvent).IsAssignableFrom(type)).ToArray();
+            .Where(static type => (type.Namespace == typeof(BattleState).Namespace || (type.Namespace == typeof(UnitSelected).Namespace && type != typeof(ClockChanged))) && !type.IsAbstract && typeof(ICampaignEvent).IsAssignableFrom(type)).ToArray();
         Assert.NotEmpty(events);
         Assert.All(events, type => Assert.True(BattleEventAudience.Classified.Contains(type) || BattleEventAudience.Placed.Contains(type) || BattleEventAudience.UnitLess.Contains(type), $"{type.Name} has no audience rule"));
         Assert.Empty(BattleEventAudience.Classified.Intersect(BattleEventAudience.UnitLess));

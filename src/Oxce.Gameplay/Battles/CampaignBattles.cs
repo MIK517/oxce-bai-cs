@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 
@@ -33,21 +34,9 @@ internal interface ICampaignDeploymentHandOver
 /// </summary>
 internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries
 {
-    internal static readonly CampaignReason BattleInProgress = new("battle.in-progress",
-        "A battle is in progress; the campaign continues after its debriefing.");
-
     /// <summary>A save holding a battle restores the battle's map, which loads the installation's terrain files.</summary>
     internal const string RestoreNeedsTerrainFiles =
         "The save holds a battle, whose map needs the installation's terrain files, which the host has not attached.";
-
-    internal static readonly CampaignReason NoBattleDeployment = new("battle.no-deployment",
-        "The deployment request names no alien deployment to generate a battle from.");
-
-    internal static readonly CampaignReason NoTerrainFiles = new("battle.no-terrain-files",
-        "Battle generation needs the installation's terrain files, which the host has not attached.");
-
-    /// <summary>Code of the reasons generation stops with (the reference throws or crashes there).</summary>
-    internal const string GenerationFailedCode = "battle.generation-failed";
 
     private BattleState? _battle;
     private BattleRuntime? _runtime;
@@ -105,13 +94,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<UnprimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<UseInventoryFeature>(command => Forward(command, BattleInventoryReasons.Unavailable));
         // A faulted battle is not saved over the last good save (ADR 0038).
-        registry.SaveGate(() => _runtime?.Fault is null ? null : BattleRuntime.Faulted.Text);
+        registry.SaveGate(() => _runtime?.Fault is null ? null : BattleHostReasons.Faulted.Text);
         // The geoscape is frozen during a battle: time stops in the preflight, every other command here.
-        registry.Preflight(CampaignPreflightOrder.Battle, "battle", (_, _) => _battle is not null ? BattleInProgress.Text : null);
+        registry.Preflight(CampaignPreflightOrder.Battle, "battle", (_, _) => _battle is not null ? BattleHostReasons.BattleInProgress.Text : null);
         registry.CommandGate(command =>
         {
             if (_battle is null) return null;
-            if (command is not (AdvanceCampaignTime or IBattleCommand)) return Blocked(BattleInProgress);
+            if (command is not (AdvanceCampaignTime or IBattleCommand)) return Blocked(BattleHostReasons.BattleInProgress);
             if (_battle is not { Phase: BattlePhase.InProgress } running) return null;
             // Sight runs the armors' visibility scripts, which battle scripts (branch 8) will; until then such a battle's commands are refused.
             // The combat hooks and the stat bonuses written as code are branch 8's too (checked after the visibility scripts).
@@ -195,7 +184,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         if (handOver.PendingDeploymentRequest is not { } request)
             return Blocked(WorldCommandReasons.For(WorldCommandReasons.NoDeploymentRequest));
         if (BattleGenerator.Refusal(campaign, request) is { } refusal) return Blocked(refusal);
-        if (campaign.BattleTerrainFiles is not { } files) return Blocked(NoTerrainFiles);
+        if (campaign.BattleTerrainFiles is not { } files) return Blocked(BattleHostReasons.NoTerrainFiles);
         var loader = Loader(files);
         // A failed generation leaves nothing behind: its draws are put back, so the refusal changes nothing.
         var random = campaign.Random.State;
@@ -207,7 +196,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         catch (Generation.MapGenerationException failure)
         {
             campaign.Random.Restore(random);
-            return Blocked(new CampaignReason(GenerationFailedCode, failure.Message));
+            return Blocked(new CampaignReason(BattleHostReasons.GenerationFailedCode, failure.Message));
         }
         battle.Validate();
         battle.BriefingFromCraft = request.CraftTypeId.Length != 0;

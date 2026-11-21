@@ -1,6 +1,7 @@
 using Oxce.Core.Diagnostics;
 using Oxce.Extensions;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
 

@@ -1,20 +1,8 @@
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
-
-/// <summary>The reasons the priming commands refuse (Phase 7 branch 5 S8).</summary>
-internal static class BattlePrimeReasons
-{
-    internal static readonly CampaignReason NotOffered = new("battle.prime-action-not-offered",
-        "The item does not offer this action to this unit: it has no fuse, no time cost or no action name for it, it is already primed (or not primed for the unprime), or the unit lacks the psi skill or the mana feature the item needs.");
-
-    internal static readonly CampaignReason TurnsInvalid = new("battle.prime-turns-invalid",
-        "An item with a settable fuse is primed for 0 to 23 turns.");
-
-    internal static readonly CampaignReason FuseTypeUnknown = new("battle.prime-fuse-type-unknown",
-        "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with.");
-}
 
 /// <summary>
 /// Throwing and priming (Phase 7 branch 5 S8): the fuse rules of a thrown item (<c>BattleItem::fuseThrowEvent</c>, <c>RuleItem::getFuseTimerDefault</c>), and

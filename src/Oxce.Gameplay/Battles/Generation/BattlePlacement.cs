@@ -1,5 +1,5 @@
 using Oxce.Core.Random;
-using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Gameplay.Battles.Generation;
 

@@ -3,6 +3,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
@@ -522,10 +523,10 @@ public sealed class BattleStartTests
         Assert.Equal([-3, 0, -1, -1, -1], east.Links);
 
         // The geoscape is frozen: time, other commands, a second start and saving are refused.
-        AssertTimeBlocked(campaign, CampaignBattles.BattleInProgress.Text);
+        AssertTimeBlocked(campaign, BattleHostReasons.BattleInProgress.Text);
         var before = campaign.Capture();
-        Assert.Equal(CampaignBattles.BattleInProgress.Text, Refusal(campaign, new RecallCraft(request.BaseId, "SHIP", 1)));
-        Assert.Equal(CampaignBattles.BattleInProgress.Text, Refusal(campaign, new StartBattle()));
+        Assert.Equal(BattleHostReasons.BattleInProgress.Text, Refusal(campaign, new RecallCraft(request.BaseId, "SHIP", 1)));
+        Assert.Equal(BattleHostReasons.BattleInProgress.Text, Refusal(campaign, new StartBattle()));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         // Saving is open from the start: a battle before its first turn is saved as it is and briefed again on loading.
         Assert.Null(campaign.QuerySaveRefusal());
@@ -1231,7 +1232,7 @@ public sealed class BattleStartTests
         var (campaign, _) = Requested(Rules, deployment);
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal((CampaignBattles.GenerationFailedCode, reason), (blocked.Code, blocked.Reason));
+        Assert.Equal((BattleHostReasons.GenerationFailedCode, reason), (blocked.Code, blocked.Reason));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
@@ -1242,7 +1243,7 @@ public sealed class BattleStartTests
         var (campaign, request) = Requested(Rules, "UFO_UNFILLED");
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal((CampaignBattles.GenerationFailedCode, "Map failed to fully generate."), (blocked.Code, blocked.Reason));
+        Assert.Equal((BattleHostReasons.GenerationFailedCode, "Map failed to fully generate."), (blocked.Code, blocked.Reason));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.Equal(request, campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());
         Assert.Null(campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer));
@@ -1256,13 +1257,13 @@ public sealed class BattleStartTests
         Assert.Equal("", request.DeploymentId);
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal((CampaignBattles.NoBattleDeployment.Code, CampaignBattles.NoBattleDeployment.Text), (blocked.Code, blocked.Reason));
+        Assert.Equal((BattleHostReasons.NoBattleDeployment.Code, BattleHostReasons.NoBattleDeployment.Text), (blocked.Code, blocked.Reason));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.Equal(request, campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());
 
         var (withRules, _) = Requested(Rules);
         withRules.BattleTerrainFiles = null;
-        Assert.Equal(CampaignBattles.NoTerrainFiles.Text, Refusal(withRules, new StartBattle()));
+        Assert.Equal(BattleHostReasons.NoTerrainFiles.Text, Refusal(withRules, new StartBattle()));
     }
 
     /// <summary>

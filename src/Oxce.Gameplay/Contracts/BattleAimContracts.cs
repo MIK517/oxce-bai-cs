@@ -1,6 +1,5 @@
-using Oxce.Gameplay.Sessions;
 
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>The attacks a weapon offers that take aim (<c>ActionMenuState</c>'s throw, shots, launch and hit).</summary>
 public enum BattleAimKind

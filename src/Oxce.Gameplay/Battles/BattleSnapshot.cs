@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Oxce.Gameplay.Contracts;
 using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Battles;

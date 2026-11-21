@@ -1,6 +1,6 @@
 using Oxce.Gameplay.Campaigns;
 
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>UnitFaction: the side a battle unit fights for. The values are the reference's.</summary>
 public enum BattleFaction

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
-using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.CampaignStart;
+using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns;
 
@@ -47,7 +48,7 @@ public sealed partial class CampaignState
     /// The open logistics quote of each actor (ADR 0037 rule 6): another actor's command or a time advance never
     /// clears it, and a submit revalidates it against the campaign as it is then.
     /// </summary>
-    private readonly Dictionary<Sessions.PlayerId, OpenQuote> _quotes = [];
+    private readonly Dictionary<Contracts.PlayerId, OpenQuote> _quotes = [];
 
     private sealed record OpenQuote(PrepareLogisticsQuote Request, LogisticsQuote Quote);
 

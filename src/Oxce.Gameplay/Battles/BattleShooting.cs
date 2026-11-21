@@ -1,23 +1,9 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
-
-/// <summary>The reasons the shooting command refuses (Phase 7 branch 5 S7).</summary>
-internal static class BattleShotReasons
-{
-    internal static readonly CampaignReason TargetOutside = new("battle.attack-target-outside", "The target tile is not on the map.");
-
-    internal static readonly CampaignReason ShotNotOffered = new("battle.attack-action-not-offered",
-        "The weapon does not offer this shot to this unit (it is no firearm, it has no cost for the shot, a launcher offers no aimed shot, or the unit lacks the psi skill or the mana feature the weapon needs).");
-
-    internal static readonly CampaignReason WaypointsInvalid = new("battle.attack-waypoints-invalid",
-        "A launch needs at least one waypoint, and no more than the weapon (or its ammunition) allows.");
-
-    internal static readonly CampaignReason SprayNotOffered = new("battle.attack-spray-not-offered",
-        "A spray needs an auto shot with a weapon that has spray waypoints, and no more waypoints than the weapon allows.");
-}
 
 /// <summary>
 /// Shooting (Phase 7 branch 5 S7): <c>BattlescapeGame::primaryAction</c>'s targeting part for the aimed, snap and auto shots, <c>UnitTurnBState</c> in its targeting form,

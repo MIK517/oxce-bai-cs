@@ -2,6 +2,7 @@ using Oxce.Core.Random;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Savegames.Oxce;
 using Xunit;
 
@@ -77,7 +78,7 @@ public sealed class BattleCampaignSaveTests
         var loaded = Load(text, campaign);
         var restored = loaded.Campaign;
         // The battle is back: the campaign holds for it, and it can be saved again.
-        Assert.Equal(CampaignBattles.BattleInProgress.Text,
+        Assert.Equal(BattleHostReasons.BattleInProgress.Text,
             Assert.Single(restored.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>()).Reason);
         Assert.Null(restored.QuerySaveRefusal());
         Assert.NotNull(restored.CaptureForSave(out _));
@@ -188,7 +189,7 @@ public sealed class BattleCampaignSaveTests
         var (campaign, _) = BattleStartTests.Requested(rules, "UFO_SUITED");
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal((CampaignBattles.GenerationFailedCode, "Unit generator encountered an error: item set not defined"),
+        Assert.Equal((BattleHostReasons.GenerationFailedCode, "Unit generator encountered an error: item set not defined"),
             (blocked.Code, blocked.Reason));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.All(campaign.Capture().Bases[0].Soldiers, static soldier => Assert.Equal("", soldier.Personal!.TransformedArmor));

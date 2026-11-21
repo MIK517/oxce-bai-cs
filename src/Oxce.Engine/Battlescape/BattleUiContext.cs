@@ -1,7 +1,6 @@
 using Oxce.Core.Graphics;
-using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Sessions;
+using Oxce.Gameplay.Contracts;
 using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;

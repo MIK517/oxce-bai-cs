@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
@@ -131,11 +132,11 @@ public sealed class BattleRuntimeTests
         runtime.Register<Boom>(static _ => throw new InvalidOperationException("broken rule"));
         var selected = arena.Battle.SelectedUnitId;
         var result = runtime.Execute(new Boom());
-        Assert.Equal(BattleRuntime.Faulted.Code, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Code);
         Assert.Contains("broken rule", runtime.Fault);
         // The next command, one the battle knows well, is refused without running.
         var later = runtime.Execute(new SelectUnit(arena.Soldier.Id));
-        Assert.Equal(BattleRuntime.Faulted.Code, Assert.Single(later.Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(later.Events.OfType<CampaignActionBlocked>()).Code);
         Assert.Equal(selected, arena.Battle.SelectedUnitId);
     }
 
@@ -145,7 +146,7 @@ public sealed class BattleRuntimeTests
         var arena = Armed();
         var runtime = RuntimeOf(arena);
         var result = runtime.Execute(new Stray());
-        Assert.Equal(BattleRuntime.UnknownCommand.Code, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.UnknownCommand.Code, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Code);
         Assert.Null(runtime.Fault);
         Assert.Empty(runtime.Execute(new SelectUnit(arena.Soldier.Id)).Events.OfType<CampaignActionBlocked>());
     }
@@ -183,7 +184,7 @@ public sealed class BattleRuntimeTests
         runtime.Register<Detonate>(_ =>
         {
             arena.Battle.Events.Add(new UnitKneeled(1, true, 0));
-            return BattleRuntime.Blocked(BattleRuntime.UnknownCommand);
+            return BattleRuntime.Blocked(BattleHostReasons.UnknownCommand);
         });
         Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(new Detonate()).Events));
         Assert.Equal(0, runtime.Events.Count);
@@ -193,7 +194,7 @@ public sealed class BattleRuntimeTests
     public void AFireAndABurningUnitRaiseTheirEvents()
     {
         var arena = Duel();
-        arena.Put(20, 20, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, BurnFloor);
+        arena.Put(20, 20, 0, Oxce.Gameplay.Contracts.BattleTilePart.Floor, BurnFloor);
         var fuel = arena.Battle.Fuel(arena.Tile(20, 20));
         Assert.True(fuel > 0);
         // A certain ignition (a power far over the flammability) sets the floor alight and says so.
@@ -461,7 +462,7 @@ public sealed class BattleRuntimeTests
     public void AnIncendiaryBlastAndAHitThatSetATileAlightRaiseTheirEventsAndAUnitIgnitesOnceOnly()
     {
         var arena = Duel();
-        arena.Put(20, 20, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, BurnFloor);
+        arena.Put(20, 20, 0, Oxce.Gameplay.Contracts.BattleTilePart.Floor, BurnFloor);
         var tile = arena.Tile(20, 20);
         var fire = RuntimeItemDamageRule.Predefined(RuntimeItemDamageRule.DamageIncendiary) with { RandomType = RuntimeItemDamageRule.RandomFlat, FireThreshold = 0 };
         arena.Battle.Explode(default, new BattlePosition(20 * 16 + 8, 20 * 16 + 8, 12), 60, fire, 1, true);
@@ -507,9 +508,9 @@ public sealed class BattleRuntimeTests
         runtime.Register<Boom>(static _ => throw new InvalidOperationException("broken rule"));
         runtime.Execute(new Boom());
         Assert.NotNull(runtime.Fault);
-        Assert.Equal(BattleRuntime.Faulted.Text, arena.Campaign.QuerySaveRefusal());
+        Assert.Equal(BattleHostReasons.Faulted.Text, arena.Campaign.QuerySaveRefusal());
         foreach (var command in new ICampaignCommand[] { new BeginBriefing("", ""), new ConfirmBriefing(), new StartFirstTurn(), new SelectUnit(arena.Soldier.Id) })
-            Assert.Equal(BattleRuntime.Faulted.Code, Assert.Single(arena.Campaign.Execute(command).Events.OfType<CampaignActionBlocked>()).Code);
+            Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(arena.Campaign.Execute(command).Events.OfType<CampaignActionBlocked>()).Code);
     }
 
     [Fact]
@@ -524,20 +525,20 @@ public sealed class BattleRuntimeTests
         BattleStartTests.Battle(campaign).AddUnit(stray);
         stray.Position = new BattlePosition(999, 999, 0);
         var result = campaign.Execute(new StartFirstTurn());
-        Assert.Equal(BattleRuntime.Faulted.Code, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Code);
         Assert.NotNull(RuntimeOf(campaign).Fault);
-        Assert.Equal(BattleRuntime.Faulted.Text, campaign.QuerySaveRefusal());
-        Assert.Equal(BattleRuntime.Faulted.Code, Assert.Single(campaign.Execute(new StartFirstTurn()).Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.Faulted.Text, campaign.QuerySaveRefusal());
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(campaign.Execute(new StartFirstTurn()).Events.OfType<CampaignActionBlocked>()).Code);
     }
 
     [Fact]
     public void ABattleCommandNoHandlerTakesIsARefusalNotAnException()
     {
         var arena = Duel();
-        Assert.Equal(BattleRuntime.UnknownCommand.Code, Assert.Single(arena.Campaign.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.UnknownCommand.Code, Assert.Single(arena.Campaign.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
         Assert.Null(RuntimeOf(arena.Campaign).Fault);
         var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SCOUT");
-        Assert.Equal(BattleRuntime.UnknownCommand.Code, Assert.Single(campaign.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.UnknownCommand.Code, Assert.Single(campaign.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
     }
 
     [Fact]
@@ -598,12 +599,12 @@ public sealed class BattleRuntimeTests
         {
             arena.Battle.MarkChanged();
             arena.Battle.MarkChanged();
-            return BattleRuntime.Blocked(BattleRuntime.UnknownCommand);
+            return BattleRuntime.Blocked(BattleHostReasons.UnknownCommand);
         });
         var revision = runtime.Revision;
-        Assert.Equal(BattleRuntime.UnknownCommand.Code, Assert.Single(runtime.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.UnknownCommand.Code, Assert.Single(runtime.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
         Assert.Equal(revision + 1, runtime.Revision);
-        Assert.Equal(BattleRuntime.Faulted.Code, Assert.Single(runtime.Execute(new Boom()).Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(runtime.Execute(new Boom()).Events.OfType<CampaignActionBlocked>()).Code);
         Assert.Equal(revision + 2, runtime.Revision);
         // The depth is balanced after the fault: a refused command (the battle is faulted) changes nothing, and direct marks bump at once again.
         runtime.Execute(new Stray());

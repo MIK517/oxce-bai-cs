@@ -1,15 +1,7 @@
 using Oxce.Formats.Terrain;
+using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Gameplay.Battles.Terrain;
-
-/// <summary>TilePart: the four parts of a tile, in MAP record order.</summary>
-public enum BattleTilePart
-{
-    Floor = 0,
-    WestWall = 1,
-    NorthWall = 2,
-    ObjectPart = 3,
-}
 
 /// <summary>
 /// One terrain object (MapData), read from an MCD record and patched by the data set's MCD patch. Immutable once its

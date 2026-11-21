@@ -1,6 +1,6 @@
 using Oxce.Gameplay.Campaigns;
 
-namespace Oxce.Gameplay.Sessions;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// A request to the host clock (ADR 0037 rule 5): a player asks, the host decides. Clock commands are data with a

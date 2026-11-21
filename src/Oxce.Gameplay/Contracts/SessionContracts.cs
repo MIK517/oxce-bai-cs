@@ -1,6 +1,6 @@
 using Oxce.Gameplay.Campaigns;
 
-namespace Oxce.Gameplay.Sessions;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// A player of the host's session (ADR 0037). Single-player has one: <see cref="Local"/>. The value is data, so it

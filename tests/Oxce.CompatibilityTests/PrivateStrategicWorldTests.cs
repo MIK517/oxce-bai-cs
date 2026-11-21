@@ -4,6 +4,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Savegames.Oxce;
@@ -65,7 +66,7 @@ public sealed class PrivateStrategicWorldTests
                 {
                     // A battle save restores its battle (Phase 7 branch 2 S5), which holds the campaign.
                     (_, var name) when name.StartsWith("battlescape/", StringComparison.Ordinal) =>
-                        (0, CampaignBattles.BattleInProgress.Text),
+                        (0, BattleHostReasons.BattleInProgress.Text),
                     _ => (360, (string?)null),
                 };
                 Assert.Equal(expected, (result.Ticks, result.Reason));
@@ -272,7 +273,7 @@ public sealed class PrivateStrategicWorldTests
     }
 
     private const string ReportStop = "The monthly report is open.";
-    private static readonly string TacticalStop = CampaignBattles.BattleInProgress.Text;
+    private static readonly string TacticalStop = BattleHostReasons.BattleInProgress.Text;
     private const string EventStop = "A strategic event window is open.";
     private const string LimitStop = "limit";
 
@@ -533,7 +534,7 @@ public sealed class PrivateStrategicWorldTests
             Assert.Equivalent(after, restored.Campaign.Capture(), strict: true);
             // Repeated loaded rewrites must retain opaque world sidecars and the battle's unknown keys too.
             Assert.Equal(rewritten, OxceSaveAdapter.EmitLoadedCampaign(restored.Campaign.Capture(), restored.Source));
-            var outcome = reason is null ? "executable" : reason == CampaignBattles.BattleInProgress.Text ? "battle" : "blocked";
+            var outcome = reason is null ? "executable" : reason == BattleHostReasons.BattleInProgress.Text ? "battle" : "blocked";
             results.Add(new(family, Path.GetRelativePath(directory, file).Replace('\\', '/'), outcome, ticks, reason));
         }
         return results.ToArray();

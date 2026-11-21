@@ -7,8 +7,9 @@ using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Sessions;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
@@ -75,7 +76,7 @@ public sealed class PrivateBattleGenerationTests
             Assert.Equal(10, campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer)!.Units.Count);
             // The campaign holds for the battle, which can be saved from the start (Phase 7 branch 3).
             Assert.Null(campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());
-            Assert.Equal(CampaignBattles.BattleInProgress.Text, Blocked(campaign.Execute(new AdvanceCampaignTime(1))));
+            Assert.Equal(BattleHostReasons.BattleInProgress.Text, Blocked(campaign.Execute(new AdvanceCampaignTime(1))));
             Assert.Null(campaign.QuerySaveRefusal());
             AssertReloads(loaded, campaign, battle);
             // Its turret spawners stand on floors, where applyGravity does nothing; the mod binds new-turn scripts, which are branch 8's.
@@ -230,7 +231,7 @@ public sealed class PrivateBattleGenerationTests
                 var events = campaign.Execute(new StartBattle()).Events;
                 Assert.True(events is [CampaignActionBlocked], $"{path} did not refuse the battle ({reason}).");
                 var blocked = (CampaignActionBlocked)events[0];
-                Assert.Equal(CampaignBattles.GenerationFailedCode, blocked.Code);
+                Assert.Equal(BattleHostReasons.GenerationFailedCode, blocked.Code);
                 Assert.StartsWith(reason, blocked.Reason, StringComparison.Ordinal);
                 Assert.Equivalent(before, campaign.Capture(), strict: true);
                 Assert.NotNull(campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());

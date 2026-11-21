@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using static Oxce.Savegames.Oxce.OxceSaveAdapter;
 

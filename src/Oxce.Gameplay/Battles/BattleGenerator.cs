@@ -3,6 +3,7 @@ using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -17,7 +18,7 @@ internal static class BattleGenerator
 
     /// <summary>Why no battle can be generated from the request, or null.</summary>
     public static CampaignReason? Refusal(CampaignState campaign, CampaignDeploymentRequest request) =>
-        Deployment(campaign, request) is null ? CampaignBattles.NoBattleDeployment : null;
+        Deployment(campaign, request) is null ? BattleHostReasons.NoBattleDeployment : null;
 
     public static BattleState Generate(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader)
     {

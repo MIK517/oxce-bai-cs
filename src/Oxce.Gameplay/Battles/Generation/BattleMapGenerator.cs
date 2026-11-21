@@ -4,6 +4,7 @@ using Oxce.Formats.Binary;
 using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Mods.Rulesets.TerrainDeployment;

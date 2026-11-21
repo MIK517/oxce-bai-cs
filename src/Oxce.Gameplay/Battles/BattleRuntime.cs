@@ -1,5 +1,6 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -12,12 +13,6 @@ namespace Oxce.Gameplay.Battles;
 /// </summary>
 internal sealed class BattleRuntime
 {
-    internal static readonly CampaignReason Faulted = new("battle.faulted",
-        "The battle stopped after an internal error and refuses further commands; load the last save.");
-
-    internal static readonly CampaignReason UnknownCommand = new("battle.command-unknown",
-        "The battle does not know this command.");
-
     private readonly Dictionary<Type, Func<IBattleCommand, CampaignCommandResult>> _commands = [];
 
     public BattleRuntime(BattleState state, RuntimeRuleCatalog rules, IRandomSource random, IBattleCampaignLink? link,
@@ -100,8 +95,8 @@ internal sealed class BattleRuntime
     public CampaignCommandResult Execute(IBattleCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (Fault is not null) return Blocked(Faulted);
-        if (!_commands.TryGetValue(command.GetType(), out var handler)) return Blocked(UnknownCommand);
+        if (Fault is not null) return Blocked(BattleHostReasons.Faulted);
+        if (!_commands.TryGetValue(command.GetType(), out var handler)) return Blocked(BattleHostReasons.UnknownCommand);
         return Guard(() => handler(command));
     }
 
@@ -111,7 +106,7 @@ internal sealed class BattleRuntime
     /// </summary>
     internal CampaignCommandResult Guard(Func<CampaignCommandResult> run, bool returnRaised = true)
     {
-        if (Fault is not null) return Blocked(Faulted);
+        if (Fault is not null) return Blocked(BattleHostReasons.Faulted);
         Events.Clear();
         State.BeginCommand();
         try
@@ -143,7 +138,7 @@ internal sealed class BattleRuntime
         {
             Fault = $"{failure.GetType().Name}: {failure.Message}";
             Events.Clear();
-            return Blocked(Faulted);
+            return Blocked(BattleHostReasons.Faulted);
         }
         finally
         {

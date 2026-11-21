@@ -1,6 +1,6 @@
 using Oxce.Engine.Input;
-using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Engine.Battlescape;
 

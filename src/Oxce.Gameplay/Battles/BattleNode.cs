@@ -1,3 +1,5 @@
+using Oxce.Gameplay.Contracts;
+
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>

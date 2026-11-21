@@ -1,7 +1,6 @@
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Sessions;
 
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// Turning a unit towards a tile (<c>BattlescapeGame::secondaryAction</c>, the right click: <c>UnitTurnBState</c>): the unit turns one eighth

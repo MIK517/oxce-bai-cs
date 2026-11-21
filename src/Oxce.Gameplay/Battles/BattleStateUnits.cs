@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
-using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;

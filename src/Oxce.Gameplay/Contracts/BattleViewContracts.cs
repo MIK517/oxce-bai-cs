@@ -1,8 +1,6 @@
-using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Sessions;
 
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// Clicking a unit of the side on turn (<c>BattlescapeGame::primaryAction</c>'s "select unit"): the unit becomes the selection.

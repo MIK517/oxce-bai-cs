@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
@@ -70,7 +71,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
         // command except starting the battle refuses, so nothing changes the craft, crew or world first.
         // EnterCampaignWorld is a no-op once the world has begun, which a pending request implies.
         registry.CommandGate(command => _deploymentRequest is not null &&
-            command is not (Battles.StartBattle or AdvanceCampaignTime or EnterCampaignWorld)
+            command is not (Contracts.StartBattle or AdvanceCampaignTime or EnterCampaignWorld)
             ? Blocked(WorldCommandReasons.DeploymentRequestPending) : null);
     }
 

@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -43,9 +44,6 @@ internal readonly record struct ReservedTimeUnitsResult(bool Allowed, ReservedTi
 /// </summary>
 internal sealed partial class BattleState
 {
-    internal static readonly CampaignReason HostileReserveUnsupportedReason = new("battle.hostile-reserve-unsupported",
-        "The hostile side's percentage time unit reserve (the AI's reserve mode) arrives with the AI turn (Phase 7 branch 6).");
-
     private const string RightHand = "STR_RIGHT_HAND";
     private const string LeftHand = "STR_LEFT_HAND";
 
@@ -165,7 +163,7 @@ internal sealed partial class BattleState
             Weapon = MainHandWeapon(unit, quickest: false),
         };
         if (Side != unit.Faction || Side == BattleFaction.Neutral) return new(timeUnits <= unit.TimeUnits);
-        if (Side == BattleFaction.Hostile) return new(false, ReservedTimeUnitsWarning.HostileReserveUnsupported) { Unsupported = HostileReserveUnsupportedReason };
+        if (Side == BattleFaction.Hostile) return new(false, ReservedTimeUnitsWarning.HostileReserveUnsupported) { Unsupported = BattleHostReasons.HostileReserveUnsupported };
 
         cost.UpdateTimeUnits(RequiredRules);
         // If the weapon has no autoshot, reserve for a snap shot; likewise from snap to aimed.

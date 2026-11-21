@@ -1,33 +1,10 @@
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using static Oxce.Gameplay.Battles.BattleBigWalls;
 
 namespace Oxce.Gameplay.Battles;
-
-/// <summary>The reasons the melee attack command refuses (Phase 7 branch 5 S6).</summary>
-internal static class BattleAttackReasons
-{
-    internal static readonly CampaignReason WeaponUnavailable = new("battle.attack-weapon-unavailable",
-        "The weapon is not in the hand of the unit, or in its special weapons.");
-
-    internal static readonly CampaignReason ActionNotOffered = new("battle.attack-action-not-offered",
-        "The weapon does not offer this action to this unit (a hit costs no time units, or the weapon needs a psi skill or the mana feature the unit lacks).");
-
-    internal static readonly CampaignReason KindUnknown = new("battle.attack-kind-unknown",
-        "The attack kind is not one the battle knows (the hit, the throw, the shots and the launch are attacks; priming has its own commands).");
-
-    internal static readonly CampaignReason PrimeIsItsOwnCommand = new("battle.attack-kind-is-prime-command",
-        "Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.");
-
-    internal static readonly CampaignReason NotPerformed = new("battle.attack-not-performed",
-        "The attack could not start: the unit cannot act, or the target tile is not on the map.");
-
-    /// <summary>A refusal the reference words as a message key (<c>STR_THERE_IS_NO_ONE_THERE</c>, <c>STR_NOT_ENOUGH_TIME_UNITS</c>, ...): the key is the reason's text key.</summary>
-    internal static CampaignReason ForMessage(string key) => new("battle.attack-refused", $"The attack is refused: {key}.") { TextKey = key };
-
-    internal const string NoOneThere = "STR_THERE_IS_NO_ONE_THERE";
-}
 
 /// <summary>
 /// Melee (Phase 7 branch 5 S6): <c>MeleeAttackBState</c> (the player's hit in the unit's facing direction, no targeting turn), the melee part of

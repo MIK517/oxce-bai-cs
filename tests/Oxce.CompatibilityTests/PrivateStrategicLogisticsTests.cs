@@ -1,5 +1,6 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Savegames.Oxce;
@@ -14,7 +15,7 @@ public sealed class PrivateStrategicLogisticsTests
     public PrivateStrategicLogisticsTests() => Oxce.Gameplay.Campaigns.World.CampaignWorld.ProductionWorkBounds = true;
 
     // A save holding a battle restores it (Phase 7 branch 2 S5); the campaign then holds for the battle.
-    private static readonly string TacticalBattleBlocked = Oxce.Gameplay.Battles.CampaignBattles.BattleInProgress.Text;
+    private static readonly string TacticalBattleBlocked = Oxce.Gameplay.Contracts.BattleHostReasons.BattleInProgress.Text;
 
     [Fact]
     public void OwnedContentHasEquivalentFreshAndCachedLogistics()

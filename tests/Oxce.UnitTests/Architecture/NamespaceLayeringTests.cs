@@ -1,0 +1,269 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using Oxce.Gameplay.Contracts;
+using Oxce.UnitTests.Architecture.Planted;
+using Xunit;
+
+namespace Oxce.UnitTests.Architecture;
+
+/// <summary>
+/// The namespace-level layering of the host boundary (Phase 7 branch 6, audit B5; ADR 0037). The commands, events, views and reasons that
+/// the session, the battle and the clients share live in <c>Oxce.Gameplay.Contracts</c>; the contracts depend on no implementation
+/// namespace, <c>Sessions</c> and <c>Battles</c> do not reference each other, and <c>Oxce.Engine</c> reads the game through the contracts
+/// and the session only. The check reads the compiled assemblies: every type's base types, interfaces, members' signatures and the types
+/// named in method bodies (calls, constructions, field accesses, type tests), including the closures and state machines nested in a type.
+/// </summary>
+public sealed class NamespaceLayeringTests
+{
+    private const string Contracts = "Oxce.Gameplay.Contracts";
+    private const string Sessions = "Oxce.Gameplay.Sessions";
+    private const string Battles = "Oxce.Gameplay.Battles";
+    private const string Campaigns = "Oxce.Gameplay.Campaigns";
+    private const string CampaignWorld = "Oxce.Gameplay.Campaigns.World";
+
+    /// <summary>
+    /// Rules over the types of <c>Oxce.Gameplay</c>: types in <paramref name="From"/> (the namespace and below) may not reference
+    /// <paramref name="Forbidden"/> (each a namespace and below) nor the named types in <paramref name="ForbiddenTypes"/>; and when
+    /// <paramref name="Allowed"/> is set it is an allow-list: a referenced type must be in one of those namespaces (and below) or be one of
+    /// <paramref name="AllowedTypes"/>. Not seen by the scan: custom attributes, generic constraints and inlined constants (an enum literal or
+    /// a <c>const</c> of an internal type leaves no token).
+    /// </summary>
+    private sealed record Rule(string From, string[] Forbidden, string[] ForbiddenTypes, string Why, string[]? Allowed = null, string[]? AllowedTypes = null);
+
+    /// <summary>The campaign's base command, event and reason types the contracts are built on (the rest of <c>Campaigns</c> is implementation).</summary>
+    private static readonly string[] ContractCampaignTypes =
+    [
+        "Oxce.Gameplay.Campaigns.ICampaignCommand",
+        "Oxce.Gameplay.Campaigns.ICampaignEvent",
+        "Oxce.Gameplay.Campaigns.ICampaignCommandTarget",
+        "Oxce.Gameplay.Campaigns.CampaignCommandResult",
+        "Oxce.Gameplay.Campaigns.CampaignReason",
+        "Oxce.Gameplay.Campaigns.CampaignTimeSpeed",
+    ];
+
+    private static readonly string[] ImplementationNamespaces = [Battles, Sessions, CampaignWorld];
+
+    private static readonly Rule[] ProductionRules =
+    [
+        new(Contracts, ImplementationNamespaces, ["Oxce.Gameplay.Campaigns.CampaignState"],
+            "the contracts are shared immutable data: commands, events, views and reasons name no implementation",
+            Allowed: [Contracts], AllowedTypes: ContractCampaignTypes),
+        new(Sessions, [Battles], [],
+            "the session reaches the battle through its contracts (ICampaignQueryProvider, IBattleHostQueries and the like)"),
+        new(Battles, [Sessions], [],
+            "the battle knows nothing of the session; a unit command is the contracts' IUnitCommand"),
+
+        // Oxce.Engine: contracts and the session only. Exemption: the geoscape screens use the campaign's commands, events and views
+        // (Oxce.Gameplay.Campaigns, in 17 files) and the world's (Oxce.Gameplay.Campaigns.World, in 10); those are the campaign's contracts and are
+        // not moved yet. Phase 8's client work finishes the geoscape screens' contracts and removes both from this list (plan, branch 6 B5).
+        new("Oxce.Engine", [Battles], ["Oxce.Gameplay.Campaigns.CampaignState"],
+            "the engine reads the battle through the contracts and the session, and holds no campaign",
+            Allowed: [Contracts, Sessions, Campaigns, CampaignWorld]),
+    ];
+
+    [Fact]
+    public void ProductionNamespacesFollowTheLayering()
+    {
+        var gameplay = typeof(Oxce.Gameplay.AssemblyMarker).Assembly;
+        var engine = typeof(Oxce.Engine.HostPumpedLoopClient).Assembly;
+
+        var violations = new List<string>();
+        foreach (var rule in ProductionRules)
+            violations.AddRange(Check(rule.From == "Oxce.Engine" ? engine : gameplay, rule, gameplay));
+
+        Assert.True(violations.Count == 0, "Layering violations:\n" + string.Join("\n", violations.Distinct().Order()));
+    }
+
+    [Fact]
+    public void ContractsAreNotEmptyAndHoldTheSessionAndBattleBoundary()
+    {
+        var gameplay = typeof(Oxce.Gameplay.AssemblyMarker).Assembly;
+        var names = gameplay.GetTypes().Where(static type => type.Namespace == Contracts).Select(static type => type.Name).ToHashSet();
+
+        foreach (var expected in new[] { "PlayerId", "IUnitCommand", "IUnitControllers", "SessionEvents", "SessionReasons", "ISessionClient",
+                     "SelectClockSpeed", "HostNotice", "IBattleHostQueries", "IBattlePlayerQueries", "WalkUnit", "UnitHit", "BattleOverview",
+                     "BattleMovementReasons", "BattleShotReasons" })
+            Assert.Contains(expected, names);
+
+        // The implementations stay where they are.
+        Assert.DoesNotContain("CampaignSession", names);
+        Assert.DoesNotContain("BattleState", names);
+        Assert.DoesNotContain("BattleEventSink", names);
+    }
+
+    [Fact]
+    public void TheCheckFindsPlantedReferences()
+    {
+        // The planted types stand in the namespace "Oxce.UnitTests.Architecture.Planted" and each names Battles in one way; the rule must find all of
+        // them, so a check that stopped looking at signatures or at method bodies fails here.
+        var rule = new Rule("Oxce.UnitTests.Architecture.Planted", [Battles], [], "planted");
+        var found = Check(typeof(NamespaceLayeringTests).Assembly, rule, typeof(Oxce.Gameplay.AssemblyMarker).Assembly).ToArray();
+        var text = string.Join("\n", found);
+
+        foreach (var planted in new[] { nameof(PlantedInterface), nameof(PlantedImplements), nameof(PlantedField), nameof(PlantedProperty), nameof(PlantedLocal),
+                     nameof(PlantedParameter), nameof(PlantedGeneric), nameof(PlantedBody), nameof(PlantedStaticCall),
+                     nameof(PlantedLambda), nameof(PlantedTypeTest) })
+            Assert.True(text.Contains("Planted." + planted + " ", StringComparison.Ordinal), $"{planted} was not found; found:\n{text}");
+
+        Assert.DoesNotContain("PlantedClean", text);
+
+        // An allow-list: a type of a namespace that is not listed is found, one of a listed namespace or a listed type is not.
+        var allow = new Rule("Oxce.UnitTests.Architecture.Planted", [], [], "planted", Allowed: [Contracts], AllowedTypes: ["Oxce.Gameplay.Campaigns.ICampaignEvent"]);
+        var allowText = string.Join('\n', Check(typeof(NamespaceLayeringTests).Assembly, allow, typeof(Oxce.Gameplay.AssemblyMarker).Assembly));
+        Assert.Contains("Planted.PlantedRoot ", allowText, StringComparison.Ordinal);
+        Assert.Contains("Planted.PlantedCampaign ", allowText, StringComparison.Ordinal);
+        Assert.DoesNotContain("PlantedAllowed", allowText);
+
+        // A forbidden type name is found too, whatever its namespace.
+        var typeRule = new Rule("Oxce.UnitTests.Architecture.Planted", [], [typeof(Oxce.Gameplay.Campaigns.CampaignState).FullName!], "planted");
+        var typeFound = Check(typeof(NamespaceLayeringTests).Assembly, typeRule, typeof(Oxce.Gameplay.AssemblyMarker).Assembly).ToArray();
+        Assert.Contains(typeFound, static line => line.Contains("Planted.PlantedCampaign ", StringComparison.Ordinal));
+        Assert.DoesNotContain(typeFound, static line => line.Contains("PlantedField ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheEngineExemptionsAreStillUsed()
+    {
+        // The two campaign namespaces are exempt for the geoscape screens; when a screen stops using one, the exemption goes (and the plan's B5 note with it).
+        var engine = typeof(Oxce.Engine.HostPumpedLoopClient).Assembly;
+        var gameplay = typeof(Oxce.Gameplay.AssemblyMarker).Assembly;
+        foreach (var exempt in new[] { Campaigns, CampaignWorld })
+        {
+            var rule = new Rule("Oxce.Engine", [exempt], [], "probe");
+            Assert.NotEmpty(Check(engine, rule, gameplay));
+        }
+    }
+
+    private static IEnumerable<string> Check(Assembly assembly, Rule rule, Assembly gameplay)
+    {
+        foreach (var type in assembly.GetTypes())
+        {
+            if (!InNamespace(NamespaceOf(type), rule.From)) continue;
+            foreach (var referenced in References(type))
+            {
+                var target = referenced.IsGenericType && !referenced.IsGenericTypeDefinition ? referenced.GetGenericTypeDefinition() : referenced;
+                if (target.Assembly != gameplay) continue;
+                var ns = NamespaceOf(target);
+                var name = Outermost(target).FullName;
+                var forbidden = rule.Forbidden.Any(prefix => InNamespace(ns, prefix)) || rule.ForbiddenTypes.Contains(name)
+                    || (rule.Allowed is { } allowed && !allowed.Any(prefix => InNamespace(ns, prefix)) && rule.AllowedTypes?.Contains(name) != true);
+                if (forbidden)
+                    yield return $"{OutermostName(type)} -> {Outermost(target).FullName} ({rule.Why})";
+            }
+        }
+    }
+
+    private static string OutermostName(Type type) => Outermost(type).FullName!.Replace('+', '.');
+
+    private static Type Outermost(Type type)
+    {
+        while (type.DeclaringType is { } outer) type = outer;
+        return type;
+    }
+
+    private static string NamespaceOf(Type type) => Outermost(type).Namespace ?? "";
+
+    private static bool InNamespace(string ns, string prefix) =>
+        ns == prefix || ns.StartsWith(prefix + ".", StringComparison.Ordinal);
+
+    private const BindingFlags AllMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+    private static List<Type> References(Type type)
+    {
+        var typeArguments = type.IsGenericTypeDefinition ? type.GetGenericArguments() : null;
+        var found = new List<Type>();
+
+        void Add(Type? t)
+        {
+            if (t is null || t.IsGenericParameter) return;
+            if (t.HasElementType) { Add(t.GetElementType()); return; }
+            if (t.IsGenericType)
+            {
+                foreach (var argument in t.GetGenericArguments()) Add(argument);
+                found.Add(t);
+                return;
+            }
+            found.Add(t);
+        }
+
+        Add(type.BaseType);
+        foreach (var contract in type.GetInterfaces()) Add(contract);
+
+        foreach (var field in type.GetFields(AllMembers)) Add(field.FieldType);
+        foreach (var property in type.GetProperties(AllMembers))
+        {
+            Add(property.PropertyType);
+            foreach (var parameter in property.GetIndexParameters()) Add(parameter.ParameterType);
+        }
+
+        foreach (var method in type.GetMethods(AllMembers).Cast<MethodBase>().Concat(type.GetConstructors(AllMembers)))
+        {
+            if (method is MethodInfo info) Add(info.ReturnType);
+            foreach (var parameter in method.GetParameters()) Add(parameter.ParameterType);
+
+            var body = method.GetMethodBody();
+            if (body is null) continue;
+            foreach (var local in body.LocalVariables) Add(local.LocalType);
+            var methodArguments = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+            foreach (var token in MemberTokens(body.GetILAsByteArray() ?? []))
+            {
+                MemberInfo? member;
+                try { member = type.Module.ResolveMember(token, typeArguments, methodArguments); }
+                catch (ArgumentException) { continue; }
+                switch (member)
+                {
+                    case Type t: Add(t); break;
+                    case FieldInfo f: Add(f.DeclaringType); Add(f.FieldType); break;
+                    case MethodBase m:
+                        Add(m.DeclaringType);
+                        if (m is MethodInfo mi) { Add(mi.ReturnType); foreach (var argument in mi.IsGenericMethod ? mi.GetGenericArguments() : []) Add(argument); }
+                        break;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private static readonly Dictionary<short, OpCode> OpCodeTable = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(static field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(static code => code.Value);
+
+    /// <summary>The metadata tokens (fields, methods, types, <c>ldtoken</c> operands) an IL body names.</summary>
+    private static List<int> MemberTokens(byte[] il)
+    {
+        var tokens = new List<int>();
+        var position = 0;
+        while (position < il.Length)
+        {
+            short value = il[position++];
+            if (value == 0xFE) value = (short)(0xFE00 | il[position++]);
+            var code = OpCodeTable[value];
+            switch (code.OperandType)
+            {
+                case OperandType.InlineNone: break;
+                case OperandType.ShortInlineBrTarget:
+                case OperandType.ShortInlineI:
+                case OperandType.ShortInlineVar: position += 1; break;
+                case OperandType.InlineVar: position += 2; break;
+                case OperandType.InlineI8:
+                case OperandType.InlineR: position += 8; break;
+                case OperandType.InlineField:
+                case OperandType.InlineMethod:
+                case OperandType.InlineType:
+                case OperandType.InlineTok:
+                    tokens.Add(BitConverter.ToInt32(il, position));
+                    position += 4;
+                    break;
+                case OperandType.InlineSwitch:
+                    var count = BitConverter.ToInt32(il, position);
+                    position += 4 + (4 * count);
+                    break;
+                default: position += 4; break;
+            }
+        }
+
+        return tokens;
+    }
+}

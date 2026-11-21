@@ -1,0 +1,135 @@
+using Oxce.Gameplay.Campaigns;
+
+namespace Oxce.Gameplay.Contracts;
+
+/// <summary>The reasons the briefing and the first turn refuse; each names the branch that owns the missing work.</summary>
+internal static class BattleFlowReasons
+{
+    internal static readonly CampaignReason NotInBriefing = new("battle.not-in-briefing",
+        "The battle is past its briefing.");
+
+    internal static readonly CampaignReason BriefingAlreadyOpen = new("battle.briefing-already-open",
+        "The briefing has already named the mission.");
+
+    internal static readonly CampaignReason NotBeforeFirstTurn = new("battle.not-before-first-turn",
+        "The first turn starts when the pre-battle inventory closes after the briefing.");
+
+    internal static readonly CampaignReason PreviewUnsupported = new("battle.preview-unsupported",
+        "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8).");
+
+    internal static readonly CampaignReason NoLiveAliens = new("battle.no-live-aliens",
+        "The battle has no live aliens once its primed items have spawned; the reference then ends in the aliens' crash screen, and the battle outcome arrives with Phase 7 branch 7.");
+
+    internal static readonly CampaignReason NoLiveSoldiers = new("battle.no-live-soldiers",
+        "A battle with no live X-COM soldiers ends the battle, which arrives with the battle outcome (Phase 7 branch 7).");
+
+    internal static readonly CampaignReason ReinforcementsUnsupported = new("battle.reinforcements-unsupported",
+        "A reinforcement wave of the deployment could deploy at the start; deploying reinforcements arrives with turn processing (Phase 7 branch 6).");
+
+    internal static readonly CampaignReason StatBonusScriptUnsupported = new("battle.stat-bonus-script-unsupported",
+        "An item or armor in the battle writes a stat bonus (a damage bonus, melee bonus, accuracy or melee or throw or close quarters multiplier, psi defence or melee dodge) as script code, or the rules bind a global event for one; script bindings in battle arrive with Phase 7 branch 8.");
+
+    internal static readonly CampaignReason CombatScriptUnsupported = new("battle.combat-script-unsupported",
+        "The battle's rules bind a combat script (hitUnit, damageUnit, damageSpecialUnit or their ammunition forms, tryMeleeAttack, reactionWeaponAction, reactionUnitAction, reactionUnitReaction, aiCalculateTargetWeight or awardExperience); script bindings in battle arrive with Phase 7 branch 8.");
+
+    internal static readonly CampaignReason PsiUnsupported = new("battle.psi-unsupported",
+        "A firearm of the battle takes a psi amplifier as ammunition, so its shot would be a psi attack; the psi attack arrives with Phase 7 branch 6.");
+
+    internal static readonly CampaignReason SpawnContentInvalid = new("battle.generation-failed",
+        "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.");
+
+    internal static readonly CampaignReason VisibilityScriptUnsupported = new("battle.visibility-script-unsupported",
+        "The battle's rules bind a visibility script (visibilityUnit), which changes whether a unit is seen; script bindings in battle arrive with Phase 7 branch 8.");
+
+    internal static readonly CampaignReason LineOfFireDataInvalid = new("battle.line-of-fire-data-invalid",
+        "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.");
+
+    internal static readonly CampaignReason NewTurnScriptUnsupported = new("battle.new-turn-script-unsupported",
+        "The battle's rules bind a new-turn script (newTurnUnit or newTurnItem); script bindings in battle arrive with Phase 7 branch 8.");
+
+    internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
+        "A unit's time unit or energy recovery is scripted or comes from soldier bonuses; recovery scripts arrive with Phase 7 branch 8.");
+}
+
+/// <summary>The reasons the melee attack command refuses (Phase 7 branch 5 S6).</summary>
+internal static class BattleAttackReasons
+{
+    internal static readonly CampaignReason WeaponUnavailable = new("battle.attack-weapon-unavailable",
+        "The weapon is not in the hand of the unit, or in its special weapons.");
+
+    internal static readonly CampaignReason ActionNotOffered = new("battle.attack-action-not-offered",
+        "The weapon does not offer this action to this unit (a hit costs no time units, or the weapon needs a psi skill or the mana feature the unit lacks).");
+
+    internal static readonly CampaignReason KindUnknown = new("battle.attack-kind-unknown",
+        "The attack kind is not one the battle knows (the hit, the throw, the shots and the launch are attacks; priming has its own commands).");
+
+    internal static readonly CampaignReason PrimeIsItsOwnCommand = new("battle.attack-kind-is-prime-command",
+        "Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.");
+
+    internal static readonly CampaignReason NotPerformed = new("battle.attack-not-performed",
+        "The attack could not start: the unit cannot act, or the target tile is not on the map.");
+
+    /// <summary>A refusal the reference words as a message key (<c>STR_THERE_IS_NO_ONE_THERE</c>, <c>STR_NOT_ENOUGH_TIME_UNITS</c>, ...): the key is the reason's text key.</summary>
+    internal static CampaignReason ForMessage(string key) => new("battle.attack-refused", $"The attack is refused: {key}.") { TextKey = key };
+
+    internal const string NoOneThere = "STR_THERE_IS_NO_ONE_THERE";
+}
+
+/// <summary>The reasons the shooting command refuses (Phase 7 branch 5 S7).</summary>
+internal static class BattleShotReasons
+{
+    internal static readonly CampaignReason TargetOutside = new("battle.attack-target-outside", "The target tile is not on the map.");
+
+    internal static readonly CampaignReason ShotNotOffered = new("battle.attack-action-not-offered",
+        "The weapon does not offer this shot to this unit (it is no firearm, it has no cost for the shot, a launcher offers no aimed shot, or the unit lacks the psi skill or the mana feature the weapon needs).");
+
+    internal static readonly CampaignReason WaypointsInvalid = new("battle.attack-waypoints-invalid",
+        "A launch needs at least one waypoint, and no more than the weapon (or its ammunition) allows.");
+
+    internal static readonly CampaignReason SprayNotOffered = new("battle.attack-spray-not-offered",
+        "A spray needs an auto shot with a weapon that has spray waypoints, and no more waypoints than the weapon allows.");
+}
+
+/// <summary>The reasons the priming commands refuse (Phase 7 branch 5 S8).</summary>
+internal static class BattlePrimeReasons
+{
+    internal static readonly CampaignReason NotOffered = new("battle.prime-action-not-offered",
+        "The item does not offer this action to this unit: it has no fuse, no time cost or no action name for it, it is already primed (or not primed for the unprime), or the unit lacks the psi skill or the mana feature the item needs.");
+
+    internal static readonly CampaignReason TurnsInvalid = new("battle.prime-turns-invalid",
+        "An item with a settable fuse is primed for 0 to 23 turns.");
+
+    internal static readonly CampaignReason FuseTypeUnknown = new("battle.prime-fuse-type-unknown",
+        "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with.");
+}
+
+/// <summary>The refusals the battle's host layer gives: a faulted battle, an unknown command, the campaign's battle gates and the interim hostile reserve.</summary>
+internal static class BattleHostReasons
+{
+    internal static readonly CampaignReason Faulted = new("battle.faulted",
+        "The battle stopped after an internal error and refuses further commands; load the last save.");
+
+    internal static readonly CampaignReason UnknownCommand = new("battle.command-unknown",
+        "The battle does not know this command.");
+
+    internal static readonly CampaignReason BattleInProgress = new("battle.in-progress",
+        "A battle is in progress; the campaign continues after its debriefing.");
+
+    internal static readonly CampaignReason NoBattleDeployment = new("battle.no-deployment",
+        "The deployment request names no alien deployment to generate a battle from.");
+
+    internal static readonly CampaignReason NoTerrainFiles = new("battle.no-terrain-files",
+        "Battle generation needs the installation's terrain files, which the host has not attached.");
+
+    /// <summary>Code of the reasons generation stops with (the reference throws or crashes there).</summary>
+    internal const string GenerationFailedCode = "battle.generation-failed";
+
+    internal static readonly CampaignReason HostileReserveUnsupported = new("battle.hostile-reserve-unsupported",
+        "The hostile side's percentage time unit reserve (the AI's reserve mode) arrives with the AI turn (Phase 7 branch 6).");
+}
+
+/// <summary>The refusal codes of the aim menu lines that belong to branch 6 (the medikit, scanner, mind probe and psi amp actions).</summary>
+internal static class BattleAimReasons
+{
+    public const string ItemUseUnsupported = "battle.item-use-unsupported", PsiUnsupported = "battle.psi-unsupported";
+}

@@ -1,6 +1,7 @@
 using Oxce.Engine;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Rendering;
 using Oxce.TestSupport;

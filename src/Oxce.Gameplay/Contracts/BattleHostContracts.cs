@@ -1,4 +1,4 @@
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>A unit and the player slot that controls it (ADR 0038); <see cref="ControllerSlot"/> is -1 for the AI.</summary>
 public sealed record BattleUnitController(int UnitId, BattleFaction Faction, int ControllerSlot);

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
@@ -7,7 +8,7 @@ using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
 
-public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampaignQuery
+public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICampaignQuery
 {
     public const int BaseGridSize = 6;
     public const int MaximumCommandTicks = 1_000_000;
@@ -122,10 +123,10 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
     public int MonthsPassed { get; private set; }
     public int DaysPassed { get; private set; }
 
-    public CampaignCommandResult Execute(ICampaignCommand command) => Execute(Sessions.PlayerId.Local, command);
+    public CampaignCommandResult Execute(ICampaignCommand command) => Execute(Contracts.PlayerId.Local, command);
 
     /// <summary>Runs <paramref name="command"/> for <paramref name="actor"/>, whose per-player state (quotes) it may use.</summary>
-    public CampaignCommandResult Execute(Sessions.PlayerId actor, ICampaignCommand command)
+    public CampaignCommandResult Execute(Contracts.PlayerId actor, ICampaignCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
         lock (_transactionGate)
@@ -137,7 +138,7 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
         }
     }
 
-    private Sessions.PlayerId _actor = Sessions.PlayerId.Local;
+    private Contracts.PlayerId _actor = Contracts.PlayerId.Local;
 
     private CampaignCommandResult ExecuteCore(ICampaignCommand command)
     {
@@ -148,8 +149,8 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
         if (!_handlers.TryGetCommand(command.GetType(), out var handler))
         {
             // A battle command no handler takes is a refusal, as the battle's own registry answers it (ADR 0037 rule 2, ADR 0038).
-            if (command is Battles.IBattleCommand)
-                return new CampaignCommandResult([CampaignActionBlocked.From(Battles.BattleRuntime.UnknownCommand)]);
+            if (command is Contracts.IBattleCommand)
+                return new CampaignCommandResult([CampaignActionBlocked.From(Contracts.BattleHostReasons.UnknownCommand)]);
             throw new ArgumentException($"Unsupported campaign command '{command.GetType().Name}'.",
                 nameof(command));
         }

@@ -1,4 +1,4 @@
-using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Gameplay.Sessions;
 
