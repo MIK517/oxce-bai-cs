@@ -327,24 +327,6 @@ public sealed class BattleEndTurnTests
         CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(seed), BattleStartTests.TerrainFiles(Terrain));
 
     [Fact]
-    public void AFlightOfAHostileUnitAHumanPlaysIsRefusedOnlyForAPanickingUnitOnAMapWithADoor()
-    {
-        // A load always opens at X-COM's turn (the battle's side is not saved), so the refusal the load asks (the unit's status is known) is checked directly.
-        var arena = Hosted();
-        arena.Alien.Status = BattleUnitStatus.Panicking;
-        Assert.Null(arena.Battle.HostilePanicRefusal(BattleFaction.Hostile, statusKnown: true));
-        arena.Put(20, 20, 0, BattleTilePart.WestWall, SwingDoor);
-        Assert.Equal("battle.hostile-reserve-unsupported", arena.Battle.HostilePanicRefusal(BattleFaction.Hostile, statusKnown: true)!.Code);
-        // Not a panicking unit, nor a side that is X-COM's or the AI's.
-        arena.Alien.Status = BattleUnitStatus.Standing;
-        Assert.Null(arena.Battle.HostilePanicRefusal(BattleFaction.Hostile, statusKnown: true));
-        Assert.NotNull(arena.Battle.HostilePanicRefusal(BattleFaction.Hostile, statusKnown: false));
-        Assert.Null(arena.Battle.HostilePanicRefusal(BattleFaction.Player, statusKnown: false));
-        arena.Alien.Controller = BattleController.Ai;
-        Assert.Null(arena.Battle.HostilePanicRefusal(BattleFaction.Hostile, statusKnown: false));
-    }
-
-    [Fact]
     public void ALoadsPanicsRunAsACommandSoTheKneelOfAFlightLeavesNoCommandActor()
     {
         // The flight's first step makes a kneeling soldier stand through the selection, which sets the command's actor; the load's step ends it as a command does.
@@ -418,15 +400,11 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedWhenAHostileUnitAHumanPlaysCouldFleeThroughADoor()
+    public void EndTurnIsNotRefusedForAHostileUnitAHumanPlaysOnAMapWithADoor()
     {
+        // The hostile side's reserve is ported (S16): a flight through a door needs no refusal.
         var arena = Hosted();
         arena.Put(20, 20, 0, BattleTilePart.WestWall, SwingDoor);
-        var before = Frozen(arena);
-        Assert.Equal("battle.hostile-reserve-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
-        // No live unit of that side to flee, or no door: nothing stops the turn.
-        arena.Alien.Status = BattleUnitStatus.Dead;
         Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
         var open = Hosted();
         Assert.DoesNotContain(End(open, open.Soldier).Events, static @event => @event is CampaignActionBlocked);

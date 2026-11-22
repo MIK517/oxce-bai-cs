@@ -72,7 +72,8 @@ internal sealed partial class BattleState
             sight.CalculateFov(unit);
             if (unit.UnitsSpottedThisTurn.Count > spotted)
             {
-                // (The brutal units of the side learn of it through checkForReactivation, the AI's state of branch 6.)
+                // The brutal units of the side learn of it.
+                ReactivateBrutalAllies(unit);
                 unit.AbortTurn();
                 stop = BattleTurnStop.SpottedUnits;
                 break;

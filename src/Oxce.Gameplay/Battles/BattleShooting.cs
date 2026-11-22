@@ -144,21 +144,30 @@ internal sealed partial class BattleState
     /// The states <c>primaryAction</c> pushes for a shot or a throw (the turn to the front, the projectile state to the back), their run, and the outcome of the command:
     /// the events, a refusal when nothing changed, or <see cref="UnitAttackStopped"/> when the action stopped after something did.
     /// </summary>
-    private CampaignReason? RunProjectileAction(BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattleAimAction action)
+    private CampaignReason? RunProjectileAction(BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattleAimAction action, BattleAiTurnOutcome? aiTurn = null)
     {
         var target = action.Target;
         var cost = OwnActionCost(action.Type, unit, weapon);
-        var turn = new TargetTurnState(this, unit, target);
+        // The AI turned the unit beforehand (<c>handleAI</c> pushes the full turn state, not the targeting one, before the projectile state).
+        var turn = aiTurn is null ? new TargetTurnState(this, unit, target) : null;
         var flight = new ProjectileFlyState(this, action, cost);
         // The projectile state goes to the back of the list, the targeting turn to its front (first of all turn towards the target).
-        _states.Add(flight);
-        PushFront(turn);
+        if (turn is null)
+        {
+            PushBack(flight);
+        }
+        else
+        {
+            _states.Add(flight);
+            PushFront(turn);
+        }
         RunStates();
+        var turnChanged = turn?.Changed ?? aiTurn!.Value.Changed;
 
         if (!flight.Fired)
         {
-            var reason = flight.Result.Length != 0 ? flight.Result : turn.Result;
-            if (!turn.Changed && !flight.Touched)
+            var reason = flight.Result.Length != 0 ? flight.Result : turn?.Result ?? aiTurn!.Value.Result;
+            if (!turnChanged && !flight.Touched)
                 return reason.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(reason);
             Events.Add(new UnitAttackStopped(unit.Id, weapon.Id, kind, reason));
             MarkChanged();
@@ -807,8 +816,12 @@ internal sealed partial class BattleState
                 _unit.Statistics = statistics;
             }
             // the victim's tile becomes known to the units that see it shot at
+            var turnBefore = victim.TurnsSinceSeenBy[(int)_unit.Faction];
             victim.UpdateEnemyKnowledge(battle.Map.TileIndex(victim.RequiredPosition));
-            // (The brutal units that learn of it through checkForReactivation are the AI's, branch 6.)
+            // A victim seen again tells the brutal units of every side.
+            if (turnBefore != victim.TurnsSinceSeenBy[(int)_unit.Faction])
+                foreach (var other in battle.Units)
+                    if (!other.IsOut && other.Ai is not null && battle.UsesBrutalAi(other)) battle.CheckForReactivation(other);
         }
     }
 }

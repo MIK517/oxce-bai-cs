@@ -441,18 +441,34 @@ public sealed class BattleDoorTests
     }
 
     [Fact]
-    public void TheHostileSidesReserveIsRefusedBeforeTheDoorOpensAndNothingIsRefusedWithoutADoor()
+    public void TheHostileSidesDoorKeepsThePercentageTheAiReserves()
     {
         var arena = Make();
         var alien = arena.Alien;
         arena.Battle.Side = BattleFaction.Hostile;
-        Assert.Null(arena.Battle.UnitOpensDoor(alien, true, -1, out var none));
-        Assert.Equal(BattleDoorResult.None, none.Result);
         arena.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
-        var reason = arena.Battle.UnitOpensDoor(alien, true, -1, out var refused);
-        Assert.Equal("battle.hostile-reserve-unsupported", reason!.Code);
-        Assert.Equal(BattleDoorAttempt.None, refused);
-        Assert.False(arena.Map.IsUfoDoorOpen(arena.Tile(15, 10), BattleTilePart.WestWall));
+        // A snap shot reserved keeps a third of the unit's time units back: the door opens (UnitOpensDoor opens first), but the cost is not paid for less.
+        alien.Ai = new BattleAiState(BattleFaction.Hostile) { Reserve = BattleActionType.SnapShot };
+        var cost = UfoCost(alien);
+        alien.TimeUnits = cost + alien.Stats.TimeUnits / 3 - 1;
+        var units = alien.TimeUnits;
+        Assert.Null(arena.Battle.UnitOpensDoor(alien, true, -1, out var kept));
+        Assert.Equal((BattleDoorResult.ReservedTimeUnits, units), (kept.Result, alien.TimeUnits));
+        Assert.True(arena.Map.IsUfoDoorOpen(arena.Tile(15, 10), BattleTilePart.WestWall));
+        // With the time units for both, it pays; with nothing reserved, the cost alone is enough.
+        var enough = Make();
+        enough.Battle.Side = BattleFaction.Hostile;
+        enough.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
+        enough.Alien.Ai = new BattleAiState(BattleFaction.Hostile) { Reserve = BattleActionType.SnapShot };
+        enough.Alien.TimeUnits = cost + enough.Alien.Stats.TimeUnits / 3;
+        Assert.Null(enough.Battle.UnitOpensDoor(enough.Alien, true, -1, out var paid));
+        Assert.Equal((BattleDoorResult.UfoDoorOpened, enough.Alien.Stats.TimeUnits / 3), (paid.Result, enough.Alien.TimeUnits));
+        var none = Make();
+        none.Battle.Side = BattleFaction.Hostile;
+        none.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
+        none.Alien.TimeUnits = cost;
+        Assert.Null(none.Battle.UnitOpensDoor(none.Alien, true, -1, out var bare));
+        Assert.Equal((BattleDoorResult.UfoDoorOpened, 0), (bare.Result, none.Alien.TimeUnits));
     }
 
     // ---- closing UFO doors ----

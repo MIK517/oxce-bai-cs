@@ -52,22 +52,23 @@ internal sealed partial class BattleState
         while (!IsHumanSide(next))
         {
             if (AiTurnRefusal(next) is { } ai) return ai;
-            if (waves && ReinforcementWaveBringsUnits(next, campaign.Difficulty, endTurnSpan: true)) return BattleFlowReasons.AiTurnUnsupported;
+            if (waves && AiDecider is null && ReinforcementWaveBringsUnits(next, campaign.Difficulty, endTurnSpan: true)) return BattleFlowReasons.AiTurnUnsupported;
             next = SideAfter(next);
             var started = next;
             if (RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, started), allStats: true) is { } recovery) return recovery;
         }
-        // The panics of the human-played side the run stops at (statuses not known yet: any live unit of the side may panic).
-        return HostilePanicRefusal(next, statusKnown: false);
+        return null;
     }
 
     /// <summary>
-    /// The AI's turn is a later slice, so a side it plays may not run with a unit that could act: a unit of the side that is alive or unconscious (it wakes up in
+    /// The decision of the AI is a later slice (S17 on), so a side it plays may not run with a unit that could act while no decision is installed
+    /// (<see cref="AiDecider"/>): a unit of the side that is alive or unconscious (it wakes up in
     /// its new turn, and a woken unit acts in the same turn), a unit in play whose death or infection would turn it into a unit of the side (a spawn unit), or a
     /// primed item that spawns a unit or infects one when it goes off at the turn's end (<c>spawnNewUnit</c> in <c>endTurn</c>'s explosions, <c>convertInfected</c>).
     /// </summary>
     private CampaignReason? AiTurnRefusal(BattleFaction side)
     {
+        if (AiDecider is not null) return null;
         foreach (var unit in _units)
         {
             if (unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) continue;
@@ -87,31 +88,10 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// A flight through a door of a hostile side a human plays would run <c>unitOpensDoor</c>'s reserve for the hostile side, which is the AI slice's
-    /// (<c>battle.hostile-reserve-unsupported</c>), after the flight began. So the command (or the load) is refused instead when such a unit could flee on a map with a door:
-    /// with <paramref name="statusKnown"/>, one that is panicking now; else any live unit that began on the side (its panic is rolled in the command).
-    /// </summary>
-    internal CampaignReason? HostilePanicRefusal(BattleFaction side, bool statusKnown)
-    {
-        if (side != BattleFaction.Hostile || !IsHumanSide(side)) return null;
-        var anyone = false;
-        foreach (var unit in _units)
-        {
-            if (unit.Faction != BattleFaction.Hostile || unit.OriginalFaction != BattleFaction.Hostile || unit.IsOut) continue;
-            if (!statusKnown || unit.Status == BattleUnitStatus.Panicking) anyone = true;
-        }
-        if (!anyone) return null;
-        for (var tile = 0; tile < Map.TileCount; tile++)
-            for (var part = BattleTilePart.WestWall; part <= BattleTilePart.ObjectPart; part++)
-                if (Map.IsDoor(tile, part)) return BattleHostReasons.HostileReserveUnsupported;
-        return null;
-    }
-
-    /// <summary>
     /// <c>requestEndTurn</c> to the next human-played side's panics: <see cref="EndTurn"/> for the side on turn, then <c>NextTurnState</c> (the environmental
     /// conditions, the bug hunt check and the reinforcements) and its <c>close</c> (the live-unit end check, a pending outcome when the battle is over, the autosave request at
-    /// a new X-COM turn), then the states and falls the turn left, and the panics of a human-played side. An AI-played side's turn is empty (the caller refused
-    /// otherwise) and the run goes on to the side after it. The caller refused with <see cref="EndTurnRefusal"/> first.
+    /// a new X-COM turn), then the states and falls the turn left, and the panics of a human-played side. An AI-played side plays its turn (<see cref="RunAiTurn"/>, with
+    /// the installed decision; with none the caller refused unless the side has nothing to do) and the run goes on to the side after it. The caller refused with <see cref="EndTurnRefusal"/> first.
     /// </summary>
     internal void RunEndTurn(BattleRestoreCampaign campaign)
     {
@@ -148,6 +128,8 @@ internal sealed partial class BattleState
                 HandlePanics(Side);
                 return;
             }
+            // The turn the AI plays ends with its own end of turn (requestEndTurn), which the loop runs next.
+            if (AiDecider is not null) RunAiTurn();
         }
     }
 

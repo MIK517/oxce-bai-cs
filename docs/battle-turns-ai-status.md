@@ -30,7 +30,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S13 psi | Done (uncommitted, awaiting audit) |
 | S14 item uses: medikit, scanner, mind probe | Done (uncommitted, awaiting audit) |
 | S15 skills | Done (uncommitted, awaiting audit) |
-| S16 the AI turn driver | Not started |
+| S16 the AI turn driver | Part 1 done (uncommitted, awaiting audit: the driver, the reserve, reload, reactivation); part 2 open (the pick-up and the AI panic flag) |
 | S17 classic AI, the decision | Not started |
 | S18 classic AI, the moves | Not started |
 | S19 classic AI, the attacks | Not started |
@@ -122,7 +122,7 @@ Reference studied:
 | `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 retired it in the rules (the menu lists the use lines, `Attack` with `Use` and `UseMedikit` run them); the client's lines still refuse with `battle.item-use-unsupported (Phase 7 branch 6 S27)` until S27 |
 | `battle.skills-unsupported` | branch 3 | S15 retired it in the rules (`skillMenuCheck`, the menu, `UseSkill` and `Attack.Skill` run skills); the client's skills button still refuses with `battle.skills-unsupported (Phase 7 branch 6)` until S27 |
 | `battle.skill-action-unsupported` | branch 6 S15 | S15 names it (a skill that primes, unprimes, turns, walks, kneels, rethinks or fights at close quarters); the plan's S27 row owns the targeting click and the skill's aim cursor |
-| `battle.hostile-reserve-unsupported` | branch 4 S1 | S16 |
+| `battle.hostile-reserve-unsupported` | branch 4 S1 | S16 part 1: retired (the hostile `checkReservedTU` is ported; `HostilePanicRefusal`, the door's refusal and `ReservedTimeUnitsResult.Unsupported` are gone) |
 | The client's `battle.end-turn-unsupported`, `battle.zero-time-units-unsupported`, `battle.deselect-unsupported` | branch 3 | S26 (`EndTurn` itself is S11's) |
 
 Kept by their owners: `battle.no-live-aliens`, `battle.no-live-soldiers`, `battle.abort-unsupported` (branch 7);
@@ -829,9 +829,53 @@ Done:
   (S27, still `battle.skills-unsupported (Phase 7 branch 6)`). The menu's `QuerySkillMenu` and the session's `UseSkill` forwarding are exercised by the runtime test only through the runtime's commands, not the campaign session.
 - Open: none of this slice's refusals is a gap in the rules except the one named above; the client's skill refusal retires in S27.
 
+## S16 — The AI turn driver (part 1 of 2)
+
+Reference: `BattlescapeGame::think` (the AI side), `handleAI`, `checkReservedTU` (the hostile branch), `AIModule::getReserveMode`, `BattleUnit::think`, `reloadAmmo`, `checkForReactivation`, `SavedBattleGame::resetUnitHitStates`,
+`UnitTurnBState` (init and think as `handleAI` pushes it), `UnitWalkBState::postPathProcedures` and its three reactivation sites, `ProjectileFlyBState`'s reactivation, `TileEngine::calculateUnitsInFOV`'s.
+Code: `BattleAiTurn.cs` (new), `BattleReserve.cs`, `BattleWalk.cs`, `BattleShooting.cs`, `BattleSight.cs`, `BattleTurnCommand.cs`.
+
+Done (part 1):
+- The decision seam: `IBattleAiDecider` and `BattleAiAction` (type, target, weapon, kneel, ignore spotted, final facing and action, waypoints, the action counter `Number`); `BattleState.AiDecider` is null in a running game, so the interim
+  `battle.ai-turn-unsupported` still refuses a side the AI plays that has a unit that could act. With a decider installed (tests, until S17 supplies the AI's own) `AiTurnRefusal` and the wave check stop refusing and `RunEndTurn` runs `RunAiTurn`
+  for each side the AI plays, then that side's own end of turn.
+- `RunAiTurn` is `BattlescapeGame::think`'s AI side in a loop: falls first, `resetUnitHitStates`, no selection means select the first selectable unit of the side (none ends the turn), a panicking selection is handled
+  (`HandlePanickingUnit`), else `HandleAi`. `HandleAi` is `handleAI`: the AI module made on demand, `dontReselect` from time units and `wantToEndTurn`, the next-unit selection with the action counter, hiding the unit and a field of view
+  from its tile, the think and the rethink (a second `Rethink` makes the unit want to end its turn), then by type: walk (`AiWalk`: a path, a walk by `RunWalk` with the final facing and action, no path means wanting to end), turn and idle (`AiTurn`; the
+  idle's turn state is pushed on an empty list, so its `init` runs at once: a unit that does not turn is done there (the door, the reactivation, the pop) and the selection that follows reads the flag the reactivation cleared; a unit that turns is
+  selected away from first and then turns, as the reference's list order does), the attacks (`AiAttack`: the cost, the turn (kneeling when the action says so) only when the unit is not facing, then `StrikeMelee`, `PsiAttackState` or
+  `RunProjectileAction` with the turn's outcome) and `Wait` (`NextUnitToSelect`, sticky as the reference's). A guard throws when a turn does not end (a decision defect).
+- `popState`'s bookkeeping: `tuBefore` is taken after the think; a walk, turn or attack (its turn state, then the action) that ends with the unit's time units unchanged makes it want to end its turn (`NoteNoChange`, not for idle or wait).
+  `getWantToEndTurn` is `WantsToEndTurn` (a non-brutal unit that woke this turn always wants to). The action counter is reset when the selected unit went out (no selection). A mind control clears the victim's wish to end its turn.
+  A brutal AI unit that opens a UFO door on its walk drops the walk and thinks again (`BattleWalkStop.Reconsidered`). The decision's `Desperate` flag (an escape) keeps a walk going past the units it sees; the walk's `getCharging` hooks are S20's.
+  The walk's step runs the reactivation before a proximity explosion ends the walk, and a walk stopped by a turn that spots a unit clears hiding.
+- `AiTurn` is `UnitTurnBState` as `handleAI` pushes it: the whole body turns (no turret-only), the reserve is asked on the unit's own side's turn, an idle turn opens the door in front (and reactivates the unit when it sees more tiles) and stops for
+  a newly spotted unit (telling the brutal allies), a turn-then-kneel pays and runs the kneel's reactions.
+- `BattleUnit::think`: `ReloadAmmo` (cheapest compatible ammunition in the inventory, the mod's extended reload cost), `AiMedikitUsed` set (`medikit_think` is S20's: nothing happens yet).
+- The hostile reserve: `CheckReservedTimeUnits`'s hostile branch (`BattleAiState.Reserve`, unsaved, set by the decision: a third, two fifths or half of the unit's time units kept for a snap, auto or aimed shot); the door and the walk read it.
+  `battle.hostile-reserve-unsupported` is retired: `HostilePanicRefusal`, the door's refusal and the check's `Unsupported` are gone, so a human-played hostile side's flight through a door runs.
+- `BattleAiState.WantToEndTurn` (unsaved, cleared by `prepareNewTurn`), `BattleUnit.IsHiding` (unsaved; the walk's end turns a hiding unit round), `resetUnitHitStates` and `checkForReactivation`
+  (`CheckForReactivation`: the attacks a unit can pay for with its hands, melee and special weapons and the grenade `GrenadeFromBelt` finds, or any movement `IsAnyMovementPossible`; `ReactivateBrutalAllies`): called from the walk's three sites
+  (a step, a turn, the path's end), the turn, the shot's `updateEnemyKnowledge` and `calculateUnitsInFOV`. It also wakes a player's unit (the reference does).
+- Tests: `BattleAiTurnTests` (22: the refusal without a decision, a walk and the end of the turn, the reserve stopping a walk, a double rethink, an attack that turns and shoots (and kneels), the reload and the hit states, a walk to nowhere,
+  an action that spends nothing, the counter reset, the stun rule, the tired unit, the idle door's reactivation, a turn with no kneel, the idle turn's stop for a spotted unit, hiding cleared by a spotting turn, the proximity step's reactivation,
+  the UFO door's reconsider, the walk's final facing and hiding turn, an escape walk, the hand-off at two thinks, `CheckForReactivation`); `BattlePsiTests` (the mind control's flag);
+  `BattleDoorTests`, `BattleMovementGroundworkTests`, `BattleEndTurnTests` and `BattleWalkTests` updated for the retired refusal (the hostile door and reserve cases are new).
+
+Left for part 2:
+- The pick-up: `findItem`, `surveyItems`, `worthTaking`, `takeItemFromGround`, `takeItem` and the `handleAI` block that calls them (a unit with no usable weapon looks for one; a walk to an item that has no path marks the tile dangerous).
+- The AI side's panic with the reference's flag: `HandlePanickingUnit` sets the human-played side's flag (`PanicsRunning`) and `RunPanic`'s berserk shot and flight hard-code it; during the AI's turn the reference's `getPanicHandled` is true (full accuracy, the reserve kept).
+- Tests for: the panic before a think, a hit by `Hit`, `MindControl`, `Panic` and `Use`, a throw and a launch, the turn then kneel, `Wait`, reactivation (a unit that wanted to end its turn thinking again after an ally saw a unit, the three walk sites), the `ai`
+  constants read, a dead or unconscious unit skipped, `AiMedikitUsed` once a turn, the second human slot's hostile side not run by the AI, a reload with the extended reload cost, a saved and reloaded battle; and the reactivation sites
+  not yet tested one by one: the shot's `updateEnemyKnowledge` site, `calculateUnitsInFOV`'s (for a unit other than the spotter), the player's turn command's spotted site, the belt grenade in `CheckForReactivation`.
+- Not carried by the decision seam: `charging` (the walk's cancel and stand checks, the charge's melee at the path's end: S20's `meleeActionLeeroy`) and `BAM_RUN` for a brutal unit with `Options::strafe` (S21 on); the decision that sets them does not
+  exist until then (`AiDecider` is null in a running game, so `battle.ai-turn-unsupported` stops the side).
+- `BattleDoors.UnitOpensDoor` still returns a nullable refusal that is always null (the reference returns the door code only); dropping it touches the door tests' call sites and is left for a cleanup.
+- The `ai` constants beyond those branch 5 reads (`pickUpWeaponsMoreActively` is read) need no work; check `fireChoice*`, `extendedFireModeChoice`, `respectMaxRange` against S19's needs.
+
 ## Next
 
-1. S16 (the AI turn driver, see the plan's S16 row). What S15 leaves to build on: `BattleSkills.cs` (`SkillMenu`, `UseSkillAction`, `SkillAttack`, `OwnActionCost` and `_actionSkill`: an attack command that is a skill's is one with `Attack.Skill`), `RuntimeSkillRule` on
+1. S16 part 2 (see the section above: the pick-up, the AI panic flag and the remaining tests), then S17. What S15 leaves to build on: `BattleSkills.cs` (`SkillMenu`, `UseSkillAction`, `SkillAttack`, `OwnActionCost` and `_actionSkill`: an attack command that is a skill's is one with `Attack.Skill`), `RuntimeSkillRule` on
    `rules.Skills`, `BattleActionCost.Skill` and `IBattleHooks.SkillUseUnit`; the AI never uses a skill (the reference's AI does not either). What S14 leaves to build on: `BattleItemUse.cs` has `UseItemAction` (`Attack` with
    `BattleAimKind.Use` for a psi amp, medikit, scanner or mind probe; `WeaponOffersUse` is the menu's and the action's gate), `MedikitAction` (`UseMedikit`), `MedikitUse`, `UpdateGameStateAfterScript` (the casualties, revivals, infections, lighting and sight
    after a script-like change; `skillUse` does not call it) and `IBattleHooks.HealUnit` with `BattleHealing` as the pattern for a value-changing hook; the answers of a paid action are events for the user's own side (`BattleEventAudience` `own: true`, ADR 0042);
@@ -842,7 +886,7 @@ Done:
    (`TempUnit`, `BattlePlacement.TryPosition`, `UnitEquipment.InitUnit`). `IsHumanSide(side)` is the test of a side a human plays; a human-played hostile side's units get the panics (ADR 0042). The
    refusals now open in this branch: `battle.ai-turn-unsupported` (until S25, narrowed by S20; it also stops a wave that would bring units to an AI-played side), `battle.outcome-unsupported` (branch 7),
    `battle.turn-recovery-script-unsupported` (the scripted recovery forms, until the scripts are bound) and what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). Still unported from S9 and
-   S10: `BattleUnit.IsCheating` is set by the end of turn and read by the AI (S16), and the unsaved counters S9 listed. S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
+   S10: `BattleUnit.IsCheating` is set by the end of turn and read by the classic AI's decision (S17 to S19), and the unsaved counters S9 listed. S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
    `getInventoryItem` and `getSpecialItem` rebuild the unit's list on every call. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are `item.Rule` and `item.BattleRule`; a code path
    that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`). Build on S4: new battle commands, events, views and reasons go in `Oxce.Gameplay.Contracts`
    (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's

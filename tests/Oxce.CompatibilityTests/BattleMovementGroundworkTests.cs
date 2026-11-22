@@ -332,12 +332,22 @@ public sealed class BattleMovementGroundworkTests
         Assert.Equal(new ReservedTimeUnitsResult(false), Check(battle, set, soldier, 21));
         battle.Side = BattleFaction.Neutral;
         Assert.Equal(new ReservedTimeUnitsResult(true), Check(battle, set, soldier, 20));
-        // A hostile unit on the hostile side reserves by the AI's percentage, which branch 6 ports.
+        // A hostile unit on the hostile side reserves by the AI's percentage of its time units, by the AI's reserve mode (none: nothing).
         var alien = battle.Units.First(static unit => unit.Faction == BattleFaction.Hostile);
         battle.Side = BattleFaction.Hostile;
-        var hostile = Check(battle, set, alien, 1);
-        Assert.False(hostile.Allowed);
-        Assert.Equal("battle.hostile-reserve-unsupported", hostile.Unsupported!.Code);
+        alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        alien.TimeUnits = 30;
+        Assert.Equal(new ReservedTimeUnitsResult(true), Check(battle, set, alien, 30));
+        Assert.False(Check(battle, set, alien, 31).Allowed);
+        foreach (var (mode, share) in new[] { (BattleActionType.SnapShot, alien.Stats.TimeUnits / 3), (BattleActionType.AutoShot, alien.Stats.TimeUnits / 5 * 2),
+                     (BattleActionType.AimedShot, alien.Stats.TimeUnits / 2) })
+        {
+            alien.Ai.Reserve = mode;
+            alien.TimeUnits = share + 10;
+            Assert.True(Check(battle, set, alien, 10).Allowed);
+            Assert.False(Check(battle, set, alien, 11).Allowed);
+        }
+        alien.Ai.Reserve = BattleActionType.None;
         // A neutral unit on the neutral side has no reserve either.
         battle.Side = BattleFaction.Neutral;
         alien.Faction = BattleFaction.Neutral;

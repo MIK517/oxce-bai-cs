@@ -441,7 +441,7 @@ public sealed class BattleThrowingTests
             // The selection commands are X-COM's turn only (the AI's throw is branch 6's), so the hostile unit's throw runs through the projectile action itself.
             var run = typeof(BattleState).GetMethod("RunProjectileAction", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             var action = new BattleAimAction(arena.Soldier, BattleActionType.Throw, item, new BattlePosition(15, 10, 0));
-            Assert.Null(run.Invoke(arena.Battle, [arena.Soldier, item, BattleAimKind.Throw, action]));
+            Assert.Null(run.Invoke(arena.Battle, [arena.Soldier, item, BattleAimKind.Throw, action, null]));
             Assert.Equal(expected, item.FuseTimer);
         }
 

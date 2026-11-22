@@ -1,0 +1,483 @@
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.TestSupport;
+using Xunit;
+using static Oxce.CompatibilityTests.BattlePanicTests;
+using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleTestSupport;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// Phase 7 branch 6 S16: the AI turn driver (<c>BattlescapeGame::think</c>'s AI side and <c>handleAI</c>, <c>BattleUnit::think</c>'s reload, the hostile reserve) on the flat arena
+/// of the damage tests, the soldier at (10, 10) and the alien five tiles east, with fixed decisions (the AI's own are S17 on).
+/// </summary>
+public sealed class BattleAiTurnTests
+{
+    private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
+
+    /// <summary>A decision that is a test's: each think runs the function, which fills the action (nothing filled is <c>BA_NONE</c>).</summary>
+    private sealed class Fixed(Action<BattleAiAction> think) : IBattleAiDecider
+    {
+        public List<(int Unit, int Number)> Thinks { get; } = [];
+
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            Thinks.Add((action.Actor.Id, action.Number));
+            think(action);
+        }
+    }
+
+    private static CampaignCommandResult End(Arena arena) => arena.Campaign.Execute(new EndTurn(arena.Soldier.Id));
+
+    /// <summary>The arena with an alien that can act: 60 time units and 60 energy, which its turn's start gives back.</summary>
+    private static Arena Alive(Func<string, string>? more = null)
+    {
+        var arena = Make(more: more);
+        arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Stamina = 60, Strength = 200 };
+        arena.Alien.TimeUnits = 60;
+        arena.Alien.Energy = 60;
+        return arena;
+    }
+
+    /// <summary>A decision that fills the action by the unit's action counter (the first function for the first think, and so on; later thinks are idle).</summary>
+    private static Fixed Script(params Action<BattleAiAction>[] steps) => new(action =>
+    {
+        action.Target = action.Actor.RequiredPosition;
+        if (action.Number <= steps.Length) steps[action.Number - 1](action);
+    });
+
+    /// <summary>The unit forgets the units it has seen this turn, so that the next field of view counts them as new.</summary>
+    private static void ForgetSeen(BattleUnit unit)
+    {
+        unit.UnitsSpottedThisTurn.Clear();
+        unit.ClearVisibleUnits();
+    }
+
+    private static void WalkTo(BattleAiAction action, BattlePosition target) => (action.Type, action.Target) = (BattleActionType.Walk, target);
+
+    /// <summary>A second hostile unit of the alien's kind with 60 time units.</summary>
+    private static BattleUnit Second(Arena arena, int id, int x, int y)
+    {
+        var unit = new BattleUnit(id, BattleFaction.Hostile, BattleController.Ai)
+        {
+            Stats = arena.Alien.Stats,
+            ArmorId = arena.Alien.ArmorId,
+            ArmorSize = 1,
+            UnitType = arena.Alien.UnitType,
+            Health = 100,
+            MovementType = 0,
+        };
+        arena.Battle.AddUnit(unit);
+        arena.Battle.SetTile(unit, At(x, y));
+        unit.SetDirection(6);
+        unit.TimeUnits = 60;
+        unit.Energy = 60;
+        return unit;
+    }
+
+    private static Arena Armed(out BattleItem gun)
+    {
+        var arena = Alive();
+        gun = GunFor(arena.Battle, arena.Alien);
+        return arena;
+    }
+
+    [Fact]
+    public void WithNoDecisionASideWithAUnitThatCouldActIsStillRefused()
+    {
+        var arena = Make();
+        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena)));
+    }
+
+    [Fact]
+    public void TheAiWalksItsUnitAndThenEndsItsTurnAndXComsTurnBegins()
+    {
+        var arena = Alive();
+        var target = At(18, 10);
+        var decider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number == 1) (action.Type, action.Target) = (BattleActionType.Walk, target);
+        });
+        arena.Battle.AiDecider = decider;
+        var result = End(arena);
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal(target, arena.Alien.RequiredPosition);
+        Assert.Contains(result.Events, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.Arrived });
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        // The walk, then the idle think that ends it: two thinks, numbered by the unit's action counter.
+        Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 2)], decider.Thinks);
+    }
+
+    [Fact]
+    public void TheAliensReserveKeepsAPercentageOfItsTimeUnitsOnTheWalk()
+    {
+        // An aimed shot reserved keeps half of the unit's time units; the walk stops when it would eat into them.
+        // (The turn's start gives the alien its 60 time units back, so the reserve is taken from the walk's first think by hand.)
+        var reserved = Alive();
+        var far = At(20, 10);
+        reserved.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number != 1) return;
+            // The decision sets the reserve mode and spends time units down to 40 (as it would by its earlier actions), then walks.
+            action.Actor.Ai!.Reserve = BattleActionType.AimedShot;
+            action.Actor.TimeUnits = 40;
+            (action.Type, action.Target) = (BattleActionType.Walk, far);
+        });
+        var events = End(reserved).Events;
+        Assert.Contains(events, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.ReservedTimeUnits });
+        Assert.NotEqual(far, reserved.Alien.RequiredPosition);
+        Assert.True(reserved.Alien.TimeUnits >= 30);
+
+        var free = Alive();
+        free.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number != 1) return;
+            action.Actor.TimeUnits = 40;
+            (action.Type, action.Target) = (BattleActionType.Walk, far);
+        });
+        End(free);
+        Assert.Equal(far, free.Alien.RequiredPosition);
+    }
+
+    [Fact]
+    public void ANothingToDoTwiceInARowSkipsTheUnitsTurn()
+    {
+        var arena = Alive();
+        var decider = new Fixed(action =>
+        {
+            action.Type = BattleActionType.Rethink;
+            action.Target = action.Actor.RequiredPosition;
+        });
+        arena.Battle.AiDecider = decider;
+        Assert.DoesNotContain(End(arena).Events, static @event => @event is CampaignActionBlocked);
+        // One think and the rethink; the unit wants to end its turn, so the next pass selects nobody.
+        Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 1)], decider.Thinks);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    [Fact]
+    public void AnAttackTurnsTheUnitToTheTargetAndShoots()
+    {
+        var arena = Armed(out var gun);
+        arena.Alien.Direction = 2;
+        arena.Alien.Position = At(15, 10);
+        var rounds = arena.Battle.FindItem(gun.AmmoSlots[0]!.Value)!.AmmoQuantity;
+        var soldier = arena.Soldier.RequiredPosition;
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number != 1) return;
+            (action.Type, action.Target, action.Weapon) = (BattleActionType.SnapShot, soldier, gun);
+        });
+        var before = arena.Alien.TimeUnits;
+        var events = End(arena).Events;
+        Assert.DoesNotContain(events, static @event => @event is CampaignActionBlocked);
+        // It turned to face west (paying for it), fired a snap shot and used a round.
+        Assert.Contains(events, static @event => @event is UnitTurned { Eighths: > 0 });
+        Assert.Equal(6, arena.Alien.Direction);
+        Assert.Equal(rounds - 1, arena.Battle.FindItem(gun.AmmoSlots[0]!.Value)!.AmmoQuantity);
+        Assert.True(arena.Alien.TimeUnits < before);
+    }
+
+    [Fact]
+    public void TheUnitReloadsBeforeItThinksAndHitStatesAreClearedBeforeEachThink()
+    {
+        var arena = Alive();
+        var gun = new BattleItem(arena.Battle.TakeItemId(), "GUN") { OwnerUnitId = arena.Alien.Id, Slot = "STR_RIGHT_HAND", IsWeaponWithAmmo = true };
+        arena.Battle.AddItem(gun);
+        var clip = new BattleItem(arena.Battle.TakeItemId(), "CLIP") { OwnerUnitId = arena.Alien.Id, Slot = "STR_BACK_PACK", AmmoQuantity = 5 };
+        arena.Battle.AddItem(clip);
+        arena.Soldier.HitState = true;
+        var before = arena.Alien.TimeUnits;
+        var seen = new List<(bool Hit, int? Loaded)>();
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            seen.Add((arena.Soldier.HitState, gun.AmmoSlots[0]));
+        });
+        End(arena);
+        Assert.Equal([(false, (int?)clip.Id)], seen);
+        Assert.True(arena.Alien.TimeUnits < before);
+        Assert.True(arena.Alien.AiMedikitUsed);
+    }
+
+    [Fact]
+    public void AUnitThatCannotWalkWhereItWasToldWantsToEndItsTurn()
+    {
+        var arena = Alive();
+        var decider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number == 1) (action.Type, action.Target) = (BattleActionType.Walk, At(500, 500));
+        });
+        arena.Battle.AiDecider = decider;
+        Assert.DoesNotContain(End(arena).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal(At(15, 10), arena.Alien.RequiredPosition);
+        Assert.Equal([(arena.Alien.Id, 1)], decider.Thinks);
+    }
+
+    [Fact]
+    public void AnActionThatSpendsNothingMakesTheUnitWantToEndItsTurn()
+    {
+        // popState: the turn state pops with the time units as they were before the action. The alien already looks west, so the turn pays nothing and no second think follows.
+        var arena = Alive();
+        var decider = Script(action => (action.Type, action.Target) = (BattleActionType.Turn, At(10, 10)));
+        arena.Battle.AiDecider = decider;
+        End(arena);
+        Assert.Equal([(arena.Alien.Id, 1)], decider.Thinks);
+    }
+
+    [Fact]
+    public void TheCounterStartsOverWhenTheSelectedUnitWentOutDuringItsAction()
+    {
+        var arena = Alive();
+        var decider = Script(action =>
+        {
+            WalkTo(action, At(14, 10));
+            arena.Battle.ClearUnitSelection(action.Actor);
+        });
+        arena.Battle.AiDecider = decider;
+        End(arena);
+        // The selection is none after the walk: the counter is reset to 0 as popState does, so the next think of the unit selected afterwards is numbered 1.
+        Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 1)], decider.Thinks);
+    }
+
+    [Fact]
+    public void ANonBrutalUnitThatWokeThisTurnDoesNotActWhereABrutalOneDoes()
+    {
+        foreach (var brutal in new[] { false, true })
+        {
+            var arena = Alive();
+            arena.Battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = brutal } };
+            arena.Battle.Side = BattleFaction.Hostile;
+            arena.Alien.TurnsSinceStunned = 0;
+            var decider = Script();
+            arena.Battle.AiDecider = decider;
+            // Without the stun rule the unit is selected again and again and the guard throws.
+            arena.Battle.RunAiTurn();
+            Assert.Equal(brutal ? 1 : 0, decider.Thinks.Count);
+        }
+    }
+
+    [Fact]
+    public void ATiredUnitIsNotSelectedAgainButABrutalOneKeepsGoingWithFiveTimeUnits()
+    {
+        foreach (var (brutal, timeUnits, thinks) in new[] { (true, 5, 1), (false, 5, 0), (false, 6, 1), (true, 0, 0) })
+        {
+            var arena = Alive();
+            arena.Battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = brutal } };
+            arena.Battle.Side = BattleFaction.Hostile;
+            arena.Alien.TurnsSinceStunned = 5;
+            arena.Alien.TimeUnits = timeUnits;
+            var decider = Script();
+            arena.Battle.AiDecider = decider;
+            arena.Battle.RunAiTurn();
+            Assert.Equal(thinks, decider.Thinks.Count);
+        }
+    }
+
+    [Fact]
+    public void AnIdleUnitThatOpensADoorAndSeesMoreIsReactivatedBeforeTheSelectionAndThinksAgain()
+    {
+        var arena = Alive();
+        arena.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
+        arena.See();
+        var decider = Script();
+        arena.Battle.AiDecider = decider;
+        End(arena);
+        // handleAI pushes the idle turn with an empty list, so its init (the door, checkForReactivation) runs before the selection, which then finds the unit selectable again.
+        Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 1)], decider.Thinks);
+    }
+
+    [Fact]
+    public void AnAttackThatTurnsTheUnitFirstKneelsItWhenTheActionSaysSo()
+    {
+        var arena = Armed(out var gun);
+        arena.Alien.Direction = 2;
+        arena.Alien.Position = At(15, 10);
+        var soldier = arena.Soldier.RequiredPosition;
+        arena.Battle.AiDecider = Script(action =>
+        {
+            (action.Type, action.Target, action.Weapon) = (BattleActionType.SnapShot, soldier, gun);
+            action.Kneel = true;
+        });
+        var events = End(arena).Events;
+        Assert.Contains(events, static @event => @event is UnitKneeled { Kneeling: true });
+        Assert.True(arena.Alien.Kneeled);
+    }
+
+    [Fact]
+    public void ATurnActionTurnsTheUnitAndNeverKneelsItWithoutTheFlag()
+    {
+        var arena = Alive();
+        arena.Alien.Direction = 2;
+        var before = arena.Alien.TimeUnits;
+        arena.Battle.AiDecider = Script(action => (action.Type, action.Target) = (BattleActionType.Turn, At(10, 10)));
+        var events = End(arena).Events;
+        Assert.Contains(events, static @event => @event is UnitTurned { Eighths: > 0, Stop: BattleTurnStop.Arrived });
+        Assert.Equal(6, arena.Alien.Direction);
+        Assert.False(arena.Alien.Kneeled);
+        Assert.True(arena.Alien.TimeUnits < before);
+    }
+
+    [Fact]
+    public void AnIdleTurnStopsWhereTheUnitSeesOneItHasNotSeenThisTurn()
+    {
+        var arena = Alive();
+        arena.Alien.Direction = 2;
+        arena.Battle.AiDecider = Script(action =>
+        {
+            ForgetSeen(action.Actor);
+            action.Target = At(10, 10);
+        });
+        var events = End(arena).Events;
+        Assert.Contains(events, static @event => @event is UnitTurned { Stop: BattleTurnStop.SpottedUnits });
+        Assert.NotEqual(6, arena.Alien.Direction);
+    }
+
+    [Fact]
+    public void AWalkThatSpotsAUnitWhileTurningStopsAndTheUnitIsNoLongerHiding()
+    {
+        var arena = Alive();
+        arena.Alien.Direction = 2;
+        arena.Battle.AiDecider = Script(action =>
+        {
+            ForgetSeen(action.Actor);
+            action.Actor.IsHiding = true;
+            WalkTo(action, At(12, 10));
+        });
+        var events = End(arena).Events;
+        Assert.Contains(events, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.SpottedUnits });
+        Assert.False(arena.Alien.IsHiding);
+    }
+
+    [Fact]
+    public void AStepThatSetsOffAProximityGrenadeAndSeesAUnitStillWakesTheBrutalUnits()
+    {
+        const string Mine = "- type: GRENADE\n    battleType: 5\n    weight: 1\n    power: 50\n    damageType: 2\n    damageAlter: {RandomType: 3}";
+        var arena = Alive(rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", Mine));
+        Assert.NotNull(arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { FuseEnabled = true, FuseTimer = 2 }, At(13, 11)));
+        arena.Battle.Side = BattleFaction.Hostile;
+        // A brutal ally that has passed (it wants to end its turn): only the walk's reactivation can wake it, as it is not the unit that sees.
+        var ally = Second(arena, 970, 17, 12);
+        ally.Ai = new BattleAiState(BattleFaction.Hostile) { WantToEndTurn = true };
+        ally.DontReselect = true;
+        ally.SetDirection(2);
+        var decider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Actor != arena.Alien || action.Number != 1) return;
+            ForgetSeen(action.Actor);
+            WalkTo(action, At(12, 10));
+        });
+        arena.Battle.AiDecider = decider;
+        arena.Battle.RunAiTurn();
+        Assert.Contains(arena.Battle.Events.Drain(), static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.ProximityExplosion });
+        // The step explodes the grenade and ends the walk; the unit it spotted woke the brutal units first, so the ally thinks again.
+        Assert.Contains(decider.Thinks, think => think.Unit == ally.Id);
+    }
+
+    [Fact]
+    public void ABrutalUnitThatOpensAUfoDoorOnItsWayDropsTheWalkAndThinksAgain()
+    {
+        var arena = Alive();
+        arena.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
+        var decider = Script(action =>
+        {
+            action.Actor.Ai!.WantToEndTurn = true;
+            WalkTo(action, At(14, 10));
+        });
+        arena.Battle.AiDecider = decider;
+        var events = End(arena).Events;
+        Assert.Contains(events, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.Reconsidered });
+        Assert.Equal(At(15, 10), arena.Alien.RequiredPosition);
+        Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 2)], decider.Thinks);
+    }
+
+    [Fact]
+    public void AWalksFinalFacingAndFinalActionAndAHidingUnitsTurnRoundAreAppliedAtThePathsEnd()
+    {
+        var facing = Alive();
+        var facingDecider = Script(action =>
+        {
+            WalkTo(action, At(12, 10));
+            (action.FinalFacing, action.FinalAction) = (0, true);
+        });
+        facing.Battle.AiDecider = facingDecider;
+        End(facing);
+        // The final action makes the unit unselectable: no second think.
+        Assert.Equal((0, 1), (facing.Alien.Direction, facingDecider.Thinks.Count));
+
+        var hiding = Alive();
+        var hidingDecider = Script(action =>
+        {
+            action.Actor.IsHiding = true;
+            WalkTo(action, At(12, 10));
+        });
+        hiding.Battle.AiDecider = hidingDecider;
+        End(hiding);
+        // A hiding unit looks back the way it came (6 + 4) and is done for the turn.
+        Assert.Equal((2, false, 1), (hiding.Alien.Direction, hiding.Alien.IsHiding, hidingDecider.Thinks.Count));
+    }
+
+    [Fact]
+    public void AnEscapeWalkDoesNotStopForTheUnitsItSees()
+    {
+        var arena = Alive();
+        arena.Alien.Direction = 2;
+        arena.Battle.AiDecider = Script(action =>
+        {
+            ForgetSeen(action.Actor);
+            WalkTo(action, At(12, 10));
+            action.Desperate = true;
+        });
+        var events = End(arena).Events;
+        Assert.DoesNotContain(events, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.SpottedUnits });
+        Assert.Equal(At(12, 10), arena.Alien.RequiredPosition);
+    }
+
+    [Fact]
+    public void AUnitThatHasThoughtTwiceHandsTheSelectionToTheNextAiUnit()
+    {
+        var arena = Alive();
+        var other = Second(arena, 970, 15, 12);
+        var counts = new Dictionary<int, int>();
+        var decider = new Fixed(action =>
+        {
+            var position = action.Actor.RequiredPosition;
+            action.Target = position;
+            counts[action.Actor.Id] = counts.GetValueOrDefault(action.Actor.Id) + 1;
+            if (counts[action.Actor.Id] <= 2) WalkTo(action, At(position.X - 1, position.Y));
+        });
+        arena.Battle.AiDecider = decider;
+        Assert.DoesNotContain(End(arena).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 2), (other.Id, 1), (other.Id, 2)], decider.Thinks.Take(4));
+        Assert.Equal(At(13, 10), arena.Alien.RequiredPosition);
+        Assert.Equal(At(13, 12), other.RequiredPosition);
+    }
+
+    [Fact]
+    public void AUnitThatWantedToEndItsTurnThinksAgainOnlyWhenItCanStillDoSomething()
+    {
+        var arena = Alive();
+        var alien = arena.Alien;
+        alien.Ai = new BattleAiState(BattleFaction.Hostile) { WantToEndTurn = true };
+        alien.DontReselect = true;
+        arena.Battle.CheckForReactivation(alien);
+        Assert.False(alien.Ai.WantToEndTurn);
+        Assert.False(alien.DontReselect);
+        // With no time units left it can neither attack nor move.
+        alien.Ai.WantToEndTurn = true;
+        alien.DontReselect = true;
+        alien.TimeUnits = 0;
+        arena.Battle.CheckForReactivation(alien);
+        Assert.True(alien.Ai.WantToEndTurn);
+        Assert.True(alien.DontReselect);
+    }
+}

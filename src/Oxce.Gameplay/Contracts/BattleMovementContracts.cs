@@ -69,6 +69,9 @@ public enum BattleWalkStop
 
     /// <summary>The step drew reaction fire (<c>UnitWalkBState</c>: unit got fired upon, stop walking); the reactions run once the walk ended (Phase 7 branch 5 S9).</summary>
     ReactionFire,
+
+    /// <summary>A brutal AI unit opened a UFO door on its way and dropped the walk to think again (<c>UnitWalkBState</c>).</summary>
+    Reconsidered,
 }
 
 /// <summary>One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or off an edge differs from the neighbour tile).</summary>

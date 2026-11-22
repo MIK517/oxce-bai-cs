@@ -22,8 +22,8 @@ internal sealed partial class BattleState
     /// <c>TileEngine::unitOpensDoor(unit, rClick, dir)</c> (<paramref name="direction"/> -1 is the unit's own): looks for the first door part
     /// in front of the unit it could open, from the tile above when it stands on stairs, opens it, pays and updates light and sight through the
     /// doorway. Like the reference, the door is opened before the reserved time units are checked, so a result of
-    /// <see cref="BattleDoorResult.ReservedTimeUnits"/> leaves it open and unpaid. Returns a refusal, before any change, for the hostile
-    /// side's reserve (branch 6). The AI's reactivation after the right click is branch 6's.
+    /// <see cref="BattleDoorResult.ReservedTimeUnits"/> leaves it open and unpaid. Returns no refusal now (S16 retired the one for the hostile
+    /// side's reserve). The AI's reactivation after the right click is the AI's turn's (<see cref="AiTurn"/>).
     /// </summary>
     internal CampaignReason? UnitOpensDoor(BattleUnit unit, bool rightClick, int direction, out BattleDoorAttempt attempt)
     {
@@ -47,9 +47,6 @@ internal sealed partial class BattleState
                     if (tile < 0) continue;
                     var code = OpenDoor(tile, part, unit, rightClick, apply: false);
                     if (code == DoorNone) continue;
-                    // The hostile side's reserve is not ported: refuse before the door opens.
-                    if (code is DoorOpened or DoorUfoOpening && Side == BattleFaction.Hostile && unit.Faction == BattleFaction.Hostile)
-                        return BattleHostReasons.HostileReserveUnsupported;
                     attempt = FinishDoor(unit, tile, at, part, code, rightClick);
                     return null;
                 }

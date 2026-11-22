@@ -112,10 +112,8 @@ internal sealed partial class BattleState
                 // The panic state's constructor makes the unit stand (abortTurn) right after the walk state was pushed, before the walk thinks.
                 unit.AbortTurn();
                 walked = true;
-                // A walk that cannot start (no time units or energy for the first step) changes nothing, as the reference's cancelled walk. The hostile side's reserve, which a
-                // door can ask for after steps were taken, is refused before the command (HostilePanicRefusal): one that gets here is a defect, not a silent stop.
-                if (RunWalk(unit, pathfinder, BattleActionMove.Normal, false, false, Events, panic: true) is { } refusal && ReferenceEquals(refusal, BattleHostReasons.HostileReserveUnsupported))
-                    throw new InvalidOperationException($"A panicking unit's flight was refused after it began: {refusal.Code}.");
+                // A walk that cannot start (no time units or energy for the first step) changes nothing, as the reference's cancelled walk.
+                RunWalk(unit, pathfinder, BattleActionMove.Normal, false, false, Events, panic: true);
                 break;
             }
             // The panic state's constructor stands the unit up once, before the walk (above); with no walk it does so here. A walk that took the unit out leaves it out.

@@ -169,7 +169,7 @@ internal sealed partial class BattleState
             UpdateUnitStats(victim, tuAndEnergy: true, rest: false, new UnitEquipment(this, RequiredRules, Seedless),
                 new BattleRestoreCampaign(soldierId => link?.SoldierOf(soldierId), link?.Difficulty ?? 0));
             victim.DontReselect = false;
-            // (setWantToEndTurn(false) is the AI's per-think flag, which the AI slices keep.)
+            if (victim.Ai is { } victimAi) victimAi.WantToEndTurn = false;
             victim.AbortTurn();
             Events.Add(new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
         }

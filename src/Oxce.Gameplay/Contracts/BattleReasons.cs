@@ -138,9 +138,6 @@ internal static class BattleHostReasons
 
     /// <summary>Code of the reasons generation stops with (the reference throws or crashes there).</summary>
     internal const string GenerationFailedCode = "battle.generation-failed";
-
-    internal static readonly CampaignReason HostileReserveUnsupported = new("battle.hostile-reserve-unsupported",
-        "The hostile side's percentage time unit reserve (the AI's reserve mode) arrives with the AI turn (Phase 7 branch 6).");
 }
 
 /// <summary>The reasons the item uses refuse (Phase 7 branch 6 S14).</summary>

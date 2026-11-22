@@ -731,8 +731,7 @@ internal sealed partial class BattleSight
                 }
             if (notInViewSector == totalUnitTiles) unit.RemoveFromVisibleUnits(other.Id);
         }
-        // (BattleUnit::checkForReactivation, which the reference runs when the spotted count changed, is the artificial intelligence's state
-        // that branch 6 models.)
+        if (unit.UnitsSpottedThisTurn.Count != oldCount) _battle.CheckForReactivation(unit);
         // We only react when there are more units spotted than before and some are visible.
         return unit.UnitsSpottedThisTurn.Count > oldCount && unit.VisibleUnits.Count != 0;
     }

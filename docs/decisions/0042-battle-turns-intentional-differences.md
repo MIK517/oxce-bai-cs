@@ -18,9 +18,9 @@ first command, and when a loaded battle opens on its turn (before the first comm
 flight keeps no time-unit reserve, a berserk shot is half as accurate and aims at the tile's centre and draws no reaction, and so does every reaction shot
 fired at a fleeing or berserk unit. The port keeps the flag per shot (`BattleAimAction.PanicHandled`): the berserk's shot and each reaction shot made
 while the panics run (`BattleState.PanicsRunning`) carry it, and the walk reads it from its `panic` parameter; a side's panics run the same whichever side it is. A
-side the AI plays has no panics yet (the AI turn is S16, which handles them before its think, as the reference does). A flight of a hostile unit a human
-plays through a door would need the hostile side's time-unit reserve (S16), so `EndTurn` and a load refuse with `battle.hostile-reserve-unsupported` before
-any change when such a side's unit could flee and the map has a door.
+side the AI plays handles them before its think (S16, `RunAiTurn`), as the reference does; the AI side's panic runs as a human-played side's does (the flag false), where the
+reference's `getPanicHandled` is true during the AI's turn (S16 part 2 threads the flag through). The hostile side's percentage time-unit reserve (`checkReservedTU`'s hostile branch, by the AI's reserve mode) is ported
+in S16, so a flight of a hostile unit a human plays through a door is no longer refused (`battle.hostile-reserve-unsupported` is retired).
 
 **The panic message (S11).** `handlePanickingUnit` pushes an `InfoboxState` ("... has panicked" or "... has gone berserk") when the unit is visible or
 `Options::noAlienPanicMessages` is off, which is the default, so the reference shows it for every unit, seen or not; it also plays the panic and berserk
@@ -88,3 +88,6 @@ script paid is obeyed even when the soldier could not, and where the reference w
 
 **The flight's tile draws (S11).** `handlePanickingUnit` builds the target as `Position(x + RNG::generate(-5, 5), y + RNG::generate(-5, 5), z)`, whose
 arguments the C++ standard evaluates in an unspecified order. The port draws the x offset first.
+
+**An AI walk to a tile outside the map (S16).** `handleAI` skips the path calculation when the target has no tile and then reads `getStartDirection()` of the previous path, so a stale path can start the walk (and
+a walk to an item dereferences the null tile). The port treats a target outside the map as no path: the unit wants to end its turn. The decision never aims off the map, so the case is a defect of a test's decision.

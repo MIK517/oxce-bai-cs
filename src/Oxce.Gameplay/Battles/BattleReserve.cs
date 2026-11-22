@@ -26,17 +26,10 @@ internal enum ReservedTimeUnitsWarning
 
     /// <summary>The reserve was refused with no warning text (a justChecking call, or a reserve of another type).</summary>
     Silent,
-
-    /// <summary>The hostile side's percentage reserve (the AI's reserve mode) is branch 6's; the check does not run.</summary>
-    HostileReserveUnsupported,
 }
 
 /// <summary>The answer of <c>BattlescapeGame::checkReservedTU</c>: whether the unit may spend, and the warning a refusal shows.</summary>
-internal readonly record struct ReservedTimeUnitsResult(bool Allowed, ReservedTimeUnitsWarning Warning = ReservedTimeUnitsWarning.None)
-{
-    /// <summary>The named refusal when the check did not run (not a reserve that was exceeded), else null.</summary>
-    public CampaignReason? Unsupported { get; init; }
-}
+internal readonly record struct ReservedTimeUnitsResult(bool Allowed, ReservedTimeUnitsWarning Warning = ReservedTimeUnitsWarning.None);
 
 /// <summary>
 /// The time units a unit keeps in reserve (Phase 7 branch 4 S1): <c>BattlescapeGame::checkReservedTU</c> for the player's side
@@ -152,8 +145,8 @@ internal sealed partial class BattleState
     /// <paramref name="energy"/> and still keep the time units reserved for its weapon (<see cref="TimeUnitsReserved"/>: auto falls back to
     /// snap, snap to aimed, aimed to none) and for kneeling (<see cref="KneelReserved"/>, when the armor allows it and the unit
     /// stands). A unit of another side than the one acting, or any neutral unit, only needs the time units. The warning a refusal shows is
-    /// classified; its text belongs to the client. The hostile side's reserve is a percentage of the AI's reserve mode (branch 6): it is
-    /// not run and answers <see cref="ReservedTimeUnitsWarning.HostileReserveUnsupported"/>. <paramref name="reserved"/> replaces the saved reserve (the path preview's temporary auto shot reserve).
+    /// classified; its text belongs to the client. The hostile side's reserve is a percentage of the statistic by the AI's reserve mode
+    /// (<see cref="BattleAiState.Reserve"/>). <paramref name="reserved"/> replaces the saved reserve (the path preview's temporary auto shot reserve).
     /// </summary>
     internal ReservedTimeUnitsResult CheckReservedTimeUnits(BattleUnit unit, int timeUnits, int energy, bool justChecking, int? reserved = null)
     {
@@ -165,7 +158,21 @@ internal sealed partial class BattleState
             Weapon = MainHandWeapon(unit, quickest: false),
         };
         if (Side != unit.Faction || Side == BattleFaction.Neutral) return new(timeUnits <= unit.TimeUnits);
-        if (Side == BattleFaction.Hostile) return new(false, ReservedTimeUnitsWarning.HostileReserveUnsupported) { Unsupported = BattleHostReasons.HostileReserveUnsupported };
+        if (Side == BattleFaction.Hostile)
+        {
+            // The aliens reserve time units as a percentage of their statistic, by the AI's reserve mode, rather than enough for a single action.
+            if (unit.Ai is { } ai) cost.Type = ai.Reserve;
+            cost.UpdateTimeUnits(RequiredRules);
+            cost.Energy += energy;
+            cost.Time = timeUnits;
+            switch (cost.Type)
+            {
+                case BattleActionType.SnapShot: cost.Time += unit.Stats.TimeUnits / 3; break;
+                case BattleActionType.AutoShot: cost.Time += unit.Stats.TimeUnits / 5 * 2; break;
+                case BattleActionType.AimedShot: cost.Time += unit.Stats.TimeUnits / 2; break;
+            }
+            return new(cost.Time <= 0 || cost.HaveTimeUnits());
+        }
 
         cost.UpdateTimeUnits(RequiredRules);
         // If the weapon has no autoshot, reserve for a snap shot; likewise from snap to aimed.

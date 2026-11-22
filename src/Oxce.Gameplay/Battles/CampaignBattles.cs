@@ -192,14 +192,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// Runs the panics a loaded save holds (<see cref="BattleState.PanicsPending"/>) as a command of the runtime, so a failure faults the battle and the step ends as a
-    /// command's does. Left pending when a refusal (a script the battle cannot run, a line-of-fire data fault, a flight a hostile side's reserve would stop) is
+    /// command's does. Left pending when a refusal (a script the battle cannot run, a line-of-fire data fault) is
     /// there: every command is refused then, so the battle holds still.
     /// </summary>
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (battle.ScriptRefusal(campaign.Content) is not null || battle.VoxelDataFault() is not null ||
-            battle.HostilePanicRefusal(battle.Side, statusKnown: true) is not null) return;
+        if (battle.ScriptRefusal(campaign.Content) is not null || battle.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {

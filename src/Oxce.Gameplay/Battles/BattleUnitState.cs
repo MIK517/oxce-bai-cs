@@ -129,6 +129,9 @@ internal sealed partial class BattleUnit
     public bool DontReselect { get; set; }
     public bool AiMedikitUsed { get; set; }
 
+    /// <summary><c>BattleUnit::isHiding</c> (<c>_hidingForTurn</c>): the AI's escape put the unit out of sight for the turn; <c>handleAI</c> clears it at the unit's first think. Not saved.</summary>
+    public bool IsHiding { get; set; }
+
     /// <summary>The saved <c>isBrutal</c>, <c>isNotBrutal</c> and <c>isCheatOnMovement</c> (load-only, see the snapshot).</summary>
     public bool IsBrutal { get; set; }
     public bool IsNotBrutal { get; set; }
@@ -233,6 +236,12 @@ internal sealed class BattleAiState
     public List<int> WasHitBy { get; } = [];
     public bool WeaponPickedUp { get; set; }
     public int TargetFaction { get; set; }
+
+    /// <summary><c>AIModule::_reserve</c>: the shot the unit keeps time units for (<c>getReserveMode</c>); the hostile side's <c>checkReservedTU</c> reads it. Not saved; the decision sets it.</summary>
+    public BattleActionType Reserve { get; set; }
+
+    /// <summary><c>AIModule::_wantToEndTurn</c>: the unit has nothing more to do this turn. Not saved; <c>prepareNewTurn</c> clears it.</summary>
+    public bool WantToEndTurn { get; set; }
 }
 
 internal sealed partial class BattleUnit

@@ -34,6 +34,7 @@ internal sealed partial class BattleState
         unit.DontReselect = false;
         unit.AiMedikitUsed = false;
         unit.MotionPoints = 0;
+        if (unit.Ai is { } ai) ai.WantToEndTurn = false;
         if (!unit.IsOut && unit.TurnsSinceStunned < byte.MaxValue) unit.TurnsSinceStunned++;
         // Don't give it back its time units or anything this round: it is no longer a unit of the team getting them back.
         if (unit.Faction != unit.OriginalFaction)
