@@ -62,5 +62,10 @@ custom briefing (a button of the turn screen) is a client matter that is not rea
 The debriefing is branch 7's, so the port records the outcome (`PendingOutcome`, with a `BattleOutcomePending` event) and refuses every later battle command and saving
 with `battle.outcome-unsupported`, which branch 7 retires. Nothing the reference does after `finishBattle` (the new side's panics, the autosave) is done either.
 
+**A psi attack with no attacker or weapon (S13).** `TileEngine::psiAttackCalculate` and `psiAttack` dereference the attacker and its weapon, so a psi amplifier that explodes with no owner (a primed one on the
+ground, thrown by nobody) would fault the reference. The port makes it a failed psi attack (no draw, no change, no event). A mind controlled unit is commanded through its attacker's controller (the plan's
+rule: ownership follows), which the reference has no notion of; its own controller is kept in `HomeController` (saved in the port block with the controller) and comes back with its faction at its own side's
+turn. The result infobox (`psiAttackMessage`) and the animation are presentation: the events `UnitPsiAttacked` and `UnitMindControlled` say what happened.
+
 **The flight's tile draws (S11).** `handlePanickingUnit` builds the target as `Position(x + RNG::generate(-5, 5), y + RNG::generate(-5, 5), z)`, whose
 arguments the C++ standard evaluates in an unspecified order. The port draws the x offset first.

@@ -17,13 +17,13 @@ internal sealed partial class BattleState
     /// <summary>The unit-side combat hooks, owned by armors: <c>ModScript</c>'s hit, damage, melee, reaction and experience parsers.</summary>
     private static readonly string[] CombatUnitHooks =
     [
-        "hitUnit", "damageUnit", "damageSpecialUnit", "tryMeleeAttackUnit", "reactionUnitAction", "reactionUnitReaction", "aiCalculateTargetWeight", "awardExperience",
+        "hitUnit", "damageUnit", "damageSpecialUnit", "tryMeleeAttackUnit", "tryPsiAttackUnit", "reactionUnitAction", "reactionUnitReaction", "aiCalculateTargetWeight", "awardExperience",
     ];
 
     /// <summary>The item-side combat hooks, owned by items: the ammunition forms of the hit and damage hooks, the melee attack and the reaction weapon.</summary>
     private static readonly string[] CombatItemHooks =
     [
-        "hitUnitAmmo", "damageUnitAmmo", "damageSpecialUnitAmmo", "tryMeleeAttackItem", "reactionWeaponAction",
+        "hitUnitAmmo", "damageUnitAmmo", "damageSpecialUnitAmmo", "tryMeleeAttackItem", "tryPsiAttackItem", "reactionWeaponAction",
     ];
 
     /// <summary>The stat bonus parsers of an item (<c>RuleItem</c>) and of an armor (<c>psiDefence</c> and <c>meleeDodge</c>).</summary>
@@ -141,8 +141,8 @@ internal sealed partial class BattleState
     /// <summary>
     /// A combat script or a stat bonus written as code that the battle's units or items would run, or a global event of either: refused with
     /// <c>battle.combat-script-unsupported</c> or <c>battle.stat-bonus-script-unsupported</c> (null when none). Armors and items are those of the battle and
-    /// everything a command can create from them (<see cref="ReachableRules"/>). A firearm in play that takes a psi amplifier as ammunition is refused
-    /// with <c>battle.psi-unsupported</c>: its shot would be a psi attack, which is branch 6's, and the refusal must come before the shot's changes.
+    /// everything a command can create from them (<see cref="ReachableRules"/>). (A firearm that takes a psi amplifier as ammunition fires a psi attack
+    /// since S13 of branch 6 and is no longer refused.)
     /// </summary>
     internal CampaignReason? CombatScriptRefusal(RuntimeContent content) => CombatScriptRefusal(content, ReachableRules(content.RuntimeRules));
 
@@ -176,12 +176,6 @@ internal sealed partial class BattleState
             itemBonus |= rules.TryGetBattleItem(itemType, out var rule) && rule.Combat.StatBonuses.AnyScript;
         }
         if (armorBonus || itemBonus) return BattleFlowReasons.StatBonusScriptUnsupported;
-        foreach (var itemType in itemTypes)
-            if (rules.Items.TryGet(itemType, out var handle) && rules.Items[handle].Value.BattleType == RuntimeBattleItem.FirearmBattleType &&
-                rules.TryGetBattleItem(itemType, out var firearm) &&
-                firearm.Combat.CompatibleAmmo.SelectMany(static slot => slot).Any(ammo => rules.Items.TryGet(ammo, out var ammoHandle) &&
-                    rules.Items[ammoHandle].Value.BattleType == RuntimeBattleItem.PsiAmpBattleType))
-                return BattleFlowReasons.PsiUnsupported;
         return null;
     }
 

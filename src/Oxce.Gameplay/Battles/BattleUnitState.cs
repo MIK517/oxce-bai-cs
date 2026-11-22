@@ -154,6 +154,13 @@ internal sealed partial class BattleUnit
     public List<BattleRecolor> Recolor { get; } = [];
 
     public int MindControllerId { get; set; }
+
+    /// <summary>
+    /// The controller a mind controlled unit had before it changed sides (a psi attack gives it the attacker's), which <c>prepareNewTurn</c> gives back with its faction; null
+    /// while none is held (a unit that returns then takes its original faction's default). Saved in the port block with the controller.
+    /// </summary>
+    public BattleController? HomeController { get; set; }
+
     public bool ResummonedFakeCivilian { get; set; }
     public bool PickUpWeaponsMoreActively { get; set; }
     public bool DisableIndicators { get; set; }

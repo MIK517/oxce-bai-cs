@@ -85,6 +85,15 @@ internal static class BattleEventAudience
             if (attacker < 0 && target < 0) return null;
             return attacker < 0 ? e with { UnitId = -1, ItemId = -1, TargetUnitId = target } : e with { TargetUnitId = target };
         });
+        Add<UnitPsiAttacked>(e => [e.UnitId, e.TargetUnitId], show: (e, v) =>
+        {
+            var attacker = v.Id(e.UnitId);
+            var target = v.Id(e.TargetUnitId);
+            if (attacker < 0 && target < 0) return null;
+            return attacker < 0 ? e with { UnitId = -1, ItemId = -1, TargetUnitId = target } : e with { TargetUnitId = target };
+        });
+        // A unit that changed sides shows to the viewers that see it; the one that controls it only when seen too.
+        Add<UnitMindControlled>(e => [e.UnitId, e.ControllerUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { ControllerUnitId = v.Id(e.ControllerUnitId) });
         // A seen walk, turn or kneel shows the movement; the time units and energy it cost and why it stopped are its own side's.
         Add<UnitStepped>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, EnergySpent = 0 });
         Add<UnitWalkTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });

@@ -290,6 +290,8 @@ internal sealed class BattleRuntime
             BattleAimKind.Hit => RunOnLiveBattle(battle => battle.MeleeAttackAction(research, command.UnitId, command.ItemId, command.AltPressed)),
             BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot =>
                 RunOnLiveBattle(battle => battle.ShootAction(research, command.UnitId, command.ItemId, command.Kind, command.Target, command.ForceFire, command.SprayWaypoints)),
+            BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use =>
+                RunOnLiveBattle(battle => battle.PsiAttackAction(research, command.UnitId, command.ItemId, command.Kind, command.Target)),
             BattleAimKind.Prime or BattleAimKind.Unprime => Blocked(BattleAttackReasons.PrimeIsItsOwnCommand),
             BattleAimKind.Throw => RunOnLiveBattle(battle => battle.ThrowAction(command.UnitId, command.ItemId, command.Target, command.ForceFire)),
             BattleAimKind.Launch => RunOnLiveBattle(battle => battle.LaunchAction(research, command.UnitId, command.ItemId, command.Waypoints)),

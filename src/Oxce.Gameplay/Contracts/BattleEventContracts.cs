@@ -57,3 +57,12 @@ public sealed record UnitCloseQuartersFailed(int UnitId, int DefenderId, BattleP
 /// nobody), the voxel of the strike, the tile part a terrain attack named (0 for a unit) and whether it hit. Raised before the damage of a hit.
 /// </summary>
 public sealed record UnitMeleeAttacked(int UnitId, int ItemId, int TargetUnitId, BattlePosition Voxel, int TerrainPart, bool Hit) : ICampaignEvent;
+
+/// <summary>
+/// A psi attack was made (<c>TileEngine::psiAttack</c>, from <c>ExplosionBState</c>): the attacker (-1 for none), the weapon, the unit it was made at and the kind of
+/// action (a psi amp's panic, mind control or use; a shot whose damage item is a psi amplifier), and whether it succeeded. Raised before the effects of a success.
+/// </summary>
+public sealed record UnitPsiAttacked(int UnitId, int ItemId, int TargetUnitId, BattleAimKind Kind, bool Success) : ICampaignEvent;
+
+/// <summary>A mind control succeeded (<c>BA_MINDCONTROL</c>): the unit now fights for <see cref="Faction"/>, commanded through the controller's slot (-1 for the AI) until its own side's next turn.</summary>
+public sealed record UnitMindControlled(int UnitId, int ControllerUnitId, BattleFaction Faction, int ControllerSlot) : ICampaignEvent;

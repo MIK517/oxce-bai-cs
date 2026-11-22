@@ -45,10 +45,7 @@ internal static class BattleFlowReasons
         "An item or armor in the battle writes a stat bonus (a damage bonus, melee bonus, accuracy or melee or throw or close quarters multiplier, psi defence or melee dodge) as script code, or the rules bind a global event for one; script bindings in battle arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason CombatScriptUnsupported = new("battle.combat-script-unsupported",
-        "The battle's rules bind a combat script (hitUnit, damageUnit, damageSpecialUnit or their ammunition forms, tryMeleeAttack, reactionWeaponAction, reactionUnitAction, reactionUnitReaction, aiCalculateTargetWeight or awardExperience); script bindings in battle arrive with Phase 7 branch 8.");
-
-    internal static readonly CampaignReason PsiUnsupported = new("battle.psi-unsupported",
-        "A firearm of the battle takes a psi amplifier as ammunition, so its shot would be a psi attack; the psi attack arrives with Phase 7 branch 6.");
+        "The battle's rules bind a combat script (hitUnit, damageUnit, damageSpecialUnit or their ammunition forms, tryMeleeAttack, tryPsiAttackItem, tryPsiAttackUnit, reactionWeaponAction, reactionUnitAction, reactionUnitReaction, aiCalculateTargetWeight or awardExperience); script bindings in battle arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason SpawnContentInvalid = new("battle.generation-failed",
         "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.");
@@ -79,7 +76,7 @@ internal static class BattleAttackReasons
         "The weapon does not offer this action to this unit (a hit costs no time units, or the weapon needs a psi skill or the mana feature the unit lacks).");
 
     internal static readonly CampaignReason KindUnknown = new("battle.attack-kind-unknown",
-        "The attack kind is not one the battle knows (the hit, the throw, the shots and the launch are attacks; priming has its own commands).");
+        "The attack kind is not one the battle knows (the hit, the throw, the shots, the launch, the mind control, the panic and the use are attacks; priming has its own commands).");
 
     internal static readonly CampaignReason PrimeIsItsOwnCommand = new("battle.attack-kind-is-prime-command",
         "Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.");
@@ -146,8 +143,19 @@ internal static class BattleHostReasons
         "The hostile side's percentage time unit reserve (the AI's reserve mode) arrives with the AI turn (Phase 7 branch 6).");
 }
 
-/// <summary>The refusal codes of the aim menu lines that belong to branch 6 (the medikit, scanner, mind probe and psi amp actions).</summary>
+/// <summary>The refusal codes of the aim menu lines that belong to branch 6 (the medikit, scanner and mind probe actions).</summary>
 internal static class BattleAimReasons
 {
-    public const string ItemUseUnsupported = "battle.item-use-unsupported", PsiUnsupported = "battle.psi-unsupported";
+    public const string ItemUseUnsupported = "battle.item-use-unsupported";
+
+    /// <summary>The use action of a medikit, scanner or mind probe (<c>ActionMenuState</c>'s <c>BA_USE</c> for them), which branch 6 S14 ports.</summary>
+    public static readonly CampaignReason UseUnsupported = new(ItemUseUnsupported,
+        "Using a medikit, a scanner or a mind probe arrives with the item actions (Phase 7 branch 6 S14).");
+}
+
+/// <summary>The reasons the psi attack command refuses (Phase 7 branch 6 S13).</summary>
+internal static class BattlePsiReasons
+{
+    internal static readonly CampaignReason TargetNotAllowed = new("battle.psi-target-not-allowed",
+        "No unit the attacker may target with this psi action stands on the tile: nobody the attacker's side knows of, a unit the weapon's target matrix leaves out, an ally for a mind control, or a unit whose rules forbid a panic or a mind control.");
 }

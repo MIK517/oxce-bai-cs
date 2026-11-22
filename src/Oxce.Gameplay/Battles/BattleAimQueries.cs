@@ -84,6 +84,9 @@ internal sealed partial class BattleState
         BattleAimKind.Hit => BattleActionType.Hit,
         BattleAimKind.Prime => BattleActionType.Prime,
         BattleAimKind.Unprime => BattleActionType.Unprime,
+        BattleAimKind.MindControl => BattleActionType.MindControl,
+        BattleAimKind.Panic => BattleActionType.Panic,
+        BattleAimKind.Use => BattleActionType.Use,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -138,13 +141,23 @@ internal sealed partial class BattleState
                 if (name.Length == 0) name = rule.BattleType == RuntimeBattleItem.MeleeBattleType && rule.Damage.ResistType == StunResistType ? "STR_STUN" : "STR_HIT_MELEE";
                 Add(BattleAimKind.Hit, name);
             }
+            // The psi amp's lines show no accuracy (the menu shows it for the aimed actions only).
+            if (rule.BattleType == RuntimeBattleItem.PsiAmpBattleType)
+            {
+                void AddPsi(BattleAimKind kind, string name)
+                {
+                    if (WeaponOffersPsi(research, unit, weapon, AimType(kind))) items.Add(new BattleAimMenuItem(kind, name, 0, unit.ActionCost(costs, AimType(kind)).Time));
+                }
+                AddPsi(BattleAimKind.MindControl, "STR_MIND_CONTROL");
+                AddPsi(BattleAimKind.Panic, "STR_PANIC_UNIT");
+                AddPsi(BattleAimKind.Use, battleRule.PsiAttackName);
+            }
         }
         return new BattleAimMenuView(unit.Id, weapon.Id, items, usable.Usable, usable.Usable ? "" : usable.Message)
         {
             Unsupported = rule.BattleType switch
             {
                 RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType or RuntimeBattleItem.MindProbeBattleType => BattleAimReasons.ItemUseUnsupported,
-                RuntimeBattleItem.PsiAmpBattleType => BattleAimReasons.PsiUnsupported,
                 _ => "",
             },
             Waypoints = CurrentWaypoints(weapon),
@@ -186,7 +199,8 @@ internal sealed partial class BattleState
         BattlePosition target, bool forceFire)
     {
         ArgumentNullException.ThrowIfNull(research);
-        if (kind is BattleAimKind.Launch or BattleAimKind.Hit or BattleAimKind.Prime or BattleAimKind.Unprime) return null;
+        if (kind is BattleAimKind.Launch or BattleAimKind.Hit or BattleAimKind.Prime or BattleAimKind.Unprime or BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use)
+            return null;
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon || !Contains(target)) return null;
         var targetTile = Map.TileIndex(target);
         if (!ViewerKnowsTile(viewer, targetTile)) return null;

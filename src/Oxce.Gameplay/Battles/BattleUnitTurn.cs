@@ -39,6 +39,9 @@ internal sealed partial class BattleState
         if (unit.Faction != unit.OriginalFaction)
         {
             unit.Faction = unit.OriginalFaction;
+            // Its own side commands it again.
+            unit.Controller = unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction);
+            unit.HomeController = null;
             if (unit.Faction == BattleFaction.Player) unit.Ai = null;
             return;
         }

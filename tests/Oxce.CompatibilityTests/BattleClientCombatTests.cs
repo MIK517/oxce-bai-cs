@@ -355,15 +355,37 @@ public sealed class BattleClientCombatTests
     }
 
     [Fact]
-    public void AMedikitAndAPsiAmpOpenTheirMenuWithTheNamesOfTheRefusalsThatBelongToBranch6()
+    public void AMedikitAScannerAndAMindProbeOpenTheirMenuWithTheNamesOfTheRefusalsThatBelongToBranch6()
     {
-        foreach (var (type, code) in new[] { (6, "battle.item-use-unsupported"), (7, "battle.item-use-unsupported"), (8, "battle.item-use-unsupported"), (9, "battle.psi-unsupported") })
+        foreach (var (type, code) in new[] { (6, "battle.item-use-unsupported"), (7, "battle.item-use-unsupported"), (8, "battle.item-use-unsupported") })
         {
             var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, $"- type: GRENADE{Nl}    battleType: {type}{Nl}"));
             var (context, screen, model) = ClientOf(arena);
             Press(context, BattlescapeClient.RightHandKey);
             Assert.Equal(code, model.Menu?.Unsupported);
             Assert.Equal(code, screen.Message);
+        }
+    }
+
+    [Fact]
+    public void APsiAmpOpensItsLinesAndTheClientRefusesToTargetThemUntilBranch6S27()
+    {
+        const string Amp = "- type: GRENADE\n    battleType: 9\n    costMindControl: {time: 25}\n    costPanic: {time: 20}\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n";
+        var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, Amp.Replace("\n", Nl, StringComparison.Ordinal)));
+        arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 50 };
+        var (context, _, model) = ClientOf(arena);
+        Press(context, BattlescapeClient.RightHandKey);
+        Assert.Equal("", model.Menu?.Unsupported);
+        Assert.Contains(BattleAimKind.MindControl, model.Menu!.Items.Select(static item => item.Kind));
+        foreach (var kind in new[] { BattleAimKind.MindControl, BattleAimKind.Panic, BattleAimKind.Use })
+        {
+            Press(context, BattlescapeClient.RightHandKey);
+            Assert.NotNull(model.Menu);
+            var revision = arena.Battle.Revision;
+            Assert.False(model.Choose(kind));
+            Assert.Equal(BattleViewModel.PsiClientCode, model.Message);
+            Assert.Null(model.Aiming);
+            Assert.Equal(revision, arena.Battle.Revision);
         }
     }
 

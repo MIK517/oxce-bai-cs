@@ -178,10 +178,7 @@ internal sealed partial class BattleState
                 var type = itemRule.BattleType;
                 var hit = _attack.Type == BattleActionType.Hit;
                 _hit = hit;
-                // A psi attack is branch 6's (a hit with a psi amplifier is a melee hit; a psi amplifier's self-destruct is a plain hit).
-                if (type == RuntimeBattleItem.PsiAmpBattleType && !hit && _attack.Type != BattleActionType.SelfDestruct)
-                    throw new NotSupportedException("A psi attack is not an explosion of Phase 7 branch 5 (branch 6).");
-
+                // (A hit with a psi amplifier is a melee hit; a psi amplifier's self-destruct is a plain hit.)
                 _power = 0;
                 if (hit && type != RuntimeBattleItem.MeleeBattleType)
                 {
@@ -206,15 +203,25 @@ internal sealed partial class BattleState
                     _damageType = itemRule.Damage;
                 }
 
-                // The unit a hit lands on: the one overlapping the tile of the hit voxel.
+                // The unit a hit or a psi attack lands on: the one overlapping the tile of the voxel.
                 BattleUnit? struck = null;
-                if (hit && _battle.Contains(BattleGeometry.TileOfVoxel(_center)))
+                if ((hit || type == RuntimeBattleItem.PsiAmpBattleType) && _battle.Contains(BattleGeometry.TileOfVoxel(_center)))
                     struck = _battle.OverlappingUnit(_battle.Map.TileIndex(BattleGeometry.TileOfVoxel(_center)));
 
                 var miss = false;
                 if (_attack.Type == BattleActionType.SelfDestruct)
                 {
                     if (!RandomChance.Percent(_battle.Random, damageItem.BattleRule.Combat.SpecialChance)) _power = 0;
+                }
+                else if (type == RuntimeBattleItem.PsiAmpBattleType && !hit)
+                {
+                    // Only a psi attack that is the item's own use keeps its power (and its blast, below); the others do no damage.
+                    if (_attack.Type != BattleActionType.Use) _power = 0;
+                    if (!_battle.PsiAttack(_attack, struck))
+                    {
+                        _power = 0;
+                        miss = true;
+                    }
                 }
                 else if (type == RuntimeBattleItem.MeleeBattleType || hit)
                 {
@@ -232,7 +239,8 @@ internal sealed partial class BattleState
                     miss = true;
                 }
                 // (A psi amplifier's self-destruct is a plain hit: its area test fails, and no psi attack runs for BA_SELF_DESTRUCT.)
-                _areaOfEffect = type != RuntimeBattleItem.MeleeBattleType && type != RuntimeBattleItem.PsiAmpBattleType && _radius != 0 && !hit && !miss;
+                _areaOfEffect = type != RuntimeBattleItem.MeleeBattleType && _radius != 0 &&
+                    (type != RuntimeBattleItem.PsiAmpBattleType || _attack.Type == BattleActionType.Use) && !hit && !miss;
                 rangeAttack = !(hit || _attack.Weapon is { } held && held.Rule.BattleType == RuntimeBattleItem.PsiAmpBattleType);
             }
             else if (_tile is { } tile)

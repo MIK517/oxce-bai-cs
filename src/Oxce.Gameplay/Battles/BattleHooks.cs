@@ -24,7 +24,7 @@ internal readonly record struct BattleReactionHookContext(BattleUnit Target, Bat
     BattleActionType OriginalType, BattleUnit? OriginalTarget, int MoveType, int Arc);
 
 /// <summary>Where a stat bonus is read (<c>RuleItem</c>'s <c>*BonusStats</c> parsers); the scripted form of each is a hook in branch 8.</summary>
-internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge }
+internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge, PsiDefence }
 
 /// <summary>
 /// Where the battle's rules would run a tactical script (<c>ModScript</c>), as one method per script. Each method gets what the script reads and the
@@ -79,6 +79,16 @@ internal interface IBattleHooks
 
     /// <summary><c>ModScript::TryMeleeAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
     int TryMeleeAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
+
+    /// <summary>
+    /// <c>ModScript::TryPsiAttackItem</c> (<c>TileEngine::psiAttackCalculate</c>, run on the weapon's rules): the success of a psi attack, which the default script works
+    /// out from the attacker's psi accuracy, the roll (0 to 55 drawn for it), the victim's defence (30 plus its armor's psi defence) and the accuracy lost to the
+    /// distance (<paramref name="distance"/> in voxels, <paramref name="distanceReduction"/> the weapon's psi accuracy range reduction); a result above 0 succeeds.
+    /// </summary>
+    int TryPsiAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result) => result;
+
+    /// <summary><c>ModScript::TryPsiAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
+    int TryPsiAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
 
     /// <summary>A stat bonus (<c>damageBonusBonusStats</c> and the like): the bonus the unit and item give, as the coefficients computed it.</summary>
     int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value) => value;

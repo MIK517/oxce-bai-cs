@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 295 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 296 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 378 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 379 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -353,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 295 files.
+`src/Oxce.Gameplay` - 296 files.
 
 ### `Oxce.Gameplay`
 
@@ -724,6 +724,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitAttackStopped` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - An attack that turned its unit stopped before it fired (`ProjectileFlyBState::init`'s checks, or the turn running out of time units): the...
 - `UnitCloseQuartersFailed` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A close quarters combat check failed before a shot (the mod's `enableCloseQuartersCombat`): the shooter, the neighbour who struck first,...
 - `UnitMeleeAttacked` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A melee hit was struck (`ExplosionBState` for `BA_HIT`, after the roll): the unit that struck (-1 for none), its weapon, the unit it stru...
+- `UnitPsiAttacked` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A psi attack was made (`TileEngine::psiAttack`, from `ExplosionBState`): the attacker (-1 for none), the weapon, the unit it was made at...
+- `UnitMindControlled` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A mind control succeeded (`BA_MINDCONTROL`): the unit now fights for `Faction`, commanded through the controller's slot (-1 for the AI) u...
 - `BattleUnitController` (record) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - A unit and the player slot that controls it (ADR 0038); `ControllerSlot` is -1 for the AI.
 - `IBattleControllerQuery` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's controller table, for every faction.
 - `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events the last battle command returned.
@@ -1412,7 +1414,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 378 files.
+`tests/Oxce.CompatibilityTests` - 379 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1425,7 +1427,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>370 test classes</summary>
+<details><summary>371 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1453,6 +1455,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleMovementGroundworkTests` ([BattleMovementGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleMovementGroundworkTests.cs))
 - `BattlePanicTests` ([BattlePanicTests.cs](../tests/Oxce.CompatibilityTests/BattlePanicTests.cs))
 - `BattlePathfindingTests` ([BattlePathfindingTests.cs](../tests/Oxce.CompatibilityTests/BattlePathfindingTests.cs))
+- `BattlePsiTests` ([BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs))
 - `BattleReactionFireTests` ([BattleReactionFireTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionFireTests.cs))
 - `BattleReactionTests` ([BattleReactionTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionTests.cs))
 - `BattleReinforcementTests` ([BattleReinforcementTests.cs](../tests/Oxce.CompatibilityTests/BattleReinforcementTests.cs))
@@ -2087,6 +2090,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `BattleEventFilterTests.Recorder` (private class) [BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs)
 - `BattleMeleeTests.Recorder` (private class) [BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs)
+- `BattlePsiTests.Recorder` (private class) [BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs)
 - `BattleRuntimeTests.Recorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
 - `BattleRuntimeTests.ViewerRecorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
 - `BattleVisibilityScriptTests.Recorder` (private class) [BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs)

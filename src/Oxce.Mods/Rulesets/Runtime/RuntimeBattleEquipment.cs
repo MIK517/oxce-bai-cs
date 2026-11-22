@@ -108,6 +108,7 @@ public sealed class RuntimeBattleEquipment
             InventoryMoveCostPercent = values.GetInteger("inventoryMoveCostPercent"),
             PrimeActionName = values.GetString("primeActionName"),
             UnprimeActionName = values.GetString("unprimeActionName"),
+            PsiAttackName = values.GetString("psiAttackName"),
             SpawnUnit = values.NullableName("spawnUnit") ?? "",
             SpawnItem = values.NullableName("spawnItem") ?? "",
             SpawnUnitFaction = values.GetInteger("spawnUnitFaction"),
@@ -210,6 +211,8 @@ public sealed class RuntimeBattleEquipment
             CanSurrender = rule.Value.Booleans["canSurrender"] || rule.Value.Booleans["autoSurrender"],
             Cosmetic = rule.Value.Booleans["cosmetic"],
             BerserkChance = rule.Value.Integers["berserkChance"],
+            CanPanic = rule.Value.Booleans["canPanic"],
+            CanBeMindControlled = rule.Value.Booleans["canBeMindControlled"],
             MoraleLossWhenKilled = rule.Value.Integers["moraleLossWhenKilled"],
             SpotterDuration = rule.Value.Integers["spotter"] == -1 ? rule.Value.Integers["intelligence"] : rule.Value.Integers["spotter"],
             Heights = HeightsOf(rule.Value.Integers),
@@ -441,6 +444,9 @@ public sealed record RuntimeBattleItem(
     public string PrimeActionName { get; init; } = "";
     public string UnprimeActionName { get; init; } = "";
 
+    /// <summary>RuleItem::getPsiAttackName: the name of a psi amp's use line (the scanner's and the mind probe's own line otherwise).</summary>
+    public string PsiAttackName { get; init; } = "";
+
     /// <summary>RuleItem::getSpawnUnit and getSpawnItem ("" for none), getSpawnUnitFaction (-1 for the owner's) and the chances (getSpawnUnitChance, getSpawnItemChance: <c>specialChance</c> unless set).</summary>
     public string SpawnUnit { get; init; } = "";
     public string SpawnItem { get; init; } = "";
@@ -664,6 +670,10 @@ public sealed record RuntimeBattleUnitRule(
 
     /// <summary>Unit::getBerserkChance (<c>berserkChance</c>, 33): the percent chance a panic is a berserk.</summary>
     public int BerserkChance { get; init; } = 33;
+
+    /// <summary>Unit::canPanic (<c>canPanic</c>) and canBeMindControlled (<c>canBeMindControlled</c>): what a psi attack may target.</summary>
+    public bool CanPanic { get; init; } = true;
+    public bool CanBeMindControlled { get; init; } = true;
 
     /// <summary>Unit::isCosmetic (<c>cosmetic</c>): a unit whose kills and deaths the statistics do not count.</summary>
     public bool Cosmetic { get; init; }

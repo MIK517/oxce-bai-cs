@@ -407,6 +407,7 @@ internal sealed partial class BattleState
         PreviousOwnerId = unit.PreviousOwnerId ?? -1,
         ScriptValues = Array.AsReadOnly((unit.ScriptValues?.Capture() ?? []).ToArray()),
         Controller = unit.Controller,
+        HomeController = unit.HomeController,
         SpottedByHostile = unit.IsSpottedBy(BattleFaction.Hostile),
         SpottedByNeutral = unit.IsSpottedBy(BattleFaction.Neutral),
     };
@@ -455,6 +456,7 @@ internal sealed partial class BattleState
                 if (ai.TargetFaction is { } target) unit.Ai.TargetFaction = target;
             }
             // The units' second pass: findUnitById(previousOwner).
+            unit.HomeController = saved.HomeController;
             unit.PreviousOwnerId = saved.PreviousOwnerId != -1 && ids.Contains(saved.PreviousOwnerId) ? saved.PreviousOwnerId : null;
             // resetUnitTiles: a unit that is not out stands on the tile of its position (none outside the map).
             unit.Position = !unit.IsOut && Contains(unit.SavedPosition) ? unit.SavedPosition : null;

@@ -27,7 +27,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S10 the start of a unit's turn, environmental conditions | Done (uncommitted, awaiting audit) |
 | S11 morale, panic and the `EndTurn` command | Done (uncommitted, audit findings closed except the ones named in its section) |
 | S12 reinforcements | Done (uncommitted, awaiting audit) |
-| S13 psi | Not started |
+| S13 psi | Done (uncommitted, awaiting audit) |
 | S14 item uses: medikit, scanner, mind probe | Not started |
 | S15 skills | Not started |
 | S16 the AI turn driver | Not started |
@@ -118,7 +118,7 @@ Reference studied:
 | `battle.turn-recovery-script-unsupported` (branch 8) | branch 3 S3 | S10 narrowed it to the scripted form (a recovery bonus written as code, or a global event of its parser; still branch 8) |
 | `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11: retired; a walk or up-and-down move of a unit that is not standing is input validation, `battle.walk-unit-not-standing` (not an unsupported rule: a panic runs before any command) |
 | `battle.reinforcements-unsupported` | branch 3 S3 | S12: retired; the waves deploy. What the reference would throw on a wave that could deploy is the new `battle.reinforcements-invalid` (input validation) |
-| `battle.psi-unsupported` (the gate's psi ammunition case, `ExplosionState.Init`'s exception, the action menu, the psi button) | branches 3 and 5 | S13 (rules), S27 (client) |
+| `battle.psi-unsupported` (the gate's psi ammunition case, `ExplosionState.Init`'s exception, the action menu, the psi button) | branches 3 and 5 | S13 retired it in the rules (the gate's case, the exception and the menu's `Unsupported`); what is left is the client's own: the psi button and the psi lines refuse with it until S27 |
 | `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 (rules), S27 (client) |
 | `battle.skills-unsupported` | branch 3 | S15 (rules), S27 (client) |
 | `battle.hostile-reserve-unsupported` | branch 4 S1 | S16 |
@@ -723,9 +723,50 @@ Ported from `NextTurnState::determineReinforcements`, `deployReinforcements`, `a
   aliens' turn that comes and one of a later turn that does not) and `BattleFirstTurnTests` (the briefing's wave deploys with no alert, an objective wave after its objectives, an invalid wave refuses). Mutation-checked (each fails tests):
   the friend's resting position, the run memory's insertion, the AI companion refusal, the objective wave in the end-of-turn span, the node level filter, the living-weapon exemption and the turn-0 save flag.
 
+## S13 — Psi
+
+Ported from `ActionMenuState` (the psi amp's lines), `BattlescapeGame::primaryAction`'s psi branch, `PsiAttackBState`, `ExplosionBState`'s psi form, `TileEngine::psiAttackCalculate` and `psiAttack`,
+`BattleUnit::getPsiAccuracy`, `Armor::getPsiDefence` and `RuleItem::getPsiAccuracyRangeReduction` (`BattlePsi.cs`, `BattleExplosions.cs`).
+
+- The command: `Attack` with the new `BattleAimKind`s `MindControl`, `Panic` and `Use` (the last is S14's too: the medikit, scanner and mind probe share `BA_USE`; for now only a psi amp's own use is accepted). `PsiAttackAction` checks, in the
+  reference's order, the amp's line (`WeaponOffersPsi`: a psi amp, `WeaponShoots` for the psi skill and mana, a time cost above 0 for the action), `canUseWeapon` (research, depth, psi), a unit on the tile that is not out
+  (`selectUnit`), that the player's side has spotted it, the amp's target matrix (`isTargetAllowed`), no mind control of the attacker's own faction, `canPanic` and `canBeMindControlled` of the unit rule (a soldier has none), and
+  `LOSRequired` (an X-COM attacker needs no sight of a unit that is not hostile). Then `PsiAttackState` (`PsiAttackBState`): out of range (`STR_OUT_OF_RANGE`, `isOutOfRange` of the squared distance), the time units, and the explosion
+  state in front at the target tile's voxel (height from the unit). All of these refuse before any change.
+- `ExplosionState.Init` for a psi amplifier that is the damage item and not a hit (the amp's own action, a shot whose ammunition is a psi amplifier; a thrown amp is only dropped, as in `ProjectileFlyBState`): the unit on the tile, the power zeroed unless the action is `Use`,
+  `PsiAttack` decides (a failure zeroes the power and is a miss), and the blast happens only for `Use` with a radius. The old `NotSupportedException` and the gate's psi-ammunition refusal are gone.
+- `PsiAttackCalculate`: the attack strength (`PsiAccuracy`: the weapon's `accuracyMindControl`, `accuracyPanic` or `accuracyUse` for the action, 0 for another, plus the accuracy multiplier, whose default is `psi` times 0.02) plus a roll of 0 to 55
+  (`Random.NextInclusive`, the reference's sub-sequence draw), less the defence (30 plus the armor's `psiDefence`, with the new `BattleStatBonusKind.PsiDefence`) and less `PsiAccuracyRangeReductionAt` (the dropoff per tile past the aimed
+  range, from the distance between the units' tile corners in voxels). `IBattleHooks.TryPsiAttackItem` and `TryPsiAttackUnit` run after it in the reference's order; a bound script is refused at the gate with
+  `battle.combat-script-unsupported` (`tryPsiAttackItem` and `tryPsiAttackUnit` joined the hook lists; a psi defence written as code was already refused).
+- `PsiAttack`: the attacker's mana experience, one psi skill experience unless the soldier's natural psi skill is 0, and the victim's psi strength under the new `BattleOptions.AllowPsiStrengthImprovement` (off) for a weapon that needs psi,
+  before the calculation (and again on a failure); a success adds two more psi skill experiences, or for a weapon with an experience mode `AwardExperience` (a panic or a mind control only). A panic cuts the victim's morale by its bravery-cut
+  100 (`MoraleChange`: not for a fear-immune armor), names the attacker as its controller and credits the attacker's statistics with `STATUS_PANICKING` once per victim; a mind control credits `STATUS_TURNING`, names the controller, then
+  `convertToCivilian` on a hostile unit makes it neutral (and rewires its AI to attack hostiles), else it takes the attacker's faction and the lighting and sight are recalculated around it; its time units and energy recover
+  (`updateUnitStats(true, false)` with the soldier bonuses from the campaign link), `DontReselect` clears and its action aborts. `Options::battleAutoEnd` is off, so nothing ends the battle; the AI's `setWantToEndTurn(false)` is the
+  per-think flag of the AI slices.
+- Ownership follows (the plan's rule): a mind controlled unit's `Controller` becomes the attacker's (the neutral conversion: the AI), and `HomeController` keeps its own (saved in the port block as `homeController` and `homePlayerSlot`, so a load keeps it) for `PrepareNewTurn`, which gives it back with its faction; a unit
+  controlled back to its original faction takes it back at once. A unit of the player's side commands it at once (`SelectionUnit` asks the faction).
+- Events: `UnitPsiAttacked(attacker, weapon, target, kind, success)` (filtered like the melee event: an unseen attacker is blanked) and `UnitMindControlled(unit, controller, faction, controller's slot)`, with `BattleEventAudience` rows.
+- The menu: `AimMenu` lists the mind control, panic and use lines after the hit (no accuracy; the use line needs `psiAttackName` and a cost; with no psi skill only the throw shows); `AimView` answers null for them. The psi amp no longer sets
+  `BattleAimMenuView.Unsupported`. `YAML`: `accuracyMindControl` and `costMindControl` are the keys; the amp's `maxRange` and `psiTargetMatrix` or `targetMatrix` apply.
+- Not ported: the infobox of the result (`psiAttackMessage`) and the animations (presentation); the psi cursor's chance (`Map::drawTerrain`'s psi accuracy figure: a query for S27 to add); `psiButtonAction` (the client's button picks the
+  amp's first action, S27); a hostile or neutral attacker's command (a command needs a unit of the player's side; the AI's psi, S20 and S23, will call `PsiAttackState` after `AIModule::validTarget`'s knowledge). A psi attack with no attacker
+  or weapon fails (ADR 0042). The client's `BattleViewModel.Choose` refuses the three new kinds with `battle.psi-unsupported` until S27.
+- Audit findings closed: the power zeroing and the `Use`-only blast, the bravery cut, the sight recalculation and the AI rewire after a mind control, the once-per-victim and cosmetic credit, the kill's fields, the experience mode on a use and
+  on a mind control, the no-attacker failure and the client's psi lines each have a test (checked to fail without the code); `Attack` with `Use` on a medikit, scanner or mind probe is `battle.item-use-unsupported`;
+  `HomeController` is saved in the port block (`homeController`, `homePlayerSlot`, tested in `BattleSaveUnitTests`); a unit controlled back to its original faction takes its home controller at once. Still open for the AI's psi
+  (S20, S23): the roll is drawn outside the item hook (`BattleItem.cpp`'s default script draws it, so a bound `tryPsiAttackItem` should own it in branch 8).
+- Tests: `BattlePsiTests` (24 cases: the strength with the dropoff and the roll's boundary, the multiplier and the defence, the hooks' places, a panic that succeeds and one that fails, the experience (no natural skill, an experience mode, the
+  victim's strength under the option), a mind control with its controller and its return, a slot kept, `convertToCivilian`, selection of a controlled unit, ten refusals that change nothing and the allowed cases, line of sight, the menu, the use
+  action with its blast, a shot whose ammunition is a psi amplifier, the range reduction), `BattleCombatGroundworkTests` (the psi ammunition case now opens the briefing; the psi hooks are refused) and `BattleClientCombatTests`.
+
 ## Next
 
-1. S13 (psi). What S12 leaves to build on: the waves deploy in `BattleState.RunReinforcements` (`BattleReinforcements.cs`: `ReinforcementWaves`, `WaveTriggers`, `WaveCouldDeploy`, `ReinforcementsRefusal`,
+1. S14 (item uses: medikit, scanner, mind probe). What S13 leaves to build on: `BattleAimKind.Use` is the `BA_USE` line (only a psi amp accepts it now: `PsiAttackAction`'s `WeaponOffersPsi`; the other three battle types answer
+   `battle.item-use-unsupported` in `AimMenu`'s `Unsupported` and from `Attack` with `Use` on them, `BattleAimReasons.UseUnsupported`), `PsiAttackState` is the pattern for an action state with a precheck command and
+   `UnitPsiAttacked` for an event (new events need a `BattleEventAudience` row), `BattleOptions` takes the reference's options at their defaults, `BattleUnit.HomeController` and `Controller` are how ownership follows a change of side.
+   The AI's psi (S20, S23) calls `PsiAttackCalculate` and a state like `PsiAttackState` with the AI's own target check. Open refusals unchanged by S13. What S12 left to build on: the waves deploy in `BattleState.RunReinforcements` (`BattleReinforcements.cs`: `ReinforcementWaves`, `WaveTriggers`, `WaveCouldDeploy`, `ReinforcementsRefusal`,
    `ReinforcementWaveBringsUnits`, `DetermineReinforcements` and the nested `WaveDeployer`), called from `RunEndTurn` and from `ConfirmBriefing`; a wave's units are AI-controlled units made as `AlienDeployment.AddAlien` makes them
    (`TempUnit`, `BattlePlacement.TryPosition`, `UnitEquipment.InitUnit`). `IsHumanSide(side)` is the test of a side a human plays; a human-played hostile side's units get the panics (ADR 0042). The
    refusals now open in this branch: `battle.ai-turn-unsupported` (until S25, narrowed by S20; it also stops a wave that would bring units to an AI-played side), `battle.outcome-unsupported` (branch 7),
@@ -737,7 +778,7 @@ Ported from `NextTurnState::determineReinforcements`, `deployReinforcements`, `a
    interception queries) and the engine's geoscape screens name `Campaigns` and `Campaigns.World`: both allowed for now.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
-3. S13–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
+3. S14–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
    event type needs a row in `BattleEventAudience` (a test fails without it).
 4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
    in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result. The AI turn

@@ -133,5 +133,15 @@ public sealed record RuntimeItemCombat
         return PowerRangeReduction * 0.0625f * (rangeInVoxels > 0 ? rangeInVoxels : 0);
     }
 
+    /// <summary>
+    /// RuleItem::getPsiAccuracyRangeReduction: the psi accuracy a psi attack loses at a range in voxels, the dropoff per tile past the aimed range
+    /// (single precision, as the reference's).
+    /// </summary>
+    public float PsiAccuracyRangeReductionAt(float rangeInVoxels)
+    {
+        rangeInVoxels -= Aimed.Range * 16.0f;
+        return Dropoff * 0.0625f * (rangeInVoxels > 0 ? rangeInVoxels : 0);
+    }
+
     private static ReadOnlyCollection<T> Lists<T>(int count, Func<T> create) => Array.AsReadOnly(Enumerable.Range(0, count).Select(_ => create()).ToArray());
 }

@@ -16,6 +16,15 @@ public enum BattleAimKind
 
     /// <summary>The menu's unpriming line: sent as <see cref="UnprimeItem"/>.</summary>
     Unprime,
+
+    /// <summary>The psi amp's mind control line (<c>BA_MINDCONTROL</c>, Phase 7 branch 6 S13): an <see cref="Attack"/> at the tile of a unit.</summary>
+    MindControl,
+
+    /// <summary>The psi amp's panic line (<c>BA_PANIC</c>): an <see cref="Attack"/> at the tile of a unit.</summary>
+    Panic,
+
+    /// <summary>The line of an item's own use (<c>BA_USE</c>): a psi amp's named psi attack (S13) as an <see cref="Attack"/> at the tile of a unit; the medikit, scanner and mind probe are S14's.</summary>
+    Use,
 }
 
 /// <summary>One line of a weapon's action menu (<c>ActionMenuState::addItem</c>): the action, its name key, the accuracy it shows and the time units it costs.</summary>
@@ -28,7 +37,7 @@ public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accu
 /// </summary>
 public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<BattleAimMenuItem> Items, bool Usable, string Reason)
 {
-    /// <summary>The refusal code of the actions this menu cannot list yet (a medikit, scanner or mind probe: <c>battle.item-use-unsupported</c>; a psi amp: <c>battle.psi-unsupported</c>, both branch 6), or "".</summary>
+    /// <summary>The refusal code of the actions this menu cannot list yet (a medikit, scanner or mind probe: <c>battle.item-use-unsupported</c>, branch 6 S14), or "".</summary>
     public string Unsupported { get; init; } = "";
 
     /// <summary>The waypoints the weapon's launch takes (<c>getCurrentWaypoints</c>; -1 is any number).</summary>

@@ -89,6 +89,9 @@ public sealed class BattleViewModel
     public const string SkillsCode = "battle.skills-unsupported (Phase 7 branch 6)";
     public const string UfopaediaCode = "battle.ufopaedia-unsupported (Phase 8)";
 
+    /// <summary>The psi amp's menu lines and the psi button: the rules answer them (Phase 7 branch 6 S13); the client's targeting of them is S27's.</summary>
+    public const string PsiClientCode = "battle.psi-unsupported (Phase 7 branch 6 S27)";
+
     /// <summary>The events of the last command that ran (empty after a refusal): what the screen replays.</summary>
     public IReadOnlyList<ICampaignEvent> LastEvents { get; private set; } = [];
 
@@ -202,7 +205,7 @@ public sealed class BattleViewModel
             return false;
         }
         Menu = _queries.QueryAimMenu(unit.UnitId, item.ItemId);
-        // The medikit, scanner, mind probe and psi amp lines are branch 6's: the menu opens with what it can list, and says what it cannot.
+        // The medikit, scanner and mind probe lines are branch 6's (S14): the menu opens with what it can list, and says what it cannot.
         if (Menu is { Unsupported.Length: > 0 }) Message = Menu.Unsupported;
         return Menu is not null;
     }
@@ -220,6 +223,10 @@ public sealed class BattleViewModel
             case BattleAimKind.Prime: return SendAction(new PrimeItem(menu.UnitId, menu.ItemId, PrimeTurns));
             case BattleAimKind.Unprime: return SendAction(new UnprimeItem(menu.UnitId, menu.ItemId));
             case BattleAimKind.Hit: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
+            case BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use:
+                // The rules offer the psi lines (Phase 7 branch 6 S13); the client's targeting of them is S27's.
+                Message = PsiClientCode;
+                return false;
             case BattleAimKind.Launch when menu.LaunchRefusal.Length != 0:
                 Message = menu.LaunchRefusal;
                 return false;

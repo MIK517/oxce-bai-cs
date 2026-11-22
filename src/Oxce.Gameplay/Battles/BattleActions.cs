@@ -47,6 +47,9 @@ internal sealed record BattleOptions
     /// <summary><c>Options::allowPsionicCapture</c>: a hostile unit that X-COM mind controls is not counted among the live aliens (off).</summary>
     public bool AllowPsionicCapture { get; init; }
 
+    /// <summary><c>Options::allowPsiStrengthImprovement</c>: a psi attack trains its victim's psi strength (off).</summary>
+    public bool AllowPsiStrengthImprovement { get; init; }
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 }

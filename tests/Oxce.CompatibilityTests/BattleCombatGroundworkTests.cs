@@ -533,15 +533,25 @@ public sealed class BattleCombatGroundworkTests
     }
 
     [Fact]
-    public void AFirearmThatTakesAPsiAmplifierAsAmmunitionIsRefusedBeforeItsShotCanFaultTheBattle()
+    public void AFirearmThatTakesAPsiAmplifierAsAmmunitionIsNoLongerRefused()
     {
-        // ExplosionBState's psi attack is branch 6's; the refusal comes at the briefing and for every command, not in the middle of a shot.
+        // ExplosionBState's psi form is ported (Phase 7 branch 6 S13): the shot is a psi attack, so the briefing opens and every command may run.
         var rules = Replaced(Rules, GunText, "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP, AMP]\n    weight: 1");
-        Assert.Equal("battle.psi-unsupported", Confirmed(rules).Code);
-        var (campaign, _) = Requested(Rules, "UFO_SUITED");
+        var (campaign, _) = Requested(rules, "UFO_SUITED");
         Started(campaign);
         Assert.Null(Battle(campaign).CombatScriptRefusal(campaign.Content));
+        campaign.Execute(new BeginBriefing("T", "C"));
+        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
     }
+
+    [Theory]
+    [InlineData("tryPsiAttackUnit")]
+    public void AnArmorInTheBattleWithAPsiHookIsRefusedAtTheBriefing(string parser) =>
+        Assert.Equal("battle.combat-script-unsupported", Confirmed(WithArmorScript(parser)).Code);
+
+    [Fact]
+    public void AnItemInTheBattleWithAPsiHookIsRefusedAtTheBriefing() =>
+        Assert.Equal("battle.combat-script-unsupported", Confirmed(WithGun("scripts:\n      tryPsiAttackItem: |\n        return psi_attack_success;\n")).Code);
 
     [Fact]
     public void ARemovedUnitsArmorHooksAndAnyOfTheItemKeysCodeAreHandledAsTheyAre()
