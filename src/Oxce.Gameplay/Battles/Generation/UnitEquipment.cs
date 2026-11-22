@@ -371,6 +371,18 @@ internal sealed class UnitEquipment
         return false;
     }
 
+    /// <summary>
+    /// <c>BattleUnit::fitItemToInventory</c> for a battle's pick-up: the item joins the end of the unit's inventory in the section when it fits
+    /// (an item the unit already carries keeps its place in the order).
+    /// </summary>
+    public bool FitItemToInventory(BattleUnit unit, string slotId, BattleItem item)
+    {
+        var owned = item.OwnerUnitId == unit.Id;
+        if (!Fit(Inventory(slotId), item, unit)) return false;
+        if (!owned) item.ArrivalOrder = _battle.NextArrival();
+        return true;
+    }
+
     /// <summary>RuleInventory::fitItemInSlot for a slot section: every cell the item covers is one of the section's.</summary>
     private static bool FitsInSlot(RuntimeBattleInventory slot, RuntimeBattleItem rule, int x, int y)
     {
@@ -515,7 +527,7 @@ internal sealed class UnitEquipment
     private RuntimeBattleArmor Armor(string armorId) => _rules.TryGetBattleArmor(armorId, out var armor)
         ? armor : throw new MapGenerationException($"Armor {armorId} does not exist.");
 
-    /// <summary>Mod::getInventory with the required flag.</summary>
+    /// <summary>Mod::getInventory with the required flag (it throws in the reference too: the AI's pick-up reaches it for the belt and the backpack, which a mod must define).</summary>
     private RuntimeBattleInventory Inventory(string id) => _equipment.Inventories.FirstOrDefault(inventory => inventory.Id == id)
         ?? throw new MapGenerationException($"Inventory {id} does not exist.");
 }

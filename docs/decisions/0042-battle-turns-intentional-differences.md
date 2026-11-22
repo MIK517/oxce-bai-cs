@@ -89,5 +89,10 @@ script paid is obeyed even when the soldier could not, and where the reference w
 **The flight's tile draws (S11).** `handlePanickingUnit` builds the target as `Position(x + RNG::generate(-5, 5), y + RNG::generate(-5, 5), z)`, whose
 arguments the C++ standard evaluates in an unspecified order. The port draws the x offset first.
 
+**An item move with no cost, and tile sight above the top level (S16 part 2).** `RuleInventory::getCost` dereferences `end()` of its cost map for a section pair the ground section lists no cost for, which is undefined behaviour in the reference;
+the AI's pick-up (`takeItem`'s load and `equipItem`) and its `reloadAmmo` count such a move as 0 time units (the inventory screen's own paths refuse it with `CostUnknown`; the AI cannot refuse). A load then costs the weapon's
+load alone, and an `equipItem` with no other cost is not taken, since `haveTU` refuses an action of no time units, so the unit leaves the item. `AIModule::hasTileSight` raises each end of its tile line by a level
+when the unit's height reaches over the terrain and then indexes the visibility array with it, past the map's end for a tile on the top level; the port answers no tile sight for a line with an end off the map.
+
 **An AI walk to a tile outside the map (S16).** `handleAI` skips the path calculation when the target has no tile and then reads `getStartDirection()` of the previous path, so a stale path can start the walk (and
 a walk to an item dereferences the null tile). The port treats a target outside the map as no path: the unit wants to end its turn. The decision never aims off the map, so the case is a defect of a test's decision.

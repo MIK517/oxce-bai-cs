@@ -102,6 +102,9 @@ public sealed record RuntimeItemCombat
     public int AiUseDelay { get; init; } = -1;
     public int AiMeleeHitCount { get; init; } = 25;
 
+    /// <summary>RuleItem::getAttraction: how much the (classic) AI wants the item lying on the ground (<c>attraction</c>, 0 by default).</summary>
+    public int Attraction { get; init; }
+
     /// <summary>RuleItem::getSpecialChance: the chance a self-destruct explosion goes off (<c>specialChance</c>, 100 by default).</summary>
     public int SpecialChance { get; init; } = 100;
 

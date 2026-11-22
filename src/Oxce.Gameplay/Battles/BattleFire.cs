@@ -238,6 +238,7 @@ internal sealed partial class BattleState
 
         if (terrainChanged || effect != 0)
         {
+            ResetVisibilityCache();
             ApplyGravity(tilePosition);
             // A destroyed floor changes the sunlight of the column below it; fire and smoke that can block light change the fire layer.
             var layer = part == BattleVoxelType.Floor && tilePosition.Z > 0 ? BattleLightLayer.Ambient : BattleLightLayer.Fire;

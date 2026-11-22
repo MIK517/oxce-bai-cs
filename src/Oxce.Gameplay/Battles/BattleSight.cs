@@ -157,9 +157,10 @@ internal sealed partial class BattleSight
 
     /// <summary>
     /// TileEngine::calculateLineTile: the tile line from origin to target against the blockage cache. 256 when something stops it before the
-    /// target (the trajectory then ends with the tile that stopped it), else 0. (The <c>minLightBlock</c> form belongs to the callers that use it.)
+    /// target (the trajectory then ends with the tile that stopped it), else 0. With a <paramref name="minLightBlock"/> above 0 a step does not stop
+    /// at an object that blocks less light than that, at either end of the step (the artificial intelligence's tile sight uses 10).
     /// </summary>
-    public int CalculateLineTile(BattlePosition origin, BattlePosition target, List<BattlePosition> trajectory)
+    public int CalculateLineTile(BattlePosition origin, BattlePosition target, List<BattlePosition> trajectory, int minLightBlock = 0)
     {
         var last = origin;
         var hit = BattleLines.Walk((origin.X, origin.Y, origin.Z), (target.X, target.Y, target.Z), tuple =>
@@ -167,7 +168,13 @@ internal sealed partial class BattleSight
             var point = new BattlePosition(tuple.X, tuple.Y, tuple.Z);
             trajectory.Add(point);
             var direction = BattleGeometry.VectorToDirection(point.X - last.X, point.Y - last.Y);
-            var result = _map.LightCache(_map.TileIndex(last)).BlocksStep(direction, point.Z - last.Z, point == target);
+            var lastTile = _map.TileIndex(last);
+            var result = _map.LightCache(lastTile).BlocksStep(direction, point.Z - last.Z, point == target);
+            if (minLightBlock > 0 && result)
+            {
+                if (_map.MapData(lastTile, BattleTilePart.ObjectPart) is { } lastObject && lastObject.Block(0) < minLightBlock) result = false;
+                else if (_map.MapData(_map.TileIndex(point), BattleTilePart.ObjectPart) is { } object2 && object2.Block(0) < minLightBlock) result = false;
+            }
             last = point;
             return result;
         });

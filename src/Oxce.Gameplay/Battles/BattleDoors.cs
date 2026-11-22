@@ -94,6 +94,7 @@ internal sealed partial class BattleState
         CalculateLighting(BattleLightLayer.Fire, centre, doorsOpened, true);
         // Update the field of view through the doorway.
         Sight().CalculateFov(centre, doorsOpened, true, true);
+        ResetVisibilityCache();
         unit.UpdateEnemyKnowledge(Map.TileIndex(unit.Position!.Value), door: true);
         return new(code == DoorOpened ? BattleDoorResult.Opened : BattleDoorResult.UfoDoorOpened, doorsOpened, centre, cost, true);
     }
@@ -174,7 +175,7 @@ internal sealed partial class BattleState
     /// <c>TileEngine::closeUfoDoors</c>: closes every open UFO door, except those a big unit stands in the doorway of (a big unit's tile whose
     /// open north wall has the unit's own tile north of it, or whose open west wall has it to the west, keeps that tile's doors). Returns the
     /// number of tiles' doors closed, as the reference does (a tile counts once whatever its doors). Branch 6's end of turn calls it, and
-    /// recomputes the light and sight the closed doors change; the reference's visibility cache has no counterpart.
+    /// recomputes the light and sight the closed doors change; the AI's tile sight cache is reset when a door closed.
     /// </summary>
     internal int CloseUfoDoors()
     {
@@ -200,6 +201,7 @@ internal sealed partial class BattleState
                 }
             if (any) closed++;
         }
+        if (closed > 0) ResetVisibilityCache();
         return closed;
     }
 

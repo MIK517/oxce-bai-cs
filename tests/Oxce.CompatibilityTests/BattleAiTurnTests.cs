@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -479,5 +480,390 @@ public sealed class BattleAiTurnTests
         arena.Battle.CheckForReactivation(alien);
         Assert.True(alien.Ai.WantToEndTurn);
         Assert.True(alien.DontReselect);
+    }
+
+    // ---- the panic before a think, the attacks, waiting ----
+
+    [Fact]
+    public void APanickingUnitIsHandledBeforeItsThinkAndItsFlightStartsTheThinkFromWhereItStopped()
+    {
+        var arena = Alive();
+        arena.Alien.Status = BattleUnitStatus.Panicking;
+        arena.Battle.Random = new ScriptedDraws(10, 4, 0);
+        arena.Battle.Side = BattleFaction.Hostile;
+        var start = arena.Alien.RequiredPosition;
+        var seen = new List<(BattleUnitStatus Status, BattlePosition At, int TimeUnits)>();
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            seen.Add((action.Actor.Status, action.Actor.RequiredPosition, action.Actor.TimeUnits));
+        });
+        arena.Battle.RunAiTurn();
+        // The flight ran first (the unit is standing again, away from where it was); a panicked unit is out of time units, so the think never came. The AI's own turn does not set
+        // the human side's panic flag.
+        Assert.Equal(BattleUnitStatus.Standing, arena.Alien.Status);
+        Assert.NotEqual(start, arena.Alien.RequiredPosition);
+        Assert.Equal(0, arena.Alien.TimeUnits);
+        Assert.Empty(seen);
+        Assert.False(arena.Battle.PanicsRunning);
+    }
+
+    [Fact]
+    public void AnAiHitStrikesTheTargetAndPaysTheWeaponsMeleeCost()
+    {
+        var arena = Alive(rules => Replaced(rules, "tuAuto: 20\n    tuSnap: 20", "tuMelee: 30\n    tuAuto: 20\n    tuSnap: 20"));
+        var gun = GunFor(arena.Battle, arena.Alien);
+        arena.Stand(arena.Alien, 11, 10, 6);
+        var soldier = arena.Soldier.RequiredPosition;
+        var decider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number == 1) (action.Type, action.Target, action.Weapon) = (BattleActionType.Hit, soldier, gun);
+        });
+        arena.Battle.AiDecider = decider;
+        arena.Battle.Side = BattleFaction.Hostile;
+        arena.Battle.RunAiTurn();
+        var events = arena.Battle.Events.Drain().ToList();
+        // A hostile unit's hit is struck three times (the weapon's AI melee hit count), each paid at thirty percent of the unit's 60 time units.
+        Assert.Equal(3, events.OfType<UnitMeleeAttacked>().Count(attacked => attacked.UnitId == arena.Alien.Id && attacked.TargetUnitId == arena.Soldier.Id));
+        Assert.Equal(60 - 3 * 18, arena.Alien.TimeUnits);
+        Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 2)], decider.Thinks);
+    }
+
+    private const string GunText = "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]\n    weight: 1";
+
+    private const string Amp = "- type: GUN\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    accuracyUse: 30\n    costMindControl: {time: 25}\n    costPanic: {time: 20}" +
+        "\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n    power: 40\n    damageType: 1\n    damageAlter: {RandomType: 3}";
+
+    [Fact]
+    public void AnAiMindControlPanicAndUseRunAsPsiAttacksAtTheirCosts()
+    {
+        // The costs are percentages of the unit's 60 time units: 25, 20 and 30.
+        foreach (var (type, kind, cost) in new[] { (BattleActionType.MindControl, BattleAimKind.MindControl, 15), (BattleActionType.Panic, BattleAimKind.Panic, 12), (BattleActionType.Use, BattleAimKind.Use, 18) })
+        {
+            var arena = Alive(rules => Replaced(rules, GunText, Amp));
+            var amp = new BattleItem(arena.Battle.TakeItemId(), "GUN") { OwnerUnitId = arena.Alien.Id, Slot = "STR_RIGHT_HAND" };
+            arena.Battle.AddItem(amp);
+            arena.Alien.Stats = arena.Alien.Stats with { PsiSkill = 50, PsiStrength = 0 };
+            arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 0, PsiStrength = 0 };
+            arena.Soldier.Morale = 100;
+            arena.Battle.Random = new ScriptedDraws(10);
+            arena.Battle.Side = BattleFaction.Hostile;
+            var target = arena.Soldier.RequiredPosition;
+            arena.Battle.AiDecider = new Fixed(action =>
+            {
+                action.Target = action.Actor.RequiredPosition;
+                if (action.Actor == arena.Alien && action.Number == 1) (action.Type, action.Target, action.Weapon) = (type, target, amp);
+            });
+            arena.Battle.RunAiTurn();
+            var events = arena.Battle.Events.Drain();
+            Assert.Contains(new UnitPsiAttacked(arena.Alien.Id, amp.Id, arena.Soldier.Id, kind, true), events);
+            Assert.Equal(60 - cost, arena.Alien.TimeUnits);
+            if (type == BattleActionType.MindControl) Assert.Equal(BattleFaction.Hostile, arena.Soldier.Faction);
+        }
+    }
+
+    [Fact]
+    public void AnAiThrowSendsTheItemToTheTargetAndPaysTheThrow()
+    {
+        var arena = Alive(rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", "- type: GRENADE\n    battleType: 4\n    weight: 1\n    costThrow: {time: 25}"));
+        arena.Alien.Stats = arena.Alien.Stats with { Throwing = 100 };
+        var grenade = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Alien.Id, Slot = "STR_RIGHT_HAND" };
+        arena.Battle.AddItem(grenade);
+        arena.Battle.Random = new ScriptedDraws(0);
+        arena.Battle.Side = BattleFaction.Hostile;
+        var target = arena.Soldier.RequiredPosition;
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number == 1) (action.Type, action.Target, action.Weapon) = (BattleActionType.Throw, target, grenade);
+        });
+        arena.Battle.RunAiTurn();
+        Assert.Contains(arena.Battle.Events.Drain(), @event => @event is UnitFired { Kind: BattleAimKind.Throw } fired && fired.UnitId == arena.Alien.Id && fired.ItemId == grenade.Id);
+        Assert.Equal((null, BattleState.GroundSlot, target), (grenade.OwnerUnitId, grenade.Slot, grenade.Tile));
+        // A quarter of 60 time units.
+        Assert.Equal(60 - 15, arena.Alien.TimeUnits);
+    }
+
+    [Fact]
+    public void AnAiLaunchFliesThroughItsWaypointsForOneCostAndBlastsAtTheLastOne()
+    {
+        var arena = Make(gun: "costAimed: {time: 30}\naccuracyAimed: 100\nwaypoints: 3", clip: "power: 40\ndamageType: 2\ndamageAlter: {RandomType: 3}");
+        arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Stamina = 60, Strength = 200, Firing = 100 };
+        arena.Alien.TimeUnits = 60;
+        arena.Alien.Energy = 60;
+        var gun = GunFor(arena.Battle, arena.Alien);
+        var clip = arena.Battle.FindItem(gun.AmmoSlots[0]!.Value)!;
+        clip.AmmoQuantity = 3;
+        arena.Battle.Random = new ScriptedDraws(0);
+        arena.Battle.Side = BattleFaction.Hostile;
+        var target = arena.Soldier.RequiredPosition;
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number != 1) return;
+            // The decision's target is the first waypoint (AIModule's blaster sets it so).
+            (action.Type, action.Target, action.Weapon) = (BattleActionType.Launch, At(12, 10), gun);
+            action.Waypoints.AddRange([At(12, 10), target]);
+        });
+        arena.Battle.RunAiTurn();
+        var events = arena.Battle.Events.Drain();
+        // Two legs, one payment and one rocket, one blast at the end.
+        Assert.Equal(2, events.OfType<UnitFired>().Count(static fired => fired.Kind == BattleAimKind.Launch));
+        Assert.Single(events.OfType<BattleExploded>());
+        // Thirty percent of 60 time units.
+        Assert.Equal((60 - 18, 2), (arena.Alien.TimeUnits, clip.AmmoQuantity));
+        Assert.True(arena.Soldier.Health < 100);
+    }
+
+    [Fact]
+    public void ATurnActionThatKneelsPaysForBothAndKneelsOnceTheUnitFacesTheTarget()
+    {
+        var arena = Alive();
+        arena.Alien.Direction = 2;
+        arena.Battle.AiDecider = Script(action =>
+        {
+            (action.Type, action.Target) = (BattleActionType.Turn, At(10, 10));
+            action.Kneel = true;
+        });
+        var events = End(arena).Events;
+        var turned = events.OfType<UnitTurned>().First();
+        var kneeled = Assert.Single(events.OfType<UnitKneeled>());
+        Assert.True(kneeled.Kneeling);
+        Assert.True(turned.TimeUnitsSpent > 0 && kneeled.TimeUnitsSpent > 0);
+        Assert.Equal((6, true, 60 - turned.TimeUnitsSpent - kneeled.TimeUnitsSpent), (arena.Alien.Direction, arena.Alien.Kneeled, arena.Alien.TimeUnits));
+    }
+
+    [Fact]
+    public void AWaitSelectsTheNextUnitOrTheOneSetAsNextToSelectAndTheWaitingUnitIsSelectedAgainLater()
+    {
+        foreach (var chosen in new[] { false, true })
+        {
+            var arena = Alive();
+            var first = Second(arena, 970, 15, 12);
+            var second = Second(arena, 971, 15, 14);
+            if (chosen) arena.Battle.NextUnitToSelect = second;
+            var waited = false;
+            var decider = new Fixed(action =>
+            {
+                action.Target = action.Actor.RequiredPosition;
+                if (action.Actor != arena.Alien || waited) return;
+                waited = true;
+                action.Type = BattleActionType.Wait;
+            });
+            arena.Battle.AiDecider = decider;
+            arena.Battle.Side = BattleFaction.Hostile;
+            arena.Battle.RunAiTurn();
+            Assert.Equal(arena.Alien.Id, decider.Thinks[0].Unit);
+            Assert.Equal(chosen ? second.Id : first.Id, decider.Thinks[1].Unit);
+            // The unit that waited thinks again once the others are done (and its number starts over).
+            Assert.Contains(decider.Thinks.Skip(2), think => think.Unit == arena.Alien.Id);
+        }
+    }
+
+    [Fact]
+    public void ADeadOrUnconsciousUnitIsNeverSelected()
+    {
+        var arena = Alive();
+        var down = Second(arena, 970, 15, 12);
+        down.Status = BattleUnitStatus.Unconscious;
+        var dead = Second(arena, 971, 15, 14);
+        dead.Status = BattleUnitStatus.Dead;
+        var decider = Script();
+        arena.Battle.AiDecider = decider;
+        arena.Battle.Side = BattleFaction.Hostile;
+        arena.Battle.RunAiTurn();
+        Assert.NotEmpty(decider.Thinks);
+        Assert.All(decider.Thinks, think => Assert.Equal(arena.Alien.Id, think.Unit));
+    }
+
+    [Fact]
+    public void TheMedikitThinkIsMarkedOncePerTurnAndClearedWhenTheUnitsNextTurnStarts()
+    {
+        var arena = Alive();
+        var marks = new List<bool>();
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            marks.Add(action.Actor.AiMedikitUsed);
+        });
+        Assert.False(arena.Alien.AiMedikitUsed);
+        arena.Battle.Side = BattleFaction.Hostile;
+        arena.Battle.RunAiTurn();
+        Assert.NotEmpty(marks);
+        Assert.All(marks, Assert.True);
+        Assert.True(arena.Alien.AiMedikitUsed);
+        arena.Battle.PrepareNewTurn(arena.Alien, new UnitEquipment(arena.Battle, arena.Rules, new Oxce.Core.Random.SplitMix64RandomSource(1)), null, fullProcess: true);
+        Assert.False(arena.Alien.AiMedikitUsed);
+    }
+
+    [Fact]
+    public void ASideAHumanPlaysIsNotRunByTheAi()
+    {
+        var arena = Alive();
+        arena.Alien.Controller = BattleController.Human(1);
+        var decider = Script();
+        arena.Battle.AiDecider = decider;
+        Assert.DoesNotContain(End(arena).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+        Assert.Empty(decider.Thinks);
+    }
+
+    [Fact]
+    public void TheReloadPaysTheMoveToTheHandWhenTheModAddsTheExtendedReloadCostAndTakesTheCheapestClip()
+    {
+        const string Extended = "\nconstants:\n  - extendedItemReloadCost: true\n";
+        foreach (var (extended, expected) in new[] { (false, 7), (true, 4 + 7) })
+        {
+            // Without the extended cost both clips cost the load alone and the first in the inventory is taken; with it the belt's is cheaper.
+            var arena = Alive(rules => Replaced(rules, "tuAuto: 20\n    tuSnap: 20", "tuLoad: 7\n    tuAuto: 20\n    tuSnap: 20") + (extended ? Extended : ""));
+            var gun = new BattleItem(arena.Battle.TakeItemId(), "GUN") { OwnerUnitId = arena.Alien.Id, Slot = "STR_RIGHT_HAND", IsWeaponWithAmmo = true };
+            arena.Battle.AddItem(gun);
+            // The belt costs 4 to the hand and the backpack 8: the belt's clip is the cheaper.
+            var far = new BattleItem(arena.Battle.TakeItemId(), "CLIP") { OwnerUnitId = arena.Alien.Id, Slot = "STR_BACK_PACK", AmmoQuantity = 5 };
+            var near = new BattleItem(arena.Battle.TakeItemId(), "CLIP") { OwnerUnitId = arena.Alien.Id, Slot = "STR_BELT", AmmoQuantity = 5 };
+            arena.Battle.AddItem(far);
+            arena.Battle.AddItem(near);
+            Assert.True(arena.Battle.ReloadAmmo(arena.Alien, false));
+            Assert.Equal((extended ? near.Id : far.Id, 60 - expected), (gun.AmmoSlots[0], arena.Alien.TimeUnits));
+        }
+    }
+
+    // ---- the reactivation sites, one by one ----
+
+    /// <summary>A unit that has wanted to end its turn, brutal when the arena's options make its side so.</summary>
+    private static BattleUnit Sleeper(Arena arena, int id, int x, int y, int direction, BattleFaction faction = BattleFaction.Hostile)
+    {
+        var unit = new BattleUnit(id, faction, faction == BattleFaction.Player ? arena.Soldier.Controller : BattleController.Ai)
+        {
+            Stats = arena.Alien.Stats,
+            ArmorId = arena.Alien.ArmorId,
+            ArmorSize = 1,
+            UnitType = arena.Alien.UnitType,
+            Health = 100,
+            MovementType = 0,
+        };
+        arena.Battle.AddUnit(unit);
+        arena.Battle.SetTile(unit, At(x, y));
+        unit.SetDirection(direction);
+        unit.TimeUnits = 60;
+        unit.Energy = 60;
+        unit.Ai = new BattleAiState(faction) { WantToEndTurn = true };
+        unit.DontReselect = true;
+        return unit;
+    }
+
+    private static void Brutal(Arena arena) => arena.Battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = true, AutoCombat = true } };
+
+    [Fact]
+    public void ATurnTheXComPlayerMakesThatSpotsAUnitWakesTheBrutalUnitsOfItsSide()
+    {
+        var arena = Alive();
+        Brutal(arena);
+        var ally = Sleeper(arena, 970, 3, 3, 2, BattleFaction.Player);
+        arena.Soldier.SetDirection(6);
+        ForgetSeen(arena.Soldier);
+        var events = arena.Campaign.Execute(new TurnUnit(arena.Soldier.Id, At(20, 10))).Events;
+        Assert.Contains(events, static @event => @event is UnitTurned { Stop: BattleTurnStop.SpottedUnits });
+        Assert.False(ally.Ai!.WantToEndTurn);
+        Assert.False(ally.DontReselect);
+    }
+
+    [Fact]
+    public void AShotThatHitsAVictimTheShootersSideSeesAgainWakesTheBrutalUnitsOfEverySide()
+    {
+        var arena = Armed(out var gun);
+        Brutal(arena);
+        arena.Alien.Stats = arena.Alien.Stats with { Firing = 100 };
+        arena.Battle.FindItem(gun.AmmoSlots[0]!.Value)!.AmmoQuantity = 30;
+        arena.Battle.Random = new ScriptedDraws(0);
+        var ally = Sleeper(arena, 970, 15, 12, 6);
+        arena.Soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile] = 255;
+        var target = arena.Soldier.RequiredPosition;
+        var decider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Actor == arena.Alien && action.Number == 1) (action.Type, action.Target, action.Weapon) = (BattleActionType.SnapShot, target, gun);
+        });
+        arena.Battle.AiDecider = decider;
+        arena.Battle.Side = BattleFaction.Hostile;
+        arena.Battle.RunAiTurn();
+        Assert.Contains(arena.Battle.Events.Drain(), @event => @event is UnitFired fired && fired.UnitId == arena.Alien.Id && fired.Impact == (int)BattleVoxelType.Unit);
+        Assert.Contains(decider.Thinks, think => think.Unit == ally.Id);
+    }
+
+    [Fact]
+    public void AUnitThatSeesAnEnemyInTheFieldOfViewOfAnotherUnitsActionIsReactivated()
+    {
+        var arena = Alive();
+        // Two units that have passed: one faces the soldier, the other away from it. The sight update that follows an event (here the whole map's) wakes the first.
+        var facing = Sleeper(arena, 970, 13, 10, 6);
+        var away = Sleeper(arena, 971, 13, 12, 2);
+        arena.See();
+        Assert.True(AreaSees(facing, arena.Soldier));
+        Assert.False(facing.Ai!.WantToEndTurn);
+        Assert.False(facing.DontReselect);
+        Assert.False(AreaSees(away, arena.Soldier));
+        Assert.True(away.Ai!.WantToEndTurn);
+        Assert.True(away.DontReselect);
+    }
+
+    private static bool AreaSees(BattleUnit unit, BattleUnit other) => unit.VisibleUnits.Contains(other.Id);
+
+    [Fact]
+    public void AWalksPathEndThatSpotsAUnitWakesTheBrutalUnitsAndSoDoesATurnBeforeItsFirstStep()
+    {
+        // The end: it walks east, looking away from the soldier, and its final facing turns it west at the path's end.
+        var end = Alive();
+        Brutal(end);
+        end.Alien.Direction = 2;
+        var endAlly = Sleeper(end, 970, 17, 12, 2);
+        var endDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Actor != end.Alien || action.Number != 1) return;
+            ForgetSeen(action.Actor);
+            WalkTo(action, At(16, 10));
+            action.FinalFacing = 6;
+        });
+        end.Battle.AiDecider = endDecider;
+        end.Battle.Side = BattleFaction.Hostile;
+        end.Battle.RunAiTurn();
+        Assert.Contains(endDecider.Thinks, think => think.Unit == endAlly.Id);
+
+        // The turn: it walks west from looking east, and the turn to the first step shows it the soldier.
+        var turn = Alive();
+        Brutal(turn);
+        turn.Alien.Direction = 2;
+        var turnAlly = Sleeper(turn, 970, 17, 12, 2);
+        var turnDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Actor != turn.Alien || action.Number != 1) return;
+            ForgetSeen(action.Actor);
+            WalkTo(action, At(14, 10));
+        });
+        turn.Battle.AiDecider = turnDecider;
+        turn.Battle.Side = BattleFaction.Hostile;
+        turn.Battle.RunAiTurn();
+        Assert.Contains(turnDecider.Thinks, think => think.Unit == turnAlly.Id);
+    }
+
+    [Fact]
+    public void ABeltGrenadeThatCanBeThrownReactivatesAUnitWithNoOtherAttack()
+    {
+        foreach (var (hasGrenade, timeUnits, turn, reactivated) in new[] { (true, 60, 3, true), (true, 10, 3, false), (true, 60, 1, false), (false, 60, 3, false) })
+        {
+            var arena = Alive(rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", "- type: GRENADE\n    battleType: 4\n    weight: 1\n    costThrow: {time: 25}"));
+            arena.Battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = false } };
+            arena.Battle.Turn = turn;
+            // No AI module: the movement that would wake it any way is not asked.
+            var unit = Sleeper(arena, 970, 20, 20, 6);
+            unit.Ai = null;
+            unit.TimeUnits = timeUnits;
+            if (hasGrenade) arena.Battle.AddItem(new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = unit.Id, Slot = "STR_BELT" });
+            arena.Battle.CheckForReactivation(unit);
+            Assert.Equal(!reactivated, unit.DontReselect);
+        }
     }
 }

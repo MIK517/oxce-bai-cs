@@ -91,7 +91,7 @@ internal sealed partial class BattleState
                 if (selected is null) return;
                 continue;
             }
-            if (HandlePanickingUnit(selected)) continue;
+            if (HandlePanickingUnit(selected, aiTurn: true)) continue;
             if (HandleAi(selected)) return;
         }
     }
@@ -140,11 +140,31 @@ internal sealed partial class BattleState
         var tuBefore = unit.TimeUnits;
         _aiActionCounter = action.Number;
 
+        // A unit with no weapon, no ammunition for it, or one it cannot use here looks for one on the ground (a walk to it replaces the action).
+        var weapon = MainHandWeapon(unit, true, false);
+        var pickUpWeaponsMoreActively = unit.PickUpWeaponsMoreActively || brutal;
+        var weaponPickedUp = false;
+        var walkToItem = false;
+        if (weapon is null || !HaveAnyAmmo(weapon) && !ReloadAmmo(unit, true) || !CanBeUsedInCurrentEnvironment(weapon))
+        {
+            if (unit.OriginalFaction != BattleFaction.Player || BattleSight.IsAiControlled(unit))
+            {
+                if (unit.OriginalFaction == BattleFaction.Hostile && unit.VisibleUnits.Count == 0 || pickUpWeaponsMoreActively)
+                    weaponPickedUp = FindItem(unit, action, pickUpWeaponsMoreActively, out walkToItem);
+            }
+        }
+        if (pickUpWeaponsMoreActively && weaponPickedUp)
+        {
+            // You have just picked up a weapon: use it if you can.
+            ai.WeaponPickedUp = true;
+            Think(unit, action);
+        }
+
         var ended = false;
         switch (action.Type)
         {
             case BattleActionType.Walk:
-                AiWalk(unit, action, tuBefore);
+                AiWalk(unit, action, tuBefore, walkToItem);
                 break;
             case BattleActionType.Turn:
                 AiTurn(unit, action.Target, action.Type, action.Kneel);
@@ -203,6 +223,7 @@ internal sealed partial class BattleState
                 var slot = UnitEquipment.SlotForAmmo(RequiredRules, weapon.Rule, item.ItemType);
                 if (slot == -1 || weapon.AmmoSlots[slot] is not null) continue;
                 var temp = 0;
+                // A move with no cost entry is 0 (ADR 0042: the reference reads past the end of its cost map).
                 if (RequiredRules.Campaign.ExtendedItemReloadCost && Section(item.Slot) is { Type: not RuntimeBattleInventory.Hand } from &&
                     Section(weapon.Slot) is { } to && MoveToCost(item, from, to) is { } move)
                     temp = move;
@@ -229,7 +250,7 @@ internal sealed partial class BattleState
     /// <c>handleAI</c>'s walk: the path to the target; a unit that has none and was walking to an item marks the tile dangerous so that it does not try it again this turn,
     /// else (nowhere to go) wants to end its turn. The walk and what it drew then run.
     /// </summary>
-    private void AiWalk(BattleUnit unit, BattleAiAction action, int tuBefore)
+    private void AiWalk(BattleUnit unit, BattleAiAction action, int tuBefore, bool walkToItem)
     {
         if (Contains(action.Target))
         {
@@ -244,8 +265,9 @@ internal sealed partial class BattleState
                 return;
             }
         }
-        // Impossible to walk to this tile.
-        unit.Ai!.WantToEndTurn = true;
+        // Impossible to walk to this tile: when it was the way to an item, the item is not tried again this turn; else the unit has nowhere to go.
+        if (walkToItem && Contains(action.Target)) Map.SetDangerous(Map.TileIndex(action.Target), true);
+        else unit.Ai!.WantToEndTurn = true;
     }
 
     /// <summary>

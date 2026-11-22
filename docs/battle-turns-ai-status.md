@@ -30,7 +30,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S13 psi | Done (uncommitted, awaiting audit) |
 | S14 item uses: medikit, scanner, mind probe | Done (uncommitted, awaiting audit) |
 | S15 skills | Done (uncommitted, awaiting audit) |
-| S16 the AI turn driver | Part 1 done (uncommitted, awaiting audit: the driver, the reserve, reload, reactivation); part 2 open (the pick-up and the AI panic flag) |
+| S16 the AI turn driver | Done (part 1 committed; part 2 uncommitted, audit findings closed: the pick-up, the tile sight cache, the AI side's panic flag and the part-1 tests the audit listed) |
 | S17 classic AI, the decision | Not started |
 | S18 classic AI, the moves | Not started |
 | S19 classic AI, the attacks | Not started |
@@ -829,11 +829,14 @@ Done:
   (S27, still `battle.skills-unsupported (Phase 7 branch 6)`). The menu's `QuerySkillMenu` and the session's `UseSkill` forwarding are exercised by the runtime test only through the runtime's commands, not the campaign session.
 - Open: none of this slice's refusals is a gap in the rules except the one named above; the client's skill refusal retires in S27.
 
-## S16 — The AI turn driver (part 1 of 2)
+## S16 — The AI turn driver (two parts, both done)
 
 Reference: `BattlescapeGame::think` (the AI side), `handleAI`, `checkReservedTU` (the hostile branch), `AIModule::getReserveMode`, `BattleUnit::think`, `reloadAmmo`, `checkForReactivation`, `SavedBattleGame::resetUnitHitStates`,
-`UnitTurnBState` (init and think as `handleAI` pushes it), `UnitWalkBState::postPathProcedures` and its three reactivation sites, `ProjectileFlyBState`'s reactivation, `TileEngine::calculateUnitsInFOV`'s.
-Code: `BattleAiTurn.cs` (new), `BattleReserve.cs`, `BattleWalk.cs`, `BattleShooting.cs`, `BattleSight.cs`, `BattleTurnCommand.cs`.
+`UnitTurnBState` (init and think as `handleAI` pushes it), `UnitWalkBState::postPathProcedures` and its three reactivation sites, `ProjectileFlyBState`'s reactivation, `TileEngine::calculateUnitsInFOV`'s;
+part 2: `BattlescapeGame::findItem`, `surveyItems`, `worthTaking`, `takeItemFromGround`, `takeItem`, `AIModule::getItemPickUpScore`, `tuCostToReachPosition`, `hasTileSight`, `TileEngine::resetVisibilityCache`
+(and its three callers: `unitOpensDoor`, `closeUfoDoors`, `hit`) and `calculateLineTile` with `minLightBlock`, `BattleUnit::fitItemToInventory`, `Tile::hasNoFloor`.
+Code: `BattleAiTurn.cs` (new), `BattleReserve.cs`, `BattleWalk.cs`, `BattleShooting.cs`, `BattleSight.cs`, `BattleTurnCommand.cs`; part 2: `BattleAiPickUp.cs` (new), `BattlePanic.cs`, `BattleDoors.cs`, `BattleFire.cs`,
+`Generation/UnitEquipment.cs`, `RuntimeBattleEquipment.cs`, `RuntimeItemCombat.cs`.
 
 Done (part 1):
 - The decision seam: `IBattleAiDecider` and `BattleAiAction` (type, target, weapon, kneel, ignore spotted, final facing and action, waypoints, the action counter `Number`); `BattleState.AiDecider` is null in a running game, so the interim
@@ -862,12 +865,28 @@ Done (part 1):
   the UFO door's reconsider, the walk's final facing and hiding turn, an escape walk, the hand-off at two thinks, `CheckForReactivation`); `BattlePsiTests` (the mind control's flag);
   `BattleDoorTests`, `BattleMovementGroundworkTests`, `BattleEndTurnTests` and `BattleWalkTests` updated for the retired refusal (the hostile door and reserve cases are new).
 
-Left for part 2:
-- The pick-up: `findItem`, `surveyItems`, `worthTaking`, `takeItemFromGround`, `takeItem` and the `handleAI` block that calls them (a unit with no usable weapon looks for one; a walk to an item that has no path marks the tile dangerous).
-- The AI side's panic with the reference's flag: `HandlePanickingUnit` sets the human-played side's flag (`PanicsRunning`) and `RunPanic`'s berserk shot and flight hard-code it; during the AI's turn the reference's `getPanicHandled` is true (full accuracy, the reserve kept).
-- Tests for: the panic before a think, a hit by `Hit`, `MindControl`, `Panic` and `Use`, a throw and a launch, the turn then kneel, `Wait`, reactivation (a unit that wanted to end its turn thinking again after an ally saw a unit, the three walk sites), the `ai`
-  constants read, a dead or unconscious unit skipped, `AiMedikitUsed` once a turn, the second human slot's hostile side not run by the AI, a reload with the extended reload cost, a saved and reloaded battle; and the reactivation sites
-  not yet tested one by one: the shot's `updateEnemyKnowledge` site, `calculateUnitsInFOV`'s (for a unit other than the spotter), the player's turn command's spotted site, the belt grenade in `CheckForReactivation`.
+Done (part 2):
+- The pick-up, `BattleAiPickUp.cs` (new): `FindItem`, `SurveyItems`, `WorthTaking`, `TakeItemFromGround` (a `BattleTake`: `Success`, `NotEnoughTimeUnits`, `NotEnoughSpace`, `CouldNotFit`) and `TakeItem` (`ReloadFromGround`, `Equip`, through
+  `UnitEquipment.FitItemToInventory`, which puts a taken item last in the unit's order), called from `HandleAi` after the think (a unit with no weapon, none with ammunition, or one it cannot use at this depth, off the player's side or AI
+  controlled, with no unit in view or an active picker, looks; an active picker that took one thinks again at once with `WeaponPickedUp` set; a walk to an item that has no path marks the tile dangerous instead of ending the turn,
+  `AiWalk`'s `walkToItem`). The reference's `pickUpWeaponsMoreActively` is the unit's flag or brutal.
+- The three AI-module helpers it needs, ported where S21 and S25 had them in the plan: `AiItemPickUpScore` (`getItemPickUpScore`, both the classic attraction and the brutal score; S25 has nothing left of it), `TuCostToReachPosition`
+  (`tuCostToReachPosition`; its no-floor test is `Tile::hasNoFloor()` without a save, `BattleMap.HasNoFloorOnly`) and `HasTileSight` (`hasTileSight`) with the reference's tile sight cache (`ResetVisibilityCache`, reset where the
+  reference does: a door that opens, `CloseUfoDoors` that closed one, a terrain change or effect in `Hit`; unsaved, so a loaded battle starts empty as the reference's). `BattleSight.CalculateLineTile` takes the `minLightBlock`.
+  `RuntimeItemCombat.Attraction` is new (`getAttraction`). ADR 0042 records the two places the reference reads past an array: a move with no cost entry (counted as 0 time units, which `haveTU` refuses as no action) and tile sight
+  with an end raised above the top level (no sight).
+  S21 has `tuCostToReachPosition` and `hasTileSight` left to do only for their other callers (the brutal reach maps): the functions exist, as `BattleState.TuCostToReachPosition` and `HasTileSight`.
+- The AI side's panic flag: `HandlePanickingUnit(unit, aiTurn)` leaves `PanicsRunning` false for the AI's turn (the reference's `getPanicHandled` stays true): the flight keeps its time unit reserve and the berserk shot is fully accurate and aims
+  at its target. `RunPanic`'s walk and `StartBerserkShot` read the flag instead of hard-coding it; `RunAiTurn` passes `aiTurn: true`.
+- Tests: `BattleAiPickUpTests` (41: a walk to a gun and taking it, a non-active picker's conditions and an active one's, the re-think after a pick-up and the active walk's flags, a terrorist, dropping an empty weapon for a loaded one, the drop's
+  and the take's time units, a dangerous tile, a walled-in item's failed path, ammunition and weapons and room, each kind of item's place and cost (the load into either hand, the belt when the load cannot be paid, the extended reload cost, a move
+  that costs too much or has no entry), the survey's choice (score over time units, a tie, an unreachable item, an ignored owner, a carried item), what a non-active picker needs, the gate's weapon unusable at this depth, an empty weapon with a clip
+  the unit cannot afford to load, a neutral unit, the classic and brutal scores to the exact value, `TuCostToReachPosition` (another level, no floor over a stair, a flyer), `HasTileSight` (the raised ends, the top level, `minLightBlock` at both ends
+  of a step), the cache and its three resets each with and without a change, the `ai` constants, a saved and loaded battle, the AI side's flight and berserk) and `BattleAiTurnTests` (38: the part-1 tests and, added by the audit of part 2, the panic
+  before a think, a hit, a mind control, panic and use, a throw, a launch, a turn then kneel, `Wait` with and without `NextUnitToSelect`, units that are out, `AiMedikitUsed`, a human-played hostile side, the extended reload cost, and
+  the reactivation sites one by one: the player's turn, the shot's `updateEnemyKnowledge`, `calculateUnitsInFOV` for a unit that did not act, the walk's path end and turn, the belt grenade).
+- Not tested, because the reference cannot reach it as ported: the glow branch of `findItem` (only a flare glows and `takeItem` has no place for a flare; the branch is ported as the reference has it); the `isOut` half of `findItem`'s walk test and the
+  non-AI-controlled X-COM unit in `handleAI`'s gate (`surveyItems` leaves out a tile another unit stands on, and `handleAI` stops before the gate for a unit no AI controls).
 - Not carried by the decision seam: `charging` (the walk's cancel and stand checks, the charge's melee at the path's end: S20's `meleeActionLeeroy`) and `BAM_RUN` for a brutal unit with `Options::strafe` (S21 on); the decision that sets them does not
   exist until then (`AiDecider` is null in a running game, so `battle.ai-turn-unsupported` stops the side).
 - `BattleDoors.UnitOpensDoor` still returns a nullable refusal that is always null (the reference returns the door code only); dropping it touches the door tests' call sites and is left for a cleanup.
@@ -875,7 +894,12 @@ Left for part 2:
 
 ## Next
 
-1. S16 part 2 (see the section above: the pick-up, the AI panic flag and the remaining tests), then S17. What S15 leaves to build on: `BattleSkills.cs` (`SkillMenu`, `UseSkillAction`, `SkillAttack`, `OwnActionCost` and `_actionSkill`: an attack command that is a skill's is one with `Attack.Skill`), `RuntimeSkillRule` on
+1. S17, the classic AI's decision (`AIModule::think`, `evaluateAIMode`, `countKnownTargets`, `getSpottingUnits`, the target selections, `validTarget`, `visibleToAnyFriend`; the plan's S17 row), as an `IBattleAiDecider` that fills a `BattleAiAction`
+   (`BattleState.AiDecider`, null in a running game, so `battle.ai-turn-unsupported` still stops a side the AI plays; S17 does not install the decider until the moves and attacks it chooses exist, S18 to S20, or it keeps the refusal for what it cannot decide).
+   What S16 leaves to build on: `BattleAiTurn.cs` (`RunAiTurn`, `HandleAi`, `Think`, `ReloadAmmo`, `AiWalk`, `AiAttack`, `AiTurn`, `CheckForReactivation`, `ReactivateBrutalAllies`; the decision's fields are `BattleAiAction`'s, and the target of a launch is its first
+   waypoint as `AIModule` sets it), `BattleAiPickUp.cs` (`FindItem`, `AiItemPickUpScore`, `TuCostToReachPosition`, `HasTileSight` and the tile sight cache `ResetVisibilityCache`, so S21 and S25 only add their other callers), `BattleAiState.Reserve`
+   (the decision sets it; `CheckReservedTimeUnits` reads it), `BattleUnit.IsHiding` and `BattleAiState.WantToEndTurn`, `BattleState.NextUnitToSelect`; `charging` and `BAM_RUN` are not carried by the seam (S20 and S21). The AI side's panic
+   flag is `HandlePanickingUnit(unit, aiTurn)`. What S15 leaves to build on: `BattleSkills.cs` (`SkillMenu`, `UseSkillAction`, `SkillAttack`, `OwnActionCost` and `_actionSkill`: an attack command that is a skill's is one with `Attack.Skill`), `RuntimeSkillRule` on
    `rules.Skills`, `BattleActionCost.Skill` and `IBattleHooks.SkillUseUnit`; the AI never uses a skill (the reference's AI does not either). What S14 leaves to build on: `BattleItemUse.cs` has `UseItemAction` (`Attack` with
    `BattleAimKind.Use` for a psi amp, medikit, scanner or mind probe; `WeaponOffersUse` is the menu's and the action's gate), `MedikitAction` (`UseMedikit`), `MedikitUse`, `UpdateGameStateAfterScript` (the casualties, revivals, infections, lighting and sight
    after a script-like change; `skillUse` does not call it) and `IBattleHooks.HealUnit` with `BattleHealing` as the pattern for a value-changing hook; the answers of a paid action are events for the user's own side (`BattleEventAudience` `own: true`, ADR 0042);

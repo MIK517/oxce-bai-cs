@@ -287,6 +287,7 @@ public sealed class RuntimeBattleEquipment
             SpecialType = values.GetInteger("specialType"),
             AiUseDelay = aiUseDelay,
             AiMeleeHitCount = values.GetInteger("aiMeleeHitCount"),
+            Attraction = values.GetInteger("attraction"),
             ExperienceTrainingMode = values.GetInteger("experienceTrainingMode"),
             ManaExperience = values.GetInteger("manaExperience"),
             ZombieUnit = values.NullableName("zombieUnit") ?? "",

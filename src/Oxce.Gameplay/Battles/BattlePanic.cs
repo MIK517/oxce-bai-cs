@@ -66,11 +66,12 @@ internal sealed partial class BattleState
     /// flees half of the time (it drops what is in its hands and walks to one of twenty tiles within five, trying lower levels after ten failures) and freezes
     /// otherwise; then <c>UnitPanicBState</c> ends the panic (a berserk unit shoots first). The walk and the states run to their end before it returns.
     /// </summary>
-    internal bool HandlePanickingUnit(BattleUnit unit)
+    internal bool HandlePanickingUnit(BattleUnit unit, bool aiTurn = false)
     {
         if (unit.Status is not (BattleUnitStatus.Panicking or BattleUnitStatus.Berserk)) return false;
         var was = PanicsRunning;
-        PanicsRunning = true;
+        // The reference's flag is the human side's panics alone: during the AI's turn it stays "handled" (full accuracy, the reserve kept, the turn and walk's reactions drawn).
+        if (!aiTurn) PanicsRunning = true;
         try
         {
             RunPanic(unit);
@@ -113,7 +114,7 @@ internal sealed partial class BattleState
                 unit.AbortTurn();
                 walked = true;
                 // A walk that cannot start (no time units or energy for the first step) changes nothing, as the reference's cancelled walk.
-                RunWalk(unit, pathfinder, BattleActionMove.Normal, false, false, Events, panic: true);
+                RunWalk(unit, pathfinder, BattleActionMove.Normal, false, false, Events, panic: PanicsRunning);
                 break;
             }
             // The panic state's constructor stands the unit up once, before the walk (above); with no walk it does so here. A walk that took the unit out leaves it out.
@@ -208,7 +209,7 @@ internal sealed partial class BattleState
         var turnCost = Math.Abs(unit.Direction - unit.DirectionTo(target));
         if (turnCost > 4) turnCost = 8 - turnCost;
         unit.SpendTimeUnits(turnCost * unit.TurnCost(RequiredRules));
-        var action = new BattleAimAction(unit, type, weapon, target) { PanicHandled = false };
+        var action = new BattleAimAction(unit, type, weapon, target) { PanicHandled = !PanicsRunning };
         PushFront(new FreeTurnState(this, unit, target));
         // Even if we don't have enough time units to turn and shoot, we still want to turn.
         if (cost.Shortfall() == BattleActionShortfall.None) PushNext(new ProjectileFlyState(this, action, cost));
