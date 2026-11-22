@@ -55,11 +55,14 @@ public sealed record SoldiersCommended(IReadOnlyList<CommendationAward> Awards) 
 /// <summary>PsiTrainingState: a base has a psi lab and soldiers train only at the month boundary.</summary>
 public sealed record PsiTrainingReminder(IReadOnlyList<int> BaseIds) : ICampaignEvent;
 
-/// <summary>Autosave and Ironman come from the monthly report; BattleTurnOne is BattlescapeState's save when the first turn starts (the host maps it to the ironman save or the battle autosave).</summary>
+/// <summary>
+/// Autosave and Ironman come from the monthly report; BattleTurnOne (the name is the first request's) is <c>BattlescapeState::autosave</c>'s save at a new X-COM turn:
+/// the first turn's (the client's) and every turn that is a multiple of <c>autosaveFrequency</c> (the end turn command's). The host maps it to the ironman save or the battle autosave.
+/// </summary>
 public enum CampaignSaveKind { Autosave, Ironman, BattleTurnOne }
 
-/// <summary>SaveGameState after the monthly report: an ironman save, or an autosave when the option is on.</summary>
-public sealed record CampaignSaveRequested(CampaignSaveKind Kind) : ICampaignEvent;
+/// <summary>SaveGameState after the monthly report: an ironman save, or an autosave when the option is on. A battle's request carries the turn it was asked at (the reference passes it to name the autosave).</summary>
+public sealed record CampaignSaveRequested(CampaignSaveKind Kind, int Turn = 0) : ICampaignEvent;
 
 public interface ICampaignMonthlyReportQuery
 {

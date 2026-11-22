@@ -24,7 +24,19 @@ internal static class BattleFlowReasons
         "A battle with no live X-COM soldiers ends the battle, which arrives with the battle outcome (Phase 7 branch 7).");
 
     internal static readonly CampaignReason ReinforcementsUnsupported = new("battle.reinforcements-unsupported",
-        "A reinforcement wave of the deployment could deploy at the start; deploying reinforcements arrives with turn processing (Phase 7 branch 6).");
+        "A reinforcement wave of the deployment could deploy at the start or at the next change of turn; deploying reinforcements arrives with turn processing (Phase 7 branch 6).");
+
+    internal static readonly CampaignReason AiTurnUnsupported = new("battle.ai-turn-unsupported",
+        "A side the end of the turn would run is played by the AI and has a unit that could act (a live or an unconscious one, or one that a death could convert to it); the AI's turn arrives with Phase 7 branch 6.");
+
+    internal static readonly CampaignReason OutcomeUnsupported = new("battle.outcome-unsupported",
+        "The battle is over (a pending outcome was recorded); the debriefing and the return to the geoscape arrive with Phase 7 branch 7.");
+
+    internal static readonly CampaignReason SaveOffTurnUnsupported = new("battle.save-off-turn-unsupported",
+        "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved.");
+
+    internal static readonly CampaignReason TurnEndUnitUnknown = new("battle.end-turn-unit-unknown",
+        "The unit that ends the turn is not a unit of the side on turn.");
 
     internal static readonly CampaignReason StatBonusScriptUnsupported = new("battle.stat-bonus-script-unsupported",
         "An item or armor in the battle writes a stat bonus (a damage bonus, melee bonus, accuracy or melee or throw or close quarters multiplier, psi defence or melee dodge) as script code, or the rules bind a global event for one; script bindings in battle arrive with Phase 7 branch 8.");

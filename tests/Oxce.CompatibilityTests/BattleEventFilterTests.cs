@@ -74,6 +74,22 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
+    public void APanicIsShownToTheViewersThatSeeTheUnit()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var panic = new UnitPanicked(alien.Id, false, true);
+        battle.Events.Add(panic);
+        // The hostile viewer owns the alien; the player has not seen it, so the message (and the flight) is not shown to it (ADR 0042).
+        var (player, hostile) = Shown(campaign, panic);
+        Assert.Empty(player);
+        Assert.Same(panic, Assert.Single(hostile));
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        var seen = new UnitPanicked(alien.Id, true, false);
+        battle.Events.Add(seen);
+        Assert.Same(seen, Assert.Single(Shown(campaign, seen).Player));
+    }
+
+    [Fact]
     public void AnUnseenKillerOrAttackerIsBlankedAndTheEventKept()
     {
         var (campaign, battle, _, alien) = Playing();

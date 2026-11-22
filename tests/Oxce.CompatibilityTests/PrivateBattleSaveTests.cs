@@ -92,7 +92,15 @@ public sealed class PrivateBattleSaveTests
         Assert.Equal(battle.DeploymentId, held.DeploymentId);
         Assert.Null(loaded.Campaign.QuerySaveRefusal());
         var captured = loaded.Campaign.Capture();
-        Assert.Equal(Emit(OxceBattleSave.Write(battle.Capture(), source)), Emit(OxceBattleSave.Write(captured.Battle!, source)));
+        // Phase 7 branch 6 S11: a save that holds an X-COM unit mid-panic (status 8) at a turn past the first is handled by the campaign's load (BattlescapeGame::init,
+        // handlePanickingPlayer: the flight or the berserk's shots, and the selection), so its battle differs from the plain restore's by what the panic did.
+        var midPanic = battle.Side == BattleFaction.Player && battle.Turn > 1
+            && battle.Units.Any(static unit => unit.Faction == BattleFaction.Player && unit.OriginalFaction == BattleFaction.Player
+                && unit.Status is BattleUnitStatus.Panicking or BattleUnitStatus.Berserk);
+        if (midPanic)
+            Assert.DoesNotContain(held.Units, static unit => unit.Faction == BattleFaction.Player && unit.Status is BattleUnitStatus.Panicking or BattleUnitStatus.Berserk);
+        else
+            Assert.Equal(Emit(OxceBattleSave.Write(battle.Capture(), source)), Emit(OxceBattleSave.Write(captured.Battle!, source)));
         var rewritten = OxceSaveAdapter.EmitLoadedCampaign(captured, loaded.Source);
         Assert.Equal(battle.Turn, BattleSaveConformance.CheckSave(rewritten, name).ReadInt32("turn", 0));
         // The SDL host's save and load (CampaignSdlCommand.Save and Load; Oxce.App has no test project): CaptureForSave,

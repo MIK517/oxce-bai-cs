@@ -98,7 +98,7 @@ Reference studied:
 | The client's `battle.special-unsupported` and `battle.reaction-hand-unsupported` | branch 3 | S10 second part (done: both retired; the special-weapon button opens the action menu of `getSpecialIconWeapon`, the right click on a hand toggles it for reactions); its branch 6 actions refuse as below |
 | The client's `battle.psi-unsupported` and `battle.skills-unsupported`, labelled "Phase 7 branch 5" | branch 3 | S10 (first part) relabelled them to "Phase 7 branch 6"; the menu's psi amp actions refuse with `battle.psi-unsupported` and the medikit, scanner and mind probe with the new `battle.item-use-unsupported` (both branch 6): the menu opens and says so (`BattleAimMenuView.Unsupported`); the real lines are branch 6's |
 
-Kept by their owners: `battle.hostile-reserve-unsupported`, `battle.walk-unit-busy-unsupported`,
+Kept by their owners: `battle.hostile-reserve-unsupported`, `battle.walk-unit-busy-unsupported` (retired by branch 6 S11: it is input validation now, `battle.walk-unit-not-standing`),
 `battle.reinforcements-unsupported` (branch 6; `battle.inventory-danger-zone-unsupported` was retired by the branch audit); `battle.no-live-aliens`,
 `battle.no-live-soldiers` (branch 7); `battle.new-turn-script-unsupported`, `battle.turn-recovery-script-unsupported`,
 `battle.visibility-script-unsupported` (branch 8; retired by branch 6 S8); `battle.cancel-walk-unsupported` (ADR 0037),

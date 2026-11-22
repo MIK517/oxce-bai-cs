@@ -614,6 +614,9 @@ public sealed record RuntimeCampaignSettings(
     /// <summary>Mod::EXTENDED_MELEE_REACTIONS (<c>extendedMeleeReactions</c>): 0 none, 1 melee reactions in reach, 2 also when attacked from any side.</summary>
     public int ExtendedMeleeReactions { get; init; }
 
+    /// <summary>Mod::EXTENDED_BERSERK_WITH_AIMED (<c>extendedBerserkWithAimed</c>): 0 never an aimed shot for a berserk unit, 1 with a weapon without waypoints, 2 any weapon.</summary>
+    public int ExtendedBerserkWithAimed { get; init; }
+
     /// <summary>Mod::getTooMuchSmokeThreshold, getMaxStaticLightDistance, getMaxDynamicLightDistance and getEnhancedLighting.</summary>
     public int TooMuchSmokeThreshold { get; init; } = 10;
     public int MaximumStaticLightDistance { get; init; } = 16;

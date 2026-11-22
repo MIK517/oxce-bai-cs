@@ -5,8 +5,8 @@ Phase 7 branch 6 (`claude/battle-turns-ai`), from `main` after PR #82 (branch 5 
 [ADR 0037](decisions/0037-host-authoritative-session.md), [ADR 0038](decisions/0038-battle-aggregate.md),
 [ADR 0039](decisions/0039-battle-save-intentional-differences.md),
 [ADR 0040](decisions/0040-battle-movement-intentional-differences.md),
-[ADR 0041](decisions/0041-battle-combat-intentional-differences.md), ADR 0042 (battle turns and AI intentional
-differences; the first slice that needs it creates it) and the plan's branch decisions. What branch 5 leaves to build
+[ADR 0041](decisions/0041-battle-combat-intentional-differences.md), [ADR 0042](decisions/0042-battle-turns-intentional-differences.md)
+(battle turns and AI intentional differences; created by S11) and the plan's branch decisions. What branch 5 leaves to build
 on (the failure model, `MarkChanged`, `RequiredRules`, the event sink, `RunStates` before `ResolveFalls`, the test
 helpers) is in [its "Next"](battle-combat-status.md#next).
 
@@ -25,7 +25,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S8 the visibility script family end to end (C2, second part) | Done (uncommitted, audit findings closed) |
 | S9 the end of a side's turn | Done (uncommitted, awaiting audit) |
 | S10 the start of a unit's turn, environmental conditions | Done (uncommitted, awaiting audit) |
-| S11 morale, panic and the `EndTurn` command | Not started |
+| S11 morale, panic and the `EndTurn` command | Done (uncommitted, audit findings closed except the ones named in its section) |
 | S12 reinforcements | Not started |
 | S13 psi | Not started |
 | S14 item uses: medikit, scanner, mind probe | Not started |
@@ -117,7 +117,7 @@ Reference studied:
 | Branch 3's named gap "queries carry no player yet" | branch 3 | S1 |
 | `battle.visibility-script-unsupported` (owner was branch 8) | branch 4 S4 | S8 (plan change, audit C2): retired, replaced by the narrower `battle.visibility-script-binding-unsupported` |
 | `battle.turn-recovery-script-unsupported` (branch 8) | branch 3 S3 | S10 narrowed it to the scripted form (a recovery bonus written as code, or a global event of its parser; still branch 8) |
-| `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11 |
+| `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11: retired; a walk or up-and-down move of a unit that is not standing is input validation, `battle.walk-unit-not-standing` (not an unsupported rule: a panic runs before any command) |
 | `battle.reinforcements-unsupported` | branch 3 S3 | S12 |
 | `battle.psi-unsupported` (the gate's psi ammunition case, `ExplosionState.Init`'s exception, the action menu, the psi button) | branches 3 and 5 | S13 (rules), S27 (client) |
 | `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 (rules), S27 (client) |
@@ -632,22 +632,72 @@ Port: `BattleUnitTurn.cs` (new: `PrepareNewTurn`, `UpdateUnitStats`, the six `Pr
   `BattleMovementGroundworkTests`, `BattleThrowingTests`, `BattleFireTests`, `BattleExplosionTests`, `BattleCampaignSaveTests` and `Oxce.UnitTests` pass; `verify.py --quick` passed after the code map and the refusal
   inventory were regenerated; the driver runs the full suites.
 
+## S11 — Morale, panic and the `EndTurn` command
+
+Reference: `BattlescapeGame::handlePanickingPlayer`, `handlePanickingUnit`, `UnitPanicBState`, `UnitTurnBState` (`chargeTUs` off), `requestEndTurn`, `NextTurnState::close`, `BattlescapeState::init`'s autosave,
+`UnitWalkBState`'s `getPanicHandled` branches. Port: `BattlePanic.cs` (`HandlePanics`, `HandlePanickingUnit`, `PanicState`, `FreeTurnState`), `BattleTurnCommand.cs` (`EndTurnRefusal`, `AiTurnRefusal`,
+`ReinforcementWaveCouldDeploy`, `RunEndTurn`, `CloseTurn`), `Contracts/BattleTurnContracts.cs` (`EndTurn`, `UnitPanicked`), `CampaignBattles` (the command, the pending-outcome gates, the panics of a loaded battle).
+
+- `EndTurn(UnitId) : IBattleCommand, IUnitCommand` is registered in `CampaignBattles` (it needs the content and the soldiers) through the runtime's fault path. `EndTurnRefusal` asks, before any change:
+  the phase, a live unit of the side on turn (`battle.end-turn-unit-unknown`), `TurnEndRefusal` for the first change, a reinforcement wave that could deploy at the aliens' start
+  (`battle.reinforcements-unsupported`, the first turn's predicate moved to `ReinforcementWaveCouldDeploy`), then for each later AI-played side the recovery scripts and `AiTurnRefusal`
+  (`battle.ai-turn-unsupported`: a live or unconscious unit of the side or that began on it, a unit with a spawn unit of that faction, or a primed item whose rule spawns or infects a unit when it goes off at the
+  turn's end), and for the human-played side the run stops at `HostilePanicRefusal` (`battle.hostile-reserve-unsupported`: a hostile side's flight through a door would need the S16 reserve).
+- `RunEndTurn` loops: `EndTurn`; with an outcome from the turn's own end check it stops (the deaths run); at every side but the neutral one, or the neutral one when complete, `ApplyEnvironmentalConditions` and
+  `CheckBugHuntMode` (at X-COM's turn start, as `NextTurnState`'s constructor does) and `CloseTurn` (the live-unit check with `MUST_DESTROY` and the VIP rule, recording `PendingOutcome` and `BattleOutcomePending`),
+  the autosave event (`CampaignSaveRequested(BattleTurnOne, turn)` at a new X-COM turn that is a multiple of 5; turn 1's is the client's); then `RunStates`, `ResolveFalls`; a human-played side (`IsHumanSide`: X-COM, or a side whose unit a slot controls) ends the run after `HandlePanics`.
+- `HandlePanickingUnit`: selection, `UnitPanicked` event, `RandomPercent(50)` flight for a panicking unit (hands' weapons dropped, 20 tries within 5 tiles, lower levels after 10 and 15, `RunWalk(panic: true)` with
+  no time-unit reserve), then `PanicState` goes to the front (berserk: up to 10 auto, snap or, by `extendedBerserkWithAimed` (new rule, `Campaign.ExtendedBerserkWithAimed`), aimed shots with
+  `PanicHandled = false`, nearest visible unit or a random tile within 6, turn paid for, `FreeTurnState`; then stand, time units 0, morale +15). `abortTurn` runs once, before the walk (a flight that
+  takes the unit out leaves it out). `PanicsRunning` is the battle-wide `!getPanicHandled()` (set by `HandlePanickingUnit` and `HandlePanics`): reaction shots fired meanwhile carry `PanicHandled = false`.
+  A loaded battle sets `PanicsPending` (`OpenLoadedBattlescape`) and `CampaignBattles.RunLoadedPanics` runs them as a runtime command (the fault path, `BeginCommand`/`EndCommand`), unless the script gate, the
+  line-of-fire data check or `HostilePanicRefusal` would refuse every command, which leaves them pending. A load always opens at X-COM's turn: the reference's `SavedBattleGame::save` writes no side
+  (`_side` is not in `save` or `load`; the constructor and `resetTurnCounter` set X-COM), so only X-COM's panics can be pending. Saving on a hostile or neutral side's turn (a human plays it) is refused with
+  `battle.save-off-turn-unsupported` (`SaveGate`), as the reference's pause menu saves only on X-COM's turn; the save would otherwise reload on the wrong side.
+- `battle.outcome-unsupported` now refuses every battle command (`CommandGate`) and saving while `PendingOutcome` is set. `battle.walk-unit-busy-unsupported` is now `battle.walk-unit-not-standing` (input validation).
+- **Order of the fleeing walk's reaction fire and the panic state's end (checked against the reference).** `handlePanickingUnit` pushes the walk and then `UnitPanicBState` to the back of the list, and the reactions the walk
+  draws (`TileEngine::reactionShot`) are pushed to the back too, so they run after the panic state ended (the unit stands, its time units are 0 and its 15 morale are in). The port runs the walk inline, which defers the reactions
+  behind it, and puts `PanicState` in front of them. The test (`AFleeingUnitsReactionFireComesAfterItsPanicEnded...`) catches the other order: a soldier at morale 100 hurt by five reaction shots ends at 60, not 75.
+- A panic handled on load changes the loaded battle (the flight, the berserk's shots, the selection), so `PrivateBattleSaveTests` no longer compares a corpus battle's rewrite with the plain restore for a save that holds an X-COM
+  unit mid-panic at turn 2 or later; it asserts the panic was handled instead. `BattleAcceptanceDriver`'s walks run on loaded battles, so a first soldier held mid-panic no longer refuses (the acceptance classes pass).
+- ADR 0042 (new): the panics of a human-played hostile or neutral side (the reference has no such side), the panic message shown to the viewers that see the unit, the autosave request before the panics with the host's save
+  after them (the reference saves before them), the pending outcome, an AI-played side with nothing to do, the flight's draw order, `Options::autosaveFrequency` fixed at 5; and, after the audit, the battle-wide panic flag,
+  the dropped sound draw (`RNG::generate` over the rules' panic and berserk sound lists, which are not read) and the null-weapon berserk.
+- Tests: `BattlePanicTests` (28 cases: the freeze, the flight with a path, with none in twenty tries, with an outside target and the level drop after ten, no reserve; the fear-immune unit; the reaction fire's order; the reaction shots
+  under the panic flag (half accuracy, tile centre); a flight taken out on its way staying out; the berserk's auto, snap and ten-shot cap, the aimed rule by rule and waypoints, the nearest visible unit, a random tile, a turn paid
+  once, a turn without the shot, no weapon, its shots half as accurate with no reaction, one taken out by its own blast, a weapon the rules forbid at each of the three shot kinds) and `BattleEndTurnTests` (29: the AI refusals for a live
+  unit, an unconscious one, a unit a death could convert, a primed spawn or zombie item and a neutral AI unit; the wave; the unit unknown; a hostile unit that could flee through a door; a scripted recovery after an empty side; a
+  second slot on the hostile side; the panics of a side at its start and of two units in order; the last alien and the pending outcome; `MUST_DESTROY` and the VIP rule; later commands and saving refused; the last soldier killed by
+  the environment and no autosave then; the autosave at turns 5 and 10 and not 4, carrying its turn; the bug hunt at each new X-COM turn; save and reload at the next player turn; a loaded battle's panics run as a command; the rule
+  read), and `BattleEventFilterTests` (`UnitPanicked` is shown to the viewers that see the unit). Mutation-checked (each fails tests): the autosave frequency, the outcome gate, the panic's morale, the berserk's flag, the
+  reaction's flag, the single `abortTurn`, the load's command wrapper, the bug hunt call, the primed-item refusal, the door refusal.
+- Not ported: `canPanic` (psi and the AI, S13 and S16), the panic and berserk sounds and their game-RNG draw (ADR 0042), the message box (a client matter), `setWantToEndTurn`, `areAllEnemiesNeutralized` (off with `battleAutoEnd`).
+  Left to later slices: the AI turn (S16 and after), the reinforcements (S12), the client's end turn button and the first turn's autosave (S26).
+- Audit findings (S11, 19 and one new): closed by code and tests except what is left here. The battle's current side: the reference does not save it, so the port does not either and refuses saving off X-COM's turn
+  (`ABattleOnAHostileOrNeutralSidesTurnIsNotSavedBecauseTheReferenceSavesNoSide`); a loaded battle on a hostile side's turn cannot exist, so there is nothing to test (the `Side != Player` term in
+  `OpenLoadedBattlescape` is for completeness). The neutral side's `NextTurnState` at a complete battle is tested
+  (`TheNeutralSidesNextTurnStateRunsWhenTheHostileSidesOwnEndFinishesTheBattle`: the last alien dies in its own end-of-turn blast). The load-time panics' gate has its own test
+  (`ALoadedBattleKeepsAPanicPendingWhenAScriptItCannotRunIsDeclared`; a line-of-fire fault cannot be loaded at all, as `Restore` throws on one). Accepted as unreachable: the flight's second level drop at the
+  fifteenth try needs a map three levels high or more (a drop needs a level below), and the test arenas have two. The reflection test on `_commandActor` stays: the actor is read only by a reaction check, which needs a
+  randomly fleeing kneeling soldier, an alien reaction and a second flight to show.
+
 ## Next
 
-1. S11 (morale, panic and the `EndTurn` command). What S10 leaves to build on: `BattleState.EndTurn(link)` (wrapped by the command, which then runs `RunStates`, `ResolveFalls`, `ApplyEnvironmentalConditions()` and, from
-   S12, the reinforcements, before the live-unit end check with `BattleTurnEnd.BattleComplete`), `ApplyEnvironmentalConditions` (its casualties join the turn's; the caller calls it once per `NextTurnState`: at X-COM's
-   turn and at the aliens' turn, and at the neutral side's turn only when the battle is complete there (the reference pushes `NextTurnState` then, and applies the hostile and neutral
-   conditions if an alien stands); its unknown-item case is already refused by `TurnEndRefusal`), the panic roll already done in `PrepareMorale` (units now come out of `EndTurn` with `Status` Panicking or Berserk, `WantsToSurrender` and
-   `HasPanickedLastTurn`: S11 handles them with `handlePanickingPlayer`, `handlePanickingUnit` and `UnitPanicBState` before the side's first command; the plan's S10 and S11 rows already say so), `BattleUnit.IsCheating` and the
-   unsaved counters S9 listed. Open refusals of this branch: `battle.turn-recovery-script-unsupported` (the scripted recovery forms, until the scripts are bound) and
-   what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
+1. S12 (reinforcements). What S11 leaves to build on: the `EndTurn` command (`CampaignBattles.EndTurnCommand`, `BattleState.EndTurnRefusal` before any change and `RunEndTurn`, which loops `EndTurn`,
+   `ApplyEnvironmentalConditions`, `CloseTurn` (the live-unit end check with `PendingOutcome`), the autosave request, `RunStates`, `ResolveFalls` and, for a human-played side, `HandlePanics`). S12 puts `determineReinforcements`
+   and `deployReinforcements` between `ApplyEnvironmentalConditions` and `CloseTurn` in `RunEndTurn` (at the aliens' start only: the reference's player turn 0 is the first turn's), retires
+   `battle.reinforcements-unsupported` in `EndTurnRefusal` and the briefing (`ReinforcementWaveCouldDeploy` is the one predicate both ask; a wave's draws would then be spent), and extends `AiTurnRefusal` with a wave that
+   brings AI units (they act at the aliens' turn, which the AI refusal stops until S16). `IsHumanSide(side)` is the test of a side a human plays; a human-played hostile side's units get the panics (ADR 0042). The
+   refusals now open in this branch: `battle.ai-turn-unsupported` (until S25, narrowed by S20), `battle.reinforcements-unsupported` (until S12), `battle.outcome-unsupported` (branch 7),
+   `battle.turn-recovery-script-unsupported` (the scripted recovery forms, until the scripts are bound) and what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). Still unported from S9 and
+   S10: `BattleUnit.IsCheating` is set by the end of turn and read by the AI (S16), and the unsaved counters S9 listed. S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
    `getInventoryItem` and `getSpecialItem` rebuild the unit's list on every call. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are `item.Rule` and `item.BattleRule`; a code path
    that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`). Build on S4: new battle commands, events, views and reasons go in `Oxce.Gameplay.Contracts`
    (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's
    interception queries) and the engine's geoscape screens name `Campaigns` and `Campaigns.World`: both allowed for now.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
-3. S11–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
+3. S12–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
    event type needs a row in `BattleEventAudience` (a test fails without it).
 4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
    in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result. The AI turn

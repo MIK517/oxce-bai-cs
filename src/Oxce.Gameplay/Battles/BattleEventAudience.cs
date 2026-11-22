@@ -93,6 +93,8 @@ internal static class BattleEventAudience
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
             : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, TimeUnitsSpent = 0, EnergySpent = 0 });
+        // The panic message shows when the unit is seen (Options::noAlienPanicMessages is off, so the reference shows it always; the port keeps what the viewer sees).
+        Add<UnitPanicked>(e => [e.UnitId]);
         Add<UnitKneeled>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
         // What the unit's own side knows or decided: the viewer's other factions never get it.
         Add<UnitsSpotted>(e => [e.UnitId], own: true);

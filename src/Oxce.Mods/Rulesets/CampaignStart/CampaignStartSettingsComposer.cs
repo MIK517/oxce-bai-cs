@@ -171,6 +171,7 @@ internal static class CampaignStartSettingsComposer
         b.ExtendedRunningCost = Read(constants, "extendedRunningCost", b.ExtendedRunningCost);
         b.ExtendedMovementCostRounding = Read(constants, "extendedMovementCostRounding", b.ExtendedMovementCostRounding);
         b.ExtendedMeleeReactions = Read(constants, "extendedMeleeReactions", b.ExtendedMeleeReactions);
+        b.ExtendedBerserkWithAimed = Read(constants, "extendedBerserkWithAimed", b.ExtendedBerserkWithAimed);
         b.Combat = b.Combat with
         {
             ExtendedExperienceAwardSystem = Read(constants, "extendedExperienceAwardSystem", b.Combat.ExtendedExperienceAwardSystem),

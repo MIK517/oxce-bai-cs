@@ -112,7 +112,8 @@ internal sealed partial class BattleState
         var type = reaction.AttackType;
         if (!CanUseWeapon(ResearchGate, weapon, unit, false, type).Usable) return false;
 
-        var action = new BattleAimAction(unit, type, weapon, target.RequiredPosition);
+        // getPanicHandled is the battle's: a reaction shot while the panics run is less accurate, aims at the tile's centre and draws no reaction of its own.
+        var action = new BattleAimAction(unit, type, weapon, target.RequiredPosition) { PanicHandled = !PanicsRunning };
         var cost = BattleActionCost.For(RequiredRules, type, unit, weapon);
         if (AmmoForActionWithMessage(weapon, ActionIndex(type)!.Value, out _, out _) is not { } ammo || !cost.HaveTimeUnits()) return false;
 

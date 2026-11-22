@@ -46,8 +46,8 @@ internal sealed partial class BattleState
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
-        // UnitWalkBState steps a unit that is standing, panicking or berserk; the last two are the AI's and the panic's (branch 6), and a walk that
-        // never reaches its end must not start.
+        // UnitWalkBState steps a unit that is standing, panicking or berserk; a panicking unit's flight goes through RunWalk(panic: true) from the panic
+        // (HandlePanickingUnit), and the command refuses it (and any unit mid-action), since a walk that never reaches its end must not start.
         if (unit.Status != BattleUnitStatus.Standing) return BattleMovementReasons.WalkUnitBusy;
         if (!Contains(target)) return BattleMovementReasons.WalkTargetOutside;
         if (MoveRefusal(ArmorOf(unit), unit, move) is { } notAllowed) return notAllowed;
@@ -109,10 +109,11 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>UnitWalkBState</c> from <c>init</c> to the pop. Returns a refusal when the walk could not take its first step (nothing changed) or when
-    /// it met something unsupported. A kneeling unit first stands up (<c>BattlescapeGame::kneel</c>).
+    /// it met something unsupported. A kneeling unit first stands up (<c>BattlescapeGame::kneel</c>). <paramref name="panic"/> is a panicking unit's
+    /// flight: the time units it keeps for a shot are not asked.
     /// </summary>
     private CampaignReason? RunWalk(BattleUnit unit, BattlePathfinder pathfinder, BattleActionMove bam, bool strafeAction,
-        bool ignoreSpotted, BattleEventSink events, bool kneeled = false, int kneelSpent = 0)
+        bool ignoreSpotted, BattleEventSink events, bool kneeled = false, int kneelSpent = 0, bool panic = false)
     {
         var sight = Sight();
         var armor = ArmorOf(unit);
@@ -261,7 +262,8 @@ internal sealed partial class BattleState
                 if (!step.IsValid) return Cancel(BattleWalkStop.PathBlocked);
                 if (tu > unit.TimeUnits) return Cancel(BattleWalkStop.NotEnoughTimeUnits);
                 if (energy > unit.Energy) return Cancel(BattleWalkStop.NotEnoughEnergy);
-                if (!falling)
+                // A panicking unit's flight keeps no reserve (getPanicHandled is false while the panics run).
+                if (!falling && !panic)
                 {
                     var reserve = CheckReservedTimeUnits(unit, tu, energy, false);
                     if (reserve.Unsupported is { } unsupported)

@@ -300,8 +300,8 @@ public sealed class BattleWalkTests
     }
 
     /// <summary>
-    /// Phase 7 branch 4 S11: a save can hold a unit mid-panic (status 8); the port's walk steps standing units only (the panic and berserk
-    /// walks are branch 6's), so the command is refused before it starts instead of looping, and nothing changes.
+    /// Phase 7 branch 4 S11: a save can hold a unit mid-panic (status 8); the port's walk command steps standing units only (a panic's own walk is
+    /// the panic's: branch 6 S11), so the command is refused before it starts instead of looping, and nothing changes.
     /// </summary>
     [Fact]
     public void AUnitThatIsNotStandingIsRefusedTheWalkAndTheUpAndDownMove()
@@ -311,8 +311,8 @@ public sealed class BattleWalkTests
             var arena = Make();
             arena.Soldier.Status = status;
             var state = State(arena);
-            Assert.Equal("battle.walk-unit-busy-unsupported", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(12, 10)))));
-            Assert.Equal("battle.walk-unit-busy-unsupported", Refusal(arena.Campaign.Execute(new MoveUnitUpDown(arena.Soldier.Id, true))));
+            Assert.Equal("battle.walk-unit-not-standing", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(12, 10)))));
+            Assert.Equal("battle.walk-unit-not-standing", Refusal(arena.Campaign.Execute(new MoveUnitUpDown(arena.Soldier.Id, true))));
             Assert.Equal(state, State(arena));
         }
     }

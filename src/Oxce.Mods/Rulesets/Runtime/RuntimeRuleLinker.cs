@@ -400,6 +400,7 @@ public static class RuntimeRuleLinker
             ExtendedRunningCost = content.CampaignStart.Settings.ExtendedRunningCost,
             ExtendedMovementCostRounding = content.CampaignStart.Settings.ExtendedMovementCostRounding,
             ExtendedMeleeReactions = content.CampaignStart.Settings.ExtendedMeleeReactions,
+            ExtendedBerserkWithAimed = content.CampaignStart.Settings.ExtendedBerserkWithAimed,
             TooMuchSmokeThreshold = content.CampaignStart.Settings.TooMuchSmokeThreshold,
             MaximumStaticLightDistance = content.CampaignStart.Settings.MaximumStaticLightDistance,
             MaximumDynamicLightDistance = content.CampaignStart.Settings.MaximumDynamicLightDistance,

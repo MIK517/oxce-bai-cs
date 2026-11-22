@@ -1,0 +1,58 @@
+# 0042: Battle turns intentional differences
+
+Status: accepted for Phase 7 branch 6 (2026-11-22); later slices add entries.
+
+## Problem
+
+Turn processing and the AI (the [Phase 7 plan](../phase-7-plan.md#branch-6--battle-turns-and-the-ai)) reach reference paths that are tied to the
+battlescape's screens, to the player's side alone, or to timing. The port must be deterministic there and record what it does
+([AGENTS.md](../../AGENTS.md)). Evidence is in [battle turns and AI status](../battle-turns-ai-status.md). Each entry names its slice.
+
+## Decision
+
+**Panics of a human-played hostile or neutral side (S11).** The reference handles panics only for X-COM (`handlePanickingPlayer` tests `FACTION_PLAYER`, and
+`_playerPanicHandled`, which `getPanicHandled` returns, is X-COM's flag); an alien's or a civilian's panic runs from `think` under the AI. The port lets a
+side a player slot controls (a second human on the hostile or neutral side, ADR 0037) run its units' panics as X-COM's run: at its turn's start, before its
+first command, and when a loaded battle opens on its turn (before the first command; a battle whose scripts or data the commands refuse keeps them pending).
+`getPanicHandled` is one battle-wide flag, false from `init` until `handlePanickingPlayer` returns true, so everything the battle runs meanwhile reads it: the
+flight keeps no time-unit reserve, a berserk shot is half as accurate and aims at the tile's centre and draws no reaction, and so does every reaction shot
+fired at a fleeing or berserk unit. The port keeps the flag per shot (`BattleAimAction.PanicHandled`): the berserk's shot and each reaction shot made
+while the panics run (`BattleState.PanicsRunning`) carry it, and the walk reads it from its `panic` parameter; a side's panics run the same whichever side it is. A
+side the AI plays has no panics yet (the AI turn is S16, which handles them before its think, as the reference does). A flight of a hostile unit a human
+plays through a door would need the hostile side's time-unit reserve (S16), so `EndTurn` and a load refuse with `battle.hostile-reserve-unsupported` before
+any change when such a side's unit could flee and the map has a door.
+
+**The panic message (S11).** `handlePanickingUnit` pushes an `InfoboxState` ("... has panicked" or "... has gone berserk") when the unit is visible or
+`Options::noAlienPanicMessages` is off, which is the default, so the reference shows it for every unit, seen or not; it also plays the panic and berserk
+sounds. The port raises `UnitPanicked(unit, berserk, flees)`, which each viewer receives only when its side sees the unit (the unit's own side always does);
+a viewer that has not spotted a panicking alien does not learn of it, as it would not learn of any other event about the alien (ADR 0037). The message
+text, the camera and the sounds are the client's, and the option is not modelled. The reference picks a sound with `RNG::generate(0, sounds.size() - 1)`
+when the unit's or soldier's rule lists more than one, a draw of the game generator before the flight roll. The rules' panic and berserk sound lists are not
+read (nothing else uses them), so the port draws nothing there: the flight roll and every later draw of a battle whose rules list several sounds differ from
+the reference's stream (as with the animation draws of ADR 0040 and 0041; the stream is not compared).
+With `extendedBerserkWithAimed` at 1, a berserk unit with nothing in its hands makes the reference read its weapon's waypoints through a null pointer (undefined);
+the port goes on to try the aimed shot, which it cannot pay for.
+
+**The autosave after the panics (S11).** `NextTurnState::close` calls `BattlescapeState::autosave(turn)` at X-COM's turn 1 and every
+`Options::autosaveFrequency` turns, and the save is taken the next time the battlescape initializes, before `think` handles the turn's panics, so the reference
+saves a battle that holds panicking units (which the load then handles at turn 2 or later). The port raises `CampaignSaveRequested(BattleTurnOne)` at the same
+point (carrying the turn), but the host takes the save once the `EndTurn` command returns, and the command has run the panics by then: the saved battle holds them handled
+(and the draws they used). A reload of either save plays on the same. `Options::autosaveFrequency` is fixed at its default, 5. Turn 1's request is the
+client's (S26), as the first turn is not started by `EndTurn`.
+
+**Saving on a human-played hostile or neutral side's turn (S11).** `SavedBattleGame::save` writes no side and `load` starts every battle on X-COM's turn, and the
+reference's pause menu saves only there. A human-played hostile side exists only in the port (ADR 0037), and a save on its turn would reload on X-COM's, so the port
+refuses it with `battle.save-off-turn-unsupported` instead of inventing a field the reference's saves lack.
+
+**An AI-played side with nothing to do (S11).** Until the AI turn exists (S16 to S25), `EndTurn` passes through a side the AI plays when it has no unit that
+could act (no live or unconscious unit of the side, one that began on it, a unit a death or infection would turn into one of it, or a primed item that
+spawns a unit or infects one when it goes off at the turn's end) and refuses with
+`battle.ai-turn-unsupported` before any change otherwise. The neutral side's turn is so skipped in a battle without civilians, as the reference's AI
+ends it at once; a wave of reinforcements that could deploy is refused with `battle.reinforcements-unsupported` until S12.
+
+**A pending battle outcome (S9, S11).** The reference's end checks call `finishBattle` at once, which leaves the battlescape for the debriefing, and never save in that state.
+The debriefing is branch 7's, so the port records the outcome (`PendingOutcome`, with a `BattleOutcomePending` event) and refuses every later battle command and saving
+with `battle.outcome-unsupported`, which branch 7 retires. Nothing the reference does after `finishBattle` (the new side's panics, the autosave) is done either.
+
+**The flight's tile draws (S11).** `handlePanickingUnit` builds the target as `Position(x + RNG::generate(-5, 5), y + RNG::generate(-5, 5), z)`, whose
+arguments the C++ standard evaluates in an unspecified order. The port draws the x offset first.
