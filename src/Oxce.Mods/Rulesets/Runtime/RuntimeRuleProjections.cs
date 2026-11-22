@@ -4,6 +4,7 @@ using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.EquipmentProduction;
+using Oxce.Mods.Rulesets.PersonnelTactical;
 
 namespace Oxce.Mods.Rulesets.Runtime;
 
@@ -503,6 +504,9 @@ public sealed record RuntimeSoldierBonusRule(int ListOrder, IReadOnlyDictionary<
     public int PsiVision { get; init; }
     public int VisibilityThroughSmoke { get; init; }
     public int VisibilityThroughFire { get; init; }
+
+    /// <summary>RuleSoldierBonus's <c>recovery</c> bonuses (time units, energy, morale, health, mana and stun).</summary>
+    public RecoveryStatBonuses Recovery { get; init; } = RecoveryStatBonuses.SoldierDefault;
 }
 public sealed record RuntimeSoldierTransformationRule(
     IReadOnlyDictionary<string, string> Strings,

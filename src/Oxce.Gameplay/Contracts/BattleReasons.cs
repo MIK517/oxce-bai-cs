@@ -48,10 +48,10 @@ internal static class BattleFlowReasons
         "The battle's rules bind a new-turn script (newTurnUnit or newTurnItem); script bindings in battle arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
-        "A unit's time unit or energy recovery is scripted or comes from soldier bonuses; recovery scripts arrive with Phase 7 branch 8.");
+        "A unit's time, energy, health, mana, morale or stun recovery is scripted (the armor's or a soldier bonus's, or a global event); recovery scripts arrive with Phase 7 branch 8.");
 
-    internal static readonly CampaignReason UnitNewTurnUnsupported = new("battle.unit-new-turn-unsupported",
-        "The side change would start a unit's turn (its time units, energy, health, stun and morale recovery); the start of a unit's turn arrives with Phase 7 branch 6.");
+    internal static readonly CampaignReason EnvironmentalConditionItemUnknown = new("battle.environmental-condition-item-unknown",
+        "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it.");
 }
 
 /// <summary>The reasons the melee attack command refuses (Phase 7 branch 5 S6).</summary>

@@ -872,10 +872,12 @@ internal sealed partial class BattleState
     /// <summary>
     /// SavedBattleGame::reviveUnconsciousUnits: a small unconscious unit over the out threshold no more wakes up where it lies, or on the nearest free
     /// tile (it stays unconscious when there is none), stands, and loses its time units (<paramref name="noTU"/>) or recovers them as a new turn does,
-    /// cut by <c>tuRecoveryWakeUpNewTurn</c>.
+    /// cut by <c>tuRecoveryWakeUpNewTurn</c>. The recovery is the soldier bonuses' too, so <paramref name="campaign"/> is required unless the time units
+    /// are lost (<paramref name="noTU"/>: nothing recovers, the link has no use).
     /// </summary>
-    internal void ReviveUnconsciousUnits(bool noTU)
+    internal void ReviveUnconsciousUnits(bool noTU, BattleRestoreCampaign? campaign = null)
     {
+        if (!noTU) ArgumentNullException.ThrowIfNull(campaign);
         var equipment = new UnitEquipment(this, RequiredRules, Seedless);
         foreach (var unit in _units)
         {
@@ -900,8 +902,7 @@ internal sealed partial class BattleState
             }
             else
             {
-                PrepareTimeUnits(unit, unit.Stats.TimeUnits, equipment);
-                PrepareEnergy(unit, unit.EnergyRegeneration);
+                UpdateUnitStats(unit, tuAndEnergy: true, rest: false, equipment, campaign);
                 if (RequiredRules.Campaign.Combat.TuRecoveryWakeUpNewTurn < 100)
                     unit.TimeUnits = unit.TimeUnits * RequiredRules.Campaign.Combat.TuRecoveryWakeUpNewTurn / 100;
             }

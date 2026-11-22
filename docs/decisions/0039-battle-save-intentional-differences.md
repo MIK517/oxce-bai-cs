@@ -195,6 +195,13 @@ has any. A reference save has none, and a load keeps them and only adds, as the 
 The reference saves a player's flags only for tiles that are not void, so a load forgets a bare tile's discovery until the field of
 view finds it again; the hostile and neutral lists keep every tile.
 
+The turn's start (branch 6, S10). Two reference hangs or crashes end without one. The reference's `SavedBattleGame::endTurn` selects a
+unit of X-COM's at its turn with `selectNextPlayerUnit` in a loop that never ends when the only unit it can find is the neutral
+side's (the loop runs while the unit found is not X-COM's and searches from that unit again); the port ends the loop with no
+selection. `NextTurnState::applyEnvironmentalConditionToFaction` dereferences the null item `getItem` returns for a condition that has a
+chance per turn and names no item of the mod; the port refuses the side change before any change
+(`battle.environmental-condition-item-unknown`), whatever the turn range, since the step runs in the next turn.
+
 ## Consequences
 
 - A generated battle's root is written as the reference's generator leaves it; only the ambience delay's value differs,

@@ -209,6 +209,7 @@ public sealed class RuntimeBattleEquipment
             AutoSurrender = rule.Value.Booleans["autoSurrender"],
             CanSurrender = rule.Value.Booleans["canSurrender"] || rule.Value.Booleans["autoSurrender"],
             Cosmetic = rule.Value.Booleans["cosmetic"],
+            BerserkChance = rule.Value.Integers["berserkChance"],
             MoraleLossWhenKilled = rule.Value.Integers["moraleLossWhenKilled"],
             SpotterDuration = rule.Value.Integers["spotter"] == -1 ? rule.Value.Integers["intelligence"] : rule.Value.Integers["spotter"],
             Heights = HeightsOf(rule.Value.Integers),
@@ -660,6 +661,9 @@ public sealed record RuntimeBattleUnitRule(
     /// <summary>Unit::autoSurrender (<c>autoSurrender</c>) and canSurrender (<c>canSurrender</c> or <c>autoSurrender</c>).</summary>
     public bool AutoSurrender { get; init; }
     public bool CanSurrender { get; init; }
+
+    /// <summary>Unit::getBerserkChance (<c>berserkChance</c>, 33): the percent chance a panic is a berserk.</summary>
+    public int BerserkChance { get; init; } = 33;
 
     /// <summary>Unit::isCosmetic (<c>cosmetic</c>): a unit whose kills and deaths the statistics do not count.</summary>
     public bool Cosmetic { get; init; }

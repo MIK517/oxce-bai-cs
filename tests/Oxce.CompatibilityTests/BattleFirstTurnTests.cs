@@ -597,6 +597,81 @@ public sealed class BattleFirstTurnTests
         Assert.Equal(1, campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer)!.Turn);
     }
 
+    private static string RecoveryEvent(string parser) => Rules + "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          return;\n"
+        .Replace("PARSER", parser, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("timeRecoveryBonusStats")]
+    [InlineData("energyRecoveryBonusStats")]
+    public void ATimeOrEnergyRecoveryEventRefusesTheConfirmation(string parser)
+    {
+        var (campaign, _) = Begun(RecoveryEvent(parser));
+        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
+    }
+
+    [Theory]
+    [InlineData("timeSoldierRecoveryBonusStats")]
+    [InlineData("energySoldierRecoveryBonusStats")]
+    public void ASoldierRecoveryEventRefusesASoldierWithABonusThatPreparesItsFirstTurnOrWakesAndNoOtherSoldier(string parser)
+    {
+        // The soldiers have no bonus (a soldier bonus is defined and a commendation is cleared), so the event is no concern at the confirmation.
+        var rules = RecoveryEvent(parser) + "soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: 1}}\n";
+        var (campaign, _) = Requested(rules, adjust: static snapshot => snapshot with
+        {
+            Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with
+            {
+                Personal = soldier.Personal! with { TransformationBonuses = new Dictionary<string, int>(), Commendations = [] },
+            })] }, .. snapshot.Bases.Skip(1)],
+        });
+        Started(campaign);
+        Event<BriefingOpened>(campaign, new BeginBriefing("UFO-1", "SHIP"));
+        Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
+        var battle = Battle(campaign);
+        var content = campaign.Content;
+        var plain = BattleRestoreCampaign.From(campaign);
+        var bonus = plain with
+        {
+            Soldiers = id => plain.Soldiers(id) is { } found
+                ? found with { Personal = found.Personal with { TransformationBonuses = new Dictionary<string, int> { ["BONUS_TEST"] = 1 } } }
+                : null,
+        };
+        // The first turn: X-COM's live soldiers prepare it.
+        Assert.Null(battle.FirstTurnRefusal(content, plain));
+        Assert.Equal("battle.turn-recovery-script-unsupported", battle.FirstTurnRefusal(content, bonus)?.Code);
+        // A soldier that only wakes up, while no unit begins its turn (the aliens' turn ends: the neutral side has nobody).
+        Soldier(battle).Status = BattleUnitStatus.Unconscious;
+        battle.Side = BattleFaction.Hostile;
+        Assert.Null(battle.TurnEndRefusal(content, plain));
+        Assert.Equal("battle.turn-recovery-script-unsupported", battle.TurnEndRefusal(content, bonus)?.Code);
+    }
+
+    [Fact]
+    public void ASoldierBonusRecoveryCountsAtTheFirstTurnThroughTheCommand()
+    {
+        var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: -7}}\n";
+        var (campaign, _) = Requested(rules, adjust: static snapshot => snapshot with
+        {
+            Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with
+            {
+                Personal = soldier.Personal! with { TransformationBonuses = new Dictionary<string, int> { ["BONUS_TEST"] = 1 } },
+            })] }, .. snapshot.Bases.Skip(1)],
+        });
+        Started(campaign);
+        Event<BriefingOpened>(campaign, new BeginBriefing("UFO-1", "SHIP"));
+        Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
+        var battle = Battle(campaign);
+        var soldier = Soldier(battle);
+        soldier.TimeUnits = 0;
+        var maximum = soldier.Stats;
+        Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
+        // The default recovery gives every time unit back; the bonus takes 7 off (less encumbrance, as the default's own test).
+        var weight = new UnitEquipment(battle, campaign.Content.RuntimeRules, battle.Seedless).CarriedWeight(soldier);
+        var encumbrance = maximum.Strength / (float)weight;
+        var expected = maximum.TimeUnits - 7;
+        if (encumbrance < 1) expected = (int)(encumbrance * expected);
+        Assert.Equal(expected, soldier.TimeUnits);
+    }
+
     [Fact]
     public void EncumbranceAndLegWoundsCutTheRecoveredTimeUnits()
     {
@@ -811,7 +886,7 @@ public sealed class BattleFirstTurnTests
     {
         var (_, probed) = Begun();
         var armor = Soldier(probed).ArmorId;
-        var rules = Rules.Replace("\narmors:\n", $"\narmors:\n  - type: {armor}\n    recovery: {{time: {{tu: 0.5}}}}\n", StringComparison.Ordinal);
+        var rules = Rules.Replace("\narmors:\n", $"\narmors:\n  - type: {armor}\n    recovery: {{time: \"return bonus;\"}}\n", StringComparison.Ordinal);
         Assert.NotEqual(Rules, rules);
         var (campaign, battle) = Begun(rules);
         Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
@@ -993,7 +1068,7 @@ public sealed class BattleFirstTurnTests
         var expected = Math.Clamp(10 + soldier.EnergyRegeneration - 10 * 20 / 100, 0, soldier.Stats.Stamina);
         var tally = battle.Tally();
         // A mind-controlled soldier counts as an alien, a summoned one not at all, and a unit over the threshold with a spawn unit still counts.
-        var controlled = new BattleUnit(910, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 10 };
+        var controlled = new BattleUnit(910, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 10, ArmorId = soldier.ArmorId };
         controlled.OriginalFaction = BattleFaction.Player;
         var summoned = new BattleUnit(911, BattleFaction.Player, BattleController.Human(0)) { Stats = soldier.Stats, SummonedPlayerUnit = true, Health = 10, ArmorId = soldier.ArmorId };
         var zombie = new BattleUnit(912, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 0, SpawnUnit = "ALIEN" };
@@ -1112,7 +1187,7 @@ public sealed class BattleFirstTurnTests
     public void SoldierBonusAndGlobalEventRecoveryAndNewTurnScriptsRefuseTheConfirmation()
     {
         // A soldier bonus the soldier has, with a scripted time recovery.
-        var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {tu: 0.5}}\n";
+        var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: \"return bonus;\"}\n";
         var (campaign, battle) = Requested(rules, adjust: static snapshot => snapshot with
         {
             Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with

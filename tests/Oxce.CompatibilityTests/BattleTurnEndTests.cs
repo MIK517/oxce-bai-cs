@@ -72,7 +72,7 @@ public sealed class BattleTurnEndTests
     {
         if (side is { } faction) arena.Battle.Side = faction;
         arena.Battle.Events.Drain();
-        return arena.Battle.EndTurn();
+        return arena.Battle.EndTurn(BattleRestoreCampaign.From(arena.Campaign));
     }
 
     /// <summary>The terrain with one more floor record, an end point of the exit area (special tile type 13), and its record number.</summary>
@@ -229,7 +229,7 @@ public sealed class BattleTurnEndTests
         arena.Map.SetFire(arena.Tile(22, 22), 1);
         arena.Battle.Side = BattleFaction.Neutral;
         arena.Battle.Events.Drain();
-        arena.Battle.EndTurn();
+        arena.Battle.EndTurn(BattleRestoreCampaign.From(arena.Campaign));
         Assert.Equal(0, arena.Map.Explosive(arena.Tile(22, 22)));
         Assert.Null(arena.Map.MapData(arena.Tile(22, 22), BattleTilePart.ObjectPart));
         var blast = Assert.Single(arena.Battle.Events.Of<BattleExploded>());
@@ -379,22 +379,15 @@ public sealed class BattleTurnEndTests
     }
 
     [Fact]
-    public void ARefusalStopsASideChangeThatWouldStartAUnitsTurnOrRunAScript()
+    public void ARefusalStopsASideChangeThatWouldRunANewTurnScript()
     {
         var (arena, _) = Load();
-        var content = arena.Campaign.Content;
-        var link = BattleRestoreCampaign.From(arena.Campaign);
-        Assert.Equal("battle.unit-new-turn-unsupported", arena.Battle.TurnEndRefusal(content, link)!.Code);
-        // The units that are out of the game take no part in the next turn: the next side (the aliens') has none left.
-        foreach (var unit in arena.Battle.Units.Where(static unit => unit.OriginalFaction != BattleFaction.Player)) unit.Status = BattleUnitStatus.IgnoreMe;
-        Assert.Null(arena.Battle.TurnEndRefusal(content, link));
-        arena.Battle.Side = BattleFaction.Hostile;
-        Assert.Null(arena.Battle.TurnEndRefusal(content, link));
-        // At the neutral side's end X-COM's turn starts.
-        arena.Battle.Side = BattleFaction.Neutral;
-        Assert.Equal("battle.unit-new-turn-unsupported", arena.Battle.TurnEndRefusal(content, link)!.Code);
-        arena.Soldier.Status = BattleUnitStatus.IgnoreMe;
-        Assert.Null(arena.Battle.TurnEndRefusal(content, link));
+        // The start of a unit's turn is ported: nothing refuses a plain battle at any side.
+        foreach (var side in new[] { BattleFaction.Player, BattleFaction.Hostile, BattleFaction.Neutral })
+        {
+            arena.Battle.Side = side;
+            Assert.Null(arena.Battle.TurnEndRefusal(arena.Campaign.Content, BattleRestoreCampaign.From(arena.Campaign)));
+        }
 
         // A battle with a new-turn script cannot be confirmed, so this one stops at its briefing; the turn's end checks the same scripts.
         var scripted = SightRules(0).Replace("\narmors:\n", "\narmors:\n  - type: SMALL_VEHICLE_ARMOR\n    scripts:\n      newTurnUnit: |\n        return;\n",
@@ -406,9 +399,9 @@ public sealed class BattleTurnEndTests
     }
 
     [Fact]
-    public void AHostileUnitTurnedNeutralStartsItsTurnAtXcomsAndTheAliensAndNotAtTheNeutralSides()
+    public void AHostileUnitTurnedNeutralRunsItsScriptedRecoveryAtXcomsAndTheAliensTurnsAndNotAtTheNeutralSides()
     {
-        var (arena, _) = Load();
+        var arena = Duel(alienExtra: "    recovery: {health: \"return bonus;\"}\n");
         var content = arena.Campaign.Content;
         var link = BattleRestoreCampaign.From(arena.Campaign);
         foreach (var unit in arena.Battle.Units.Where(unit => unit.OriginalFaction == BattleFaction.Hostile && unit != arena.Alien))
@@ -418,7 +411,7 @@ public sealed class BattleTurnEndTests
         foreach (var (side, refused) in new[] { (BattleFaction.Player, true), (BattleFaction.Hostile, false), (BattleFaction.Neutral, true) })
         {
             arena.Battle.Side = side;
-            Assert.True((arena.Battle.TurnEndRefusal(content, link)?.Code == "battle.unit-new-turn-unsupported") == refused, side.ToString());
+            Assert.True((arena.Battle.TurnEndRefusal(content, link)?.Code == "battle.turn-recovery-script-unsupported") == refused, side.ToString());
         }
     }
 
@@ -426,7 +419,7 @@ public sealed class BattleTurnEndTests
     public void AWakingUnitOfAnySideRunsTheRecoveryScriptsSoTheTurnsEndIsRefusedForThem()
     {
         var arena = Duel(more: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n",
-            "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    recovery: {time: {tu: 0.5}}\n"));
+            "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    recovery: {time: \"return bonus;\"}\n"));
         var content = arena.Campaign.Content;
         var link = BattleRestoreCampaign.From(arena.Campaign);
         foreach (var unit in arena.Battle.Units.Where(unit => unit.OriginalFaction == BattleFaction.Hostile && unit != arena.Alien))

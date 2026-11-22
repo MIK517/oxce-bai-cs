@@ -1,4 +1,5 @@
 using Oxce.Core.Random;
+using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
@@ -53,9 +54,9 @@ internal sealed partial class BattleState
     };
 
     /// <summary>
-    /// What stops <see cref="EndTurn"/> before it changes anything: a new-turn script, a visibility or combat script the battle cannot run, or a unit
-    /// whose turn the side change would start (the start of a unit's turn is the plan's S10), or a recovery script a waking unit would run
-    /// (the units that start a turn are refused by the previous check; S10 adds theirs to the recovery check).
+    /// What stops <see cref="EndTurn"/> before it changes anything: a new-turn script, a visibility or combat script the battle cannot run, or a
+    /// recovery script a waking unit or a unit that starts its turn would run, or an environmental condition the battle drew that names no item (the
+    /// environment step after the side change would fail there, <see cref="EnvironmentalConditionRefusal"/>).
     /// </summary>
     internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
@@ -63,10 +64,9 @@ internal sealed partial class BattleState
         if (VisibilityScriptRefusal(content) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content) is { } combat) return combat;
+        if (EnvironmentalConditionRefusal() is { } environment) return environment;
         var next = NextSide;
-        foreach (var unit in _units)
-            if (StartsNewTurn(unit, next)) return BattleFlowReasons.UnitNewTurnUnsupported;
-        return RecoveryScriptRefusal(content, campaign, static _ => false);
+        return RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, next), allStats: true);
     }
 
     /// <summary>
@@ -90,8 +90,9 @@ internal sealed partial class BattleState
     /// runs before <see cref="ResolveFalls(out bool)"/>; the next turn's environmental conditions, reinforcements, panics and the AI are the caller's
     /// (<c>NextTurnState</c> and <c>BattlescapeGame::think</c>).
     /// </summary>
-    internal BattleTurnEnd EndTurn()
+    internal BattleTurnEnd EndTurn(BattleRestoreCampaign campaign)
     {
+        ArgumentNullException.ThrowIfNull(campaign);
         var casualties = new List<BattleCasualty>();
 
         CloseUfoDoors();
@@ -106,7 +107,7 @@ internal sealed partial class BattleState
             foreach (var item in _items)
                 if (!OwnerIgnored(item)) FuseEndTurnUpdate(item);
 
-        ChangeSide();
+        ChangeSide(campaign);
         casualties.AddRange(RunAllTerrainExplosions());
 
         casualties.AddRange(CheckForCasualties(null, default));
@@ -244,10 +245,10 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// SavedBattleGame::endTurn: the side changes (and the fire and smoke with it when the neutral side hands over to X-COM, which also counts the
-    /// turn), then the turn counters, hiding the units the player no longer sees, the danger flags and the units' new turns (<see cref="TurnEndRefusal"/>
-    /// stops the ones that are not ported). The field of view is the caller's (<c>BattlescapeGame::endTurn</c>).
+    /// turn), then the turn counters, the units' own turns (<see cref="PrepareNewTurn"/>, <see cref="UpdateUnitStats"/>) and hiding the units the
+    /// player no longer sees, the danger flags and the scripts' part of the new turn. The field of view is the caller's (<c>BattlescapeGame::endTurn</c>).
     /// </summary>
-    private void ChangeSide()
+    private void ChangeSide(BattleRestoreCampaign campaign)
     {
         // Reset the turret direction of every hostile and neutral unit, as it may have turned during reaction fire.
         foreach (var unit in _units)
@@ -270,10 +271,18 @@ internal sealed partial class BattleState
                 SpreadEnvironment();
                 Turn++;
                 Side = BattleFaction.Player;
-                // (The reference starts the search for a unit from its current selection, the neutral side's last one, and not from none:
-                // S10 lifts the refusal that keeps the two the same today, and then this call takes that selection.)
-                SelectedUnitId = LastSelectedUnitId is { } last && UnitById(last) is { } previous && IsSelectable(previous, BattleFaction.Player, false, false)
-                    ? last : SelectPlayerUnit(null, 1, false, false, false)?.Id;
+                // The search for a unit starts from the current selection (the neutral side's last one) when the last X-COM selection is gone,
+                // and goes on while the unit found is not X-COM's. (The reference never leaves that loop when no X-COM unit can be
+                // selected and the neutral unit found is the only candidate; the port takes that as no selection.)
+                var chosen = SelectedUnitId is { } current ? UnitById(current) : null;
+                if (LastSelectedUnitId is { } last && UnitById(last) is { } previous && IsSelectable(previous, BattleFaction.Player, false, false)) chosen = previous;
+                else chosen = SelectPlayerUnit(chosen, 1, false, false, false);
+                while (chosen is not null && chosen.Faction != BattleFaction.Player)
+                {
+                    var found = SelectPlayerUnit(chosen, 1, false, false, false);
+                    chosen = ReferenceEquals(found, chosen) ? null : found;
+                }
+                SelectedUnitId = chosen?.Id;
                 UndoUnitId = null;
                 LastSelectedUnitId = null;
                 break;
@@ -301,11 +310,29 @@ internal sealed partial class BattleState
         foreach (var unit in _units)
             if (unit.TurnsSinceSeenBy[seen] < 255) unit.TurnsSinceSeenBy[seen]++;
 
-        // Hide the units the player does not command (the field of view shows them again).
+        // The units' own turns, and hiding the units the player does not command (the field of view shows them again).
+        var equipment = new UnitEquipment(this, RequiredRules, Seedless);
         foreach (var unit in _units)
         {
             if (unit.Status == BattleUnitStatus.IgnoreMe) continue;
-            // (StartsNewTurn units are refused beforehand: prepareNewTurn and updateUnitStats are the plan's S10.)
+            // Disclaimer: hardcoded! A hostile unit turned neutral keeps mostly as it is in the hostile and the neutral turn, and returns at X-COM's.
+            if (unit.Faction == BattleFaction.Neutral && unit.OriginalFaction == BattleFaction.Hostile)
+            {
+                if (Side != BattleFaction.Player)
+                {
+                    if (Side == BattleFaction.Hostile) UpdateUnitStats(unit, tuAndEnergy: false, rest: true, equipment, campaign);
+                    SetSpotted(unit, BattleFaction.Player, false);
+                }
+                else
+                {
+                    PrepareNewTurn(unit, equipment, campaign, fullProcess: true);
+                    // Rewire it to attack X-COM again.
+                    if (unit.Ai is { } ai) ai.TargetFaction = (int)BattleFaction.Player;
+                }
+                continue;
+            }
+            if (unit.Faction == Side) PrepareNewTurn(unit, equipment, campaign, fullProcess: true);
+            else if (unit.OriginalFaction == Side) UpdateUnitStats(unit, tuAndEnergy: false, rest: true, equipment, campaign);
             if (unit.Faction != BattleFaction.Player) SetSpotted(unit, BattleFaction.Player, false);
         }
 
@@ -313,7 +340,7 @@ internal sealed partial class BattleState
         for (var tile = 0; tile < Map.TileCount; tile++) Map.SetDangerous(tile, false);
 
         // newTurnUpdateScripts (the scripts are refused beforehand): the unconscious that wake up, and the infected that turn.
-        ReviveUnconsciousUnits(noTU: false);
+        ReviveUnconsciousUnits(noTU: false, campaign);
         ConvertInfected();
 
         if (Side != BattleFaction.Player) SelectedUnitId = SelectPlayerUnit(SelectedUnitId is { } chosen ? UnitById(chosen) : null, 1, false, false, false)?.Id;
@@ -393,10 +420,10 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::damage(Position(0, 0, 0), ...) with no attacker: a hit from below, so the armor's under side counts.</summary>
-    private void HurtByEnvironment(BattleUnit unit, int damage, RuntimeItemDamageRule type)
+    private void HurtByEnvironment(BattleUnit unit, int damage, RuntimeItemDamageRule type, int sideOverride = -1, int bodyPartOverride = -1)
     {
         var healthBefore = unit.Health;
-        DamageUnit(unit, new BattlePosition(0, 0, 0), damage, type, default);
+        DamageUnit(unit, new BattlePosition(0, 0, 0), damage, type, default, sideOverride, bodyPartOverride);
         Events.Add(new UnitHit(unit.Id, -1, healthBefore - unit.Health, unit.Health));
     }
 }

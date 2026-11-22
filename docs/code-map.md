@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 290 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 291 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 374 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 375 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -353,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 290 files.
+`src/Oxce.Gameplay` - 291 files.
 
 ### `Oxce.Gameplay`
 
@@ -1008,6 +1008,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InventoryRule` (record) [PersonnelTacticalRules.cs](../src/Oxce.Mods/Rulesets/PersonnelTactical/PersonnelTacticalRules.cs)
 - `ArmorMoveCostRule` (record) [PersonnelTacticalRules.cs](../src/Oxce.Mods/Rulesets/PersonnelTactical/PersonnelTacticalRules.cs)
 - `ArmorStatBonusRules` (record) [PersonnelTacticalRules.cs](../src/Oxce.Mods/Rulesets/PersonnelTactical/PersonnelTacticalRules.cs) - Armor's two combat `RuleStatBonus` fields: `psiDefence` (default the psi defense) and `meleeDodge` (default none).
+- `RecoveryStatBonuses` (record) [PersonnelTacticalRules.cs](../src/Oxce.Mods/Rulesets/PersonnelTactical/PersonnelTacticalRules.cs) - The six `recovery` `RuleStatBonus` fields of an armor or a soldier bonus: `time`, `energy`, `morale`, `health`, `mana` and `stun`.
 - `ArmorRule` (record) [PersonnelTacticalRules.cs](../src/Oxce.Mods/Rulesets/PersonnelTactical/PersonnelTacticalRules.cs)
 - `SkillRule` (record) [PersonnelTacticalRules.cs](../src/Oxce.Mods/Rulesets/PersonnelTactical/PersonnelTacticalRules.cs)
 - `SoldierRule` (record) [PersonnelTacticalRules.cs](../src/Oxce.Mods/Rulesets/PersonnelTactical/PersonnelTacticalRules.cs)
@@ -1097,6 +1098,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeBattleRules` (class) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - The rule families only the battlescape reads (Phase 7, ADR 0038), linked as one group by `Link`, apart from the strategic families.
 - `RuntimeTerrain` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - RuleTerrain as the battle generator reads it (sprites stay with presentation).
 - `RuntimeEnviroChances` (record struct) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - The environmental conditions' global chances per faction (EnvironmentalCondition::globalChance).
+- `RuntimeEnviroCondition` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - An environmental condition's per-turn damage (EnvironmentalCondition: chance, turn range, the weapon or ammunition whose damage it deals,...
+- `RuntimeEnviroConditions` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - The friendly, hostile and neutral environmental conditions of an enviro effects rule.
 - `RuntimeMapBlock` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - MapBlock: size (the MAP header's height replaces `Height` when loaded), groups and revealed floors.
 - `RuntimeMcdPatch` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - MCDPatch: entries in rule order.
 - `RuntimeMcdPatchEntry` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - One MCDPatch data entry: the integer and boolean properties it sets and its LOFTS, if any.
@@ -1406,7 +1409,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 374 files.
+`tests/Oxce.CompatibilityTests` - 375 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1419,7 +1422,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>366 test classes</summary>
+<details><summary>367 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1465,6 +1468,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleThrowingTests` ([BattleThrowingTests.cs](../tests/Oxce.CompatibilityTests/BattleThrowingTests.cs))
 - `BattleTurnEndTests` ([BattleTurnEndTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnEndTests.cs))
 - `BattleTurnKneelTests` ([BattleTurnKneelTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnKneelTests.cs))
+- `BattleUnitTurnTests` ([BattleUnitTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleUnitTurnTests.cs))
 - `BattleViewTests` ([BattleViewTests.cs](../tests/Oxce.CompatibilityTests/BattleViewTests.cs))
 - `BattleVisibilityScriptTests` ([BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs))
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))

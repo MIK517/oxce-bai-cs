@@ -20,10 +20,6 @@ internal readonly record struct BattleTally(int LiveAliens, int LiveSoldiers, in
 /// </summary>
 internal sealed partial class BattleState
 {
-    private const int RightLeg = 4;
-    private const int LeftLeg = 5;
-    private const int Torso = 1;
-
     /// <summary>Where the battle stands: the briefing, the pre-battle inventory, or in progress.</summary>
     public BattlePhase Phase { get; internal set; } = BattlePhase.Briefing;
 
@@ -340,30 +336,49 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The time and energy recovery scripts (the armor's and the soldier bonuses', and the global events) run for a unit that wakes up
-    /// (<c>reviveUnconsciousUnits(false)</c> recovers a small unconscious unit's time units as a unit of the new turn does) and for a unit
-    /// <paramref name="preparesTurn"/> says starts a turn; the reference runs them and script bindings in battle are branch 8's.
+    /// The time and energy recovery scripts (the armor's and the soldier bonuses' bonuses written as code, and the global events) run for a unit that
+    /// wakes up (<c>reviveUnconsciousUnits(false)</c> recovers a small unconscious unit's time units as a unit of the new turn does) and for a unit
+    /// <paramref name="preparesTurn"/> says starts a turn (with <paramref name="allStats"/>, its health, mana, morale and stun recovery scripts too);
+    /// the reference runs them and script bindings in battle are branch 8's.
     /// </summary>
-    private CampaignReason? RecoveryScriptRefusal(RuntimeContent content, BattleRestoreCampaign campaign, Func<BattleUnit, bool> preparesTurn)
+    private CampaignReason? RecoveryScriptRefusal(RuntimeContent content, BattleRestoreCampaign campaign, Func<BattleUnit, bool> preparesTurn,
+        bool allStats = false)
     {
         foreach (var unit in _units)
         {
             var wakes = unit.ArmorSize == 1 && unit.Status == BattleUnitStatus.Unconscious && !unit.IsOutThresholdExceeded;
-            if (!wakes && !preparesTurn(unit)) continue;
+            var starts = preparesTurn(unit);
+            if (!wakes && !starts) continue;
+            // (The coefficient form is evaluated natively; only a bonus written as code, or a global event of the parser, is a script.)
+            var armorRecovery = ArmorOf(unit).StatBonuses.Recovery;
             if (HasEventPlan(content, "timeRecoveryBonusStats") || HasEventPlan(content, "energyRecoveryBonusStats") ||
-                HasRuleScript(content, "armors", unit.ArmorId, "timeRecoveryBonusStats") ||
-                HasRuleScript(content, "armors", unit.ArmorId, "energyRecoveryBonusStats"))
+                armorRecovery.Time.IsScript || armorRecovery.Energy.IsScript)
+                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
+            // A unit that starts a turn also recovers health, mana, morale and stun (updateUnitStats(false, true)).
+            var rests = allStats && starts;
+            if (rests && (armorRecovery.HasScript || RecoveryEventRefusal(content)))
                 return BattleFlowReasons.TurnRecoveryScriptUnsupported;
             if (unit.SoldierId is { } soldierId && campaign.Soldiers(soldierId) is { } soldier)
                 foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
                 {
-                    var id = RequiredRules.SoldierBonuses.GetExternalId(bonus);
-                    if (HasRuleScript(content, "soldierBonuses", id, "timeSoldierRecoveryBonusStats") ||
-                        HasRuleScript(content, "soldierBonuses", id, "energySoldierRecoveryBonusStats"))
+                    // Every bonus of a soldier runs the soldier recovery events of the time and energy it recovers (getTimeRecovery, getEnergyRecovery).
+                    if (HasEventPlan(content, "timeSoldierRecoveryBonusStats") || HasEventPlan(content, "energySoldierRecoveryBonusStats"))
+                        return BattleFlowReasons.TurnRecoveryScriptUnsupported;
+                    var soldierRecovery = RequiredRules.SoldierBonuses[bonus].Value.Recovery;
+                    if (soldierRecovery.Time.IsScript || soldierRecovery.Energy.IsScript || rests && soldierRecovery.HasScript)
                         return BattleFlowReasons.TurnRecoveryScriptUnsupported;
                 }
         }
         return null;
+    }
+
+    private static bool RecoveryEventRefusal(RuntimeContent content)
+    {
+        foreach (var parser in (string[])["moraleRecoveryBonusStats", "healthRecoveryBonusStats", "manaRecoveryBonusStats", "stunRecoveryBonusStats",
+            "timeSoldierRecoveryBonusStats", "energySoldierRecoveryBonusStats", "moraleSoldierRecoveryBonusStats", "healthSoldierRecoveryBonusStats",
+            "manaSoldierRecoveryBonusStats", "stunSoldierRecoveryBonusStats"])
+            if (HasEventPlan(content, parser)) return true;
+        return false;
     }
 
     /// <summary>
@@ -418,8 +433,9 @@ internal sealed partial class BattleState
     /// new-turn scripts are refused beforehand (<see cref="FirstTurnRefusal"/>). Without a selected unit on the map (a null dereference in the reference) the
     /// inventory-tile steps are skipped (ADR 0039).
     /// </summary>
-    internal void StartFirstTurn(RuntimeContent content)
+    internal void StartFirstTurn(RuntimeContent content, BattleRestoreCampaign campaign)
     {
+        ArgumentNullException.ThrowIfNull(campaign);
         var random = Random;
         var equipment = new UnitEquipment(this, content.RuntimeRules, Seedless);
         var selected = SelectedUnitId is { } id ? UnitById(id) : null;
@@ -428,11 +444,11 @@ internal sealed partial class BattleState
         ResetUnitTiles();
         if (inventoryTile is { } pile && Map.UnitAt(Map.TileIndex(pile)) is { } standing) SelectedUnitId = standing;
         foreach (var unit in _units)
-            if (unit.OriginalFaction == BattleFaction.Player && !unit.IsOut) PrepareNewTurn(unit, equipment);
+            if (unit.OriginalFaction == BattleFaction.Player && !unit.IsOut) PrepareNewTurn(unit, equipment, campaign, fullProcess: false);
         Turn = 1;
         Phase = BattlePhase.InProgress;
         // newTurnUpdateScripts (the scripts themselves are refused beforehand): the unconscious that wake up, and the infected that turn.
-        ReviveUnconsciousUnits(noTU: false);
+        ReviveUnconsciousUnits(noTU: false, campaign);
         ConvertInfected();
         // The falls the spawns and the inventory's gravity started run when the battlescape first thinks.
         RequeueFallingUnits();
@@ -482,54 +498,6 @@ internal sealed partial class BattleState
         IsBeforeGame = false;
     }
 
-    /// <summary>
-    /// BattleUnit::prepareNewTurn(false), the stage transition: flags reset, the stun counter up, a unit another side controlled
-    /// returns to its own (and recovers nothing), else the time units and energy recover with the default recovery (the
-    /// unit's time units; <see cref="BattleUnit.EnergyRegeneration"/>) and a kneeling unit stands up.
-    /// </summary>
-    private static void PrepareNewTurn(BattleUnit unit, UnitEquipment equipment)
-    {
-        if (unit.Status == BattleUnitStatus.IgnoreMe) return;
-        unit.IsSurrendering = false;
-        unit.UnitsSpottedThisTurn.Clear();
-        unit.MeleeAttackedBy.Clear();
-        unit.DontReselect = false;
-        unit.AiMedikitUsed = false;
-        unit.MotionPoints = 0;
-        if (!unit.IsOut && unit.TurnsSinceStunned < byte.MaxValue) unit.TurnsSinceStunned++;
-        if (unit.Faction != unit.OriginalFaction)
-        {
-            unit.Faction = unit.OriginalFaction;
-            if (unit.Faction == BattleFaction.Player) unit.Ai = null;
-            return;
-        }
-        PrepareTimeUnits(unit, unit.Stats.TimeUnits, equipment);
-        PrepareEnergy(unit, unit.EnergyRegeneration);
-        unit.Kneeled = false;
-    }
-
-    /// <summary>
-    /// BattleUnit::prepareTimeUnits: the recovery added (up to the maximum), cut by encumbrance when the carried weight
-    /// exceeds the strength, and by 10% per fatal wound of a leg.
-    /// </summary>
-    private static void PrepareTimeUnits(BattleUnit unit, int recovery, UnitEquipment equipment)
-    {
-        if (unit.IsOut) return;
-        var maximum = unit.Stats.TimeUnits;
-        unit.TimeUnits = Math.Clamp(unit.TimeUnits + recovery, 0, maximum);
-        var encumbrance = unit.Stats.Strength / (float)equipment.CarriedWeight(unit);
-        if (encumbrance < 1) unit.TimeUnits = (int)(encumbrance * unit.TimeUnits);
-        unit.TimeUnits -= unit.TimeUnits * ((unit.FatalWounds[LeftLeg] + unit.FatalWounds[RightLeg]) * 10) / 100;
-        unit.TimeUnits = Math.Clamp(unit.TimeUnits, 0, maximum);
-    }
-
-    /// <summary>BattleUnit::prepareEnergy: the recovery less 10% of the energy per fatal wound of the torso, up to the stamina.</summary>
-    private static void PrepareEnergy(BattleUnit unit, int energy)
-    {
-        if (unit.IsOut) return;
-        energy -= unit.Energy * (unit.FatalWounds[Torso] * 10) / 100;
-        unit.Energy = Math.Clamp(unit.Energy + energy, 0, unit.Stats.Stamina);
-    }
 }
 
 internal sealed partial class BattleUnit

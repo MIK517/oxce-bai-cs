@@ -489,6 +489,7 @@ public static class RuntimeRuleLinker
                     PsiVision = rule.Value.Integers["psiVision"],
                     VisibilityThroughSmoke = rule.Value.Integers["heatVision"],
                     VisibilityThroughFire = rule.Value.Integers["visibilityThroughFire"],
+                    Recovery = rule.Value.Recovery,
                 }),
             BuildFamily<SoldierTransformationRuleFamily, SoldierTransformationRule, RuntimeSoldierTransformationRule>(generation,
                 content.PersonnelTactical.Transformations, rule => new(rule.Value.Strings, rule.Value.Integers,

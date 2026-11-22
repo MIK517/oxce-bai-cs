@@ -587,12 +587,41 @@ public sealed class BattleCasualtyTests
     {
         var arena = Duel(global: "tuRecoveryWakeUpNewTurn: 50");
         Lie(arena, arena.Alien);
-        arena.Battle.ReviveUnconsciousUnits(noTU: false);
+        arena.Battle.ReviveUnconsciousUnits(noTU: false, BattleRestoreCampaign.From(arena.Campaign));
         Assert.Equal((BattleUnitStatus.Standing, arena.Alien.Stats.TimeUnits * 50 / 100), (arena.Alien.Status, arena.Alien.TimeUnits));
         var whole = Duel();
         Lie(whole, whole.Alien);
-        whole.Battle.ReviveUnconsciousUnits(noTU: false);
+        whole.Battle.ReviveUnconsciousUnits(noTU: false, BattleRestoreCampaign.From(whole.Campaign));
         Assert.Equal(whole.Alien.Stats.TimeUnits, whole.Alien.TimeUnits);
+        // The new-turn form needs the campaign link (the soldier bonuses are part of the recovery).
+        Assert.Throws<ArgumentNullException>(() => whole.Battle.ReviveUnconsciousUnits(noTU: false));
+    }
+
+    [Fact]
+    public void AWakingUnitRecoversWithItsArmorsAndItsSoldierBonusesRecoveryAtTheSideChange()
+    {
+        // The armor's time recovery halves what comes back; the soldier bonus takes 5 more off (the unit cannot be encumbered).
+        var arena = Duel(alienExtra: "    recovery: {time: {tu: 0.5}}\n", global: "soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: -5}}\n");
+        var (alien, soldier) = (arena.Alien, arena.Soldier);
+        foreach (var unit in new[] { alien, soldier }) unit.Stats = unit.Stats with { TimeUnits = 60, Strength = 1000 };
+        soldier.TimeUnits = 0;
+        alien.TimeUnits = 0;
+        Lie(arena, alien);
+        arena.Battle.Side = BattleFaction.Neutral;
+        arena.Battle.EndTurn(BattleUnitTurnTests.BonusLink(arena));
+        Assert.Equal((BattleUnitStatus.Standing, 30), (alien.Status, alien.TimeUnits));
+
+        var soldiers = Duel(global: "soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: -5}}\n");
+        soldiers.Soldier.Stats = soldiers.Soldier.Stats with { TimeUnits = 60, Strength = 1000 };
+        soldiers.Soldier.TimeUnits = 0;
+        Lie(soldiers, soldiers.Soldier);
+        soldiers.Battle.ReviveUnconsciousUnits(noTU: false, BattleUnitTurnTests.BonusLink(soldiers));
+        Assert.Equal((BattleUnitStatus.Standing, 55), (soldiers.Soldier.Status, soldiers.Soldier.TimeUnits));
+        var without = Duel(global: "soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: -5}}\n");
+        without.Soldier.Stats = without.Soldier.Stats with { TimeUnits = 60, Strength = 1000 };
+        Lie(without, without.Soldier);
+        without.Battle.ReviveUnconsciousUnits(noTU: false, BattleRestoreCampaign.From(without.Campaign));
+        Assert.Equal(60, without.Soldier.TimeUnits);
     }
 
     [Fact]

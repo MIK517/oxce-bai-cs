@@ -379,7 +379,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // btnOkClick saves the layout first, unless the alternate craft equipment management keeps it with the base screens.
         var saved = campaign.Options.AlternateCraftEquipmentManagement ? 0 : SaveEquipmentLayout(battle);
         // (The first turn's falls cannot refuse: a fall that knocks a unit out is a rule, not a refusal.)
-        battle.StartFirstTurn(content);
+        battle.StartFirstTurn(content, BattleRestoreCampaign.From(campaign));
         return new CampaignCommandResult([new BattleFirstTurnStarted(battle.SelectedUnitId ?? -1) { LayoutsSaved = saved }]);
     }
 

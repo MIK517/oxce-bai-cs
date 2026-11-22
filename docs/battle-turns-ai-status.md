@@ -24,7 +24,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S7 battle script object model (C2, first part) | Done (uncommitted, audit findings closed; its 20 left-out declarations are S8's: 11 bound, 9 refused at the gate) |
 | S8 the visibility script family end to end (C2, second part) | Done (uncommitted, audit findings closed) |
 | S9 the end of a side's turn | Done (uncommitted, awaiting audit) |
-| S10 the start of a unit's turn, environmental conditions | Not started |
+| S10 the start of a unit's turn, environmental conditions | Done (uncommitted, awaiting audit) |
 | S11 morale, panic and the `EndTurn` command | Not started |
 | S12 reinforcements | Not started |
 | S13 psi | Not started |
@@ -116,7 +116,7 @@ Reference studied:
 |---|---|---|
 | Branch 3's named gap "queries carry no player yet" | branch 3 | S1 |
 | `battle.visibility-script-unsupported` (owner was branch 8) | branch 4 S4 | S8 (plan change, audit C2): retired, replaced by the narrower `battle.visibility-script-binding-unsupported` |
-| `battle.turn-recovery-script-unsupported` (branch 8) | branch 3 S3 | S10 narrows it to the scripted form (still branch 8) |
+| `battle.turn-recovery-script-unsupported` (branch 8) | branch 3 S3 | S10 narrowed it to the scripted form (a recovery bonus written as code, or a global event of its parser; still branch 8) |
 | `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11 |
 | `battle.reinforcements-unsupported` | branch 3 S3 | S12 |
 | `battle.psi-unsupported` (the gate's psi ammunition case, `ExplosionState.Init`'s exception, the action menu, the psi button) | branches 3 and 5 | S13 (rules), S27 (client) |
@@ -144,9 +144,7 @@ Refusals this branch adds:
   or blast could convert or spawn, or (from S12) a wave that brings one, whose AI is not ported yet.
 - The interim `battle.reinforcements-unsupported` in `EndTurn` (S11 until S12): refused before any change when a wave
   could deploy in the span.
-- The interim `battle.unit-new-turn-unsupported` (S9, retired by S10): `BattleState.TurnEndRefusal` refuses a side change
-  that would run a unit's own new turn (`prepareNewTurn` for a unit of the side that begins, `updateUnitStats(false, true)`
-  for one that began on it, a hostile unit turned neutral).
+- The interim `battle.unit-new-turn-unsupported` (S9) is retired by S10: the units' own turns are ported.
 
 ## S1 — Session queries and unit ownership (B1, B4)
 
@@ -561,7 +559,7 @@ Port: `BattleTurns.cs` (`BattleState.EndTurn`, `TurnEndRefusal`), `BattleFirstTu
   `battle.outcome-unsupported` (refusing later commands and saving) is S11's, the first command that can reach a pending outcome.
 - **New contracts.** `BattleSideChanged(turn, side)` and `BattleOutcomePending(saveAborted, abort, count)` (unit-less rows in `BattleEventAudience`); the reason `battle.unit-new-turn-unsupported`.
 - **Left out, with its refusal.** The start of a unit's turn (`prepareNewTurn`, `updateUnitStats(false, true)`): `TurnEndRefusal` returns `battle.unit-new-turn-unsupported` before any change when a unit in the game
-  would run one for the next side (a unit of the next side or that began on it; a hostile unit turned neutral). S10 replaces the refusal with the port. The new-turn scripts: `battle.new-turn-script-unsupported`
+  would run one for the next side (a unit of the next side or that began on it; a hostile unit turned neutral). S10 replaced the refusal with the port (see S10). The new-turn scripts: `battle.new-turn-script-unsupported`
   (`NewTurnScriptRefusal`, now shared with the first turn's refusal), and the visibility and combat script gates as at the first turn. The recovery scripts of a unit that wakes up at a side change
   (`reviveUnconsciousUnits(false)` runs the armor's and soldier bonuses' time and energy recovery scripts): `battle.turn-recovery-script-unsupported`, from `RecoveryScriptRefusal`, shared with
   the first turn's refusal; S10 adds the units that start a turn to its predicate. `TurnEndRefusal` takes the campaign link for the soldier bonuses.
@@ -582,18 +580,66 @@ Port: `BattleTurns.cs` (`BattleState.EndTurn`, `TurnEndRefusal`), `BattleFirstTu
 - Verified: `BattleTurnEndTests` (41), `BattleFirstTurnTests`, `BattleEventFilterTests`, `BattleFireTests`, `BattleExplosionTests`, `BattleRuntimeTests`, `BattleSaveUnitTests`, `BattleMovementGroundworkTests`,
   `BattleThrowingTests` pass; `verify.py --quick` passed after the code map and the refusal inventory were regenerated; the driver runs the full suites.
 
+## S10 — The start of a unit's turn, environmental conditions
+
+Reference: `BattleUnit::prepareNewTurn`, `updateUnitStats`, `prepareTimeUnits`, `prepareEnergy`, `prepareHealth`, `prepareMana`, `prepareStun`, `prepareMorale`, `SavedBattleGame::endTurn`'s unit loop and
+`reviveUnconsciousUnits`' recovery, `NextTurnState::applyEnvironmentalConditionToFaction`, `Armor` and `RuleSoldierBonus`' six recovery fields, `RuleStatBonus::setTimeRecovery`, `setEnergyRecovery`, `setStunRecovery`.
+Port: `BattleUnitTurn.cs` (new: `PrepareNewTurn`, `UpdateUnitStats`, the six `Prepare*`, `ApplyEnvironmentalConditions`), `BattleTurns.cs` (`ChangeSide`'s unit loop, the selection), `BattleFirstTurn.cs`
+(the stage form is now `PrepareNewTurn(..., fullProcess: false)`; `RecoveryScriptRefusal`), the rules in `Oxce.Mods` (`RecoveryStatBonuses`, `RuntimeEnviroConditions`).
+
+- **Rules.** The `recovery` key of an armor and of a soldier bonus is no longer deferred: its six `RuleStatBonus` fields (`time`, `energy`, `morale`, `health`, `mana`, `stun`) load as coefficients
+  (`RecoveryStatBonuses` on `ArmorStatBonusRules.Recovery`, `SoldierBonusRule.Recovery` and `RuntimeSoldierBonusRule.Recovery`; the armor's defaults are the unit's time units, `energyRegen` and one stun, the rest and all
+  of a soldier bonus's add nothing). Only a scalar (script code) is still deferred, and `HasScript` names it. `RuntimeBattleUnitRule.BerserkChance` (33; -1 is one in three) and `RuntimeBattleRules.EnviroConditions`
+  (per enviro effects, the friendly, hostile and neutral condition: chance per turn, turn range, weapon or ammunition, side, body part) are new.
+- **`prepareNewTurn(fullProcess)`.** The flags reset (now with `HitByFire`), the stun counter up, a unit another side controlled returns to its side and recovers nothing; else `updateUnitStats(true, false)` and, for the full
+  process, `updateUnitStats(false, true)`; the stage form (first turn) stands a kneeling unit up instead. `updateUnitStats` sums the soldier's bonuses first (from `BattleRestoreCampaign.Soldiers` and
+  `CampaignState.SoldierBonuses`: commendation bonuses included) and then the armor's bonus reads the state as the previous stat left it, as the reference's argument order does. `prepareTimeUnits` and
+  `prepareEnergy` are as at the first turn (now with the bonuses); `prepareHealth` takes the fatal wounds and a burning unit's fire roll (`fireDamageRange` cut by the armor's `DT_IN` modifier) unless `HitByFire`, down
+  to four times the health below zero; `prepareMana`, `prepareStun` (a small unit heals while out, a big one only while it is not), and `prepareMorale` with the recovery and the **panic roll**
+  (`100 - 2 * morale`, berserk at the unit rule's `berserkChance` or one in three for a soldier, `wantsToSurrender`, `hasPanickedLastTurn`, bravery experience for an avoided roll above 1; an unconscious unit wants to
+  surrender at its wake-up). The plan's rows moved with it (S10 owns the roll, `isFearable` and `fearImmune` in the recovery; S11 keeps `handlePanickingPlayer`,
+  `handlePanickingUnit`, `UnitPanicBState` and `canPanic`). `prepareNewTurn` also calls `setWantToEndTurn(false)` on the AI module's unsaved flag; the AI is not ported, so the AI slice resets it there.
+- **`ChangeSide`'s unit loop**, in the reference's order: a hostile unit turned neutral rests at the aliens' turn (`updateUnitStats(false, true)`) and is hidden from X-COM at both non-X-COM turns, and at X-COM's turn
+  `prepareNewTurn` returns it to the aliens (its AI targets X-COM again), skipping the standard branch; every other unit prepares its turn when it is a unit of the side (`prepareNewTurn`), rests when it began on the side
+  (`updateUnitStats(false, true)`), and is hidden from X-COM when it is not X-COM's. `ReviveUnconsciousUnits(noTU: false)` recovers a waking unit's time units and energy through `updateUnitStats(true, false)`. `EndTurn`,
+  `StartFirstTurn` and `ReviveUnconsciousUnits` take the `BattleRestoreCampaign` (required for `EndTurn` and `StartFirstTurn`, and for `ReviveUnconsciousUnits` unless its time units are lost with
+  `noTU`, so a caller cannot drop the soldier bonuses unnoticed). `updateUnitStats` builds the soldier's bonus set once per call.
+- **The selection at X-COM's turn** starts from the neutral side's current selection and goes on while the unit found is not X-COM's (the reference loops forever when only that unit can be found; the port ends with no
+  selection).
+- **Environmental conditions** (`ApplyEnvironmentalConditions`, for the side whose turn `EndTurn` just started: the friendly condition at X-COM's, the hostile and neutral ones at the aliens' while an alien stands).
+  A faction whose condition the battle drew, X-COM not at turn 1, a chance per turn inside the turn range: each unit of the faction (the original one, not dead, not ignored) is hit on the chance by the weapon's damage
+  (`RandomDamage(power)`, no bonus) on the named or a random side and body part through `HurtByEnvironment` (a `UnitHit` with no attacker), then the casualties are checked with the hidden-explosion flag as the reference
+  does. The caller (S11's command) runs it after `EndTurn`, before the live-unit end check. The message and colour are presentation.
+- **Left out, with its refusal.** The recovery bonuses written as code and global events of the six parsers (and the soldier ones): `battle.turn-recovery-script-unsupported` (still branch 8), for a unit that wakes up
+  (time and energy only) and for a unit that starts a turn (all six); a coefficient form is evaluated natively. A soldier that has any bonus also runs `timeSoldierRecoveryBonusStats` and
+  `energySoldierRecoveryBonusStats` whenever its time units and energy recover (it prepares its first turn, wakes or starts a turn), so those two events refuse for such a soldier on every path.
+  An environmental condition with a chance per turn whose weapon or ammunition is no item of the mod (a crash in the reference) is refused by `TurnEndRefusal` before the side change
+  (`battle.environmental-condition-item-unknown`, ADR 0039). The reason `battle.unit-new-turn-unsupported` and `StartsNewTurn`'s refusal are gone; `StartsNewTurn` only feeds the
+  recovery gate. Not ported because the option is off: `areAllEnemiesNeutralized`.
+- **Changed tests.** The three recovery-script refusal tests (the first turn's, the soldier bonus's and a waking unit's) use the code form now (`recovery: {time: "return bonus;"}`), as the coefficient form is not a
+  script; the first-turn test that hand-builds a controlled unit gives it an armor; `BattleTurnEndTests` calls `EndTurn(link)`, and its two refusal tests moved to the scripted forms.
+- Audit closing: the soldier bonus recovery events (`BattleFirstTurnTests`, through a campaign whose soldiers have no bonus, then a link giving them one, for the first turn and a waking soldier), every
+  recovery event and a scripted soldier-bonus rest recovery at the gates, the environment's side and body part overrides, its dead, ignored and original-faction filter and its hidden-explosion casualties
+  (the notice a fatal wound gives a soldier is absent), the AI dropped on death by wounds and by fire, a fear-immune unit's morale, `TurnsSinceStunned`'s stop for a unit that is out and at 255, the unknown-item
+  refusal, the first turn's soldier-bonus time units through the command and a waking unit's armor and soldier-bonus recovery (`BattleCasualtyTests`). Mutation-checked: the hidden-explosion flag, the AI drop.
+- Tests (`BattleUnitTurnTests`, 43 cases, on the sight tests' flat arena): the default recovery and the flag resets with a kneeling unit staying down; the aliens' turn preparing only the aliens; the six armor recoveries and
+  their caps; a negative recovery; a soldier bonus through the link (with and without it); fatal wounds on health, time units and energy; death from bleeding as a casualty and the health floor; a burning unit; the
+  fire flag; the armor's fire resistance; stun in a small and a big unit, in and out; an out unit recovering nothing; a mind-controlled alien and soldier returning; a hostile unit turned neutral through the three sides; its AI
+  retargeting; an ignored unit; the panic roll's two outcomes, the soldier's one-in-three and the bravery experience; the recovery-script gate (coefficient, scripted, side, ignored); the environment (aliens at their turn,
+  X-COM at turn 1 and 2, the turn range, the chance, the draw, hostile and neutral together with a killed civilian, no alien standing, no enviro effects); the selection. Mutation-checked (each fails a test): the fire flag,
+  the stun rule for a big unit.
+- Verified: `BattleUnitTurnTests` (43), `BattleTurnEndTests` (41), `BattleFirstTurnTests` (58), `BattleCasualtyTests`, `BattleCasualtyFollowUpTests`, `BattleEventFilterTests`, `BattleRuntimeTests`, `BattleSaveUnitTests`,
+  `BattleMovementGroundworkTests`, `BattleThrowingTests`, `BattleFireTests`, `BattleExplosionTests`, `BattleCampaignSaveTests` and `Oxce.UnitTests` pass; `verify.py --quick` passed after the code map and the refusal
+  inventory were regenerated; the driver runs the full suites.
+
 ## Next
 
-1. S10 (the start of a unit's turn, environmental conditions), the first slice that retires an S9 refusal. What S9 leaves to build on: `BattleState.EndTurn` and `TurnEndRefusal` (the plan's S11 command wraps
-   them), `StartsNewTurn(unit, next)` names the units whose own turn S10 must port (`BattleUnit::prepareNewTurn`, `updateUnitStats(false, true)` for a unit that began on the side, the hostile unit
-   turned neutral; their calls belong in `ChangeSide`'s unit loop, before `SetSpotted(..., false)` and in the reference's order, and `battle.unit-new-turn-unsupported` retires with them),
-   `BattleUnit.HitByFire` (S10's `prepareHealth` reads it: `!_hitByFire && _fire > 0`; `prepareNewTurn` clears it), `BattleUnit.IsSurrendering` (cleared in `prepareNewTurn`), the environment's damage path
-   (`HurtByEnvironment`: `DamageUnit` from below with no attacker, then a `UnitHit`) for `NextTurnState`'s `applyEnvironmentalConditionToFaction`, `Options.AllowPsionicCapture` and
-   `CampaignCombatSettings.SurrenderMode`. The unit part of the new turn is the only thing that makes the first turn's `PrepareNewTurn(unit, equipment)` (the stage form) differ from the full one.
-   The caller of `EndTurn` runs `RunStates` then resolves the falls (`ResolveFalls`) after it and, for S11, the end-of-turn order `NextTurnState` adds. S10 must also: add the units that start a turn to
-   `RecoveryScriptRefusal`'s predicate in `TurnEndRefusal`, and start `SelectPlayerUnit` at X-COM's turn from the current selection (the neutral side's last one), as the reference's
-   `while (_selectedUnit && faction != PLAYER) selectNextPlayerUnit()` does (`ChangeSide`; the difference shows only once the neutral-to-X-COM refusal is lifted). Open refusals of this branch:
-   `battle.unit-new-turn-unsupported` (S10), `battle.turn-recovery-script-unsupported` for a waking unit at a side change (until the recovery scripts are bound) and
+1. S11 (morale, panic and the `EndTurn` command). What S10 leaves to build on: `BattleState.EndTurn(link)` (wrapped by the command, which then runs `RunStates`, `ResolveFalls`, `ApplyEnvironmentalConditions()` and, from
+   S12, the reinforcements, before the live-unit end check with `BattleTurnEnd.BattleComplete`), `ApplyEnvironmentalConditions` (its casualties join the turn's; the caller calls it once per `NextTurnState`: at X-COM's
+   turn and at the aliens' turn, and at the neutral side's turn only when the battle is complete there (the reference pushes `NextTurnState` then, and applies the hostile and neutral
+   conditions if an alien stands); its unknown-item case is already refused by `TurnEndRefusal`), the panic roll already done in `PrepareMorale` (units now come out of `EndTurn` with `Status` Panicking or Berserk, `WantsToSurrender` and
+   `HasPanickedLastTurn`: S11 handles them with `handlePanickingPlayer`, `handlePanickingUnit` and `UnitPanicBState` before the side's first command; the plan's S10 and S11 rows already say so), `BattleUnit.IsCheating` and the
+   unsaved counters S9 listed. Open refusals of this branch: `battle.turn-recovery-script-unsupported` (the scripted recovery forms, until the scripts are bound) and
    what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
    `getInventoryItem` and `getSpecialItem` rebuild the unit's list on every call. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are `item.Rule` and `item.BattleRule`; a code path
    that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`). Build on S4: new battle commands, events, views and reasons go in `Oxce.Gameplay.Contracts`
@@ -601,7 +647,7 @@ Port: `BattleTurns.cs` (`BattleState.EndTurn`, `TurnEndRefusal`), `BattleFirstTu
    interception queries) and the engine's geoscape screens name `Campaigns` and `Campaigns.World`: both allowed for now.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
-3. S10–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
+3. S11–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
    event type needs a row in `BattleEventAudience` (a test fails without it).
 4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
    in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result. The AI turn
