@@ -23,7 +23,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S6 rule references on units and items (A5, second part) | Done (uncommitted, audit findings closed) |
 | S7 battle script object model (C2, first part) | Done (uncommitted, audit findings closed; its 20 left-out declarations are S8's: 11 bound, 9 refused at the gate) |
 | S8 the visibility script family end to end (C2, second part) | Done (uncommitted, audit findings closed) |
-| S9 the end of a side's turn | Not started |
+| S9 the end of a side's turn | Done (uncommitted, awaiting audit) |
 | S10 the start of a unit's turn, environmental conditions | Not started |
 | S11 morale, panic and the `EndTurn` command | Not started |
 | S12 reinforcements | Not started |
@@ -144,6 +144,9 @@ Refusals this branch adds:
   or blast could convert or spawn, or (from S12) a wave that brings one, whose AI is not ported yet.
 - The interim `battle.reinforcements-unsupported` in `EndTurn` (S11 until S12): refused before any change when a wave
   could deploy in the span.
+- The interim `battle.unit-new-turn-unsupported` (S9, retired by S10): `BattleState.TurnEndRefusal` refuses a side change
+  that would run a unit's own new turn (`prepareNewTurn` for a unit of the side that begins, `updateUnitStats(false, true)`
+  for one that began on it, a hostile unit turned neutral).
 
 ## S1 — Session queries and unit ownership (B1, B4)
 
@@ -517,24 +520,88 @@ Reference: `Battlescape/TileEngine.cpp` (`visible`, `isTileInLOS`, `getVisibleDi
   tag classes (the lifted reader), `NamespaceLayeringTests` (4) and the private `PrivateBattleSaveTests` pass; `verify.py --quick` passed after the code map and the refusal inventory were regenerated; the
   driver runs the full suites.
 
+## S9 — The end of a side's turn
+
+Reference: `BattlescapeGame::endTurn`, `SavedBattleGame::endTurn` and `prepareNewTurn`, `BattleItem::fuseTimeEvent`, `fuseEndTurnUpdate`, `isOwnerIgnored`,
+`BattleUnit::updateTurnsSince`, `calculateEnviDamage`, `Tile::prepareNewTurn`'s `applyEnvi`, `BattlescapeGame::tallyUnits` and `isSurrendering`, `newTurnUpdateScripts`.
+Port: `BattleTurns.cs` (`BattleState.EndTurn`, `TurnEndRefusal`), `BattleFirstTurn.cs` (`Tally`), `BattleProximity.cs` (`ProximityAttack` with an owner).
+
+- **The entry.** `BattleState.EndTurn()` runs the end of the side on turn to its end and returns a `BattleTurnEnd` (the next side and turn, the casualties, the tally, `BattleComplete`, the outcome).
+  The reference runs the parts as states with `_triggerProcessed` and `_endTurnProcessed` re-entering `endTurn` after each push; with the states run to their end the order is linear:
+  `closeUfoDoors`; the timed items (not the neutral side's end); every terrain explosion; `fuseEndTurnUpdate` (not neutral); `SavedBattleGame::endTurn`; every terrain explosion again; `checkForCasualties`;
+  lighting (`LL_FIRE`, whole map) and `recalculateFOV`; the end check. The caller refuses with `TurnEndRefusal(content, link)` first, runs what the reference thinks after `endTurn` (a state the environment's damage queued, which
+  needs a mod's damage type that does not ignore self-destruct, by `RunStates`, then the falls the turn queued by `ResolveFalls`), and does what `NextTurnState` and `think` do next (S10-S12, S16). S11 registers the command.
+- **The timed items.** Every item whose owner is not out of the game: on a tile, or carried with `explodeInventory` 2 (anywhere) or 1 (not in a hand), a lit fuse at 0 of a default-behavior, non-instant item
+  rolls its `specialChance` (`RNG::percent`, one draw; `BattleState.FuseTimeEvent`) and goes off. A grenade explodes as `GetBeforeShoot(BA_TRIGGER_TIMED_GRENADE, carrier, item)` at the tile's centre
+  (plus half the carrier's height, minus the terrain level), the carrier the attacker or, for an item on the ground, the previous owner (`ProximityAttack` takes the owner; with none it is the
+  previous owner as before); other items are removed, a special weapon only loses its fuse. A fuse that fails its chance goes back to 1 (`BFT_SET`) or off, and the end-of-turn update then burns a set fuse
+  down to 0 in the same turn, as the reference does. The explosions are pushed with `statePushNext`: the first starts at once and each later one goes right behind the running state, so with several the run order is the 1st, the Nth, ..., the 2nd
+  (as in the reference's list). `fuseEndTurnUpdate`
+  burns a lit fuse over 0 of a default-behavior, non-instant item down a turn.
+- **`SavedBattleGame::endTurn`.** The turret reset (`SetDirection(Direction)` for every unit that began on another side); the side order Player, Hostile, Neutral, Player (the turn counts at the last change);
+  X-COM's selection kept in `LastSelectedUnitId` (new, unsaved) and returned at its next turn when it is still selectable, else `selectNextPlayerUnit`; `IsCheating` (new, unsaved, as `_cheating`: a turn
+  past half the cheat turn with at most two aliens left, or past the cheat turn, from the fresh tally); at X-COM's turn `updateTurnsSince` for every unit that is in the game (with the cheat zeroing the
+  units' hostile entry); the new side's `turnsSinceSeen` up by one; every unit that X-COM does not control hidden (`SetSpotted(unit, Player, false)`: the port's per-faction form of `setVisible(false)`, which
+  the closing field of view undoes where X-COM sees); the danger flags cleared; `newTurnUpdateScripts`' port part (`ReviveUnconsciousUnits(false)`, `ConvertInfected`; the scripts are refused); at the aliens'
+  and the neutral turn `selectNextPlayerUnit` selects a unit of that side. `AIModule::reset` clears two unsaved counters (`_escapeTUs`, `_ambushTUs`) that `BattleAiState` does not have yet: S17 adds them.
+- **`SavedBattleGame::prepareNewTurn`** at the change from the neutral side: `SpreadFireAndSmoke` with its `environment` callback now doing `Tile::applyEnvi` (a fire gives the unit on the tile, and the unconscious
+  bodies lying there, `setEnviFire(smoke)` unless it burns floors; smoke without fire `setEnviSmoke(smoke / 4 + 1)`, above water only), then every unit's `calculateEnviDamage`: fire damage (`DT_IN`, from below,
+  no attacker, `HitByFire`) and a roll to set the unit alight (`40 * modifier` percent, `generate(0, 5 * modifier)` turns, raising `UnitIgnited`), then smoke damage (`DT_SMOKE`, new `BattleDamageTypes.Smoke`).
+  Each hurt raises `UnitHit` with no attacker. `FireMaxHit`, `SmokeMaxHit` and `HitByFire` are new runtime state on the unit (`HitByFire` is cleared by S10's `prepareNewTurn`).
+- **`tallyUnits`** (`BattleState.Tally`, which the briefing and the first turn already used) is now the reference's: a hostile unit that X-COM controls under the new option
+  `BattleOptions.AllowPsionicCapture` (off) is not counted when capturable, nor is a capturable one that `isSurrendering`: the mod's new `surrenderMode` (`CampaignCombatSettings.SurrenderMode`) 1 for
+  `canSurrender` and panic or berserk, 2 for `canSurrender` and `wantsToSurrender`, 3 for empty hands and `wantsToSurrender`, and `autoSurrender` under any mode above 0 (the unit rule's new
+  `CanSurrender` and `AutoSurrender`). The decision is kept on the unit (`IsSurrendering`, cleared by the unit's own new turn: S10), which the first tally under mode 1 and an `autoSurrender` alien already uses
+  (the briefing then finds no live aliens). `BattleTally.InExit` counts X-COM's units on an end-point tile (special type 13) that are not banned from the next stage, which `FORCE_ABORT` reports; the entrance, field and VIP
+  counts only feed the abort screen (branch 7).
+- **The end check.** After the lighting and sight: a destroyed objective with `MUST_DESTROY` (type 14) records `BattleOutcome(saveAborted, finishAbort, count)` as `(false, false, liveSoldiers)`, else a turn limit passed records by the chrono trigger
+  `FORCE_ABORT` (true, true, `inExit`), `FORCE_WIN` and `FORCE_WIN_SURRENDER` (false, false, live soldiers), `FORCE_LOSE` and anything else (true, false, 0): the reference sets the save's aborted flag
+  for both aborts but passes `finishBattle` the abort argument for `FORCE_ABORT` only (a lose is `finishBattle(false, 0)`, which picks the lose cutscene). `PendingOutcome` holds it and `BattleOutcomePending` announces it; `EndTurn` then returns
+  before the next turn screen. `BattleTurnEnd.BattleComplete` is `endTurn`'s `battleComplete` (no live aliens unless the VIP rules say killing them is not enough, or no live soldiers) for S11's `NextTurnState` decision.
+  `battle.outcome-unsupported` (refusing later commands and saving) is S11's, the first command that can reach a pending outcome.
+- **New contracts.** `BattleSideChanged(turn, side)` and `BattleOutcomePending(saveAborted, abort, count)` (unit-less rows in `BattleEventAudience`); the reason `battle.unit-new-turn-unsupported`.
+- **Left out, with its refusal.** The start of a unit's turn (`prepareNewTurn`, `updateUnitStats(false, true)`): `TurnEndRefusal` returns `battle.unit-new-turn-unsupported` before any change when a unit in the game
+  would run one for the next side (a unit of the next side or that began on it; a hostile unit turned neutral). S10 replaces the refusal with the port. The new-turn scripts: `battle.new-turn-script-unsupported`
+  (`NewTurnScriptRefusal`, now shared with the first turn's refusal), and the visibility and combat script gates as at the first turn. The recovery scripts of a unit that wakes up at a side change
+  (`reviveUnconsciousUnits(false)` runs the armor's and soldier bonuses' time and energy recovery scripts): `battle.turn-recovery-script-unsupported`, from `RecoveryScriptRefusal`, shared with
+  the first turn's refusal; S10 adds the units that start a turn to its predicate. `TurnEndRefusal` takes the campaign link for the soldier bonuses.
+- **Reference effects kept.** `Tally` records a surrender decision on the unit and marks the state changed, also when the command that tallied then refuses (`ConfirmBriefing`'s no-live-aliens refusal):
+  the reference's `isSurrendering` does the same and the decision holds for the turn (idempotent).
+- Not ported because the option is off: `_allEnemiesNeutralized` (`battleAutoEnd`, the preview), debug play, `isPreview`. The reference's UI part of `endTurn` (cursor, info boxes, camera, `updateSoldierInfo`) is Phase 8.
+- Closed after the audit: the lose outcome's two bits, the waking unit's recovery-script refusal, the status record, and tests for the UFO doors, the waking and infected units, an ignored owner's burning
+  fuse, the original-faction selection, the casualty path clearing the last selection, the armor's fire resistance, the fire light, the hostile-turned-neutral unit, the three gates, the order of
+  several grenades (a first, last, ..., second order), the surrender decision's revision, and a unit killed by fire leaving no state (the base fire and smoke types ignore self-destruct). `Depth` has an internal setter.
+- Tests (`BattleTurnEndTests`, 41 cases, on the throwing tests' arena): a grenade on the ground with its previous owner as the attacker; `explodeInventory` 0, 1 (hand and backpack) and 2 with the carrier as
+  the attacker at half its height; the neutral side's end leaving fuses; the fuse burning down a turn and going off at the next side's end; which fuses burn down (instant, throw trigger); an expiring item
+  removed and a special weapon only unfused; a failed special chance for a set and a fixed fuse; an ignored owner's item; a terrain explosion before the change and one the change starts (a burnt-out barrel); the
+  three-step side order with the selection and the turn count; a last selected unit that cannot be selected; the turret reset; the turns-since counters at X-COM's turn only; the turns-since-seen of the new
+  side; the cheat conditions (turn, half turn with at most two aliens); the hiding and its undoing by sight; the refusals (units, scripts); smoke stunning a unit, none underwater; fire hurting, igniting and
+  sparing a floor burner; an unconscious body in smoke; the surrender modes and their keys (12 cases), a decision that holds, the auto-surrender briefing; psi capture (option, capturable); the exit count
+  (banned, summoned); the `MUST_DESTROY` outcome and a non-matching objective; each chrono trigger with the exit count; `BattleComplete` with the VIP rule; casualties of the explosions. Mutation-checked
+  (each fails a test): the neutral side's grenades, the cheat count condition, smoke under water, the exit ban, the hiding, the second terrain explosion pass.
+- Verified: `BattleTurnEndTests` (41), `BattleFirstTurnTests`, `BattleEventFilterTests`, `BattleFireTests`, `BattleExplosionTests`, `BattleRuntimeTests`, `BattleSaveUnitTests`, `BattleMovementGroundworkTests`,
+  `BattleThrowingTests` pass; `verify.py --quick` passed after the code map and the refusal inventory were regenerated; the driver runs the full suites.
+
 ## Next
 
-1. S9 (the end of a side's turn), the first slice after the script work. What S8 leaves to build on: scripts run through `IBattleHooks` with the content's hooks installed by `BattleState.Restore` and
-   `CampaignBattles.SetBattle` (only when the gate passes), a script host per battle (`BattleState.ScriptHost`, made by the hooks with the content's tag table), `BattleVisibilityScripts` as the pattern for the next family
-   (`For(content)`, an invocation per armor type, a gate that refuses unbound declarations before any change, zero allocation per run: split the cache hit from the build so no closure is made on
-   the hit), and `ScriptTagTable` as the shared tag reader. The unit's and the item's own script values are still null unless a save gave them; the first slice that sets one (a writable family, branch 8)
-   creates them. Open refusals of S8: `battle.visibility-script-binding-unsupported` (the eight `RuleMod` offsets and `GeoscapeSoldier` own tags; branch 8 binds the offsets if the loader keeps the runtime
-   sets, and the soldier's own tags if the campaign soldier keeps them). Known cost: `getInventoryItem` and `getSpecialItem` rebuild and sort the unit's list on every call and loop step
-   (O(n^2 log n) over a loop of n items); cache the list per call when it shows up. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are
-   `item.Rule` and `item.BattleRule`; a code path that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`).
-   Build on S4: new battle commands, events, views and reasons go in
-   `Oxce.Gameplay.Contracts` (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still
-   needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's interception queries) and the engine's geoscape
-   screens name `Campaigns` and `Campaigns.World`: both allowed for now. S3–S8 (the audit rows) come before S9, the first rule
-   slice. The only refusal of this branch's own that is open is S8's `battle.visibility-script-binding-unsupported` (above; branch 8 owns its end).
+1. S10 (the start of a unit's turn, environmental conditions), the first slice that retires an S9 refusal. What S9 leaves to build on: `BattleState.EndTurn` and `TurnEndRefusal` (the plan's S11 command wraps
+   them), `StartsNewTurn(unit, next)` names the units whose own turn S10 must port (`BattleUnit::prepareNewTurn`, `updateUnitStats(false, true)` for a unit that began on the side, the hostile unit
+   turned neutral; their calls belong in `ChangeSide`'s unit loop, before `SetSpotted(..., false)` and in the reference's order, and `battle.unit-new-turn-unsupported` retires with them),
+   `BattleUnit.HitByFire` (S10's `prepareHealth` reads it: `!_hitByFire && _fire > 0`; `prepareNewTurn` clears it), `BattleUnit.IsSurrendering` (cleared in `prepareNewTurn`), the environment's damage path
+   (`HurtByEnvironment`: `DamageUnit` from below with no attacker, then a `UnitHit`) for `NextTurnState`'s `applyEnvironmentalConditionToFaction`, `Options.AllowPsionicCapture` and
+   `CampaignCombatSettings.SurrenderMode`. The unit part of the new turn is the only thing that makes the first turn's `PrepareNewTurn(unit, equipment)` (the stage form) differ from the full one.
+   The caller of `EndTurn` runs `RunStates` then resolves the falls (`ResolveFalls`) after it and, for S11, the end-of-turn order `NextTurnState` adds. S10 must also: add the units that start a turn to
+   `RecoveryScriptRefusal`'s predicate in `TurnEndRefusal`, and start `SelectPlayerUnit` at X-COM's turn from the current selection (the neutral side's last one), as the reference's
+   `while (_selectedUnit && faction != PLAYER) selectNextPlayerUnit()` does (`ChangeSide`; the difference shows only once the neutral-to-X-COM refusal is lifted). Open refusals of this branch:
+   `battle.unit-new-turn-unsupported` (S10), `battle.turn-recovery-script-unsupported` for a waking unit at a side change (until the recovery scripts are bound) and
+   what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
+   `getInventoryItem` and `getSpecialItem` rebuild the unit's list on every call. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are `item.Rule` and `item.BattleRule`; a code path
+   that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`). Build on S4: new battle commands, events, views and reasons go in `Oxce.Gameplay.Contracts`
+   (`NamespaceLayeringTests` fails when `Sessions` or `Oxce.Engine` names a `Battles` type, and a new battle event type still needs a `BattleEventAudience` row). `Sessions` names `Campaigns.World` (S3's
+   interception queries) and the engine's geoscape screens name `Campaigns` and `Campaigns.World`: both allowed for now.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
-3. S9–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
+3. S10–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
    event type needs a row in `BattleEventAudience` (a test fails without it).
 4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
    in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result. The AI turn

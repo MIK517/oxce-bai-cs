@@ -206,6 +206,8 @@ public sealed class RuntimeBattleEquipment
             Intelligence = rule.Value.Integers["intelligence"],
             SniperPercentage = rule.Value.Integers["sniper"],
             Capturable = rule.Value.Booleans["capturable"],
+            AutoSurrender = rule.Value.Booleans["autoSurrender"],
+            CanSurrender = rule.Value.Booleans["canSurrender"] || rule.Value.Booleans["autoSurrender"],
             Cosmetic = rule.Value.Booleans["cosmetic"],
             MoraleLossWhenKilled = rule.Value.Integers["moraleLossWhenKilled"],
             SpotterDuration = rule.Value.Integers["spotter"] == -1 ? rule.Value.Integers["intelligence"] : rule.Value.Integers["spotter"],
@@ -654,6 +656,10 @@ public sealed record RuntimeBattleUnitRule(
 
     /// <summary>Unit::isCapturable (<c>capturable</c>) and getMoraleLossWhenKilled (<c>moraleLossWhenKilled</c>, 100).</summary>
     public bool Capturable { get; init; } = true;
+
+    /// <summary>Unit::autoSurrender (<c>autoSurrender</c>) and canSurrender (<c>canSurrender</c> or <c>autoSurrender</c>).</summary>
+    public bool AutoSurrender { get; init; }
+    public bool CanSurrender { get; init; }
 
     /// <summary>Unit::isCosmetic (<c>cosmetic</c>): a unit whose kills and deaths the statistics do not count.</summary>
     public bool Cosmetic { get; init; }

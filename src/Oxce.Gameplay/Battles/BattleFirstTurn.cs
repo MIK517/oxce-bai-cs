@@ -7,8 +7,11 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
 
-/// <summary>BattlescapeGame::tallyUnits' live counts: aliens (units of the aliens' side) and X-COM soldiers.</summary>
-internal readonly record struct BattleTally(int LiveAliens, int LiveSoldiers);
+/// <summary>
+/// BattlescapeGame::tallyUnits' counts: live aliens (units of the aliens' side), live X-COM soldiers, and the soldiers standing in the exit area
+/// that stay in the next stage (<c>inExit</c>, which a forced abort reports).
+/// </summary>
+internal readonly record struct BattleTally(int LiveAliens, int LiveSoldiers, int InExit = 0);
 
 /// <summary>
 /// The briefing and the first turn (Phase 7 branch 3 S3): <c>BriefingState</c>'s naming, <c>spawnFromPrimedItems</c>,
@@ -63,27 +66,80 @@ internal sealed partial class BattleState
         return CheckForCasualties(null, default, hiddenExplosion: true);
     }
 
-    /// <summary>BattlescapeGame::tallyUnits for the counts the briefing and the first turn read: units that are not out (or are over
-    /// the out threshold but turn into another unit), by original faction. Surrender mode, captured units and the exit areas
-    /// are branch 7's. A surrendering alien still counts (surrender mode is branch 7's).</summary>
+    /// <summary>
+    /// BattlescapeGame::tallyUnits: units that are not out (or are over the out threshold but turn into another unit), by original faction. A
+    /// hostile unit that X-COM mind controls is not counted under <see cref="BattleOptions.AllowPsionicCapture"/> when it can be captured, nor is a
+    /// capturable one that <see cref="IsSurrendering"/> (which keeps its decision for the turn, as the reference does). A summoned X-COM unit counts
+    /// for nothing; the others count as soldiers (or as aliens while mind controlled) and, standing on an exit tile, as in the exit
+    /// (<see cref="BattleTally.InExit"/>: the units of the end point that stay in the next stage). The entrance, field and VIP counts only feed the
+    /// abort screen's lines (branch 7).
+    /// </summary>
     internal BattleTally Tally()
     {
         var aliens = 0;
         var soldiers = 0;
+        var inExit = 0;
+        var surrenderMode = Rules?.Campaign.Combat.SurrenderMode ?? 0;
         foreach (var unit in _units)
         {
             if (unit.IsOut || unit.IsOutThresholdExceeded && unit.SpawnUnit.Length == 0) continue;
             if (unit.OriginalFaction == BattleFaction.Hostile)
             {
-                aliens++;
+                if (Options.AllowPsionicCapture && unit.Faction == BattleFaction.Player && IsCapturable(unit))
+                {
+                    // don't count psi-captured units
+                }
+                else if (IsSurrenderingNow(unit, surrenderMode) && IsCapturable(unit))
+                {
+                    // don't count surrendered units
+                }
+                else
+                {
+                    aliens++;
+                }
             }
             else if (unit.OriginalFaction == BattleFaction.Player && !unit.SummonedPlayerUnit)
             {
+                if (unit.Position is { } at && Map.FloorSpecialType(Map.TileIndex(at)) == EndPointTileType && !unit.BannedInNextStage) inExit++;
                 if (unit.Faction == BattleFaction.Player) soldiers++;
                 else aliens++;
             }
         }
-        return new(aliens, soldiers);
+        return new(aliens, soldiers, inExit);
+    }
+
+    /// <summary>SpecialTileType END_POINT: the tiles of the exit area.</summary>
+    internal const int EndPointTileType = 13;
+
+    /// <summary>
+    /// BattlescapeGame::isSurrendering: a unit that has decided to surrender this turn keeps its decision; under the mod's surrender mode an
+    /// auto-surrendering unit does, mode 1 a unit that can surrender and panics or runs berserk, mode 2 one that can and wants to, and mode 3 one
+    /// with empty hands that wants to. The decision is kept on the unit (<see cref="BattleUnit.IsSurrendering"/>) until its next turn.
+    /// </summary>
+    private bool IsSurrenderingNow(BattleUnit unit, int surrenderMode)
+    {
+        if (unit.IsSurrendering) return true;
+        var rule = unit.UnitRule;
+        // The reference reads the unit rule of a unit that began as an alien, which always has one.
+        if (surrenderMode > 0 && rule is { AutoSurrender: true })
+        {
+            unit.IsSurrendering = true;
+            MarkChanged();
+            return true;
+        }
+        var surrenders = surrenderMode switch
+        {
+            1 => rule is { CanSurrender: true } && unit.Status is BattleUnitStatus.Panicking or BattleUnitStatus.Berserk,
+            2 => rule is { CanSurrender: true } && unit.WantsToSurrender,
+            3 => HandWeapon(unit, LeftHand) is null && HandWeapon(unit, RightHand) is null && unit.WantsToSurrender,
+            _ => false,
+        };
+        if (surrenders)
+        {
+            unit.IsSurrendering = true;
+            MarkChanged();
+        }
+        return unit.IsSurrendering;
     }
 
     /// <summary>
@@ -275,27 +331,25 @@ internal sealed partial class BattleState
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (HasEventPlan(content, "newTurnUnit") || HasEventPlan(content, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        foreach (var unit in _units)
-        {
-            if (unit.Status == BattleUnitStatus.IgnoreMe) continue;
-            if (HasRuleScript(content, "armors", unit.ArmorId, "newTurnUnit")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        }
-        foreach (var item in _items)
-        {
-            var owner = item.OwnerUnitId is { } id ? UnitById(id) : null;
-            if (owner?.Status == BattleUnitStatus.IgnoreMe) continue;
-            if (HasRuleScript(content, "items", item.ItemType, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        }
+        if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
         if (VisibilityScriptRefusal(content) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content) is { } combat) return combat;
+        // (Any side's unit wakes up; only X-COM's live units prepare their first turn.)
+        return RecoveryScriptRefusal(content, campaign, static unit => unit.OriginalFaction == BattleFaction.Player && !unit.IsOut);
+    }
+
+    /// <summary>
+    /// The time and energy recovery scripts (the armor's and the soldier bonuses', and the global events) run for a unit that wakes up
+    /// (<c>reviveUnconsciousUnits(false)</c> recovers a small unconscious unit's time units as a unit of the new turn does) and for a unit
+    /// <paramref name="preparesTurn"/> says starts a turn; the reference runs them and script bindings in battle are branch 8's.
+    /// </summary>
+    private CampaignReason? RecoveryScriptRefusal(RuntimeContent content, BattleRestoreCampaign campaign, Func<BattleUnit, bool> preparesTurn)
+    {
         foreach (var unit in _units)
         {
-            // reviveUnconsciousUnits(false) recovers the time units of a small unconscious unit that wakes up, as a unit of the new turn does.
             var wakes = unit.ArmorSize == 1 && unit.Status == BattleUnitStatus.Unconscious && !unit.IsOutThresholdExceeded;
-            // (Any side's unit wakes up; only X-COM's live units prepare their first turn.)
-            if (!wakes && (unit.OriginalFaction != BattleFaction.Player || unit.IsOut)) continue;
+            if (!wakes && !preparesTurn(unit)) continue;
             if (HasEventPlan(content, "timeRecoveryBonusStats") || HasEventPlan(content, "energyRecoveryBonusStats") ||
                 HasRuleScript(content, "armors", unit.ArmorId, "timeRecoveryBonusStats") ||
                 HasRuleScript(content, "armors", unit.ArmorId, "energyRecoveryBonusStats"))
@@ -308,6 +362,28 @@ internal sealed partial class BattleState
                         HasRuleScript(content, "soldierBonuses", id, "energySoldierRecoveryBonusStats"))
                         return BattleFlowReasons.TurnRecoveryScriptUnsupported;
                 }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// <c>newTurnUpdateScripts</c>' scripts (the armor's <c>newTurnUnit</c> of a unit still in play, an item's <c>newTurnItem</c> unless its owner is out of
+    /// the game, and the global events of those names) run at the first turn and at every side change; the reference runs them, and script bindings in
+    /// battle are branch 8's.
+    /// </summary>
+    internal CampaignReason? NewTurnScriptRefusal(RuntimeContent content)
+    {
+        if (HasEventPlan(content, "newTurnUnit") || HasEventPlan(content, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
+        foreach (var unit in _units)
+        {
+            if (unit.Status == BattleUnitStatus.IgnoreMe) continue;
+            if (HasRuleScript(content, "armors", unit.ArmorId, "newTurnUnit")) return BattleFlowReasons.NewTurnScriptUnsupported;
+        }
+        foreach (var item in _items)
+        {
+            var owner = item.OwnerUnitId is { } id ? UnitById(id) : null;
+            if (owner?.Status == BattleUnitStatus.IgnoreMe) continue;
+            if (HasRuleScript(content, "items", item.ItemType, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
         }
         return null;
     }

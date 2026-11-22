@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 289 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 290 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 373 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 374 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -353,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 289 files.
+`src/Oxce.Gameplay` - 290 files.
 
 ### `Oxce.Gameplay`
 
@@ -704,6 +704,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BriefingOpened` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing named the mission target and the craft or base.
 - `BriefingConfirmed` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing was confirmed; primed spawn items created units and items.
 - `BattleFirstTurnStarted` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The first turn began (turn 1, the X-COM side).
+- `BattleSideChanged` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A side's turn ended and the next side's began (`SavedBattleGame::endTurn`): the turn counts up when the neutral side hands over to X-COM.
+- `BattleOutcomePending` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The end of a side's turn found the battle over (`BattlescapeGame::endTurn` calling `finishBattle`): a destroyed objective that must be de...
 - `BattleBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - What the briefing screen shows (`BriefingState`): title and description keys, music, background and cutscene, the palette and text offset...
 - `IBattleBriefingQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing of the current battle, or null while there is none or it is in progress.
 - `BattleUnitView` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A unit as a viewer sees it.
@@ -1404,7 +1406,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 373 files.
+`tests/Oxce.CompatibilityTests` - 374 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1417,7 +1419,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>365 test classes</summary>
+<details><summary>366 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1461,6 +1463,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleStartTests` ([BattleStartTests.cs](../tests/Oxce.CompatibilityTests/BattleStartTests.cs))
 - `BattleTerrainLoaderTests` ([BattleTerrainLoaderTests.cs](../tests/Oxce.CompatibilityTests/BattleTerrainLoaderTests.cs))
 - `BattleThrowingTests` ([BattleThrowingTests.cs](../tests/Oxce.CompatibilityTests/BattleThrowingTests.cs))
+- `BattleTurnEndTests` ([BattleTurnEndTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnEndTests.cs))
 - `BattleTurnKneelTests` ([BattleTurnKneelTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnKneelTests.cs))
 - `BattleViewTests` ([BattleViewTests.cs](../tests/Oxce.CompatibilityTests/BattleViewTests.cs))
 - `BattleVisibilityScriptTests` ([BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs))

@@ -44,6 +44,9 @@ internal sealed record BattleOptions
     /// <summary><c>Options::oxceReactionFireThreshold</c>: the hit chance X-COM's reactors must reach to react (0, off).</summary>
     public int ReactionFireThreshold { get; init; }
 
+    /// <summary><c>Options::allowPsionicCapture</c>: a hostile unit that X-COM mind controls is not counted among the live aliens (off).</summary>
+    public bool AllowPsionicCapture { get; init; }
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 }

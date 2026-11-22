@@ -15,6 +15,9 @@ internal static class BattleDamageTypes
     /// <summary>The base <c>DT_IN</c>: <c>FireThreshold</c> 0, <c>ToTile</c> 0, <c>TileDamageMethod</c> 2, damage rolled in the fire damage range.</summary>
     public static RuntimeItemDamageRule Fire { get; } = RuntimeItemDamageRule.Predefined(RuntimeItemDamageRule.DamageIncendiary);
 
+    /// <summary>The base <c>DT_SMOKE</c>: the smoke's damage to a unit in the environment's turn.</summary>
+    public static RuntimeItemDamageRule Smoke { get; } = RuntimeItemDamageRule.Predefined(RuntimeItemDamageRule.DamageSmoke);
+
     /// <summary>getTileFinalDamage(getRandomDamageForTile(power, damage)).</summary>
     public static int TileDamage(RuntimeItemDamageRule type, IRandomSource random, int power, int damage) =>
         type.TileFinalDamage(type.RandomDamageForTile(power, damage, random), random);

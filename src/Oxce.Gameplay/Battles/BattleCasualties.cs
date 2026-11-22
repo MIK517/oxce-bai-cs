@@ -186,6 +186,7 @@ internal sealed partial class BattleState
     {
         if (SelectedUnitId == unit.Id) SelectedUnitId = null;
         if (UndoUnitId == unit.Id) UndoUnitId = null;
+        if (LastSelectedUnitId == unit.Id) LastSelectedUnitId = null;
     }
 
     // ---- BattlescapeGame::checkForCasualties ----

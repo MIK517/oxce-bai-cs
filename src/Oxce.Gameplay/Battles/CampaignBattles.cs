@@ -307,6 +307,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // The battlescape's constructor runs checkForCasualties before the spawn. It changes nothing a second time, so the refusals
         // that need its result (no live aliens, the trial spawn) leave the battle as the reference has it.
         battle.OpenBattlescape();
+        // The tally records the decision of a unit that surrenders (the reference's isSurrendering does, and the decision holds for the turn): a unit
+        // that decides now keeps it when this command refuses, as it would have in the reference. That change is idempotent and marks the state changed.
         // The reference spawns first and tallies after: aliens that only the primed items bring count. Without any alien now, a
         // battle is refused here when no spawn could add one, and otherwise once a trial spawn on a copy shows none arriving.
         var noAliensYet = battle.Tally().LiveAliens == 0;

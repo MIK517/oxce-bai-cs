@@ -63,6 +63,9 @@ public sealed record CampaignCombatSettings
     /// <summary>Mod::getTuRecoveryWakeUpNewTurn (<c>tuRecoveryWakeUpNewTurn</c>): the percentage of time units a unit that wakes up at the new turn recovers.</summary>
     public int TuRecoveryWakeUpNewTurn { get; init; } = 100;
 
+    /// <summary>Mod::getSurrenderMode (<c>surrenderMode</c>, 0 off): 1 a panicking or berserk unit that can surrender does, 2 one that wants to, 3 one with empty hands that wants to.</summary>
+    public int SurrenderMode { get; init; }
+
     /// <summary>Mod::getStunningImprovesMorale and getStatisticalBulletConservation.</summary>
     public bool StunningImprovesMorale { get; init; }
     public bool StatisticalBulletConservation { get; init; }

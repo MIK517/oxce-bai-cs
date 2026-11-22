@@ -26,6 +26,18 @@ internal sealed partial class BattleState
     /// <summary>SavedBattleGame::getUndoUnit's ID, or null.</summary>
     public int? UndoUnitId { get; internal set; }
 
+    /// <summary>
+    /// SavedBattleGame's <c>_lastSelectedUnit</c>'s ID, or null: the X-COM unit selected when its side's turn ended, selected again when the next
+    /// turn starts. Runtime state (the reference does not save it).
+    /// </summary>
+    public int? LastSelectedUnitId { get; internal set; }
+
+    /// <summary>
+    /// SavedBattleGame's <c>_cheating</c>: from the turn the aliens have been given up on (a turn past <see cref="BattleState.CheatTurn"/>, or past
+    /// half of it with at most two aliens left) the AI knows where X-COM's units are. Runtime state (not saved; a load starts at false).
+    /// </summary>
+    public bool IsCheating { get; internal set; }
+
     private readonly SortedDictionary<string, int> _reinforcementsMemory = new(StringComparer.Ordinal);
 
     /// <summary>SavedBattleGame's <c>_reinforcementsMemory</c>: how often each reinforcement wave has come.</summary>

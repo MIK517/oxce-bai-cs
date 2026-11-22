@@ -49,6 +49,9 @@ internal static class BattleFlowReasons
 
     internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
         "A unit's time unit or energy recovery is scripted or comes from soldier bonuses; recovery scripts arrive with Phase 7 branch 8.");
+
+    internal static readonly CampaignReason UnitNewTurnUnsupported = new("battle.unit-new-turn-unsupported",
+        "The side change would start a unit's turn (its time units, energy, health, stun and morale recovery); the start of a unit's turn arrives with Phase 7 branch 6.");
 }
 
 /// <summary>The reasons the melee attack command refuses (Phase 7 branch 5 S6).</summary>

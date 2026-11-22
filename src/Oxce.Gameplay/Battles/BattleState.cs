@@ -59,7 +59,7 @@ internal sealed partial class BattleState
     public string AlienCustomMission { get; init; } = "";
 
     /// <summary>SavedBattleGame::getDepth: 0 above water, otherwise the underwater depth.</summary>
-    public int Depth { get; init; }
+    public int Depth { get; internal set; }
 
     /// <summary>SavedBattleGame::getGlobalShade (0-15).</summary>
     public int GlobalShade { get; init; }

@@ -218,6 +218,7 @@ internal static class CampaignStartSettingsComposer
             CloseQuartersSneakUpGlobal = Read(root, "closeQuartersSneakUpGlobal", combat.CloseQuartersSneakUpGlobal),
             NoLosAccuracyPenaltyGlobal = Read(root, "noLOSAccuracyPenaltyGlobal", combat.NoLosAccuracyPenaltyGlobal),
             ExplodeInventoryGlobal = Read(root, "explodeInventoryGlobal", combat.ExplodeInventoryGlobal),
+            SurrenderMode = Read(root, "surrenderMode", combat.SurrenderMode),
             StunningImprovesMorale = Read(root, "stunningImprovesMorale", combat.StunningImprovesMorale),
             StatisticalBulletConservation = Read(root, "statisticalBulletConservation", combat.StatisticalBulletConservation),
             TuRecoveryWakeUpNewTurn = Read(root, "tuRecoveryWakeUpNewTurn", combat.TuRecoveryWakeUpNewTurn),

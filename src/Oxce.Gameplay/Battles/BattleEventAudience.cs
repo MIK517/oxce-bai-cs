@@ -46,7 +46,7 @@ internal static class BattleEventAudience
     /// <summary>The battle's events that name no unit and no place: every viewer gets them.</summary>
     internal static readonly IReadOnlySet<Type> UnitLess = new HashSet<Type>
     {
-        typeof(BattleStarted), typeof(BriefingOpened), typeof(BriefingConfirmed),
+        typeof(BattleStarted), typeof(BriefingOpened), typeof(BriefingConfirmed), typeof(BattleSideChanged), typeof(BattleOutcomePending),
     };
 
     /// <summary>The event types with a rule (a unit-naming one).</summary>
