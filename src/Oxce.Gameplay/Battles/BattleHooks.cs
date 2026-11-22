@@ -30,6 +30,9 @@ internal readonly record struct BattleReactionHookContext(BattleUnit Target, Bat
 internal record struct BattleHealing(int Action, int BodyPart, int WoundRecovery, int HealthRecovery, int EnergyRecovery, int StunRecovery, int ManaRecovery, int MoraleRecovery,
     int PainKillerPercent);
 
+/// <summary>The values <c>ModScript::SkillUseUnit</c> may change: whether the action the skill chose goes on, and whether the skill's cost is spent now.</summary>
+internal readonly record struct BattleSkillUseValues(bool ContinueAction, bool SpendCost);
+
 /// <summary>Where a stat bonus is read (<c>RuleItem</c>'s <c>*BonusStats</c> parsers); the scripted form of each is a hook in branch 8.</summary>
 internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge, PsiDefence }
 
@@ -99,6 +102,12 @@ internal interface IBattleHooks
 
     /// <summary><c>ModScript::HealUnit</c> (the target's armor, <c>TileEngine::medikitUse</c>): the values the use applies, as the medikit's rules gave them.</summary>
     BattleHealing HealUnit(in BattleAttack attack, BattleUnit target, BattleHealing healing) => healing;
+
+    /// <summary>
+    /// <c>ModScript::SkillUseUnit</c> (<c>TileEngine::skillUse</c>, the skill's own script): the actor, the weapon the skill chose (null for none), the skill, the action it targets, and whether the
+    /// actor can pay the skill's cost (<c>haveTU</c>), with the values the script may change.
+    /// </summary>
+    BattleSkillUseValues SkillUseUnit(BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values) => values;
 
     /// <summary>A stat bonus (<c>damageBonusBonusStats</c> and the like): the bonus the unit and item give, as the coefficients computed it.</summary>
     int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value) => value;

@@ -46,7 +46,7 @@ public sealed partial class CampaignState
                 string research when tag.Owner == "RuleResearch" => _priceRuleTags!.GetValueOrDefault(("research", research, tag.Name)),
                 RuntimeRuleCatalog when tag.Owner == "RuleMod" => _priceRuleTags!.GetValueOrDefault(("extended", "globals", tag.Name)),
                 RuntimeArmorRule armor when tag.Owner == "RuleArmor" => _priceRuleTags!.GetValueOrDefault(("armors", armor.Type, tag.Name)),
-                RuntimeIdentityRule skill when tag.Owner == "RuleSkill" => _priceRuleTags!.GetValueOrDefault(("skills", skill.Id, tag.Name)),
+                RuntimeSkillRule skill when tag.Owner == "RuleSkill" => _priceRuleTags!.GetValueOrDefault(("skills", skill.Id, tag.Name)),
                 RuntimeSoldierRule soldier when tag.Owner == "RuleSoldier" && _priceSoldierIds.TryGetValue(soldier, out var id) =>
                     _priceRuleTags!.GetValueOrDefault(("soldiers", id, tag.Name)),
                 CountryState country when tag.Owner == "Country" => country.ScriptValues?.Get(tag.Name) ?? 0,

@@ -477,12 +477,12 @@ internal sealed partial class BattleState
         var unit = found!;
         if (unit.Position is not { } position) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
-        if (!WeaponOffersHit(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
+        if (!SkillRuns(unit) && !WeaponOffersHit(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
         var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Hit);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
 
         // check beforehand if we have enough time units
-        var cost = BattleActionCost.For(RequiredRules, BattleActionType.Hit, unit, weapon);
+        var cost = OwnActionCost(BattleActionType.Hit, unit, weapon);
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));

@@ -116,7 +116,7 @@ public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, B
 /// weapon (or its ammunition) limits their number.
 /// </summary>
 public sealed record Attack(int UnitId, int ItemId, BattleAimKind Kind, bool AltPressed = false, BattlePosition Target = default, bool ForceFire = false,
-    IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null)
+    IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null, string Skill = "")
     : IBattleCommand, IUnitCommand;
 
 /// <summary>

@@ -29,7 +29,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S12 reinforcements | Done (uncommitted, awaiting audit) |
 | S13 psi | Done (uncommitted, awaiting audit) |
 | S14 item uses: medikit, scanner, mind probe | Done (uncommitted, awaiting audit) |
-| S15 skills | Not started |
+| S15 skills | Done (uncommitted, awaiting audit) |
 | S16 the AI turn driver | Not started |
 | S17 classic AI, the decision | Not started |
 | S18 classic AI, the moves | Not started |
@@ -120,7 +120,8 @@ Reference studied:
 | `battle.reinforcements-unsupported` | branch 3 S3 | S12: retired; the waves deploy. What the reference would throw on a wave that could deploy is the new `battle.reinforcements-invalid` (input validation) |
 | `battle.psi-unsupported` (the gate's psi ammunition case, `ExplosionState.Init`'s exception, the action menu, the psi button) | branches 3 and 5 | S13 retired it in the rules (the gate's case, the exception and the menu's `Unsupported`); what is left is the client's own: the psi button and the psi lines refuse with it until S27 |
 | `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 retired it in the rules (the menu lists the use lines, `Attack` with `Use` and `UseMedikit` run them); the client's lines still refuse with `battle.item-use-unsupported (Phase 7 branch 6 S27)` until S27 |
-| `battle.skills-unsupported` | branch 3 | S15 (rules), S27 (client) |
+| `battle.skills-unsupported` | branch 3 | S15 retired it in the rules (`skillMenuCheck`, the menu, `UseSkill` and `Attack.Skill` run skills); the client's skills button still refuses with `battle.skills-unsupported (Phase 7 branch 6)` until S27 |
+| `battle.skill-action-unsupported` | branch 6 S15 | S15 names it (a skill that primes, unprimes, turns, walks, kneels, rethinks or fights at close quarters); the plan's S27 row owns the targeting click and the skill's aim cursor |
 | `battle.hostile-reserve-unsupported` | branch 4 S1 | S16 |
 | The client's `battle.end-turn-unsupported`, `battle.zero-time-units-unsupported`, `battle.deselect-unsupported` | branch 3 | S26 (`EndTurn` itself is S11's) |
 
@@ -788,11 +789,52 @@ Done:
   New refusal codes of the part: `battle.medikit-not-open`, `battle.medikit-action-unknown`, `battle.medikit-body-part-unknown` and `battle.mind-probe-target-not-allowed`.
 - Open: the client's medikit, scanner and mind probe lines refuse with `battle.item-use-unsupported (Phase 7 branch 6 S27)` and the psi lines with `battle.psi-unsupported` until S27; `healUnit`'s script binding is branch 8's (refused as a combat script).
 
+## S15 — Skills
+
+Reference: `BattleUnit::skillMenuCheck` (set in the soldier constructor), `SkillMenuState` (the constructor, `addItem`, `btnActionMenuItemClick`, `chooseWeaponForSkill`), `TileEngine::skillUse`, `BattleActionCost::updateTU` and
+`haveTU` (`skillRules`), `BattleUnit::getActionTUs(type, skillRules)`, `Soldier::hasAllRequiredBonusesForSkill`, `ActionMenuState::handleAction` (what a skill continues into). Code: `BattleSkills.cs` (new), `BattleSkillContracts.cs` (new),
+`RuntimeSkillRule` in `Oxce.Mods`, `BattleActionCost.Skill`.
+
+Done:
+- Rules: the skills family is no longer identity only: `RuntimeSkillRule` (`TargetMode`, `BattleType`, `IsPsiRequired`, `CheckHandsOnly`, `CheckHandsOnly2`, `Cost` and `Flat` as `RuntimeUseCost` and `RuntimeUseFlat`, `CompatibleWeapons`,
+  `RequiredBonuses`); the four places that matched `RuntimeIdentityRule` for a skill (script tags, price tags, detection tags, detection text) match it.
+- `skillMenuCheck`: `BattleUnit.SkillMenuCheck` is worked out when the soldier unit is made (a skill whose soldier bonuses the soldier has, that costs time units or mana, and whose psi skill is there), with the soldier's bonus types kept
+  in the unit's unsaved `SoldierBonusTypes`. `BattleState.HasSkills` (the client's skills button) reads it; the over-refusal of S10 (a soldier with any skill showed the button) is gone.
+- `SkillMenuState`: the query `QuerySkillMenu` (`BattleSkillMenuView`; at most the first five skills that qualify now, as the hotkeys allow) lists each skill with its action (`BattleAimKind?`), the weapon `chooseWeaponForSkill` finds (the named
+  items right hand then left, then, unless the hands only, the special weapons and the inventory; then the battle type the same way with its own hands only flag), the accuracy (for the throw, the shots, the launch and the hit of a weapon found)
+  and the time units and mana of the skill's cost (`BattleUnit.SkillActionCost`: the percentage of the soldier's statistic unless flat).
+- `skillUse` and the click: the `UseSkill` command (`UseSkillAction`) finds the weapon, builds the cost with `BattleActionCost.Skill` (`haveTU` does not stop at a skill that costs no time units), runs the hook
+  `IBattleHooks.SkillUseUnit` (the actor, weapon, skill, action, whether the soldier can pay, and `BattleSkillUseValues`: continue and spend), spends the cost when it says so, then goes on as the click does: a skill with no action or one the hook stopped ends
+  (`SkillUsed` with no action); no weapon is `STR_SKILL_NEEDS_ITEM` (a refusal, or, when a script paid, the message in `SkillUsed.Message`); an instant grenade is armed (`setFuseTimer(0)`), even when the soldier cannot pay (the throw then fails, as in the
+  reference); the research and use checks; a scanner, a medikit of any type (the normal type opens its screen, which keeps the skill: `MedikitScreenSkill`, so each button pays the skill's cost) runs as the item's use line with the skill's cost
+  (`UseItemAction`); a launch checks the skill's cost (with the time units left after the script) and the ammunition; a throw, shot, launch, hit or psi attack is chosen (`SkillUsed` with the action and the weapon) and the unit attacks with
+  `Attack.Skill`. A skill that cannot pay is refused with the message of `haveTU` while nothing was spent (for a throw of a grenade the grenade is armed and the choice answers; the throw refuses). A priming or unpriming skill is refused
+  (`battle.skill-action-unsupported`): the reference primes with the fuse the current action last held, which the battle does not keep.
+- The attacks with a skill: `Attack.Skill` runs the same attack through `BattleState.SkillAttack`, which checks that the soldier offers the skill, that the attack is the skill's action and that the weapon is the one the skill chooses,
+  then sets `_actionSkill` for the length of the command: the own-action cost sites (`OwnActionCost`: the shots, the launch, the throw, the hit, the psi attack and the item uses) pay the skill's cost, and `WeaponOf` finds a weapon anywhere the
+  unit carries it. While a skill's action runs (`SkillRuns`) the weapon's own offer checks are skipped (the aimed, snap, auto and launch offers, the throw's cost and `Fixed`, the hit's and the psi amp's costs and the use line's psi and
+  mana test), as the reference's skill menu applies none of them; `handleAction`'s research and use checks, the ammunition and the skill's cost remain. A throw of an instant grenade sent with `Attack.Skill` arms the grenade itself (the click
+  always does) and puts the fuse back if the throw is refused. The reference keeps the skill in the current action while the player aims; the host has no such slot, so the skill is named in the command that uses it (ADR 0042).
+- Combat script gate: a `skillUseUnit` global event, or a script of a skill that a soldier of the battle has, is refused as `battle.combat-script-unsupported`.
+- Events: `SkillUsed` (own side only, `BattleEventAudience`). New refusal codes: `battle.skill-not-offered`, `battle.skill-action-unsupported`, `battle.skill-weapon-mismatch` and
+  `battle.skill-action-mismatch`. `BattleSkillMenuItem.Unsupported` marks the lines `UseSkill` refuses.
+- Tests: `BattleSkillTests` (29 cases: the rule's fields, the check and the live menu with the psi and bonus tests, a soldier with none, the first five, the percentage and flat costs, the weapon by name in the right and left hand, in the special
+  weapons and the inventory with each hands only flag, by battle type, a no-action skill, a chosen shot paying nothing yet, refusals that change nothing (action, weapon, time units), a priming and an unpriming skill refused, an instant grenade
+  and the throw's cost, a grenade the soldier cannot pay for and a throw sent without the choice, a scanner, a normal medikit's screen and a heal medikit with the skill's cost, a launch with the skill's cost, the weapon's offers skipped for a
+  shot, a hit and a throw, a psi attack, a mana-only skill, research and `STR_SKILL_NEEDS_ITEM` after a script paid, a shot paying the skill's cost against the weapon's, a weapon in the pack and the mismatch refusals, the hook's arguments and each
+  value, the script gate, the host's commands, the audience row); `BattleClientCombatTests` (the skill of the skills button test now costs time units).
+- Left out, with a named refusal: a skill that primes or unprimes, or whose action is turn, walk, kneel or rethink, or close quarters (`battle.skill-action-unsupported`: the reference runs them from the player's targeting click, which turns the unit
+  at a cost and primes with the action's last fuse; the plan's S27 row owns the click); a skill's script (`battle.combat-script-unsupported`, branch 8).
+- Not done: `QueryAim` (the cursor of a shot) takes no skill, so for a skill's weapon outside the hands it answers nothing and for one in the hands it shows the weapon's cost and offers (S27 owns the cursor); the client's skills button and menu
+  (S27, still `battle.skills-unsupported (Phase 7 branch 6)`). The menu's `QuerySkillMenu` and the session's `UseSkill` forwarding are exercised by the runtime test only through the runtime's commands, not the campaign session.
+- Open: none of this slice's refusals is a gap in the rules except the one named above; the client's skill refusal retires in S27.
+
 ## Next
 
-1. S15 (skills: `skillMenuCheck`, `SkillMenuState`, `skillUse` with the `skillUseUnit` hook; `battle.skills-unsupported` retires in the rules; see the plan's S15 row). What S14 leaves to build on: `BattleItemUse.cs` has `UseItemAction` (`Attack` with
+1. S16 (the AI turn driver, see the plan's S16 row). What S15 leaves to build on: `BattleSkills.cs` (`SkillMenu`, `UseSkillAction`, `SkillAttack`, `OwnActionCost` and `_actionSkill`: an attack command that is a skill's is one with `Attack.Skill`), `RuntimeSkillRule` on
+   `rules.Skills`, `BattleActionCost.Skill` and `IBattleHooks.SkillUseUnit`; the AI never uses a skill (the reference's AI does not either). What S14 leaves to build on: `BattleItemUse.cs` has `UseItemAction` (`Attack` with
    `BattleAimKind.Use` for a psi amp, medikit, scanner or mind probe; `WeaponOffersUse` is the menu's and the action's gate), `MedikitAction` (`UseMedikit`), `MedikitUse`, `UpdateGameStateAfterScript` (the casualties, revivals, infections, lighting and sight
-   after a script-like change: S15's `skillUse` ends the same way) and `IBattleHooks.HealUnit` with `BattleHealing` as the pattern for a value-changing hook; the answers of a paid action are events for the user's own side (`BattleEventAudience` `own: true`, ADR 0042);
+   after a script-like change; `skillUse` does not call it) and `IBattleHooks.HealUnit` with `BattleHealing` as the pattern for a value-changing hook; the answers of a paid action are events for the user's own side (`BattleEventAudience` `own: true`, ADR 0042);
    `battle.item-use-unsupported` is retired (its text and `BattleAimReasons` are gone), and a skill that continues into a psi attack or a medikit calls `PsiAttackAction` or `UseItemAction`. What S13 left to build on: `PsiAttackState` is the pattern for an action state with a precheck command and
    `UnitPsiAttacked` for an event (new events need a `BattleEventAudience` row), `BattleOptions` takes the reference's options at their defaults, `BattleUnit.HomeController` and `Controller` are how ownership follows a change of side.
    The AI's psi (S20, S23) calls `PsiAttackCalculate` and a state like `PsiAttackState` with the AI's own target check. Open refusals unchanged by S13. What S12 left to build on: the waves deploy in `BattleState.RunReinforcements` (`BattleReinforcements.cs`: `ReinforcementWaves`, `WaveTriggers`, `WaveCouldDeploy`, `ReinforcementsRefusal`,
@@ -807,7 +849,7 @@ Done:
    interception queries) and the engine's geoscape screens name `Campaigns` and `Campaigns.World`: both allowed for now.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
-3. S14–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
+3. S16–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
    event type needs a row in `BattleEventAudience` (a test fails without it).
 4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
    in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result. The AI turn

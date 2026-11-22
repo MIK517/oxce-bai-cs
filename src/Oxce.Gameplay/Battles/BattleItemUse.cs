@@ -36,7 +36,9 @@ internal sealed partial class BattleState
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
         if (weapon.Rule.BattleType == RuntimeBattleItem.PsiAmpBattleType) return PsiAttackAction(research, unitId, itemId, BattleAimKind.Use, target);
-        if (!WeaponOffersUse(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
+        // A skill's use is not filtered by the menu's use line (the skill menu applies none of the line's rules), but only the three items have a use to run.
+        if (SkillRuns(unit) ? weapon.Rule.BattleType is not (RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType or RuntimeBattleItem.MindProbeBattleType)
+            : !WeaponOffersUse(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
         var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Use);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
         return weapon.Rule.BattleType switch
@@ -138,9 +140,21 @@ internal sealed partial class BattleState
         if (!Enum.IsDefined(action)) return BattleItemUseReasons.ActionUnknown;
         if (action == BattleMedikitAction.Heal && (uint)bodyPart >= BodyParts) return BattleItemUseReasons.BodyPartUnknown;
         if (MedikitCharges(weapon, action) <= 0) return BattleAttackReasons.ForMessage(BattleItemUseReasons.NoUsesLeft);
-        var target = OpenMedikitTarget(unit, weapon) ?? MedikitTarget(unit, weapon);
+        var open = OpenMedikitTarget(unit, weapon);
+        var target = open ?? MedikitTarget(unit, weapon);
         if (target is null) return BattleAttackReasons.ForMessage(BattleAttackReasons.NoOneThere);
-        return UseMedikitCharge(unit, weapon, target, action, action == BattleMedikitAction.Heal ? bodyPart : BattleUnit.BodyPartTorso);
+        var part = action == BattleMedikitAction.Heal ? bodyPart : BattleUnit.BodyPartTorso;
+        // A screen a skill opened pays the skill's cost.
+        if (open is null || unit.MedikitScreenSkill is not { } skill) return UseMedikitCharge(unit, weapon, target, action, part);
+        _actionSkill = (unit, skill);
+        try
+        {
+            return UseMedikitCharge(unit, weapon, target, action, part);
+        }
+        finally
+        {
+            _actionSkill = null;
+        }
     }
 
     /// <summary>
@@ -161,12 +175,15 @@ internal sealed partial class BattleState
     {
         user.MedikitScreen = (weapon.Id, target.Id);
         user.MedikitScreenStamp = (user.RequiredPosition, user.Direction, Turn * 3 + (int)Side);
+        // The screen keeps the action it was opened with (MedikitState holds the BattleAction, with its skillRules): each use pays the skill's cost.
+        user.MedikitScreenSkill = _actionSkill is { } active && active.Unit == user ? active.Skill : null;
     }
 
     private static void CloseMedikitScreen(BattleUnit user)
     {
         user.MedikitScreen = null;
         user.MedikitScreenStamp = null;
+        user.MedikitScreenSkill = null;
     }
 
     private static int MedikitCharges(BattleItem weapon, BattleMedikitAction action) => action switch
@@ -179,7 +196,7 @@ internal sealed partial class BattleState
     /// <summary>The time units are paid (a use with none to pay, or too few, is refused before anything changes), then the medikit is used and removed when it is spent.</summary>
     private CampaignReason? UseMedikitCharge(BattleUnit user, BattleItem weapon, BattleUnit target, BattleMedikitAction action, int bodyPart)
     {
-        var cost = BattleActionCost.For(RequiredRules, BattleActionType.Use, user, weapon);
+        var cost = OwnActionCost(BattleActionType.Use, user, weapon);
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
@@ -313,7 +330,7 @@ internal sealed partial class BattleState
     /// </summary>
     private CampaignReason? UseScanner(BattleUnit user, BattleItem weapon)
     {
-        var cost = BattleActionCost.For(RequiredRules, BattleActionType.Use, user, weapon);
+        var cost = OwnActionCost(BattleActionType.Use, user, weapon);
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
@@ -345,7 +362,7 @@ internal sealed partial class BattleState
             return BattleItemUseReasons.ProbeTargetNotAllowed;
         if (weapon.BattleRule.Combat.LosRequired && !(user.Faction == BattleFaction.Player && victim.Faction != BattleFaction.Hostile) && !Sees(user, victim))
             return BattleAttackReasons.ForMessage("STR_LINE_OF_SIGHT_REQUIRED");
-        var cost = BattleActionCost.For(RequiredRules, BattleActionType.Use, user, weapon);
+        var cost = OwnActionCost(BattleActionType.Use, user, weapon);
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
@@ -371,4 +388,7 @@ internal sealed partial class BattleUnit
     /// turn while it is open), so a screen that outlived any of these is a closed one.
     /// </summary>
     internal (BattlePosition At, int Direction, int Turn)? MedikitScreenStamp { get; set; }
+
+    /// <summary>The skill the open medikit screen was opened by (its uses pay the skill's cost), or null; not saved.</summary>
+    internal RuntimeSkillRule? MedikitScreenSkill { get; set; }
 }

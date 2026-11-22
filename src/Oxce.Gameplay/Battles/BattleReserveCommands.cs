@@ -69,11 +69,9 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// <c>skillMenuCheck</c>'s first part: the soldier's rules list a skill. The skill's cost, bonus and psi tests are branch 6's, so a soldier whose skills fail them still shows the button
-    /// (the reference hides it): an over-refusal, the button only answers with <c>battle.skills-unsupported</c>.
+    /// <c>BattleUnit::skillMenuCheck</c> (Phase 7 branch 6 S15): the soldier has a skill whose bonuses it has, that costs time units or mana, and whose psi skill it has; worked out when the unit was made.
     /// </summary>
-    internal bool HasSkills(BattleUnit unit) =>
-        unit.SoldierId is not null && RequiredRules.Soldiers.TryGet(unit.UnitType, out var handle) && RequiredRules.Soldiers[handle].Value.Skills.Count > 0;
+    internal static bool HasSkills(BattleUnit unit) => unit.SkillMenuCheck;
 
     /// <summary>
     /// The special weapon an empty hand's button opens: the first of the melee, psi amp, firearm, medikit, scanner and mind probe special weapons that uses an empty hand

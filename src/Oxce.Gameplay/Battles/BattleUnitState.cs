@@ -80,6 +80,12 @@ internal sealed partial class BattleUnit
     /// <summary>The geoscape soldier's current psi skill (<c>getCurrentStats()->psiSkill</c>, without the armor's bonus), 0 for a unit that is no soldier.</summary>
     public int SoldierPsiSkill { get; set; }
 
+    /// <summary>The soldier bonuses the geoscape soldier has (<c>Soldier::getBonuses</c>: the types), kept when the unit is made from it; not saved. Empty for a unit that is no soldier.</summary>
+    public IReadOnlyList<string> SoldierBonusTypes { get; set; } = [];
+
+    /// <summary><c>BattleUnit::_skillMenuCheck</c>: the soldier has a skill it can use (its bonuses, a cost in time units or mana, the psi skill it needs), set when the unit is made; not saved.</summary>
+    public bool SkillMenuCheck { get; set; }
+
     public int[] FatalWounds { get; } = new int[BodyParts];
     public int Fire { get; set; }
 

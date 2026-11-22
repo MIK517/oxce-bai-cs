@@ -147,9 +147,10 @@ internal sealed partial class BattleState
     internal CampaignReason? CombatScriptRefusal(RuntimeContent content) => CombatScriptRefusal(content, ReachableRules(content.RuntimeRules));
 
     /// <summary><see cref="CombatScriptRefusal(RuntimeContent)"/> for the reachable armors and items the caller already computed.</summary>
-    internal static CampaignReason? CombatScriptRefusal(RuntimeContent content, (HashSet<string> Armors, HashSet<string> Items) reachable)
+    internal CampaignReason? CombatScriptRefusal(RuntimeContent content, (HashSet<string> Armors, HashSet<string> Items) reachable)
     {
         if (CombatUnitHooks.Concat(CombatItemHooks).Any(parser => HasEventPlan(content, parser))) return BattleFlowReasons.CombatScriptUnsupported;
+        if (SkillScriptRefusal(content)) return BattleFlowReasons.CombatScriptUnsupported;
         if (ItemBonusParsers.Concat(ArmorBonusParsers).Any(parser => HasEventPlan(content, parser))) return BattleFlowReasons.StatBonusScriptUnsupported;
         var unitHooks = new HashSet<string>(CombatUnitHooks, StringComparer.Ordinal);
         var itemHooks = new HashSet<string>(CombatItemHooks, StringComparer.Ordinal);
@@ -178,6 +179,26 @@ internal sealed partial class BattleState
         if (armorBonus || itemBonus) return BattleFlowReasons.StatBonusScriptUnsupported;
         return null;
     }
+
+    /// <summary>
+    /// The skill script (<c>skillUseUnit</c>, S15): a global event of the parser, or a skill that a soldier of the battle offers (the soldier rule's skills) with a script of its own. A skill of a soldier
+    /// type with no soldier in the battle brings nothing in.
+    /// </summary>
+    private bool SkillScriptRefusal(RuntimeContent content)
+    {
+        if (HasEventPlan(content, SkillUseHook)) return true;
+        HashSet<string>? scripted = null;
+        foreach (var artifact in content.Scripts)
+            if (artifact.OwnerSection == "skills" && artifact.ParserName == SkillUseHook) (scripted ??= new HashSet<string>(StringComparer.Ordinal)).Add(artifact.OwnerId);
+        if (scripted is null) return false;
+        foreach (var unit in _units)
+            if (SoldierSkills(unit) is { } skills)
+                foreach (var handle in skills)
+                    if (scripted.Contains(content.RuntimeRules.Skills.GetExternalId(handle))) return true;
+        return false;
+    }
+
+    private const string SkillUseHook = "skillUseUnit";
 
     /// <summary>
     /// The script gate of a running battle's command: <see cref="VisibilityScriptRefusal(RuntimeContent)"/>, then <see cref="CombatScriptRefusal(RuntimeContent)"/>,

@@ -56,7 +56,7 @@ internal static partial class BattleScriptBindings
             BattleItem { HasRule: true } item when owner == "RuleItem" => tags.RuleValue(item.Rule, tag.Qualified),
             BattleScriptSoldier { Rule: { } soldierRule } when owner == "RuleSoldier" => tags.RuleValue(soldierRule, tag.Qualified),
             RuntimeRuleCatalog when owner == "RuleMod" => tags.ModValue(tag.Qualified),
-            RuntimeArmorRule or RuntimeItemRule or RuntimeSoldierRule or RuntimeIdentityRule or string => tags.RuleValue(receiver, tag.Qualified),
+            RuntimeArmorRule or RuntimeItemRule or RuntimeSoldierRule or RuntimeIdentityRule or RuntimeSkillRule or string => tags.RuleValue(receiver, tag.Qualified),
             _ => 0,
         };
     }

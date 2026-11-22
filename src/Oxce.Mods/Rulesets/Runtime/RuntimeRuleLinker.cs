@@ -511,7 +511,9 @@ public static class RuntimeRuleLinker
                     Requires = rule.Value.Requirements,
                     Units = rule.Value.Units,
                 }),
-            IdentityFamily<SkillRuleFamily, SkillRule>(generation, content.PersonnelTactical.Skills),
+            BuildFamily<SkillRuleFamily, SkillRule, RuntimeSkillRule>(generation, content.PersonnelTactical.Skills, rule => new(
+                rule.Id, rule.Value.TargetMode, rule.Value.BattleType, rule.Value.IsPsiRequired, rule.Value.CheckHandsOnly, rule.Value.CheckHandsOnly2,
+                RuntimeBattleEquipment.Coalesce(rule.Value.Cost), RuntimeBattleEquipment.Coalesce(rule.Value.Flat), rule.Value.CompatibleWeapons, rule.Value.RequiredBonuses)),
             BuildFamily<ResearchRuleFamily, ResearchRule, RuntimeResearchRule>(generation,
                 content.EquipmentProduction.Research, rule => new(
                     rule.Value.EffectiveLookup(rule.Id), rule.Value.SpawnedItem, rule.Value.SpawnedItemCount,

@@ -14,7 +14,7 @@ internal static class WorldDetectionTextQueries
         RuntimeItemRule item => item.Type,
         RuntimeArmorRule armor => armor.Type,
         RuntimeCraftRule craft => craft.Type,
-        RuntimeIdentityRule skill => skill.Id, // Native RuleSoldier.getType also receives RuleSkill.
+        RuntimeSkillRule skill => skill.Id, // Native RuleSoldier.getType also receives RuleSkill.
         RuntimeUnitRule unit => unit.Type,
         RuntimeInventoryRule inventory => inventory.Id,
         _ => throw new InvalidOperationException("Detection text receiver was not preflighted."),

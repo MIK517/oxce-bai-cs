@@ -176,6 +176,7 @@ internal sealed class BattleRuntime
         Register<PrimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns)));
         Register<UnprimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, false, 0)));
         Register<UseInventoryFeature>(UseInventoryFeature);
+        Register<UseSkill>(command => RunOnLiveBattle(battle => battle.UseSkillAction(State.ResearchGate, command.UnitId, command.SkillId)));
         Register<UseMedikit>(command => RunOnLiveBattle(battle => battle.MedikitAction(State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
     }
 
@@ -286,20 +287,24 @@ internal sealed class BattleRuntime
     private CampaignCommandResult Attack(Attack command)
     {
         var research = State.ResearchGate;
-        return command.Kind switch
-        {
-            BattleAimKind.Hit => RunOnLiveBattle(battle => battle.MeleeAttackAction(research, command.UnitId, command.ItemId, command.AltPressed)),
-            BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot =>
-                RunOnLiveBattle(battle => battle.ShootAction(research, command.UnitId, command.ItemId, command.Kind, command.Target, command.ForceFire, command.SprayWaypoints)),
-            BattleAimKind.MindControl or BattleAimKind.Panic =>
-                RunOnLiveBattle(battle => battle.PsiAttackAction(research, command.UnitId, command.ItemId, command.Kind, command.Target)),
-            BattleAimKind.Use => RunOnLiveBattle(battle => battle.UseItemAction(research, command.UnitId, command.ItemId, command.Target)),
-            BattleAimKind.Prime or BattleAimKind.Unprime => Blocked(BattleAttackReasons.PrimeIsItsOwnCommand),
-            BattleAimKind.Throw => RunOnLiveBattle(battle => battle.ThrowAction(command.UnitId, command.ItemId, command.Target, command.ForceFire)),
-            BattleAimKind.Launch => RunOnLiveBattle(battle => battle.LaunchAction(research, command.UnitId, command.ItemId, command.Waypoints)),
-            _ => Blocked(BattleAttackReasons.KindUnknown),
-        };
+        // A skill's action runs the same attack with the skill's cost and weapon (BattleState.SkillAttack checks the skill, the action and the weapon first).
+        if (command.Skill.Length != 0)
+            return RunOnLiveBattle(battle => battle.SkillAttack(command.UnitId, command.Skill, command.Kind, command.ItemId, () => AttackAction(battle, command, research)));
+        return RunOnLiveBattle(battle => AttackAction(battle, command, research));
     }
+
+    private static CampaignReason? AttackAction(BattleState battle, Attack command, BattleResearchGate research) => command.Kind switch
+    {
+        BattleAimKind.Hit => battle.MeleeAttackAction(research, command.UnitId, command.ItemId, command.AltPressed),
+        BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot =>
+            battle.ShootAction(research, command.UnitId, command.ItemId, command.Kind, command.Target, command.ForceFire, command.SprayWaypoints),
+        BattleAimKind.MindControl or BattleAimKind.Panic => battle.PsiAttackAction(research, command.UnitId, command.ItemId, command.Kind, command.Target),
+        BattleAimKind.Use => battle.UseItemAction(research, command.UnitId, command.ItemId, command.Target),
+        BattleAimKind.Prime or BattleAimKind.Unprime => BattleAttackReasons.PrimeIsItsOwnCommand,
+        BattleAimKind.Throw => battle.ThrowAction(command.UnitId, command.ItemId, command.Target, command.ForceFire),
+        BattleAimKind.Launch => battle.LaunchAction(research, command.UnitId, command.ItemId, command.Waypoints),
+        _ => BattleAttackReasons.KindUnknown,
+    };
 
     /// <summary>Priming or unpriming: the state's change and its event (the research is the saved game's, as for a shot).</summary>
     private CampaignReason? PrimeItem(BattleState battle, int unitId, int itemId, bool prime, int turns)

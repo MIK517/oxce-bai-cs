@@ -210,6 +210,9 @@ public interface IBattleViewQuery
     /// </summary>
     BattleAimMenuView? QueryAimMenu(BattleViewer viewer, int unitId, int itemId);
 
+    /// <summary>The skills a soldier of the viewer's side offers (<c>SkillMenuState</c>), or null when the unit is not the viewer's side's soldier on turn.</summary>
+    BattleSkillMenuView? QuerySkillMenu(BattleViewer viewer, int unitId);
+
     /// <summary>
     /// What aiming a shot or a throw at a tile shows (the cursor and the checks of <c>ProjectileFlyBState</c>), or null when the unit is not the viewer's
     /// side's live unit on turn, does not hold the item, the action is a launch or a hit, or the viewer has not discovered the tile.

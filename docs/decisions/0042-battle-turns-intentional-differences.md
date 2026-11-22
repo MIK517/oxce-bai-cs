@@ -76,5 +76,15 @@ closes) or at the use that empties it. A mind probe at a tile with no spotted un
 the scanned unit's arrow (`setScannedTurn`) are presentation or client state and not ported (the scanner's blips are an event). The remembered target also needs the user's tile, facing and turn to be unchanged since the screen opened (the
 reference's screen is modal and closes on any of them). A `healUnit` script is refused as a combat script until branch 8 binds it.
 
+**A skill's action (S15).** The reference keeps the chosen skill in the current `BattleAction` while the player aims (`skillRules`), so the shot or hit that follows pays the skill's cost and uses the skill's weapon. The host has no such
+slot (a selection is client state, ADR 0037), so `UseSkill` runs `skillUse` and the checks of `handleAction` and answers `SkillUsed` with the action and weapon the skill chose, and the attack that follows is an `Attack` that names the skill
+(`Attack.Skill`): the host checks that the soldier offers the skill, that the attack is the skill's action and that the weapon is the one `chooseWeaponForSkill` finds, and the battle holds the skill (`_actionSkill`, never saved) only while that one
+command runs, so only the unit's own action pays the skill's cost and no reaction or panic of another unit does (a medikit screen a skill opened keeps the skill for its buttons). The skill's weapon may be in the unit's inventory, so such a command finds a
+weapon there, and the weapon's own menu offers (a cost for the shot, the throw, the hit or the psi action, the launcher rules, the psi and mana tests) are skipped for it, as the reference's skill menu applies none. The reference lets an `Attack.Skill`
+exist only after the click that armed an instant grenade, so an attack that names the skill arms it itself and puts the fuse back if refused. The actions the reference runs from the player's targeting click, which the battle has no place for, are
+refusals: the priming and unpriming (the click primes with the fuse the current action last held and charges the skill's cost) and the turn, walk, kneel, rethink and close quarters target modes (the click turns the unit towards the tile at a cost,
+then stops); the targeting click belongs to S27. A skill that cannot pay is a refusal (the reference sets the message and the next check fails the same way), except a throw of a grenade, which the click arms anyway and whose throw then fails; one whose
+script paid is obeyed even when the soldier could not, and where the reference would then show a message (`STR_SKILL_NEEDS_ITEM`, the research message) the event carries it.
+
 **The flight's tile draws (S11).** `handlePanickingUnit` builds the target as `Position(x + RNG::generate(-5, 5), y + RNG::generate(-5, 5), z)`, whose
 arguments the C++ standard evaluates in an unspecified order. The port draws the x offset first.

@@ -59,7 +59,7 @@ internal sealed partial class BattleState
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
-        if (kind is not (BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot) || !WeaponOffersShot(research, unit, weapon, kind))
+        if (kind is not (BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot) || !SkillRuns(unit) && !WeaponOffersShot(research, unit, weapon, kind))
             return BattleShotReasons.ShotNotOffered;
         var type = AimType(kind);
         var usable = CanUseWeapon(research, weapon, unit, false, type);
@@ -97,7 +97,7 @@ internal sealed partial class BattleState
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
         var battleRule = weapon.BattleRule;
         // The menu's throw line: an item that is not fixed with a time cost for the throw.
-        if (battleRule.Fixed || battleRule.ActionCosts.Of(RuntimeItemActionCosts.Throw).Cost.Time <= 0) return BattleShotReasons.ShotNotOffered;
+        if (!SkillRuns(unit) && (battleRule.Fixed || battleRule.ActionCosts.Of(RuntimeItemActionCosts.Throw).Cost.Time <= 0)) return BattleShotReasons.ShotNotOffered;
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
         return RunProjectileAction(unit, weapon, BattleAimKind.Throw, new BattleAimAction(unit, BattleActionType.Throw, weapon, target) { ForceFire = forceFire });
     }
@@ -112,7 +112,7 @@ internal sealed partial class BattleState
     /// <summary>The menu checks the launch beforehand (<c>ActionMenuState::btnActionMenuItemClick</c>, before the unit turns): the time units, then the ammunition.</summary>
     internal CampaignReason? LaunchPrecheck(BattleUnit unit, BattleItem weapon)
     {
-        var launchCost = BattleActionCost.For(RequiredRules, BattleActionType.Launch, unit, weapon);
+        var launchCost = OwnActionCost(BattleActionType.Launch, unit, weapon);
         if (launchCost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None)
             return shortfall == BattleActionShortfall.NoAction ? BattleAttackReasons.ActionNotOffered : BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
         if (AmmoForActionWithMessage(weapon, ActionIndex(BattleActionType.Launch)!.Value, out var ammoMessage, out _) is null)
@@ -127,7 +127,7 @@ internal sealed partial class BattleState
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
-        if (!WeaponOffersShot(research, unit, weapon, BattleAimKind.Launch)) return BattleShotReasons.ShotNotOffered;
+        if (!SkillRuns(unit) && !WeaponOffersShot(research, unit, weapon, BattleAimKind.Launch)) return BattleShotReasons.ShotNotOffered;
         var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Launch);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
         if (LaunchPrecheck(unit, weapon) is { } unready) return unready;
@@ -147,7 +147,7 @@ internal sealed partial class BattleState
     private CampaignReason? RunProjectileAction(BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattleAimAction action)
     {
         var target = action.Target;
-        var cost = BattleActionCost.For(RequiredRules, action.Type, unit, weapon);
+        var cost = OwnActionCost(action.Type, unit, weapon);
         var turn = new TargetTurnState(this, unit, target);
         var flight = new ProjectileFlyState(this, action, cost);
         // The projectile state goes to the back of the list, the targeting turn to its front (first of all turn towards the target).

@@ -95,7 +95,8 @@ internal sealed partial class BattleState
     {
         var item = ItemById(itemId);
         if (item is null || item.OwnerUnitId != unit.Id) return null;
-        return item.Slot is RightHand or LeftHand || unit.SpecialWeaponIds.Contains(item.Id) ? item : null;
+        // A skill's weapon may be anywhere the unit carries it (chooseWeaponForSkill looks through the inventory).
+        return item.Slot is RightHand or LeftHand || unit.SpecialWeaponIds.Contains(item.Id) || _actionSkill is { } active && active.Unit == unit ? item : null;
     }
 
     /// <summary>

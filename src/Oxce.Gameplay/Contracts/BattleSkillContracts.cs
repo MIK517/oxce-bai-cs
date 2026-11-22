@@ -1,0 +1,30 @@
+namespace Oxce.Gameplay.Contracts;
+
+/// <summary>
+/// One line of a soldier's skill menu (<c>SkillMenuState::addItem</c>): the skill (its ID is its text key), the aimed action it targets (null when it targets none the menu knows: a skill with
+/// no action, or one the battle does not run: <see cref="Unsupported"/> is true for a priming or unpriming skill and the turn, walk, kneel, rethink and close quarters modes, which
+/// <see cref="UseSkill"/> refuses), the weapon it chose (<see cref="ItemId"/>, -1 for none), the accuracy it shows (<see cref="HasAccuracy"/>:
+/// the throw, the shots, the launch and the hit of a weapon found), and what it costs in time units and mana (the line shows the time units, or the mana when there are none).
+/// </summary>
+public sealed record BattleSkillMenuItem(string SkillId, BattleAimKind? Kind, int ItemId, bool HasAccuracy, int Accuracy, int TimeUnits, int Mana, bool Unsupported = false);
+
+/// <summary>
+/// The skills a soldier of the viewer's side offers (<c>SkillMenuState</c>'s constructor): at most the first five of the soldier's skills whose required soldier bonuses it has, that cost time units
+/// or mana, and whose psi skill it has (<c>skillMenuCheck</c> says whether any qualifies).
+/// </summary>
+public sealed record BattleSkillMenuView(int UnitId, IReadOnlyList<BattleSkillMenuItem> Items);
+
+/// <summary>
+/// Chooses a skill from the menu (<c>SkillMenuState::btnActionMenuItemClick</c>, Phase 7 branch 6 S15): the skill's weapon is found (the named items, then the battle type, in the hands, the special
+/// weapons and the inventory), <c>skillUseUnit</c> runs (a skill's script may spend the cost and stop the action), and the action the skill targets goes on as the weapon's own would
+/// (<c>ActionMenuState::handleAction</c>): a medikit's, scanner's or mind probe's use is done at once; a throw, a shot, a launch, a hit or a psi attack is chosen (<see cref="SkillUsed"/>) and the
+/// unit then attacks with <see cref="Attack.Skill"/> naming the skill, paying the skill's cost and not the weapon's.
+/// </summary>
+public sealed record UseSkill(int UnitId, string SkillId) : IBattleCommand, IUnitCommand;
+
+/// <summary>
+/// A skill was chosen (<c>TileEngine::skillUse</c> ran): <see cref="Kind"/> is the aimed action the unit attacks with next, with <see cref="ItemId"/> the weapon the skill chose (both null and -1
+/// when the skill's action went on to its end or stopped: a use done at once, no action or a script that stopped it), <see cref="SpentCost"/> says the skill's script paid its cost, and
+/// <see cref="Message"/> is the action's result when the skill could not go on after its script paid (<c>STR_SKILL_NEEDS_ITEM</c>, an empty text otherwise).
+/// </summary>
+public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "") : Campaigns.ICampaignEvent;

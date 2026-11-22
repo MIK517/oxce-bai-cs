@@ -34,7 +34,7 @@ public sealed class RuntimeRuleCatalog
         RuntimeRuleFamily<SoldierBonusRuleFamily, RuntimeSoldierBonusRule> soldierBonuses,
         RuntimeRuleFamily<SoldierTransformationRuleFamily, RuntimeSoldierTransformationRule> soldierTransformations,
         RuntimeRuleFamily<CommendationRuleFamily, RuntimeCommendationRule> commendations,
-        RuntimeRuleFamily<SkillRuleFamily, RuntimeIdentityRule> skills,
+        RuntimeRuleFamily<SkillRuleFamily, RuntimeSkillRule> skills,
         RuntimeRuleFamily<ResearchRuleFamily, RuntimeResearchRule> research,
         RuntimeRuleFamily<ManufactureRuleFamily, RuntimeManufactureRule> manufacture,
         RuntimeRuleFamily<EventRuleFamily, RuntimeEventRule> events,
@@ -101,7 +101,7 @@ public sealed class RuntimeRuleCatalog
     public RuntimeRuleFamily<SoldierBonusRuleFamily, RuntimeSoldierBonusRule> SoldierBonuses { get; }
     public RuntimeRuleFamily<SoldierTransformationRuleFamily, RuntimeSoldierTransformationRule> SoldierTransformations { get; }
     public RuntimeRuleFamily<CommendationRuleFamily, RuntimeCommendationRule> Commendations { get; }
-    public RuntimeRuleFamily<SkillRuleFamily, RuntimeIdentityRule> Skills { get; }
+    public RuntimeRuleFamily<SkillRuleFamily, RuntimeSkillRule> Skills { get; }
     public RuntimeRuleFamily<ResearchRuleFamily, RuntimeResearchRule> Research { get; }
     /// <summary>SavedGame::getAvailableResearchProjects iterates the UTF-8 std::map, independently of listOrder.</summary>
     public IReadOnlyList<RuntimeRule<RuntimeResearchRule>> ResearchInMapOrder { get; }

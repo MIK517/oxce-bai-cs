@@ -10,6 +10,14 @@ namespace Oxce.Mods.Rulesets.Runtime;
 
 public sealed record RuntimeIdentityRule(string Id);
 
+/// <summary>
+/// <c>RuleSkill</c> as the battle reads it: the action the skill targets (<c>BattleActionType</c>), the item battle type it looks for, whether it needs psi skill, whether the weapon search
+/// stops at the hands (<c>checkHandsOnly</c> for the named items, <c>checkHandsOnly2</c> for the battle type), its cost and flat flags (<c>RuleItemUseCost</c> <c>Use</c>), and the item types and soldier
+/// bonuses it needs. The skill's script and script values are not here (a script is a tactical script binding, branch 8).
+/// </summary>
+public sealed record RuntimeSkillRule(string Id, int TargetMode, int BattleType, bool IsPsiRequired, bool CheckHandsOnly, bool CheckHandsOnly2, RuntimeUseCost Cost, RuntimeUseFlat Flat,
+    IReadOnlyList<string> CompatibleWeapons, IReadOnlyList<string> RequiredBonuses);
+
 /// <summary>Immutable inventory metadata for read-only rule scripts.</summary>
 public sealed record RuntimeInventoryRule(string Id, int Type, int Hand)
 {

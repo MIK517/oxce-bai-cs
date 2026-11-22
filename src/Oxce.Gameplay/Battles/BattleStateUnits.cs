@@ -233,6 +233,8 @@ internal sealed partial class BattleState
         unit.CurrentArmor.CopyTo(unit.MaxArmor, 0);
         unit.Gender = personal.Gender;
         unit.SoldierPsiSkill = personal.CurrentStats.GetValueOrDefault("psiSkill");
+        unit.SoldierBonusTypes = bonuses.Select(bonus => RequiredRules.SoldierBonuses.GetExternalId(bonus)).Order(StringComparer.Ordinal).ToArray();
+        unit.SkillMenuCheck = SkillMenuCheck(unit);
         var look = personal.Gender + 2 * personal.Look + 8 * personal.LookVariant;
         SetRecolor(unit, battleArmor, look, look, unit.RankIntUnified);
         if (startingCondition) unit.BannedInNextStage = BannedInNextStage(armorId);

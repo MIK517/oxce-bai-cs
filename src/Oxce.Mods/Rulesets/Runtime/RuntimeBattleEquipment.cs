@@ -337,14 +337,14 @@ public sealed class RuntimeBattleEquipment
         return new RuntimeItemActionCosts(Map(costs));
     }
 
-    private static RuntimeUseCost Coalesce(params ItemUseValues<int?>[] chain)
+    internal static RuntimeUseCost Coalesce(params ItemUseValues<int?>[] chain)
     {
         int Pick(Func<ItemUseValues<int?>, int?> field) => chain.Select(field).FirstOrDefault(static value => value is not null) ?? 0;
         return new RuntimeUseCost(Pick(static v => v.Time), Pick(static v => v.Energy), Pick(static v => v.Morale), Pick(static v => v.Health),
             Pick(static v => v.Stun), Pick(static v => v.Mana));
     }
 
-    private static RuntimeUseFlat Coalesce(params ItemUseValues<bool?>[] chain)
+    internal static RuntimeUseFlat Coalesce(params ItemUseValues<bool?>[] chain)
     {
         bool Pick(Func<ItemUseValues<bool?>, bool?> field) => chain.Select(field).FirstOrDefault(static value => value is not null) ?? false;
         return new RuntimeUseFlat(Pick(static v => v.Time), Pick(static v => v.Energy), Pick(static v => v.Morale), Pick(static v => v.Health),

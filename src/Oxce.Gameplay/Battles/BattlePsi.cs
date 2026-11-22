@@ -215,7 +215,7 @@ internal sealed partial class BattleState
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
         var type = kind is BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use ? AimType(kind) : BattleActionType.None;
-        if (!WeaponOffersPsi(research, unit, weapon, type)) return BattleAttackReasons.ActionNotOffered;
+        if (!SkillRuns(unit) ? !WeaponOffersPsi(research, unit, weapon, type) : type == BattleActionType.None) return BattleAttackReasons.ActionNotOffered;
         var usable = CanUseWeapon(research, weapon, unit, false, type);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
@@ -237,7 +237,7 @@ internal sealed partial class BattleState
         if (weapon.BattleRule.Combat.LosRequired && !(attackerFaction == BattleFaction.Player && targetFaction != BattleFaction.Hostile) && !Sees(unit, victim))
             return BattleAttackReasons.ForMessage("STR_LINE_OF_SIGHT_REQUIRED");
 
-        var cost = BattleActionCost.For(RequiredRules, type, unit, weapon);
+        var cost = OwnActionCost(type, unit, weapon);
         var state = new PsiAttackState(this, unit, weapon, type, target, cost);
         PushNext(state);
         RunStates();

@@ -87,13 +87,16 @@ internal enum BattleActionShortfall
 
 /// <summary>
 /// BattleActionCost: the cost of an action by a unit with a weapon (<c>updateTU</c>), and whether the unit can pay it
-/// (<c>haveTU</c>). The skill form (<c>skillRules</c>) belongs to the skill actions of Phase 7 branch 6.
+/// (<c>haveTU</c>). A skill action (<c>skillRules</c>, Phase 7 branch 6 S15) pays the skill's cost, and <c>haveTU</c> does not stop at a skill that costs no time units.
 /// </summary>
 internal sealed class BattleActionCost(BattleUnit? actor = null)
 {
     public BattleActionType Type { get; set; }
     public BattleUnit? Actor { get; set; } = actor;
     public BattleItem? Weapon { get; set; }
+
+    /// <summary>BattleActionCost::skillRules: set for a skill action, whose cost is the skill's and not the weapon's.</summary>
+    public RuntimeSkillRule? Skill { get; set; }
 
     /// <summary>RuleItemUseCost: the resources the action costs.</summary>
     public int Time { get; set; }
@@ -104,9 +107,9 @@ internal sealed class BattleActionCost(BattleUnit? actor = null)
     public int Mana { get; set; }
 
     /// <summary>BattleActionCost(type, unit, item): the cost with <see cref="UpdateTimeUnits"/> applied.</summary>
-    public static BattleActionCost For(RuntimeRuleCatalog rules, BattleActionType type, BattleUnit actor, BattleItem? weapon)
+    public static BattleActionCost For(RuntimeRuleCatalog rules, BattleActionType type, BattleUnit actor, BattleItem? weapon, RuntimeSkillRule? skill = null)
     {
-        var cost = new BattleActionCost(actor) { Type = type, Weapon = weapon };
+        var cost = new BattleActionCost(actor) { Type = type, Weapon = weapon, Skill = skill };
         cost.UpdateTimeUnits(rules);
         return cost;
     }
@@ -115,7 +118,12 @@ internal sealed class BattleActionCost(BattleUnit? actor = null)
     public void UpdateTimeUnits(RuntimeRuleCatalog rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        if (Actor is not null && Weapon is not null)
+        if (Actor is not null && Skill is not null)
+        {
+            var cost = Actor.SkillActionCost(Skill);
+            (Time, Energy, Morale, Health, Stun, Mana) = (cost.Time, cost.Energy, cost.Morale, cost.Health, cost.Stun, cost.Mana);
+        }
+        else if (Actor is not null && Weapon is not null)
         {
             var cost = Actor.ActionCost(Weapon.BattleRule.ActionCosts, Type);
             (Time, Energy, Morale, Health, Stun, Mana) = (cost.Time, cost.Energy, cost.Morale, cost.Health, cost.Stun, cost.Mana);
@@ -130,7 +138,7 @@ internal sealed class BattleActionCost(BattleUnit? actor = null)
     public BattleActionShortfall Shortfall()
     {
         var actor = Actor ?? throw new InvalidOperationException("The action has no actor.");
-        if (Time <= 0) return BattleActionShortfall.NoAction;
+        if (Skill is null && Time <= 0) return BattleActionShortfall.NoAction;
         if (actor.TimeUnits < Time) return BattleActionShortfall.TimeUnits;
         if (actor.Energy < Energy) return BattleActionShortfall.Energy;
         if (actor.Morale < Morale) return BattleActionShortfall.Morale;
@@ -174,6 +182,13 @@ internal sealed partial class BattleUnit
         // Any other action pays nothing, with the use flags as the default.
         var (cost, flat) = key is null ? (RuntimeUseCost.Zero, costs.Of(RuntimeItemActionCosts.Use).Flat) : costs.Of(key);
         return ApplyPercentages(cost, flat);
+    }
+
+    /// <summary>BattleUnit::getActionTUs(type, skill rules): the skill's cost with the percentages applied to this unit's statistics.</summary>
+    public RuntimeUseCost SkillActionCost(RuntimeSkillRule skill)
+    {
+        ArgumentNullException.ThrowIfNull(skill);
+        return ApplyPercentages(skill.Cost, skill.Flat);
     }
 
     /// <summary>BattleUnit::applyPercentages: a percentage cost becomes a share of the unit's statistic (at least 1), unless it is flat.</summary>

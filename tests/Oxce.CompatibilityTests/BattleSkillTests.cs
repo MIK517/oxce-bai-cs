@@ -1,0 +1,545 @@
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
+using Xunit;
+using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleTestSupport;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// Phase 7 branch 6 S15: skills (<c>BattleUnit::skillMenuCheck</c>, <c>SkillMenuState</c>, <c>TileEngine::skillUse</c> and the <c>skillUseUnit</c> hook, the skill's cost and weapon in the attacks it
+/// continues into) on the shooting arena: the soldier (a RECRUIT with 100 time units) holds a GUN of aimed cost 30 in the right hand, the alien stands five tiles east.
+/// </summary>
+public sealed class BattleSkillTests
+{
+    private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
+
+    private const string Aim = "  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 7}\n";
+    private const string None = "  - type: SKILL_NONE\n    costUse: {mana: 4}\n    flatUse: {mana: true}\n";
+    private const string Free = "  - type: SKILL_FREE\n    targetMode: 9\n    battleType: 1\n";
+    private const string Psi = "  - type: SKILL_PSI\n    isPsiRequired: true\n    costUse: {time: 5}\n";
+    private const string Bonus = "  - type: SKILL_BONUS\n    requiredBonuses: [BONUS]\n    costUse: {time: 5}\n";
+    private const string Extra = "\nsoldierBonuses:\n  - name: BONUS\n    frontArmor: 0\n";
+
+    private const string Items = "- type: SCAN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}\n  - type: MED\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    medikitTargetSelf: true\n" +
+        "  - type: MEDH\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    medikitType: 1\n    medikitTargetSelf: true\n" +
+        "  - type: AMP\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    accuracyMindControl: 100\n    costPanic: {time: 0}\n  ";
+
+    private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
+
+    /// <summary>The rules with the soldier listing <paramref name="skills"/>; <paramref name="unlisted"/> are more skill rules the soldier does not have.</summary>
+    private static Func<string, string> Rules(string skills, string extra = "", string unlisted = "")
+    {
+        var names = string.Join(", ", skills.Split('\n').Where(static line => line.StartsWith("  - type: ", StringComparison.Ordinal)).Select(static line => line[10..]));
+        return rules => Replaced(rules, "- type: GRENADE\n    battleType: 4", Items + "- type: GRENADE\n    battleType: 4") + Extra + extra + "\nsoldiers:\n  - type: RECRUIT\n    skills: [" + names + "]\nskills:\n" + skills + unlisted;
+    }
+
+    private static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5)
+    {
+        var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance, more: Rules(skills, extra));
+        return Opened(arena, armed);
+    }
+
+    private static (Arena Arena, BattleItem Gun) Opened(Arena arena, BattleItem gun)
+    {
+        arena.Battle.Events.Drain();
+        return (arena, gun);
+    }
+
+    /// <summary>The first event of confirming the briefing of a battle with these skills: a refusal's code, or "" for a battle that goes on.</summary>
+    private static string Briefed(string skills, string extra = "", string unlisted = "")
+    {
+        var text = "";
+        BattleShootingTests.Load(more: rules => text = rules);
+        var (campaign, _) = BattleStartTests.Requested(Rules(skills, extra, unlisted)(text), "UFO_SUITED");
+        BattleStartTests.Started(campaign);
+        campaign.Execute(new BeginBriefing("T", "C"));
+        var confirmed = Assert.Single(campaign.Execute(new ConfirmBriefing()).Events);
+        return confirmed is CampaignActionBlocked blocked ? blocked.Code : "";
+    }
+
+    private static CampaignReason? Choose(Arena arena, string skill) => arena.Battle.UseSkillAction(BattleResearchGate.Everything, arena.Soldier.Id, skill);
+
+    private static BattleItem Carry(Arena arena, string type, string slot, bool special = false)
+    {
+        var item = new BattleItem(arena.Battle.TakeItemId(), type) { OwnerUnitId = arena.Soldier.Id, Slot = slot, IsSpecialWeapon = special };
+        arena.Battle.AddItem(item);
+        if (special) arena.Soldier.SpecialWeaponIds.Add(item.Id);
+        arena.Battle.Events.Drain();
+        return item;
+    }
+
+    private static void AssertUnchangedRefusal(Arena arena, string skill, string code, string text = "")
+    {
+        var (revision, time) = (arena.Battle.Revision, arena.Soldier.TimeUnits);
+        var refusal = Choose(arena, skill);
+        Assert.True(refusal is not null, code);
+        Assert.Equal((code, text), (refusal.Code, refusal.TextKey ?? ""));
+        Assert.Equal((revision, time), (arena.Battle.Revision, arena.Soldier.TimeUnits));
+        Assert.Empty(arena.Battle.Events.Drain());
+    }
+
+    private sealed class SkillHook : IBattleHooks
+    {
+        public List<(string Skill, BattleActionType Type, bool HaveTimeUnits, int? Weapon)> Seen { get; } = [];
+
+        public Func<BattleSkillUseValues, BattleSkillUseValues> Change { get; set; } = static values => values;
+
+        public BattleSkillUseValues SkillUseUnit(BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values)
+        {
+            Seen.Add((skill.Id, type, haveTimeUnits, weapon?.Id));
+            return Change(values);
+        }
+    }
+
+    // ---- the rules, the check and the menu ----
+
+    [Fact]
+    public void TheSkillRuleReachesTheBattleWithItsActionBattleTypeFlagsCostAndRequirements()
+    {
+        var (arena, _) = Open("  - type: SKILL_ALL\n    targetMode: 10\n    battleType: 3\n    isPsiRequired: true\n    checkHandsOnly: false\n    checkHandsOnly2: true\n    costUse: {time: 12, mana: 3}\n" +
+            "    flatUse: {time: true}\n    compatibleWeapons: [GUN]\n    requiredBonuses: [BONUS]\n");
+        var rule = arena.Rules.Skills[arena.Rules.Skills.GetRequired("SKILL_ALL")].Value;
+        Assert.Equal(("SKILL_ALL", 10, 3, true, false, true), (rule.Id, rule.TargetMode, rule.BattleType, rule.IsPsiRequired, rule.CheckHandsOnly, rule.CheckHandsOnly2));
+        Assert.Equal((new RuntimeUseCost(12, 0, 0, 0, 0, 3), new RuntimeUseFlat(true, false, false, false, false, false)), (rule.Cost, rule.Flat));
+        Assert.Equal(["GUN"], rule.CompatibleWeapons);
+        Assert.Equal(["BONUS"], rule.RequiredBonuses);
+    }
+
+    [Fact]
+    public void ASoldierHasTheSkillMenuOnlyWithASkillItCanUseAndTheMenuListsExactlyThose()
+    {
+        var (arena, gun) = Open(Aim + Free + None + Psi + Bonus);
+        // The soldier was made without the bonus and with no psi skill: only the skills that cost time units or mana.
+        Assert.True(BattleState.HasSkills(arena.Soldier));
+        var menu = arena.Battle.SkillMenu(Player, arena.Soldier.Id)!;
+        Assert.Equal(["SKILL_AIM", "SKILL_NONE"], menu.Items.Select(static item => item.SkillId));
+        var aim = menu.Items[0];
+        Assert.Equal((BattleAimKind.AimedShot, gun.Id, true, 7, 0), (aim.Kind, aim.ItemId, aim.HasAccuracy, aim.TimeUnits, aim.Mana));
+        Assert.Equal(arena.Battle.FiringAccuracy(arena.Soldier, gun, BattleActionType.AimedShot), aim.Accuracy);
+        // A skill with no action finds no weapon and shows no accuracy; it costs mana.
+        Assert.Equal((null, -1, false, 0, 0, 4), (menu.Items[1].Kind, menu.Items[1].ItemId, menu.Items[1].HasAccuracy, menu.Items[1].Accuracy, menu.Items[1].TimeUnits, menu.Items[1].Mana));
+        // The psi skill and the soldier bonus are read live by the menu.
+        arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 10 };
+        arena.Soldier.SoldierBonusTypes = ["BONUS"];
+        Assert.Equal(["SKILL_AIM", "SKILL_NONE", "SKILL_PSI", "SKILL_BONUS"], arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items.Select(static item => item.SkillId));
+    }
+
+    [Fact]
+    public void ASoldierWhoseSkillsFailTheirTestsHasNoSkillMenu()
+    {
+        var (arena, _) = Open(Free + Psi + Bonus);
+        Assert.False(BattleState.HasSkills(arena.Soldier));
+        Assert.Empty(arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items);
+        // Another side's viewer, a unit that is no soldier and a unit of the side not on turn get no menu.
+        Assert.Null(arena.Battle.SkillMenu(new BattleViewer(BattleFaction.Hostile), arena.Soldier.Id));
+        Assert.Null(arena.Battle.SkillMenu(Player, arena.Alien.Id));
+    }
+
+    [Fact]
+    public void TheMenuListsTheFirstFiveSkillsAndTheSixthIsNotOffered()
+    {
+        var skills = string.Concat(Enumerable.Range(1, 6).Select(static index => $"  - type: SKILL_{index}\n    costUse: {{time: {index}}}\n"));
+        var (arena, _) = Open(skills);
+        Assert.Equal(["SKILL_1", "SKILL_2", "SKILL_3", "SKILL_4", "SKILL_5"], arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items.Select(static item => item.SkillId));
+        AssertUnchangedRefusal(arena, "SKILL_6", "battle.skill-not-offered");
+        AssertUnchangedRefusal(arena, "SKILL_UNKNOWN", "battle.skill-not-offered");
+    }
+
+    [Fact]
+    public void ThePercentageCostIsAShareOfTheSoldiersTimeUnitsUnlessTheSkillsCostIsFlat()
+    {
+        var (arena, _) = Open("  - type: SKILL_SHARE\n    costUse: {time: 50}\n  - type: SKILL_FLAT\n    costUse: {time: 50}\n    flatUse: {time: true}\n");
+        arena.Soldier.Stats = arena.Soldier.Stats with { TimeUnits = 60 };
+        Assert.Equal([30, 50], arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items.Select(static item => item.TimeUnits));
+    }
+
+    // ---- the weapon a skill chooses ----
+
+    private static int? Chosen(Arena arena, string skill) => arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items.Single(item => item.SkillId == skill).ItemId is var id && id >= 0 ? id : null;
+
+    [Fact]
+    public void ASkillChoosesItsNamedItemInTheRightHandThenTheLeftHandBeforeAnythingElse()
+    {
+        var (arena, gun) = Open("  - type: SKILL_NAMED\n    targetMode: 9\n    compatibleWeapons: [GUN]\n    costUse: {time: 7}\n    checkHandsOnly: false\n");
+        var other = Carry(arena, "GUN", "STR_LEFT_HAND");
+        Assert.Equal(gun.Id, Chosen(arena, "SKILL_NAMED"));
+        arena.Battle.RemoveItem(gun);
+        Assert.Equal(other.Id, Chosen(arena, "SKILL_NAMED"));
+    }
+
+    [Fact]
+    public void ANamedItemOutsideTheHandsIsFoundInTheSpecialWeaponsThenTheInventoryUnlessTheSkillChecksHandsOnly()
+    {
+        var (arena, gun) = Open("  - type: SKILL_HANDS\n    targetMode: 9\n    compatibleWeapons: [GUN]\n    costUse: {time: 7}\n  - type: SKILL_ANY\n    targetMode: 9\n    compatibleWeapons: [GUN]\n    costUse: {time: 7}\n    checkHandsOnly: false\n");
+        arena.Battle.RemoveItem(gun);
+        var pack = Carry(arena, "GUN", "STR_BACK_PACK");
+        Assert.Equal((null, pack.Id), (Chosen(arena, "SKILL_HANDS"), Chosen(arena, "SKILL_ANY")));
+        var special = Carry(arena, "GUN", "", special: true);
+        Assert.Equal((null, special.Id), (Chosen(arena, "SKILL_HANDS"), Chosen(arena, "SKILL_ANY")));
+    }
+
+    [Fact]
+    public void ASkillWithNoNamedItemFindsAnItemOfItsBattleTypeTheSameWayWithItsOwnHandsOnlyFlag()
+    {
+        var (arena, gun) = Open("  - type: SKILL_TYPE\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_TYPE_HANDS\n    targetMode: 9\n    battleType: 1\n    checkHandsOnly2: true\n    costUse: {time: 7}\n" +
+            "  - type: SKILL_NAMED_MISS\n    targetMode: 9\n    battleType: 1\n    compatibleWeapons: [CLIP]\n    costUse: {time: 7}\n");
+        // A named item that is not carried falls back on the battle type.
+        Assert.Equal((gun.Id, gun.Id, gun.Id), (Chosen(arena, "SKILL_TYPE"), Chosen(arena, "SKILL_TYPE_HANDS"), Chosen(arena, "SKILL_NAMED_MISS")));
+        arena.Battle.RemoveItem(gun);
+        var pack = Carry(arena, "GUN", "STR_BACK_PACK");
+        Assert.Equal((pack.Id, null), (Chosen(arena, "SKILL_TYPE"), Chosen(arena, "SKILL_TYPE_HANDS")));
+        arena.Battle.RemoveItem(pack);
+        var special = Carry(arena, "GUN", "", special: true);
+        Assert.Equal((special.Id, null), (Chosen(arena, "SKILL_TYPE"), Chosen(arena, "SKILL_TYPE_HANDS")));
+    }
+
+    // ---- choosing a skill ----
+
+    [Fact]
+    public void ASkillThatTargetsNoActionEndsAtOnceAndSpendsNothing()
+    {
+        var (arena, _) = Open(None);
+        var (revision, time, mana) = (arena.Battle.Revision, arena.Soldier.TimeUnits, arena.Soldier.Mana);
+        Assert.Null(Choose(arena, "SKILL_NONE"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_NONE", null, -1, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((revision, time, mana), (arena.Battle.Revision, arena.Soldier.TimeUnits, arena.Soldier.Mana));
+    }
+
+    [Fact]
+    public void ASkillThatTargetsAShotChoosesItAndPaysNothingUntilTheAttack()
+    {
+        var (arena, gun) = Open(Aim);
+        Assert.Null(Choose(arena, "SKILL_AIM"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_AIM", BattleAimKind.AimedShot, gun.Id, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(100, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillRefusedForItsActionItsWeaponOrItsCostChangesNothing()
+    {
+        var (arena, gun) = Open("  - type: SKILL_TURN\n    targetMode: 1\n    costUse: {time: 7}\n  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n" + Aim);
+        AssertUnchangedRefusal(arena, "SKILL_TURN", "battle.skill-action-unsupported");
+        AssertUnchangedRefusal(arena, "SKILL_MELEE", "battle.attack-refused", "STR_SKILL_NEEDS_ITEM");
+        arena.Soldier.TimeUnits = 6;
+        AssertUnchangedRefusal(arena, "SKILL_AIM", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+        Assert.Equal(gun.Id, Chosen(arena, "SKILL_AIM"));
+    }
+
+    [Fact]
+    public void APrimingOrUnprimingSkillIsRefusedByNameAndTheMenuMarksItUnsupported()
+    {
+        // The reference primes the skill's weapon with the fuse the action last held and charges the skill's cost; the battle keeps no such action between commands.
+        var (arena, _) = Open("  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_UNPRIME\n    targetMode: 5\n    battleType: 1\n    costUse: {time: 7}\n" + Aim);
+        AssertUnchangedRefusal(arena, "SKILL_PRIME", "battle.skill-action-unsupported");
+        AssertUnchangedRefusal(arena, "SKILL_UNPRIME", "battle.skill-action-unsupported");
+        Assert.Equal([true, true, false], arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items.Select(static item => item.Unsupported));
+    }
+
+    [Fact]
+    public void ASkillThatThrowsAGrenadeArmsItInstantlyAndTheThrowPaysTheSkillsCost()
+    {
+        var (arena, gun) = Open("  - type: SKILL_THROW\n    targetMode: 6\n    battleType: 4\n    costUse: {time: 9}\n");
+        arena.Battle.RemoveItem(gun);
+        var grenade = Carry(arena, "GRENADE", "STR_LEFT_HAND");
+        Assert.Null(Choose(arena, "SKILL_THROW"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_THROW", BattleAimKind.Throw, grenade.Id, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((0, true), (grenade.FuseTimer, grenade.FuseEnabled));
+        Assert.Null(arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_THROW", BattleAimKind.Throw, grenade.Id, () => arena.Battle.ThrowAction(arena.Soldier.Id, grenade.Id, new BattlePosition(13, 10, 0), false)));
+        Assert.Equal(91, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillThatUsesAScannerPaysTheSkillsCostForTheBlips()
+    {
+        var (arena, gun) = Open("  - type: SKILL_SCAN\n    targetMode: 11\n    battleType: 7\n    costUse: {time: 6}\n");
+        arena.Battle.RemoveItem(gun);
+        var scanner = Carry(arena, "SCAN", "STR_RIGHT_HAND");
+        Assert.Null(Choose(arena, "SKILL_SCAN"));
+        var events = arena.Battle.Events.Drain();
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_SCAN", null, -1, false), events[0]);
+        Assert.Equal((scanner.Id, 94), (Assert.IsType<ItemScanned>(events[1]).ItemId, arena.Soldier.TimeUnits));
+    }
+
+    private static BattleItem CarryKit(Arena arena, string type)
+    {
+        var kit = Carry(arena, type, "STR_RIGHT_HAND");
+        (kit.HealQuantity, kit.StimulantQuantity, kit.PainKillerQuantity) = (3, 2, 2);
+        return kit;
+    }
+
+    [Fact]
+    public void ASkillThatUsesANormalMedikitOpensItsScreenAndEveryUsePaysTheSkillsCostWhicheverWayItWasChosen()
+    {
+        var (arena, gun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        arena.Battle.RemoveItem(gun);
+        var kit = CarryKit(arena, "MED");
+        Assert.Null(Choose(arena, "SKILL_MED"));
+        var events = arena.Battle.Events.Drain();
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_MED", null, -1, false), events[0]);
+        Assert.IsType<MedikitOpened>(Assert.Single(events.Skip(1)));
+        Assert.Equal(100, arena.Soldier.TimeUnits);
+        // The button of the open screen pays the skill's cost (the medikit's own is 9).
+        Assert.Null(arena.Battle.MedikitAction(BattleResearchGate.Everything, arena.Soldier.Id, kit.Id, BattleMedikitAction.Stimulant, 0));
+        Assert.Equal(94, arena.Soldier.TimeUnits);
+        Assert.Null(arena.Battle.MedikitAction(BattleResearchGate.Everything, arena.Soldier.Id, kit.Id, BattleMedikitAction.Stimulant, 0));
+        Assert.Equal(88, arena.Soldier.TimeUnits);
+
+        // The attack command that names the skill opens the same screen with no choice before it; a screen the plain use line opened pays the medikit's.
+        var (named, namedGun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        named.Battle.RemoveItem(namedGun);
+        var namedKit = CarryKit(named, "MED");
+        Assert.Null(named.Battle.SkillAttack(named.Soldier.Id, "SKILL_MED", BattleAimKind.Use, namedKit.Id, () => named.Battle.UseItemAction(BattleResearchGate.Everything, named.Soldier.Id, namedKit.Id, default)));
+        Assert.Null(named.Battle.MedikitAction(BattleResearchGate.Everything, named.Soldier.Id, namedKit.Id, BattleMedikitAction.Stimulant, 0));
+        Assert.Equal(94, named.Soldier.TimeUnits);
+        var (plain, plainGun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        plain.Battle.RemoveItem(plainGun);
+        var plainKit = CarryKit(plain, "MED");
+        Assert.Null(plain.Battle.UseItemAction(BattleResearchGate.Everything, plain.Soldier.Id, plainKit.Id, default));
+        Assert.Null(plain.Battle.MedikitAction(BattleResearchGate.Everything, plain.Soldier.Id, plainKit.Id, BattleMedikitAction.Stimulant, 0));
+        Assert.Equal(91, plain.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillThatUsesAMedikitOfTheHealTypeRunsItOnceForTheSkillsCost()
+    {
+        var (arena, gun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        arena.Battle.RemoveItem(gun);
+        var kit = CarryKit(arena, "MEDH");
+        Assert.Null(Choose(arena, "SKILL_MED"));
+        Assert.Equal((94, 2), (arena.Soldier.TimeUnits, kit.HealQuantity));
+        Assert.Contains(arena.Battle.Events.Drain(), static @event => @event is MedikitUsed);
+    }
+
+    // ---- the attack a skill continues into ----
+
+    private static CampaignReason? SkillShot(Arena arena, string skill, BattleAimKind kind, BattleItem weapon) =>
+        arena.Battle.SkillAttack(arena.Soldier.Id, skill, kind, weapon.Id, () => arena.Battle.ShootAction(BattleResearchGate.Everything, arena.Soldier.Id, weapon.Id, kind, new BattlePosition(15, 10, 0), false, null));
+
+    [Fact]
+    public void ASkillsShotPaysTheSkillsCostAndNotTheWeaponsAndTheShotWithoutTheSkillPaysTheWeapons()
+    {
+        var (arena, gun) = Open(Aim);
+        var rounds = arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]).AmmoQuantity;
+        Assert.Null(SkillShot(arena, "SKILL_AIM", BattleAimKind.AimedShot, gun));
+        Assert.Equal(93, arena.Soldier.TimeUnits);
+        Assert.Equal(rounds - 1, arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]).AmmoQuantity);
+        Assert.Null(arena.Battle.ShootAction(BattleResearchGate.Everything, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, new BattlePosition(15, 10, 0), false, null));
+        Assert.Equal(63, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillsShotWithAWeaponInThePackFiresItAndAShotThatIsNotTheSkillsActionOrWeaponIsRefused()
+    {
+        var (arena, gun) = Open(Aim);
+        var ammo = arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]);
+        gun.Slot = "STR_BACK_PACK";
+        Assert.Equal(gun.Id, Chosen(arena, "SKILL_AIM"));
+        Assert.Null(SkillShot(arena, "SKILL_AIM", BattleAimKind.AimedShot, gun));
+        Assert.Equal((93, 11), (arena.Soldier.TimeUnits, ammo.AmmoQuantity));
+        // Without the skill the weapon in the pack is no weapon at all.
+        Assert.Equal("battle.attack-weapon-unavailable", arena.Battle.ShootAction(BattleResearchGate.Everything, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, new BattlePosition(15, 10, 0), false, null)!.Code);
+        Assert.Equal("battle.skill-action-mismatch", SkillShot(arena, "SKILL_AIM", BattleAimKind.SnapShot, gun)!.Code);
+        Assert.Equal("battle.skill-weapon-mismatch", arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_AIM", BattleAimKind.AimedShot, 9999, () => null)!.Code);
+        Assert.Equal("battle.skill-not-offered", arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_NOPE", BattleAimKind.AimedShot, gun.Id, () => null)!.Code);
+        Assert.Equal((93, 11), (arena.Soldier.TimeUnits, ammo.AmmoQuantity));
+    }
+
+    private static readonly BattlePosition Far = new(15, 10, 0);
+
+    [Fact]
+    public void AGrenadeSkillASoldierCannotPayIsStillArmedAndItsThrowFailsAndAThrowSentWithoutTheChoiceArmsAndPutsTheFuseBackWhenRefused()
+    {
+        var (arena, gun) = Open("  - type: SKILL_THROW\n    targetMode: 6\n    battleType: 4\n    costUse: {time: 9}\n");
+        arena.Battle.RemoveItem(gun);
+        var grenade = Carry(arena, "GRENADE", "STR_LEFT_HAND");
+        var fuseWhenThrown = (Timer: -2, Enabled: false);
+        Func<CampaignReason?> throwIt = () => arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_THROW", BattleAimKind.Throw, grenade.Id, () =>
+        {
+            fuseWhenThrown = (grenade.FuseTimer, grenade.FuseEnabled);
+            return arena.Battle.ThrowAction(arena.Soldier.Id, grenade.Id, new BattlePosition(13, 10, 0), false);
+        });
+        arena.Soldier.TimeUnits = 8;
+        // TileEngine::skillUse only sets the result: the click arms the grenade and the throw that follows is the one that fails.
+        Assert.Null(Choose(arena, "SKILL_THROW"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_THROW", BattleAimKind.Throw, grenade.Id, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((0, true), (grenade.FuseTimer, grenade.FuseEnabled));
+        Assert.Equal(("battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS"), (throwIt()!.Code, throwIt()!.TextKey));
+
+        // A throw named with the skill and no choice before it arms the grenade itself (the click always does), and puts the fuse back when the throw is refused.
+        (grenade.FuseTimer, grenade.FuseEnabled) = (-1, false);
+        Assert.Equal("battle.attack-refused", throwIt()!.Code);
+        Assert.Equal(((0, true), (-1, false)), (fuseWhenThrown, (grenade.FuseTimer, grenade.FuseEnabled)));
+        arena.Soldier.TimeUnits = 100;
+        fuseWhenThrown = (-2, false);
+        Assert.Null(throwIt());
+        Assert.Equal((0, true, 91), (fuseWhenThrown.Timer, fuseWhenThrown.Enabled, arena.Soldier.TimeUnits));
+    }
+
+    [Fact]
+    public void ASkillLaunchChecksTheSkillsCostAndNotTheLaunchersOwn()
+    {
+        const string Launcher = "accuracyAimed: 100\nwaypoints: 3";
+        const string Skill = "  - type: SKILL_LAUNCH\n    targetMode: 12\n    battleType: 1\n    costUse: {time: 7}\n";
+        // A launcher with no launch cost and one that costs more than the soldier has are both launched with the skill's cost.
+        foreach (var (gunText, time) in new[] { (Launcher, 100), (Launcher + "\ncostAimed: {time: 30}", 20) })
+        {
+            var (arena, gun) = Open(Skill, gun: gunText);
+            arena.Soldier.TimeUnits = time;
+            Assert.Null(Choose(arena, "SKILL_LAUNCH"));
+            Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_LAUNCH", BattleAimKind.Launch, gun.Id, false), Assert.Single(arena.Battle.Events.Drain()));
+            Assert.Null(arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_LAUNCH", BattleAimKind.Launch, gun.Id,
+                () => arena.Battle.LaunchAction(BattleResearchGate.Everything, arena.Soldier.Id, gun.Id, [Far])));
+            Assert.Equal(time - 7, arena.Soldier.TimeUnits);
+        }
+        // A soldier who cannot pay the skill is refused whatever the launcher costs; one without ammunition is refused by the launch's check.
+        var (poor, poorGun) = Open(Skill, gun: Launcher);
+        poor.Soldier.TimeUnits = 6;
+        AssertUnchangedRefusal(poor, "SKILL_LAUNCH", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+        poor.Soldier.TimeUnits = 100;
+        poor.Battle.Items.First(item => item.Id == poorGun.AmmoSlots[0]).AmmoQuantity = 0;
+        Assert.Equal("battle.attack-refused", Choose(poor, "SKILL_LAUNCH")!.Code);
+    }
+
+    [Fact]
+    public void ASkillsAttackIsNotLimitedByTheWeaponsOwnOffersButByTheSkillsCost()
+    {
+        const string Hit = "  - type: SKILL_HIT\n    targetMode: 10\n    battleType: 1\n    costUse: {time: 7}\n";
+        // A shot of a weapon with no aimed cost, and a hit of a weapon with no melee cost.
+        var (shot, gun) = Open(Aim, gun: "accuracyAimed: 100");
+        Assert.Equal("battle.attack-action-not-offered", shot.Battle.ShootAction(BattleResearchGate.Everything, shot.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Far, false)!.Code);
+        Assert.Null(SkillShot(shot, "SKILL_AIM", BattleAimKind.AimedShot, gun));
+        Assert.Equal(93, shot.Soldier.TimeUnits);
+        var (hit, hitGun) = Open(Hit, distance: 1);
+        Assert.Equal("battle.attack-action-not-offered", hit.Battle.MeleeAttackAction(BattleResearchGate.Everything, hit.Soldier.Id, hitGun.Id, false)!.Code);
+        Assert.Null(hit.Battle.SkillAttack(hit.Soldier.Id, "SKILL_HIT", BattleAimKind.Hit, hitGun.Id, () => hit.Battle.MeleeAttackAction(BattleResearchGate.Everything, hit.Soldier.Id, hitGun.Id, false)));
+        Assert.Equal(93, hit.Soldier.TimeUnits);
+        // A throw of an item with no throw cost.
+        var (thrown, thrownGun) = Open("  - type: SKILL_THROW\n    targetMode: 6\n    battleType: 1\n    costUse: {time: 9}\n", gun: Rifle + "\nfixedWeapon: true");
+        Assert.Equal("battle.attack-action-not-offered", thrown.Battle.ThrowAction(thrown.Soldier.Id, thrownGun.Id, new BattlePosition(13, 10, 0), false)!.Code);
+        Assert.Null(thrown.Battle.SkillAttack(thrown.Soldier.Id, "SKILL_THROW", BattleAimKind.Throw, thrownGun.Id,
+            () => thrown.Battle.ThrowAction(thrown.Soldier.Id, thrownGun.Id, new BattlePosition(13, 10, 0), false)));
+        Assert.Equal(91, thrown.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillContinuesIntoAPsiAttackWithAnAmpThatHasNoCostForItAndPaysTheSkillsCost()
+    {
+        var (arena, gun) = Open("  - type: SKILL_PANIC\n    targetMode: 14\n    battleType: 9\n    costUse: {time: 7}\n");
+        arena.Battle.RemoveItem(gun);
+        arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 100 };
+        var amp = Carry(arena, "AMP", "STR_RIGHT_HAND");
+        Func<CampaignReason?> panic = () => arena.Battle.PsiAttackAction(BattleResearchGate.Everything, arena.Soldier.Id, amp.Id, BattleAimKind.Panic, Far);
+        Assert.Equal("battle.attack-action-not-offered", panic()!.Code);
+        Assert.Null(Choose(arena, "SKILL_PANIC"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_PANIC", BattleAimKind.Panic, amp.Id, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Null(arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_PANIC", BattleAimKind.Panic, amp.Id, panic));
+        Assert.Equal(93, arena.Soldier.TimeUnits);
+        Assert.Contains(arena.Battle.Events.Drain(), static @event => @event is UnitPsiAttacked);
+    }
+
+    [Fact]
+    public void ASkillThatCostsOnlyManaPaysItForAShotAndIsNotRefusedForHavingNoTimeCost()
+    {
+        var (arena, gun) = Open("  - type: SKILL_MANA\n    targetMode: 9\n    battleType: 1\n    costUse: {mana: 4}\n    flatUse: {mana: true}\n");
+        arena.Soldier.Mana = 10;
+        Assert.Null(SkillShot(arena, "SKILL_MANA", BattleAimKind.AimedShot, gun));
+        Assert.Equal((100, 6), (arena.Soldier.TimeUnits, arena.Soldier.Mana));
+        arena.Soldier.Mana = 3;
+        Assert.Equal(("battle.attack-refused", "STR_NOT_ENOUGH_MANA"), (SkillShot(arena, "SKILL_MANA", BattleAimKind.AimedShot, gun)!.Code, SkillShot(arena, "SKILL_MANA", BattleAimKind.AimedShot, gun)!.TextKey));
+    }
+
+    [Fact]
+    public void AnUnresearchedWeaponStopsTheChoiceUnlessAScriptPaidAndAScriptThatPaidAnswersWhatStoppedItInTheEvent()
+    {
+        var (arena, _) = Open(Aim, "\nresearch:\n  - name: STR_ALIEN_ALLOYS\n    cost: 1\n", Rifle + "\nrequires: [STR_ALIEN_ALLOYS]");
+        var locked = new BattleResearchGate(static _ => false, false);
+        var (revision, time) = (arena.Battle.Revision, arena.Soldier.TimeUnits);
+        var refusal = arena.Battle.UseSkillAction(locked, arena.Soldier.Id, "SKILL_AIM");
+        Assert.Equal(("battle.attack-refused", "STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED"), (refusal!.Code, refusal.TextKey));
+        Assert.Equal((revision, time), (arena.Battle.Revision, arena.Soldier.TimeUnits));
+        Assert.Empty(arena.Battle.Events.Drain());
+        arena.Battle.Hooks = new SkillHook { Change = static values => values with { SpendCost = true } };
+        Assert.Null(arena.Battle.UseSkillAction(locked, arena.Soldier.Id, "SKILL_AIM"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_AIM", null, -1, true, "STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED"), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(93, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillWithNoWeaponThatAScriptPaidForEndsWithTheNeedsItemMessageInTheEvent()
+    {
+        var (arena, _) = Open("  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n");
+        arena.Battle.Hooks = new SkillHook { Change = static values => values with { SpendCost = true } };
+        Assert.Null(Choose(arena, "SKILL_MELEE"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_MELEE", null, -1, true, "STR_SKILL_NEEDS_ITEM"), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(93, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void TheHostRunsTheSkillsCommandsAndAnAttackThatNamesTheSkillPaysItsCost()
+    {
+        var (arena, gun) = Open(Aim);
+        var runtime = RuntimeOf(arena);
+        var chosen = runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_AIM"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_AIM", BattleAimKind.AimedShot, gun.Id, false), Assert.Single(chosen.Events));
+        var shot = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: Far, Skill: "SKILL_AIM"));
+        Assert.IsType<UnitFired>(shot.Events[0]);
+        Assert.Equal(93, arena.Soldier.TimeUnits);
+        Assert.Equal("battle.skill-not-offered", Refusal(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_NOPE"))));
+        Assert.Equal("battle.skill-not-offered", Refusal(runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: Far, Skill: "SKILL_NOPE"))));
+        Assert.Equal("battle.skill-weapon-mismatch", Refusal(runtime.Execute(new Attack(arena.Soldier.Id, 9999, BattleAimKind.AimedShot, Target: Far, Skill: "SKILL_AIM"))));
+    }
+
+    // ---- the skillUseUnit hook and its gate ----
+
+    [Fact]
+    public void TheSkillUseHookGetsTheActionTheWeaponAndWhetherTheSoldierCanPayAndItsValuesDecideTheCostAndTheContinuation()
+    {
+        var (arena, gun) = Open(Aim);
+        var hook = new SkillHook();
+        arena.Battle.Hooks = hook;
+        Assert.Null(Choose(arena, "SKILL_AIM"));
+        Assert.Equal(("SKILL_AIM", BattleActionType.AimedShot, true, (int?)gun.Id), Assert.Single(hook.Seen));
+        arena.Battle.Events.Drain();
+
+        // The script pays the cost and goes on: the shot is still chosen, and the attack pays again.
+        hook.Change = static values => values with { SpendCost = true };
+        Assert.Null(Choose(arena, "SKILL_AIM"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_AIM", BattleAimKind.AimedShot, gun.Id, true), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(93, arena.Soldier.TimeUnits);
+
+        // The script pays and stops the action: the choice ends there.
+        hook.Change = static values => new BattleSkillUseValues(false, true);
+        Assert.Null(Choose(arena, "SKILL_AIM"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_AIM", null, -1, true), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(86, arena.Soldier.TimeUnits);
+
+        // A soldier who cannot pay: the hook is told so, and a script that pays anyway is obeyed (the time units go below zero, as the reference's spendCost does).
+        arena.Soldier.TimeUnits = 3;
+        Assert.Null(Choose(arena, "SKILL_AIM"));
+        Assert.Equal((false, -4), (hook.Seen[^1].HaveTimeUnits, arena.Soldier.TimeUnits));
+        arena.Battle.Events.Drain();
+        hook.Change = static values => values with { ContinueAction = false };
+        AssertUnchangedRefusal(arena, "SKILL_AIM", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+    }
+
+    [Fact]
+    public void ASkillScriptOrAGlobalSkillEventInTheBattleIsRefusedLikeACombatScript()
+    {
+        Assert.Equal("", Briefed(Aim));
+        Assert.Equal("battle.combat-script-unsupported", Briefed(Aim + "    scripts:\n      skillUseUnit: |\n        return;\n"));
+        // A skill the soldier does not have brings no script in.
+        Assert.Equal("", Briefed(Aim, unlisted: "  - type: SKILL_OTHER\n    costUse: {time: 1}\n    scripts:\n      skillUseUnit: |\n        return;\n"));
+        Assert.Equal("battle.combat-script-unsupported", Briefed(Aim, "\nextended:\n  scripts:\n    skillUseUnit:\n      - new: global-skill\n        offset: 1\n        code: |\n          return;\n"));
+    }
+
+    [Fact]
+    public void TheSkillEventIsTheUsersOwnSidesAndTheCommandsAreWiredThroughTheHost()
+    {
+        var (ids, isOwn) = BattleEventAudience.Named(new SkillUsed(7, "S", null, -1, false))!.Value;
+        Assert.Equal([7], ids);
+        Assert.True(isOwn);
+    }
+}

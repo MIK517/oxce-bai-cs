@@ -194,8 +194,8 @@ public sealed class BattleClientCombatTests
     [Fact]
     public void ASoldierWhoseRulesListASkillShowsTheButtonThatFallsBackOnTheSkillsMenuRefusedByName()
     {
-        // The reference's skills button shares the key; the port's fallback is refused by name (branch 6) for a soldier whose rules list a skill, and only for one.
-        var (arena, _) = WithFist(icon: false, skills: "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_TEST]\nskills:\n  - type: SKILL_TEST\n");
+        // The reference's skills button shares the key; the port's fallback is refused by name (until S27) for a soldier who has a skill to use (skillMenuCheck: one that costs time units), and only for one.
+        var (arena, _) = WithFist(icon: false, skills: "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_TEST]\nskills:\n  - type: SKILL_TEST\n    costUse: {time: 10}\n");
         var (context, screen, model) = ClientOf(arena);
         Assert.Equal((true, true, true), (model.SelectedUnit!.HasSkills, model.SelectedUnit.SpecialButtonShown, model.SelectedUnit.SpecialIconItem is null));
         Press(context, BattlescapeClient.SpecialKey);

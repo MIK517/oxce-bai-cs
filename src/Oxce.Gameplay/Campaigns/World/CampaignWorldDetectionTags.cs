@@ -68,7 +68,7 @@ internal sealed partial class CampaignWorld
                 value = _detectionTags!.ModValue(tag.Qualified);
             else if (receiver is string researchId && tag.Owner == "RuleResearch")
                 value = DetectionRuleTag(researchId, tag.Qualified);
-            else if (receiver is RuntimeUfoRule or RuntimeCraftRule or RuntimeCountryRule or RuntimeItemRule or RuntimeArmorRule or RuntimeSoldierRule or RuntimeIdentityRule)
+            else if (receiver is RuntimeUfoRule or RuntimeCraftRule or RuntimeCountryRule or RuntimeItemRule or RuntimeArmorRule or RuntimeSoldierRule or RuntimeIdentityRule or RuntimeSkillRule)
                 value = DetectionRuleTag(receiver, tag.Qualified);
         }
         args[1] = ScriptRuntimeValue.FromScalar(value);

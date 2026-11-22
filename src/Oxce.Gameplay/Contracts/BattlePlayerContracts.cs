@@ -24,6 +24,7 @@ public interface IBattlePlayerQueries
     BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
     BattleReachableView? QueryReachable(int unitId);
     BattleAimMenuView? QueryAimMenu(int unitId, int itemId);
+    BattleSkillMenuView? QuerySkillMenu(int unitId);
     BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false);
     BattleInventoryView? QueryInventory(int unitId);
 
