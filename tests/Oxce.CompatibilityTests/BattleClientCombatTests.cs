@@ -355,15 +355,22 @@ public sealed class BattleClientCombatTests
     }
 
     [Fact]
-    public void AMedikitAScannerAndAMindProbeOpenTheirMenuWithTheNamesOfTheRefusalsThatBelongToBranch6()
+    public void AMedikitAScannerAndAMindProbeOpenTheirMenuWithTheirUseLineAndTheClientLeavesItsTargetingToS27()
     {
-        foreach (var (type, code) in new[] { (6, "battle.item-use-unsupported"), (7, "battle.item-use-unsupported"), (8, "battle.item-use-unsupported") })
+        foreach (var (type, name) in new[] { (6, "STR_USE_MEDI_KIT"), (7, "STR_USE_SCANNER"), (8, "STR_USE_MIND_PROBE") })
         {
-            var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, $"- type: GRENADE{Nl}    battleType: {type}{Nl}"));
+            var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl,
+                $"- type: GRENADE{Nl}    battleType: {type}{Nl}    costUse: {{time: 10}}{Nl}"));
             var (context, screen, model) = ClientOf(arena);
             Press(context, BattlescapeClient.RightHandKey);
-            Assert.Equal(code, model.Menu?.Unsupported);
-            Assert.Equal(code, screen.Message);
+            Assert.Equal("", screen.Message);
+            Assert.Contains((BattleAimKind.Use, name), model.Menu!.Items.Select(static item => (item.Kind, item.Name)));
+            // Choosing the line is no psi line: the client names the item use, changes nothing and starts no aim.
+            var revision = arena.Battle.Revision;
+            Assert.False(model.Choose(BattleAimKind.Use));
+            Assert.Equal(BattleViewModel.ItemUseClientCode, model.Message);
+            Assert.Null(model.Aiming);
+            Assert.Equal(revision, arena.Battle.Revision);
         }
     }
 
@@ -375,7 +382,6 @@ public sealed class BattleClientCombatTests
         arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 50 };
         var (context, _, model) = ClientOf(arena);
         Press(context, BattlescapeClient.RightHandKey);
-        Assert.Equal("", model.Menu?.Unsupported);
         Assert.Contains(BattleAimKind.MindControl, model.Menu!.Items.Select(static item => item.Kind));
         foreach (var kind in new[] { BattleAimKind.MindControl, BattleAimKind.Panic, BattleAimKind.Use })
         {

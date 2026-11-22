@@ -67,5 +67,14 @@ ground, thrown by nobody) would fault the reference. The port makes it a failed 
 rule: ownership follows), which the reference has no notion of; its own controller is kept in `HomeController` (saved in the port block with the controller) and comes back with its faction at its own side's
 turn. The result infobox (`psiAttackMessage`) and the animation are presentation: the events `UnitPsiAttacked` and `UnitMindControlled` say what happened.
 
+**The answers of the scanner and the mind probe, and the medikit screen (S14).** The reference's `ScannerState`, `MindProbe`'s `UnitInfoState` and `MedikitState` are screens that read the live battle (the motion points of every unit, the probed
+unit's statistics, the target's wounds), so a client of the port would be able to read a hidden unit's motion points or statistics for nothing. The port makes the answer of a paid action an event for the user's side only: `ItemScanned` (the blips of
+`ScannerView::draw`, listed after the time units are spent), `MindProbed` (the unit's page) and `MedikitOpened`; the plan's "viewer-scoped query" is met by the event's audience (`BattleEventAudience`, own side), and no free query reads them.
+`MedikitUsed` shows to the viewers that see the healer. `MedikitState`'s open screen is the unit's unsaved `MedikitScreen` (the medikit and its target), so the three buttons are one command, `UseMedikit`, that the host can validate: it works on the
+remembered target while it is still within a tile of the user (a unit that woke is put beside the user), else on the use line's choice. A consumable medikit with nothing left is removed when the screen opens (the reference removes it as the screen
+closes) or at the use that empties it. A mind probe at a tile with no spotted unit of another faction is a refusal (`battle.mind-probe-target-not-allowed`) where the reference does nothing and spends nothing; `ScannerState`'s screen, the sound, the infobox and
+the scanned unit's arrow (`setScannedTurn`) are presentation or client state and not ported (the scanner's blips are an event). The remembered target also needs the user's tile, facing and turn to be unchanged since the screen opened (the
+reference's screen is modal and closes on any of them). A `healUnit` script is refused as a combat script until branch 8 binds it.
+
 **The flight's tile draws (S11).** `handlePanickingUnit` builds the target as `Position(x + RNG::generate(-5, 5), y + RNG::generate(-5, 5), z)`, whose
 arguments the C++ standard evaluates in an unspecified order. The port draws the x offset first.

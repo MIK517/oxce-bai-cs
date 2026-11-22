@@ -276,10 +276,8 @@ public sealed class BattlePsiTests
             (Amp, "", static arena => arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 0 }, BattleAimKind.Panic, "battle.attack-action-not-offered", ""),
             (Amp.Replace("costPanic: {time: 20}", "costPanic: {time: 0}", StringComparison.Ordinal), "", static _ => { }, BattleAimKind.Panic, "battle.attack-action-not-offered", ""),
             (Amp, "", static _ => { }, BattleAimKind.Use, "battle.attack-action-not-offered", ""),
-            // The medikit, scanner and mind probe offer the use action, which is S14's.
-            (Amp.Replace("battleType: 9", "battleType: 6", StringComparison.Ordinal), "", static _ => { }, BattleAimKind.Use, "battle.item-use-unsupported", ""),
-            (Amp.Replace("battleType: 9", "battleType: 7", StringComparison.Ordinal), "", static _ => { }, BattleAimKind.Use, "battle.item-use-unsupported", ""),
-            (Amp.Replace("battleType: 9", "battleType: 8", StringComparison.Ordinal), "", static _ => { }, BattleAimKind.Use, "battle.item-use-unsupported", ""),
+            // The medikit, scanner and mind probe have their own use action (S14, BattleItemUseTests): the psi attack does not offer one for them.
+            (Amp.Replace("battleType: 9", "battleType: 6", StringComparison.Ordinal), "", static _ => { }, BattleAimKind.Use, "battle.attack-action-not-offered", ""),
         ];
         foreach (var (amp, unitExtra, change, kind, code, message) in cases)
         {
@@ -328,7 +326,6 @@ public sealed class BattlePsiTests
         Assert.Equal([(BattleAimKind.MindControl, 25), (BattleAimKind.Panic, 20), (BattleAimKind.Use, 30)], lines.Select(static item => (item.Kind, item.TimeUnits)));
         Assert.Equal(["STR_MIND_CONTROL", "STR_PANIC_UNIT", "STR_PSI_STUFF"], lines.Select(static item => item.Name));
         Assert.All(menu.Items.Where(static item => item.Kind is BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use), static item => Assert.Equal(0, item.Accuracy));
-        Assert.Equal("", menu.Unsupported);
 
         // No psi skill: the throw only. No name: no use line (its cost defaults to nothing).
         arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 0 };

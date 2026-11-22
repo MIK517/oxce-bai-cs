@@ -28,7 +28,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S11 morale, panic and the `EndTurn` command | Done (uncommitted, audit findings closed except the ones named in its section) |
 | S12 reinforcements | Done (uncommitted, awaiting audit) |
 | S13 psi | Done (uncommitted, awaiting audit) |
-| S14 item uses: medikit, scanner, mind probe | Not started |
+| S14 item uses: medikit, scanner, mind probe | Done (uncommitted, awaiting audit) |
 | S15 skills | Not started |
 | S16 the AI turn driver | Not started |
 | S17 classic AI, the decision | Not started |
@@ -119,7 +119,7 @@ Reference studied:
 | `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11: retired; a walk or up-and-down move of a unit that is not standing is input validation, `battle.walk-unit-not-standing` (not an unsupported rule: a panic runs before any command) |
 | `battle.reinforcements-unsupported` | branch 3 S3 | S12: retired; the waves deploy. What the reference would throw on a wave that could deploy is the new `battle.reinforcements-invalid` (input validation) |
 | `battle.psi-unsupported` (the gate's psi ammunition case, `ExplosionState.Init`'s exception, the action menu, the psi button) | branches 3 and 5 | S13 retired it in the rules (the gate's case, the exception and the menu's `Unsupported`); what is left is the client's own: the psi button and the psi lines refuse with it until S27 |
-| `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 (rules), S27 (client) |
+| `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 retired it in the rules (the menu lists the use lines, `Attack` with `Use` and `UseMedikit` run them); the client's lines still refuse with `battle.item-use-unsupported (Phase 7 branch 6 S27)` until S27 |
 | `battle.skills-unsupported` | branch 3 | S15 (rules), S27 (client) |
 | `battle.hostile-reserve-unsupported` | branch 4 S1 | S16 |
 | The client's `battle.end-turn-unsupported`, `battle.zero-time-units-unsupported`, `battle.deselect-unsupported` | branch 3 | S26 (`EndTurn` itself is S11's) |
@@ -761,10 +761,39 @@ Ported from `ActionMenuState` (the psi amp's lines), `BattlescapeGame::primaryAc
   victim's strength under the option), a mind control with its controller and its return, a slot kept, `convertToCivilian`, selection of a controlled unit, ten refusals that change nothing and the allowed cases, line of sight, the menu, the use
   action with its blast, a shot whose ammunition is a psi amplifier, the range reduction), `BattleCombatGroundworkTests` (the psi ammunition case now opens the briefing; the psi hooks are refused) and `BattleClientCombatTests`.
 
+## S14 — Item uses (medikit, scanner, mind probe)
+
+Reference: `ActionMenuState::handleAction` (the medikit and scanner branches), `MedikitState`, `TileEngine::medikitUse`, `medikitRemoveIfEmpty`, `updateGameStateAfterScript`, `BattleUnit::heal`, `painKillers`, `stimulant`,
+`ScannerView::draw`, `BattlescapeGame::primaryAction`'s mind probe branch. Code: `BattleItemUse.cs` (new), the menu in `BattleAimQueries.cs`, the contracts in `BattleAimContracts.cs`.
+
+Done:
+- Rules: `RuntimeMedikit` on `RuntimeBattleItem.Medikit` (`medikitType`, `medikitTargetSelf`, `medikitTargetImmune`, `medikitTargetMatrix` with `AllowGround` and `AllowStanding`, the six recoveries, `painKillerRecovery`), `MedikitActionName`, `Consumable`.
+- `Attack` with `Use` goes through `UseItemAction` (a psi amp still reaches `PsiAttackAction`). Medikit: `MedikitTarget` (an unconscious woundable non-big unit on the user's tile, by the ground matrix bits; else the unit in front by
+  `ValidMeleeRange(preferEnemy: false)`, by the standing bits; else the user), `STR_THERE_IS_NO_ONE_THERE`; a normal medikit opens (`MedikitOpened`, remembered in the unit's unsaved `MedikitScreen`), a heal, stimulant or
+  painkiller type is used once at once (first wounded part, else torso; `STR_NO_USES_LEFT`). `UseMedikit` (new command: action, body part) is `MedikitState`'s three buttons, on the remembered unit (a unit that woke stands beside the user) or
+  the use line's choice. `MedikitUse` ports `medikitUse` (the charge, the `healUnit` hook `IBattleHooks.HealUnit` with `BattleHealing`, painkillers, stimulant, heal with the wound's experience, statistics, `UpdateGameStateAfterScript`);
+  `MedikitRemoveIfEmpty`. `MedikitUsed` shows to viewers that see the healer; `MedikitOpened`, `ItemScanned` and `MindProbed` are own-side only (`BattleEventAudience`).
+- Scanner: the time units, then the blips (19 by 19 tiles, every level, a unit's tiles each) as an event (a decision: the answer of a paid action is an own-side event, not a free query; the plan's "viewer-scoped query" is met by the audience).
+  Mind probe: target (another faction, spotted), line of sight, time units, `MindProbed` with the page (`BattleMindProbeView`).
+- The menu lists the three use lines (`medikitActionName`; `psiAttackName` or `STR_USE_SCANNER` / `STR_USE_MIND_PROBE`); `BattleAimMenuView.Unsupported`, `BattleAimReasons` and `battle.item-use-unsupported` are gone; `healUnit` joined the combat script gate.
+- Existing tests updated: `BattlePsiTests` and `BattleClientCombatTests` (the menu now lists the lines).
+
+- Tests: `BattleItemUseTests` (34 cases: the screen opening, a wound healed with its experience (a medikit trains nothing unless it has an experience mode, as `awardExperience` says) and statistics, a heal of an unwounded part, a stimulant waking a unit beside the
+  user with the revival counted by faction and the screen kept or ended, painkillers' morale with `MoraleRestored`, a spent consumable removed, a big unit and an unbleeding one refused on the ground, every bit of the target matrix on the ground and standing,
+  the user as the target and the order of targets, the three auto types and a refusal for no charges, eight refusals that change nothing, a stale screen, the `healUnit` hook's values and changed values, the scanner's blips, frames and a big unit's four tiles,
+  the probe's page and its refusals, the menu lines with the psi-required gate, the commands through the campaign, the audience rows and the YAML fields), `BattleCombatGroundworkTests` (`healUnit` in the armor-hook theory). ADR 0042 records the events and
+  the other differences. Not ported: the sound, the infobox, the scanned unit's arrow (`setScannedTurn`, `Map::drawTerrain`, presentation) and the client's targeting (S27).
+- Audit fixes: the screen is stamped with the user's tile, facing and turn (`MedikitScreenStamp`) and a later press on a remembered target needs all three unchanged (the reference's screen is modal); an unknown `medikitType` says
+  `STR_NO_USES_LEFT`; an undefined action is `battle.medikit-action-unknown`; the scanner skips a negative frame; `BattleAimMenuView.IsPsiAmp` lets the client name `battle.item-use-unsupported (Phase 7 branch 6 S27)` for the three use lines.
+  New refusal codes of the part: `battle.medikit-not-open`, `battle.medikit-action-unknown`, `battle.medikit-body-part-unknown` and `battle.mind-probe-target-not-allowed`.
+- Open: the client's medikit, scanner and mind probe lines refuse with `battle.item-use-unsupported (Phase 7 branch 6 S27)` and the psi lines with `battle.psi-unsupported` until S27; `healUnit`'s script binding is branch 8's (refused as a combat script).
+
 ## Next
 
-1. S14 (item uses: medikit, scanner, mind probe). What S13 leaves to build on: `BattleAimKind.Use` is the `BA_USE` line (only a psi amp accepts it now: `PsiAttackAction`'s `WeaponOffersPsi`; the other three battle types answer
-   `battle.item-use-unsupported` in `AimMenu`'s `Unsupported` and from `Attack` with `Use` on them, `BattleAimReasons.UseUnsupported`), `PsiAttackState` is the pattern for an action state with a precheck command and
+1. S15 (skills: `skillMenuCheck`, `SkillMenuState`, `skillUse` with the `skillUseUnit` hook; `battle.skills-unsupported` retires in the rules; see the plan's S15 row). What S14 leaves to build on: `BattleItemUse.cs` has `UseItemAction` (`Attack` with
+   `BattleAimKind.Use` for a psi amp, medikit, scanner or mind probe; `WeaponOffersUse` is the menu's and the action's gate), `MedikitAction` (`UseMedikit`), `MedikitUse`, `UpdateGameStateAfterScript` (the casualties, revivals, infections, lighting and sight
+   after a script-like change: S15's `skillUse` ends the same way) and `IBattleHooks.HealUnit` with `BattleHealing` as the pattern for a value-changing hook; the answers of a paid action are events for the user's own side (`BattleEventAudience` `own: true`, ADR 0042);
+   `battle.item-use-unsupported` is retired (its text and `BattleAimReasons` are gone), and a skill that continues into a psi attack or a medikit calls `PsiAttackAction` or `UseItemAction`. What S13 left to build on: `PsiAttackState` is the pattern for an action state with a precheck command and
    `UnitPsiAttacked` for an event (new events need a `BattleEventAudience` row), `BattleOptions` takes the reference's options at their defaults, `BattleUnit.HomeController` and `Controller` are how ownership follows a change of side.
    The AI's psi (S20, S23) calls `PsiAttackCalculate` and a state like `PsiAttackState` with the AI's own target check. Open refusals unchanged by S13. What S12 left to build on: the waves deploy in `BattleState.RunReinforcements` (`BattleReinforcements.cs`: `ReinforcementWaves`, `WaveTriggers`, `WaveCouldDeploy`, `ReinforcementsRefusal`,
    `ReinforcementWaveBringsUnits`, `DetermineReinforcements` and the nested `WaveDeployer`), called from `RunEndTurn` and from `ConfirmBriefing`; a wave's units are AI-controlled units made as `AlienDeployment.AddAlien` makes them

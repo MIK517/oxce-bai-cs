@@ -214,9 +214,6 @@ internal sealed partial class BattleState
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
-        // The medikit, scanner and mind probe offer the use action too (S14).
-        if (kind == BattleAimKind.Use && weapon.Rule.BattleType is RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType or RuntimeBattleItem.MindProbeBattleType)
-            return BattleAimReasons.UseUnsupported;
         var type = kind is BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use ? AimType(kind) : BattleActionType.None;
         if (!WeaponOffersPsi(research, unit, weapon, type)) return BattleAttackReasons.ActionNotOffered;
         var usable = CanUseWeapon(research, weapon, unit, false, type);

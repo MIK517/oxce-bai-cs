@@ -100,6 +100,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<PrimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<UnprimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<UseInventoryFeature>(command => Forward(command, BattleInventoryReasons.Unavailable));
+        registry.Command<UseMedikit>(command => Forward(command, BattleSelectionReasons.Unavailable));
         // The end of the turn needs the campaign's content and soldiers (the recovery bonuses, the scripts' gates), so it runs here, with the runtime's fault path.
         registry.Command<EndTurn>(EndTurnCommand);
         // A faulted battle is not saved over the last good save (ADR 0038); nor is one whose outcome is pending (the reference never saves in that state).

@@ -176,6 +176,7 @@ internal sealed class BattleRuntime
         Register<PrimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns)));
         Register<UnprimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, false, 0)));
         Register<UseInventoryFeature>(UseInventoryFeature);
+        Register<UseMedikit>(command => RunOnLiveBattle(battle => battle.MedikitAction(State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
     }
 
     /// <summary>The unload and the pre-battle priming of the inventory screen; the other features are refused by name.</summary>
@@ -290,8 +291,9 @@ internal sealed class BattleRuntime
             BattleAimKind.Hit => RunOnLiveBattle(battle => battle.MeleeAttackAction(research, command.UnitId, command.ItemId, command.AltPressed)),
             BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot =>
                 RunOnLiveBattle(battle => battle.ShootAction(research, command.UnitId, command.ItemId, command.Kind, command.Target, command.ForceFire, command.SprayWaypoints)),
-            BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use =>
+            BattleAimKind.MindControl or BattleAimKind.Panic =>
                 RunOnLiveBattle(battle => battle.PsiAttackAction(research, command.UnitId, command.ItemId, command.Kind, command.Target)),
+            BattleAimKind.Use => RunOnLiveBattle(battle => battle.UseItemAction(research, command.UnitId, command.ItemId, command.Target)),
             BattleAimKind.Prime or BattleAimKind.Unprime => Blocked(BattleAttackReasons.PrimeIsItsOwnCommand),
             BattleAimKind.Throw => RunOnLiveBattle(battle => battle.ThrowAction(command.UnitId, command.ItemId, command.Target, command.ForceFire)),
             BattleAimKind.Launch => RunOnLiveBattle(battle => battle.LaunchAction(research, command.UnitId, command.ItemId, command.Waypoints)),

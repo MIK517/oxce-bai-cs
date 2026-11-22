@@ -109,6 +109,11 @@ public sealed class RuntimeBattleEquipment
             PrimeActionName = values.GetString("primeActionName"),
             UnprimeActionName = values.GetString("unprimeActionName"),
             PsiAttackName = values.GetString("psiAttackName"),
+            MedikitActionName = values.GetString("medikitActionName"),
+            Consumable = values.Boolean("isConsumable"),
+            Medikit = new RuntimeMedikit(values.GetInteger("medikitType"), values.Boolean("medikitTargetSelf"), values.Boolean("medikitTargetImmune"),
+                values.GetInteger("medikitTargetMatrix"), values.GetInteger("woundRecovery"), values.GetInteger("healthRecovery"), values.GetInteger("stunRecovery"),
+                values.GetInteger("energyRecovery"), values.GetInteger("manaRecovery"), values.GetInteger("moraleRecovery"), (float)values.Real("painKillerRecovery")),
             SpawnUnit = values.NullableName("spawnUnit") ?? "",
             SpawnItem = values.NullableName("spawnItem") ?? "",
             SpawnUnitFaction = values.GetInteger("spawnUnitFaction"),
@@ -372,6 +377,23 @@ public sealed record RuntimeBattleInventory(string Id, int Type, IReadOnlyList<R
 public sealed record RuntimeInventorySlot(int X, int Y);
 
 /// <summary>
+/// A medikit's fields (<c>RuleItem</c>): the type (<c>BattleMediKitType</c>: 0 the screen with its three actions, 1 heal, 2 stimulant, 3 painkiller: one use at once), who it may be used on
+/// (itself, units that cannot bleed, and the matrix of <c>getAllowTarget*</c>: bit 1 a friend on the ground, 2 standing, 4 a neutral on the ground, 8 standing, 16 a hostile on the ground, 32 standing),
+/// and what each use gives back.
+/// </summary>
+public sealed record RuntimeMedikit(int Type, bool TargetSelf, bool TargetImmune, int TargetMatrix, int WoundRecovery, int HealthRecovery, int StunRecovery,
+    int EnergyRecovery, int ManaRecovery, int MoraleRecovery, float PainKillerRecovery)
+{
+    public const int Normal = 0, Heal = 1, Stimulant = 2, PainKiller = 3;
+
+    public static readonly RuntimeMedikit Default = new(Normal, false, false, 63, 0, 0, 0, 0, 0, 0, 1f);
+
+    /// <summary>getAllowTargetGround and getAllowTargetStanding.</summary>
+    public bool AllowGround => (TargetMatrix & 21) != 0;
+    public bool AllowStanding => (TargetMatrix & 42) != 0;
+}
+
+/// <summary>
 /// RuleItem's equipment fields: fixed weapon, default inventory slot and position, inventory size, supported sections,
 /// turret type, psi and mana requirements, rechargeable ammo, medikit quantities, categories (after replacement), the
 /// aimed, auto, snap and melee actions' ammo slots, the fuse type (-3 none) and the load order.
@@ -446,6 +468,15 @@ public sealed record RuntimeBattleItem(
 
     /// <summary>RuleItem::getPsiAttackName: the name of a psi amp's use line (the scanner's and the mind probe's own line otherwise).</summary>
     public string PsiAttackName { get; init; } = "";
+
+    /// <summary>RuleItem::getMedikitActionName: the name of a medikit's use line.</summary>
+    public string MedikitActionName { get; init; } = "STR_USE_MEDI_KIT";
+
+    /// <summary>RuleItem::isConsumable: a consumable medikit leaves the game when it has no uses left.</summary>
+    public bool Consumable { get; init; }
+
+    /// <summary>RuleItem's medikit fields (<c>medikitType</c>, <c>medikitTargetSelf</c>, <c>medikitTargetImmune</c>, <c>medikitTargetMatrix</c> and the recoveries).</summary>
+    public RuntimeMedikit Medikit { get; init; } = RuntimeMedikit.Default;
 
     /// <summary>RuleItem::getSpawnUnit and getSpawnItem ("" for none), getSpawnUnitFaction (-1 for the owner's) and the chances (getSpawnUnitChance, getSpawnItemChance: <c>specialChance</c> unless set).</summary>
     public string SpawnUnit { get; init; } = "";

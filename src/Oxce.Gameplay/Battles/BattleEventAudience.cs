@@ -92,6 +92,11 @@ internal static class BattleEventAudience
             if (attacker < 0 && target < 0) return null;
             return attacker < 0 ? e with { UnitId = -1, ItemId = -1, TargetUnitId = target } : e with { TargetUnitId = target };
         });
+        // The medikit's screen, the scanner's blips and the mind probe's page are the user's own side's: what the others learn is that a medikit was used (a seen healer, a target they see).
+        Add<MedikitOpened>(e => [e.UnitId], own: true);
+        Add<ItemScanned>(e => [e.UnitId], own: true);
+        Add<MindProbed>(e => [e.UnitId], own: true);
+        Add<MedikitUsed>(e => [e.UnitId, e.TargetUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { TargetUnitId = v.Id(e.TargetUnitId) });
         // A unit that changed sides shows to the viewers that see it; the one that controls it only when seen too.
         Add<UnitMindControlled>(e => [e.UnitId, e.ControllerUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { ControllerUnitId = v.Id(e.ControllerUnitId) });
         // A seen walk, turn or kneel shows the movement; the time units and energy it cost and why it stopped are its own side's.

@@ -23,6 +23,13 @@ internal readonly record struct BattleReactionHookValues(int Chance, int Distanc
 internal readonly record struct BattleReactionHookContext(BattleUnit Target, BattleUnit Unit, BattleItem Weapon, BattleActionType Type, int Count, BattleItem? OriginalWeapon,
     BattleActionType OriginalType, BattleUnit? OriginalTarget, int MoveType, int Arc);
 
+/// <summary>
+/// The values <c>ModScript::HealUnit</c> may change: the medikit action (the <see cref="Oxce.Gameplay.Contracts.BattleMedikitAction"/> flags), the body part and what the use gives
+/// back (wounds, health, energy, stun, mana, morale, and the painkillers' strength in percent).
+/// </summary>
+internal record struct BattleHealing(int Action, int BodyPart, int WoundRecovery, int HealthRecovery, int EnergyRecovery, int StunRecovery, int ManaRecovery, int MoraleRecovery,
+    int PainKillerPercent);
+
 /// <summary>Where a stat bonus is read (<c>RuleItem</c>'s <c>*BonusStats</c> parsers); the scripted form of each is a hook in branch 8.</summary>
 internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge, PsiDefence }
 
@@ -89,6 +96,9 @@ internal interface IBattleHooks
 
     /// <summary><c>ModScript::TryPsiAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
     int TryPsiAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
+
+    /// <summary><c>ModScript::HealUnit</c> (the target's armor, <c>TileEngine::medikitUse</c>): the values the use applies, as the medikit's rules gave them.</summary>
+    BattleHealing HealUnit(in BattleAttack attack, BattleUnit target, BattleHealing healing) => healing;
 
     /// <summary>A stat bonus (<c>damageBonusBonusStats</c> and the like): the bonus the unit and item give, as the coefficients computed it.</summary>
     int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value) => value;

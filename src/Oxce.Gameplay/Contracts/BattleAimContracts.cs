@@ -23,9 +23,55 @@ public enum BattleAimKind
     /// <summary>The psi amp's panic line (<c>BA_PANIC</c>): an <see cref="Attack"/> at the tile of a unit.</summary>
     Panic,
 
-    /// <summary>The line of an item's own use (<c>BA_USE</c>): a psi amp's named psi attack (S13) as an <see cref="Attack"/> at the tile of a unit; the medikit, scanner and mind probe are S14's.</summary>
+    /// <summary>
+    /// The line of an item's own use (<c>BA_USE</c>): a psi amp's named psi attack (S13) as an <see cref="Attack"/> at the tile of a unit; a medikit's (S14, an <see cref="Attack"/>
+    /// that chooses its target: it uses a medikit of a heal, stimulant or painkiller type at once and opens the others for <see cref="UseMedikit"/>), a scanner's (no target) and a
+    /// mind probe's (at the tile of a unit).
+    /// </summary>
     Use,
 }
+
+/// <summary>The three things a medikit does (<c>BattleMediKitAction</c>'s values, which the <c>healUnit</c> script reads): heal a body part's wound, give a stimulant, give painkillers.</summary>
+public enum BattleMedikitAction
+{
+    Heal = 1,
+    Stimulant = 2,
+    PainKiller = 4,
+}
+
+/// <summary>
+/// One of a medikit's three actions on the unit its use line chose (<c>MedikitState</c>'s buttons, Phase 7 branch 6 S14): a medikit of the normal type opens (an <see cref="Attack"/> of
+/// <see cref="BattleAimKind.Use"/> names the target in <see cref="MedikitOpened"/>) and each use takes the time units of the use action and one of the medikit's charges; healing names the body part
+/// (0 head, 1 torso, 2 right arm, 3 left arm, 4 right leg, 5 left leg; the others ignore it). The target is the one the use line chooses: an unconscious unit on the unit's tile, one in front of it,
+/// then the unit itself, as the medikit's target rules allow.
+/// </summary>
+public sealed record UseMedikit(int UnitId, int ItemId, BattleMedikitAction Action, int BodyPart = 1) : IBattleCommand, IUnitCommand;
+
+/// <summary>A medikit's use line found its target (<c>ActionMenuState::handleAction</c>): the medikit screen opens on it.</summary>
+public sealed record MedikitOpened(int UnitId, int ItemId, int TargetUnitId) : Campaigns.ICampaignEvent;
+
+/// <summary>
+/// A medikit was used on a unit (<c>TileEngine::medikitUse</c>, with the action and body part the <c>healUnit</c> script left): whether the target woke (it was unconscious and is no more over
+/// the out threshold) and whether the screen goes on (a normal medikit's does not once the target woke with no wounds left).
+/// </summary>
+public sealed record MedikitUsed(int UnitId, int ItemId, int TargetUnitId, BattleMedikitAction Action, int BodyPart, bool Revived, bool CanContinue) : Campaigns.ICampaignEvent;
+
+/// <summary>One blip of a scanner (<c>ScannerView::draw</c>): a tile with a unit that moved, and the blip's frame (0 to 5, a fifth of the unit's motion points).</summary>
+public readonly record struct BattleScanBlip(BattlePosition Position, int Frame);
+
+/// <summary>A motion scanner was used (<c>ScannerState</c>): the blips around the user (19 by 19 tiles, every level) and the way the user faces. Only the user's side is told.</summary>
+public sealed record ItemScanned(int UnitId, int ItemId, int Direction, IReadOnlyList<BattleScanBlip> Blips) : Campaigns.ICampaignEvent;
+
+/// <summary>
+/// What a mind probe shows of a unit (<c>UnitInfoState</c>'s page): the unit, its bars (time units, energy, health, stun, morale, mana), fatal wounds, base statistics and the armor on each
+/// side (front, left, right, rear, under), and whether it is a soldier (its ID).
+/// </summary>
+public sealed record BattleMindProbeView(int UnitId, int? SoldierId, string UnitType, BattleFaction Faction, int TimeUnits, int MaxTimeUnits, int Energy, int MaxEnergy, int Health,
+    int MaxHealth, int Stun, int Morale, int Mana, int MaxMana, int FatalWounds, int Firing, int Throwing, int Strength, int Reactions, int Melee, int PsiStrength, int PsiSkill, int Bravery,
+    IReadOnlyList<int> Armor);
+
+/// <summary>A mind probe was used on a unit (<c>BattlescapeGame::primaryAction</c>'s branch): its page, for the user's side only.</summary>
+public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent;
 
 /// <summary>One line of a weapon's action menu (<c>ActionMenuState::addItem</c>): the action, its name key, the accuracy it shows and the time units it costs.</summary>
 public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accuracy, int TimeUnits);
@@ -37,14 +83,14 @@ public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accu
 /// </summary>
 public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<BattleAimMenuItem> Items, bool Usable, string Reason)
 {
-    /// <summary>The refusal code of the actions this menu cannot list yet (a medikit, scanner or mind probe: <c>battle.item-use-unsupported</c>, branch 6 S14), or "".</summary>
-    public string Unsupported { get; init; } = "";
-
     /// <summary>The waypoints the weapon's launch takes (<c>getCurrentWaypoints</c>; -1 is any number).</summary>
     public int Waypoints { get; init; }
 
     /// <summary>The waypoints of the weapon's spray auto shot (<c>getSprayWaypoints</c>; 0 is none).</summary>
     public int SprayWaypoints { get; init; }
+
+    /// <summary>The weapon is a psi amp: its use line is a psi attack, not a medikit's, scanner's or mind probe's.</summary>
+    public bool IsPsiAmp { get; init; }
 
     /// <summary>The refusal code of the launch line's time unit and ammunition checks (<c>ActionMenuState</c> runs them before targeting), or "".</summary>
     public string LaunchRefusal { get; init; } = "";

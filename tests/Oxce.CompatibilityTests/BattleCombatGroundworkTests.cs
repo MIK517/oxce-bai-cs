@@ -442,6 +442,7 @@ public sealed class BattleCombatGroundworkTests
     [InlineData("reactionUnitReaction")]
     [InlineData("aiCalculateTargetWeight")]
     [InlineData("awardExperience")]
+    [InlineData("healUnit")]
     public void AnArmorInTheBattleWithACombatHookIsRefusedAtTheBriefing(string parser) =>
         Assert.Equal("battle.combat-script-unsupported", Confirmed(WithArmorScript(parser)).Code);
 

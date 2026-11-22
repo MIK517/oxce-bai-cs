@@ -152,16 +152,23 @@ internal sealed partial class BattleState
                 AddPsi(BattleAimKind.Panic, "STR_PANIC_UNIT");
                 AddPsi(BattleAimKind.Use, battleRule.PsiAttackName);
             }
+            // The medikit's, scanner's and mind probe's use lines (no accuracy; the time units show whatever the use action costs).
+            else if (WeaponOffersUse(research, unit, weapon))
+            {
+                var name = rule.BattleType switch
+                {
+                    RuntimeBattleItem.MedikitBattleType => battleRule.MedikitActionName,
+                    RuntimeBattleItem.ScannerBattleType => battleRule.PsiAttackName.Length == 0 ? "STR_USE_SCANNER" : battleRule.PsiAttackName,
+                    _ => battleRule.PsiAttackName.Length == 0 ? "STR_USE_MIND_PROBE" : battleRule.PsiAttackName,
+                };
+                items.Add(new BattleAimMenuItem(BattleAimKind.Use, name, 0, unit.ActionCost(costs, BattleActionType.Use).Time));
+            }
         }
         return new BattleAimMenuView(unit.Id, weapon.Id, items, usable.Usable, usable.Usable ? "" : usable.Message)
         {
-            Unsupported = rule.BattleType switch
-            {
-                RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType or RuntimeBattleItem.MindProbeBattleType => BattleAimReasons.ItemUseUnsupported,
-                _ => "",
-            },
             Waypoints = CurrentWaypoints(weapon),
             SprayWaypoints = battleRule.Combat.SprayWaypoints,
+            IsPsiAmp = rule.BattleType == RuntimeBattleItem.PsiAmpBattleType,
             LaunchRefusal = items.Any(static item => item.Kind == BattleAimKind.Launch) && LaunchPrecheck(unit, weapon) is { } unready ? unready.Code : "",
         };
     }

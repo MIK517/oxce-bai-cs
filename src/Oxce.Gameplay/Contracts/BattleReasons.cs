@@ -45,7 +45,7 @@ internal static class BattleFlowReasons
         "An item or armor in the battle writes a stat bonus (a damage bonus, melee bonus, accuracy or melee or throw or close quarters multiplier, psi defence or melee dodge) as script code, or the rules bind a global event for one; script bindings in battle arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason CombatScriptUnsupported = new("battle.combat-script-unsupported",
-        "The battle's rules bind a combat script (hitUnit, damageUnit, damageSpecialUnit or their ammunition forms, tryMeleeAttack, tryPsiAttackItem, tryPsiAttackUnit, reactionWeaponAction, reactionUnitAction, reactionUnitReaction, aiCalculateTargetWeight or awardExperience); script bindings in battle arrive with Phase 7 branch 8.");
+        "The battle's rules bind a combat script (hitUnit, damageUnit, damageSpecialUnit or their ammunition forms, tryMeleeAttack, tryPsiAttackItem, tryPsiAttackUnit, reactionWeaponAction, reactionUnitAction, reactionUnitReaction, aiCalculateTargetWeight, awardExperience or healUnit); script bindings in battle arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason SpawnContentInvalid = new("battle.generation-failed",
         "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.");
@@ -143,14 +143,22 @@ internal static class BattleHostReasons
         "The hostile side's percentage time unit reserve (the AI's reserve mode) arrives with the AI turn (Phase 7 branch 6).");
 }
 
-/// <summary>The refusal codes of the aim menu lines that belong to branch 6 (the medikit, scanner and mind probe actions).</summary>
-internal static class BattleAimReasons
+/// <summary>The reasons the item uses refuse (Phase 7 branch 6 S14).</summary>
+internal static class BattleItemUseReasons
 {
-    public const string ItemUseUnsupported = "battle.item-use-unsupported";
+    internal static readonly CampaignReason NotAMedikit = new("battle.medikit-not-open",
+        "The item is no medikit of the normal type: a medikit of a heal, stimulant or painkiller type is used at once by its use line.");
 
-    /// <summary>The use action of a medikit, scanner or mind probe (<c>ActionMenuState</c>'s <c>BA_USE</c> for them), which branch 6 S14 ports.</summary>
-    public static readonly CampaignReason UseUnsupported = new(ItemUseUnsupported,
-        "Using a medikit, a scanner or a mind probe arrives with the item actions (Phase 7 branch 6 S14).");
+    internal static readonly CampaignReason ActionUnknown = new("battle.medikit-action-unknown",
+        "The medikit action is none of the three (heal, stimulant, painkiller).");
+
+    internal static readonly CampaignReason BodyPartUnknown = new("battle.medikit-body-part-unknown",
+        "The body part to heal is not one of the six (0 head, 1 torso, 2 right arm, 3 left arm, 4 right leg, 5 left leg).");
+
+    internal static readonly CampaignReason ProbeTargetNotAllowed = new("battle.mind-probe-target-not-allowed",
+        "No unit of another faction that the player has spotted stands on the tile.");
+
+    internal const string NoUsesLeft = "STR_NO_USES_LEFT";
 }
 
 /// <summary>The reasons the psi attack command refuses (Phase 7 branch 6 S13).</summary>
