@@ -118,6 +118,9 @@ internal sealed class BattlePathfinder
     /// </summary>
     public int TotalTimeUnitCost => _totalCost.Time;
 
+    /// <summary><c>getPath().size()</c>: the steps of the last path.</summary>
+    public int PathLength => _path.Count;
+
     /// <summary>Pathfinding::getStartDirection: the first direction of the path, -1 for none.</summary>
     public int StartDirection => _path.Count == 0 ? -1 : _path[^1];
 

@@ -300,7 +300,8 @@ internal sealed partial class BattleState
                 if (unit.Status == BattleUnitStatus.IgnoreMe) continue;
                 unit.UpdateTurnsSince();
                 if (IsCheating && unit.Faction == BattleFaction.Player && !unit.IsOut) unit.TurnsSinceSpotted[(int)BattleFaction.Hostile] = 0;
-                // (AIModule::reset clears the unsaved escape and ambush time units, which the AI slices add.)
+                // AIModule::reset: the unsaved escape and ambush time units start over.
+                unit.Ai?.Classic?.Reset();
             }
         }
 

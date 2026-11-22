@@ -35,7 +35,9 @@ internal sealed partial class BattleState
         CheatTurn = cheatTurn;
     }
 
-    public string MissionType { get; }
+    /// <summary>The mission's type; tests set it on a battle they build by hand.</summary>
+    public string MissionType { get; internal set; }
+
     public string DeploymentId { get; }
     public BattleMap Map { get; }
     public int Width => Map.Width;

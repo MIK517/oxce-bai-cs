@@ -202,6 +202,7 @@ internal static class CampaignStartSettingsComposer
                 AiUseDelayMedikit = Read(aiSettings, "useDelayMedikit", combat.AiUseDelayMedikit),
                 ReactionFireThreshold = Read(aiSettings, "reactionFireThreshold", combat.ReactionFireThreshold),
                 ReactionFireThresholdCivilians = Read(aiSettings, "reactionFireThresholdCiv", combat.ReactionFireThresholdCivilians),
+                AiTargetWeightThreatThreshold = Read(aiSettings, "targetWeightThreatThreshold", combat.AiTargetWeightThreatThreshold),
                 AiTargetWeightAsHostile = Read(aiSettings, "targetWeightAsHostile", combat.AiTargetWeightAsHostile),
                 AiTargetWeightAsHostileCivilians = Read(aiSettings, "targetWeightAsHostileCivilians", combat.AiTargetWeightAsHostileCivilians),
                 AiTargetWeightAsFriendly = Read(aiSettings, "targetWeightAsFriendly", combat.AiTargetWeightAsFriendly),

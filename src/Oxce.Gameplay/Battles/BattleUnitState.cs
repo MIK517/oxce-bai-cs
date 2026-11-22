@@ -242,6 +242,9 @@ internal sealed class BattleAiState
 
     /// <summary><c>AIModule::_wantToEndTurn</c>: the unit has nothing more to do this turn. Not saved; <c>prepareNewTurn</c> clears it.</summary>
     public bool WantToEndTurn { get; set; }
+
+    /// <summary>The classic AI's working state (S17), made by its first think; null for a unit that never thought with it.</summary>
+    public ClassicAiMemory? Classic { get; set; }
 }
 
 internal sealed partial class BattleUnit
