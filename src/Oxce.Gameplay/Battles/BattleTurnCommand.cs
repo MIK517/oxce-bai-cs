@@ -34,8 +34,8 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// The end turn command's checks, made before anything changes: the unit is a live unit of the side on turn, and nothing stops any side change the command
-    /// would run (<see cref="TurnEndRefusal"/>, the recovery scripts of each later side's units, an AI-played side with a unit that could act, a reinforcement wave
-    /// that could deploy at the aliens' start).
+    /// would run (<see cref="TurnEndRefusal"/>, the recovery scripts of each later side's units, an AI-played side with a unit that could act or that a reinforcement
+    /// wave at the aliens' start would give one, a wave the reference could not deploy).
     /// </summary>
     internal CampaignReason? EndTurnRefusal(int unitId, RuntimeContent content, BattleRestoreCampaign campaign)
     {
@@ -44,11 +44,15 @@ internal sealed partial class BattleState
             return BattleFlowReasons.TurnEndUnitUnknown;
         if (TurnEndRefusal(content, campaign) is { } refusal) return refusal;
         var next = NextSide;
-        // NextTurnState::determineReinforcements at the aliens' turn start (only X-COM's turn ending leads there).
-        if (next == BattleFaction.Hostile && ReinforcementWaveCouldDeploy(campaign.Difficulty)) return BattleFlowReasons.ReinforcementsUnsupported;
+        // NextTurnState::determineReinforcements at the aliens' turn start (only X-COM's turn ending leads there): what its deployment would throw, and the units
+        // it brings to a side the AI plays (they would act in that turn).
+        var waves = next == BattleFaction.Hostile;
+        // The end of X-COM's turn (fire, terrain explosions) can destroy the last objective before the waves read it: such a wave counts as one that could come.
+        if (waves && ReinforcementsRefusal(campaign.Difficulty, endTurnSpan: true) is { } invalid) return invalid;
         while (!IsHumanSide(next))
         {
             if (AiTurnRefusal(next) is { } ai) return ai;
+            if (waves && ReinforcementWaveBringsUnits(next, campaign.Difficulty, endTurnSpan: true)) return BattleFlowReasons.AiTurnUnsupported;
             next = SideAfter(next);
             var started = next;
             if (RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, started), allStats: true) is { } recovery) return recovery;
@@ -104,38 +108,8 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// NextTurnState::determineReinforcements' pre-requisite (see the first turn's check): a wave of the battle's reinforcements deployment that passes its
-    /// difficulty range and its trigger (the objectives, the turns or the turn range) at the current turn could deploy; whether its odds then hold is left out, so
-    /// that no draw is spent on a refusal. The runs of a wave so far are 0 until the reinforcements are ported.
-    /// </summary>
-    internal bool ReinforcementWaveCouldDeploy(int difficulty)
-    {
-        if (ReinforcementsDeployment.Length == 0 || !RequiredRules.AlienDeployments.TryGet(ReinforcementsDeployment, out var handle)) return false;
-        foreach (var wave in RequiredRules.AlienDeployments[handle].Value.Battle.Reinforcements)
-        {
-            if (difficulty < wave.MinimumDifficulty || difficulty > wave.MaximumDifficulty) continue;
-            if (wave.ObjectiveDestroyed)
-            {
-                if (ObjectiveCount <= 0 || ObjectivesDestroyed != ObjectiveCount) continue;
-            }
-            else if (wave.Turns.Count != 0)
-            {
-                if (!wave.Turns.Contains(Turn)) continue;
-            }
-            else if (Turn < wave.MinimumTurn || wave.MaximumTurn != -1 && Turn > wave.MaximumTurn)
-            {
-                continue;
-            }
-            // The reference draws a wave's odds before it looks at the runs, so only a wave that spends no draw (odds of 100 or more) is skipped here.
-            if (wave.MaximumRuns != -1 && wave.MaximumRuns <= 0 && wave.ExecutionOdds >= 100) continue;
-            return true;
-        }
-        return false;
-    }
-
-    /// <summary>
     /// <c>requestEndTurn</c> to the next human-played side's panics: <see cref="EndTurn"/> for the side on turn, then <c>NextTurnState</c> (the environmental
-    /// conditions; the reinforcements are S12's) and its <c>close</c> (the live-unit end check, a pending outcome when the battle is over, the autosave request at
+    /// conditions, the bug hunt check and the reinforcements) and its <c>close</c> (the live-unit end check, a pending outcome when the battle is over, the autosave request at
     /// a new X-COM turn), then the states and falls the turn left, and the panics of a human-played side. An AI-played side's turn is empty (the caller refused
     /// otherwise) and the run goes on to the side after it. The caller refused with <see cref="EndTurnRefusal"/> first.
     /// </summary>
@@ -156,6 +130,8 @@ internal sealed partial class BattleState
                 ApplyEnvironmentalConditions();
                 // NextTurnState's constructor, at X-COM's turn: the bug hunt check.
                 if (Side == BattleFaction.Player) CheckBugHuntMode();
+                // The aliens' start of a turn: the reinforcements (the units they bring count in close's end check below).
+                RunReinforcements(campaign.Difficulty);
                 if (CloseTurn())
                 {
                     RunStates();

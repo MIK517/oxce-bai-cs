@@ -70,6 +70,24 @@ internal sealed partial class BattleState
             UnitType(unit.SpawnUnit);
         }
         foreach (var item in _items) Item(item.ItemType);
+        // The units a reinforcement wave of the battle's deployment may bring (any wave, whenever it comes): a group's custom unit type or the race's units, and the
+        // groups' item sets.
+        var race = ReinforcementsRace.Length != 0 && rules.AlienRaces.TryGet(ReinforcementsRace, out var raceHandle) ? rules.AlienRaces[raceHandle].Value : null;
+        foreach (var wave in ReinforcementWaves())
+            foreach (var data in wave.Data)
+            {
+                if (data.CustomUnitType.Length != 0) UnitType(data.CustomUnitType);
+                else if (race is not null)
+                {
+                    foreach (var member in race.Members) UnitType(member);
+                    foreach (var set in race.RandomMembers)
+                        foreach (var member in set) UnitType(member);
+                }
+                foreach (var set in data.ItemSets)
+                    foreach (var item in set) Item(item);
+                foreach (var set in data.ExtraRandomItems)
+                    foreach (var item in set) Item(item);
+            }
         while (pending.Count != 0)
         {
             var (kind, id) = pending.Pop();

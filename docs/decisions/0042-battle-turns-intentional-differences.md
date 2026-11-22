@@ -48,7 +48,15 @@ refuses it with `battle.save-off-turn-unsupported` instead of inventing a field 
 could act (no live or unconscious unit of the side, one that began on it, a unit a death or infection would turn into one of it, or a primed item that
 spawns a unit or infects one when it goes off at the turn's end) and refuses with
 `battle.ai-turn-unsupported` before any change otherwise. The neutral side's turn is so skipped in a battle without civilians, as the reference's AI
-ends it at once; a wave of reinforcements that could deploy is refused with `battle.reinforcements-unsupported` until S12.
+ends it at once; a wave of reinforcements that could deploy and brings units to such a side is refused with the same code (S12 ported the waves; before it every wave that
+could deploy was refused with `battle.reinforcements-unsupported`).
+
+**Reinforcements (S12).** The reference throws (an exception that ends the program) for a wave whose unit, race, alien item level or item set the mod lacks; the port refuses the command
+before any change with `battle.reinforcements-invalid`, as a wave that could deploy now. A group with no item set is refused even when its unit would not be placed (the reference throws
+only for a placed unit), and with random members every member the draw may pick must be usable, and every item level's weighted weapon set must exist (the draws are not made when the command is checked). The end of X-COM's turn
+(fire, terrain explosions) can destroy the last objective before `NextTurnState` reads it, so an objective wave counts as one that could come when the command is checked (unless the objective is to destroy it, which ends the battle first).
+A save in the inventory phase after a turn-0 wave came to its odds is refused (ADR 0039). A wave's units are AI-controlled whatever side a human plays. The turn screen's alert for a wave is the unit-less event `ReinforcementsArrived`, and the wave's
+custom briefing (a button of the turn screen) is a client matter that is not read.
 
 **A pending battle outcome (S9, S11).** The reference's end checks call `finishBattle` at once, which leaves the battlescape for the debriefing, and never save in that state.
 The debriefing is branch 7's, so the port records the outcome (`PendingOutcome`, with a `BattleOutcomePending` event) and refuses every later battle command and saving

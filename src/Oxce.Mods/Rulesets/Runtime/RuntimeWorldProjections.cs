@@ -450,23 +450,64 @@ public sealed record RuntimeBriefing(int Palette, int TextOffset, string Title, 
 }
 
 /// <summary>
-/// The pre-requisites of a ReinforcementsData wave that NextTurnState::determineReinforcements checks before it deploys:
-/// difficulty range, the objective trigger, turns or the turn range, execution odds and the largest number of runs.
+/// The ReinforcementsData wave: the pre-requisites NextTurnState::determineReinforcements checks before it deploys (difficulty range,
+/// the objective trigger, turns or the turn range, execution odds and the largest number of runs) and where and what it deploys
+/// (<see cref="UseSpawnNodes"/> to <see cref="Data"/>). The wave's custom briefing (a button of the turn screen) is a client matter and is not read.
 /// </summary>
 public sealed record RuntimeReinforcementWave(string Type, int MinimumDifficulty, int MaximumDifficulty, bool ObjectiveDestroyed,
     IReadOnlyList<int> Turns, int MinimumTurn, int MaximumTurn, int ExecutionOdds, int MaximumRuns)
 {
+    /// <summary>MFT_NONE, MFT_BY_MAPSCRIPT, MFT_BY_REINFORCEMENTS, MFT_BY_BOTH_UNION and MFT_BY_BOTH_INTERSECTION.</summary>
+    public const int FilterNone = 0;
+    public const int FilterByMapScript = 1;
+    public const int FilterByReinforcements = 2;
+    public const int FilterByBothUnion = 3;
+    public const int FilterByBothIntersection = 4;
+
+    public bool UseSpawnNodes { get; init; } = true;
+    public int MapBlockFilterType { get; init; } = FilterByBothUnion;
+    public IReadOnlyList<string> SpawnBlocks { get; init; } = [];
+    public IReadOnlyList<int> SpawnBlockGroups { get; init; } = [];
+    public IReadOnlyList<int> SpawnNodeRanks { get; init; } = [];
+    public IReadOnlyList<int> SpawnZLevels { get; init; } = [];
+    public bool RandomizeZLevels { get; init; } = true;
+    public int MinimumDistanceFromXcomUnits { get; init; }
+    public int MaximumDistanceFromBorders { get; init; }
+    public bool ForceSpawnNearFriend { get; init; } = true;
+
+    /// <summary>The wave's alien groups, and why its <c>data</c> node is unusable (the reference throws reading it), or null.</summary>
+    public IReadOnlyList<RuntimeDeploymentData> Data { get; init; } = [];
+    public string? DataInvalid { get; init; }
+
     internal static IReadOnlyList<RuntimeReinforcementWave> ReadAll(IReadOnlyList<Oxce.Formats.Yaml.YamlNode> nodes)
     {
         var result = new List<RuntimeReinforcementWave>();
         foreach (var node in nodes)
         {
             if (node is not Oxce.Formats.Yaml.YamlMappingNode map) continue;
-            var turns = map.TryGet("turns", out var list) && list is Oxce.Formats.Yaml.YamlSequenceNode
-                ? Oxce.Formats.Yaml.YamlValueReader.ReadSequence(list!, Oxce.Formats.Yaml.YamlValueReader.ReadInt32) : [];
+            IReadOnlyList<int> Ints(string key) => map.TryGet(key, out var list) && list is Oxce.Formats.Yaml.YamlSequenceNode
+                ? Array.AsReadOnly(Oxce.Formats.Yaml.YamlValueReader.ReadSequence(list!, Oxce.Formats.Yaml.YamlValueReader.ReadInt32).ToArray()) : [];
+            var blocks = map.TryGet("spawnBlocks", out var names) && names is Oxce.Formats.Yaml.YamlSequenceNode
+                ? Array.AsReadOnly(Oxce.Formats.Yaml.YamlValueReader.ReadSequence(names!, Oxce.Formats.Yaml.YamlValueReader.ReadString).ToArray()) : [];
+            var data = map.TryGet("data", out var dataNode) && dataNode is Oxce.Formats.Yaml.YamlSequenceNode sequence
+                ? RuntimeDeploymentData.ReadAll(sequence.Items, out var invalid) : RuntimeDeploymentData.ReadAll([], out invalid);
             result.Add(new(map.ReadString("type", ""), map.ReadInt32("minDifficulty", 0), map.ReadInt32("maxDifficulty", 4),
-                map.ReadBoolean("objectiveDestroyed", false), Array.AsReadOnly(turns.ToArray()), map.ReadInt32("minTurn", 0),
-                map.ReadInt32("maxTurn", -1), map.ReadInt32("executionOdds", 100), map.ReadInt32("maxRuns", -1)));
+                map.ReadBoolean("objectiveDestroyed", false), Ints("turns"), map.ReadInt32("minTurn", 0),
+                map.ReadInt32("maxTurn", -1), map.ReadInt32("executionOdds", 100), map.ReadInt32("maxRuns", -1))
+            {
+                UseSpawnNodes = map.ReadBoolean("useSpawnNodes", true),
+                MapBlockFilterType = map.ReadInt32("mapBlockFilterType", FilterByBothUnion),
+                SpawnBlocks = blocks,
+                SpawnBlockGroups = Ints("spawnBlockGroups"),
+                SpawnNodeRanks = Ints("spawnNodeRanks"),
+                SpawnZLevels = Ints("spawnZLevels"),
+                RandomizeZLevels = map.ReadBoolean("randomizeZLevels", true),
+                MinimumDistanceFromXcomUnits = map.ReadInt32("minDistanceFromXcomUnits", 0),
+                MaximumDistanceFromBorders = map.ReadInt32("maxDistanceFromBorders", 0),
+                ForceSpawnNearFriend = map.ReadBoolean("forceSpawnNearFriend", true),
+                Data = data,
+                DataInvalid = invalid,
+            });
         }
         return Array.AsReadOnly(result.ToArray());
     }

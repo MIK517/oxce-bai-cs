@@ -154,7 +154,7 @@ internal sealed class BattlePlacement(BattleState battle, IRandomSource random)
     /// SavedBattleGame::placeUnitNearPosition: the position itself, then the eight neighbours (offset by the unit's and the
     /// friend's size) not walled off from it, then one level up for a flyer over open air.
     /// </summary>
-    private bool PlaceNearPosition(BattleUnit unit, BattlePosition entry, bool largeFriend)
+    internal bool PlaceNearPosition(BattleUnit unit, BattlePosition entry, bool largeFriend)
     {
         if (TryPosition(unit, entry) is { } here)
         {

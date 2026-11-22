@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 294 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 295 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 377 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 378 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -353,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 294 files.
+`src/Oxce.Gameplay` - 295 files.
 
 ### `Oxce.Gameplay`
 
@@ -706,6 +706,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleFirstTurnStarted` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The first turn began (turn 1, the X-COM side).
 - `BattleSideChanged` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A side's turn ended and the next side's began (`SavedBattleGame::endTurn`): the turn counts up when the neutral side hands over to X-COM.
 - `BattleOutcomePending` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The end of a side's turn found the battle over (`BattlescapeGame::endTurn` calling `finishBattle`): a destroyed objective that must be de...
+- `ReinforcementsArrived` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A reinforcement wave brought units at the start of the aliens' turn `Turn` (`NextTurnState`'s "STR_REINFORCEMENTS_ALERT").
 - `BattleBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - What the briefing screen shows (`BriefingState`): title and description keys, music, background and cutscene, the palette and text offset...
 - `IBattleBriefingQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing of the current battle, or null while there is none or it is in progress.
 - `BattleUnitView` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A unit as a viewer sees it.
@@ -1198,7 +1199,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeAlienDeploymentRule` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The runtime projection of an alien deployment: site and alien-base bookkeeping, and in `Battle` the battlescape properties the battle gen...
 - `RuntimeDeploymentBattle` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - AlienDeployment battlescape properties read by `BattlescapeGenerator::run`: the map size (`getDimensions`), `turnLimit`, `chronoTrigger`...
 - `RuntimeBriefing` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - BriefingData: the briefing's palette, text offset, title and description keys ("" for the mission type's own), music, background, cutscen...
-- `RuntimeReinforcementWave` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The pre-requisites of a ReinforcementsData wave that NextTurnState::determineReinforcements checks before it deploys: difficulty range, t...
+- `RuntimeReinforcementWave` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The ReinforcementsData wave: the pre-requisites NextTurnState::determineReinforcements checks before it deploys (difficulty range, the ob...
 - `RuntimeDeploymentData` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - DeploymentData: an alien rank (or a custom unit type), quantities by difficulty (low, medium, high), random extras (`dQty`, `extraQty`),...
 - `RuntimeAlienRaceEvolution` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - Reference: `AlienDeployment::getAlienRaceEvolution` tuples.
 
@@ -1411,7 +1412,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 377 files.
+`tests/Oxce.CompatibilityTests` - 378 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1424,7 +1425,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>369 test classes</summary>
+<details><summary>370 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1454,6 +1455,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattlePathfindingTests` ([BattlePathfindingTests.cs](../tests/Oxce.CompatibilityTests/BattlePathfindingTests.cs))
 - `BattleReactionFireTests` ([BattleReactionFireTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionFireTests.cs))
 - `BattleReactionTests` ([BattleReactionTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionTests.cs))
+- `BattleReinforcementTests` ([BattleReinforcementTests.cs](../tests/Oxce.CompatibilityTests/BattleReinforcementTests.cs))
 - `BattleRuntimeTests` ([BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs))
 - `BattleSaveItemTests` ([BattleSaveItemTests.cs](../tests/Oxce.CompatibilityTests/BattleSaveItemTests.cs))
 - `BattleSaveMapTests` ([BattleSaveMapTests.cs](../tests/Oxce.CompatibilityTests/BattleSaveMapTests.cs))

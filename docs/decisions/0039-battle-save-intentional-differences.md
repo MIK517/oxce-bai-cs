@@ -166,11 +166,12 @@ nothing before it reaches the save screen, and a save never holds a battle at tu
 `battle.save-before-first-turn`: a battle saves at any time, and a save from before the first turn loads as the reference
 cannot show it (the C++ engine would open such a save in the battlescape without `startFirstTurn`), in the briefing again, with the craft or base taken from the campaign's `inBattlescape` flags (`Phase` follows the saved turn: below 1 is the briefing, otherwise the battle is in
 progress). The briefing names the mission once per load, `spawnFromPrimedItems` finds no primed item left, and the turn-0
-reinforcement check runs again, so nothing is doubled. `startFirstTurn` dereferences `getSelectedUnit()` and its tile; a
+reinforcement check would run again and bring a wave's units a second time, so a save in the inventory phase (after a
+turn-0 wave came to its odds in the confirmed briefing) is refused with `battle.save-after-start-waves-unsupported` until the first turn starts (S12). A save in the briefing, before the confirmation, is unaffected. `startFirstTurn` dereferences `getSelectedUnit()` and its tile; a
 battle with no X-COM soldier on the map is refused (`battle.no-live-soldiers`) before it, and a selected unit that is off
 the map skips the inventory-tile steps (`randomizeItemLocations` and the reselection). The reference's `NextTurnState`
-draws `executionOdds` of a reinforcement wave from the game stream; the port refuses a start in which a wave could
-deploy (`battle.reinforcements-unsupported`) without drawing, so the stream is not spent on a refusal. The briefing's
+draws `executionOdds` of a reinforcement wave from the game stream; the port refused a start in which a wave could
+deploy (`battle.reinforcements-unsupported`) without drawing, until Phase 7 branch 6 S12 ported the waves (`battle.reinforcements-invalid` now refuses only a wave the reference would throw on). The briefing's
 lines (`strTarget`, `strCraftOrBase`) are composed by the client with its language, as the geoscape's names are, and set by
 `BeginBriefing`; the operation name is drawn from the battle's own seedless stream.
 

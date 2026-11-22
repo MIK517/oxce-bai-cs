@@ -458,10 +458,10 @@ internal sealed class UnitEquipment
     /// The item level of an alien or civilian: <c>Mod::getAlienItemLevels().at(alien item level).at(RNG::generate(0, 9))</c>,
     /// where the reference throws for a missing month or a short row.
     /// </summary>
-    public int DrawItemLevel()
+    public int DrawItemLevel(int? monthRow = null)
     {
         var levels = _rules.Campaign.AlienItemLevels;
-        var month = _battle.AlienItemLevel;
+        var month = monthRow ?? _battle.AlienItemLevel;
         if (month < 0 || month >= levels.Count || levels[month].Count < 10)
             throw new MapGenerationException($"The mod has no ten alien item levels for month {month}.");
         return levels[month][_random.NextInclusive(0, 9)];

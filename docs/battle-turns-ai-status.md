@@ -26,7 +26,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S9 the end of a side's turn | Done (uncommitted, awaiting audit) |
 | S10 the start of a unit's turn, environmental conditions | Done (uncommitted, awaiting audit) |
 | S11 morale, panic and the `EndTurn` command | Done (uncommitted, audit findings closed except the ones named in its section) |
-| S12 reinforcements | Not started |
+| S12 reinforcements | Done (uncommitted, awaiting audit) |
 | S13 psi | Not started |
 | S14 item uses: medikit, scanner, mind probe | Not started |
 | S15 skills | Not started |
@@ -105,8 +105,7 @@ Reference studied:
     units; with no script the skill continues into its action.
   - **The visibility parser is read-only.** `VisibilityUnitParser` takes const units, a const tile and the rules, plus
     a `BattleUnitVisibility` tag. The new-turn parsers take writable units and items.
-- Not yet checked against the reference, left to the owning slice: the phases of `brutalThink` after phase 1, the
-  reinforcement placement rules (`addReinforcement`, `placeReinforcementNearFriend`), `RuleSkill`'s fields and
+- Not yet checked against the reference, left to the owning slice: the phases of `brutalThink` after phase 1, `RuleSkill`'s fields and
   `SkillMenuState`'s checks, the scanner's range (`ScannerView`), and the set of const bindings the visibility
   parser reaches (S7 lists them from the script API catalog).
 
@@ -118,7 +117,7 @@ Reference studied:
 | `battle.visibility-script-unsupported` (owner was branch 8) | branch 4 S4 | S8 (plan change, audit C2): retired, replaced by the narrower `battle.visibility-script-binding-unsupported` |
 | `battle.turn-recovery-script-unsupported` (branch 8) | branch 3 S3 | S10 narrowed it to the scripted form (a recovery bonus written as code, or a global event of its parser; still branch 8) |
 | `battle.walk-unit-busy-unsupported` | branch 4 S8 | S11: retired; a walk or up-and-down move of a unit that is not standing is input validation, `battle.walk-unit-not-standing` (not an unsupported rule: a panic runs before any command) |
-| `battle.reinforcements-unsupported` | branch 3 S3 | S12 |
+| `battle.reinforcements-unsupported` | branch 3 S3 | S12: retired; the waves deploy. What the reference would throw on a wave that could deploy is the new `battle.reinforcements-invalid` (input validation) |
 | `battle.psi-unsupported` (the gate's psi ammunition case, `ExplosionState.Init`'s exception, the action menu, the psi button) | branches 3 and 5 | S13 (rules), S27 (client) |
 | `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 (rules), S27 (client) |
 | `battle.skills-unsupported` | branch 3 | S15 (rules), S27 (client) |
@@ -142,8 +141,8 @@ Refusals this branch adds:
 - The interim `battle.ai-turn-unsupported` (S11 until S25, narrowed by S20): `EndTurn` refused before any change while
   a side it would run (an AI-controlled one) has a live unit, an unconscious unit that can wake, a unit that a death
   or blast could convert or spawn, or (from S12) a wave that brings one, whose AI is not ported yet.
-- The interim `battle.reinforcements-unsupported` in `EndTurn` (S11 until S12): refused before any change when a wave
-  could deploy in the span.
+- The interim `battle.reinforcements-unsupported` in `EndTurn` and the briefing (S11 until S12) is retired by S12.
+- `battle.save-after-start-waves-unsupported` (S12): no save in the inventory phase once a turn-0 wave came to its odds (the reference cannot save before turn 1; a reload would run the wave again). It ends when the first turn starts.
 - The interim `battle.unit-new-turn-unsupported` (S9) is retired by S10: the units' own turns are ported.
 
 ## S1 — Session queries and unit ownership (B1, B4)
@@ -665,7 +664,7 @@ Reference: `BattlescapeGame::handlePanickingPlayer`, `handlePanickingUnit`, `Uni
   the dropped sound draw (`RNG::generate` over the rules' panic and berserk sound lists, which are not read) and the null-weapon berserk.
 - Tests: `BattlePanicTests` (28 cases: the freeze, the flight with a path, with none in twenty tries, with an outside target and the level drop after ten, no reserve; the fear-immune unit; the reaction fire's order; the reaction shots
   under the panic flag (half accuracy, tile centre); a flight taken out on its way staying out; the berserk's auto, snap and ten-shot cap, the aimed rule by rule and waypoints, the nearest visible unit, a random tile, a turn paid
-  once, a turn without the shot, no weapon, its shots half as accurate with no reaction, one taken out by its own blast, a weapon the rules forbid at each of the three shot kinds) and `BattleEndTurnTests` (29: the AI refusals for a live
+  once, a turn without the shot, no weapon, its shots half as accurate with no reaction, one taken out by its own blast, a weapon the rules forbid at each of the three shot kinds) and `BattleEndTurnTests` (32: the AI refusals for a live
   unit, an unconscious one, a unit a death could convert, a primed spawn or zombie item and a neutral AI unit; the wave; the unit unknown; a hostile unit that could flee through a door; a scripted recovery after an empty side; a
   second slot on the hostile side; the panics of a side at its start and of two units in order; the last alien and the pending outcome; `MUST_DESTROY` and the VIP rule; later commands and saving refused; the last soldier killed by
   the environment and no autosave then; the autosave at turns 5 and 10 and not 4, carrying its turn; the bug hunt at each new X-COM turn; save and reload at the next player turn; a loaded battle's panics run as a command; the rule
@@ -681,14 +680,55 @@ Reference: `BattlescapeGame::handlePanickingPlayer`, `handlePanickingUnit`, `Uni
   fifteenth try needs a map three levels high or more (a drop needs a level below), and the test arenas have two. The reflection test on `_commandActor` stays: the actor is read only by a reaction check, which needs a
   randomly fleeing kneeling soldier, an alien reaction and a second flight to show.
 
+## S12 — Reinforcements
+
+Ported from `NextTurnState::determineReinforcements`, `deployReinforcements`, `addReinforcement` and `placeReinforcementNearFriend` (`BattleReinforcements.cs`).
+
+- `RunReinforcements(difficulty)` is `NextTurnState`'s `allowReinforcements`: at the start of the hostile side after turn 0 (`RunEndTurn`, after the environmental conditions and the bug hunt check, before `CloseTurn`, so a wave
+  that brings a live alien keeps a battle with no live alien going) and at X-COM's turn 0 (`ConfirmBriefing`, after the bug hunt check; the first turn's wave comes with no alert). `areAllEnemiesNeutralized` is off with
+  `battleAutoEnd` (not ported, as in S11).
+- `DetermineReinforcements`, in the reference's order: the wave's difficulty range and trigger (`WaveTriggers`), then the odds draw (`RNG::percent` only under 100), then the runs (`getReinforcementsMemory()[type]`: the read
+  inserts the wave at 0, which the save keeps, so the port does too), then the compliant blocks (`mapBlockFilterType` 0 to 4, `spawnBlocks` with `EDGES` ending the list, the battle's marked blocks added or multiplied,
+  `spawnBlockGroups` through the terrain, the craft's or the UFO's map block; an unknown terrain or block is kept), the grid rebuilt from the list, the compliant nodes (rank, level, block, a unit on the tile, `minDistanceFromXcomUnits`,
+  `maxDistanceFromBorders`) shuffled with `RNG::shuffle` (a draw per element past the first), then `deployReinforcements`: the quantity by difficulty with `dQty` and `extraQty` draws (`AlienQuantities` with no demigod rule: the
+  reference's wave has none), the race's member, a neutral civilian for a group with `percentageOutsideUfo`, `addReinforcement` (nodes first, then up to 100 random tiles of the blocks with the level shuffle and the border
+  draws, then near a friend when `forceSpawnNearFriend`), the item level drawn at the battle's reinforcements row even when nothing was placed, the unit's equipment (`UnitEquipment.InitUnit`, the group's item set at the level,
+  the extra random sets). A unit that fits nowhere is not made (its ID is the last unit's plus one, so none is used). A wave that placed a unit counts a run and shows the alert.
+- Placement differs from the reference only where the C# model does: a unit is positioned before it joins the battle (`BattlePlacement.TryPosition` and `PlaceNearPosition`, the first made `internal`), and a unit that is out is a
+  friend at `RestingPosition` (the reference's `getPosition` of a dead unit).
+- The wave's units are AI-controlled whatever side a human plays, as the units the rules create in play are (`ConvertUnit`, spawned items); on a human-played hostile side (ADR 0042) nobody acts for them before S16.
+- `ReinforcementsRefusal` (`battle.reinforcements-invalid`, input validation before any change at the briefing and in `EndTurnRefusal`, for a wave that could deploy): what the reference throws, as the port would fault in the
+  command: a reinforcements deployment the mod does not have (an empty name or `STR_NULL` is no wave, as in the reference), a `data` node it cannot read, a race the battle does not know (an empty race is no race, which only a group
+  that names no unit type needs), a rank with no member, a unit without rules or armor (the environment's transformation included), no ten alien item levels at the battle's row for a group that brings units, a quantity whose
+  checked sum overflows, a weighted built-in weapon set that names no weapon set or weighs 0 (for every item level, as the level is drawn), a living weapon whose race is shorter than four characters, a group with no item set for a unit
+  that is no living weapon (stricter than the reference, which throws only for a unit that was placed), and block grids shorter than the map where the wave reads them (a loaded battle's). With random members every member the draw
+  may pick has to pass (stricter: the draw is not made yet). Asked before X-COM's turn ends (`endTurnSpan`), an objective wave counts as one that could come while the battle's objective is not to destroy it and an objective is left:
+  the end of the turn's fire or terrain explosions can destroy the last one before `NextTurnState` reads it (ADR 0042). `AiTurnRefusal`'s companion `ReinforcementWaveBringsUnits(side)`: a wave that could deploy at the aliens' start
+  with a group whose base quantity at the difficulty (which draws nothing) or random extra is above 0, for an AI-played side, stops `EndTurn` with `battle.ai-turn-unsupported` (hostile groups for the hostile side, civilian
+  groups for the neutral side, which a human-played hostile side leaves to the next command's `AiTurnRefusal`).
+- `StartWavesRan` (not saved): a wave of X-COM's turn 0 came to its odds at the briefing, so the save gate (`battle.save-after-start-waves-unsupported`) refuses a save in the inventory phase until the first turn starts; the
+  reference cannot save before turn 1, and a reloaded briefing would run the turn-0 waves a second time (ADR 0039).
+- `ReachableRules` adds every unit a wave of the battle's deployment may bring (the custom unit types, or all of the race's members, and the groups' item sets and extra random items), whatever the wave's turn, so the script gates see them.
+- `RuntimeReinforcementWave` reads the wave's placement fields and its `data` (`RuntimeDeploymentData.ReadAll`); its custom briefing is a client matter (the turn screen's button) and is not read.
+- `ReinforcementsArrived(Turn)` (new event; unit-less, so every viewer gets it): the turn screen's "STR_REINFORCEMENTS_ALERT" at the aliens' start. It names no unit or place; the units appear in the queries of the sides that see them.
+  Not in the reference as an event: the alert is a screen. A decision for the audit (ADR 0042 holds the other turn-screen decisions).
+- Not ported: the custom briefing (`_customBriefing`, `btnBriefingReinforcementsClick`); the wave units' first sight (the reference does not update the units' sight or lighting there either; the next move or turn does);
+  `Options::skipNextTurnScreen`.
+- Tests: `BattleReinforcementTests` (44 cases; audit closing added the objective wave in the end-of-turn span, an unknown deployment, the weapon sets, the overflow and the short living-weapon race, the living weapon with no item set, the turn range
+  with `maxTurn` -1, the level filters, `randomizeZLevels` and the dummy node, the empty race, the base-quantity companion and a random member; `BattleFirstTurnTests` has the inventory-phase save gate. The first 31: the draw order and the placement of two units with the reference's draws, the level shuffle with a level that has no floor, the first turn's wave with no alert and no wave at the aliens' turn 0, the
+  odds before the runs and the remembered wave, a wave that brings nothing remembered at 0, nine filter and spawn block cases, an empty intersection, the group filter with an unknown terrain, an unknown block and the UFO's own
+  block, the border draws, `minDistanceFromXcomUnits`, the node filters (rank, a unit on the node, the X-COM unit near, the borders, the blocks) and the node shuffle, the node fallback to the blocks, near a friend with and without
+  `forceSpawnNearFriend` and with a friend that is out, a civilian group and an item set with an unknown item and extra random sets, a race member by rank, `ReachableRules`, `EndTurn` deploying a wave that keeps a battle with no live
+  alien going, the AI refusals (hostile, neutral, a later turn, no unit, another difficulty), four invalid groups, an unknown race, missing item levels and short block grids), `BattleEndTurnTests` (32: the old refusal case is now a wave of the
+  aliens' turn that comes and one of a later turn that does not) and `BattleFirstTurnTests` (the briefing's wave deploys with no alert, an objective wave after its objectives, an invalid wave refuses). Mutation-checked (each fails tests):
+  the friend's resting position, the run memory's insertion, the AI companion refusal, the objective wave in the end-of-turn span, the node level filter, the living-weapon exemption and the turn-0 save flag.
+
 ## Next
 
-1. S12 (reinforcements). What S11 leaves to build on: the `EndTurn` command (`CampaignBattles.EndTurnCommand`, `BattleState.EndTurnRefusal` before any change and `RunEndTurn`, which loops `EndTurn`,
-   `ApplyEnvironmentalConditions`, `CloseTurn` (the live-unit end check with `PendingOutcome`), the autosave request, `RunStates`, `ResolveFalls` and, for a human-played side, `HandlePanics`). S12 puts `determineReinforcements`
-   and `deployReinforcements` between `ApplyEnvironmentalConditions` and `CloseTurn` in `RunEndTurn` (at the aliens' start only: the reference's player turn 0 is the first turn's), retires
-   `battle.reinforcements-unsupported` in `EndTurnRefusal` and the briefing (`ReinforcementWaveCouldDeploy` is the one predicate both ask; a wave's draws would then be spent), and extends `AiTurnRefusal` with a wave that
-   brings AI units (they act at the aliens' turn, which the AI refusal stops until S16). `IsHumanSide(side)` is the test of a side a human plays; a human-played hostile side's units get the panics (ADR 0042). The
-   refusals now open in this branch: `battle.ai-turn-unsupported` (until S25, narrowed by S20), `battle.reinforcements-unsupported` (until S12), `battle.outcome-unsupported` (branch 7),
+1. S13 (psi). What S12 leaves to build on: the waves deploy in `BattleState.RunReinforcements` (`BattleReinforcements.cs`: `ReinforcementWaves`, `WaveTriggers`, `WaveCouldDeploy`, `ReinforcementsRefusal`,
+   `ReinforcementWaveBringsUnits`, `DetermineReinforcements` and the nested `WaveDeployer`), called from `RunEndTurn` and from `ConfirmBriefing`; a wave's units are AI-controlled units made as `AlienDeployment.AddAlien` makes them
+   (`TempUnit`, `BattlePlacement.TryPosition`, `UnitEquipment.InitUnit`). `IsHumanSide(side)` is the test of a side a human plays; a human-played hostile side's units get the panics (ADR 0042). The
+   refusals now open in this branch: `battle.ai-turn-unsupported` (until S25, narrowed by S20; it also stops a wave that would bring units to an AI-played side), `battle.outcome-unsupported` (branch 7),
    `battle.turn-recovery-script-unsupported` (the scripted recovery forms, until the scripts are bound) and what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). Still unported from S9 and
    S10: `BattleUnit.IsCheating` is set by the end of turn and read by the AI (S16), and the unsaved counters S9 listed. S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
    `getInventoryItem` and `getSpecialItem` rebuild the unit's list on every call. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are `item.Rule` and `item.BattleRule`; a code path
@@ -697,7 +737,7 @@ Reference: `BattlescapeGame::handlePanickingPlayer`, `handlePanickingUnit`, `Uni
    interception queries) and the engine's geoscape screens name `Campaigns` and `Campaigns.World`: both allowed for now.
 2. After each slice: an independent audit of the slice, its findings fixed before the next slice, this record updated
    (the slice's section, the interim refusals it leaves or retires, and the Progress row).
-3. S12–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
+3. S13–S25 in order, each slice naming the interim refusals it leaves; S25 must leave none of this branch's own. A new battle
    event type needs a row in `BattleEventAudience` (a test fails without it).
 4. S26 and S27 (client), then S28 (acceptance and the AI timings). S26 builds the battle client's replay, the `ISessionClient`
    in `src/` that S2's plan row named; it reads the filtered events the session delivers and the sender's filtered result. The AI turn

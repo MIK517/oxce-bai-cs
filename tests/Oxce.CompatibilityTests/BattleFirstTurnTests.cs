@@ -480,7 +480,7 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void AReinforcementWaveThatCouldDeployAtTheStartIsRefusedAndOthersAreNot()
+    public void AReinforcementWaveOfTheFirstTurnDeploysAtTheBriefingAndOnlyAWaveTheReferenceCouldNotDeployIsRefused()
     {
         string Waves(string wave) => Rules.Replace("""
               - type: UFO_SCOUT
@@ -502,22 +502,48 @@ public sealed class BattleFirstTurnTests
             var (campaign, _) = Begun(Waves(wave));
             Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
         }
-        // Waves that would pass at turn 0: no limits, a turn list with 0, a range holding 0, whatever their odds or runs.
+        // Waves that pass at turn 0 and bring no unit change nothing but the runs they remember: no limits, a turn list with 0, a range holding 0, a wave that
+        // has run its times (the odds are drawn first).
         foreach (var wave in new[]
         {
             "{type: NOW}", "{type: LIST, turns: [0, 3]}", "{type: RANGE, minTurn: 0, maxTurn: 2, executionOdds: 10}", "{type: ONCE, maxRuns: 1}", "{type: ODDS, maxRuns: 0, executionOdds: 10}",
         })
         {
             var (campaign, battle) = Begun(Waves(wave));
-            var state = campaign.Random.State;
-            Assert.Equal("battle.reinforcements-unsupported", Refusal(campaign, new ConfirmBriefing()));
-            Assert.Equal((state, BattlePhase.Briefing), (campaign.Random.State, battle.Phase));
+            var units = battle.Units.Count;
+            Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+            Assert.Equal(units, battle.Units.Count);
         }
-        // A destroyed objective releases an objective wave.
-        var (objective, goal) = Begun(Waves("{type: OBJECTIVE, objectiveDestroyed: true}"));
+        // A wave with a group brings its unit at the briefing, with no alert, and remembers the run; a destroyed objective releases an objective wave.
+        const string Group = "useSpawnNodes: false, mapBlockFilterType: 0, data: [{customUnitType: ALIEN, lowQty: 1, highQty: 1, itemSets: [[]]}]";
+        var (arriving, arrived) = Begun(Waves("{type: NOW, " + Group + "}"));
+        var count = arrived.Units.Count;
+        var result = arriving.Execute(new ConfirmBriefing());
+        Assert.IsType<BriefingConfirmed>(Assert.Single(result.Events));
+        Assert.Equal((count + 1, 1), (arrived.Units.Count, arrived.ReinforcementsMemory["NOW"]));
+        Assert.Equal(BattleFaction.Hostile, arrived.Units[^1].Faction);
+        var (objective, goal) = Begun(Waves("{type: OBJECTIVE, objectiveDestroyed: true, " + Group + "}"));
         goal.ObjectiveCount = 1;
         goal.ObjectivesDestroyed = 1;
-        Assert.Equal("battle.reinforcements-unsupported", Refusal(objective, new ConfirmBriefing()));
+        count = goal.Units.Count;
+        Assert.IsType<BriefingConfirmed>(Assert.Single(objective.Execute(new ConfirmBriefing()).Events));
+        Assert.Equal(count + 1, goal.Units.Count);
+        // A wave the reference would fail on refuses the briefing before anything changes.
+        var (broken, held) = Begun(Waves("{type: NOW, useSpawnNodes: false, data: [{customUnitType: NO_SUCH_UNIT, lowQty: 1, highQty: 1, itemSets: [[]]}]}"));
+        var state = broken.Random.State;
+        Assert.Equal("battle.reinforcements-invalid", Refusal(broken, new ConfirmBriefing()));
+        Assert.Equal((state, BattlePhase.Briefing), (broken.Random.State, held.Phase));
+        // A wave of the first turn that came to its odds keeps the inventory phase from being saved (a reloaded briefing would run it a second time) until the
+        // first turn starts; a wave of another turn does not.
+        var (saving, _) = Begun(Waves("{type: NOW, " + Group + "}"));
+        Assert.Null(saving.QuerySaveRefusal());
+        Assert.IsType<BriefingConfirmed>(Assert.Single(saving.Execute(new ConfirmBriefing()).Events));
+        Assert.Equal(BattleFlowReasons.SaveAfterStartWavesUnsupported.Text, saving.QuerySaveRefusal());
+        Event<BattleFirstTurnStarted>(saving, new StartFirstTurn());
+        Assert.Null(saving.QuerySaveRefusal());
+        var (waiting, _) = Begun(Waves("{type: LATER, turns: [3], " + Group + "}"));
+        Assert.IsType<BriefingConfirmed>(Assert.Single(waiting.Execute(new ConfirmBriefing()).Events));
+        Assert.Null(waiting.QuerySaveRefusal());
     }
 
     [Fact]

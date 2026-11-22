@@ -105,7 +105,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // A faulted battle is not saved over the last good save (ADR 0038); nor is one whose outcome is pending (the reference never saves in that state).
         registry.SaveGate(() => _runtime?.Fault is not null ? BattleHostReasons.Faulted.Text
             : _battle?.PendingOutcome is not null ? BattleFlowReasons.OutcomeUnsupported.Text
-            : _battle is { Phase: BattlePhase.InProgress, Side: not BattleFaction.Player } ? BattleFlowReasons.SaveOffTurnUnsupported.Text : null);
+            : _battle is { Phase: BattlePhase.InProgress, Side: not BattleFaction.Player } ? BattleFlowReasons.SaveOffTurnUnsupported.Text
+            : _battle is { Phase: BattlePhase.Inventory, StartWavesRan: true } ? BattleFlowReasons.SaveAfterStartWavesUnsupported.Text : null);
         // The geoscape is frozen during a battle: time stops in the preflight, every other command here.
         registry.Preflight(CampaignPreflightOrder.Battle, "battle", (_, _) => _battle is not null ? BattleHostReasons.BattleInProgress.Text : null);
         registry.CommandGate(command =>
@@ -339,7 +340,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// <summary>
     /// BriefingState::btnOkClick and NextTurnState's turn-0 work. Everything that can refuse is checked first, so a refusal
     /// changes nothing, except that the battlescape's casualty check (which the reference runs first, and which a second run repeats without
-    /// change) comes before the refusals that read its result (no live aliens, the trial spawn): no live aliens (the aliens' crash screen), a wave that could deploy at the start (branch 6), a script or a revive
+    /// change) comes before the refusals that read its result (no live aliens, the trial spawn): no live aliens (the aliens' crash screen), a wave at the start that the reference could not deploy, a script or a revive
     /// the first turn cannot do yet, before and after the spawn. Then primed spawn items spawn, and bug hunt mode is checked.
     /// </summary>
     private CampaignCommandResult ConfirmBriefing()
@@ -347,7 +348,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         if (_battle is not { Phase: BattlePhase.Briefing } battle) return Blocked(BattleFlowReasons.NotInBriefing);
         var content = campaign.Content;
         // What the port refuses for its scripts and waves is asked first, before the battle changes.
-        if (ReinforcementsRefusal(battle) is { } reinforcements) return Blocked(reinforcements);
+        if (battle.ReinforcementsRefusal((int)campaign.Difficulty) is { } reinforcements) return Blocked(reinforcements);
         if (battle.SpawnLacksItemLevels()) return Blocked(BattleFlowReasons.SpawnContentInvalid);
         if (battle.FirstTurnRefusal(content, BattleRestoreCampaign.From(campaign)) is { } later) return Blocked(later);
         // The battlescape's constructor runs checkForCasualties before the spawn. It changes nothing a second time, so the refusals
@@ -362,6 +363,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         if (TrialSpawnRefusal(battle, content, noAliensYet) is { } spawned) return Blocked(spawned);
         var (units, items) = battle.SpawnFromPrimedItems(content);
         battle.CheckBugHuntMode();
+        // NextTurnState's constructor at X-COM's turn 0: the waves of the first turn.
+        battle.RunReinforcements((int)campaign.Difficulty);
         battle.EnterInventory();
         return new CampaignCommandResult([new BriefingConfirmed(units, items)]);
     }
@@ -381,15 +384,6 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             return scratch.FirstTurnRefusal(content, BattleRestoreCampaign.From(campaign));
         });
     }
-
-    /// <summary>
-    /// NextTurnState::determineReinforcements' pre-requisites at turn 0 (the player side's turn before the first): a wave of the
-    /// battle's reinforcements deployment that passes its difficulty range and its trigger (the objectives, the turns or the
-    /// turn range) could deploy, which turn processing does (branch 6); whether its odds then hold is left out, so that no
-    /// draw is spent on a refusal.
-    /// </summary>
-    private CampaignReason? ReinforcementsRefusal(BattleState battle) =>
-        battle.ReinforcementWaveCouldDeploy((int)campaign.Difficulty) ? BattleFlowReasons.ReinforcementsUnsupported : null;
 
     /// <summary>SavedBattleGame::startFirstTurn when the pre-battle inventory closes.</summary>
     private CampaignCommandResult StartFirstTurn()

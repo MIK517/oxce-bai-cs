@@ -102,15 +102,20 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedWhenAReinforcementWaveCouldDeployAtTheAliensTurn()
+    public void EndTurnBringsAReinforcementWaveOfTheAliensTurnAndNotOneOfALaterTurn()
     {
-        var arena = Hosted(more: static rules => Waves(rules, "{type: LIST, turns: [1]}"));
-        var before = Frozen(arena);
-        Assert.Equal("battle.reinforcements-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
-        // A wave of a later turn does not stop it.
-        var later = Hosted(more: static rules => Waves(rules, "{type: LIST, turns: [9]}"));
+        const string Group = "data: [{customUnitType: ALIEN, lowQty: 1, highQty: 1, itemSets: [[]]}]";
+        var arena = Hosted(more: static rules => Waves(rules, "{type: LIST, turns: [1], useSpawnNodes: false, mapBlockFilterType: 0, " + Group + "}"));
+        arena.Battle.ReinforcementsRace = "RACE_TEST";
+        var units = arena.Battle.Units.Count;
+        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal(units + 1, arena.Battle.Units.Count);
+        // A wave of a later turn does not come.
+        var later = Hosted(more: static rules => Waves(rules, "{type: LIST, turns: [9], useSpawnNodes: false, mapBlockFilterType: 0, " + Group + "}"));
+        later.Battle.ReinforcementsRace = "RACE_TEST";
+        units = later.Battle.Units.Count;
         Assert.DoesNotContain(End(later, later.Soldier).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal(units, later.Battle.Units.Count);
     }
 
     private static string Waves(string rules, string wave) => Replaced(rules, "    shade: 0\n    width: 30", $"    shade: 0\n    reinforcements: [{wave}]\n    width: 30");

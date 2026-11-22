@@ -48,6 +48,8 @@ OVERRIDES = {
     'Battle item ID {item.Id} is saved twice.': 'input',
     "Battle item {entry.Id} 'ammoItem' names item {legacy}, which the battle does not have.": 'input',
     'Battle item {item.Id} lies at {position}, outside the map.': 'input',
+    # A loaded or generated battle whose reinforcement wave the reference could not deploy (Phase 7 branch 6 S12): invalid content, not a boundary.
+    "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map.": 'input',
     # The AI's start node is set only on units the generator gives an AI module.
     'Battle unit {Id} has no AI module.': 'invariant',
     # An item built by hand and never added to a battle with rules (every real item is bound when created or restored).
