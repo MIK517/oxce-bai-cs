@@ -55,6 +55,13 @@ public sealed record CampaignCombatSettings
     public bool AiExtendedFireModeChoice { get; init; }
     public bool AiDestroyBaseFacilities { get; init; }
 
+    /// <summary>Mod::getAIRespectMaxRange (<c>ai.respectMaxRange</c>): the classic AI does not shoot a target past its weapon's range.</summary>
+    public bool AiRespectMaxRange { get; init; }
+
+    /// <summary>Mod::getAIFireChoiceIntelCoeff and getAIFireChoiceAggroCoeff (<c>ai.fireChoiceIntelCoeff</c>, <c>fireChoiceAggroCoeff</c>): the random spread of a firing mode's score per point of missing intelligence, and the auto shot's bonus per point of aggression above 1 (percent).</summary>
+    public int AiFireChoiceIntelCoeff { get; init; } = 5;
+    public int AiFireChoiceAggroCoeff { get; init; } = 5;
+
     /// <summary>
     /// Mod::getAIUseDelayBlaster, Firearm, Grenade, Proxy, Melee, Psionic and Medikit (<c>ai.useDelay*</c>, the legacy <c>turnAIUseBlaster</c> and
     /// <c>turnAIUseGrenade</c>, and <c>ai.aiUseDelayProxy</c> as the reference spells it).

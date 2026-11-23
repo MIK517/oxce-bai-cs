@@ -27,6 +27,17 @@ internal sealed class ClassicAiMemory(BattleUnit unit)
 
     internal List<int> PathBuffer { get; } = [];
 
+    /// <summary>Scratch of the attacks (S19): the costs of the firing modes, the throw and the melee, the grenade's own action and the sniper's targets with the attack each would use.</summary>
+    internal BattleActionCost CostAuto { get; } = new(unit);
+
+    internal BattleActionCost CostSnap { get; } = new(unit);
+    internal BattleActionCost CostAimed { get; } = new(unit);
+    internal BattleActionCost CostThrow { get; } = new(unit);
+    internal BattleActionCost CostMelee { get; } = new(unit);
+    internal BattleAiAction GrenadeAttack { get; } = new(unit, 0);
+    internal List<BattleUnit> SniperTargets { get; } = [];
+    internal List<BattleActionType> SniperTypes { get; } = [];
+
     public int EscapeTimeUnits { get; set; }
     public int AmbushTimeUnits { get; set; }
     public bool DidPsi { get; set; }

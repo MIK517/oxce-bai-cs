@@ -615,9 +615,10 @@ internal sealed partial class BattleState
             }
             else
             {
-                // (The reference also sets the danger zone for an AI unit's grenade here, whoever stands where it lands: the AI's throw, branch 6. ItemDrop sets it
-                // for a grenade that lands on a unit.)
                 battle.ItemDrop(landing, weapon, updateLight: true);
+                // An AI unit's grenade marks the danger zone around where it landed, whoever stands there (ItemDrop sets it for a grenade that lands on a unit).
+                if (BattleSight.IsAiControlled(_unit) && rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
+                    battle.SetDangerZone(landing, battle.ExplosionRadius(weapon, new BattleAttack(BattleActionType.Throw, _unit, weapon, weapon)), _unit);
             }
         }
 

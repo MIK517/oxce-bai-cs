@@ -13,7 +13,7 @@ internal interface IClassicAiAttacks
     /// <summary><c>psiAction</c> (S20): true when the unit will make a psi attack this turn.</summary>
     bool PsiAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory);
 
-    /// <summary><c>wayPointAction</c> (S19).</summary>
+    /// <summary><c>wayPointAction</c> (S19b).</summary>
     void WayPointAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory);
 
     /// <summary><c>sniperAction</c> (S19): true when it chose an attack.</summary>
@@ -313,7 +313,7 @@ internal sealed partial class BattleState
         var aggro = memory.AggroTarget!;
         var attack = memory.AttackAction;
         var search = ShuffledTileSearch(memory);
-        var waitIfOutsideWeaponRange = unit.SoldierId is null && unit.UnitRule is { WaitIfOutsideWeaponRange: true };
+        var waitIfOutsideWeaponRange = WaitsOutsideWeaponRange(unit);
         var extended = RequiredRules.Campaign.Combat.AiExtendedFireModeChoice;
         var sight = Sight();
         var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);

@@ -193,6 +193,9 @@ internal sealed partial class BattleUnit
     public int Aggression { get; set; }
     public bool HasPanickedLastTurn { get; set; }
 
+    /// <summary>BattleUnit::getCharging (<c>_charging</c>, never saved): the unit a melee attacker walks to. <c>meleeAction</c> sets it; the walk, the think and the mode evaluation read it (S20).</summary>
+    public BattleUnit? Charging { get; set; }
+
     /// <summary>BattleUnit::getAIModule, or null.</summary>
     public BattleAiState? Ai { get; set; }
 
