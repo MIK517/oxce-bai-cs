@@ -14,7 +14,7 @@ namespace Oxce.Gameplay.Battles.Generation;
 internal sealed class AlienDeployment
 {
     /// <summary>Node::nodeRank: the node ranks each alien rank tries, in order.</summary>
-    private static readonly int[][] NodeRanks =
+    internal static readonly int[][] NodeRanks =
     [
         [4, 3, 5, 8, 7, 2, 0], // commander
         [4, 3, 5, 8, 7, 2, 0], // leader
@@ -134,17 +134,7 @@ internal sealed class AlienDeployment
         return unit;
     }
 
-    /// <summary>TileEngine::faceWindow: the direction of a see-through wall at the position, or -1.</summary>
-    private int FaceWindow(BattlePosition position)
-    {
-        bool Window(BattlePosition at, BattleTilePart part) => _battle.Map.Contains(at) &&
-            _battle.Map.MapData(_battle.Map.TileIndex(at), part) is { } data && data.Block(1) == 0;
-        if (Window(position, BattleTilePart.NorthWall)) return 0;
-        if (Window(position with { X = position.X + 1 }, BattleTilePart.WestWall)) return 2;
-        if (Window(position with { Y = position.Y + 1 }, BattleTilePart.NorthWall)) return 4;
-        if (Window(position, BattleTilePart.WestWall)) return 6;
-        return -1;
-    }
+    private int FaceWindow(BattlePosition position) => _battle.FaceWindow(position);
 
     /// <summary>Position::distance2d: the rounded-up horizontal distance.</summary>
     private static int Distance2d(BattlePosition from, BattlePosition to) => (int)Math.Ceiling(Math.Sqrt(BattleGeometry.HorizontalDistanceSquared(from, to)));

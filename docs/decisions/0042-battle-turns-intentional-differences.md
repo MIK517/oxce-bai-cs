@@ -96,3 +96,8 @@ when the unit's height reaches over the terrain and then indexes the visibility 
 
 **An AI walk to a tile outside the map (S16).** `handleAI` skips the path calculation when the target has no tile and then reads `getStartDirection()` of the previous path, so a stale path can start the walk (and
 a walk to an item dereferences the null tile). The port treats a target outside the map as no path: the unit wants to end its turn. The decision never aims off the map, so the case is a defect of a test's decision.
+
+**The classic AI's moves where the reference crashes or hangs (S18).** The port chooses a deterministic answer where the reference misbehaves. `getPatrolNode` for a unit with no from node draws random nodes until it finds a non-dummy one, which never ends on
+a map with only dummy nodes; the port returns no node. `setupPatrol` in a base defense dereferences the unit's from node when no node on its level fits it; the port takes the walk-to-a-target-node branch instead. A link of a node past the node list makes
+`getPatrolNode`'s `at()` throw; the port skips the link. A base module tile off the map is a null tile the reference dereferences; the port skips it. `setupAmbush` walks the enemy in thought and asks about a tile the walk left off the map; the port skips the step.
+`setupEscape` checks that the tile is reachable before it counts the units that would see it (the reference counts first, with no draw or effect between, so nothing differs).

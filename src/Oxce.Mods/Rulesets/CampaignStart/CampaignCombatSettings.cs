@@ -51,6 +51,10 @@ public sealed record CampaignCombatSettings
     /// <summary>Mod::getAITargetWeightThreatThreshold (<c>ai.targetWeightThreatThreshold</c>): a target weighs more than this to count as a threat (spotters of a position).</summary>
     public int AiTargetWeightThreatThreshold { get; init; } = 50;
 
+    /// <summary>Mod::getAIExtendedFireModeChoice and getAIDestroyBaseFacilities (<c>ai.extendedFireModeChoice</c>, <c>ai.destroyBaseFacilities</c>).</summary>
+    public bool AiExtendedFireModeChoice { get; init; }
+    public bool AiDestroyBaseFacilities { get; init; }
+
     /// <summary>
     /// Mod::getAIUseDelayBlaster, Firearm, Grenade, Proxy, Melee, Psionic and Medikit (<c>ai.useDelay*</c>, the legacy <c>turnAIUseBlaster</c> and
     /// <c>turnAIUseGrenade</c>, and <c>ai.aiUseDelayProxy</c> as the reference spells it).

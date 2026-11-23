@@ -133,6 +133,13 @@ internal sealed class BattlePathfinder
         return last;
     }
 
+    /// <summary>Pathfinding::copyPath into a reused list: the last path as it is kept (its last element is the first step).</summary>
+    public void CopyPathTo(List<int> destination)
+    {
+        destination.Clear();
+        destination.AddRange(_path);
+    }
+
     /// <summary>Pathfinding::abortPath.</summary>
     public void AbortPath()
     {

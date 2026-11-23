@@ -51,6 +51,10 @@ OVERRIDES = {
     # The classic AI's slice boundaries (Phase 7 branch 6 S17): a Leeroy Jenkins unit is S20's, a brutal unit S21's.
     'Unit {unit.Id} is Leeroy Jenkins (S20); the classic decision does not think for it.': 'phase7',
     'Unit {unit.Id} uses the brutal AI (S21); the classic decision does not think for it.': 'phase7',
+    # The classic AI's attacks are S19's and S20's (Phase 7 branch 6 S18); until they are ported a decider built on the unported seam refuses.
+    "The classic AI's {name} is not ported yet (S19 and S20); the decider is not installed in a running game.": 'phase7',
+    # The same invariant as the sentence above, in the patrol's moves (S18).
+    'Battle unit {unit.Id} has no AI module.': 'invariant',
     # A loaded or generated battle whose reinforcement wave the reference could not deploy (Phase 7 branch 6 S12): invalid content, not a boundary.
     "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map.": 'input',
     # The AI's start node is set only on units the generator gives an AI module.

@@ -695,6 +695,22 @@ public sealed class BattleAiClassicTests
     }
 
     [Fact]
+    public void AnEscapeActionRunsWhenTheEscapeMoveSaysSoAndDesperatelyEndsTheTurn()
+    {
+        foreach (var run in new[] { false, true })
+        {
+            var arena = Build();
+            Spot(arena.Soldier);
+            var (_, memory) = Hold(arena, ClassicAiMemory.Escape);
+            // The time units of an escape already set up keep the think from setting it up again.
+            memory.EscapeTimeUnits = 5;
+            (memory.EscapeAction.Type, memory.EscapeAction.Target, memory.EscapeAction.Run) = (BattleActionType.Walk, At(20, 10), run);
+            var action = Think(arena, new Moves(), 1, 100);
+            Assert.Equal((BattleActionType.Walk, At(20, 10), run, true), (action.Type, action.Target, action.Run, action.Desperate));
+        }
+    }
+
+    [Fact]
     public void ACombatThrowPrimesTheGrenadeAndPaysItsCostAndFourMore()
     {
         var arena = Build(grenade: "power: 30\ncostPrime: {time: 10}");

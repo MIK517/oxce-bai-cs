@@ -41,6 +41,9 @@ internal sealed class BattleNode
 
     /// <summary>Node::TYPE_DANGEROUS: an alien was shot here, so units stop patrolling to it.</summary>
     public const int TypeDangerous = 0x04;
+
+    /// <summary>Node::TYPE_FLYING and TYPE_SMALL: a non-flying unit cannot use the node, and a large unit cannot.</summary>
+    public const int TypeFlying = 0x01, TypeSmall = 0x02;
     public int Rank { get; }
     public int Flags { get; }
     public int Reserved { get; }

@@ -210,6 +210,7 @@ public sealed class RuntimeBattleEquipment
             IsNotBrutal = rule.Value.Booleans["isNotBrutal"],
             IsLeeroyJenkins = rule.Value.Booleans["isLeeroyJenkins"],
             IgnoredByAi = rule.Value.Booleans["ignoredByAI"],
+            WaitIfOutsideWeaponRange = rule.Value.Booleans["waitIfOutsideWeaponRange"],
             Intelligence = rule.Value.Integers["intelligence"],
             SniperPercentage = rule.Value.Integers["sniper"],
             Capturable = rule.Value.Booleans["capturable"],
@@ -692,6 +693,9 @@ public sealed record RuntimeBattleUnitRule(
     /// <summary>Unit's <c>ignoredByAI</c> (BattleUnit::isIgnoredByAI) and Unit::getSpotterDuration (<c>spotter</c>, or <c>intelligence</c> for -1).</summary>
     public bool IgnoredByAi { get; init; }
     public int SpotterDuration { get; init; }
+
+    /// <summary>Unit::waitIfOutsideWeaponRange (<c>waitIfOutsideWeaponRange</c>): the AI does not walk closer to a target out of its weapon's range.</summary>
+    public bool WaitIfOutsideWeaponRange { get; init; }
 
     /// <summary>Unit::getIntelligence (<c>intelligence</c>: the turns the AI remembers a target) and getSniperPercentage (<c>sniper</c>; above 0 is BattleUnit::isSniper).</summary>
     public int Intelligence { get; init; }

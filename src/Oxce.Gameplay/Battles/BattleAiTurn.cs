@@ -35,6 +35,9 @@ internal sealed class BattleAiAction(BattleUnit actor, int number)
 
     public bool FinalAction { get; set; }
 
+    /// <summary><c>BattleAction::run</c>: the walk runs (<c>getMoveType</c> is <c>BAM_RUN</c>); the escape sets it where the armor allows running.</summary>
+    public bool Run { get; set; }
+
     /// <summary><c>BattleAction::waypoints</c> of a launch.</summary>
     public List<BattlePosition> Waypoints { get; } = [];
 }
@@ -255,11 +258,13 @@ internal sealed partial class BattleState
         if (Contains(action.Target))
         {
             var pathfinder = new BattlePathfinder(this, RequiredRules);
+            var move = action.Run ? BattleActionMove.Run : BattleActionMove.Normal;
+            // The path is found as a normal walk (only the brutal AI's wantToRun changes it); the steps are paid by the action's move type (UnitWalkBState).
             pathfinder.Calculate(unit, action.Target, BattleActionMove.Normal);
             if (pathfinder.StartDirection != -1)
             {
                 // The unit is told about the units it sees only through the walk's own stop; a refusal here is a first step that could not be paid.
-                RunWalk(unit, pathfinder, BattleActionMove.Normal, false, action.IgnoreSpotted, Events, finalFacing: action.FinalFacing, finalAction: action.FinalAction, desperate: action.Desperate);
+                RunWalk(unit, pathfinder, move, false, action.IgnoreSpotted, Events, finalFacing: action.FinalFacing, finalAction: action.FinalAction, desperate: action.Desperate);
                 RunStates();
                 NoteNoChange(unit, tuBefore, action.Type);
                 return;

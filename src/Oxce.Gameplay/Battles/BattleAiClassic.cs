@@ -22,6 +22,11 @@ internal sealed class ClassicAiMemory(BattleUnit unit)
     /// <summary><c>_psiAction</c>, which S20's <c>psiAction</c> fills; until then it has no type.</summary>
     public BattleAiAction PsiAction { get; } = new(unit, 0);
 
+    /// <summary>Scratch the moves reuse: the shuffled 11x11 search (<c>getTileSearch</c> copied) and a copied path.</summary>
+    internal int[] TileSearchOrder { get; } = new int[121];
+
+    internal List<int> PathBuffer { get; } = [];
+
     public int EscapeTimeUnits { get; set; }
     public int AmbushTimeUnits { get; set; }
     public bool DidPsi { get; set; }
@@ -372,6 +377,8 @@ internal sealed partial class BattleState
                 // End this unit's turn, ignore new targets, and spin 180 at the end of the route.
                 action.FinalAction = true;
                 action.Desperate = true;
+                // If the armor allows running, run away from there.
+                action.Run = memory.EscapeAction.Run;
                 unit.IsHiding = true;
                 break;
             case ClassicAiMemory.Patrol:

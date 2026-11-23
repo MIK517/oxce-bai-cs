@@ -203,6 +203,8 @@ internal static class CampaignStartSettingsComposer
                 ReactionFireThreshold = Read(aiSettings, "reactionFireThreshold", combat.ReactionFireThreshold),
                 ReactionFireThresholdCivilians = Read(aiSettings, "reactionFireThresholdCiv", combat.ReactionFireThresholdCivilians),
                 AiTargetWeightThreatThreshold = Read(aiSettings, "targetWeightThreatThreshold", combat.AiTargetWeightThreatThreshold),
+                AiExtendedFireModeChoice = Read(aiSettings, "extendedFireModeChoice", combat.AiExtendedFireModeChoice),
+                AiDestroyBaseFacilities = Read(aiSettings, "destroyBaseFacilities", combat.AiDestroyBaseFacilities),
                 AiTargetWeightAsHostile = Read(aiSettings, "targetWeightAsHostile", combat.AiTargetWeightAsHostile),
                 AiTargetWeightAsHostileCivilians = Read(aiSettings, "targetWeightAsHostileCivilians", combat.AiTargetWeightAsHostileCivilians),
                 AiTargetWeightAsFriendly = Read(aiSettings, "targetWeightAsFriendly", combat.AiTargetWeightAsFriendly),
