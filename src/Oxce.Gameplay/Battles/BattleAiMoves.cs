@@ -32,11 +32,11 @@ internal interface IClassicAiAttacks
     void ProjectileAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory);
 }
 
-/// <summary>The attacks before S19 and S20 port them: a decider built on this refuses at its first attack, so none is installed in a running game.</summary>
+/// <summary>The default seam with no attacks behind it (the pre-S19 fake; <see cref="ClassicAiAttacks"/> is the real one): a decider built on this refuses at its first attack, so none is installed in a running game.</summary>
 internal sealed class UnportedClassicAiAttacks : IClassicAiAttacks
 {
     private static NotSupportedException Refuse(string name) =>
-        new($"The classic AI's {name} is not ported yet (S19 and S20); the decider is not installed in a running game.");
+        new($"The classic AI's {name} has no implementation behind this seam; the decider is not installed in a running game.");
 
     public bool PsiAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("psiAction");
 

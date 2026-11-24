@@ -896,14 +896,148 @@ public sealed class BattleAiAttacksTests
     }
 
     [Fact]
-    public void TheAttacksOfTheDeciderAreTheBattlesAndTheWaypointActionStopsWithARefusal()
+    public void TheAttacksOfTheDeciderAreTheBattlesAndThePsiActionStopsWithARefusal()
     {
         var (arena, memory, _) = Duelist();
         var attacks = new ClassicAiAttacks();
         arena.Battle.Random = new ScriptedDraws();
         attacks.ProjectileAction(arena.Battle, arena.Alien, memory);
         Assert.Equal(BattleActionType.SnapShot, memory.AttackAction.Type);
-        Assert.Throws<NotSupportedException>(() => attacks.WayPointAction(arena.Battle, arena.Alien, memory));
         Assert.Throws<NotSupportedException>(() => attacks.PsiAction(arena.Battle, arena.Alien, memory));
+        var (blaster, blasterMemory, _) = Blaster();
+        attacks.WayPointAction(blaster.Battle, blaster.Alien, blasterMemory);
+        Assert.Equal(BattleActionType.Launch, blasterMemory.AttackAction.Type);
+    }
+
+    // ---- wayPointAction (the blaster's waypoints over the guided missile's path) ----
+
+    private const string BlasterGun = "costAimed: {time: 30}\naccuracyAimed: 100\nwaypoints: 3";
+    private const string BlastClip = "power: 40\ndamageType: 2\ndamageAlter: {RandomType: 3}";
+
+    /// <summary>The alien with a blaster that takes the waypoints given, the soldier at (10, 10) spotted and the alien's own pathfinder, as a think leaves them.</summary>
+    private static (Arena Arena, ClassicAiMemory Memory, BattleItem Blaster) Blaster(string waypoints = "3")
+    {
+        var arena = Build(gun: BlasterGun.Replace("waypoints: 3", "waypoints: " + waypoints, StringComparison.Ordinal), clip: BlastClip);
+        var (memory, blaster) = Armed(arena);
+        (memory.Blaster, memory.Rifle) = (true, false);
+        arena.Battle.Random = new ScriptedDraws();
+        return (arena, memory, blaster);
+    }
+
+    /// <summary>A wall across the map at the column with a gap of the row (or none, with -1), over both levels.</summary>
+    private static void Wall(Arena arena, int x, int gap)
+    {
+        for (var y = 0; y < arena.Map.Length; y++)
+            if (y != gap)
+                for (var z = 0; z < arena.Map.Height; z++) arena.Put(x, y, z, BattleTilePart.ObjectPart, SolidWall);
+    }
+
+    [Fact]
+    public void ABlasterAtATargetInTheOpenLaunchesAtItWithASingleWaypointAtItsTile()
+    {
+        var (arena, memory, _) = Blaster();
+        arena.Battle.WayPointAction(arena.Alien, memory);
+        Assert.Equal(BattleActionType.Launch, memory.AttackAction.Type);
+        Assert.Equal([At(10, 10)], memory.AttackAction.Waypoints);
+        Assert.Equal(At(10, 10), memory.AttackAction.Target);
+        Assert.Same(arena.Soldier, memory.AggroTarget);
+    }
+
+    [Fact]
+    public void AUnitThatIsNotTheTargetInTheLineOfTheMissileMakesNoWaypoint()
+    {
+        // An unknown soldier-side unit stands on the line: the missile passes it, and the line from each tile it passes to the last waypoint is cut by it, but only the target's tile is a waypoint.
+        var (arena, memory, _) = Blaster();
+        var bystander = Extra(arena, 960, BattleFaction.Player, 12, 10);
+        Assert.Equal(255, bystander.TurnsSinceSpotted[(int)BattleFaction.Hostile]);
+        arena.Battle.WayPointAction(arena.Alien, memory);
+        Assert.Equal(BattleActionType.Launch, memory.AttackAction.Type);
+        Assert.Equal([At(10, 10)], memory.AttackAction.Waypoints);
+    }
+
+    [Fact]
+    public void AWallTheMissileGoesAroundMakesWaypointsAtTheCornersOfItsPathAndTooFewMakeTheAttackARethink()
+    {
+        // The wall across the map between them leaves a gap at the far end: the missile's path bends through it.
+        var (arena, memory, _) = Blaster("6");
+        Wall(arena, 12, 20);
+        arena.Battle.WayPointAction(arena.Alien, memory);
+        Assert.Equal(BattleActionType.Launch, memory.AttackAction.Type);
+        var waypoints = memory.AttackAction.Waypoints;
+        Assert.Equal(waypoints[0], memory.AttackAction.Target);
+        // The corners: the tile before the wall, the gap, the tile after it, and the target.
+        Assert.Equal([At(13, 19), At(12, 20), At(11, 19), At(10, 10)], waypoints);
+
+        // A launcher with one waypoint only gets as far as the first corner: the attack is a rethink, at that corner.
+        var (single, singleMemory, _) = Blaster("1");
+        Wall(single, 12, 20);
+        single.Battle.WayPointAction(single.Alien, singleMemory);
+        Assert.Equal(BattleActionType.Rethink, singleMemory.AttackAction.Type);
+        Assert.Equal(waypoints[0], Assert.Single(singleMemory.AttackAction.Waypoints));
+        Assert.Equal(waypoints[0], singleMemory.AttackAction.Target);
+        Assert.Same(single.Soldier, singleMemory.AggroTarget);
+    }
+
+    [Fact]
+    public void ALauncherThatTakesAnyNumberOfWaypointsGetsSixAndTwoMoreForEachPointOfTheDifficulty()
+    {
+        // A maze of walls, each with its gap at the other end of the map from the one before, bends the missile's path more often than ten waypoints reach.
+        foreach (var (difficulty, expected) in new[] { (0, 6), (2, 10) })
+        {
+            var (arena, memory, _) = Blaster("-1");
+            memory.Difficulty = difficulty;
+            arena.Stand(arena.Alien, 28, 10, 0);
+            for (var i = 0; i < 8; i++) Wall(arena, 26 - 2 * i, i % 2 == 0 ? 0 : 29);
+            arena.Battle.WayPointAction(arena.Alien, memory);
+            Assert.Equal(expected, memory.AttackAction.Waypoints.Count);
+            Assert.Equal(BattleActionType.Rethink, memory.AttackAction.Type);
+        }
+    }
+
+    [Fact]
+    public void ABlasterWithoutTheTimeUnitsForALaunchOrWithNoWayToTheTargetLaunchesNothing()
+    {
+        // Not enough time units for the launch (30 percent of 60): nothing changes, not even the aggro target.
+        var (poor, poorMemory, _) = Blaster();
+        poor.Alien.TimeUnits = 10;
+        poor.Battle.WayPointAction(poor.Alien, poorMemory);
+        Assert.Equal(BattleActionType.None, poorMemory.AttackAction.Type);
+        Assert.Same(poor.Soldier, poorMemory.AggroTarget);
+
+        // A wall the whole way across, at every level: the target cannot be reached, so there is none.
+        var (walled, walledMemory, _) = Blaster();
+        Wall(walled, 12, -1);
+        walled.Battle.WayPointAction(walled.Alien, walledMemory);
+        Assert.Equal(BattleActionType.None, walledMemory.AttackAction.Type);
+        Assert.Null(walledMemory.AggroTarget);
+        Assert.Empty(walledMemory.AttackAction.Waypoints);
+
+        // A blast the explosive efficacy finds not worth it: the unit's own side standing beside the target, within the blast, outweighs it.
+        var (crowded, crowdedMemory, _) = Blaster();
+        foreach (var (id, y) in new[] { (960, 11), (961, 9) }) Spot(Extra(crowded, id, BattleFaction.Hostile, 10, y));
+        Assert.Equal(0, crowded.Battle.ExplosiveEfficacy(At(10, 10), crowded.Alien, 3, 0));
+        crowded.Battle.WayPointAction(crowded.Alien, crowdedMemory);
+        Assert.Null(crowdedMemory.AggroTarget);
+        Assert.Equal(BattleActionType.None, crowdedMemory.AttackAction.Type);
+
+        // A launcher with no ammunition has nothing to launch.
+        var (empty, emptyMemory, blaster) = Blaster();
+        Array.Fill(blaster.AmmoSlots, null);
+        empty.Battle.WayPointAction(empty.Alien, emptyMemory);
+        Assert.Null(emptyMemory.AggroTarget);
+    }
+
+    [Fact]
+    public void TheFirstTargetWorthABlastWhichTheMissileCanReachIsTheOneLaunchedAt()
+    {
+        // The soldier (first in the list) walled in at every level and another soldier-side unit that the unit knows: the other one is the target.
+        var (arena, memory, _) = Blaster();
+        var other = Extra(arena, 960, BattleFaction.Player, 10, 3);
+        Spot(other);
+        foreach (var (dx, dy) in new[] { (-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1) })
+            for (var z = 0; z < arena.Map.Height; z++) arena.Put(10 + dx, 10 + dy, z, BattleTilePart.ObjectPart, SolidWall);
+        arena.Battle.WayPointAction(arena.Alien, memory);
+        Assert.Same(other, memory.AggroTarget);
+        Assert.Equal(At(10, 3), memory.AttackAction.Waypoints[^1]);
     }
 }

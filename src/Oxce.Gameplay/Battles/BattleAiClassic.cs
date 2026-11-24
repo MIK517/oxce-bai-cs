@@ -34,6 +34,7 @@ internal sealed class ClassicAiMemory(BattleUnit unit)
     internal BattleActionCost CostAimed { get; } = new(unit);
     internal BattleActionCost CostThrow { get; } = new(unit);
     internal BattleActionCost CostMelee { get; } = new(unit);
+    internal BattleActionCost CostLaunch { get; } = new(unit);
     internal BattleAiAction GrenadeAttack { get; } = new(unit, 0);
     internal List<BattleUnit> SniperTargets { get; } = [];
     internal List<BattleActionType> SniperTypes { get; } = [];

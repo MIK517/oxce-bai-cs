@@ -18,9 +18,9 @@ internal static class BattleBigWalls
 }
 
 /// <summary>
-/// The wall checks of <c>Pathfinding::isBlockedDirection</c> and <c>isBlocked</c> for a unit moving normally (no missile):
-/// west and north walls, big walls in the object part and the neighbouring tiles' facing big walls, and impassable wall
-/// parts. The floor part (units in the way, falling) belongs to pathfinding (Phase 7 branch 4); no direction here asks
+/// The wall checks of <c>Pathfinding::isBlockedDirection</c> and <c>isBlocked</c>:
+/// west and north walls, big walls in the object part and the neighbouring tiles' facing big walls, impassable wall
+/// parts and, for a guided missile, doors that are not open. The floor part (units in the way, falling) belongs to pathfinding (Phase 7 branch 4); no direction here asks
 /// for it (<see cref="BattlePathfinder"/> adds it). <c>strictBlockedChecking</c> is a parameter, off by default.
 /// </summary>
 internal static class BattlePathing
@@ -31,13 +31,13 @@ internal static class BattlePathing
     private enum Part { WestWall, NorthWall, BigWall }
 
     /// <summary>Whether something blocks a move from the tile in a direction (0 north, clockwise to 7 north-west).</summary>
-    public static bool IsBlockedDirection(BattleMap map, int movementType, BattlePosition start, int direction, bool strict = false)
+    public static bool IsBlockedDirection(BattleMap map, int movementType, BattlePosition start, int direction, bool strict = false, bool missile = false)
     {
         var north = start with { Y = start.Y - 1 };
         var east = start with { X = start.X + 1 };
         var south = start with { Y = start.Y + 1 };
         var west = start with { X = start.X - 1 };
-        bool Blocked(BattlePosition position, Part part, int exclusion = 0) => IsBlocked(map, movementType, position, part, exclusion);
+        bool Blocked(BattlePosition position, Part part, int exclusion = 0) => IsBlocked(map, movementType, position, part, exclusion, missile);
         return direction switch
         {
             0 => Blocked(start, Part.NorthWall) || strict && Blocked(north, Part.BigWall, BigWallNorth),
@@ -58,8 +58,8 @@ internal static class BattlePathing
         };
     }
 
-    /// <summary>Pathfinding::isBlocked for a wall or big wall part; outside the map is blocked.</summary>
-    private static bool IsBlocked(BattleMap map, int movementType, BattlePosition position, Part part, int bigWallExclusion)
+    /// <summary>Pathfinding::isBlocked for a wall or big wall part; outside the map is blocked. A missile's path is also blocked by a door that is not open.</summary>
+    private static bool IsBlocked(BattleMap map, int movementType, BattlePosition position, Part part, int bigWallExclusion, bool missile)
     {
         if (!map.Contains(position)) return true;
         var tile = map.TileIndex(position);
@@ -72,6 +72,8 @@ internal static class BattlePathing
         if (!map.Contains(neighbourOffset)) return true;
         var neighbour = map.MapData(map.TileIndex(neighbourOffset), BattleTilePart.ObjectPart)?.BigWall ?? 0;
         if (neighbour == facing || neighbour == BigWallEastAndSouth) return true;
+        // missiles can't pathfind through closed doors.
+        if (missile && map.MapData(tile, wallPart) is { } door && (door.IsDoor || door.IsUfoDoor && !map.IsUfoDoorOpen(tile, wallPart))) return true;
         return map.TimeUnitCost(tile, wallPart, movementType) == InvalidMoveCost;
     }
 }

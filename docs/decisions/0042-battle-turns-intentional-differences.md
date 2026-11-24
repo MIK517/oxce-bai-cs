@@ -101,3 +101,6 @@ a walk to an item dereferences the null tile). The port treats a target outside 
 a map with only dummy nodes; the port returns no node. `setupPatrol` in a base defense dereferences the unit's from node when no node on its level fits it; the port takes the walk-to-a-target-node branch instead. A link of a node past the node list makes
 `getPatrolNode`'s `at()` throw; the port skips the link. A base module tile off the map is a null tile the reference dereferences; the port skips it. `setupAmbush` walks the enemy in thought and asks about a tile the walk left off the map; the port skips the step.
 `setupEscape` checks that the tile is reachable before it counts the units that would see it (the reference counts first, with no draw or effect between, so nothing differs).
+
+**The blaster's waypoints where the reference crashes (S19b).** `wayPointAction` reads `getAmmoForAction(BA_LAUNCH)` of a launcher with no ammunition and dereferences null; the port finds no target for it. It reads `waypoints.front()` of a list the path
+produced no corner for; the port leaves the target as it was, and the attack is a rethink (the last waypoint is then the unit's own tile, not the target's, so the reference's own test makes it one). A target with no tile (not on the map) is skipped.

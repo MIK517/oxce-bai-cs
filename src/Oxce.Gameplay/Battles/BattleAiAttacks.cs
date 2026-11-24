@@ -5,16 +5,16 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// The classic AI's attacks (S19): <c>selectMeleeOrRanged</c>, <c>meleeAction</c>, <c>projectileAction</c>, <c>sniperAction</c> and <c>grenadeAction</c> over <see cref="BattleState"/>'s
-/// firing mode scoring. <c>psiAction</c> and the waypoints of a blaster are not ported yet (S20 and S19b) and stop with a named refusal.
+/// firing mode scoring, and the blaster's <c>wayPointAction</c> (S19b). <c>psiAction</c> is not ported yet (S20) and stops with a named refusal.
 /// </summary>
 internal sealed class ClassicAiAttacks : IClassicAiAttacks
 {
     private static NotSupportedException Refuse(string name) =>
-        new($"The classic AI's {name} is not ported yet (S19b and S20); the decider is not installed in a running game.");
+        new($"The classic AI's {name} is not ported yet (S20); the decider is not installed in a running game.");
 
     public bool PsiAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("psiAction (S20)");
 
-    public void WayPointAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("wayPointAction (S19b, missile pathing)");
+    public void WayPointAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => battle.WayPointAction(unit, memory);
 
     public bool SniperAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => battle.SniperAction(unit, memory);
 
@@ -435,6 +435,72 @@ internal sealed partial class BattleState
             break;
         }
     }
+
+    /// <summary>
+    /// <c>AIModule::wayPointAction</c>: with the time units for a launch, the first valid target (known to the unit or its allies, danger assessed, civilians counted) whose tile a guided
+    /// missile can fly to and whose blast the explosive efficacy finds worth it becomes the aggro target. Its waypoints are then the corners of the missile's path (<see
+    /// cref="BattlePathfinder.CalculateMissile"/>): a tile before an obstacle in the line from the last waypoint, or the target's tile where the line meets the target; at most what the
+    /// weapon allows (6 plus twice the difficulty for any number). The launch is at the first waypoint; a path that does not end in a waypoint at the target makes the attack a rethink.
+    /// </summary>
+    internal void WayPointAction(BattleUnit unit, ClassicAiMemory memory)
+    {
+        var attack = memory.AttackAction;
+        var weapon = attack.Weapon!;
+        var cost = memory.CostLaunch;
+        SetCost(cost, BattleActionType.Launch, weapon);
+        // Cannot make a launcher attack: consider some other behaviour, like running away, or standing motionless. (The reference prices the launch a
+        // second time for its action once a target is chosen, which cannot differ.)
+        if (!cost.HaveTimeUnits()) return;
+        var launchIndex = ActionIndex(BattleActionType.Launch)!.Value;
+        var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);
+        memory.AggroTarget = null;
+        foreach (var other in _units)
+        {
+            if (memory.AggroTarget is not null) break;
+            if (other.Position is not { } position || !ValidAiTarget(unit, other, true, true)) continue;
+            pathfinder.CalculateMissile(unit, position, other);
+            // An unloaded launcher is a crash in the reference; here it has no target to launch at.
+            if (pathfinder.StartDirection != -1 && AmmoForActionWithMessage(weapon, launchIndex, out _, out _) is { } ammo &&
+                ExplosiveEfficacy(position, unit, ExplosionRadius(ammo, new BattleAttack(BattleActionType.Launch, unit, weapon, ammo)), memory.Difficulty) != 0)
+                memory.AggroTarget = other;
+            pathfinder.AbortPath();
+        }
+        if (memory.AggroTarget is not { } aggro) return;
+
+        attack.Type = BattleActionType.Launch;
+        attack.Waypoints.Clear();
+        var maxWaypoints = CurrentWaypoints(weapon);
+        if (maxWaypoints == -1) maxWaypoints = 6 + memory.Difficulty * 2;
+        var lastWayPoint = unit.RequiredPosition;
+        var lastPosition = lastWayPoint;
+        var current = lastWayPoint;
+        var sight = Sight();
+        pathfinder.CalculateMissile(unit, aggro.RequiredPosition, aggro);
+        var direction = pathfinder.DequeuePath();
+        while (direction != -1 && attack.Waypoints.Count < maxWaypoints)
+        {
+            lastPosition = current;
+            current = BattleGeometry.Step(current, direction);
+            var hit = sight.CalculateLineVoxel(BattleGeometry.TileCentreVoxel(current, MissileVoxelHeight), BattleGeometry.TileCentreVoxel(lastWayPoint, MissileVoxelHeight), false, null, unit);
+            if (hit > BattleVoxelType.Empty && hit < BattleVoxelType.Unit)
+            {
+                attack.Waypoints.Add(lastPosition);
+                lastWayPoint = lastPosition;
+            }
+            else if (hit == BattleVoxelType.Unit && Contains(current) && OverlappingUnit(Map.TileIndex(current)) == aggro)
+            {
+                attack.Waypoints.Add(current);
+                lastWayPoint = current;
+            }
+            direction = pathfinder.DequeuePath();
+        }
+        // The reference reads the front of an empty list here; with no waypoint there is nothing to launch at, and the attack is a rethink below.
+        if (attack.Waypoints.Count != 0) attack.Target = attack.Waypoints[0];
+        if (lastWayPoint != aggro.RequiredPosition) attack.Type = BattleActionType.Rethink;
+    }
+
+    /// <summary>The height of the voxel a missile's waypoint line is traced between, in a tile (16 of its 24).</summary>
+    private const int MissileVoxelHeight = 16;
 
     /// <summary>A side shift of a proximity grenade's target, kept in the order of distance from the unit (a stable insertion sort of at most four).</summary>
     private static void AddShift(BattleUnit unit, BattlePosition target, int x, int y, Span<int> shiftX, Span<int> shiftY, Span<int> shiftDistance, ref int count)

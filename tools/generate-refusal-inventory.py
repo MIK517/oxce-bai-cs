@@ -52,8 +52,11 @@ OVERRIDES = {
     'Unit {unit.Id} is Leeroy Jenkins (S20); the classic decision does not think for it.': 'phase7',
     'Unit {unit.Id} uses the brutal AI (S21); the classic decision does not think for it.': 'phase7',
     # The classic AI's attacks are S19's and S20's (Phase 7 branch 6 S18); until they are ported a decider built on the unported seam refuses.
-    "The classic AI's {name} is not ported yet (S19 and S20); the decider is not installed in a running game.": 'phase7',
-    "The classic AI's {name} is not ported yet (S19b and S20); the decider is not installed in a running game.": 'phase7',
+    "The classic AI's {name} has no implementation behind this seam; the decider is not installed in a running game.": 'phase7',
+    "The classic AI's {name} is not ported yet (S20); the decider is not installed in a running game.": 'phase7',
+    # A missile's path and step are asked for with a target: caller misuse, no content or save reaches these (S19b).
+    "A missile's path has a target: use CalculateMissile.": 'invariant',
+    "A missile's step has a target.": 'invariant',
     # The same invariant as the sentence above, in the patrol's moves (S18).
     'Battle unit {unit.Id} has no AI module.': 'invariant',
     # A loaded or generated battle whose reinforcement wave the reference could not deploy (Phase 7 branch 6 S12): invalid content, not a boundary.

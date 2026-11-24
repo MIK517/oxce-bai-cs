@@ -4,8 +4,8 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
-/// BattleActionMove without <c>BAM_MISSILE</c>, which only the AI uses for guided missiles (Phase 7 branch 6): how a unit moves along a path. A
-/// player's walk is always <see cref="Normal"/>; the AI runs, strafes and sneaks.
+/// BattleActionMove: how a unit moves along a path. A player's walk is always <see cref="Normal"/>; the AI runs, strafes and sneaks, and
+/// plans the waypoints of a guided missile with <see cref="Missile"/> (only <see cref="BattlePathfinder.CalculateMissile"/> takes it).
 /// </summary>
 internal enum BattleActionMove
 {
@@ -13,6 +13,7 @@ internal enum BattleActionMove
     Run = 1,
     Strafe = 2,
     Sneak = 3,
+    Missile = 4,
 }
 
 /// <summary>PathfindingCost: time units and energy, 16 bits each as the reference's <c>Sint16</c> pair (sums wrap).</summary>
@@ -48,8 +49,8 @@ internal sealed record BattleReachability(IReadOnlyList<BattleReachableNode> Nod
 /// Pathfinding (<c>src/Battlescape/Pathfinding.cpp</c>, <c>PathfindingNode</c>, <c>PathfindingOpenSet</c>) on the port's tile arrays: the cost
 /// of one step (<see cref="GetTuCost"/>), blocked tiles and directions, the Bresenham shortcut and A* behind <see cref="Calculate"/>, and the
 /// reachable tiles (<see cref="FindReachableNodes"/>). One instance holds the nodes and the last path, as the reference's does; it reads
-/// the battle as it is and changes nothing in it. Guided missiles (<c>BAM_MISSILE</c>, a missile target) belong to the AI of Phase 7 branch 6 and are
-/// not here; <c>previewPath</c> is the client's display and not here either.
+/// the battle as it is and changes nothing in it. A guided missile's path (<c>BAM_MISSILE</c> with a missile target, <see cref="CalculateMissile"/>) is the AI's
+/// (the blaster's waypoints); <c>previewPath</c> is the client's display and not here.
 /// </summary>
 internal sealed class BattlePathfinder
 {
@@ -147,8 +148,9 @@ internal sealed class BattlePathfinder
         _path.Clear();
     }
 
-    /// <summary>Pathfinding::getMovementType without a missile: sneaking walks.</summary>
-    private static int MovementTypeOf(BattleUnit unit, BattleActionMove bam) => bam == BattleActionMove.Sneak ? 0 : unit.MovementType;
+    /// <summary>Pathfinding::getMovementType: a missile flies, sneaking walks.</summary>
+    private static int MovementTypeOf(BattleUnit unit, BattleActionMove bam, BattleUnit? missileTarget) =>
+        missileTarget is not null ? BattleState.MovementTypeFly : bam == BattleActionMove.Sneak ? 0 : unit.MovementType;
 
     private int Tile(BattlePosition position) => _map.Contains(position) ? _map.TileIndex(position) : -1;
 
@@ -170,21 +172,43 @@ internal sealed class BattlePathfinder
     public IReadOnlyList<int> Calculate(BattleUnit unit, BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam,
         int maxTimeUnitCost = 1000)
     {
+        if (bam == BattleActionMove.Missile) throw new ArgumentException("A missile's path has a target: use CalculateMissile.", nameof(bam));
+        return Calculate(unit, startPosition, endPosition, bam, null, maxTimeUnitCost);
+    }
+
+    /// <summary>
+    /// Pathfinding::calculate for <c>BAM_MISSILE</c> with the AI's limit (-1, which the reference turns into 10000): the straight way of the guided missile
+    /// from the unit to the target's tile. The missile flies, passes through no friend, no unit the unit knows of (seen within its intelligence's turns) and
+    /// no door that is not open, and every step is free, so the path is the way A* or the straight line finds and not the cheapest one.
+    /// </summary>
+    public IReadOnlyList<int> CalculateMissile(BattleUnit unit, BattlePosition endPosition, BattleUnit missileTarget)
+    {
+        ArgumentNullException.ThrowIfNull(missileTarget);
+        return Calculate(unit, unit.RequiredPosition, endPosition, BattleActionMove.Missile, missileTarget, MissileMaxTimeUnitCost);
+    }
+
+    private const int MissileMaxTimeUnitCost = 10000;
+
+    private IReadOnlyList<int> Calculate(BattleUnit unit, BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam,
+        BattleUnit? missileTarget, int maxTimeUnitCost)
+    {
         ArgumentNullException.ThrowIfNull(unit);
         _totalCost = default;
         _path.Clear();
         CheckSize(unit);
-        var size = unit.ArmorSize;
+        // A missile is a single point, whatever the unit's size.
+        var size = bam == BattleActionMove.Missile ? 1 : unit.ArmorSize;
 
         // The reference's own guard against out of bounds destinations (the level is checked by the tile lookups).
         if (endPosition.X > _map.Width - size || endPosition.Y > _map.Length - size || endPosition.X < 0 || endPosition.Y < 0) return [];
 
         var sneak = _options.SneakyAi && unit.Faction == BattleFaction.Hostile && !unit.UsesBrutalAi(_rules, _options);
-        var movementType = MovementTypeOf(unit, bam);
+        var movementType = MovementTypeOf(unit, bam, missileTarget);
         _unit = unit;
 
         // check if destination is not blocked
-        if (IsBlockedFloorOrObject(unit, Tile(endPosition), BattleTilePart.Floor, bam) || IsBlockedFloorOrObject(unit, Tile(endPosition), BattleTilePart.ObjectPart, bam))
+        if (IsBlockedFloorOrObject(unit, Tile(endPosition), BattleTilePart.Floor, bam, missileTarget) ||
+            IsBlockedFloorOrObject(unit, Tile(endPosition), BattleTilePart.ObjectPart, bam, missileTarget))
             return [];
 
         // Going up a stairs: aim at the level above, so the unit does not walk behind the stairs.
@@ -220,13 +244,13 @@ internal sealed class BattlePathfinder
         }
 
         // A fast and accurate Bresenham path skips A*, except for a brutal unit.
-        if (!unit.UsesBrutalAi(_rules, _options) && BresenhamPath(startPosition, endPosition, bam, sneak))
+        if (!unit.UsesBrutalAi(_rules, _options) && BresenhamPath(startPosition, endPosition, bam, missileTarget, sneak))
         {
             _path.Reverse(); // paths are stored in reverse order
             return Path;
         }
         AbortPath(); // a failed Bresenham path must not stay if A* fails too
-        if (!AStarPath(startPosition, endPosition, bam, sneak, maxTimeUnitCost)) AbortPath();
+        if (!AStarPath(startPosition, endPosition, bam, missileTarget, sneak, maxTimeUnitCost)) AbortPath();
         return Path;
     }
 
@@ -238,7 +262,7 @@ internal sealed class BattlePathfinder
 
     // ---- A* ----
 
-    private bool AStarPath(BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam, bool sneak, int maxTimeUnitCost)
+    private bool AStarPath(BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam, BattleUnit? missileTarget, bool sneak, int maxTimeUnitCost)
     {
         var unit = _unit!;
         ResetNodes(_nodes);
@@ -260,12 +284,13 @@ internal sealed class BattlePathfinder
 
             for (var direction = 0; direction < 10; direction++)
             {
-                var r = GetTuCost(currentPosition, direction, unit, bam);
+                var r = GetTuCost(currentPosition, direction, unit, bam, missileTarget);
                 if (!r.IsValid) continue;
                 var cost = r.Cost;
                 var nextTile = _map.TileIndex(r.Position);
                 if (sneak && _map.IsVisible(nextTile)) cost = cost with { Time = unchecked((short)(cost.Time * 2)) };
                 if (_nodes[nextTile].Checked) continue; // already at its minimum cost
+                // A missile's steps cost nothing (the reference reads its nodes' costs as zero, which they are), so only the guess orders them.
                 _totalCost = _nodes[current].Cost + cost + r.Penalty;
                 // Unvisited, or only visited from inferior paths.
                 if ((!_nodes[nextTile].InOpenSet || _nodes[nextTile].Cost.Time > _totalCost.Time) && _totalCost.Time <= maxTimeUnitCost)
@@ -391,14 +416,16 @@ internal sealed class BattlePathfinder
     /// where it ends, which differs from the neighbouring tile when the unit goes up stairs or falls. The cost's time is 255 when the
     /// step is impossible.
     /// </summary>
-    public PathfindingStep GetTuCost(BattlePosition startPosition, int direction, BattleUnit unit, BattleActionMove bam)
+    public PathfindingStep GetTuCost(BattlePosition startPosition, int direction, BattleUnit unit, BattleActionMove bam, BattleUnit? missileTarget = null)
     {
         ArgumentNullException.ThrowIfNull(unit);
         if (direction is < 0 or > Down) throw new ArgumentOutOfRangeException(nameof(direction));
+        if (bam == BattleActionMove.Missile && missileTarget is null) throw new ArgumentException("A missile's step has a target.", nameof(missileTarget));
         CheckSize(unit);
         var pos = BattleGeometry.Step(startPosition, direction);
 
-        var movementType = MovementTypeOf(unit, bam);
+        var missile = bam == BattleActionMove.Missile;
+        var movementType = MovementTypeOf(unit, bam, missileTarget);
         var fly = movementType == BattleState.MovementTypeFly;
         var armor = BattleState.ArmorOf(_rules, unit);
         var size = unit.ArmorSize - 1;
@@ -434,7 +461,7 @@ internal sealed class BattlePathfinder
         }
 
         // check if we can go this way: no wall in the way and not more than 8 voxels down
-        bool CannotStep(int from, int to) => IsBlockedDirection(unit, from, direction, bam) || _map.TerrainLevel(from) - _map.TerrainLevel(to) > 8;
+        bool CannotStep(int from, int to) => IsBlockedDirection(unit, from, direction, bam, missileTarget) || _map.TerrainLevel(from) - _map.TerrainLevel(to) > 8;
 
         // check move up or down
         for (var i = 0; i < numberOfParts; i++)
@@ -449,10 +476,10 @@ internal sealed class BattlePathfinder
                 maskOfPartsGoingUp |= maskCurrentPart;
             else if (direction < Up && !fly && belowDestination[i] >= 0 && CanFallDown(destinationTile[i]) && _map.TerrainLevel(belowDestination[i]) <= -12)
                 maskOfPartsGoingDown |= maskCurrentPart;
-            else if (fly && _battle.OverlappingUnit(destinationTile[i], BattleState.OverlapIgnoreSmall) is { } overlapping)
+            else if (!missile && fly && _battle.OverlappingUnit(destinationTile[i], BattleState.OverlapIgnoreSmall) is { } overlapping)
             {
                 // 2 or more voxels poking into this tile = no go
-                if (overlapping != unit && KnowsOf(unit, overlapping, friends: !IgnoreFriends)) return Invalid;
+                if (overlapping != unit && overlapping != missileTarget && KnowsOf(unit, overlapping, friends: !IgnoreFriends)) return Invalid;
             }
 
             if (aboveStart[i] >= 0 && _map.HasNoFloor(aboveStart[i])) maskOfPartsHoleUp |= maskCurrentPart;
@@ -472,7 +499,7 @@ internal sealed class BattlePathfinder
         var triedStairsDown = maskOfPartsGround == 0 && (maskOfPartsGoingDown | maskOfPartsFalling) == maskArmor;
         var fallingDown = maskOfPartsFalling == maskArmor;
         var flying = maskOfPartsFlying == maskArmor;
-        var climb = maskOfPartsClimb == maskArmor;
+        var climb = maskOfPartsClimb == maskArmor && !missile;
 
         if (!fly && fallingDown && direction != Down) return Invalid; // cannot walk on air
 
@@ -482,8 +509,8 @@ internal sealed class BattlePathfinder
             else if (direction != Down && triedStairsDown) destinationTile[i] = belowDestination[i];
 
             // check if the destination tile can be walked over
-            if (IsBlockedFloorOrObject(unit, destinationTile[i], BattleTilePart.Floor, bam) ||
-                IsBlockedFloorOrObject(unit, destinationTile[i], BattleTilePart.ObjectPart, bam))
+            if (IsBlockedFloorOrObject(unit, destinationTile[i], BattleTilePart.Floor, bam, missileTarget) ||
+                IsBlockedFloorOrObject(unit, destinationTile[i], BattleTilePart.ObjectPart, bam, missileTarget))
                 return Invalid;
         }
 
@@ -516,7 +543,7 @@ internal sealed class BattlePathfinder
             else if (direction >= Up && !triedStairsDown)
             {
                 // check if we can go up or down through a grav lift or by flying
-                if (ValidateUpDown(unit, startTile[i], direction))
+                if (ValidateUpDown(unit, startTile[i], direction, missileTarget is not null))
                 {
                     if (climb)
                     {
@@ -589,6 +616,13 @@ internal sealed class BattlePathfinder
             // TFTD thing: underwater tiles on fire or filled with smoke cost 2 TUs more.
             if (_battle.Depth > 0 && (_map.Fire(destinationTile[i]) > 0 || _map.Smoke(destinationTile[i]) > 0)) cost += 2;
 
+            // A missile goes through no tile with a friend, or with a unit that it knows of (seen within the turns its intelligence remembers) and is not aimed at.
+            if (missileTarget is not null && _battle.UnitOnTile(destinationTile[i]) is { } unitHere && unitHere != missileTarget && !unitHere.IsOut && unitHere != unit)
+            {
+                if (unitHere.Faction == unit.Faction) return Invalid;
+                if (unit.SoldierId is null && unit.UnitRule is { } unitRule && unitHere.TurnsSinceSpotted[(int)unit.Faction] <= unitRule.Intelligence) return Invalid;
+            }
+
             // Strafing costs +1 for forwards-ish or sidewards.
             if (StrafeMove && bam == BattleActionMove.Strafe && unit.Direction != direction) cost += 1;
 
@@ -608,14 +642,17 @@ internal sealed class BattlePathfinder
             var originTile = Tile(Add(pos, 1, 1, 0));
             var finalTile = Tile(pos);
             if (originTile < 0 || finalTile < 0) return Invalid;
-            if (IsBlockedDirection(unit, originTile, 7, bam)) return Invalid;
+            if (IsBlockedDirection(unit, originTile, 7, bam, missileTarget)) return Invalid;
             if (!triedStairsDown && Math.Abs(_map.TerrainLevel(originTile) - _map.TerrainLevel(finalTile)) > 10) return Invalid;
             originTile = Tile(Add(pos, 1, 0, 0));
             finalTile = Tile(Add(pos, 0, 1, 0));
             if (originTile < 0 || finalTile < 0) return Invalid;
-            if (IsBlockedDirection(unit, originTile, 5, bam)) return Invalid;
+            if (IsBlockedDirection(unit, originTile, 5, bam, missileTarget)) return Invalid;
             if (!triedStairsDown && Math.Abs(_map.TerrainLevel(originTile) - _map.TerrainLevel(finalTile)) > 10) return Invalid;
         }
+
+        // A missile's step is free: only where it ends and whether it can be taken count.
+        if (missile) return new PathfindingStep(default, default, pos);
 
         if (direction == Down && fallingDown) return new PathfindingStep(default, new PathfindingCost((short)firePenaltyCost, 0), pos);
 
@@ -672,26 +709,29 @@ internal sealed class BattlePathfinder
     // ---- what blocks ----
 
     /// <summary>Pathfinding::isBlockedDirection: whether something blocks a move from the tile in a direction.</summary>
-    public bool IsBlockedDirection(BattleUnit unit, BattlePosition start, int direction, BattleActionMove bam = BattleActionMove.Normal) =>
-        BattlePathing.IsBlockedDirection(_map, MovementTypeOf(unit, bam), start, direction, _options.StrictBlockedChecking);
+    public bool IsBlockedDirection(BattleUnit unit, BattlePosition start, int direction, BattleActionMove bam = BattleActionMove.Normal,
+        BattleUnit? missileTarget = null) =>
+        BattlePathing.IsBlockedDirection(_map, MovementTypeOf(unit, bam, missileTarget), start, direction, _options.StrictBlockedChecking, missileTarget is not null);
 
-    private bool IsBlockedDirection(BattleUnit unit, int startTile, int direction, BattleActionMove bam) =>
-        IsBlockedDirection(unit, _map.PositionOf(startTile), direction, bam);
+    private bool IsBlockedDirection(BattleUnit unit, int startTile, int direction, BattleActionMove bam, BattleUnit? missileTarget) =>
+        IsBlockedDirection(unit, _map.PositionOf(startTile), direction, bam, missileTarget);
 
     /// <summary>
     /// Pathfinding::isBlocked for the floor and the object part of a tile (-1 is no tile, outside the map): a unit in the way that the
     /// mover knows of (a visible unit for the player, any unit of its own side, a unit it spotted this turn), the fall onto or of a big
     /// unit through a tile without floor, and an impassable part.
     /// </summary>
-    private bool IsBlockedFloorOrObject(BattleUnit unit, int tile, BattleTilePart part, BattleActionMove bam)
+    private bool IsBlockedFloorOrObject(BattleUnit unit, int tile, BattleTilePart part, BattleActionMove bam, BattleUnit? missileTarget)
     {
         if (tile < 0) return true; // probably outside the map here
-        var movementType = MovementTypeOf(unit, bam);
+        var movementType = MovementTypeOf(unit, bam, missileTarget);
         if (part == BattleTilePart.Floor)
         {
             if (!IgnoreFriends && _battle.UnitOnTile(tile) is { } standing)
             {
-                if (standing == unit || standing.IsOut) return false;
+                if (standing == unit || standing == missileTarget || standing.IsOut) return false;
+                // AI pathfinding with missiles shouldn't path through their own units.
+                if (missileTarget is not null && standing.Faction == unit.Faction) return true;
                 if (KnowsOf(unit, standing, friends: true)) return true;
             }
             else if (_map.HasNoFloorOnly(tile) && movementType != BattleState.MovementTypeFly)
@@ -712,6 +752,8 @@ internal sealed class BattlePathfinder
                 }
             }
         }
+        // missiles can't pathfind through closed doors.
+        if (missileTarget is not null && _map.MapData(tile, part) is { } door && (door.IsDoor || door.IsUfoDoor && !_map.IsUfoDoorOpen(tile, part))) return true;
         return _map.TimeUnitCost(tile, part, movementType) == InvalidMoveCost; // blocking part
     }
 
@@ -767,13 +809,18 @@ internal sealed class BattlePathfinder
     /// </summary>
     public bool ValidateUpDown(BattleUnit unit, BattlePosition startPosition, int direction) => ValidateUpDown(unit, Tile(startPosition), direction);
 
-    private bool ValidateUpDown(BattleUnit unit, int startTile, int direction)
+    private bool ValidateUpDown(BattleUnit unit, int startTile, int direction, bool missile = false)
     {
         var endPosition = BattleGeometry.Step(_map.PositionOf(startTile), direction);
         var destination = Tile(endPosition);
         if (destination < 0) return false;
-        if (_map.HasGravLiftFloor(startTile) && _map.HasGravLiftFloor(destination)) return true;
-        if (unit.MovementType == BattleState.MovementTypeFly || _map.HasLadder(startTile))
+        if (_map.HasGravLiftFloor(startTile) && _map.HasGravLiftFloor(destination))
+        {
+            // A missile does not pass a grav lift floor with an opening in the way (the floor it leaves, or the one it enters going up, with a loft).
+            if (missile && _map.MapData(direction == Up ? destination : startTile, BattleTilePart.Floor)!.LoftId(0) != 0) return false;
+            return true;
+        }
+        if (unit.MovementType == BattleState.MovementTypeFly || _map.HasLadder(startTile) || missile)
         {
             if ((direction == Up && _map.HasNoFloor(destination)) || (direction == Down && _map.HasNoFloor(startTile))) return true;
         }
@@ -783,7 +830,7 @@ internal sealed class BattlePathfinder
     // ---- Bresenham ----
 
     /// <summary>Pathfinding::bresenhamPath: a straight line across the map, which counts only when every step is valid and costs about the same.</summary>
-    private bool BresenhamPath(BattlePosition origin, BattlePosition target, BattleActionMove bam, bool sneak)
+    private bool BresenhamPath(BattlePosition origin, BattlePosition target, BattleActionMove bam, BattleUnit? missileTarget, bool sneak)
     {
         var unit = _unit!;
         var lastPoint = origin;
@@ -835,7 +882,7 @@ internal sealed class BattlePathfinder
                 // get the direction
                 var dir = BattleGeometry.VectorToDirection(cx - lastPoint.X, cy - lastPoint.Y);
                 if (dir == -1) dir = cz - lastPoint.Z > 0 ? Up : Down;
-                var r = GetTuCost(lastPoint, dir, unit, bam);
+                var r = GetTuCost(lastPoint, dir, unit, bam, missileTarget);
                 var nextPoint = r.Position;
                 var tuCost = r.Cost.Time + r.Penalty.Time;
 
@@ -846,10 +893,11 @@ internal sealed class BattlePathfinder
                 var tuCostDiagonal = tuCost + tuCost / 2;
                 if (nextPoint == realNextPoint && r.IsValid &&
                     (tuCost == lastTuCost || (isDiagonal && tuCost == lastTuCostDiagonal) || (!isDiagonal && tuCostDiagonal == lastTuCost) || lastTuCost == -1) &&
-                    !IsBlockedDirection(unit, lastPoint, dir, bam))
+                    !IsBlockedDirection(unit, lastPoint, dir, bam, missileTarget))
                     _path.Add(dir);
                 else return false;
-                if (r.IsValid)
+                // A missile's steps are not summed (and its costs are not compared: lastTuCost stays -1).
+                if (missileTarget is null && r.IsValid)
                 {
                     lastTuCost = tuCost;
                     _totalCost = _totalCost + r.Cost + r.Penalty;
