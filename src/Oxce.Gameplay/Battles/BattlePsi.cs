@@ -224,8 +224,9 @@ internal sealed partial class BattleState
         if (UnitOnTile(Map.TileIndex(target)) is not { IsOut: false } victim) return BattlePsiReasons.TargetNotAllowed;
         var targetFaction = victim.Faction;
         var attackerFaction = unit.Faction;
-        // Whether the attacker's side knows of the target. (A command is a unit of the player's side's: a hostile attacker, whose knowledge is the AI's target validity,
-        // has none until the AI's psi calls the state, S20 and S23.)
+        // Whether the attacker's side knows of the target. A battle command is refused unless X-COM is on turn (SelectionAvailable), so the attacker is a unit of the player's side
+        // (a mind controlled alien included) and its knowledge is what the player sees; a hostile or neutral attacker, whose knowledge is the AI module's valid target
+        // (BattlescapeGame::primaryAction), reaches this only through the AI's psi (S20 and S23), which calls the state and not this command.
         var knowTarget = victim.IsVisibleToPlayer(RequiredRules);
         var allowed = knowTarget && TargetAllowed(weapon.BattleRule.Combat.TargetMatrix, targetFaction, attackerFaction);
         // No mind controlling allies, unwanted side effects.

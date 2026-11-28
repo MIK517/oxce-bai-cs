@@ -90,7 +90,7 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// A medikit's use line: no target is <c>STR_THERE_IS_NO_ONE_THERE</c>. A medikit of the normal type opens (the event names the target; <see cref="UseMedikit"/> does the rest, and a consumable
-    /// medikit with nothing left is removed as the screen closes); one of a heal, stimulant or painkiller type is used at once (the first wounded body part for a heal, the torso with no wounds),
+    /// medikit with nothing left is removed as the screen opens); one of a heal, stimulant or painkiller type is used at once (the first wounded body part for a heal, the torso with no wounds),
     /// refused with <c>STR_NO_USES_LEFT</c> when it has none of that left, then paid for.
     /// </summary>
     private CampaignReason? OpenMedikit(BattleUnit user, BattleItem weapon)
@@ -102,7 +102,7 @@ internal sealed partial class BattleState
             SetMedikitScreen(user, weapon, target);
             Events.Add(new MedikitOpened(user.Id, weapon.Id, target.Id));
             MedikitRemoveIfEmpty(weapon);
-            MarkChanged();
+            NonTargetUse(user, weapon);
             return null;
         }
         // A type that is none of the four matches no quantity check in the reference, which says STR_NO_USES_LEFT and spends nothing.
@@ -132,9 +132,28 @@ internal sealed partial class BattleState
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
+        // A screen a skill opened works on the medikit wherever the unit carries it (MedikitState holds the BattleAction, with its weapon and skill):
+        // the whole command runs as the skill's, as the skill's own use does, so the lookup, the use line's gate and each use's cost are the skill's.
+        if (ItemById(itemId) is { } held && held.OwnerUnitId == unit.Id && unit.MedikitScreenSkill is { } skill && OpenMedikitTarget(unit, held) is not null)
+        {
+            _actionSkill = (unit, skill);
+            try
+            {
+                return MedikitActionOf(research, unit, itemId, action, bodyPart);
+            }
+            finally
+            {
+                _actionSkill = null;
+            }
+        }
+        return MedikitActionOf(research, unit, itemId, action, bodyPart);
+    }
+
+    private CampaignReason? MedikitActionOf(BattleResearchGate research, BattleUnit unit, int itemId, BattleMedikitAction action, int bodyPart)
+    {
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
         if (weapon.Rule.BattleType != RuntimeBattleItem.MedikitBattleType || weapon.BattleRule.Medikit.Type != RuntimeMedikit.Normal) return BattleItemUseReasons.NotAMedikit;
-        if (!WeaponOffersUse(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
+        if (!SkillRuns(unit) && !WeaponOffersUse(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
         var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Use);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
         if (!Enum.IsDefined(action)) return BattleItemUseReasons.ActionUnknown;
@@ -144,17 +163,7 @@ internal sealed partial class BattleState
         var target = open ?? MedikitTarget(unit, weapon);
         if (target is null) return BattleAttackReasons.ForMessage(BattleAttackReasons.NoOneThere);
         var part = action == BattleMedikitAction.Heal ? bodyPart : BattleUnit.BodyPartTorso;
-        // A screen a skill opened pays the skill's cost.
-        if (open is null || unit.MedikitScreenSkill is not { } skill) return UseMedikitCharge(unit, weapon, target, action, part);
-        _actionSkill = (unit, skill);
-        try
-        {
-            return UseMedikitCharge(unit, weapon, target, action, part);
-        }
-        finally
-        {
-            _actionSkill = null;
-        }
+        return UseMedikitCharge(unit, weapon, target, action, part);
     }
 
     /// <summary>
@@ -347,8 +356,20 @@ internal sealed partial class BattleState
                     if (frame >= 0) blips.Add(new BattleScanBlip(at, frame));
                 }
         Events.Add(new ItemScanned(user.Id, weapon.Id, user.Direction, blips));
-        MarkChanged();
+        NonTargetUse(user, weapon);
         return null;
+    }
+
+    /// <summary>
+    /// <c>BattlescapeGame::handleNonTargetAction</c>'s <c>BA_USE</c> branch, which <c>BattlescapeState::think</c> runs once the screen a use line opened has closed: the casualties, the units
+    /// that wake (a revival that found no free tile earlier) and the infected, as after a script, with no position to refresh. The port runs it as the screen opens: every use inside a
+    /// medikit's screen runs its own pass (<see cref="MedikitUse"/>), so nothing the screen changes waits for the close.
+    /// </summary>
+    private void NonTargetUse(BattleUnit user, BattleItem weapon)
+    {
+        UpdateGameStateAfterScript(new BattleAttack(BattleActionType.Use, user, weapon, weapon), null);
+        MarkChanged();
+        ResolveFalls(out _);
     }
 
     /// <summary>

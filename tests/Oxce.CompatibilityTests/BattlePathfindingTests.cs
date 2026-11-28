@@ -882,6 +882,28 @@ public sealed class BattlePathfindingTests
     }
 
     [Fact]
+    public void PlanLeavesTheSamePathInThePathfinderAsCalculateReturnsAndAMissilePlanTheSameAsCalculateMissile()
+    {
+        var (arena, finder, alien) = Missile();
+        var returned = finder.Calculate(alien, At(9, 8), BattleActionMove.Normal).ToArray();
+        finder.Plan(alien, At(9, 8), BattleActionMove.Normal);
+        Assert.NotEmpty(returned);
+        Assert.Equal(returned, finder.Path);
+        Assert.Equal(returned.Length, finder.PathLength);
+        var copy = new List<int> { 99 };
+        finder.CopyPathTo(copy);
+        Assert.Equal(returned.Reverse(), copy);
+        // No path: the pathfinder holds none, as the returned list was empty.
+        finder.Plan(alien, At(400, 8), BattleActionMove.Normal);
+        Assert.Equal(0, finder.PathLength);
+        var missile = finder.CalculateMissile(alien, At(10, 5), arena.Soldier).ToArray();
+        finder.AbortPath();
+        finder.PlanMissile(alien, At(10, 5), arena.Soldier);
+        Assert.Equal(missile, finder.Path);
+        Assert.Throws<ArgumentException>(() => finder.Plan(alien, At(10, 5), BattleActionMove.Missile));
+    }
+
+    [Fact]
     public void AMissilesPathIsFreeFliesToATileWithNoFloorAndTheTargetsTileEndsIt()
     {
         var (arena, finder, alien) = Missile();

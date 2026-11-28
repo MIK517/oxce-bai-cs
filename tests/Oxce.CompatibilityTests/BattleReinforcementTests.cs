@@ -124,6 +124,39 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
+    public void AReloadedBattleDeploysTheSameWaveAsOneThatWasNeverSavedAndKeepsTheRunsTheWavesMade()
+    {
+        // Two waves: W (odds, at most two runs) and Z (brings nothing, so the reference's map holds it at 0 runs). The first run is made before the save.
+        var waves = Wave(Aliens(1), "executionOdds: 50, maxRuns: 2, useSpawnNodes: false, mapBlockFilterType: 0") + ", " +
+            Wave(Aliens(0), "maxRuns: 3, useSpawnNodes: false, mapBlockFilterType: 0", "Z");
+        var control = Open(waves);
+        int[] first = [10, 0, 0, 1, 0, 2, 2, 5, 0];
+        Run(control, first);
+        Assert.Equal((1, 0), (control.Battle.ReinforcementsMemory["W"], control.Battle.ReinforcementsMemory["Z"]));
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
+        var reloaded = control with { Campaign = restored, Battle = BattleStartTests.Battle(restored) };
+        Assert.Equal(control.Battle.ReinforcementsMemory, reloaded.Battle.ReinforcementsMemory);
+        var (controlBefore, reloadedBefore) = (control.Battle.Units.Count, reloaded.Battle.Units.Count);
+        Assert.Equal(controlBefore, reloadedBefore);
+        // The second run: the same draws bring the same unit to the same place in both, and the wave has run twice.
+        Run(control, first);
+        Run(reloaded, first);
+        static (string Type, BattlePosition? At, int Direction, BattleFaction Faction, int Items) Shape(BattleUnit unit, BattleState battle) =>
+            (unit.UnitType, unit.Position, unit.Direction, unit.Faction, battle.InventoryOf(unit).Count());
+        var (a, b) = (Added(control, controlBefore), Added(reloaded, reloadedBefore));
+        Assert.Equal(a.Select(unit => Shape(unit, control.Battle)), b.Select(unit => Shape(unit, reloaded.Battle)));
+        Assert.Single(a);
+        Assert.Equal(control.Battle.ReinforcementsMemory, reloaded.Battle.ReinforcementsMemory);
+        Assert.Equal(2, reloaded.Battle.ReinforcementsMemory["W"]);
+        // The third: the runs are used up in both, so W draws only its odds (Z draws its quantity as before) and brings nobody.
+        var (controlCalls, reloadedCalls) = (Run(control, 10).Calls.Count, Run(reloaded, 10).Calls.Count);
+        Assert.Equal(controlCalls, reloadedCalls);
+        Assert.Equal(2, reloaded.Battle.ReinforcementsMemory["W"]);
+        Assert.Equal(controlBefore + 1, control.Battle.Units.Count);
+        Assert.Equal(reloadedBefore + 1, reloaded.Battle.Units.Count);
+    }
+
+    [Fact]
     public void AWaveThatBringsNothingIsRememberedAtZeroRunsAndShowsNoAlert()
     {
         var arena = Open(Wave(Aliens(0), "maxRuns: 3, useSpawnNodes: false, mapBlockFilterType: 0", "Z"));
@@ -339,6 +372,20 @@ public sealed class BattleReinforcementTests
 
     // ---- the command ----
 
+    /// <summary>A decision that leaves every unit where it stands: with it installed the AI plays a side (a wave's units on it act) and the run goes on past it.</summary>
+    private sealed class IdleAi : IBattleAiDecider
+    {
+        public void Think(BattleState battle, BattleAiAction action) => action.Target = action.Actor.RequiredPosition;
+    }
+
+    /// <summary>The arena with the wave and the AI playing the aliens' side.</summary>
+    private static Arena Played(string wave, Func<string, string>? edit = null)
+    {
+        var arena = OpenWith(wave, edit ?? (static rules => rules));
+        arena.Battle.AiDecider = new IdleAi();
+        return arena;
+    }
+
     private static Arena Hosted(string wave, Func<string, string>? edit = null)
     {
         var arena = OpenWith(wave, edit ?? (static rules => rules));
@@ -353,17 +400,18 @@ public sealed class BattleReinforcementTests
     [Fact]
     public void EndTurnDeploysTheWaveAtTheAliensStartAndKeepsABattleWithNoLiveAlienGoing()
     {
-        var arena = Hosted(Wave(Aliens(1)));
+        // (The AI plays the aliens: a wave's units on a side a human plays are refused, see EndTurnIsRefusedWhenAWaveOrAnAiUnitIsOnAHumanPlayedHostileSide.)
+        var arena = Played(Wave(Aliens(1)));
         arena.Alien.Status = BattleUnitStatus.Dead;
         var before = arena.Battle.Units.Count;
         var result = arena.Campaign.Execute(new EndTurn(arena.Soldier.Id));
         Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked or BattleOutcomePending);
         Assert.Equal(new ReinforcementsArrived(1), Assert.Single(result.Events.OfType<ReinforcementsArrived>()));
         var unit = Assert.Single(Added(arena, before));
-        Assert.Equal((BattleFaction.Hostile, BattleFaction.Hostile), (arena.Battle.Side, unit.Faction));
+        Assert.Equal((BattleFaction.Player, BattleFaction.Hostile), (arena.Battle.Side, unit.Faction));
         Assert.Null(arena.Battle.PendingOutcome);
         // The wave of another turn leaves the battle won, as the aliens' end check finds no alien.
-        var later = Hosted(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
+        var later = Played(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
         later.Alien.Status = BattleUnitStatus.Dead;
         Assert.Single(later.Campaign.Execute(new EndTurn(later.Soldier.Id)).Events.OfType<BattleOutcomePending>());
     }
@@ -390,6 +438,37 @@ public sealed class BattleReinforcementTests
         Assert.Equal("battle.ai-turn-unsupported", Refusal(civilians.Campaign.Execute(new EndTurn(civilians.Soldier.Id))));
         var hosted = Hosted(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
         Assert.DoesNotContain(hosted.Campaign.Execute(new EndTurn(hosted.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+    }
+
+    [Fact]
+    public void EndTurnIsRefusedWhenAWaveOrAnAiControlledUnitIsOnAHostileSideAHumanPlays()
+    {
+        // A wave's units are AI-controlled whatever side a human plays, and the run stops at that side's panics: the AI would never think for them.
+        var wave = Hosted(Wave(Aliens(1)));
+        wave.Alien.Status = BattleUnitStatus.Dead;
+        var before = Frozen(wave);
+        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(wave.Campaign.Execute(new EndTurn(wave.Soldier.Id))));
+        Assert.Equal(before, Frozen(wave));
+        // Even with a decision installed, which only plays the sides no human plays.
+        wave.Battle.AiDecider = new IdleAi();
+        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(wave.Campaign.Execute(new EndTurn(wave.Soldier.Id))));
+        // An alien no slot took, beside one a slot plays.
+        var mixed = Hosted(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
+        Assert.DoesNotContain(mixed.Campaign.Execute(new EndTurn(mixed.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+        var again = Hosted(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
+        var stray = new BattleUnit(900, BattleFaction.Hostile, BattleController.Ai)
+        {
+            Stats = again.Alien.Stats,
+            ArmorId = again.Alien.ArmorId,
+            ArmorSize = 1,
+            UnitType = again.Alien.UnitType,
+            Health = 100,
+        };
+        again.Battle.AddUnit(stray);
+        again.Battle.SetTile(stray, At(20, 20));
+        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(again.Campaign.Execute(new EndTurn(again.Soldier.Id))));
+        stray.Status = BattleUnitStatus.Dead;
+        Assert.DoesNotContain(again.Campaign.Execute(new EndTurn(again.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
     }
 
     [Theory]
@@ -499,7 +578,7 @@ public sealed class BattleReinforcementTests
         Run(arena, 0, 0, 1, 0, 1, 1, 2, 0);
         Assert.Equal("VEHICLE_B", Assert.Single(Added(arena, before)).UnitType);
         // The end of the turn is not refused for it either.
-        var hosted = Hosted(Wave("{customUnitType: VEHICLE_B, lowQty: 1, highQty: 1}"), static rules => LivingWeapon(rules, "STR_XYZ"));
+        var hosted = Played(Wave("{customUnitType: VEHICLE_B, lowQty: 1, highQty: 1}"), static rules => LivingWeapon(rules, "STR_XYZ"));
         Assert.DoesNotContain(hosted.Campaign.Execute(new EndTurn(hosted.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
         // A unit that is no living weapon has to have one (the reference throws once it places the unit).
         var plain = Open(Wave("{customUnitType: ALIEN, lowQty: 1, highQty: 1}"));

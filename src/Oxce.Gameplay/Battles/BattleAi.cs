@@ -145,6 +145,8 @@ internal sealed partial class BattleState
         }
         var sight = Sight();
         var targetFaction = AiTargetFactionOf(attacker);
+        // One list for every unit of the blast (the line clears it).
+        var trajectory = new List<BattlePosition>();
         foreach (var other in _units)
         {
             // don't grenade dead guys, count ourself or the target twice, or count units that probably won't be affected cause they're out of range
@@ -157,7 +159,7 @@ internal sealed partial class BattleState
             // AI do not know anything about this unit
             if (weight == 0) continue;
             // trace a line from the grenade origin to the unit we're checking against
-            var trajectory = new List<BattlePosition>();
+            trajectory.Clear();
             var hit = sight.CalculateLineVoxel(BattleGeometry.TileCentreVoxel(targetPosition), BattleGeometry.TileCentreVoxel(position), false, trajectory, target, other);
             if (hit == BattleVoxelType.Unit && trajectory.Count > 0 && BattleGeometry.TileOfVoxel(trajectory[0]) == position)
             {
@@ -201,6 +203,7 @@ internal sealed partial class BattleState
             else if (IsAiAlly(attacker, target)) enemiesAffected--;
         }
         var sight = Sight();
+        var trajectory = new List<BattlePosition>();
         foreach (var other in _units)
         {
             if (other.IsOut || other == attacker || other == target || other.Position is not { } position ||
@@ -208,7 +211,7 @@ internal sealed partial class BattleState
                 continue;
             // don't count people who were already grenaded this turn
             if (Map.Dangerous(Map.TileIndex(position))) continue;
-            var trajectory = new List<BattlePosition>();
+            trajectory.Clear();
             var hit = sight.CalculateLineVoxel(BattleGeometry.TileCentreVoxel(targetPosition), BattleGeometry.TileCentreVoxel(position), false, trajectory, target, other);
             var distanceToTarget = Distance2d(targetPosition, position);
             var distanceModifier = (float)(radius - distanceToTarget / 2.0) / radius;

@@ -249,7 +249,7 @@ internal sealed partial class BattleState
         var found = false;
         var distance = 1000;
         var targetPosition = target.RequiredPosition;
-        var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);
+        var pathfinder = memory.Pathfinder ??= AiPathfinder;
         for (var z = -1; z <= 1; z++)
         {
             for (var x = -size; x <= sizeTarget; x++)
@@ -265,7 +265,7 @@ internal sealed partial class BattleState
                     var valid = ValidMeleeRange(check, direction, unit, target, out _);
                     var fits = BattlePlacement.TryPosition(Map, unit, check) is not null;
                     if (!valid || !fits || Map.Dangerous(tile)) continue;
-                    pathfinder.Calculate(unit, check, BattleActionMove.Normal, maxTimeUnits);
+                    pathfinder.Plan(unit, check, BattleActionMove.Normal, maxTimeUnits);
                     // For 100% dodge on the 4th difficulty this lets aliens move 10 squares around to attack from behind.
                     var current = (int)(pathfinder.PathLength - dodgeChanceDiff * ArcDirection(direction - 4, targetDirection));
                     if (pathfinder.StartDirection != -1 && current < distance)
@@ -304,8 +304,9 @@ internal sealed partial class BattleState
         memory.Difficulty = RequiredRules.Campaign.Interception.DifficultyCoefficient(CampaignLink?.Difficulty ?? 0);
         memory.AttackAction.Weapon = action.Weapon;
         memory.AttackAction.Number = action.Number;
+        memory.AttackAction.Run = false;
         memory.EscapeAction.Number = action.Number;
-        memory.Pathfinder = new BattlePathfinder(this, RequiredRules);
+        memory.Pathfinder = AiPathfinder;
         memory.KnownEnemies = CountKnownTargets(unit);
         memory.VisibleEnemies = SelectNearestTarget(unit, memory);
         memory.SpottingEnemies = AiSpottingUnits(unit, unit.RequiredPosition);

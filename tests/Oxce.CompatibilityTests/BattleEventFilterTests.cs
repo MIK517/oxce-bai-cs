@@ -140,6 +140,50 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
+    public void APsiAttackShowsTheSideTheViewerSeesAndIsDroppedWhenItSeesNeither()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var seenTarget = new UnitPsiAttacked(alien.Id, 60, FirstVehicle, BattleAimKind.Panic, true);
+        var seenAttacker = new UnitPsiAttacked(FirstVehicle, 61, alien.Id, BattleAimKind.MindControl, false);
+        var neither = new UnitPsiAttacked(FirstVehicle, 62, FirstVehicle + 1, BattleAimKind.Panic, true);
+        foreach (var raised in new[] { seenTarget, seenAttacker, neither }) battle.Events.Add(raised);
+        // X-COM sees its own units only: the unseen alien attacker loses its ID and weapon, the unseen target is blanked, and a strike between two units it does not see is not shown.
+        var (player, hostile) = Shown(campaign, seenTarget, seenAttacker);
+        Assert.Equal<ICampaignEvent>([new UnitPsiAttacked(-1, -1, FirstVehicle, BattleAimKind.Panic, true), new UnitPsiAttacked(FirstVehicle, 61, -1, BattleAimKind.MindControl, false)], player);
+        // The hostile side sees its own alien only: the unseen vehicle target is blanked, the unseen vehicle attacker loses its ID and weapon.
+        Assert.Equal<ICampaignEvent>([seenTarget with { TargetUnitId = -1 }, seenAttacker with { UnitId = -1, ItemId = -1 }], hostile);
+        Assert.Empty(Shown(campaign, neither).Hostile);
+        Assert.Single(Shown(campaign, neither).Player);
+    }
+
+    [Fact]
+    public void AMedikitUseIsDroppedForAnUnseenHealerAndBlanksAnUnseenTarget()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var unseenHealer = new MedikitUsed(alien.Id, 70, FirstVehicle, BattleMedikitAction.Heal, 1, false, true);
+        var unseenTarget = new MedikitUsed(FirstVehicle, 71, alien.Id, BattleMedikitAction.Stimulant, 1, true, false);
+        battle.Events.Add(unseenHealer);
+        battle.Events.Add(unseenTarget);
+        var (player, hostile) = Shown(campaign, unseenHealer, unseenTarget);
+        Assert.Equal<ICampaignEvent>([unseenTarget with { TargetUnitId = -1 }], player);
+        // The hostile side's own healer shows with the unseen target blanked; the unseen healer's use is not shown.
+        Assert.Equal<ICampaignEvent>([unseenHealer with { TargetUnitId = -1 }], hostile);
+    }
+
+    [Fact]
+    public void AMindControlIsDroppedForAnUnseenUnitAndBlanksAnUnseenController()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var unseenUnit = new UnitMindControlled(alien.Id, FirstVehicle, BattleFaction.Player, 0);
+        var unseenController = new UnitMindControlled(FirstVehicle, alien.Id, BattleFaction.Hostile, 1);
+        battle.Events.Add(unseenUnit);
+        battle.Events.Add(unseenController);
+        var (player, hostile) = Shown(campaign, unseenUnit, unseenController);
+        Assert.Equal<ICampaignEvent>([unseenController with { ControllerUnitId = -1 }], player);
+        Assert.Equal<ICampaignEvent>([unseenUnit with { ControllerUnitId = -1 }], hostile);
+    }
+
+    [Fact]
     public void AnEventAboutAUnitsOwnStateReachesItsOwnFactionOnlyEvenWhenSpotted()
     {
         var (campaign, battle, _, alien) = Playing();
@@ -289,7 +333,7 @@ public sealed class BattleEventFilterTests
         [
             step with { TimeUnitsSpent = 0, EnergySpent = 0 }, walkTurn with { TimeUnitsSpent = 0 }, door with { TimeUnitsSpent = 0 },
             turn with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived },
-            end with { Stop = BattleWalkStop.Arrived, TimeUnitsSpent = 0, EnergySpent = 0 }, kneel with { TimeUnitsSpent = 0 },
+            end with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 }, kneel with { TimeUnitsSpent = 0 },
         ], hostile);
         // The alien's stop reason is the hostile side's only.
         var alienStopped = new UnitAttackStopped(alien.Id, 9, BattleAimKind.AimedShot, "STR_NO_LINE_OF_FIRE");
@@ -340,13 +384,20 @@ public sealed class BattleEventFilterTests
     public void TheFirstTurnReachesEveryViewerWithTheSelectedUnitOfItsOwnSideOnly()
     {
         var (campaign, battle, _, _) = Playing();
-        var started = new BattleFirstTurnStarted(FirstVehicle);
+        // (How many soldiers' layouts the closing inventory saved is X-COM's own too.)
+        var started = new BattleFirstTurnStarted(FirstVehicle) { LayoutsSaved = 3 };
         var noUnit = new BattleFirstTurnStarted(-1);
         battle.Events.Add(started);
         battle.Events.Add(noUnit);
         var (player, hostile) = Shown(campaign, started, noUnit);
         Assert.Equal<ICampaignEvent>([started, noUnit], player);
         Assert.Equal<ICampaignEvent>([new BattleFirstTurnStarted(-1), noUnit], hostile);
+        // X-COM's own viewer keeps the saved layouts when no unit is selected.
+        var saved = new BattleFirstTurnStarted(-1) { LayoutsSaved = 2 };
+        battle.Events.Add(saved);
+        var (playerSaved, hostileSaved) = Shown(campaign, saved);
+        Assert.Equal(saved, Assert.Single(playerSaved));
+        Assert.Equal(new BattleFirstTurnStarted(-1), Assert.Single(hostileSaved));
     }
 
     [Fact]

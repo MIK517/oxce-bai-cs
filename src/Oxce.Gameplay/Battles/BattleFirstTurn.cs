@@ -342,11 +342,11 @@ internal sealed partial class BattleState
     /// the reference runs them and script bindings in battle are branch 8's.
     /// </summary>
     private CampaignReason? RecoveryScriptRefusal(RuntimeContent content, BattleRestoreCampaign campaign, Func<BattleUnit, bool> preparesTurn,
-        bool allStats = false)
+        bool allStats = false, bool wakesUnconscious = true)
     {
         foreach (var unit in _units)
         {
-            var wakes = unit.ArmorSize == 1 && unit.Status == BattleUnitStatus.Unconscious && !unit.IsOutThresholdExceeded;
+            var wakes = wakesUnconscious && unit.ArmorSize == 1 && unit.Status == BattleUnitStatus.Unconscious && !unit.IsOutThresholdExceeded;
             var starts = preparesTurn(unit);
             if (!wakes && !starts) continue;
             // (The coefficient form is evaluated natively; only a bonus written as code, or a global event of the parser, is a script.)
@@ -371,6 +371,14 @@ internal sealed partial class BattleState
         }
         return null;
     }
+
+    /// <summary>
+    /// A successful mind control recovers the victim's time units and energy as a unit of a new turn does (<c>TileEngine::psiAttack</c>'s <c>recoverTimeUnits</c>), so the recovery
+    /// scripts of any unit still in play are refused before the attack runs (<see cref="RecoveryScriptRefusal"/>; the victim is not known until the target is read, and a
+    /// sleeping unit is not the victim). A psi amp's use line never reaches <c>psiAttack</c>, so it is not gated.
+    /// </summary>
+    internal CampaignReason? MindControlRecoveryRefusal(RuntimeContent content, BattleRestoreCampaign campaign) =>
+        RecoveryScriptRefusal(content, campaign, static unit => !unit.IsOut, wakesUnconscious: false);
 
     private static bool RecoveryEventRefusal(RuntimeContent content)
     {

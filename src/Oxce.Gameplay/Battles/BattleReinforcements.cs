@@ -191,7 +191,6 @@ internal sealed partial class BattleState
             // 1. pre-requisites
             if (!WaveTriggers(wave, difficulty, endTurnSpan: false)) continue;
             // The briefing's first turn is the one case a save can hold (ADR 0039): a wave that came to its odds then must not come again from a reloaded inventory.
-            // The briefing's first turn is the one case a save can hold (ADR 0039): a wave that came to its odds then must not come again from a reloaded inventory.
             if (Turn == 0) StartWavesRan = true;
             if (wave.ExecutionOdds < 100 && !RandomChance.Percent(Random, wave.ExecutionOdds)) continue;
             if (wave.MaximumRuns != -1)

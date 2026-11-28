@@ -55,12 +55,15 @@ OVERRIDES = {
     "The classic AI's {name} has no implementation behind this seam; the decider is not installed in a running game.": 'phase7',
     "The classic AI's {name} is not ported yet (S20); the decider is not installed in a running game.": 'phase7',
     # A missile's path and step are asked for with a target: caller misuse, no content or save reaches these (S19b).
-    "A missile's path has a target: use CalculateMissile.": 'invariant',
+    "A missile's path has a target: use PlanMissile.": 'invariant',
     "A missile's step has a target.": 'invariant',
     # The same invariant as the sentence above, in the patrol's moves (S18).
     'Battle unit {unit.Id} has no AI module.': 'invariant',
     # A loaded or generated battle whose reinforcement wave the reference could not deploy (Phase 7 branch 6 S12): invalid content, not a boundary.
     "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map.": 'input',
+    # The interim AI-turn refusals (Phase 7 branch 6 S11 and the audit fixes): boundaries S25 retires, not invalid content.
+    "A side the end of the turn would run is played by the AI and has a unit that could act (a live or an unconscious one, one that a death could convert to it, or one a reinforcement wave would bring); the AI's turn arrives with Phase 7 branch 6.": 'phase7',
+    "The side the end of the turn would reach is played by a human but has a unit the AI controls that could act (a live or an unconscious one, one that a death could convert to it, or one a reinforcement wave would bring); the reference has no such side, and the AI's turn for those units arrives with Phase 7 branch 6.": 'phase7',
     # The AI's start node is set only on units the generator gives an AI module.
     'Battle unit {Id} has no AI module.': 'invariant',
     # An item built by hand and never added to a battle with rules (every real item is bound when created or restored).

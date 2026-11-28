@@ -90,6 +90,43 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
+    public void EndTurnIsRefusedWhenAnAiAlienXcomMindControlsWouldReturnToAHostileSideAHumanPlays()
+    {
+        var arena = Hosted();
+        var stray = new BattleUnit(900, BattleFaction.Hostile, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
+        arena.Battle.AddUnit(stray);
+        arena.Battle.SetTile(stray, At(20, 20));
+        // X-COM holds it by mind control (its faction and controller are the attacker's, the AI one waits in HomeController) and its own side gets it back at the turn's start.
+        stray.Faction = BattleFaction.Player;
+        stray.HomeController = stray.Controller;
+        stray.Controller = arena.Soldier.Controller;
+        var before = Frozen(arena);
+        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(End(arena, arena.Soldier)));
+        Assert.Equal(before, Frozen(arena));
+        stray.Status = BattleUnitStatus.Dead;
+        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
+    }
+
+    [Fact]
+    public void EndTurnIsRefusedWhenASpawnUnitOrAPrimedSpawningItemCouldMakeAnAiUnitOnAHostileSideAHumanPlays()
+    {
+        var arena = Hosted();
+        // A soldier whose death leaves a hostile unit behind (the unit is X-COM's own, so only the spawn rule names the side).
+        arena.Soldier.SpawnUnit = "ALIEN";
+        var before = Frozen(arena);
+        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(End(arena, arena.Soldier)));
+        Assert.Equal(before, Frozen(arena));
+        arena.Soldier.SpawnUnit = "NO_SUCH_UNIT";
+        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
+
+        var primed = Hosted(more: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", "- type: GRENADE\n    battleType: 4\n    weight: 1\n    spawnUnit: ALIEN"));
+        var grenade = primed.Battle.AddItemOnTile(new BattleItem(primed.Battle.TakeItemId(), "GRENADE") { FuseTimer = 2 }, At(12, 12));
+        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(End(primed, primed.Soldier)));
+        grenade.FuseTimer = -1;
+        Assert.DoesNotContain(End(primed, primed.Soldier).Events, static @event => @event is CampaignActionBlocked);
+    }
+
+    [Fact]
     public void EndTurnIsRefusedForAUnitThatIsNotALiveUnitOfTheSideOnTurn()
     {
         var arena = Hosted();
@@ -105,17 +142,25 @@ public sealed class BattleEndTurnTests
     public void EndTurnBringsAReinforcementWaveOfTheAliensTurnAndNotOneOfALaterTurn()
     {
         const string Group = "data: [{customUnitType: ALIEN, lowQty: 1, highQty: 1, itemSets: [[]]}]";
-        var arena = Hosted(more: static rules => Waves(rules, "{type: LIST, turns: [1], useSpawnNodes: false, mapBlockFilterType: 0, " + Group + "}"));
+        // (The AI plays the aliens with a decision that leaves every unit where it stands: a wave's units on a side a human plays are refused, see BattleReinforcementTests.)
+        var arena = Make(more: static rules => Waves(rules, "{type: LIST, turns: [1], useSpawnNodes: false, mapBlockFilterType: 0, " + Group + "}"));
+        arena.Battle.AiDecider = new IdleAi();
         arena.Battle.ReinforcementsRace = "RACE_TEST";
         var units = arena.Battle.Units.Count;
         Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
         Assert.Equal(units + 1, arena.Battle.Units.Count);
         // A wave of a later turn does not come.
-        var later = Hosted(more: static rules => Waves(rules, "{type: LIST, turns: [9], useSpawnNodes: false, mapBlockFilterType: 0, " + Group + "}"));
+        var later = Make(more: static rules => Waves(rules, "{type: LIST, turns: [9], useSpawnNodes: false, mapBlockFilterType: 0, " + Group + "}"));
+        later.Battle.AiDecider = new IdleAi();
         later.Battle.ReinforcementsRace = "RACE_TEST";
         units = later.Battle.Units.Count;
         Assert.DoesNotContain(End(later, later.Soldier).Events, static @event => @event is CampaignActionBlocked);
         Assert.Equal(units, later.Battle.Units.Count);
+    }
+
+    private sealed class IdleAi : IBattleAiDecider
+    {
+        public void Think(BattleState battle, BattleAiAction action) => action.Target = action.Actor.RequiredPosition;
     }
 
     private static string Waves(string rules, string wave) => Replaced(rules, "    shade: 0\n    width: 30", $"    shade: 0\n    reinforcements: [{wave}]\n    width: 30");

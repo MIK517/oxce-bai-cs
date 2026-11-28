@@ -470,6 +470,17 @@ public sealed class BattleInventoryTests
     }
 
     [Fact]
+    public void TheBattleReadsTheCampaignsPsiStrengthImprovementOptionAndItsUnitsDo()
+    {
+        var (_, off, offSoldier) = Open();
+        Assert.False(off.Options.AllowPsiStrengthImprovement);
+        var (_, on, onSoldier) = Open(adjust: static snapshot => snapshot with { Options = snapshot.Options! with { AllowPsiStrengthImprovement = true } });
+        Assert.True(on.Options.AllowPsiStrengthImprovement);
+        Assert.True(onSoldier.Options.AllowPsiStrengthImprovement);
+        Assert.False(offSoldier.Options.AllowPsiStrengthImprovement);
+    }
+
+    [Fact]
     public void ARefusedFirstTurnSavesNoLayout()
     {
         // A battle whose rules bind a new-turn script refuses to start (S3); the layout is saved only when it starts.

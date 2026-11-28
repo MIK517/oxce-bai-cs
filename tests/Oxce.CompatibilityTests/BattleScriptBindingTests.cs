@@ -177,6 +177,21 @@ public sealed partial class BattleScriptBindingTests
     }
 
     [Fact]
+    public void AnOutUnitReadsWhereItLies()
+    {
+        var arena = Make();
+        var alien = arena.Alien;
+        var lies = alien.Position!.Value;
+        alien.SavedPosition = lies;
+        alien.Position = null;
+        alien.Health = 0;
+        Assert.Equal(lies.X, Answer(arena, "target_unit.getPosition.getX current_visibility;"));
+        Assert.Equal(lies.Y, Answer(arena, "target_unit.getPosition.getY current_visibility;"));
+        Assert.Equal(lies.Z, Answer(arena, "target_unit.getPosition.getZ current_visibility;"));
+        Assert.Equal(lies.Y, Answer(arena, "var Position p; target_unit.getPosition p; p.getY current_visibility;"));
+    }
+
+    [Fact]
     public void TheTileGettersReadTheMapAtTheTargetTile()
     {
         var arena = Make();

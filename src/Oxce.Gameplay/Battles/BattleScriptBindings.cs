@@ -396,10 +396,10 @@ internal static partial class BattleScriptBindings
         });
         Ref<BattleUnit>("BattleUnit.getRightHandWeapon", (h, u, _) => Hand(h, u, right: true));
         Ref<BattleUnit>("BattleUnit.getLeftHandWeapon", (h, u, _) => Hand(h, u, right: false));
-        Raw("BattleUnit.getPosition", (_, _, args) => PositionOf(args, args[0].Reference is BattleUnit u ? u.Position ?? new BattlePosition(-1, -1, -1) : null));
-        Int<BattleUnit>("BattleUnit.getPosition.getX", (_, u, _) => (u.Position ?? new BattlePosition(-1, -1, -1)).X);
-        Int<BattleUnit>("BattleUnit.getPosition.getY", (_, u, _) => (u.Position ?? new BattlePosition(-1, -1, -1)).Y);
-        Int<BattleUnit>("BattleUnit.getPosition.getZ", (_, u, _) => (u.Position ?? new BattlePosition(-1, -1, -1)).Z);
+        Raw("BattleUnit.getPosition", (h, _, args) => PositionOf(args, args[0].Reference is BattleUnit u ? UnitPosition(h, u) : null));
+        Int<BattleUnit>("BattleUnit.getPosition.getX", (h, u, _) => UnitPosition(h, u).X);
+        Int<BattleUnit>("BattleUnit.getPosition.getY", (h, u, _) => UnitPosition(h, u).Y);
+        Int<BattleUnit>("BattleUnit.getPosition.getZ", (h, u, _) => UnitPosition(h, u).Z);
         // Spotted counts are per faction; the plain forms are the hostile faction's. The ByFaction forms take an enum the script metadata leaves out, so
         // the reference never compiles a call to them; the compiler refuses them too (ScriptCompiler.ReferenceUncallableBindings).
         Int<BattleUnit>("BattleUnit.getTurnsSinceSpotted", (_, u, _) => u.TurnsSinceSpotted[(int)BattleFaction.Hostile]);
@@ -407,6 +407,10 @@ internal static partial class BattleScriptBindings
         Int<BattleUnit>("BattleUnit.getTurnsSinceStunned", (_, u, _) => u.TurnsSinceStunned);
         Int<BattleUnit>("BattleUnit.getTileShade", (h, u, _) => BattleState.TileOf(u) is { } at ? h.Battle.Map.Shade(h.Battle.TileIndex(at)) : 0);
     }
+
+    /// <summary><c>BattleUnit::getPosition</c>: where the unit stands, or where an out unit lies; (-1, -1, -1) only for a carried body.</summary>
+    private static BattlePosition UnitPosition(BattleScriptHost h, BattleUnit unit) =>
+        h.Battle.RestingPosition(unit) ?? new BattlePosition(-1, -1, -1);
 
     private static (int Time, int Energy) MoveCost(RuntimeArmorMoveCosts costs, string kind) => kind switch
     {

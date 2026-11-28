@@ -194,6 +194,29 @@ public sealed class BattlePsiTests
         Assert.Equal(0, off.Alien.Experience.PsiStrength);
     }
 
+    [Fact]
+    public void AMindControlIsRefusedBeforeAnyChangeWhenAUnitsRecoveryIsScriptedAndAPanicIsNot()
+    {
+        var (arena, amp) = Psi(alienExtra: "    recovery: {time: \"return bonus;\"}\n");
+        var mind = new Attack(arena.Soldier.Id, amp.Id, BattleAimKind.MindControl, Target: arena.Alien.Position!.Value);
+        var revision = arena.Battle.Revision;
+        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(arena.Campaign, mind));
+        Assert.Equal((100, BattleFaction.Hostile, revision), (arena.Soldier.TimeUnits, arena.Alien.Faction, arena.Battle.Revision));
+        // The psi amp's own use line never reaches psiAttack (BA_USE is handled elsewhere) and a panic recovers nothing: neither is refused.
+        Assert.DoesNotContain(arena.Campaign.Execute(mind with { Kind = BattleAimKind.Use }).Events, static e => e is CampaignActionBlocked { Code: "battle.turn-recovery-script-unsupported" });
+        Assert.DoesNotContain(arena.Campaign.Execute(mind with { Kind = BattleAimKind.Panic }).Events, static e => e is CampaignActionBlocked { Code: "battle.turn-recovery-script-unsupported" });
+        // A sleeping unit's scripted recovery is the wake-up's, not the mind control's.
+        var (asleep, asleepAmp) = Psi(alienExtra: "    recovery: {time: \"return bonus;\"}\n");
+        asleep.Alien.Status = BattleUnitStatus.Unconscious;
+        Assert.DoesNotContain(asleep.Campaign.Execute(new Attack(asleep.Soldier.Id, asleepAmp.Id, BattleAimKind.MindControl, Target: asleep.Alien.Position!.Value)).Events,
+            static e => e is CampaignActionBlocked { Code: "battle.turn-recovery-script-unsupported" });
+        // A battle with no scripted recovery mind controls as before.
+        var (plain, plainAmp) = Psi();
+        Assert.DoesNotContain(plain.Campaign.Execute(new Attack(plain.Soldier.Id, plainAmp.Id, BattleAimKind.MindControl, Target: plain.Alien.Position!.Value)).Events,
+            static e => e is CampaignActionBlocked);
+        Assert.Equal(BattleFaction.Player, plain.Alien.Faction);
+    }
+
     // ---- a mind control ----
 
     [Fact]
@@ -313,6 +336,23 @@ public sealed class BattlePsiTests
         var (empty, emptyAmp) = Psi();
         Assert.Equal("battle.psi-target-not-allowed", empty.Battle.PsiAttackAction(BattleResearchGate.Everything, empty.Soldier.Id, emptyAmp.Id, BattleAimKind.Panic,
             new BattlePosition(20, 20, 0))!.Code);
+    }
+
+    [Fact]
+    public void ABattleCommandNeedsXcomOnTurnSoNoHostileOrNeutralAttackerReachesThePsiCommand()
+    {
+        // BattlescapeGame::primaryAction reads a hostile attacker's knowledge from its AI module; a command never has one (SelectionAvailable refuses every side but X-COM's).
+        var (arena, _) = Psi();
+        var alienAmp = AmpFor(arena, arena.Alien);
+        arena.Alien.Stats = arena.Alien.Stats with { PsiSkill = 50 };
+        arena.Alien.TimeUnits = 100;
+        foreach (var side in new[] { BattleFaction.Hostile, BattleFaction.Neutral })
+        {
+            arena.Battle.Side = side;
+            var revision = arena.Battle.Revision;
+            Assert.Equal("battle.selection-unavailable", arena.Battle.PsiAttackAction(BattleResearchGate.Everything, arena.Alien.Id, alienAmp.Id, BattleAimKind.Panic, arena.Soldier.Position!.Value)!.Code);
+            Assert.Equal(revision, arena.Battle.Revision);
+        }
     }
 
     [Fact]

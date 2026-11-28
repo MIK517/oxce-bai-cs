@@ -545,10 +545,32 @@ public sealed class BattleItemUseTests
         arena.Soldier.MotionPoints = 0;
         Assert.Null(Run(arena, scanner));
         Assert.Equal(92, arena.Soldier.TimeUnits);
-        var scanned = Assert.IsType<ItemScanned>(Assert.Single(arena.Battle.Events.Drain()));
+        // (The pass after the screen knocks out a unit this arena set up with more stun than health, as any use of an item does; the scan is the one ItemScanned.)
+        var scanned = Assert.Single(arena.Battle.Events.Drain().OfType<ItemScanned>());
         Assert.Equal((arena.Soldier.Id, scanner.Id, 2), (scanned.UnitId, scanned.ItemId, scanned.Direction));
         // Within nine tiles of (10, 10): the buddy west (12 / 5 = 2) and the alien east (40 / 5 capped at 5); the unit at 25 is beyond the reach and the user has not moved.
         Assert.Equal([new BattleScanBlip(new BattlePosition(5, 10, 0), 2), new BattleScanBlip(new BattlePosition(15, 10, 0), 5)], scanned.Blips.OrderBy(static blip => blip.Position.X));
+    }
+
+    [Fact]
+    public void AScannerUseAndAMedikitScreenWithNoUseRunTheGameStateUpdateOfAScriptSoAPendingRevivalComes()
+    {
+        // BattlescapeGame::handleNonTargetAction's BA_USE branch: updateGameStateAfterScript once the screen closes (revive, casualties, infection).
+        foreach (var (item, lying) in new[] { (Scanner, false), (Kit, true) })
+        {
+            var (arena, use, _) = Use(item: item, lying: lying);
+            var sleeper = Extra(arena, BattleFaction.Neutral, 29, 22);
+            arena.Stand(sleeper, 20, 14, 0);
+            sleeper.Status = BattleUnitStatus.Unconscious;
+            sleeper.StunLevel = 0;
+            Assert.Null(Run(arena, use));
+            Assert.NotEqual(BattleUnitStatus.Unconscious, sleeper.Status);
+        }
+        // Nothing pending, nothing changes: the scanner raises its one event.
+        var (quiet, scanner, calm) = Use(item: Scanner, lying: false);
+        calm.StunLevel = 0;
+        Assert.Null(Run(quiet, scanner));
+        Assert.IsType<ItemScanned>(Assert.Single(quiet.Battle.Events.Drain()));
     }
 
     [Fact]
@@ -565,7 +587,8 @@ public sealed class BattleItemUseTests
         arena.Stand(negative, 9, 9, 0);
         negative.MotionPoints = -10;
         Assert.Null(Run(arena, scanner));
-        var scanned = Assert.IsType<ItemScanned>(Assert.Single(arena.Battle.Events.Drain()));
+        // (The pass after the screen knocks out a unit this arena set up with more stun than health, as any use of an item does; the scan is the one ItemScanned.)
+        var scanned = Assert.Single(arena.Battle.Events.Drain().OfType<ItemScanned>());
         Assert.Equal([new BattleScanBlip(new BattlePosition(12, 8, 1), 4)], scanned.Blips);
     }
 
@@ -576,7 +599,8 @@ public sealed class BattleItemUseTests
         arena.Alien.MotionPoints = 10;
         Assert.Equal(2, arena.Alien.ArmorSize);
         Assert.Null(Run(arena, scanner));
-        var scanned = Assert.IsType<ItemScanned>(Assert.Single(arena.Battle.Events.Drain()));
+        // (The pass after the screen knocks out a unit this arena set up with more stun than health, as any use of an item does; the scan is the one ItemScanned.)
+        var scanned = Assert.Single(arena.Battle.Events.Drain().OfType<ItemScanned>());
         var blips = scanned.Blips.Where(static blip => blip.Frame == 2).Select(static blip => (blip.Position.X, blip.Position.Y)).OrderBy(static tile => tile).ToArray();
         Assert.Equal([(15, 10), (15, 11), (16, 10), (16, 11)], blips);
     }

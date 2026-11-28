@@ -127,7 +127,7 @@ internal sealed partial class BattleState
         var run = false;
         var canRun = RuntimeBattleArmor.Allows(ArmorOf(unit).AllowsRunning, false);
         var search = ShuffledTileSearch(memory);
-        var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);
+        var pathfinder = memory.Pathfinder ??= AiPathfinder;
         var tries = -1;
         var coverFound = false;
         while (tries < 150 && !coverFound)
@@ -181,7 +181,7 @@ internal sealed partial class BattleState
             if (onMap && score > bestTileScore)
             {
                 // The time units to the tile.
-                pathfinder.Calculate(unit, target, escape.Run ? BattleActionMove.Run : BattleActionMove.Normal);
+                pathfinder.Plan(unit, target, escape.Run ? BattleActionMove.Run : BattleActionMove.Normal);
                 if (target == position || pathfinder.StartDirection != -1)
                 {
                     bestTileScore = score;
@@ -216,7 +216,7 @@ internal sealed partial class BattleState
         var sight = Sight();
         var origin = sight.SightOriginVoxel(aggro);
         var position = unit.RequiredPosition;
-        var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);
+        var pathfinder = memory.Pathfinder ??= AiPathfinder;
         var path = memory.PathBuffer;
         path.Clear();
         // Node positions give map makers a good degree of control over how the units use the environment.
@@ -229,13 +229,13 @@ internal sealed partial class BattleState
             if (Map.Dangerous(tile) || !ListContains(memory.ReachableWithAttack, tile)) continue;
             // Make sure we cannot be seen here.
             if (sight.CanTargetUnit(origin, tile, out _, aggro, unit) || AiSpottingUnits(unit, nodePosition) != 0) continue;
-            pathfinder.Calculate(unit, nodePosition, BattleActionMove.Normal);
+            pathfinder.Plan(unit, nodePosition, BattleActionMove.Normal);
             var ambushTimeUnits = pathfinder.TotalTimeUnitCost;
             // Make sure we can move here.
             if (pathfinder.StartDirection == -1) continue;
             var score = systematic - ambushTimeUnits;
             // Make sure our enemy can reach here too.
-            pathfinder.Calculate(aggro, nodePosition, BattleActionMove.Normal);
+            pathfinder.Plan(aggro, nodePosition, BattleActionMove.Normal);
             if (pathfinder.StartDirection == -1) continue;
             // Ideally we would be behind some cover, like a window or a low wall.
             if (FaceWindow(nodePosition) != -1) score += coverBonus;
@@ -316,7 +316,7 @@ internal sealed partial class BattleState
         var waitIfOutsideWeaponRange = WaitsOutsideWeaponRange(unit);
         var extended = RequiredRules.Campaign.Combat.AiExtendedFireModeChoice;
         var sight = Sight();
-        var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);
+        var pathfinder = memory.Pathfinder ??= AiPathfinder;
         var position = unit.RequiredPosition;
         var aggroTile = Map.TileIndex(aggro.RequiredPosition);
         var bestScore = 0;
@@ -326,7 +326,7 @@ internal sealed partial class BattleState
             var pos = new BattlePosition(position.X + TileSearchX(index), position.Y + TileSearchY(index), position.Z);
             if (!Contains(pos) || !ListContains(memory.ReachableWithAttack, Map.TileIndex(pos))) continue;
             if (!sight.CanTargetUnit(RifleOriginAt(unit, pos), aggroTile, out _, unit)) continue;
-            pathfinder.Calculate(unit, pos, BattleActionMove.Normal);
+            pathfinder.Plan(unit, pos, BattleActionMove.Normal);
             // Can move here.
             if (pathfinder.StartDirection == -1) continue;
             var score = systematic - AiSpottingUnits(unit, pos) * 10;
@@ -460,8 +460,8 @@ internal sealed partial class BattleState
 
             if (ai.ToNode >= 0)
             {
-                var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);
-                pathfinder.Calculate(unit, nodes[ai.ToNode].Position, BattleActionMove.Normal);
+                var pathfinder = memory.Pathfinder ??= AiPathfinder;
+                pathfinder.Plan(unit, nodes[ai.ToNode].Position, BattleActionMove.Normal);
                 if (pathfinder.StartDirection == -1) ai.ToNode = -1;
                 pathfinder.AbortPath();
             }

@@ -19,8 +19,11 @@ namespace Oxce.Gameplay.Battles;
 internal static class BattleEventAudience
 {
     /// <summary>What a viewer sees of an event's stamp: the unit IDs it sees, the ones its faction owns and whether it knows the place.</summary>
-    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place)
+    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place, BattleFaction? faction = null)
     {
+        /// <summary>The viewer's faction; null for a viewer of no side.</summary>
+        public BattleFaction? Faction => faction;
+
         /// <summary>The unit ID when the viewer sees the unit (or there is none: below 0), else -1.</summary>
         public int Id(int unitId) => unitId < 0 || sees(unitId) ? unitId : -1;
 
@@ -108,7 +111,7 @@ internal static class BattleEventAudience
         Add<UnitTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived });
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
-            : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, TimeUnitsSpent = 0, EnergySpent = 0 });
+            : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 });
         // The panic message shows when the unit is seen (Options::noAlienPanicMessages is off, so the reference shows it always; the port keeps what the viewer sees).
         Add<UnitPanicked>(e => [e.UnitId]);
         Add<UnitKneeled>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
@@ -124,8 +127,12 @@ internal static class BattleEventAudience
         Add<TimeUnitReserveChanged>(e => [e.UnitId], own: true);
         Add<UnitSelected>(e => [e.UnitId], own: true);
         Add<UnitSkipped>(e => [e.UnitId, e.SelectedUnitId], own: true);
-        // The first turn starts for everyone; which unit the player has selected is its own side's (-1 stays "no unit").
-        Add<BattleFirstTurnStarted>(e => [e.SelectedUnitId], show: (e, v) => v.Owns(e.SelectedUnitId) ? e : e with { SelectedUnitId = -1 });
+        // The first turn starts for everyone; which unit the player has selected and how many soldiers' layouts the closing inventory saved are its own side's (-1 stays "no unit").
+        Add<BattleFirstTurnStarted>(e => [e.SelectedUnitId], show: (e, v) =>
+        {
+            var layouts = v.Faction == BattleFaction.Player ? e.LayoutsSaved : 0;
+            return v.Owns(e.SelectedUnitId) && layouts == e.LayoutsSaved ? e : e with { SelectedUnitId = v.Owns(e.SelectedUnitId) ? e.SelectedUnitId : -1, LayoutsSaved = layouts };
+        });
     }
 
     /// <summary>The unit IDs an event names and whether only their own faction hears it; null for an event with no rule.</summary>

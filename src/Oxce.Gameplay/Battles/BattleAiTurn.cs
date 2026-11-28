@@ -43,8 +43,8 @@ internal sealed class BattleAiAction(BattleUnit actor, int number)
 }
 
 /// <summary>
-/// The AI's decision (<c>AIModule::think</c> and the brutal <c>brutalThink</c>, S17 on): fills <paramref name="action"/> for the unit. Until those slices exist the only
-/// decisions are a test's, installed with <see cref="BattleState.AiDecider"/>.
+/// The AI's decision (<c>AIModule::think</c> and the brutal <c>brutalThink</c>): fills <paramref name="action"/> for the unit. The classic decision (<c>ClassicAiDecider</c>, S17 to S19b) is complete
+/// but for S20's units; the decider a running game installs is S20's and S21's end (<see cref="BattleState.AiDecider"/>), and until then the decisions are a test's.
 /// </summary>
 internal interface IBattleAiDecider
 {
@@ -62,7 +62,7 @@ internal readonly record struct BattleAiTurnOutcome(bool Changed, string Result)
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary>The AI's decision. None in a running game until S17: a side the AI plays with a unit that could act is refused instead (<see cref="AiTurnRefusal"/>).</summary>
+    /// <summary>The AI's decision. None in a running game until S20 and S21 leave no refused unit: a side the AI plays with a unit that could act is refused instead (<see cref="AiTurnRefusal"/>).</summary>
     internal IBattleAiDecider? AiDecider { get; set; }
 
     /// <summary><c>BattlescapeGame::_AIActionCounter</c>.</summary>
@@ -209,7 +209,9 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>BattleUnit::reloadAmmo</c>: a hand's weapon that lacks ammunition takes the compatible item of the unit's inventory that is cheapest to load (with the mod's extended
-    /// reload cost, the move to the hand too); true when it was loaded. With <paramref name="justCheckIfICould"/> nothing is spent or loaded, and true means some ammunition is there.
+    /// reload cost, the move to the hand too); true when it was loaded. <paramref name="justCheckIfICould"/> does not stop the reference from spending the time units and loading, as
+    /// it does here: the flag only makes the last compatible item the choice (at the cheapest one's cost) and returns true when some ammunition was found though the time units
+    /// could not be paid. <see cref="HandleAi"/>'s gate asks it that way, so the gate reloads.
     /// </summary>
     internal bool ReloadAmmo(BattleUnit unit, bool justCheckIfICould)
     {
@@ -260,7 +262,7 @@ internal sealed partial class BattleState
             var pathfinder = new BattlePathfinder(this, RequiredRules);
             var move = action.Run ? BattleActionMove.Run : BattleActionMove.Normal;
             // The path is found as a normal walk (only the brutal AI's wantToRun changes it); the steps are paid by the action's move type (UnitWalkBState).
-            pathfinder.Calculate(unit, action.Target, BattleActionMove.Normal);
+            pathfinder.Plan(unit, action.Target, BattleActionMove.Normal);
             if (pathfinder.StartDirection != -1)
             {
                 // The unit is told about the units it sees only through the walk's own stop; a refusal here is a first step that could not be paid.
@@ -467,5 +469,5 @@ internal sealed partial class BattleState
 
     /// <summary><c>AIModule::isAnyMovementPossible</c>: the unit can reach any tile besides its own (with all its time units and energy; the strafe option is off).</summary>
     private bool IsAnyMovementPossible(BattleUnit unit) =>
-        new BattlePathfinder(this, RequiredRules).FindReachableNodes(unit, new BattleActionCost(unit), false, null, true).Nodes.Count > 1;
+        AiPathfinder.FindReachableNodes(unit, new BattleActionCost(unit), false, null, true).Nodes.Count > 1;
 }

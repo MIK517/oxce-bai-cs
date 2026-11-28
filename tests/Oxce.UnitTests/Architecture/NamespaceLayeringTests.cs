@@ -92,6 +92,19 @@ public sealed class NamespaceLayeringTests
     }
 
     [Fact]
+    public void EveryBattleReasonClassLivesInTheContracts()
+    {
+        // The plan's B5: reasons are contracts. A class of CampaignReason fields in Battles (S15's skill reasons were once) fails here.
+        var gameplay = typeof(Oxce.Gameplay.AssemblyMarker).Assembly;
+        var strays = gameplay.GetTypes()
+            .Where(static type => type.Namespace == Battles && type.IsAbstract && type.IsSealed &&
+                type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Any(static field => field.FieldType == typeof(Oxce.Gameplay.Campaigns.CampaignReason)))
+            .Select(static type => type.Name).ToArray();
+        Assert.Empty(strays);
+        Assert.Contains("BattleSkillReasons", gameplay.GetTypes().Where(static type => type.Namespace == Contracts).Select(static type => type.Name));
+    }
+
+    [Fact]
     public void TheCheckFindsPlantedReferences()
     {
         // The planted types stand in the namespace "Oxce.UnitTests.Architecture.Planted" and each names Battles in one way; the rule must find all of

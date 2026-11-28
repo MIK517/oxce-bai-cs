@@ -57,7 +57,42 @@ internal sealed partial class BattleState
             var started = next;
             if (RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, started), allStats: true) is { } recovery) return recovery;
         }
+        // A side a human plays holds units the AI controls (a wave's units, a spawn or a zombie, an alien no slot took): the run stops at the side's panics and the AI never thinks for them.
+        return next != BattleFaction.Player ? HumanSideAiRefusal(next, waves, campaign.Difficulty) : null;
+    }
+
+    /// <summary>
+    /// A human-played hostile or neutral side holding an AI-controlled unit that could act (<see cref="AiTurnRefusal"/>'s conditions, whatever the installed decision: the AI's turn
+    /// runs for the sides no human plays), a unit in play whose death would turn it into one, a primed spawning item, or a wave that would bring one. Refused until
+    /// the AI plays the AI-controlled units of a human-played side (ADR 0042).
+    /// </summary>
+    private CampaignReason? HumanSideAiRefusal(BattleFaction side, bool waves, int difficulty)
+    {
+        foreach (var unit in _units)
+        {
+            if (unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) continue;
+            // (A unit X-COM mind controls keeps its own controller in HomeController and gets it back in the side's turn: read that one.)
+            if ((unit.HomeController ?? unit.Controller).Kind == BattleControllerKind.Ai && (unit.Faction == side || unit.OriginalFaction == side) ||
+                HasSpawnUnit(unit) && (BattleFaction)unit.SpawnUnitFaction == side)
+                return BattleFlowReasons.HumanSideAiUnitsUnsupported;
+        }
+        if (PrimedSpawnItem() || waves && ReinforcementWaveBringsUnits(side, difficulty, endTurnSpan: true)) return BattleFlowReasons.HumanSideAiUnitsUnsupported;
         return null;
+    }
+
+    /// <summary>A primed item that spawns a unit or infects one when it goes off at the turn's end (<c>spawnNewUnit</c> in <c>endTurn</c>'s explosions, <c>convertInfected</c>).</summary>
+    private bool PrimedSpawnItem()
+    {
+        foreach (var item in _items)
+        {
+            if (item.FuseTimer < 0) continue;
+            var rule = item.BattleRule;
+            var combat = rule.Combat;
+            if (rule.SpawnUnit.Length != 0 || combat.ZombieUnit.Length != 0 || combat.ZombieUnitsByType.Count != 0 || combat.ZombieUnitsByMaleArmor.Count != 0 ||
+                combat.ZombieUnitsByFemaleArmor.Count != 0)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -75,16 +110,7 @@ internal sealed partial class BattleState
             if (unit.Faction == side || unit.OriginalFaction == side) return BattleFlowReasons.AiTurnUnsupported;
             if (HasSpawnUnit(unit) && (BattleFaction)unit.SpawnUnitFaction == side) return BattleFlowReasons.AiTurnUnsupported;
         }
-        foreach (var item in _items)
-        {
-            if (item.FuseTimer < 0) continue;
-            var rule = item.BattleRule;
-            var combat = rule.Combat;
-            if (rule.SpawnUnit.Length != 0 || combat.ZombieUnit.Length != 0 || combat.ZombieUnitsByType.Count != 0 || combat.ZombieUnitsByMaleArmor.Count != 0 ||
-                combat.ZombieUnitsByFemaleArmor.Count != 0)
-                return BattleFlowReasons.AiTurnUnsupported;
-        }
-        return null;
+        return PrimedSpawnItem() ? BattleFlowReasons.AiTurnUnsupported : null;
     }
 
     /// <summary>

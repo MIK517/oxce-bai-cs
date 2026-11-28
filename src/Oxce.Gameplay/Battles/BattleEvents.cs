@@ -74,7 +74,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
                 }
                 var view = new BattleEventAudience.Viewing(
                     id => viewer is { } side && stamp.Sees(id, side.Faction), id => viewer is { } side && stamp.Owns(id, side.Faction),
-                    viewer is { } placeSide && stamp.KnowsPlace(placeSide.Faction));
+                    viewer is { } placeSide && stamp.KnowsPlace(placeSide.Faction), viewer?.Faction);
                 result = BattleEventAudience.Show(original, view);
             }
             else if (BattleEventAudience.IsFiltered(original)) result = null;

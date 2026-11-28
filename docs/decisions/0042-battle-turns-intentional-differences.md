@@ -18,8 +18,8 @@ first command, and when a loaded battle opens on its turn (before the first comm
 flight keeps no time-unit reserve, a berserk shot is half as accurate and aims at the tile's centre and draws no reaction, and so does every reaction shot
 fired at a fleeing or berserk unit. The port keeps the flag per shot (`BattleAimAction.PanicHandled`): the berserk's shot and each reaction shot made
 while the panics run (`BattleState.PanicsRunning`) carry it, and the walk reads it from its `panic` parameter; a side's panics run the same whichever side it is. A
-side the AI plays handles them before its think (S16, `RunAiTurn`), as the reference does; the AI side's panic runs as a human-played side's does (the flag false), where the
-reference's `getPanicHandled` is true during the AI's turn (S16 part 2 threads the flag through). The hostile side's percentage time-unit reserve (`checkReservedTU`'s hostile branch, by the AI's reserve mode) is ported
+side the AI plays handles them before its think (S16, `RunAiTurn`), as the reference does, with the flag true as the reference's `getPanicHandled` is during the AI's turn (S16 part 2:
+`HandlePanickingUnit(unit, aiTurn)` keeps the flight's reserve and makes the berserk shot fully accurate). The hostile side's percentage time-unit reserve (`checkReservedTU`'s hostile branch, by the AI's reserve mode) is ported
 in S16, so a flight of a hostile unit a human plays through a door is no longer refused (`battle.hostile-reserve-unsupported` is retired).
 
 **The panic message (S11).** `handlePanickingUnit` pushes an `InfoboxState` ("... has panicked" or "... has gone berserk") when the unit is visible or
@@ -55,7 +55,9 @@ could deploy was refused with `battle.reinforcements-unsupported`).
 before any change with `battle.reinforcements-invalid`, as a wave that could deploy now. A group with no item set is refused even when its unit would not be placed (the reference throws
 only for a placed unit), and with random members every member the draw may pick must be usable, and every item level's weighted weapon set must exist (the draws are not made when the command is checked). The end of X-COM's turn
 (fire, terrain explosions) can destroy the last objective before `NextTurnState` reads it, so an objective wave counts as one that could come when the command is checked (unless the objective is to destroy it, which ends the battle first).
-A save in the inventory phase after a turn-0 wave came to its odds is refused (ADR 0039). A wave's units are AI-controlled whatever side a human plays. The turn screen's alert for a wave is the unit-less event `ReinforcementsArrived`, and the wave's
+A save in the inventory phase after a turn-0 wave came to its odds is refused (ADR 0039). A wave's units are AI-controlled whatever side a human plays, and the AI plays the sides no human plays only: a hostile or neutral side a human plays that holds an AI-controlled unit that could act
+(a live or an unconscious one, one that a death or infection would turn into one, a primed spawning item, or a wave that would bring one) is refused with `battle.human-side-ai-units-unsupported` before any
+change, whatever decision is installed (the reference has no human-played hostile side, and its units there would never think). S25 retires it by running those units' turn after the side's panics. The turn screen's alert for a wave is the unit-less event `ReinforcementsArrived`, and the wave's
 custom briefing (a button of the turn screen) is a client matter that is not read.
 
 **A pending battle outcome (S9, S11).** The reference's end checks call `finishBattle` at once, which leaves the battlescape for the debriefing, and never save in that state.
@@ -66,6 +68,10 @@ with `battle.outcome-unsupported`, which branch 7 retires. Nothing the reference
 ground, thrown by nobody) would fault the reference. The port makes it a failed psi attack (no draw, no change, no event). A mind controlled unit is commanded through its attacker's controller (the plan's
 rule: ownership follows), which the reference has no notion of; its own controller is kept in `HomeController` (saved in the port block with the controller) and comes back with its faction at its own side's
 turn. The result infobox (`psiAttackMessage`) and the animation are presentation: the events `UnitPsiAttacked` and `UnitMindControlled` say what happened.
+A successful mind control recovers the victim's time units and energy (`recoverTimeUnits`), which runs the recovery bonuses of its armor and soldier bonuses and the four global recovery events: those written as script code are branch 8's, so
+the command gate refuses a mind control (not a psi amp's use line, which never reaches `psiAttack`; a sleeping unit's wake-up recovery is not counted) with `battle.turn-recovery-script-unsupported` before any change when a unit in play would run one, as the turn change does. The victim's psi strength trains under
+`allowPsiStrengthImprovement`, which the battle reads from the campaign's option of the same name (saved, and fixed by a mod's `fixedUserOptions`) as the labs do. A battle command exists only on X-COM's turn (`SelectionAvailable`), so no
+hostile or neutral attacker reaches `PsiAttackAction` and its knowledge of the target (`AIModule::validTarget` in `primaryAction`) is the AI's psi, S20 and S23.
 
 **The answers of the scanner and the mind probe, and the medikit screen (S14).** The reference's `ScannerState`, `MindProbe`'s `UnitInfoState` and `MedikitState` are screens that read the live battle (the motion points of every unit, the probed
 unit's statistics, the target's wounds), so a client of the port would be able to read a hidden unit's motion points or statistics for nothing. The port makes the answer of a paid action an event for the user's side only: `ItemScanned` (the blips of
@@ -75,6 +81,9 @@ remembered target while it is still within a tile of the user (a unit that woke 
 closes) or at the use that empties it. A mind probe at a tile with no spotted unit of another faction is a refusal (`battle.mind-probe-target-not-allowed`) where the reference does nothing and spends nothing; `ScannerState`'s screen, the sound, the infobox and
 the scanned unit's arrow (`setScannedTurn`) are presentation or client state and not ported (the scanner's blips are an event). The remembered target also needs the user's tile, facing and turn to be unchanged since the screen opened (the
 reference's screen is modal and closes on any of them). A `healUnit` script is refused as a combat script until branch 8 binds it.
+The pass `BattlescapeGame::handleNonTargetAction` runs once a use line's screen has closed (`BA_USE`: `updateGameStateAfterScript` with no position, so the casualties, the revivals that found no tile, and the infected) runs as the scanner is
+used and as a normal medikit's screen opens (`NonTargetUse`): the port has no event for the close, every use inside a screen runs its own pass, so nothing a screen changes waits for the close. A screen a skill opened on a medikit outside the hands
+(`chooseWeaponForSkill` looks through the inventory) takes its buttons on that medikit and pays the skill's cost: the command runs as the skill's.
 
 **A skill's action (S15).** The reference keeps the chosen skill in the current `BattleAction` while the player aims (`skillRules`), so the shot or hit that follows pays the skill's cost and uses the skill's weapon. The host has no such
 slot (a selection is client state, ADR 0037), so `UseSkill` runs `skillUse` and the checks of `handleAction` and answers `SkillUsed` with the action and weapon the skill chose, and the attack that follows is an `Attack` that names the skill

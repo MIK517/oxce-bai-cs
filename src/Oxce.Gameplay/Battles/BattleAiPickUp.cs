@@ -119,6 +119,15 @@ internal sealed partial class BattleState
         return score;
     }
 
+    private BattlePathfinder? _aiPathfinder;
+
+    /// <summary>
+    /// The one pathfinder of the AI's searches, as the reference's <c>_save->getPathfinding()</c> (a node per tile, made once for the battle and again when its options change). A search
+    /// that measures routes (<see cref="BattlePathfinder.Plan(BattleUnit, BattlePosition, BattleActionMove, int)"/>) and one that lists the reachable tiles finish with it before the next starts;
+    /// <see cref="AiWalk"/> keeps its own, because its path outlives the doors, sights and reactions of the steps.
+    /// </summary>
+    internal BattlePathfinder AiPathfinder => _aiPathfinder ??= new BattlePathfinder(this, RequiredRules);
+
     /// <summary>
     /// <c>BattlescapeGame::findItem</c>: a unit that is not a terrorist (or one that picks up weapons actively) looks for the best item it can reach and, when it is worth taking,
     /// takes it if it stands on it (dropping a weapon it cannot use for one that has ammunition) or turns the action into a walk to it. True when an item was picked up.
@@ -129,7 +138,7 @@ internal sealed partial class BattleState
         walkToItem = false;
         // Terrorists don't have hands.
         if (unit.UnitRule?.Rank == "STR_LIVE_TERRORIST" && !pickUpWeaponsMoreActively) return false;
-        var nodes = new BattlePathfinder(this, RequiredRules).FindReachableNodes(unit, new BattleActionCost(), true).Nodes;
+        var nodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true).Nodes;
         var target = SurveyItems(unit, pickUpWeaponsMoreActively, nodes);
         if (target is null || !WorthTaking(unit, target, pickUpWeaponsMoreActively)) return false;
         var targetTile = target.Tile!.Value;

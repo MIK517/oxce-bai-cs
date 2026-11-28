@@ -87,6 +87,7 @@ internal sealed class BattlePathfinder
     private readonly BattlePathingOptions _options;
     private readonly Node[] _nodes;
     private Node[]? _altNodes;
+    private OpenSet? _open;
     private readonly int _layer;
     private readonly List<int> _path = [];
     private BattleUnit? _unit;
@@ -172,8 +173,22 @@ internal sealed class BattlePathfinder
     public IReadOnlyList<int> Calculate(BattleUnit unit, BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam,
         int maxTimeUnitCost = 1000)
     {
-        if (bam == BattleActionMove.Missile) throw new ArgumentException("A missile's path has a target: use CalculateMissile.", nameof(bam));
-        return Calculate(unit, startPosition, endPosition, bam, null, maxTimeUnitCost);
+        Plan(unit, startPosition, endPosition, bam, maxTimeUnitCost);
+        return Path;
+    }
+
+    /// <summary>
+    /// <c>Pathfinding::calculate</c> as the reference's callers use it: nothing is returned, and the path is the pathfinder's own (<see cref="PathLength"/>, <see cref="CopyPathTo"/>), so a search that
+    /// only measures a route allocates no list of it.
+    /// </summary>
+    public void Plan(BattleUnit unit, BattlePosition endPosition, BattleActionMove bam, int maxTimeUnitCost = 1000) =>
+        Plan(unit, unit.RequiredPosition, endPosition, bam, maxTimeUnitCost);
+
+    /// <summary><see cref="Plan(BattleUnit, BattlePosition, BattleActionMove, int)"/> from another start position.</summary>
+    public void Plan(BattleUnit unit, BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam, int maxTimeUnitCost = 1000)
+    {
+        if (bam == BattleActionMove.Missile) throw new ArgumentException("A missile's path has a target: use PlanMissile.", nameof(bam));
+        CalculatePath(unit, startPosition, endPosition, bam, null, maxTimeUnitCost);
     }
 
     /// <summary>
@@ -183,13 +198,20 @@ internal sealed class BattlePathfinder
     /// </summary>
     public IReadOnlyList<int> CalculateMissile(BattleUnit unit, BattlePosition endPosition, BattleUnit missileTarget)
     {
+        PlanMissile(unit, endPosition, missileTarget);
+        return Path;
+    }
+
+    /// <summary><see cref="CalculateMissile"/> with no list returned (see <see cref="Plan(BattleUnit, BattlePosition, BattleActionMove, int)"/>).</summary>
+    public void PlanMissile(BattleUnit unit, BattlePosition endPosition, BattleUnit missileTarget)
+    {
         ArgumentNullException.ThrowIfNull(missileTarget);
-        return Calculate(unit, unit.RequiredPosition, endPosition, BattleActionMove.Missile, missileTarget, MissileMaxTimeUnitCost);
+        CalculatePath(unit, unit.RequiredPosition, endPosition, BattleActionMove.Missile, missileTarget, MissileMaxTimeUnitCost);
     }
 
     private const int MissileMaxTimeUnitCost = 10000;
 
-    private IReadOnlyList<int> Calculate(BattleUnit unit, BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam,
+    private void CalculatePath(BattleUnit unit, BattlePosition startPosition, BattlePosition endPosition, BattleActionMove bam,
         BattleUnit? missileTarget, int maxTimeUnitCost)
     {
         ArgumentNullException.ThrowIfNull(unit);
@@ -200,7 +222,7 @@ internal sealed class BattlePathfinder
         var size = bam == BattleActionMove.Missile ? 1 : unit.ArmorSize;
 
         // The reference's own guard against out of bounds destinations (the level is checked by the tile lookups).
-        if (endPosition.X > _map.Width - size || endPosition.Y > _map.Length - size || endPosition.X < 0 || endPosition.Y < 0) return [];
+        if (endPosition.X > _map.Width - size || endPosition.Y > _map.Length - size || endPosition.X < 0 || endPosition.Y < 0) return;
 
         var sneak = _options.SneakyAi && unit.Faction == BattleFaction.Hostile && !unit.UsesBrutalAi(_rules, _options);
         var movementType = MovementTypeOf(unit, bam, missileTarget);
@@ -209,7 +231,7 @@ internal sealed class BattlePathfinder
         // check if destination is not blocked
         if (IsBlockedFloorOrObject(unit, Tile(endPosition), BattleTilePart.Floor, bam, missileTarget) ||
             IsBlockedFloorOrObject(unit, Tile(endPosition), BattleTilePart.ObjectPart, bam, missileTarget))
-            return [];
+            return;
 
         // Going up a stairs: aim at the level above, so the unit does not walk behind the stairs.
         if (IsOnStairs(startPosition, endPosition) && unit.Faction == BattleFaction.Player) endPosition = endPosition with { Z = endPosition.Z + 1 };
@@ -220,7 +242,7 @@ internal sealed class BattlePathfinder
             destination = Tile(endPosition);
         }
         // An object with terrain level -24 on the top floor leaves nowhere to stand.
-        if (endPosition.Z == _map.Height) return [];
+        if (endPosition.Z == _map.Height) return;
         if (movementType != BattleState.MovementTypeFly)
         {
             // No floor: lower the destination (a flying unit never reached this place).
@@ -247,11 +269,11 @@ internal sealed class BattlePathfinder
         if (!unit.UsesBrutalAi(_rules, _options) && BresenhamPath(startPosition, endPosition, bam, missileTarget, sneak))
         {
             _path.Reverse(); // paths are stored in reverse order
-            return Path;
+            return;
         }
         AbortPath(); // a failed Bresenham path must not stay if A* fails too
         if (!AStarPath(startPosition, endPosition, bam, missileTarget, sneak, maxTimeUnitCost)) AbortPath();
-        return Path;
+        return;
     }
 
     private static void CheckSize(BattleUnit unit)
@@ -268,7 +290,9 @@ internal sealed class BattlePathfinder
         ResetNodes(_nodes);
         var start = _map.TileIndex(startPosition);
         Connect(_nodes, start, default, -1, 0, endPosition);
-        var open = new OpenSet(_nodes);
+        // (The open set is the pathfinder's own, as the reference's: a search leaves it empty or with entries nothing reads, so it is cleared, not rebuilt.)
+        var open = _open ??= new OpenSet(_nodes);
+        open.Clear();
         open.Push(start);
         while (!open.IsEmpty)
         {
@@ -349,6 +373,8 @@ internal sealed class BattlePathfinder
         private readonly List<(int Node, short Cost, byte Entry)> _heap = [];
 
         public bool IsEmpty => _heap.Count == 0;
+
+        public void Clear() => _heap.Clear();
 
         public void Push(int tile)
         {

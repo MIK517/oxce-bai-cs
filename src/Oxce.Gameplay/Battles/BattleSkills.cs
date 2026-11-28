@@ -4,24 +4,6 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
 
-/// <summary>The reasons the skills refuse (Phase 7 branch 6 S15).</summary>
-internal static class BattleSkillReasons
-{
-    internal static readonly CampaignReason NotOffered = new("battle.skill-not-offered",
-        "The unit is no soldier, or the skill is not one of the first five the soldier offers (its soldier bonuses, a cost in time units or mana, and the psi skill it needs).");
-
-    internal static readonly CampaignReason ActionUnsupported = new("battle.skill-action-unsupported",
-        "The skill primes or unprimes its weapon, or turns, walks, kneels, rethinks or fights at close quarters: the reference runs these from the player's targeting click (a priming with the fuse the action last held, a turn paid per eighth), and the battle keeps no player action between commands (the client of Phase 7 branch 6 S27 owns the click).");
-
-    internal static readonly CampaignReason WeaponMismatch = new("battle.skill-weapon-mismatch",
-        "The weapon is not the one the skill chooses for the unit (the named items, then the type of item the skill names, in the hands, the special weapons and the inventory).");
-
-    internal static readonly CampaignReason ActionMismatch = new("battle.skill-action-mismatch",
-        "The attack is not the action the skill targets.");
-
-    internal const string NeedsItem = "STR_SKILL_NEEDS_ITEM";
-}
-
 /// <summary>
 /// Skills (Phase 7 branch 6 S15): <c>BattleUnit::skillMenuCheck</c>, <c>SkillMenuState</c> (the menu of the soldier's skills with the weapon each chooses and what it costs),
 /// <c>SkillMenuState::btnActionMenuItemClick</c> and <c>TileEngine::skillUse</c> with the <c>skillUseUnit</c> hook. A skill's action goes on as the weapon's own would: an <see cref="Attack"/> with

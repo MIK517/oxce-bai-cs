@@ -15,26 +15,27 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-11-21) |
-| S1 session queries and unit ownership (B1, B4) | Done (uncommitted, awaiting audit) |
-| S2 per-viewer events (B2) | Done (uncommitted, awaiting audit) |
-| S3 host clock (B3) | Done (uncommitted, audit findings closed) |
-| S4 contracts and layering (B5) | Done (uncommitted, awaiting audit) |
-| S5 one projection per rule family (A5, first part) | Done (uncommitted, awaiting audit) |
-| S6 rule references on units and items (A5, second part) | Done (uncommitted, audit findings closed) |
-| S7 battle script object model (C2, first part) | Done (uncommitted, audit findings closed; its 20 left-out declarations are S8's: 11 bound, 9 refused at the gate) |
-| S8 the visibility script family end to end (C2, second part) | Done (uncommitted, audit findings closed) |
-| S9 the end of a side's turn | Done (uncommitted, awaiting audit) |
-| S10 the start of a unit's turn, environmental conditions | Done (uncommitted, awaiting audit) |
-| S11 morale, panic and the `EndTurn` command | Done (uncommitted, audit findings closed except the ones named in its section) |
-| S12 reinforcements | Done (uncommitted, awaiting audit) |
-| S13 psi | Done (uncommitted, awaiting audit) |
-| S14 item uses: medikit, scanner, mind probe | Done (uncommitted, awaiting audit) |
-| S15 skills | Done (uncommitted, awaiting audit) |
-| S16 the AI turn driver | Done (part 1 committed; part 2 uncommitted, audit findings closed: the pick-up, the tile sight cache, the AI side's panic flag and the part-1 tests the audit listed) |
-| S17 classic AI, the decision | Done (uncommitted, audited and fixed) |
-| S18 classic AI, the moves | Done (uncommitted, audit findings closed) |
-| S19a classic AI, the attacks but the blaster's waypoints | Done (uncommitted, audit findings closed) |
-| S19b classic AI, the blaster's waypoints and the pathfinder's missile move | Done (uncommitted, awaiting audit) |
+| S1 session queries and unit ownership (B1, B4) | Done (committed; the branch audit of S0-S19b fixed) |
+| S2 per-viewer events (B2) | Done (committed; the branch audit of S0-S19b fixed) |
+| S3 host clock (B3) | Done (committed, audit findings closed) |
+| S4 contracts and layering (B5) | Done (committed; the branch audit of S0-S19b fixed) |
+| S5 one projection per rule family (A5, first part) | Done (committed; the branch audit of S0-S19b fixed) |
+| S6 rule references on units and items (A5, second part) | Done (committed, audit findings closed) |
+| S7 battle script object model (C2, first part) | Done (committed, audit findings closed; its 20 left-out declarations are S8's: 11 bound, 9 refused at the gate) |
+| S8 the visibility script family end to end (C2, second part) | Done (committed, audit findings closed) |
+| S9 the end of a side's turn | Done (committed; the branch audit of S0-S19b fixed) |
+| S10 the start of a unit's turn, environmental conditions | Done (committed; the branch audit of S0-S19b fixed) |
+| S11 morale, panic and the `EndTurn` command | Done (committed, audit findings closed except the ones named in its section) |
+| S12 reinforcements | Done (committed; the branch audit of S0-S19b fixed) |
+| S13 psi | Done (committed; the branch audit of S0-S19b fixed) |
+| S14 item uses: medikit, scanner, mind probe | Done (committed; the branch audit of S0-S19b fixed) |
+| S15 skills | Done (committed; the branch audit of S0-S19b fixed) |
+| S16 the AI turn driver | Done (both parts committed, audit findings closed: the pick-up, the tile sight cache, the AI side's panic flag and the part-1 tests the audit listed) |
+| S17 classic AI, the decision | Done (committed, audited and fixed) |
+| S18 classic AI, the moves | Done (committed, audit findings closed) |
+| S19a classic AI, the attacks but the blaster's waypoints | Done (committed, audit findings closed) |
+| S19b classic AI, the blaster's waypoints and the pathfinder's missile move | Done (committed; the branch audit of S0-S19b fixed) |
+| Audit fixes (the branch audit of S0-S19b) | Done: every High and Medium finding closed, and the Lows ([Branch audit fixes](#branch-audit-fixes-the-audit-of-s0-s19b)) |
 | S20 classic AI, psi, healing and charging | Not started |
 | S21 brutal AI, reach and cover | Not started |
 | S22 brutal AI, turn order and attacks in place | Not started |
@@ -44,7 +45,7 @@ helpers) is in [its "Next"](battle-combat-status.md#next).
 | S26 battlescape client, the turn | Not started |
 | S27 battlescape client, item uses, psi and skills | Not started |
 | S28 acceptance | Not started |
-| Branch audit | Not started |
+| Branch audit (after S25) | Not started |
 
 ## S0 — Planning (2026-11-21)
 
@@ -143,6 +144,8 @@ Refusals this branch adds:
 - The interim `battle.ai-turn-unsupported` (S11 until S25, narrowed by S20): `EndTurn` refused before any change while
   a side it would run (an AI-controlled one) has a live unit, an unconscious unit that can wake, a unit that a death
   or blast could convert or spawn, or (from S12) a wave that brings one, whose AI is not ported yet.
+- The interim `battle.human-side-ai-units-unsupported` (the branch audit fixes until S25): `EndTurn` refused before any change when the side it would stop at is a human-played hostile or neutral side holding an
+  AI-controlled unit (by its own or its home controller: a mind-controlled alien counts), a unit whose death would spawn one, a primed spawning item or a wave that brings one; the AI never thinks for such a unit.
 - The interim `battle.reinforcements-unsupported` in `EndTurn` and the briefing (S11 until S12) is retired by S12.
 - `battle.save-after-start-waves-unsupported` (S12): no save in the inventory phase once a turn-0 wave came to its odds (the reference cannot save before turn 1; a reload would run the wave again). It ends when the first turn starts.
 - The interim `battle.unit-new-turn-unsupported` (S9) is retired by S10: the units' own turns are ported.
@@ -196,7 +199,7 @@ Port structure, no reference function. Plan row: [S2](phase-7-plan.md#branch-6--
   explored one). A command's own result events (`UnitSelected`, the inventory and reserve events and the like) are
   stamped in `BattleRuntime.Guard` when the result is assembled. The stamps live until the next command empties the sink.
 - **One table, `BattleEventAudience`.** Per event type: the unit IDs it names, whether only the unit's own faction hears it,
-  and what a viewer who does not see them gets. A test requires every `ICampaignEvent` of the `Battles` namespace to be in
+  and what a viewer who does not see them gets. A test requires every battle `ICampaignEvent` (in `Oxce.Gameplay.Contracts` since S4) to be in
   the table, the place table or `UnitLess`, so a branch 6 event cannot be added unfiltered. A battle event with a rule and no
   stamp is dropped (the filter fails closed), and with no battle in play the battle's events are dropped.
   - Dropped when the unit it is about is unseen: `UnitHit`, `UnitDied`, `UnitKnockedOut`, `UnitIgnited`,
@@ -422,7 +425,7 @@ Reference: `Savegame/BattleUnit.cpp` (`ScriptRegister`, the `*Script` wrappers a
 - **The `ByFaction` getters are not callable.** `getTurnsSinceSpottedByFaction` and `getTurnsLeftSpottedForSnipersByFaction` (and the two setters) take a
   `UnitFaction` the script metadata leaves out, so the reference's `overloadCustomProc` never matches them and no script compiles a call. `ScriptCompiler.ReferenceUncallableBindings`
   makes them an unknown operation here too, and `Reachable` leaves them out (the catalog lists them with a parameter fewer than the native function has).
-- **Decisions.** A unit off the map reads position (-1, -1, -1) (the reference's value for a unit outside the map); `getWalkingPhase` is 0 (the walking
+- **Decisions.** `getPosition` of a unit off the map is where it lies (`RestingPosition`, the reference's `_pos`), (-1, -1, -1) only for a carried body (branch audit A1); `getWalkingPhase` is 0 (the walking
   animation phase is client state in this port); `getReactionScore` truncates with the x64 conversion (NaN and out of range become `int.MinValue`).
   `RuleUnit` is the family value (`rules.Units[...]`), not its battle projection, and a soldier has none. Made internal for the bindings:
   `BattleState.IsFearable`, `IsWoundable`, `ReduceByBravery`, `ReduceByResistance`, `IntelligenceOf`, `GlowRange`, `Glows`, `HandItem`.
@@ -672,7 +675,7 @@ Reference: `BattlescapeGame::handlePanickingPlayer`, `handlePanickingUnit`, `Uni
   the environment and no autosave then; the autosave at turns 5 and 10 and not 4, carrying its turn; the bug hunt at each new X-COM turn; save and reload at the next player turn; a loaded battle's panics run as a command; the rule
   read), and `BattleEventFilterTests` (`UnitPanicked` is shown to the viewers that see the unit). Mutation-checked (each fails tests): the autosave frequency, the outcome gate, the panic's morale, the berserk's flag, the
   reaction's flag, the single `abortTurn`, the load's command wrapper, the bug hunt call, the primed-item refusal, the door refusal.
-- Not ported: `canPanic` (psi and the AI, S13 and S16), the panic and berserk sounds and their game-RNG draw (ADR 0042), the message box (a client matter), `setWantToEndTurn`, `areAllEnemiesNeutralized` (off with `battleAutoEnd`).
+- Not ported: `canPanic` (the AI's reads, `AIModule.cpp:2872` and `5026`, S20 and S23; the psi attack's read is S13's), the panic and berserk sounds and their game-RNG draw (ADR 0042), the message box (a client matter), `setWantToEndTurn`, `areAllEnemiesNeutralized` (off with `battleAutoEnd`).
   Left to later slices: the AI turn (S16 and after), the reinforcements (S12), the client's end turn button and the first turn's autosave (S26).
 - Audit findings (S11, 19 and one new): closed by code and tests except what is left here. The battle's current side: the reference does not save it, so the port does not either and refuses saving off X-COM's turn
   (`ABattleOnAHostileOrNeutralSidesTurnIsNotSavedBecauseTheReferenceSavesNoSide`); a loaded battle on a hostile side's turn cannot exist, so there is nothing to test (the `Side != Player` term in
@@ -750,10 +753,10 @@ Ported from `ActionMenuState` (the psi amp's lines), `BattlescapeGame::primaryAc
 - Ownership follows (the plan's rule): a mind controlled unit's `Controller` becomes the attacker's (the neutral conversion: the AI), and `HomeController` keeps its own (saved in the port block as `homeController` and `homePlayerSlot`, so a load keeps it) for `PrepareNewTurn`, which gives it back with its faction; a unit
   controlled back to its original faction takes it back at once. A unit of the player's side commands it at once (`SelectionUnit` asks the faction).
 - Events: `UnitPsiAttacked(attacker, weapon, target, kind, success)` (filtered like the melee event: an unseen attacker is blanked) and `UnitMindControlled(unit, controller, faction, controller's slot)`, with `BattleEventAudience` rows.
-- The menu: `AimMenu` lists the mind control, panic and use lines after the hit (no accuracy; the use line needs `psiAttackName` and a cost; with no psi skill only the throw shows); `AimView` answers null for them. The psi amp no longer sets
+- The menu: `AimMenu` lists the mind control, panic and use lines after the hit (no accuracy; the use line needs a cost only: an empty `psiAttackName` is still a line, as in `ActionMenuState`; with no psi skill only the throw shows); `AimView` answers null for them. The psi amp no longer sets
   `BattleAimMenuView.Unsupported`. `YAML`: `accuracyMindControl` and `costMindControl` are the keys; the amp's `maxRange` and `psiTargetMatrix` or `targetMatrix` apply.
 - Not ported: the infobox of the result (`psiAttackMessage`) and the animations (presentation); the psi cursor's chance (`Map::drawTerrain`'s psi accuracy figure: a query for S27 to add); `psiButtonAction` (the client's button picks the
-  amp's first action, S27); a hostile or neutral attacker's command (a command needs a unit of the player's side; the AI's psi, S20 and S23, will call `PsiAttackState` after `AIModule::validTarget`'s knowledge). A psi attack with no attacker
+  amp's first action, S27); a hostile or neutral attacker's command (a battle command exists only on X-COM's turn, `SelectionAvailable`, so none reaches `PsiAttackAction`, pinned by a test; the AI's psi, S20 and S23, will call `PsiAttackState` after `AIModule::validTarget`'s knowledge). A psi attack with no attacker
   or weapon fails (ADR 0042). The client's `BattleViewModel.Choose` refuses the three new kinds with `battle.psi-unsupported` until S27.
 - Audit findings closed: the power zeroing and the `Use`-only blast, the bravery cut, the sight recalculation and the AI rewire after a mind control, the once-per-victim and cosmetic credit, the kill's fields, the experience mode on a use and
   on a mind control, the no-attacker failure and the client's psi lines each have a test (checked to fail without the code); `Attack` with `Use` on a medikit, scanner or mind probe is `battle.item-use-unsupported`;
@@ -893,16 +896,16 @@ Done (part 2):
 - `BattleDoors.UnitOpensDoor` still returns a nullable refusal that is always null (the reference returns the door code only); dropping it touches the door tests' call sites and is left for a cleanup.
 - The `ai` constants beyond those branch 5 reads (`pickUpWeaponsMoreActively` is read) need no work; check `fireChoice*`, `extendedFireModeChoice`, `respectMaxRange` against S19's needs.
 
-## S17 — The classic AI's decision (done, uncommitted, audited and fixed)
+## S17 — The classic AI's decision (done, committed, audited and fixed)
 
 Reference: `AIModule::think` (the non-brutal path), `evaluateAIMode`, `countKnownTargets`, `getSpottingUnits`, `selectNearestTarget`, `selectClosestKnownEnemy`, `selectRandomTarget`, `selectPointNearTarget`, `validTarget`, `visibleToAnyFriend`.
 
 - Done: `BattleAiClassic.cs` has `ClassicAiMemory` (the unsaved `AIModule` fields on `BattleAiState.Classic`: the five actions, the escape and ambush time units, the counts, `_reachable`; `AIModule::reset` clears the time units in `BattleTurns`'s
   player half-turn loop), `IClassicAiMoves` (the seam for S18's `setupEscape`, `setupAmbush`, `setupAttack`, `setupPatrol` and `findFirePoint`), `ClassicAiDecider` (an `IBattleAiDecider`), and on `BattleState` `ValidAiTarget`, `VisibleToAnyFriend`,
-  `CountKnownTargets`, `SpottingUnits`, `SelectNearestTarget`, `SelectClosestKnownEnemy`, `SelectRandomTarget`, `SelectPointNearTarget`, `ClassicThink` and `EvaluateAiMode`. The mod's `ai.targetWeightThreatThreshold` (default 50) is read
+  `CountKnownTargets`, `AiSpottingUnits`, `SelectNearestTarget`, `SelectClosestKnownEnemy`, `SelectRandomTarget`, `SelectPointNearTarget`, `ClassicThink` and `EvaluateAiMode`. The mod's `ai.targetWeightThreatThreshold` (default 50) is read
   (`CampaignCombatSettings.AiTargetWeightThreatThreshold`) and the unit rule's `isLeeroyJenkins` (`RuntimeUnitRule.IsLeeroyJenkins`); `BattlePathfinder.PathLength`. The mission type of a hand-built battle can be set by tests (`BattleState.MissionType` has an internal setter).
 - Refusals in the decider: a brutal unit (S21) and a Leeroy Jenkins unit (S20) throw `InvalidOperationException` (the decider is not installed in a running game, so they are not reachable from a command). `charging` is not carried (S20): `think`'s and
-  `evaluateAIMode`'s charging branches are left out. `handleAI` never reads `BattleAction::run` for the classic AI, so the escape's `run` is not copied. A soldier's `isLeeroyJenkins` is read through the campaign link (`SoldierOf(...).Personal.IsLeeroyJenkins`, true by default and for a soldier the link does not know), so a soldier the reference treats as Leeroy Jenkins refuses too; the option's brutalAI 2 is not carried.
+  `evaluateAIMode`'s charging branches are left out. the escape's `run` is copied by S18 (`handleAI` reads it). A soldier's `isLeeroyJenkins` is read through the campaign link (`SoldierOf(...).Personal.IsLeeroyJenkins`, true by default and for a soldier the link does not know), so a soldier the reference treats as Leeroy Jenkins refuses too; the option's brutalAI 2 is not carried.
 - Faithful quirk: `selectNearestTarget` runs before `_reachable`, `_melee` and `_rifle` are set in `think`, so it reads the previous think's.
 - `selectNearestTarget` measures a shot's origin with an action of no type (`BattleSight.OriginVoxel(unit, type, target)`, which reads no weapon: the reference's weapon matters there only under `battleRealisticAccuracy`, which is not carried).
 - Faithful details the tests pin: `Pathfinding::calculate`'s straight (Bresenham) path ignores `maxTUs`, so `selectPointNearTarget` finds a point in a straight line whatever the unit's time units; of equally near points the first in the x, y, z scan stays (the strict `<`);
@@ -914,16 +917,15 @@ Reference: `AIModule::think` (the non-brutal path), `evaluateAIMode`, `countKnow
   Mutation checks that failed the tests: the known-enemy combat factor, the spotting distance, the walk's number decrement, the per-turn reset, the threat comparison, the prime's four time units, the nearest-target tie, the aggression-1 reserve, the ambush to escape fallback, the combat and escape held-mode factors, the unusable weapon's reset, the spotters threshold, the hostile-only escape of 5.
 - Left for the next slices: `IClassicAiMoves` has no implementation (S18) and no decider is installed in a running game; S19 and S20 fill the attack and psi actions it reads; the content-state dump and compiled-cache tests pass with `IsLeeroyJenkins` and `AiTargetWeightThreatThreshold`.
 
-## S18 — The classic AI's moves (done, uncommitted, audit findings closed)
+## S18 — The classic AI's moves (done, committed, audit findings closed)
 
 Reference: `AIModule::setupPatrol`, `setupAmbush`, `setupAttack`, `setupEscape`, `findFirePoint`, `getNodeOfBestEfficacy`, `freePatrolTarget`; `SavedBattleGame::getPatrolNode`; `TileEngine::faceWindow`.
 
 - Done: `BattleAiMoves.cs` has `ClassicAiMoves` (the implementation of `IClassicAiMoves`, built on an `IClassicAiAttacks`) and on `BattleState` `SetupPatrol` (the reached node freed and the window peek, the nearest node on the unit's level, the base defense's shoot-the-module and walk-to-a-target-node
   branches with `ai.destroyBaseFacilities`, five tries, a node the unit cannot walk to dropped), `PatrolNode` (`getPatrolNode`: scouts and guards, the node ranks, the flags, small, flying, allocated, dangerous, fire, a big guard scouting; the unit that is lost starts from a random node), `SetupAmbush`, `SetupEscape`, `SetupAttack`
   (the order of psi, the blaster's waypoints, the sniper, the visible targets' choice, grenade, melee and shot, then the fire point), `FindFirePoint` (with `ai.extendedFireModeChoice` and the unit's `waitIfOutsideWeaponRange`), `NodeOfBestEfficacy` (`getNodeOfBestEfficacy`, for S19's grenade) and `FaceWindow` (moved from `AlienDeployment`).
-  The 11x11 tile search is shuffled into `ClassicAiMemory.TileSearchOrder` and the copied path is `PathBuffer`, so a think allocates nothing for them; `BattlePathfinder.CopyPathTo`. New rules: `RuntimeUnitRule.WaitIfOutsideWeaponRange`, `CampaignCombatSettings.AiExtendedFireModeChoice` and `AiDestroyBaseFacilities`; `BattleNode.TypeFlying` and `TypeSmall`.
+  The 11x11 tile search is shuffled into `ClassicAiMemory.TileSearchOrder` and the copied path is `PathBuffer`, so a think allocates nothing for them (the pathfinder and the discarded path lists are the branch audit's C1: see the audit fixes); `BattlePathfinder.CopyPathTo`. New rules: `RuntimeUnitRule.WaitIfOutsideWeaponRange`, `CampaignCombatSettings.AiExtendedFireModeChoice` and `AiDestroyBaseFacilities`; `BattleNode.TypeFlying` and `TypeSmall`.
 - `BattleAiAction.Run` (`BattleAction::run`): the escape sets it where the armor allows running (every odd try) and `ClassicThink` copies it; `AiWalk` finds the path as a normal walk and pays the steps as a run (`UnitWalkBState` uses `getMoveType()`; only the brutal AI's `wantToRun` changes the path).
-  This corrects S17's note that the escape's `run` is not read.
 - The attacks `setupAttack` calls (`psiAction`, `wayPointAction`, `sniperAction`, `selectMeleeOrRanged`, `grenadeAction`, `meleeAction`, `projectileAction`) are `IClassicAiAttacks`, which S19 and S20 implement; `UnportedClassicAiAttacks` throws `NotSupportedException` naming the missing one.
   No decider is installed in a running game, so `battle.ai-turn-unsupported` still refuses a side the AI plays and nothing reaches the throw.
 - Faithful quirks the tests pin: `canTargetUnit` with a potential unit scans the potential unit's real position (only the tile's terrain level differs), so the ambush's and the spotters' "hidden at the node" tests ask whether the unit as it stands now can be aimed at, and the ambush's virtual fire at the walking target
@@ -936,7 +938,7 @@ Reference: `AIModule::setupPatrol`, `setupAmbush`, `setupAttack`, `setupEscape`,
   Mutation checks that failed the tests: the guard's `< 1` link test, the escape's run flag (both the flag and its copy in the think), the escape's fire penalty, the extended fire mode scaling, the view sector bonus, the target-node search's `node != fromNode`, the ambush's "enemy cannot walk there" test (a civilian the player has spotted stands on a node: only the soldier's path is blocked), its level test (a level 1 node made reachable by hand), its 80 fast pass and `findFirePoint`'s spotter penalty (a tile's spotters differ by the 20-tile distance test of `getSpottingUnits`, which uses the tile's own position).
 - Left for the next slices: S19 and S20 implement `IClassicAiAttacks`; `ClassicAiDecider` is built on `new ClassicAiMoves(attacks)` and installed once they exist.
 
-## S19a — The classic AI's attacks but the blaster's waypoints (done, uncommitted, audit findings closed)
+## S19a — The classic AI's attacks but the blaster's waypoints (done, committed, audit findings closed)
 
 Reference: `AIModule::scoreFiringMode`, `extendedFireModeChoice`, `selectSpottedUnitForSniper`, `sniperAction`, `selectMeleeOrRanged`, `meleeAction`, `meleeAttack`, `projectileAction`, `grenadeAction`, `getTurnCostTowards`; `ProjectileFlyBState`'s danger zone of an AI unit's grenade.
 
@@ -952,7 +954,7 @@ Reference: `AIModule::scoreFiringMode`, `extendedFireModeChoice`, `selectSpotted
 - Not installed: no decider is installed in a running game, so `battle.ai-turn-unsupported` still stops every AI side. `ClassicAiAttacks.WayPointAction` (S19b ports it) and `PsiAction` throw `NotSupportedException` (the decider is built on `new ClassicAiMoves(new ClassicAiAttacks())` once S19b, S20 and S21 leave no unit reaching a refusal).
 - Left for S19b: `wayPointAction` and the pathfinder's missile move (done: see the next section).
 
-## S19b — The classic AI's blaster waypoints and the pathfinder's missile move (done, uncommitted, audit findings closed)
+## S19b — The classic AI's blaster waypoints and the pathfinder's missile move (done, committed, audit findings closed)
 
 Reference: `AIModule::wayPointAction`; `Pathfinding::calculate`, `aStarPath`, `getTUCost`, `getMovementType`, `isBlocked`, `isBlockedDirection`, `validateUpDown` and `bresenhamPath` with `BAM_MISSILE` and a missile target.
 
@@ -965,9 +967,37 @@ Reference: `AIModule::wayPointAction`; `Pathfinding::calculate`, `aStarPath`, `g
 - Audit fixes: `validateUpDown` takes its missile flag from the missile target (as the reference), not from `BAM_MISSILE`, so a walking unit asked with a target and a normal move (the brutal AI's way) goes up through a tile with no floor; the refusal inventory classes the S20 psi sentence as a Phase 7 boundary and the two missile argument guards as invariants; `UnportedClassicAiAttacks` says it is the default seam. New tests in `BattlePathfindingTests` (4 new, 1 extended; one terrain record with a grav lift floor with a loft): the grav lift floor's loft (it stops a missile entering the upper floor going up or leaving it going down, never the lower floor, never a walker), the overlap check that a flying unit meets and a missile does not (a known unit poking up from below), a soldier's missile passing a known enemy (no unit rules) where an alien's does not, the missile target's `validateUpDown`, and a fire-avoiding alien's missile step with no penalty where its walk has one. Mutation checks that failed the tests: the overlap gate's `!missile`, the missile flag from `bam`, the loft test's swapped tiles.
 - Not installed: `ClassicAiAttacks.PsiAction` still throws `NotSupportedException` (S20), and S21's brutal and S20's Leeroy units are refused, so no decider is installed in a running game and `battle.ai-turn-unsupported` stays.
 
+## Branch audit fixes (the audit of S0-S19b)
+
+The branch audit (the files `.agent-tmp/audit/battle-turns-ai-branch-{interim,A,B,C}.md`, at `12732350`) found 6 High, 10 Medium and 10 Low. All of the High and Medium findings are closed by a change and a test that fails without it, and so are the Lows. A second audit of these fixes
+(`.agent-tmp/audit/battle-turns-ai-audit-fixes.md`, X1-X10) is closed in the rows below. One row per finding:
+
+| Finding | State | What closes it |
+|---|---|---|
+| F3 (High) AI units on a human-played hostile side never think | closed (a named refusal, decided in the plan's interim refusals and ADR 0042 S12) | `HumanSideAiRefusal` in `EndTurnRefusal`: `battle.human-side-ai-units-unsupported` for a human-played hostile or neutral side holding an AI-controlled unit that could act, a spawning item or a wave that brings one, whatever decision is installed; S25 retires it. `BattleReinforcementTests.EndTurnIsRefusedWhenAWaveOrAnAiControlledUnitIsOnAHostileSideAHumanPlays`; the unit's controller is read through `HomeController` (X1: an alien X-COM mind controls returns to its own side's AI turn; `BattleEndTurnTests.EndTurnIsRefusedWhenAnAiAlienXcomMindControlsWouldReturnToAHostileSideAHumanPlays`, which also covers the original-faction arm) and the spawn-unit and primed-item arms have `BattleEndTurnTests.EndTurnIsRefusedWhenASpawnUnitOrAPrimedSpawningItemCouldMakeAnAiUnitOnAHostileSideAHumanPlays` (X3). A converted civilian (original faction hostile, neutral now) is still refused on a human-played hostile side: over-broad but named (X9, kept; S25 retires the refusal); the three tests that ran a wave through a human side now play the AI side with an idle decision |
+| A1 (High) `getPosition` of an out unit | closed | `UnitPosition` reads `RestingPosition`; `AnOutUnitReadsWhereItLies` |
+| B1 (High) `allowPsiStrengthImprovement` | closed | `CampaignBattles.SetBattle` builds the options from `CampaignOptions`; `BattleInventoryTests.TheBattleReadsTheCampaignsPsiStrengthImprovementOptionAndItsUnitsDo` |
+| B2 (High) `handleNonTargetAction`'s `BA_USE` pass | closed | `NonTargetUse` after a scanner use and a normal medikit screen's opening (ADR 0042 S14); `BattleItemUseTests.AScannerUseAndAMedikitScreenWithNoUseRunTheGameStateUpdateOfAScriptSoAPendingRevivalComes` |
+| B4 (High) a skill's medikit screen on a kit outside the hands | closed | `MedikitAction` runs as the skill's when a skill's screen is open on the item; `BattleSkillTests.ASkillsMedikitScreenOnAKitInThePackAnswersEveryButtonAtTheSkillsCostAndAPlainUseOfThePackKitIsRefused` |
+| B9 (High) a mind control's recovery has no script gate | closed (the existing refusal, extended; ADR 0042 S13) | the command gate asks `MindControlRecoveryRefusal` for a mind control only (X2: a psi amp's use line never reaches `psiAttack`, so it is not refused; X8: a sleeping unit's wake-up recovery is not the mind control's, so the gate skips it); `BattlePsiTests.AMindControlIsRefusedBeforeAnyChangeWhenAUnitsRecoveryIsScriptedAndAPanicIsNot` (the use line and a sleeping unit pass) |
+| F1 (Medium) status says "uncommitted" | closed | the Progress table and the S17 to S19b headings |
+| F2 (Medium) ADR 0042's panic flag | closed | the ADR's S11 entry states the S16 part 2 behaviour |
+| A2, B5 (Medium) three audience rows with no test | closed | `BattleEventFilterTests.APsiAttackShowsTheSideTheViewerSeesAndIsDroppedWhenItSeesNeither`, `AMedikitUseIsDroppedForAnUnseenHealerAndBlanksAnUnseenTarget`, `AMindControlIsDroppedForAnUnseenUnitAndBlanksAnUnseenController` |
+| A3 (Medium) a reason class in `Battles` | closed | `BattleSkillReasons` is in `Contracts`; `NamespaceLayeringTests.EveryBattleReasonClassLivesInTheContracts` |
+| B3 (Medium) a hostile attacker's psi knowledge | closed (the premise did not hold) | a battle command needs X-COM on turn (`SelectionAvailable`), so no hostile attacker reaches `PsiAttackAction`: `BattlePsiTests.ABattleCommandNeedsXcomOnTurnSoNoHostileOrNeutralAttackerReachesThePsiCommand`; the record and the code comment say so (ADR 0042 S13) |
+| B6 (Medium) the reloaded wave | closed | `BattleReinforcementTests.AReloadedBattleDeploysTheSameWaveAsOneThatWasNeverSavedAndKeepsTheRunsTheWavesMade` |
+| B7 (Medium) record drift | closed | the S13 section |
+| C1 (Medium) the AI's allocations | closed | one `BattleState.AiPathfinder` (reset when the options change) for the think, the moves, the pick-up and `IsAnyMovementPossible`; `BattlePathfinder.Plan` and `PlanMissile` for the searches that discard the path; one trajectory list per `ExplosiveEfficacy`. `AiWalk` keeps its own pathfinder (its path outlives the steps' door, sight and reaction checks). `BattleAiClassicTests.EveryThinkOfABattleSharesTheOnePathfinderAndAChangeOfOptionsMakesANewOne`, `BattlePathfindingTests.PlanLeavesTheSamePathInThePathfinderAsCalculateReturnsAndAMissilePlanTheSameAsCalculateMissile`. X5: the A* search reuses the pathfinder's own `OpenSet` (cleared, not rebuilt: the reference's `PathfindingOpenSet` member). Left, allocating per call: `FindReachableNodes` (its open set, reachable list and sorted node array), `CanAttack`'s five `BattleActionCost` per weapon, and `AiWalk`'s own pathfinder; S21's brutal AI and S28's timings measure them |
+| C2 (Medium) two thinks on one memory | closed | `BattleAiClassicTests.ASecondThinkOnTheSameMemoryForgetsTheWeaponKindAndTheBaseModuleTheFirstOneFound` |
+| Lows | A4, A5, A6, B8, B10, C3, C4, C5, F4, F5 closed | A4 and A5: the audience rows blank `LayoutsSaved` (for any viewer but X-COM's own, whether or not a unit is selected: X7) and the step count for a viewer that is not the unit's side (`BattleEventFilterTests`); C5: `ClassicThink` resets `Run` (`BattleAiClassicTests`); the rest are comment and record text |
+
+The three tests changed for F3 ran a wave through a human-played hostile side (`BattleEndTurnTests.EndTurnBringsAReinforcementWave...`, two in `BattleReinforcementTests`); the scanner tests that counted exactly one event now filter for `ItemScanned`, because the pass knocks out
+the stunned extra units those arenas set up.
+
 ## Next
 
-1. S20, the classic AI's psi, healing and charging (the plan's S20 row): `psiAction` (filling `ClassicAiAttacks.PsiAction`, which throws `NotSupportedException` now), `medikit_think`, `dont_think` (the Leeroy path of `think`), `meleeActionLeeroy`, `selectNearestTargetLeeroy`, `selectPointNearTargetLeeroy`, and the readers and clear sites of `BattleUnit.Charging` (S19a's note below). Then install `ClassicAiDecider(new ClassicAiMoves(new ClassicAiAttacks()))` as `BattleState.AiDecider` only when no unit can reach a refused attack (S21's brutal units), or it keeps `battle.ai-turn-unsupported`.
+1. S20, the classic AI's psi, healing and charging (the plan's S20 row): `psiAction` (filling `ClassicAiAttacks.PsiAction`, which throws `NotSupportedException` now), `medikit_think`, `dont_think` (the Leeroy path of `think`; the reference runs it after the counts `_knownEnemies`, `_visibleEnemies`, `_spottingEnemies`, `_melee` and `_reachable` are set and reads them, so the refusal at the top of `ClassicThink` moves below them, `AIModule.cpp:438-486`), `meleeActionLeeroy`, `selectNearestTargetLeeroy`, `selectPointNearTargetLeeroy`, and the readers and clear sites of `BattleUnit.Charging` (S19a's note in this item: "What S19a leaves to build on"). Then install `ClassicAiDecider(new ClassicAiMoves(new ClassicAiAttacks()))` as `BattleState.AiDecider` only when no unit can reach a refused attack (S21's brutal units), or it keeps `battle.ai-turn-unsupported`.
+   The branch audit fixes leave to build on: `BattleState.AiPathfinder` (the one pathfinder of the AI's searches; `BattlePathfinder.Plan` and `PlanMissile` calculate with no list returned), `BattleState.NonTargetUse`, `BattleState.HumanSideAiRefusal`, `BattleState.MindControlRecoveryRefusal`. `ClassicThink` now resets `_attackAction.run` as the reference does; S20's `meleeActionLeeroy` sets it.
    What S19b leaves to build on: `BattlePathfinder.CalculateMissile` and `BattleActionMove.Missile` (the brutal AI's missile calls, if any, take a `missileTarget` through `GetTuCost` and `IsBlockedDirection`), `BattleState.WayPointAction` and `ClassicAiMemory.CostLaunch`; `BattleAiAttacksTests`' `Blaster` and `Wall` helpers and `BattlePathfindingTests`' `Missile` and `Other` helpers. The only open refusal of `ClassicAiAttacks` is `PsiAction`.
    What S19a leaves to build on (`BattleAiAttacks.cs`): `ClassicAiAttacks` (the `IClassicAiAttacks` implementation), `BattleState.ScoreFiringMode`, `ExtendedFireModeChoice`, `SelectSpottedUnitForSniper`, `SniperAction`, `SelectMeleeOrRanged`, `MeleeAction` (sets `BattleUnit.Charging`, unsaved; S20 ports its readers, the walk, the think and the mode evaluation, and its clear sites: `AIModule.cpp:452`, `627`, `640`, `691`, `3491` and `UnitWalkBState.cpp:514`), `ProjectileAction`, `GrenadeAction`, `TurnCostTowards`; the scratch costs on `ClassicAiMemory` (`CostAuto`, `CostSnap`, `CostAimed`, `CostThrow`, `CostMelee`, `GrenadeAttack`, `SniperTargets`, `SniperTypes`); the three `ai:` keys (`CampaignCombatSettings.AiRespectMaxRange`, `AiFireChoiceIntelCoeff`, `AiFireChoiceAggroCoeff`); the AI throw's danger zone in `ThrowImpact`; `BattleAiAttacksTests`' arena (`Build` with `stab` and `proxy`, `Armed`, `Thrower`, `Duelist`, `Crowd`, `Barrier`). Each method reads and fills the unit's `ClassicAiMemory`. S20 supplies `psiAction` and the Leeroy, healing and charging parts.
    What S18 leaves to build on: `BattleState.SetupPatrol`, `SetupEscape`, `SetupAmbush`, `SetupAttack`, `FindFirePoint`, `PatrolNode`, `FaceWindow`, `ClassicAiMemory.TileSearchOrder`, `PathBuffer`, `BattleAiAction.Run`; the arena helpers of `BattleAiMovesTests` (`Build` clears the map's nodes, `Reach`, `Spot`, `Extra`, `Nodes`) and the scripted `Attacks` fake.
@@ -986,7 +1016,7 @@ Reference: `AIModule::wayPointAction`; `Pathfinding::calculate`, `aStarPath`, `g
    `ReinforcementWaveBringsUnits`, `DetermineReinforcements` and the nested `WaveDeployer`), called from `RunEndTurn` and from `ConfirmBriefing`; a wave's units are AI-controlled units made as `AlienDeployment.AddAlien` makes them
    (`TempUnit`, `BattlePlacement.TryPosition`, `UnitEquipment.InitUnit`). `IsHumanSide(side)` is the test of a side a human plays; a human-played hostile side's units get the panics (ADR 0042). The
    refusals now open in this branch: `battle.ai-turn-unsupported` (until S25, narrowed by S20; it also stops a wave that would bring units to an AI-played side), `battle.outcome-unsupported` (branch 7),
-   `battle.turn-recovery-script-unsupported` (the scripted recovery forms, until the scripts are bound) and what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). Still unported from S9 and
+   `battle.human-side-ai-units-unsupported` (S25 retires it with `battle.ai-turn-unsupported`), `battle.turn-recovery-script-unsupported` (the scripted recovery forms, until the scripts are bound; a mind control asks it too) and what S8 left: `battle.visibility-script-binding-unsupported` (branch 8 owns its end). Still unported from S9 and
    S10: `BattleUnit.IsCheating` is set by the end of turn and read by the classic AI's decision (S17 to S19), and the unsaved counters S9 listed. S8's notes still hold: scripts run through `IBattleHooks`, a gate refuses unbound declarations before any change,
    `getInventoryItem` and `getSpecialItem` rebuild the unit's list on every call. Build on S6: a unit's rules are `unit.UnitRule` and `unit.Armor`, an item's are `item.Rule` and `item.BattleRule`; a code path
    that changes an item's type or a unit's armor must bind again (`BindRule`, `BindRules`). Build on S4: new battle commands, events, views and reasons go in `Oxce.Gameplay.Contracts`

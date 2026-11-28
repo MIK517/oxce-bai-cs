@@ -29,6 +29,9 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason AiTurnUnsupported = new("battle.ai-turn-unsupported",
         "A side the end of the turn would run is played by the AI and has a unit that could act (a live or an unconscious one, one that a death could convert to it, or one a reinforcement wave would bring); the AI's turn arrives with Phase 7 branch 6.");
 
+    internal static readonly CampaignReason HumanSideAiUnitsUnsupported = new("battle.human-side-ai-units-unsupported",
+        "The side the end of the turn would reach is played by a human but has a unit the AI controls that could act (a live or an unconscious one, one that a death could convert to it, or one a reinforcement wave would bring); the reference has no such side, and the AI's turn for those units arrives with Phase 7 branch 6.");
+
     internal static readonly CampaignReason OutcomeUnsupported = new("battle.outcome-unsupported",
         "The battle is over (a pending outcome was recorded); the debriefing and the return to the geoscape arrive with Phase 7 branch 7.");
 
@@ -163,4 +166,22 @@ internal static class BattlePsiReasons
 {
     internal static readonly CampaignReason TargetNotAllowed = new("battle.psi-target-not-allowed",
         "No unit the attacker may target with this psi action stands on the tile: nobody the attacker's side knows of, a unit the weapon's target matrix leaves out, an ally for a mind control, or a unit whose rules forbid a panic or a mind control.");
+}
+
+/// <summary>The reasons the skills refuse (Phase 7 branch 6 S15).</summary>
+internal static class BattleSkillReasons
+{
+    internal static readonly CampaignReason NotOffered = new("battle.skill-not-offered",
+        "The unit is no soldier, or the skill is not one of the first five the soldier offers (its soldier bonuses, a cost in time units or mana, and the psi skill it needs).");
+
+    internal static readonly CampaignReason ActionUnsupported = new("battle.skill-action-unsupported",
+        "The skill primes or unprimes its weapon, or turns, walks, kneels, rethinks or fights at close quarters: the reference runs these from the player's targeting click (a priming with the fuse the action last held, a turn paid per eighth), and the battle keeps no player action between commands (the client of Phase 7 branch 6 S27 owns the click).");
+
+    internal static readonly CampaignReason WeaponMismatch = new("battle.skill-weapon-mismatch",
+        "The weapon is not the one the skill chooses for the unit (the named items, then the type of item the skill names, in the hands, the special weapons and the inventory).");
+
+    internal static readonly CampaignReason ActionMismatch = new("battle.skill-action-mismatch",
+        "The attack is not the action the skill targets.");
+
+    internal const string NeedsItem = "STR_SKILL_NEEDS_ITEM";
 }

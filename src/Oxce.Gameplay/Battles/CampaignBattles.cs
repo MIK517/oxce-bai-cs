@@ -51,7 +51,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void SetBattle(BattleState? battle)
     {
         _battle = battle;
-        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, VisibilityHooksOf(battle));
+        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, VisibilityHooksOf(battle),
+            // The one user option the campaign already holds (saved, fixable by a mod): a psi attack trains its victim's psi strength as the labs do.
+            BattleOptions.Default with { AllowPsiStrengthImprovement = campaign.Options.AllowPsiStrengthImprovement });
     }
 
     /// <summary>
@@ -121,6 +123,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // A visibility script that calls a binding the script host lacks is refused, as are the combat hooks and the stat bonuses written
             // as code (branch 8's).
             if (command is IBattleCommand && running.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
+            // A mind control runs the victim's time and energy recovery, whose scripts are branch 8's too.
+            if (command is Attack { Kind: BattleAimKind.MindControl } &&
+                running.MindControlRecoveryRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)) is { } recovery) return Blocked(recovery);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });

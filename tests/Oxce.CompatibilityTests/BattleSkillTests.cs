@@ -303,6 +303,26 @@ public sealed class BattleSkillTests
     }
 
     [Fact]
+    public void ASkillsMedikitScreenOnAKitInThePackAnswersEveryButtonAtTheSkillsCostAndAPlainUseOfThePackKitIsRefused()
+    {
+        var (arena, gun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        arena.Battle.RemoveItem(gun);
+        var kit = Carry(arena, "MED", "STR_BACK_PACK");
+        (kit.HealQuantity, kit.StimulantQuantity, kit.PainKillerQuantity) = (3, 2, 2);
+        Assert.Null(Choose(arena, "SKILL_MED"));
+        Assert.IsType<MedikitOpened>(arena.Battle.Events.Drain()[1]);
+        Assert.Null(arena.Battle.MedikitAction(BattleResearchGate.Everything, arena.Soldier.Id, kit.Id, BattleMedikitAction.Stimulant, 0));
+        Assert.Equal(94, arena.Soldier.TimeUnits);
+        Assert.Null(arena.Battle.MedikitAction(BattleResearchGate.Everything, arena.Soldier.Id, kit.Id, BattleMedikitAction.PainKiller, 0));
+        Assert.Equal(88, arena.Soldier.TimeUnits);
+        // No screen is open for a plain command: a kit outside the hands is no weapon.
+        var (plain, plainGun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        plain.Battle.RemoveItem(plainGun);
+        var plainKit = Carry(plain, "MED", "STR_BACK_PACK");
+        Assert.NotNull(plain.Battle.MedikitAction(BattleResearchGate.Everything, plain.Soldier.Id, plainKit.Id, BattleMedikitAction.Stimulant, 0));
+    }
+
+    [Fact]
     public void ASkillThatUsesAMedikitOfTheHealTypeRunsItOnceForTheSkillsCost()
     {
         var (arena, gun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");

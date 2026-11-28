@@ -258,7 +258,7 @@ internal sealed partial class BattleState
             {
                 memory.Rifle = false;
                 attack.Weapon = melee;
-                memory.ReachableWithAttack = (memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules)).FindReachable(unit,
+                memory.ReachableWithAttack = (memory.Pathfinder ??= AiPathfinder).FindReachable(unit,
                     BattleActionCost.For(RequiredRules, BattleActionType.Hit, unit, melee), out _);
                 return;
             }
@@ -452,13 +452,13 @@ internal sealed partial class BattleState
         // second time for its action once a target is chosen, which cannot differ.)
         if (!cost.HaveTimeUnits()) return;
         var launchIndex = ActionIndex(BattleActionType.Launch)!.Value;
-        var pathfinder = memory.Pathfinder ??= new BattlePathfinder(this, RequiredRules);
+        var pathfinder = memory.Pathfinder ??= AiPathfinder;
         memory.AggroTarget = null;
         foreach (var other in _units)
         {
             if (memory.AggroTarget is not null) break;
             if (other.Position is not { } position || !ValidAiTarget(unit, other, true, true)) continue;
-            pathfinder.CalculateMissile(unit, position, other);
+            pathfinder.PlanMissile(unit, position, other);
             // An unloaded launcher is a crash in the reference; here it has no target to launch at.
             if (pathfinder.StartDirection != -1 && AmmoForActionWithMessage(weapon, launchIndex, out _, out _) is { } ammo &&
                 ExplosiveEfficacy(position, unit, ExplosionRadius(ammo, new BattleAttack(BattleActionType.Launch, unit, weapon, ammo)), memory.Difficulty) != 0)
@@ -475,7 +475,7 @@ internal sealed partial class BattleState
         var lastPosition = lastWayPoint;
         var current = lastWayPoint;
         var sight = Sight();
-        pathfinder.CalculateMissile(unit, aggro.RequiredPosition, aggro);
+        pathfinder.PlanMissile(unit, aggro.RequiredPosition, aggro);
         var direction = pathfinder.DequeuePath();
         while (direction != -1 && attack.Waypoints.Count < maxWaypoints)
         {

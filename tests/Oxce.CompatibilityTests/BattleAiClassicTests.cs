@@ -651,6 +651,44 @@ public sealed class BattleAiClassicTests
     }
 
     [Fact]
+    public void ASecondThinkOnTheSameMemoryForgetsTheWeaponKindAndTheBaseModuleTheFirstOneFound()
+    {
+        // AIModule::think resets _rifle, _blaster and _foundBaseModuleToDestroy before it reads the weapon: the re-think after a pick-up thinks again on the same memory.
+        var arena = Build();
+        var gun = GunFor(arena.Battle, arena.Alien);
+        Hold(arena, ClassicAiMemory.Patrol);
+        Think(arena, new Moves(), 1, 100);
+        var memory = arena.Alien.Ai!.Classic!;
+        Assert.True(memory.Rifle);
+        memory.Blaster = true;
+        memory.FoundBaseModuleToDestroy = true;
+        // The weapon is gone (it was dropped, or another is picked up): nothing of the first think's kind or module survives the second.
+        arena.Battle.RemoveItem(gun);
+        Think(arena, new Moves(), 1, 100);
+        Assert.Same(memory, arena.Alien.Ai!.Classic);
+        Assert.Equal((false, false, false), (memory.Rifle, memory.Blaster, memory.FoundBaseModuleToDestroy));
+        memory.AttackAction.Run = true;
+        Think(arena, new Moves(), 1, 100);
+        Assert.False(memory.AttackAction.Run);
+    }
+
+    [Fact]
+    public void EveryThinkOfABattleSharesTheOnePathfinderAndAChangeOfOptionsMakesANewOne()
+    {
+        // The reference has one Pathfinding for the battle; a think no longer builds a node array of its own.
+        var arena = Build();
+        Hold(arena, ClassicAiMemory.Patrol);
+        Think(arena, new Moves(), 1, 100);
+        var memory = arena.Alien.Ai!.Classic!;
+        var shared = arena.Battle.AiPathfinder;
+        Assert.Same(shared, memory.Pathfinder);
+        Think(arena, new Moves(), 1, 100);
+        Assert.Same(shared, memory.Pathfinder);
+        arena.Battle.Options = arena.Battle.Options with { Pathing = new BattlePathingOptions { BrutalAi = false } };
+        Assert.NotSame(shared, arena.Battle.AiPathfinder);
+    }
+
+    [Fact]
     public void AMeleeUnitSetsUpNoAmbush()
     {
         var arena = Build(more: static rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", "- type: STAB\n    battleType: 3\n    clipSize: -1\n  - type: GRENADE\n    battleType: 4\n    weight: 1"));
