@@ -171,6 +171,24 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
+    public void AMedikitScreenIsTheUsersOwnSidesAndAViewerThatOnlySeesTheHealerNeverLearnsTheTargetsState()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        var screen = new BattleMedikitView(FirstVehicle, "VEHICLE", 12, 40, 3, 55, 20, 60, [0, 1, 0, 0, 0, 0], 3, 2, 1);
+        var byAlien = new MedikitUsed(alien.Id, 70, FirstVehicle, BattleMedikitAction.Heal, 1, false, true, screen);
+        battle.Events.Add(byAlien);
+        var (player, hostile) = Shown(campaign, byAlien);
+        // The player sees the alien heal (its own vehicle target is shown) but not the vehicle's health, stun, morale or wounds; the alien's own side keeps the screen's view of what it healed.
+        Assert.Equal<ICampaignEvent>([byAlien with { Screen = null }], player);
+        Assert.Equal<ICampaignEvent>([byAlien with { TargetUnitId = -1 }], hostile);
+        // A user's own side keeps the view of its target even when the target is an unseen unit of the other side.
+        var byVehicle = new MedikitUsed(FirstVehicle, 71, alien.Id, BattleMedikitAction.Stimulant, 1, true, true, screen with { TargetUnitId = alien.Id });
+        battle.Events.Add(byVehicle);
+        Assert.Equal<ICampaignEvent>([byVehicle], Shown(campaign, byVehicle).Player);
+    }
+
+    [Fact]
     public void AMindControlIsDroppedForAnUnseenUnitAndBlanksAnUnseenController()
     {
         var (campaign, battle, _, alien) = Playing();

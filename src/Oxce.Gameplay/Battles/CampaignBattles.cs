@@ -508,8 +508,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public BattleSkillMenuView? QuerySkillMenu(BattleViewer viewer, int unitId) =>
         campaign.Read(() => _battle?.SkillMenu(viewer, unitId));
 
-    public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false) =>
-        campaign.Read(() => _battle?.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire));
+    public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
+        campaign.Read(() => _battle?.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
 
     /// <summary>What the battle asks of the saved game about research (<c>isResearched</c>, true in the debug mode).</summary>
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;

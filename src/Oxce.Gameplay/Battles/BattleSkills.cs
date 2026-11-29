@@ -194,7 +194,7 @@ internal sealed partial class BattleState
             if (!instantGrenade) return BattleAttackReasons.ForMessage(message);
             ArmInstantGrenade(weapon);
             MarkChanged();
-            Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false));
+            Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
             return null;
         }
 
@@ -221,7 +221,7 @@ internal sealed partial class BattleState
             ArmInstantGrenade(weapon);
             MarkChanged();
         }
-        Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost));
+        Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
         return null;
     }
 
@@ -252,7 +252,7 @@ internal sealed partial class BattleState
         return reason;
     }
 
-    private CampaignReason? RunSkillAction(BattleUnit unit, RuntimeSkillRule skill, Func<CampaignReason?> run)
+    private T RunSkillAction<T>(BattleUnit unit, RuntimeSkillRule skill, Func<T> run)
     {
         _actionSkill = (unit, skill);
         try

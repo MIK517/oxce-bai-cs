@@ -281,7 +281,19 @@ internal sealed partial class BattleState
             EmptyHandSpecialWeapon(unit) is { } empty ? new BattleTileItemView(empty.Id, empty.ItemType) : null,
             SpecialWeapons(unit).Select(static special => special.Id).ToArray(),
             unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand,
-            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit));
+            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit));
+    }
+
+    /// <summary>
+    /// <c>updateUiButton</c>'s psi button: the unit's psi amp special weapon unless it is the special button's one, when its rule has a panic or a use cost; <c>psiButtonAction</c> aims the panic
+    /// when the panic costs time units, else the use.
+    /// </summary>
+    private BattlePsiButtonView? PsiButton(BattleUnit unit)
+    {
+        if (SpecialWeapon(unit, RuntimeBattleItem.PsiAmpBattleType) is not { } amp || amp == SpecialIconWeapon(unit)) return null;
+        var costs = amp.BattleRule.ActionCosts;
+        if (costs.Of(RuntimeItemActionCosts.Panic).Cost.Time > 0) return new BattlePsiButtonView(amp.Id, BattleAimKind.Panic);
+        return costs.Of(RuntimeItemActionCosts.Use).Cost.Time > 0 ? new BattlePsiButtonView(amp.Id, BattleAimKind.Use) : null;
     }
 
     /// <summary>

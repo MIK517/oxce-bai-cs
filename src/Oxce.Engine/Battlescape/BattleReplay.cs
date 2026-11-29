@@ -88,6 +88,12 @@ public static class BattleReplay
                 case ItemUnprimed unprimed:
                     frames.Add(new(unprimed.UnitId, null, "Unprimed"));
                     break;
+                case UnitPsiAttacked psi:
+                    frames.Add(new(psi.UnitId, null, $"Unit {psi.UnitId} uses {psi.Kind} on unit {psi.TargetUnitId}: {(psi.Success ? "it works" : "it fails")}"));
+                    break;
+                case UnitMindControlled controlled:
+                    frames.Add(new(controlled.UnitId, null, $"Unit {controlled.UnitId} is under the control of unit {controlled.ControllerUnitId}"));
+                    break;
                 case UnitPanicked panicked:
                     frames.Add(new(panicked.UnitId, null, PanicText(panicked, localize)) { Center = true });
                     break;

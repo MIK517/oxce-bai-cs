@@ -47,14 +47,21 @@ public enum BattleMedikitAction
 /// </summary>
 public sealed record UseMedikit(int UnitId, int ItemId, BattleMedikitAction Action, int BodyPart = 1) : IBattleCommand, IUnitCommand;
 
-/// <summary>A medikit's use line found its target (<c>ActionMenuState::handleAction</c>): the medikit screen opens on it.</summary>
-public sealed record MedikitOpened(int UnitId, int ItemId, int TargetUnitId) : Campaigns.ICampaignEvent;
+/// <summary>
+/// What the medikit screen shows of the unit it works on (<c>MedikitState</c>: the unit's bars, the wounds of each body part in the order of <see cref="UseMedikit"/>'s body parts, and the uses the medikit
+/// has left of each action). Only the user's side is told: <see cref="MedikitUsed"/> shows it to the user's own viewers alone (the others see that a medikit was used, not the target's state).
+/// </summary>
+public sealed record BattleMedikitView(int TargetUnitId, string UnitType, int Health, int MaxHealth, int Stun, int Morale, int Energy, int MaxEnergy, IReadOnlyList<int> Wounds,
+    int HealUses, int StimulantUses, int PainKillerUses);
+
+/// <summary>A medikit's use line found its target (<c>ActionMenuState::handleAction</c>): the medikit screen opens on it, with what it shows (<see cref="Screen"/>).</summary>
+public sealed record MedikitOpened(int UnitId, int ItemId, int TargetUnitId, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent;
 
 /// <summary>
 /// A medikit was used on a unit (<c>TileEngine::medikitUse</c>, with the action and body part the <c>healUnit</c> script left): whether the target woke (it was unconscious and is no more over
 /// the out threshold) and whether the screen goes on (a normal medikit's does not once the target woke with no wounds left).
 /// </summary>
-public sealed record MedikitUsed(int UnitId, int ItemId, int TargetUnitId, BattleMedikitAction Action, int BodyPart, bool Revived, bool CanContinue) : Campaigns.ICampaignEvent;
+public sealed record MedikitUsed(int UnitId, int ItemId, int TargetUnitId, BattleMedikitAction Action, int BodyPart, bool Revived, bool CanContinue, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent;
 
 /// <summary>One blip of a scanner (<c>ScannerView::draw</c>): a tile with a unit that moved, and the blip's frame (0 to 5, a fifth of the unit's motion points).</summary>
 public readonly record struct BattleScanBlip(BattlePosition Position, int Frame);
@@ -91,6 +98,9 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
 
     /// <summary>The weapon is a psi amp: its use line is a psi attack, not a medikit's, scanner's or mind probe's.</summary>
     public bool IsPsiAmp { get; init; }
+
+    /// <summary>The weapon's use line takes a target tile with a unit (a psi amp's, a mind probe's): the client aims it. A medikit's and a scanner's use no target.</summary>
+    public bool UseAims { get; init; }
 
     /// <summary>The refusal code of the launch line's time unit and ammunition checks (<c>ActionMenuState</c> runs them before targeting), or "".</summary>
     public string LaunchRefusal { get; init; } = "";

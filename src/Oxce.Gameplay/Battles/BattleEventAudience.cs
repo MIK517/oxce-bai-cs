@@ -102,7 +102,7 @@ internal static class BattleEventAudience
         Add<MindProbed>(e => [e.UnitId], own: true);
         // A chosen skill is the user's own side's (the action it goes on to shows as that action's own events).
         Add<SkillUsed>(e => [e.UnitId], own: true);
-        Add<MedikitUsed>(e => [e.UnitId, e.TargetUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { TargetUnitId = v.Id(e.TargetUnitId) });
+        Add<MedikitUsed>(e => [e.UnitId, e.TargetUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { TargetUnitId = v.Id(e.TargetUnitId), Screen = v.Owns(e.UnitId) ? e.Screen : null });
         // A unit that changed sides shows to the viewers that see it; the one that controls it only when seen too.
         Add<UnitMindControlled>(e => [e.UnitId, e.ControllerUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { ControllerUnitId = v.Id(e.ControllerUnitId) });
         // A seen walk, turn or kneel shows the movement; the time units and energy it cost and why it stopped are its own side's.

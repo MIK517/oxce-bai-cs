@@ -100,7 +100,7 @@ internal sealed partial class BattleState
         if (type == RuntimeMedikit.Normal)
         {
             SetMedikitScreen(user, weapon, target);
-            Events.Add(new MedikitOpened(user.Id, weapon.Id, target.Id));
+            Events.Add(new MedikitOpened(user.Id, weapon.Id, target.Id, MedikitScreenView(weapon, target)));
             MedikitRemoveIfEmpty(weapon);
             NonTargetUse(user, weapon);
             return null;
@@ -195,6 +195,11 @@ internal sealed partial class BattleState
         user.MedikitScreenSkill = null;
     }
 
+    /// <summary>What <c>MedikitState</c> shows: the target's bars and wounds and the uses left of the medikit.</summary>
+    private static BattleMedikitView MedikitScreenView(BattleItem weapon, BattleUnit target) =>
+        new(target.Id, target.UnitType, target.Health, target.Stats.Health, target.StunLevel, target.Morale, target.Energy, target.Stats.Stamina, [.. target.FatalWounds],
+            weapon.HealQuantity, weapon.StimulantQuantity, weapon.PainKillerQuantity);
+
     private static int MedikitCharges(BattleItem weapon, BattleMedikitAction action) => action switch
     {
         BattleMedikitAction.Heal => weapon.HealQuantity,
@@ -216,7 +221,8 @@ internal sealed partial class BattleState
         if (canContinue && weapon.BattleRule.Medikit.Type == RuntimeMedikit.Normal) SetMedikitScreen(user, weapon, target);
         else CloseMedikitScreen(user);
         MedikitRemoveIfEmpty(weapon);
-        Events.Add(new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue));
+        Events.Add(new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
+            MedikitScreenView(weapon, target)));
         MarkChanged();
         ResolveFalls(out _);
         return null;

@@ -27,7 +27,7 @@ public sealed class BattleSkillTests
         "  - type: MEDH\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    medikitType: 1\n    medikitTargetSelf: true\n" +
         "  - type: AMP\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    accuracyMindControl: 100\n    costPanic: {time: 0}\n  ";
 
-    private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
+    internal const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
     /// <summary>The rules with the soldier listing <paramref name="skills"/>; <paramref name="unlisted"/> are more skill rules the soldier does not have.</summary>
     private static Func<string, string> Rules(string skills, string extra = "", string unlisted = "")
@@ -36,7 +36,7 @@ public sealed class BattleSkillTests
         return rules => Replaced(rules, "- type: GRENADE\n    battleType: 4", Items + "- type: GRENADE\n    battleType: 4") + Extra + extra + "\nsoldiers:\n  - type: RECRUIT\n    skills: [" + names + "]\nskills:\n" + skills + unlisted;
     }
 
-    private static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5)
+    internal static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5)
     {
         var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance, more: Rules(skills, extra));
         return Opened(arena, armed);
@@ -62,7 +62,7 @@ public sealed class BattleSkillTests
 
     private static CampaignReason? Choose(Arena arena, string skill) => arena.Battle.UseSkillAction(BattleResearchGate.Everything, arena.Soldier.Id, skill);
 
-    private static BattleItem Carry(Arena arena, string type, string slot, bool special = false)
+    internal static BattleItem Carry(Arena arena, string type, string slot, bool special = false)
     {
         var item = new BattleItem(arena.Battle.TakeItemId(), type) { OwnerUnitId = arena.Soldier.Id, Slot = slot, IsSpecialWeapon = special };
         arena.Battle.AddItem(item);
@@ -81,7 +81,7 @@ public sealed class BattleSkillTests
         Assert.Empty(arena.Battle.Events.Drain());
     }
 
-    private sealed class SkillHook : IBattleHooks
+    internal sealed class SkillHook : IBattleHooks
     {
         public List<(string Skill, BattleActionType Type, bool HaveTimeUnits, int? Weapon)> Seen { get; } = [];
 
@@ -263,7 +263,7 @@ public sealed class BattleSkillTests
         Assert.Equal((scanner.Id, 94), (Assert.IsType<ItemScanned>(events[1]).ItemId, arena.Soldier.TimeUnits));
     }
 
-    private static BattleItem CarryKit(Arena arena, string type)
+    internal static BattleItem CarryKit(Arena arena, string type)
     {
         var kit = Carry(arena, type, "STR_RIGHT_HAND");
         (kit.HealQuantity, kit.StimulantQuantity, kit.PainKillerQuantity) = (3, 2, 2);
@@ -409,7 +409,8 @@ public sealed class BattleSkillTests
             var (arena, gun) = Open(Skill, gun: gunText);
             arena.Soldier.TimeUnits = time;
             Assert.Null(Choose(arena, "SKILL_LAUNCH"));
-            Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_LAUNCH", BattleAimKind.Launch, gun.Id, false), Assert.Single(arena.Battle.Events.Drain()));
+            // The choice names the launcher's waypoint limit, for an aim of a weapon that is not in a hand.
+            Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_LAUNCH", BattleAimKind.Launch, gun.Id, false, "", 3, 0), Assert.Single(arena.Battle.Events.Drain()));
             Assert.Null(arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_LAUNCH", BattleAimKind.Launch, gun.Id,
                 () => arena.Battle.LaunchAction(BattleResearchGate.Everything, arena.Soldier.Id, gun.Id, [Far])));
             Assert.Equal(time - 7, arena.Soldier.TimeUnits);

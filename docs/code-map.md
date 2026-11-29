@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 8 | - |
-| [Oxce.Engine](#oxceengine) | 45 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 46 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 393 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 394 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -106,7 +106,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 45 files.
+`src/Oxce.Engine` - 46 files.
 
 ### `Oxce.Engine`
 
@@ -139,6 +139,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleBriefingScreen` (class) [BattleBriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleBriefingScreen.cs) - `BriefingState`: the mission's title, description and the target and craft lines.
 - `BattleCamera` (class) [BattleCamera.cs](../src/Oxce.Engine/Battlescape/BattleCamera.cs) - The battlescape camera's map-side state (`Camera`: `up`, `down`, `setViewLevel`, `centerOnPosition`, `toggleShowAllLayers`): the tile at...
 - `BattleInventoryScreen` (class) [BattleInventoryScreen.cs](../src/Oxce.Engine/Battlescape/BattleInventoryScreen.cs) - `InventoryState`: one unit's sections, carried items and the items on its tile, from `IBattleInventoryQuery`.
+- `BattleMedikitScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `MedikitState` (Phase 7 branch 6 S27): the screen a medikit's use line opens on the unit it chose.
+- `BattleScannerScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `ScannerState` and `ScannerView`: the 19 by 19 tiles around the unit that used a motion scanner, with a blip for each unit that moved (it...
+- `BattleMindProbeScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - The page a mind probe shows (`UnitInfoState` in the reference): the unit's bars, fatal wounds, statistics and the armor on each side, as...
 - `BattleNextTurnScreen` (class) [BattleNextTurnScreen.cs](../src/Oxce.Engine/Battlescape/BattleNextTurnScreen.cs) - `NextTurnState`: the screen that hides the map when a side's turn starts, with the turn (and the limit), the side, the environmental mess...
 - `BattleReplayFrame` (record struct) [BattleReplay.cs](../src/Oxce.Engine/Battlescape/BattleReplay.cs) - One beat of a replayed action: the unit it concerns, where a unit that moved now stands (a step or a fall; null for the others) and the l...
 - `BattleReplay` (class) [BattleReplay.cs](../src/Oxce.Engine/Battlescape/BattleReplay.cs) - Turns the events of a command into the frames the battlescape replays: the walk's steps and the shots, hits, blasts, deaths and reactions...
@@ -152,6 +155,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleUiContext.Color` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - Palette indices of the placeholder drawing.
 - `BattleViewModel` (class) [BattleViewModel.cs](../src/Oxce.Engine/Battlescape/BattleViewModel.cs) - A battlescape client's view of the battle (Phase 7 branch 3 S5): what the battle's queries answer for its viewer, its own selection and i...
 - `BattlescapeClient` (class) [BattlescapeClient.cs](../src/Oxce.Engine/Battlescape/BattlescapeClient.cs) - The battlescape screen (`BattlescapeState`) on the indexed loop: the level the camera shows as a flat plan of the tiles the viewer may se...
+- `BattlescapeClient.SpecialButtonKind` (enum) [BattlescapeClient.cs](../src/Oxce.Engine/Battlescape/BattlescapeClient.cs) - The buttons `updateUiButton` shows after the reserve buttons: the special weapon's, the skills' and the psi amp's.
 
 ### `Oxce.Engine.Diagnostics`
 
@@ -689,7 +693,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAimKind` (enum) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - The attacks a weapon offers that take aim (`ActionMenuState`'s throw, shots, launch and hit).
 - `BattleMedikitAction` (enum) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - The three things a medikit does (`BattleMediKitAction`'s values, which the `healUnit` script reads): heal a body part's wound, give a sti...
 - `UseMedikit` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - One of a medikit's three actions on the unit its use line chose (`MedikitState`'s buttons, Phase 7 branch 6 S14): a medikit of the normal...
-- `MedikitOpened` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - A medikit's use line found its target (`ActionMenuState::handleAction`): the medikit screen opens on it.
+- `BattleMedikitView` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - What the medikit screen shows of the unit it works on (`MedikitState`: the unit's bars, the wounds of each body part in the order of `Use...
+- `MedikitOpened` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - A medikit's use line found its target (`ActionMenuState::handleAction`): the medikit screen opens on it, with what it shows (`Screen`).
 - `MedikitUsed` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - A medikit was used on a unit (`TileEngine::medikitUse`, with the action and body part the `healUnit` script left): whether the target wok...
 - `BattleScanBlip` (record struct) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - One blip of a scanner (`ScannerView::draw`): a tile with a unit that moved, and the blip's frame (0 to 5, a fifth of the unit's motion po...
 - `ItemScanned` (record) [BattleAimContracts.cs](../src/Oxce.Gameplay/Contracts/BattleAimContracts.cs) - A motion scanner was used (`ScannerState`): the blips around the user (19 by 19 tiles, every level) and the way the user faces.
@@ -806,6 +811,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleTileItemView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - An item lying on a visible tile floor.
 - `BattleTileView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: `Tile::getShade`), the smoke and f...
 - `BattleLevelView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - One level of the map for a viewer: the map size and the tiles it may see, in index order.
+- `BattlePsiButtonView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The psi button (`BattlescapeState::updateUiButton`, `BattlescapeGame::psiButtonAction`, Phase 7 branch 6 S27): the unit's psi amp special...
 - `BattleUnitInfo` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - `BattlescapeState::updateSoldierInfo`: a viewer's own unit with its bars, hands, the hostile units it sees and its wounded (and burning)...
 - `BattlePathMarker` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - How a previewed step stands against the unit's time units, energy and reserve (`Pathfinding::refreshPath`'s marker colours).
 - `BattlePathStepView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - One tile of a previewed path: where the unit stands after the step, the direction it took (0-7, 8 up, 9 down), and the time units and ene...
@@ -1439,7 +1445,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 393 files.
+`tests/Oxce.CompatibilityTests` - 394 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1452,7 +1458,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>385 test classes</summary>
+<details><summary>386 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1471,6 +1477,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleCasualtyFollowUpTests` ([BattleCasualtyFollowUpTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyFollowUpTests.cs))
 - `BattleCasualtyTests` ([BattleCasualtyTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyTests.cs))
 - `BattleClientCombatTests` ([BattleClientCombatTests.cs](../tests/Oxce.CompatibilityTests/BattleClientCombatTests.cs))
+- `BattleClientItemUseTests` ([BattleClientItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleClientItemUseTests.cs))
 - `BattleClientMovementTests` ([BattleClientMovementTests.cs](../tests/Oxce.CompatibilityTests/BattleClientMovementTests.cs))
 - `BattleClientTurnTests` ([BattleClientTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleClientTurnTests.cs))
 - `BattleCombatGroundworkTests` ([BattleCombatGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatGroundworkTests.cs))

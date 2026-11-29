@@ -170,6 +170,7 @@ internal sealed partial class BattleState
             Waypoints = CurrentWaypoints(weapon),
             SprayWaypoints = battleRule.Combat.SprayWaypoints,
             IsPsiAmp = rule.BattleType == RuntimeBattleItem.PsiAmpBattleType,
+            UseAims = rule.BattleType is RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.MindProbeBattleType,
             LaunchRefusal = items.Any(static item => item.Kind == BattleAimKind.Launch) && LaunchPrecheck(unit, weapon) is { } unready ? unready.Code : "",
         };
     }
@@ -204,17 +205,26 @@ internal sealed partial class BattleState
     /// find, without drawing.
     /// </summary>
     internal BattleAimView? AimView(BattleResearchGate research, BattleViewer viewer, int unitId, int itemId, BattleAimKind kind,
-        BattlePosition target, bool forceFire)
+        BattlePosition target, bool forceFire, string skill = "")
     {
         ArgumentNullException.ThrowIfNull(research);
         if (kind is BattleAimKind.Launch or BattleAimKind.Hit or BattleAimKind.Prime or BattleAimKind.Unprime or BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use)
             return null;
+        if (ViewersUnitOnTurn(viewer, unitId) is not { } skillUnit) return null;
+        if (string.IsNullOrEmpty(skill)) return AimViewOf(research, viewer, unitId, itemId, kind, target, forceFire);
+        // A skill's shot (Map::drawTerrain reads the action's skillRules): the weapon is found wherever the soldier carries it and the cost is the skill's.
+        if (OfferedSkill(skillUnit, skill) is not { } skillRule || (int)AimType(kind) != skillRule.TargetMode) return null;
+        return RunSkillAction(skillUnit, skillRule, () => AimViewOf(research, viewer, unitId, itemId, kind, target, forceFire));
+    }
+
+    private BattleAimView? AimViewOf(BattleResearchGate research, BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire)
+    {
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon || !Contains(target)) return null;
         var targetTile = Map.TileIndex(target);
         if (!ViewerKnowsTile(viewer, targetTile)) return null;
         var type = AimType(kind);
         var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire };
-        var cost = BattleActionCost.For(RequiredRules, type, unit, weapon);
+        var cost = OwnActionCost(type, unit, weapon);
         var shortfall = cost.Shortfall();
         var canPay = shortfall == BattleActionShortfall.None;
         // An item can be thrown whatever canUseWeapon says (ActionMenuState skips it for a throw).

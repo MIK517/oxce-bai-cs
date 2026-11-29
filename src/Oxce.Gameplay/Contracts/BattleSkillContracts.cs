@@ -26,5 +26,7 @@ public sealed record UseSkill(int UnitId, string SkillId) : IBattleCommand, IUni
 /// A skill was chosen (<c>TileEngine::skillUse</c> ran): <see cref="Kind"/> is the aimed action the unit attacks with next, with <see cref="ItemId"/> the weapon the skill chose (both null and -1
 /// when the skill's action went on to its end or stopped: a use done at once, no action or a script that stopped it), <see cref="SpentCost"/> says the skill's script paid its cost, and
 /// <see cref="Message"/> is the action's result when the skill could not go on after its script paid (<c>STR_SKILL_NEEDS_ITEM</c>, an empty text otherwise).
+/// <see cref="Waypoints"/> and <see cref="SprayWaypoints"/> are the weapon's limits (<c>getCurrentWaypoints</c>, the spray's rule), which the aim of a weapon carried outside the hands cannot ask the
+/// weapon's own menu for.
 /// </summary>
-public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "") : Campaigns.ICampaignEvent;
+public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "", int Waypoints = 0, int SprayWaypoints = 0) : Campaigns.ICampaignEvent;

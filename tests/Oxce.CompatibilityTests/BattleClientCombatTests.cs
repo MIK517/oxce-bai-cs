@@ -21,7 +21,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleClientCombatTests
 {
-    private sealed class RuntimeTarget(BattleRuntime runtime, List<ICampaignCommand>? sent) : ICampaignCommandTarget
+    internal sealed class RuntimeTarget(BattleRuntime runtime, List<ICampaignCommand>? sent) : ICampaignCommandTarget
     {
         public CampaignCommandResult Execute(ICampaignCommand command)
         {
@@ -34,7 +34,7 @@ public sealed class BattleClientCombatTests
 
     private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
-    private static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) ClientOf(Arena arena, List<ICampaignCommand>? sent = null)
+    internal static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) ClientOf(Arena arena, List<ICampaignCommand>? sent = null)
     {
         var campaign = arena.Campaign;
         var runtime = new BattleRuntime(arena.Battle, arena.Rules, new ScriptedDraws(0), null);
@@ -47,12 +47,12 @@ public sealed class BattleClientCombatTests
         return (context, screen, screen.Model);
     }
 
-    private static string[] Lines(BattlescapeClient screen) => [.. screen.Replay.Select(static frame => frame.Text)];
+    internal static string[] Lines(BattlescapeClient screen) => [.. screen.Replay.Select(static frame => frame.Text)];
 
-    private static void Press(BattleUiContext context, char key, InputKeyModifiers modifiers = InputKeyModifiers.None) => context.Screens.HandleInput(Key(key, modifiers));
+    internal static void Press(BattleUiContext context, char key, InputKeyModifiers modifiers = InputKeyModifiers.None) => context.Screens.HandleInput(Key(key, modifiers));
 
     /// <summary>Opens the right hand's menu and picks the line of the action by its number.</summary>
-    private static void Pick(BattleUiContext context, BattleViewModel model, BattleAimKind kind)
+    internal static void Pick(BattleUiContext context, BattleViewModel model, BattleAimKind kind)
     {
         Press(context, BattlescapeClient.RightHandKey);
         var menu = Assert.IsType<BattleAimMenuView>(model.Menu);
@@ -192,14 +192,15 @@ public sealed class BattleClientCombatTests
     }
 
     [Fact]
-    public void ASoldierWhoseRulesListASkillShowsTheButtonThatFallsBackOnTheSkillsMenuRefusedByName()
+    public void ASoldierWhoseRulesListASkillShowsTheButtonThatFallsBackOnTheSkillsMenu()
     {
-        // The reference's skills button shares the key; the port's fallback is refused by name (until S27) for a soldier who has a skill to use (skillMenuCheck: one that costs time units), and only for one.
+        // The reference's skills button shares the key; the fallback opens the skills menu for a soldier who has a skill to use (skillMenuCheck: one that costs time units), and only for one.
         var (arena, _) = WithFist(icon: false, skills: "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_TEST]\nskills:\n  - type: SKILL_TEST\n    costUse: {time: 10}\n");
         var (context, screen, model) = ClientOf(arena);
         Assert.Equal((true, true, true), (model.SelectedUnit!.HasSkills, model.SelectedUnit.SpecialButtonShown, model.SelectedUnit.SpecialIconItem is null));
         Press(context, BattlescapeClient.SpecialKey);
-        Assert.Equal((BattleViewModel.SkillsCode, true), (screen.Message, model.Menu is null));
+        Assert.Equal(("", true), (screen.Message, model.Menu is null));
+        Assert.Equal(["SKILL_TEST"], model.SkillMenu!.Items.Select(static item => item.SkillId));
     }
 
     [Theory]
@@ -355,7 +356,7 @@ public sealed class BattleClientCombatTests
     }
 
     [Fact]
-    public void AMedikitAScannerAndAMindProbeOpenTheirMenuWithTheirUseLineAndTheClientLeavesItsTargetingToS27()
+    public void AMedikitAScannerAndAMindProbeOpenTheirMenuWithTheirUseLineAndTheAimingOneIsTheProbesOnly()
     {
         foreach (var (type, name) in new[] { (6, "STR_USE_MEDI_KIT"), (7, "STR_USE_SCANNER"), (8, "STR_USE_MIND_PROBE") })
         {
@@ -365,17 +366,13 @@ public sealed class BattleClientCombatTests
             Press(context, BattlescapeClient.RightHandKey);
             Assert.Equal("", screen.Message);
             Assert.Contains((BattleAimKind.Use, name), model.Menu!.Items.Select(static item => (item.Kind, item.Name)));
-            // Choosing the line is no psi line: the client names the item use, changes nothing and starts no aim.
-            var revision = arena.Battle.Revision;
-            Assert.False(model.Choose(BattleAimKind.Use));
-            Assert.Equal(BattleViewModel.ItemUseClientCode, model.Message);
-            Assert.Null(model.Aiming);
-            Assert.Equal(revision, arena.Battle.Revision);
+            // Only the mind probe's line takes a target (the aim), the medikit's and the scanner's act at once (BattleClientItemUseTests).
+            Assert.Equal(type == 8, model.Menu.UseAims);
         }
     }
 
     [Fact]
-    public void APsiAmpOpensItsLinesAndTheClientRefusesToTargetThemUntilBranch6S27()
+    public void APsiAmpOpensItsLinesAndTheyAllAimAtAUnit()
     {
         const string Amp = "- type: GRENADE\n    battleType: 9\n    costMindControl: {time: 25}\n    costPanic: {time: 20}\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n";
         var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, Amp.Replace("\n", Nl, StringComparison.Ordinal)));
@@ -388,10 +385,10 @@ public sealed class BattleClientCombatTests
             Press(context, BattlescapeClient.RightHandKey);
             Assert.NotNull(model.Menu);
             var revision = arena.Battle.Revision;
-            Assert.False(model.Choose(kind));
-            Assert.Equal(BattleViewModel.PsiClientCode, model.Message);
-            Assert.Null(model.Aiming);
+            Assert.True(model.Choose(kind));
+            Assert.Equal(kind, model.Aiming!.Value.Kind);
             Assert.Equal(revision, arena.Battle.Revision);
+            Press(context, '\u001b');
         }
     }
 

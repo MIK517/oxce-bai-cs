@@ -109,6 +109,12 @@ public sealed record BattleTileView(
 public sealed record BattleLevelView(int Level, int Width, int Length, int LevelCount, IReadOnlyList<BattleTileView> Tiles, long Revision);
 
 /// <summary>
+/// The psi button (<c>BattlescapeState::updateUiButton</c>, <c>BattlescapeGame::psiButtonAction</c>, Phase 7 branch 6 S27): the unit's psi amp special weapon (when it is not the special button's) and
+/// the action the button aims with it, the panic when the amp has a panic cost, else its own use.
+/// </summary>
+public sealed record BattlePsiButtonView(int ItemId, BattleAimKind Kind);
+
+/// <summary>
 /// <c>BattlescapeState::updateSoldierInfo</c>: a viewer's own unit with its bars, hands, the hostile units it sees and its wounded (and burning) units. The cap on indicators (<c>VISIBLE_MAX</c>) is the screen's.
 /// <see cref="FatalWounds"/> is the unit's wounds over every body part (the panel's wound indicator). <see cref="VisibleUnitIds"/> lists the units the unit itself sees, then the live hostile units the viewer's side has spotted.
 /// <see cref="SpecialIconItem"/> is <c>getSpecialIconWeapon</c> (the special-weapon button's item), <see cref="EmptyHandItem"/> the special weapon an empty hand's button opens
@@ -144,9 +150,10 @@ public sealed record BattleUnitInfo(
     bool LeftHandDisabledForReactions = false,
     bool RightHandDisabledForReactions = false,
     BattleTileItemView? ShownEmptyHandItem = null,
-    bool HasSkills = false)
+    bool HasSkills = false,
+    BattlePsiButtonView? PsiButton = null)
 {
-    /// <summary><c>updateUiButton</c>: the special-weapon button shows for an icon weapon of a usable type, or for a unit with the skills menu (the reference's separate skills button, which shares the key).</summary>
+    /// <summary><c>updateUiButton</c>: the special-weapon button shows for an icon weapon of a usable type, or for a unit with the skills menu (the reference's skills button; the client's buttons are <c>BattlescapeClient.SpecialButtons</c>, and the special button's own click falls back on the skills menu).</summary>
     public bool SpecialButtonShown => SpecialIconItem is not null || HasSkills;
 }
 
@@ -216,9 +223,10 @@ public interface IBattleViewQuery
     /// <summary>
     /// What aiming a shot or a throw at a tile shows (the cursor and the checks of <c>ProjectileFlyBState</c>), or null when the unit is not the viewer's
     /// side's live unit on turn, does not hold the item, the action is a launch or a hit, or the viewer has not discovered the tile.
-    /// <paramref name="forceFire"/> is Ctrl: the line of fire is not checked.
+    /// <paramref name="forceFire"/> is Ctrl: the line of fire is not checked. <paramref name="skill"/> names the skill the shot is the action of (<c>BattleAction::skillRules</c>, Phase 7 branch 6 S27a):
+    /// its weapon may be anywhere the unit carries it and the aim shows the skill's time units and costs, not the weapon's own.
     /// </summary>
-    BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false);
+    BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "");
 }
 
 /// <summary>The reasons selection refuses.</summary>

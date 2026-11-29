@@ -45,8 +45,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
     public BattleAimMenuView? QueryAimMenu(int unitId, int itemId) => Viewer is { } viewer ? _host.QueryAimMenu(viewer, unitId, itemId) : null;
     public BattleSkillMenuView? QuerySkillMenu(int unitId) => Viewer is { } viewer ? _host.QuerySkillMenu(viewer, unitId) : null;
 
-    public BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false) =>
-        Viewer is { } viewer ? _host.QueryAim(viewer, unitId, itemId, kind, target, forceFire) : null;
+    public BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
+        Viewer is { } viewer ? _host.QueryAim(viewer, unitId, itemId, kind, target, forceFire, skill) : null;
 
     public BattleInventoryView? QueryInventory(int unitId) => Viewer is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
 

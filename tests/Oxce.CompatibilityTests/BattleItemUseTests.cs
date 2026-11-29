@@ -25,7 +25,7 @@ public sealed class BattleItemUseTests
     private const string Probe = "- type: GUN\n    battleType: 8\n    weight: 1\n    costUse: {time: 12}";
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
-    private static (Arena Arena, BattleItem Item, BattleUnit Buddy) Use(string item = Kit, string unitExtra = "", bool big = false, bool lying = true)
+    internal static (Arena Arena, BattleItem Item, BattleUnit Buddy) Use(string item = Kit, string unitExtra = "", bool big = false, bool lying = true)
     {
         var arena = Duel(unitExtra: unitExtra, more: rules =>
         {
@@ -60,7 +60,7 @@ public sealed class BattleItemUseTests
     private static int _nextExtra = 900;
 
     /// <summary>A soldier-armored unit (it can bleed) of the faction, standing at the tile.</summary>
-    private static BattleUnit Extra(Arena arena, BattleFaction faction, int x, int y)
+    internal static BattleUnit Extra(Arena arena, BattleFaction faction, int x, int y)
     {
         var unit = new BattleUnit(_nextExtra++, faction, faction == BattleFaction.Player ? BattleController.Human(0) : BattleController.Ai)
         {
@@ -101,7 +101,13 @@ public sealed class BattleItemUseTests
         var (arena, kit, buddy) = Use();
         Assert.Null(Run(arena, kit));
         Assert.Equal(100, arena.Soldier.TimeUnits);
-        Assert.Equal(new MedikitOpened(arena.Soldier.Id, kit.Id, buddy.Id), Assert.Single(arena.Battle.Events.Drain()));
+        var opened = Assert.IsType<MedikitOpened>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((arena.Soldier.Id, kit.Id, buddy.Id), (opened.UnitId, opened.ItemId, opened.TargetUnitId));
+        // What the screen shows of the target: its bars, the wounds of each body part and the uses the medikit has left.
+        var screen = opened.Screen!;
+        Assert.Equal((buddy.Id, buddy.UnitType, 30, 100, 36, 50, 3, 2, 2), (screen.TargetUnitId, screen.UnitType, screen.Health, screen.MaxHealth, screen.Stun, screen.Morale, screen.HealUses,
+            screen.StimulantUses, screen.PainKillerUses));
+        Assert.Equal(buddy.FatalWounds, screen.Wounds);
         Assert.Equal((kit.Id, buddy.Id), arena.Soldier.MedikitScreen);
     }
 
@@ -129,7 +135,10 @@ public sealed class BattleItemUseTests
         Assert.Equal(1, arena.Soldier.Statistics.WoundsHealed);
         // Still out (35 health against 36 stun): the screen goes on.
         var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
-        Assert.Equal(new MedikitUsed(arena.Soldier.Id, kit.Id, buddy.Id, BattleMedikitAction.Heal, BattleUnit.BodyPartRightArm, false, true), used);
+        Assert.Equal(new MedikitUsed(arena.Soldier.Id, kit.Id, buddy.Id, BattleMedikitAction.Heal, BattleUnit.BodyPartRightArm, false, true), used with { Screen = null });
+        // The screen's view is the target after the use: one heal less, the wound gone.
+        Assert.Equal((2, buddy.Health), (used.Screen!.HealUses, used.Screen.Health));
+        Assert.Equal(buddy.FatalWounds, used.Screen.Wounds);
         Assert.Equal((kit.Id, buddy.Id), arena.Soldier.MedikitScreen);
     }
 

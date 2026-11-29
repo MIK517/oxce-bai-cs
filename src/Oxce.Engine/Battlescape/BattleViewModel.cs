@@ -82,18 +82,17 @@ public sealed class BattleViewModel
 
     private readonly List<BattlePosition> _waypoints = [];
     private (int X, int Y, bool Force)? _aimTile;
-    private int _maxWaypoints, _sprayMax;
+    private int _maxWaypoints, _sprayMax, _skillUnit;
     private bool _spraying;
 
-    /// <summary>The hand and special buttons' middle click (Ufopaedia), refused by owner, and the special button of a unit with no special weapon (the reference's hack opens the skills menu, branch 6).</summary>
-    public const string SkillsCode = "battle.skills-unsupported (Phase 7 branch 6)";
+    /// <summary>The hand and special buttons' middle click (Ufopaedia), refused by owner.</summary>
     public const string UfopaediaCode = "battle.ufopaedia-unsupported (Phase 8)";
 
-    /// <summary>The psi amp's menu lines and the psi button: the rules answer them (Phase 7 branch 6 S13); the client's targeting of them is S27's.</summary>
-    public const string PsiClientCode = "battle.psi-unsupported (Phase 7 branch 6 S27)";
+    /// <summary>The skills menu (<c>SkillMenuState</c>) of the selected soldier while it is open, or null.</summary>
+    public BattleSkillMenuView? SkillMenu { get; private set; }
 
-    /// <summary>The medikit's, scanner's and mind probe's use lines: the rules answer them (S14); the client's use of them is S27's.</summary>
-    public const string ItemUseClientCode = "battle.item-use-unsupported (Phase 7 branch 6 S27)";
+    /// <summary>The skill whose action is being aimed (<c>BattleAction::skillRules</c>): its attack carries it so the rules pay the skill's cost. Empty for a weapon's own action.</summary>
+    public string AimingSkill { get; private set; } = "";
 
     /// <summary>The events of the last command that ran (empty after a refusal): what the screen replays.</summary>
     public IReadOnlyList<ICampaignEvent> LastEvents { get; private set; } = [];
@@ -134,10 +133,15 @@ public sealed class BattleViewModel
         Reachable = _showReachable && _selected is { } reacher ? _queries.QueryReachable(reacher) : null;
         _previewDirty = false;
         // An aim belongs to the unit and weapon it was opened for: another selection, or a weapon that left the hand, ends it.
-        if ((Aiming?.ItemId ?? Menu?.ItemId) is { } weapon && (SelectedUnit is null || SelectedUnit.UnitId != (Menu?.UnitId ?? SelectedUnit.UnitId) ||
+        // A skill's weapon is found wherever the soldier carries it, so only the unit binds a skill's menu or aim.
+        if (AimingSkill.Length != 0 || SkillMenu is not null)
+        {
+            if (SelectedUnit is null || SelectedUnit.UnitId != (SkillMenu?.UnitId ?? _skillUnit)) CancelAim();
+        }
+        else if ((Aiming?.ItemId ?? Menu?.ItemId) is { } weapon && (SelectedUnit is null || SelectedUnit.UnitId != (Menu?.UnitId ?? SelectedUnit.UnitId) ||
                 SelectedUnit.RightHand?.ItemId != weapon && SelectedUnit.LeftHand?.ItemId != weapon && SelectedUnit.SpecialWeaponIds?.Contains(weapon) != true)) CancelAim();
         Aim = Aiming is { Kind: not (BattleAimKind.Launch or BattleAimKind.Hit) } aiming && _aimTile is var (ax, ay, force) && _selected is { } shooter
-            ? _queries.QueryAim(shooter, aiming.ItemId, aiming.Kind, new BattlePosition(ax, ay, Camera.ViewLevel), force)
+            ? _queries.QueryAim(shooter, aiming.ItemId, aiming.Kind, new BattlePosition(ax, ay, Camera.ViewLevel), force, AimingSkill)
             : null;
         return true;
     }
@@ -177,7 +181,7 @@ public sealed class BattleViewModel
 
     /// <summary>
     /// The special-weapon button (<c>btnSpecialClick</c>): an aim in progress is cancelled instead (a launch loses its last waypoint, as with the hand buttons); an open menu is closed first, as the hand buttons do; else the menu of the unit's special icon weapon opens (the middle click is its Ufopaedia page).
-    /// A unit with none does nothing, but for the skills menu the reference's button falls back on, which is branch 6's and refused by name for a soldier whose rules list a skill.
+    /// A unit with none does nothing, but for the skills menu the reference's button falls back on (<see cref="OpenSkills"/>) for a soldier whose rules list a skill.
     /// </summary>
     public bool OpenSpecialMenu(bool middle = false)
     {
@@ -190,12 +194,78 @@ public sealed class BattleViewModel
         }
         CancelAim();
         if (SelectedUnit is not { } unit) return false;
-        if (unit.SpecialIconItem is null)
-        {
-            if (unit.HasSkills) Message = SkillsCode;
-            return false;
-        }
+        if (unit.SpecialIconItem is null) return unit.HasSkills && OpenSkills();
         return OpenItemMenu(unit, unit.SpecialIconItem, middle);
+    }
+
+    /// <summary>
+    /// The skills button (<c>btnSkillsClick</c> only pops <c>SkillMenuState</c>, whose constructor restores the action it found: an aim in progress stays and is the one that goes on when the menu
+    /// is dismissed with <see cref="CloseSkillMenu"/>); the soldier's skill menu opens as the rules answer it. False when the unit is no soldier of this side on turn or lists no skill the menu offers.
+    /// </summary>
+    public bool OpenSkills()
+    {
+        Refresh();
+        Message = "";
+        if (SelectedUnit is not { HasSkills: true } unit) return false;
+        SkillMenu = _queries.QuerySkillMenu(unit.UnitId);
+        _skillUnit = unit.UnitId;
+        return SkillMenu is not null;
+    }
+
+    /// <summary>Dismisses the skill menu without a choice: the aim that was in progress when it opened goes on.</summary>
+    public void CloseSkillMenu() => SkillMenu = null;
+
+    /// <summary>
+    /// A line of the skill menu (<c>SkillMenuState::btnActionMenuItemClick</c>): the rules run the skill's choice (<see cref="UseSkill"/>). A skill whose action the weapon would aim starts the aim of that action
+    /// (the weapon its choice found, the skill named in the attack), a hit is struck at once, and one with no aim ends with its events (a medikit or scanner use, a script's answer). A refusal leaves the menu closed
+    /// and says why.
+    /// </summary>
+    public bool ChooseSkill(string skillId)
+    {
+        if (SkillMenu is not { } menu || menu.Items.All(item => item.SkillId != skillId)) return false;
+        // The choice replaces the action that was in progress (SkillMenuState::btnActionMenuItemClick sets the action's type, weapon and skill anew).
+        CancelAim();
+        Message = "";
+        LastEvents = [];
+        var result = _commands.Execute(new UseSkill(menu.UnitId, skillId));
+        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        if (Message.Length != 0) return false;
+        LastEvents = result.Events;
+        _gate.Reset();
+        Refresh();
+        var used = result.Events.OfType<SkillUsed>().LastOrDefault();
+        // A script that paid and could not go on answers in the event (STR_SKILL_NEEDS_ITEM).
+        if (used is { Message.Length: > 0 }) Message = used.Message;
+        if (used is not { Kind: { } kind, ItemId: >= 0 and var itemId }) return true;
+        if (kind == BattleAimKind.Hit) return SendAction(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
+        AimSkill(menu.UnitId, kind, skillId, used);
+        return true;
+    }
+
+    /// <summary>The aim of a skill's action (<c>BattleAction::targeting</c> with <c>skillRules</c>): the weapon's waypoint limits are the ones the rules named in the choice (the weapon may be carried outside the hands).</summary>
+    private void AimSkill(int unitId, BattleAimKind kind, string skillId, SkillUsed used)
+    {
+        Aiming = (used.ItemId, kind);
+        AimingSkill = skillId;
+        _skillUnit = unitId;
+        Path = null;
+        _waypoints.Clear();
+        (_maxWaypoints, _sprayMax, _spraying) = (used.Waypoints, used.SprayWaypoints, false);
+    }
+
+    /// <summary>
+    /// The psi button (<c>BattlescapeGame::psiButtonAction</c>): the unit's psi amp starts aiming its panic, or its own use when the panic costs nothing. Nothing happens while a launch has waypoints (a
+    /// misclick), without a selected unit with the button, or with an open menu in the way. True when the aim started.
+    /// </summary>
+    public bool PsiButton()
+    {
+        Refresh();
+        Message = "";
+        if (_waypoints.Count != 0 || SelectedUnit?.PsiButton is not { } psi) return false;
+        CancelAim();
+        Aiming = (psi.ItemId, psi.Kind);
+        Path = null;
+        return true;
     }
 
     /// <summary><c>handleItemClick</c>: nothing for no item, the Ufopaedia refusal for a middle click, else the item's action menu.</summary>
@@ -212,7 +282,7 @@ public sealed class BattleViewModel
     }
 
     /// <summary>
-    /// A line of the open menu (<c>ActionMenuState::btnActionMenuItemClick</c>): a priming line and a hit act at once, the other lines start aiming. The launch line checks the time units
+    /// A line of the open menu (<c>ActionMenuState::btnActionMenuItemClick</c>): a priming line, a hit and a medikit's or scanner's use act at once, the other lines start aiming. The launch line checks the time units
     /// and the ammunition first and refuses at once, as the menu does. <paramref name="alt"/> is the Alt key of the click or key that chose the line (a hit reads it).
     /// </summary>
     public bool Choose(BattleAimKind kind, bool alt = false)
@@ -224,10 +294,8 @@ public sealed class BattleViewModel
             case BattleAimKind.Prime: return SendAction(new PrimeItem(menu.UnitId, menu.ItemId, PrimeTurns));
             case BattleAimKind.Unprime: return SendAction(new UnprimeItem(menu.UnitId, menu.ItemId));
             case BattleAimKind.Hit: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
-            case BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use:
-                // The rules offer the psi lines (S13) and the medikit's, scanner's and mind probe's (S14); the client's targeting of them is S27's.
-                Message = kind == BattleAimKind.Use && !menu.IsPsiAmp ? ItemUseClientCode : PsiClientCode;
-                return false;
+            // A medikit's and a scanner's use line takes no target (ActionMenuState::handleAction uses it at once); the psi lines and a mind probe's aim at a unit.
+            case BattleAimKind.Use when !menu.UseAims: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Use));
             case BattleAimKind.Launch when menu.LaunchRefusal.Length != 0:
                 Message = menu.LaunchRefusal;
                 return false;
@@ -244,7 +312,7 @@ public sealed class BattleViewModel
     /// <summary>Closes the menu and ends the aim and its waypoints (<c>cancelCurrentAction</c>).</summary>
     public void CancelAim()
     {
-        (Menu, Aiming, Aim, _aimTile) = (null, null, null, null);
+        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill) = (null, null, null, null, null, "");
         _waypoints.Clear();
         _spraying = false;
         // The hovered tile's path preview comes back with the next refresh.
@@ -287,7 +355,7 @@ public sealed class BattleViewModel
                 var spray = _waypoints.ToArray();
                 _spraying = false;
                 _waypoints.Clear();
-                return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, spray[0], true, SprayWaypoints: spray));
+                return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, spray[0], true, SprayWaypoints: spray, Skill: AimingSkill));
             }
             _waypoints.Add(target);
             return true;
@@ -298,7 +366,7 @@ public sealed class BattleViewModel
             _waypoints.Add(target);
             return true;
         }
-        return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, target, force));
+        return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, target, force, Skill: AimingSkill));
     }
 
     /// <summary>The launch button (<c>btnLaunchClick</c>): the missile flies through the waypoints set so far. Nothing happens without a waypoint.</summary>
@@ -306,7 +374,7 @@ public sealed class BattleViewModel
     {
         Refresh();
         if (Aiming is not { Kind: BattleAimKind.Launch } aiming || _waypoints.Count == 0 || _selected is not { } unit) return false;
-        return SendAction(new Attack(unit, aiming.ItemId, BattleAimKind.Launch, Waypoints: [.. _waypoints]));
+        return SendAction(new Attack(unit, aiming.ItemId, BattleAimKind.Launch, Waypoints: [.. _waypoints], Skill: AimingSkill));
     }
 
     /// <summary>
@@ -339,6 +407,8 @@ public sealed class BattleViewModel
         LastEvents = result.Events;
         // popState's actionFailed: a throw or launch that stopped with a result keeps the aim and the waypoints.
         if (Aiming is { Kind: BattleAimKind.Throw or BattleAimKind.Launch } && !result.Events.OfType<UnitAttackStopped>().Any()) CancelAim();
+        // primaryAction's mind probe: the page is pushed and cancelCurrentAction ends the aim.
+        if (result.Events.OfType<MindProbed>().Any()) CancelAim();
         _gate.Reset();
         Refresh();
         return true;

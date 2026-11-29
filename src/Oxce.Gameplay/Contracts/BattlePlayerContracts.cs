@@ -25,7 +25,7 @@ public interface IBattlePlayerQueries
     BattleReachableView? QueryReachable(int unitId);
     BattleAimMenuView? QueryAimMenu(int unitId, int itemId);
     BattleSkillMenuView? QuerySkillMenu(int unitId);
-    BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false);
+    BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "");
     BattleInventoryView? QueryInventory(int unitId);
 
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
