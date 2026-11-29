@@ -196,6 +196,17 @@ internal sealed partial class BattleUnit
     /// <summary>BattleUnit::getCharging (<c>_charging</c>, never saved): the unit a melee attacker walks to. <c>meleeAction</c> sets it; the walk, the think and the mode evaluation read it (S20).</summary>
     public BattleUnit? Charging { get; set; }
 
+    /// <summary>
+    /// <c>BattleUnit::getReachablePositions</c> with <c>getPositionOfUpdate</c>, <c>wasMaxTusOfUpdate</c> and <c>getRanOutOfTUs</c> (never saved): the time units left at each tile
+    /// the AI last found this unit could reach, from the position and with the time units it was asked for. <c>AIModule::getReachableBy</c> reuses it when asked again for the same
+    /// start and kind, as the reference does (the time units the unit has now are not part of the key).
+    /// </summary>
+    public SortedDictionary<BattlePosition, int> ReachablePositions { get; set; } = new(BattlePositionOrder.Instance);
+
+    public BattlePosition PositionOfUpdate { get; set; } = new(-1, -1, -1);
+    public bool MaxTimeUnitsOfUpdate { get; set; }
+    public bool RanOutOfTimeUnits { get; set; }
+
     /// <summary>BattleUnit::getAIModule, or null.</summary>
     public BattleAiState? Ai { get; set; }
 

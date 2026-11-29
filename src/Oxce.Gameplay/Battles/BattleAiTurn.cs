@@ -482,6 +482,6 @@ internal sealed partial class BattleState
     }
 
     /// <summary><c>AIModule::isAnyMovementPossible</c>: the unit can reach any tile besides its own (with all its time units and energy; the strafe option is off).</summary>
-    private bool IsAnyMovementPossible(BattleUnit unit) =>
+    internal bool IsAnyMovementPossible(BattleUnit unit) =>
         AiPathfinder.FindReachableNodes(unit, new BattleActionCost(unit), false, null, true).Nodes.Count > 1;
 }

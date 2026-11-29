@@ -50,6 +50,12 @@ internal sealed record BattleOptions
     /// <summary><c>Options::allowPsiStrengthImprovement</c>: a psi attack trains its victim's psi strength (off).</summary>
     public bool AllowPsiStrengthImprovement { get; init; }
 
+    /// <summary><c>Options::aiCheatMode</c> (0): above 0 the hostile side's units know where their enemies are (<c>BattleUnit::isCheatOnMovement</c>).</summary>
+    public int AiCheatMode { get; init; }
+
+    /// <summary><c>Options::avoidMines</c> (on): a brutal unit that has not changed sides keeps off the dangerous tiles (X-COM's own units always do).</summary>
+    public bool AvoidMines { get; init; } = true;
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 }

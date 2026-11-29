@@ -58,7 +58,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>AIModule::isEnemy (without the mind control argument): another unit the AI does not ignore, of a side the unit fights.</summary>
-    private static bool IsAiEnemy(BattleUnit unit, BattleUnit other)
+    internal static bool IsAiEnemy(BattleUnit unit, BattleUnit other)
     {
         if (unit == other || IgnoredByAi(other)) return false;
         // A mind-controlled unit counts as the side it began on.
@@ -72,7 +72,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>AIModule::isAlly: every unit that is not an enemy by side (the unit itself included).</summary>
-    private static bool IsAiAlly(BattleUnit unit, BattleUnit other) => unit.Faction switch
+    internal static bool IsAiAlly(BattleUnit unit, BattleUnit other) => unit.Faction switch
     {
         BattleFaction.Hostile => other.Faction is not (BattleFaction.Player or BattleFaction.Neutral),
         BattleFaction.Neutral or BattleFaction.Player => other.Faction != BattleFaction.Hostile,

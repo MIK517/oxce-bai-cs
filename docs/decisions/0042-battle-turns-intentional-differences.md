@@ -113,3 +113,10 @@ a map with only dummy nodes; the port returns no node. `setupPatrol` in a base d
 
 **The blaster's waypoints where the reference crashes (S19b).** `wayPointAction` reads `getAmmoForAction(BA_LAUNCH)` of a launcher with no ammunition and dereferences null; the port finds no target for it. It reads `waypoints.front()` of a list the path
 produced no corner for; the port leaves the target as it was, and the attack is a rethink (the last waypoint is then the unit's own tile, not the target's, so the reference's own test makes it one). A target with no tile (not on the map) is skipped.
+
+**The brutal AI's reach and cover where the reference crashes (S21).** `clearSight` reads the terrain level of both its tiles, and `quickLineOfFire` that of the tile it starts from, as tile pointers that are null off the map; the port answers no
+sight and no line of fire. (`quickLineOfFire` does check each tile of its target and answers no line for one off the map; the port does the same.) `getReachableBy` hands a start that is not on the map (a unit last seen on no tile has the invalid
+position, which the reference answers with nothing, and any other position off the map is a null tile the pathfinder dereferences) the same nothing. `getMaxTU` divides the unit's strength by its carried weight as floats, so a unit carrying nothing is
+not encumbered (an infinite share, and with no strength too a number that is not one), as the reference's. `getCoverValue` divides by a total of enemies that is 0 when none is known and so gives a number that is not one for a wall's cover; that is
+the reference's too and kept. The reference adds the left leg's fatal wounds twice in `getMaxTU` and never the right's, and reads the AI's own armor in `getEnergyRecovery` for the unit it is asked about: both kept. `getReachableBy` only ever sets the
+flag it is given for running out of time units, where the port also clears it on entry; the reference's callers pass a flag nothing reads before or after, so nothing differs.

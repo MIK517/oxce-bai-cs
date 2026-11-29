@@ -61,9 +61,9 @@ internal sealed partial class BattleState
     private static bool WaitsOutsideWeaponRange(BattleUnit unit) => unit.SoldierId is null && unit.UnitRule is { WaitIfOutsideWeaponRange: true };
 
     /// <summary><c>AIModule::getTurnCostTowards</c>: the turn's cost by the unit's strafe facing, which the reference keeps at -1 outside a strafe (so the turn counted is off by that).</summary>
-    internal int TurnCostTowards(BattleUnit unit, BattlePosition target)
+    internal int TurnCostTowards(BattleUnit unit, BattlePosition target, BattlePosition? from = null)
     {
-        var steps = Math.Abs(unit.FaceDirection - BattleGeometry.DirectionTo(unit.RequiredPosition, target));
+        var steps = Math.Abs(unit.FaceDirection - BattleGeometry.DirectionTo(from ?? unit.RequiredPosition, target));
         if (steps > 4) steps = 8 - steps;
         return steps * ArmorOf(unit).TurnCost;
     }

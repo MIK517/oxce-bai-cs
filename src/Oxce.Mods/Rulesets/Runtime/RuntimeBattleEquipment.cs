@@ -209,6 +209,7 @@ public sealed class RuntimeBattleEquipment
             IsBrutal = rule.Value.Booleans["isBrutal"],
             IsNotBrutal = rule.Value.Booleans["isNotBrutal"],
             IsLeeroyJenkins = rule.Value.Booleans["isLeeroyJenkins"],
+            IsCheatOnMovement = rule.Value.Booleans["isCheatOnMovement"],
             IgnoredByAi = rule.Value.Booleans["ignoredByAI"],
             WaitIfOutsideWeaponRange = rule.Value.Booleans["waitIfOutsideWeaponRange"],
             Intelligence = rule.Value.Integers["intelligence"],
@@ -689,6 +690,9 @@ public sealed record RuntimeBattleUnitRule(
 
     /// <summary>Unit's <c>isLeeroyJenkins</c>: always charges, never retreats (BattleUnit::isLeeroyJenkins without the options' value 2 of brutalAI).</summary>
     public bool IsLeeroyJenkins { get; init; }
+
+    /// <summary>Unit's <c>isCheatOnMovement</c>: the AI knows where its enemies are (BattleUnit::isCheatOnMovement, with the options' <c>aiCheatMode</c> for the hostile side).</summary>
+    public bool IsCheatOnMovement { get; init; }
 
     /// <summary>Unit's <c>ignoredByAI</c> (BattleUnit::isIgnoredByAI) and Unit::getSpotterDuration (<c>spotter</c>, or <c>intelligence</c> for -1).</summary>
     public bool IgnoredByAi { get; init; }
