@@ -18,9 +18,9 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleAiBrutalTests
 {
-    private const string Shots = "tuAuto: 20\ntuSnap: 20\ntuAimed: 40\nconfAuto: {shots: 3}\nconfSnap: {shots: 1}\nconfAimed: {shots: 1}\naccuracyAuto: 100\naccuracySnap: 100\naccuracyAimed: 100";
+    internal const string Shots = "tuAuto: 20\ntuSnap: 20\ntuAimed: 40\nconfAuto: {shots: 3}\nconfSnap: {shots: 1}\nconfAimed: {shots: 1}\naccuracyAuto: 100\naccuracySnap: 100\naccuracyAimed: 100";
 
-    private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
+    internal static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
 
     private static int RecordCount()
     {
@@ -30,15 +30,18 @@ public sealed class BattleAiBrutalTests
     }
 
     /// <summary>A floor that is a start point (special type 1).</summary>
-    private static readonly int StartFloor = RecordCount();
+    internal static readonly int StartFloor = RecordCount();
+
+    /// <summary>An object that stops sight and light (255) but costs nothing to walk or fly through (a missile can cross it, the unit's tile sight cannot).</summary>
+    internal static readonly int Haze = StartFloor + 1;
 
     private static void WithStartFloor(Dictionary<string, byte[]> files)
     {
         Terrain(files);
-        files["TERRAIN/TESTSET.MCD"] = [.. files["TERRAIN/TESTSET.MCD"], .. Record((39, 4), (40, 4), (41, 4), (59, 1))];
+        files["TERRAIN/TESTSET.MCD"] = [.. files["TERRAIN/TESTSET.MCD"], .. Record((39, 4), (40, 4), (41, 4), (59, 1)), .. Record((31, 1), (51, 255))];
     }
 
-    private static Arena Build(string gun = Shots, string global = "", string alienExtra = "", string unitExtra = "", bool brutal = true, int cheat = 0, bool armed = true,
+    internal static Arena Build(string gun = Shots, string global = "", string alienExtra = "", string unitExtra = "", bool brutal = true, int cheat = 0, bool armed = true,
         string grenade = "", string clip = "power: 60", string soldierExtra = "", Func<string, string>? more = null)
     {
         var arena = Duel(gun: gun, grenade: grenade, clip: clip, soldierExtra: soldierExtra, global: global.Length == 0 ? "ai: {useDelayGrenade: 0, useDelayBlaster: 0}" : global, alienExtra: alienExtra, unitExtra: unitExtra, terrain: WithStartFloor,
@@ -63,7 +66,7 @@ public sealed class BattleAiBrutalTests
     }
 
     /// <summary>The unit's memory as a think leaves it: the gun in the alien's hand the attack's weapon, the soldier the target.</summary>
-    private static (ClassicAiMemory Memory, BattleItem Gun) Armed(Arena arena)
+    internal static (ClassicAiMemory Memory, BattleItem Gun) Armed(Arena arena)
     {
         var memory = arena.Alien.Ai!.Classic ??= new ClassicAiMemory(arena.Alien);
         memory.Pathfinder = arena.Battle.AiPathfinder;
@@ -74,15 +77,15 @@ public sealed class BattleAiBrutalTests
     }
 
     /// <summary>The soldier is seen by the aliens' side this turn.</summary>
-    private static void See(Arena arena) => arena.Soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile] = 0;
+    internal static void See(Arena arena) => arena.Soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile] = 0;
 
-    private static BattleUnit Extra(Arena arena, int id, BattleFaction faction, int x, int y, int timeUnits = 60)
+    internal static BattleUnit Extra(Arena arena, int id, BattleFaction faction, int x, int y, int timeUnits = 60, int size = 1)
     {
         var unit = new BattleUnit(id, faction, BattleController.Ai)
         {
             Stats = arena.Alien.Stats,
             ArmorId = arena.Alien.ArmorId,
-            ArmorSize = 1,
+            ArmorSize = size,
             UnitType = arena.Alien.UnitType,
             Health = 100,
             MovementType = 0,
@@ -96,7 +99,7 @@ public sealed class BattleAiBrutalTests
         return unit;
     }
 
-    private static BattleItem Belt(Arena arena, string type, bool primed = false)
+    internal static BattleItem Belt(Arena arena, string type, bool primed = false)
     {
         var item = new BattleItem(arena.Battle.TakeItemId(), type) { OwnerUnitId = arena.Alien.Id, Slot = "STR_BELT", FuseEnabled = primed };
         arena.Battle.AddItem(item);
@@ -534,7 +537,7 @@ public sealed class BattleAiBrutalTests
 
     // ---- brutalThink's turn order ----
 
-    private static BrutalThinkScan? Open(Arena arena, out BattleAiAction action, out bool waits, BattleUnit? unit = null)
+    internal static BrutalThinkScan? Open(Arena arena, out BattleAiAction action, out bool waits, BattleUnit? unit = null)
     {
         unit ??= arena.Alien;
         action = new BattleAiAction(unit, 3);

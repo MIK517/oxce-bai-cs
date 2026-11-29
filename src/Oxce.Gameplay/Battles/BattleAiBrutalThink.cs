@@ -12,6 +12,9 @@ internal sealed class BrutalThinkScan
     /// <summary><c>IAmPureMelee</c>: a melee unit with no ranged weapon or grenade, or one whose main hand weapon is a melee weapon.</summary>
     public bool PureMelee { get; set; }
 
+    /// <summary><c>checkedAttack</c>: phase 1's condition held, so the attack was checked (set by <see cref="BattleState.BrutalThinkAttackFromHere"/>; the end of the think reads it).</summary>
+    public bool CheckedAttack { get; set; }
+
     /// <summary><c>contact</c>: the side the unit aims at has been seen this turn by the unit.</summary>
     public bool Contact { get; set; }
 
@@ -42,6 +45,11 @@ internal sealed class BrutalThinkScan
 
     public float ClosestDistanceOfFurthestPosition { get; set; } = float.MaxValue;
     public float TargetDistanceToFurthestReach { get; set; } = float.MaxValue;
+
+    /// <summary><c>weaponRange</c> (the main hand weapon's reach with all the unit's time units) and <c>sweepMode</c> (a Leeroy Jenkins or a turret), which <c>BrutalThinkAttackFromHere</c> sets.</summary>
+    public int WeaponRange { get; set; }
+
+    public bool SweepMode { get; set; }
 
     /// <summary><c>enemyReachable</c>, <c>friendReachable</c> and <c>bestFriendReachable</c>.</summary>
     public SortedDictionary<BattlePosition, int> EnemyReachable { get; } = new(BattlePositionOrder.Instance);

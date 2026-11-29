@@ -27,7 +27,7 @@ internal sealed partial class BattleState
     internal bool BrutalValidTarget(BattleUnit unit, BattleUnit? target, bool moveMode = false, bool psiMode = false)
     {
         if (target is null || target.IsOut || IgnoredByAi(target) || IsAiAlly(unit, target)) return false;
-        var mode = unit.Faction == BattleFaction.Hostile ? Options.AiCheatMode : 0;
+        var mode = AiCheatModeOf(unit);
         if (psiMode) mode = Math.Max(mode, 0);
         if (mode < 0 && !moveMode) return unit.HasVisibleUnit(target) && IsAiEnemy(unit, target);
         if (mode < 2 || moveMode) return (VisibleToAnyFriend(unit, target) || mode >= 2) && IsAiEnemy(unit, target);

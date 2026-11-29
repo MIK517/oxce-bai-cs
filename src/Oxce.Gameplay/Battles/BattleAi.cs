@@ -57,7 +57,7 @@ internal sealed partial class BattleState
         return Hooks.AiCalculateTargetWeight(unit, target, weight);
     }
 
-    /// <summary>AIModule::isEnemy (without the mind control argument): another unit the AI does not ignore, of a side the unit fights.</summary>
+    /// <summary>AIModule::isEnemy (without the mind control argument, which changes nothing: a unit that did not change sides has its original one): another unit the AI does not ignore, of a side the unit fights.</summary>
     internal static bool IsAiEnemy(BattleUnit unit, BattleUnit other)
     {
         if (unit == other || IgnoredByAi(other)) return false;

@@ -966,10 +966,11 @@ internal sealed class BattlePathfinder
     /// Pathfinding::findReachablePathFindingNodes (Dijkstra): the nodes within the unit's time units and energy less the cost, or within its
     /// full statistics (<paramref name="useMaxTimeUnits"/>), or the whole map (<paramref name="entireMap"/>), cheapest first. The
     /// reference sorts them with a comparison that orders only costs smaller in both time and energy, which no sort is defined for; the port
-    /// orders by time, then energy, and keeps the visiting order of equal costs (ADR 0040).
+    /// orders by time, then energy, and keeps the visiting order of equal costs (ADR 0040). With a <paramref name="missileTarget"/> the steps are a guided missile's (it flies, and its target's tile is free),
+    /// though the move is a normal one: the brutal AI's blaster asks the tiles a missile could reach.
     /// </summary>
     public BattleReachability FindReachableNodes(BattleUnit unit, BattleActionCost cost, bool entireMap = false, BattlePosition? alternateStart = null,
-        bool justCheckIfAnyMovementIsPossible = false, bool useMaxTimeUnits = false, BattleActionMove bam = BattleActionMove.Normal)
+        bool justCheckIfAnyMovementIsPossible = false, bool useMaxTimeUnits = false, BattleActionMove bam = BattleActionMove.Normal, BattleUnit? missileTarget = null)
     {
         ArgumentNullException.ThrowIfNull(unit);
         ArgumentNullException.ThrowIfNull(cost);
@@ -1011,7 +1012,7 @@ internal sealed class BattlePathfinder
 
             for (var direction = 0; direction < 10; direction++)
             {
-                var r = GetTuCost(currentPosition, direction, unit, bam);
+                var r = GetTuCost(currentPosition, direction, unit, bam, missileTarget);
                 if (!r.IsValid) continue;
                 var totalTuCost = nodes[current].Cost + r.Cost + r.Penalty;
                 if (!totalTuCost.NoMoreThan(costMax) && !entireMap)
