@@ -50,7 +50,10 @@ OVERRIDES = {
     'Battle item {item.Id} lies at {position}, outside the map.': 'input',
     # The classic AI's slice boundaries (Phase 7 branch 6 S17): a Leeroy Jenkins unit is S20's, a brutal unit S21's.
     'Unit {unit.Id} is Leeroy Jenkins (S20); the classic decision does not think for it.': 'phase7',
-    'Unit {unit.Id} uses the brutal AI (S21); the classic decision does not think for it.': 'phase7',
+    'Unit {unit.Id} uses the brutal AI (S22 to S25); the classic decision does not think for it.': 'phase7',
+    # Caller invariants of the brutal AI (S22): the opening is asked only of a brutal unit and a reaction is never a throw.
+    'Unit {unit.Id} does not use the brutal AI.': 'invariant',
+    'A reaction is never a throw.': 'invariant',
     # The classic AI's attacks are S19's and S20's (Phase 7 branch 6 S18); until they are ported a decider built on the unported seam refuses.
     "The classic AI's {name} has no implementation behind this seam; the decider is not installed in a running game.": 'phase7',
     "The classic AI's {name} is not ported yet (S20); the decider is not installed in a running game.": 'phase7',

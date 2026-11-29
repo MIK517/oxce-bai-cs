@@ -273,8 +273,8 @@ public sealed class BattleAiReachTests
         var arena = Build();
         var alien = arena.Alien;
         arena.Clear(17, 10, 0, BattleTilePart.Floor);
-        var pruned = arena.Battle.ReachableBy(alien, alien, out _, forceRecalculation: true);
-        var kept = arena.Battle.ReachableBy(alien, alien, out _, forceRecalculation: true, pruneAirTiles: false);
+        var pruned = arena.Battle.ReachableBy(alien, alien, out _, forceRecalculation: true, pruneAirTiles: true);
+        var kept = arena.Battle.ReachableBy(alien, alien, out _, forceRecalculation: true);
         Assert.False(pruned.ContainsKey(At(17, 10)));
         Assert.True(kept.ContainsKey(At(17, 10)));
         Assert.Equal(kept.Count - 1, pruned.Count);

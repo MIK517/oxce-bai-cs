@@ -74,6 +74,19 @@ internal sealed class ClassicAiMemory(BattleUnit unit)
     /// <summary>The pathfinder of the think in progress (the melee point search and the moves share it).</summary>
     public BattlePathfinder? Pathfinder { get; set; }
 
+    /// <summary>
+    /// The brutal think's fields (S22): <c>_allPathFindingNodes</c> (every tile of the map the unit can walk to, cheapest first, a snapshot of the think's search; the reference's are live pointers into the pathfinder's nodes, which a later search with no alternate start resets, so the snapshot is exact for S22's readers only),<c>_tuWhenChecking</c> (the
+    /// time units of the unit when it made its module, which the reference reads in the think's checks; a unit that has never thought has the ones it has now),
+    /// the time units and energy to the nearest tile that breaks the enemies' line of sight (<c>-1</c> for none), <c>_allowedToCheckAttack</c> and <c>_positionAtStartOfTurn</c>.
+    /// </summary>
+    internal IReadOnlyList<BattleReachableNode> AllPathFindingNodes { get; set; } = [];
+
+    internal int TimeUnitsWhenChecking { get; set; } = unit.TimeUnits;
+    internal int TimeUnitsToBreakLineOfSight { get; set; } = -1;
+    internal int EnergyToBreakLineOfSight { get; set; } = -1;
+    internal bool AllowedToCheckAttack { get; set; }
+    internal BattlePosition PositionAtStartOfTurn { get; set; }
+
     /// <summary><c>AIModule::reset</c>: the escape and the ambush are set up again.</summary>
     public void Reset() => (EscapeTimeUnits, AmbushTimeUnits) = (0, 0);
 }
@@ -298,7 +311,31 @@ internal sealed partial class BattleState
     /// </summary>
     internal void ClassicThink(BattleUnit unit, BattleAiAction action, IClassicAiMoves moves)
     {
-        if (UsesBrutalAi(unit)) throw new InvalidOperationException($"Unit {unit.Id} uses the brutal AI (S21); the classic decision does not think for it.");
+        if (UsesBrutalAi(unit)) throw new InvalidOperationException($"Unit {unit.Id} uses the brutal AI (S22 to S25); the classic decision does not think for it.");
+        var (ai, memory) = BeginThink(unit, action);
+
+        // Brutal gets priority over Leeroy (the brutal unit was refused above).
+        if (IsLeeroyJenkins(unit))
+        {
+            DontThink(unit, action, ai, memory, moves);
+            return;
+        }
+
+        ReadThinkWeapon(unit, action, memory, false);
+
+        if (memory.SpottingEnemies != 0 && memory.EscapeTimeUnits == 0) moves.SetupEscape(this, unit, memory);
+        if (memory.KnownEnemies != 0 && !memory.Melee && memory.AmbushTimeUnits == 0) moves.SetupAmbush(this, unit, memory);
+        moves.SetupAttack(this, unit, memory);
+        moves.SetupPatrol(this, unit, memory);
+        ClassicThinkAction(unit, action, ai, memory, moves);
+    }
+
+    /// <summary>
+    /// The start of <c>AIModule::think</c> that the classic and the brutal AI share: the action is a rethink with the main hand weapon, the module's counts of the enemies known, visible and
+    /// spotting the unit, the weapon kinds it may use, the tiles it can reach (<c>_reachable</c>), and a charge on a target that is out cleared. Returns the unit's AI state and its memory.
+    /// </summary>
+    private (BattleAiState Ai, ClassicAiMemory Memory) BeginThink(BattleUnit unit, BattleAiAction action)
+    {
         var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction);
         var memory = ai.Classic ??= new ClassicAiMemory(unit);
         action.Type = BattleActionType.Rethink;
@@ -320,14 +357,15 @@ internal sealed partial class BattleState
         ai.WasHitBy.Clear();
         memory.FoundBaseModuleToDestroy = false;
         if (unit.Charging is { IsOut: true }) unit.Charging = null;
+        return (ai, memory);
+    }
 
-        // Brutal gets priority over Leeroy (the brutal unit was refused above).
-        if (IsLeeroyJenkins(unit))
-        {
-            DontThink(unit, action, ai, memory, moves);
-            return;
-        }
-
+    /// <summary>
+    /// The weapon part of <c>AIModule::think</c> (after the Leeroy branch): the main hand weapon, when the unit can use it here, says whether the unit has a rifle, a blaster or a melee
+    /// weapon (and, for the classic AI, which tiles it reaches with the attack's cost kept back), or is dropped from the action; the unit holds a grenade or not.
+    /// </summary>
+    private void ReadThinkWeapon(BattleUnit unit, BattleAiAction action, ClassicAiMemory memory, bool brutal)
+    {
         if (action.Weapon is { } weapon)
         {
             if (CanUseWeapon(ResearchGate, weapon, unit, false, BattleActionType.None).Usable)
@@ -336,24 +374,25 @@ internal sealed partial class BattleState
                 {
                     var blaster = CurrentWaypoints(weapon) != 0;
                     (memory.Blaster, memory.Rifle) = (blaster, !blaster);
-                    memory.ReachableWithAttack = memory.Pathfinder.FindReachable(unit,
-                        BattleActionCost.For(RequiredRules, blaster ? BattleActionType.AimedShot : BattleActionType.SnapShot, unit, weapon), out _);
+                    if (!brutal)
+                        memory.ReachableWithAttack = memory.Pathfinder!.FindReachable(unit,
+                            BattleActionCost.For(RequiredRules, blaster ? BattleActionType.AimedShot : BattleActionType.SnapShot, unit, weapon), out _);
                 }
                 else if (weapon.Rule.BattleType == RuntimeBattleItem.MeleeBattleType)
                 {
                     memory.Melee = true;
-                    memory.ReachableWithAttack = memory.Pathfinder.FindReachable(unit, BattleActionCost.For(RequiredRules, BattleActionType.Hit, unit, weapon), out _);
+                    if (!brutal)
+                        memory.ReachableWithAttack = memory.Pathfinder!.FindReachable(unit, BattleActionCost.For(RequiredRules, BattleActionType.Hit, unit, weapon), out _);
                 }
             }
             else action.Weapon = null;
         }
         memory.Grenade = GrenadeFromBelt(unit) is not null;
+    }
 
-        if (memory.SpottingEnemies != 0 && memory.EscapeTimeUnits == 0) moves.SetupEscape(this, unit, memory);
-        if (memory.KnownEnemies != 0 && !memory.Melee && memory.AmbushTimeUnits == 0) moves.SetupAmbush(this, unit, memory);
-        moves.SetupAttack(this, unit, memory);
-        moves.SetupPatrol(this, unit, memory);
-
+    /// <summary>The rest of <c>AIModule::think</c> after the moves are set up: the psi attack, whether to evaluate the mode again, and the action of the mode the unit is in.</summary>
+    private void ClassicThinkAction(BattleUnit unit, BattleAiAction action, BattleAiState ai, ClassicAiMemory memory, IClassicAiMoves moves)
+    {
         var psi = memory.PsiAction;
         if (psi.Type != BattleActionType.None && !memory.DidPsi && Turn >= psi.Weapon!.BattleRule.Combat.AiUseDelay)
         {

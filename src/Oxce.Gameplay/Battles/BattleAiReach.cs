@@ -90,7 +90,7 @@ internal sealed partial class BattleState
     /// answer is the cached dictionary itself, not a copy, so a caller reads a position that may be missing with <c>GetValueOrDefault</c> and never changes it.
     /// </summary>
     internal IReadOnlyDictionary<BattlePosition, int> ReachableBy(BattleUnit aiUnit, BattleUnit unit, out bool ranOutOfTimeUnits, bool forceRecalculation = false,
-        bool useMaxTimeUnits = false, bool pruneAirTiles = true)
+        bool useMaxTimeUnits = false, bool pruneAirTiles = false)
     {
         ranOutOfTimeUnits = false;
         var start = CoordsOfTile(unit.TileLastSpottedBy[(int)aiUnit.Faction]);

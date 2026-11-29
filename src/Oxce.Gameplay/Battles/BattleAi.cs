@@ -176,11 +176,11 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// <c>AIModule::brutalExplosiveEfficacy</c> (with <c>validOnly</c> off: every enemy counts, seen or not): the enemies an explosion of that radius would hit
-    /// at the position less the allies, each by how near the centre it stands; the unit itself counts as an ally (or, for one that changed sides, an enemy)
-    /// by its share of the blast; nothing for a grenade at a flying target.
+    /// <c>AIModule::brutalExplosiveEfficacy</c>: the enemies an explosion of that radius would hit at the position less the allies, each by how near the centre it
+    /// stands; the unit itself counts as an ally (or, for one that changed sides, an enemy) by its share of the blast; nothing for a grenade at a flying target. With
+    /// <paramref name="validOnly"/> an enemy counts only when <see cref="BrutalValidTarget"/> takes it (the unit sees it, or the AI cheats); else every enemy counts, seen or not.
     /// </summary>
-    internal float BrutalExplosiveEfficacy(BattlePosition targetPosition, BattleUnit attacker, int radius, bool grenade)
+    internal float BrutalExplosiveEfficacy(BattlePosition targetPosition, BattleUnit attacker, int radius, bool grenade, bool validOnly = false)
     {
         var tile = Map.TileIndex(targetPosition);
         if (grenade && Map.Dangerous(tile)) return 0;
@@ -199,7 +199,7 @@ internal sealed partial class BattleState
         var target = UnitOnTile(tile);
         if (target is not null)
         {
-            if (IsAiEnemy(attacker, target)) enemiesAffected++;
+            if (IsAiEnemy(attacker, target) && (!validOnly || BrutalValidTarget(attacker, target))) enemiesAffected++;
             else if (IsAiAlly(attacker, target)) enemiesAffected--;
         }
         var sight = Sight();
@@ -217,7 +217,7 @@ internal sealed partial class BattleState
             var distanceModifier = (float)(radius - distanceToTarget / 2.0) / radius;
             if (hit == BattleVoxelType.Unit && trajectory.Count > 0 && BattleGeometry.TileOfVoxel(trajectory[0]) == position)
             {
-                if (IsAiEnemy(attacker, other)) enemiesAffected += distanceModifier;
+                if (IsAiEnemy(attacker, other) && (!validOnly || BrutalValidTarget(attacker, other))) enemiesAffected += distanceModifier;
                 else if (IsAiAlly(attacker, other)) enemiesAffected--;
             }
         }
