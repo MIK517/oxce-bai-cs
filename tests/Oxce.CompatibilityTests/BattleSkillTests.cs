@@ -17,28 +17,33 @@ public sealed class BattleSkillTests
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
     private const string Aim = "  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 7}\n";
+    private const string Prime = "  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 1\n    costUse: {time: 7}\n";
+    private const string Unprime = "  - type: SKILL_UNPRIME\n    targetMode: 5\n    battleType: 1\n    costUse: {time: 7}\n";
+    private const string Modes = "  - type: SKILL_TURN\n    targetMode: 1\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_WALK\n    targetMode: 2\n    battleType: 1\n    costUse: {time: 7}\n" +
+        "  - type: SKILL_KNEEL\n    targetMode: 3\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_RETHINK\n    targetMode: 15\n    battleType: 1\n    costUse: {time: 7}\n" +
+        "  - type: SKILL_CQB\n    targetMode: 16\n    battleType: 1\n    costUse: {time: 7}\n";
     private const string None = "  - type: SKILL_NONE\n    costUse: {mana: 4}\n    flatUse: {mana: true}\n";
     private const string Free = "  - type: SKILL_FREE\n    targetMode: 9\n    battleType: 1\n";
     private const string Psi = "  - type: SKILL_PSI\n    isPsiRequired: true\n    costUse: {time: 5}\n";
     private const string Bonus = "  - type: SKILL_BONUS\n    requiredBonuses: [BONUS]\n    costUse: {time: 5}\n";
     private const string Extra = "\nsoldierBonuses:\n  - name: BONUS\n    frontArmor: 0\n";
 
-    private const string Items = "- type: SCAN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}\n  - type: MED\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    medikitTargetSelf: true\n" +
+    private const string Items = "- type: FLARE_SET\n    battleType: 10\n    weight: 1\n    power: 8\n    fuseType: -1\n  - type: SCAN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}\n  - type: MED\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    medikitTargetSelf: true\n" +
         "  - type: MEDH\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    medikitType: 1\n    medikitTargetSelf: true\n" +
         "  - type: AMP\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    accuracyMindControl: 100\n    costPanic: {time: 0}\n  ";
 
     internal const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
     /// <summary>The rules with the soldier listing <paramref name="skills"/>; <paramref name="unlisted"/> are more skill rules the soldier does not have.</summary>
-    private static Func<string, string> Rules(string skills, string extra = "", string unlisted = "")
+    private static Func<string, string> Rules(string skills, string extra = "", string unlisted = "", int shade = 0)
     {
         var names = string.Join(", ", skills.Split('\n').Where(static line => line.StartsWith("  - type: ", StringComparison.Ordinal)).Select(static line => line[10..]));
-        return rules => Replaced(rules, "- type: GRENADE\n    battleType: 4", Items + "- type: GRENADE\n    battleType: 4") + Extra + extra + "\nsoldiers:\n  - type: RECRUIT\n    skills: [" + names + "]\nskills:\n" + skills + unlisted;
+        return rules => Replaced(shade == 0 ? rules : Replaced(rules, "  - type: UFO_SUITED\n    shade: 0\n", $"  - type: UFO_SUITED\n    shade: {shade}\n"), "- type: GRENADE\n    battleType: 4", Items + "- type: GRENADE\n    battleType: 4") + Extra + extra + "\nsoldiers:\n  - type: RECRUIT\n    skills: [" + names + "]\nskills:\n" + skills + unlisted;
     }
 
-    internal static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5)
+    internal static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5, int shade = 0)
     {
-        var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance, more: Rules(skills, extra));
+        var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance, more: Rules(skills, extra, shade: shade));
         return Opened(arena, armed);
     }
 
@@ -60,7 +65,7 @@ public sealed class BattleSkillTests
         return confirmed is CampaignActionBlocked blocked ? blocked.Code : "";
     }
 
-    private static CampaignReason? Choose(Arena arena, string skill) => arena.Battle.UseSkillAction(BattleResearchGate.Everything, arena.Soldier.Id, skill);
+    private static CampaignReason? Choose(Arena arena, string skill, int fuse = 0) => arena.Battle.UseSkillAction(BattleResearchGate.Everything, arena.Soldier.Id, skill, fuse);
 
     internal static BattleItem Carry(Arena arena, string type, string slot, bool special = false)
     {
@@ -71,10 +76,10 @@ public sealed class BattleSkillTests
         return item;
     }
 
-    private static void AssertUnchangedRefusal(Arena arena, string skill, string code, string text = "")
+    private static void AssertUnchangedRefusal(Arena arena, string skill, string code, string text = "", int fuse = 0)
     {
         var (revision, time) = (arena.Battle.Revision, arena.Soldier.TimeUnits);
-        var refusal = Choose(arena, skill);
+        var refusal = Choose(arena, skill, fuse);
         Assert.True(refusal is not null, code);
         Assert.Equal((code, text), (refusal.Code, refusal.TextKey ?? ""));
         Assert.Equal((revision, time), (arena.Battle.Revision, arena.Soldier.TimeUnits));
@@ -221,7 +226,8 @@ public sealed class BattleSkillTests
     public void ASkillRefusedForItsActionItsWeaponOrItsCostChangesNothing()
     {
         var (arena, gun) = Open("  - type: SKILL_TURN\n    targetMode: 1\n    costUse: {time: 7}\n  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n" + Aim);
-        AssertUnchangedRefusal(arena, "SKILL_TURN", "battle.skill-action-unsupported");
+        // A turn skill with no weapon to choose is refused as any other action with no item.
+        AssertUnchangedRefusal(arena, "SKILL_TURN", "battle.attack-refused", "STR_SKILL_NEEDS_ITEM");
         AssertUnchangedRefusal(arena, "SKILL_MELEE", "battle.attack-refused", "STR_SKILL_NEEDS_ITEM");
         arena.Soldier.TimeUnits = 6;
         AssertUnchangedRefusal(arena, "SKILL_AIM", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
@@ -229,13 +235,200 @@ public sealed class BattleSkillTests
     }
 
     [Fact]
-    public void APrimingOrUnprimingSkillIsRefusedByNameAndTheMenuMarksItUnsupported()
+    public void APrimingSkillPrimesItsWeaponWithTheFuseTheClientsActionHeldAndPaysTheSkillsCost()
     {
-        // The reference primes the skill's weapon with the fuse the action last held and charges the skill's cost; the battle keeps no such action between commands.
-        var (arena, _) = Open("  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_UNPRIME\n    targetMode: 5\n    battleType: 1\n    costUse: {time: 7}\n" + Aim);
-        AssertUnchangedRefusal(arena, "SKILL_PRIME", "battle.skill-action-unsupported");
-        AssertUnchangedRefusal(arena, "SKILL_UNPRIME", "battle.skill-action-unsupported");
-        Assert.Equal([true, true, false], arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items.Select(static item => item.Unsupported));
+        // handleNonTargetAction: the skill's cost and the value the action last held, with no check of the weapon's own offers (the gun has no fuse and no prime cost).
+        var (arena, gun) = Open(Prime + Unprime + Aim);
+        Assert.Equal([BattleAimKind.Prime, BattleAimKind.Unprime, BattleAimKind.AimedShot], arena.Battle.SkillMenu(Player, arena.Soldier.Id)!.Items.Select(static item => item.Kind));
+        Assert.Null(Choose(arena, "SKILL_PRIME", fuse: 5));
+        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), new ItemPrimed(arena.Soldier.Id, gun.Id, 5)], arena.Battle.Events.Drain());
+        Assert.Equal((5, 93), (gun.FuseTimer, arena.Soldier.TimeUnits));
+        // A fresh action holds 0: the item is primed for this turn's end.
+        Assert.Null(Choose(arena, "SKILL_PRIME"));
+        Assert.Equal((0, 86), (gun.FuseTimer, arena.Soldier.TimeUnits));
+        arena.Battle.Events.Drain();
+        // The unprime clears it and ignores the value.
+        Assert.Null(Choose(arena, "SKILL_UNPRIME", fuse: 9));
+        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_UNPRIME", null, -1, false), new ItemUnprimed(arena.Soldier.Id, gun.Id)], arena.Battle.Events.Drain());
+        Assert.Equal((-1, 79), (gun.FuseTimer, arena.Soldier.TimeUnits));
+    }
+
+    [Fact]
+    public void APrimingSkillWithACancelledValueDoesNothingAndOneThatCannotPayOrHasAnInvalidValueIsRefusedBeforeAnyChange()
+    {
+        var (arena, gun) = Open(Prime + Aim);
+        // value -1 (the prime grenade menu was cancelled): nothing is primed or paid.
+        Assert.Null(Choose(arena, "SKILL_PRIME", fuse: -1));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((-1, 100), (gun.FuseTimer, arena.Soldier.TimeUnits));
+        AssertUnchangedRefusal(arena, "SKILL_PRIME", "battle.prime-turns-invalid", fuse: 24);
+        arena.Soldier.TimeUnits = 6;
+        AssertUnchangedRefusal(arena, "SKILL_PRIME", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+        Assert.Equal(-1, gun.FuseTimer);
+    }
+
+    [Fact]
+    public void APrimingSkillThatAScriptPaidForPaysAgainAsTheClickDoesAndAShortfallAfterItIsTheEventsMessage()
+    {
+        var (arena, gun) = Open(Prime);
+        arena.Battle.Hooks = new SkillHook { Change = static values => values with { SpendCost = true } };
+        Assert.Null(Choose(arena, "SKILL_PRIME", fuse: 3));
+        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, true), new ItemPrimed(arena.Soldier.Id, gun.Id, 3)], arena.Battle.Events.Drain());
+        Assert.Equal((3, 86), (gun.FuseTimer, arena.Soldier.TimeUnits));
+        // The 7 time units pass the check, the script's payment leaves 0: the skill's own payment cannot be made again and the hook's message is the answer.
+        arena.Soldier.TimeUnits = 7;
+        gun.FuseTimer = -1;
+        Assert.Null(Choose(arena, "SKILL_PRIME", fuse: 3));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, true, "STR_NOT_ENOUGH_TIME_UNITS"), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((-1, 0), (gun.FuseTimer, arena.Soldier.TimeUnits));
+    }
+
+    [Fact]
+    public void APrimingSkillWhoseScriptPaidWhileTheSoldierWasShortShowsTheChecksMessageAndPrimesNothingEvenForACancelledValue()
+    {
+        // TileEngine::skillUse set the result (no time units); the script paid; handleNonTargetAction shows the result and does nothing else, whatever the action's value is.
+        var (arena, gun) = Open(Prime);
+        arena.Battle.Hooks = new SkillHook { Change = static values => values with { SpendCost = true } };
+        arena.Soldier.TimeUnits = 6;
+        Assert.Null(Choose(arena, "SKILL_PRIME", fuse: -1));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, true, "STR_NOT_ENOUGH_TIME_UNITS"), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(-1, gun.FuseTimer);
+        arena.Soldier.TimeUnits = 6;
+        Assert.Null(Choose(arena, "SKILL_PRIME", fuse: 3));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, true, "STR_NOT_ENOUGH_TIME_UNITS"), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(-1, gun.FuseTimer);
+    }
+
+    [Fact]
+    public void APrimingSkillOfAFlareInTheHandLightsTheUnitsTileAndTheUnprimeDarkensItAgain()
+    {
+        // handleNonTargetAction: calculateLighting(LL_UNITS) after the fuse is set; a flare glows by its power once its fuse runs (getGlow), and only a hand's weapon lights the unit.
+        const string skills = "  - type: SKILL_FLARE\n    targetMode: 4\n    battleType: 10\n    costUse: {time: 7}\n  - type: SKILL_FLARE_OFF\n    targetMode: 5\n    battleType: 10\n    costUse: {time: 7}\n";
+        var (arena, _) = Open(skills, shade: 15);
+        var flare = Carry(arena, "FLARE_SET", "STR_LEFT_HAND");
+        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        var at = arena.Soldier.RequiredPosition;
+        var dark = arena.Battle.TileShade(at);
+        Assert.True(dark > 8);
+        Assert.Null(Choose(arena, "SKILL_FLARE", fuse: 3));
+        Assert.Equal(3, flare.FuseTimer);
+        Assert.Equal(dark - 8, arena.Battle.TileShade(at));
+        Assert.Null(Choose(arena, "SKILL_FLARE_OFF"));
+        Assert.Equal((-1, dark), (flare.FuseTimer, arena.Battle.TileShade(at)));
+    }
+
+    [Fact]
+    public void APrimingSkillThatFindsItsWeaponInTheBackpackPrimesItWithoutLightingTheUnit()
+    {
+        var (arena, _) = Open("  - type: SKILL_FLARE\n    targetMode: 4\n    battleType: 10\n    checkHandsOnly2: false\n    costUse: {time: 7}\n", shade: 15);
+        var flare = Carry(arena, "FLARE_SET", "STR_BACK_PACK");
+        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        var at = arena.Soldier.RequiredPosition;
+        var dark = arena.Battle.TileShade(at);
+        Assert.Null(Choose(arena, "SKILL_FLARE", fuse: 4));
+        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_FLARE", null, -1, false), new ItemPrimed(arena.Soldier.Id, flare.Id, 4)], arena.Battle.Events.Drain());
+        Assert.Equal((4, dark), (flare.FuseTimer, arena.Battle.TileShade(at)));
+    }
+
+    [Fact]
+    public void ASkillWhoseModeIsTurnWalkKneelRethinkOrCloseQuartersIsChosenAsAnAimAndTheMenuListsIt()
+    {
+        var (arena, gun) = Open(Modes);
+        var menu = arena.Battle.SkillMenu(Player, arena.Soldier.Id)!;
+        Assert.Equal([BattleAimKind.Turn, BattleAimKind.Walk, BattleAimKind.Kneel, BattleAimKind.Rethink, BattleAimKind.CloseQuarters], menu.Items.Select(static item => item.Kind));
+        foreach (var (skill, kind) in new[] { ("SKILL_TURN", BattleAimKind.Turn), ("SKILL_WALK", BattleAimKind.Walk), ("SKILL_KNEEL", BattleAimKind.Kneel), ("SKILL_RETHINK", BattleAimKind.Rethink), ("SKILL_CQB", BattleAimKind.CloseQuarters) })
+        {
+            Assert.Null(Choose(arena, skill));
+            // handleAction's research and use checks ran, the cost is not paid by the choice.
+            Assert.Equal(new SkillUsed(arena.Soldier.Id, skill, kind, gun.Id, false), Assert.Single(arena.Battle.Events.Drain()));
+        }
+        Assert.Equal(100, arena.Soldier.TimeUnits);
+    }
+
+    private static CampaignReason? SkillClick(Arena arena, string skill, BattleAimKind kind, BattleItem weapon, BattlePosition target) =>
+        arena.Battle.SkillAttack(arena.Soldier.Id, skill, kind, weapon.Id, () => arena.Battle.SkillTargetAction(arena.Soldier.Id, weapon.Id, kind, target));
+
+    [Fact]
+    public void TheClickOfATurnSkillTurnsTheUnitAtTheUsualCostAndLeavesTheSkillsCostUnpaid()
+    {
+        var (arena, gun) = Open(Modes);
+        var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
+        Assert.Equal(2, arena.Soldier.Direction);
+        Assert.Null(SkillClick(arena, "SKILL_TURN", BattleAimKind.Turn, gun, north));
+        var turned = Assert.Single(arena.Battle.Events.Drain().OfType<UnitTurned>());
+        Assert.Equal((0, 2, 2), (turned.Direction, turned.Eighths, turned.TimeUnitsSpent));
+        // The reference's projectile state stops at once for these modes: the skill's 7 time units are not paid.
+        Assert.Equal((0, 98), (arena.Soldier.Direction, arena.Soldier.TimeUnits));
+        // Each of the modes takes the same click.
+        arena.Soldier.Direction = 2;
+        foreach (var (skill, kind) in new[] { ("SKILL_WALK", BattleAimKind.Walk), ("SKILL_KNEEL", BattleAimKind.Kneel), ("SKILL_RETHINK", BattleAimKind.Rethink), ("SKILL_CQB", BattleAimKind.CloseQuarters) })
+        {
+            Assert.Null(SkillClick(arena, skill, kind, gun, north));
+            Assert.Equal(0, arena.Soldier.Direction);
+            arena.Battle.Events.Drain();
+            arena.Soldier.Direction = 2;
+        }
+        Assert.Equal(90, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ATurretUnitsSkillClickTurnsOnlyItsTurretForOneTimeUnitAnEighth()
+    {
+        var (arena, gun) = Open(Modes);
+        arena.Soldier.TurretType = 2;
+        var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
+        Assert.Null(SkillClick(arena, "SKILL_TURN", BattleAimKind.Turn, gun, north));
+        Assert.Equal((2, 0, 98), (arena.Soldier.Direction, arena.Soldier.DirectionTurret, arena.Soldier.TimeUnits));
+    }
+
+    [Fact]
+    public void ASkillClickThatCannotPayTheSkillAfterTheTurnStopsWithTheMessageAndOneThatChangedNothingIsRefused()
+    {
+        var (arena, gun) = Open(Modes);
+        var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
+        // The choice could pay 7; the turn's 2 leave 5: ProjectileFlyBState's haveTU finds the shortfall after the turn.
+        arena.Soldier.TimeUnits = 7;
+        Assert.Null(SkillClick(arena, "SKILL_TURN", BattleAimKind.Turn, gun, north));
+        var events = arena.Battle.Events.Drain();
+        Assert.IsType<UnitTurned>(events[0]);
+        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.Turn, "STR_NOT_ENOUGH_TIME_UNITS"), events[1]);
+        Assert.Equal((0, 5), (arena.Soldier.Direction, arena.Soldier.TimeUnits));
+        // Facing the tile already, with the cost payable: nothing happens, which is no action; unpayable: the message is the refusal.
+        arena.Soldier.TimeUnits = 100;
+        var revision = arena.Battle.Revision;
+        Assert.Equal("battle.attack-not-performed", SkillClick(arena, "SKILL_TURN", BattleAimKind.Turn, gun, north)!.Code);
+        arena.Soldier.TimeUnits = 6;
+        Assert.Equal(("battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS"), (SkillClick(arena, "SKILL_TURN", BattleAimKind.Turn, gun, north)!.Code, SkillClick(arena, "SKILL_TURN", BattleAimKind.Turn, gun, north)!.TextKey));
+        Assert.Equal((revision, 6), (arena.Battle.Revision, arena.Soldier.TimeUnits));
+        Assert.Empty(arena.Battle.Events.Drain());
+    }
+
+    [Fact]
+    public void ASkillClickIsRefusedForADifferentActionNoSkillOrATileOffTheMapAndTheHostWiresTheCommands()
+    {
+        var (arena, gun) = Open(Modes);
+        var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
+        Assert.Equal("battle.skill-action-mismatch", SkillClick(arena, "SKILL_TURN", BattleAimKind.Walk, gun, north)!.Code);
+        Assert.Equal("battle.skill-not-offered", arena.Battle.SkillTargetAction(arena.Soldier.Id, gun.Id, BattleAimKind.Turn, north)!.Code);
+        Assert.Equal("battle.attack-target-outside", SkillClick(arena, "SKILL_TURN", BattleAimKind.Turn, gun, new BattlePosition(-1, 0, 0))!.Code);
+        Assert.Equal(2, arena.Soldier.Direction);
+        var runtime = RuntimeOf(arena);
+        Assert.Equal("battle.skill-not-offered", Refusal(runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Turn, Target: north))));
+        var chosen = runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_TURN"));
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_TURN", BattleAimKind.Turn, gun.Id, false), Assert.Single(chosen.Events));
+        var click = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Turn, Target: north, Skill: "SKILL_TURN"));
+        Assert.IsType<UnitTurned>(Assert.Single(click.Events));
+        Assert.Equal(0, arena.Soldier.Direction);
+    }
+
+    [Fact]
+    public void APrimingSkillsValueTravelsInTheHostsCommand()
+    {
+        var (arena, gun) = Open(Prime);
+        var runtime = RuntimeOf(arena);
+        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), new ItemPrimed(arena.Soldier.Id, gun.Id, 7)], runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 7)).Events);
+        Assert.Equal(7, gun.FuseTimer);
+        Assert.Equal("battle.prime-turns-invalid", Refusal(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", -2))));
     }
 
     [Fact]

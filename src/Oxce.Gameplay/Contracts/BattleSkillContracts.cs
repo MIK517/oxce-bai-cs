@@ -2,11 +2,10 @@ namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// One line of a soldier's skill menu (<c>SkillMenuState::addItem</c>): the skill (its ID is its text key), the aimed action it targets (null when it targets none the menu knows: a skill with
-/// no action, or one the battle does not run: <see cref="Unsupported"/> is true for a priming or unpriming skill and the turn, walk, kneel, rethink and close quarters modes, which
-/// <see cref="UseSkill"/> refuses), the weapon it chose (<see cref="ItemId"/>, -1 for none), the accuracy it shows (<see cref="HasAccuracy"/>:
+/// no action; a priming or unpriming skill shows <see cref="BattleAimKind.Prime"/> or <see cref="BattleAimKind.Unprime"/> and is done by <see cref="UseSkill"/> at once), the weapon it chose (<see cref="ItemId"/>, -1 for none), the accuracy it shows (<see cref="HasAccuracy"/>:
 /// the throw, the shots, the launch and the hit of a weapon found), and what it costs in time units and mana (the line shows the time units, or the mana when there are none).
 /// </summary>
-public sealed record BattleSkillMenuItem(string SkillId, BattleAimKind? Kind, int ItemId, bool HasAccuracy, int Accuracy, int TimeUnits, int Mana, bool Unsupported = false);
+public sealed record BattleSkillMenuItem(string SkillId, BattleAimKind? Kind, int ItemId, bool HasAccuracy, int Accuracy, int TimeUnits, int Mana);
 
 /// <summary>
 /// The skills a soldier of the viewer's side offers (<c>SkillMenuState</c>'s constructor): at most the first five of the soldier's skills whose required soldier bonuses it has, that cost time units
@@ -18,9 +17,11 @@ public sealed record BattleSkillMenuView(int UnitId, IReadOnlyList<BattleSkillMe
 /// Chooses a skill from the menu (<c>SkillMenuState::btnActionMenuItemClick</c>, Phase 7 branch 6 S15): the skill's weapon is found (the named items, then the battle type, in the hands, the special
 /// weapons and the inventory), <c>skillUseUnit</c> runs (a skill's script may spend the cost and stop the action), and the action the skill targets goes on as the weapon's own would
 /// (<c>ActionMenuState::handleAction</c>): a medikit's, scanner's or mind probe's use is done at once; a throw, a shot, a launch, a hit or a psi attack is chosen (<see cref="SkillUsed"/>) and the
-/// unit then attacks with <see cref="Attack.Skill"/> naming the skill, paying the skill's cost and not the weapon's.
+/// unit then attacks with <see cref="Attack.Skill"/> naming the skill, paying the skill's cost and not the weapon's. A turn, walk, kneel, rethink or close quarters skill is chosen the same way
+/// (its attack turns the unit towards the tile). A priming or unpriming skill is done at once (<c>handleNonTargetAction</c>): <see cref="Fuse"/> is the value the client's current action last held
+/// (the prime grenade menu's choice, 0 as a new action has it, -1 once that menu was cancelled, which primes nothing); the host keeps no such action (ADR 0042).
 /// </summary>
-public sealed record UseSkill(int UnitId, string SkillId) : IBattleCommand, IUnitCommand;
+public sealed record UseSkill(int UnitId, string SkillId, int Fuse = 0, bool Aiming = false) : IBattleCommand, IUnitCommand;
 
 /// <summary>
 /// A skill was chosen (<c>TileEngine::skillUse</c> ran): <see cref="Kind"/> is the aimed action the unit attacks with next, with <see cref="ItemId"/> the weapon the skill chose (both null and -1

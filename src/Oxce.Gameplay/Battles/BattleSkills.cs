@@ -112,9 +112,16 @@ internal sealed partial class BattleState
         return null;
     }
 
-    /// <summary>The aimed action of a skill's target mode, or null for one the menu has no action for.</summary>
+    /// <summary>The action of a skill's target mode (the aim it starts, or for a priming or unpriming skill the use done at once), or null for a skill with no action.</summary>
     private static BattleAimKind? SkillAimKind(BattleActionType type) => type switch
     {
+        BattleActionType.Turn => BattleAimKind.Turn,
+        BattleActionType.Walk => BattleAimKind.Walk,
+        BattleActionType.Kneel => BattleAimKind.Kneel,
+        BattleActionType.Rethink => BattleAimKind.Rethink,
+        BattleActionType.CloseQuarters => BattleAimKind.CloseQuarters,
+        BattleActionType.Prime => BattleAimKind.Prime,
+        BattleActionType.Unprime => BattleAimKind.Unprime,
         BattleActionType.Throw => BattleAimKind.Throw,
         BattleActionType.AutoShot => BattleAimKind.AutoShot,
         BattleActionType.SnapShot => BattleAimKind.SnapShot,
@@ -140,20 +147,20 @@ internal sealed partial class BattleState
             // The accuracy shows for the throw, the shots, the launch and the hit of a weapon found.
             var shows = weapon is not null && type is BattleActionType.Throw or BattleActionType.AimedShot or BattleActionType.SnapShot or BattleActionType.AutoShot or BattleActionType.Launch
                 or BattleActionType.Hit;
-            items.Add(new BattleSkillMenuItem(skill.Id, SkillAimKind(type), weapon?.Id ?? -1, shows, shows ? FiringAccuracy(unit, weapon!, type) : 0, cost.Time, cost.Mana,
-                type != BattleActionType.None && SkillAimKind(type) is null));
+            items.Add(new BattleSkillMenuItem(skill.Id, SkillAimKind(type), weapon?.Id ?? -1, shows, shows ? FiringAccuracy(unit, weapon!, type) : 0, cost.Time, cost.Mana));
         }
         return new BattleSkillMenuView(unit.Id, items);
     }
 
     /// <summary>
     /// <c>SkillMenuState::btnActionMenuItemClick</c> and <c>TileEngine::skillUse</c>. A refusal comes before any change. The hook may spend the skill's cost and stop the action; a skill with no action,
-    /// or whose hook stopped it ends here (a priming or unpriming one, and the turn, walk, kneel, rethink and close quarters ones, are refused); one with no weapon is refused with
-    /// <c>STR_SKILL_NEEDS_ITEM</c> (a script that already paid answers it in the event); an instant grenade is armed even when the soldier cannot pay (the throw then fails); then the action goes on
-    /// as <c>ActionMenuState::handleAction</c> does (the weapon's research and use checks; a medikit, scanner or launch, hit time and ammunition checks) and a throw, shot, launch, hit or psi attack is left
-    /// for the unit's <see cref="Attack"/> with the skill (<see cref="SkillUsed"/>).
+    /// or whose hook stopped it ends here; one with no weapon is refused with
+    /// <c>STR_SKILL_NEEDS_ITEM</c> (a script that already paid answers it in the event); an instant grenade is armed even when the soldier cannot pay (the throw then fails); a priming or unpriming
+    /// skill returns from the menu without the weapon's checks and runs <c>handleNonTargetAction</c> (<see cref="RunSkillPriming"/>, with the <paramref name="fuse"/> the client's current action held);
+    /// then the action goes on as <c>ActionMenuState::handleAction</c> does (the weapon's research and use checks; a medikit, scanner or launch, hit time and ammunition checks) and a throw, shot,
+    /// launch, hit, psi attack, turn, walk, kneel, rethink or close quarters action is left for the unit's <see cref="Attack"/> with the skill (<see cref="SkillUsed"/>).
     /// </summary>
-    internal CampaignReason? UseSkillAction(BattleResearchGate research, int unitId, string skillId)
+    internal CampaignReason? UseSkillAction(BattleResearchGate research, int unitId, string skillId, int fuse = 0, bool aiming = false)
     {
         ArgumentNullException.ThrowIfNull(research);
         ArgumentNullException.ThrowIfNull(skillId);
@@ -162,7 +169,8 @@ internal sealed partial class BattleState
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (OfferedSkill(unit, skillId) is not { } skill) return BattleSkillReasons.NotOffered;
         var type = (BattleActionType)skill.TargetMode;
-        if (type != BattleActionType.None && SkillAimKind(type) is null) return BattleSkillReasons.ActionUnsupported;
+        // The client's value is the prime grenade menu's: a turn count of its buttons, or -1 for the cancelled menu (which primes nothing).
+        if (type == BattleActionType.Prime && fuse is < -1 or >= MaximumFuseTurns) return BattlePrimeReasons.TurnsInvalid;
         var weapon = SkillWeapon(unit, skill, type);
         var cost = BattleActionCost.For(RequiredRules, type, unit, weapon, skill);
         var shortfall = cost.Shortfall();
@@ -197,6 +205,19 @@ internal sealed partial class BattleState
             Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
             return null;
         }
+        if (type is BattleActionType.Prime or BattleActionType.Unprime)
+        {
+            // btnActionMenuItemClick returns here, before handleAction: no research or use check. With an aim in progress targeting is still set, so handleNonTargetAction does nothing: the
+            // skill becomes an aim of the prime kind and its click only turns the unit (primaryAction's last branch).
+            if (aiming)
+            {
+                Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost));
+                return null;
+            }
+            // A result the skill's check left (a script paid) is only shown by handleNonTargetAction.
+            if (message.Length != 0) return Stopped(message);
+            return RunSkillPriming(unit, weapon, skill, type == BattleActionType.Prime, fuse, values.SpendCost);
+        }
 
         // handleAction: the research and the use checks come first (a throw is exempt).
         if (type != BattleActionType.Throw)
@@ -225,6 +246,60 @@ internal sealed partial class BattleState
         return null;
     }
 
+    /// <summary>
+    /// <c>BattlescapeGame::handleNonTargetAction</c> for a priming or unpriming skill: the skill's cost is paid (<c>spendTU</c>, the script may have paid it already), then the weapon's fuse is set to
+    /// <paramref name="fuse"/> (the value the action last held; -1 primes nothing, as <c>_currentAction.value &gt; -1</c> asks) or cleared, the unit's light moves and the sight around it is updated.
+    /// The weapon's own offers and <c>canUseWeapon</c> are not asked (the menu returned before <c>handleAction</c>). A time unit shortfall is the action's result: a refusal while nothing was spent.
+    /// </summary>
+    private CampaignReason? RunSkillPriming(BattleUnit unit, BattleItem weapon, RuntimeSkillRule skill, bool prime, int fuse, bool spentByScript)
+    {
+        CampaignReason? Done(string result = "")
+        {
+            Events.Add(new SkillUsed(unit.Id, skill.Id, null, -1, spentByScript, result));
+            return null;
+        }
+        if (prime && fuse < 0) return Done();
+        var cost = BattleActionCost.For(RequiredRules, prime ? BattleActionType.Prime : BattleActionType.Unprime, unit, weapon, skill);
+        // Without a script's payment the same cost was tested by the caller and a shortfall ended there, so only the script's payment can leave one here (the refusal arm is defensive).
+        if (cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None)
+            return spentByScript ? Done(ShortfallMessage(shortfall)) : BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+        unit.SpendCost(cost);
+        weapon.SetFuseTimer(prime ? fuse : -1, weapon.BattleRule);
+        var position = unit.RequiredPosition;
+        CalculateLighting(BattleLightLayer.Units, position);
+        Sight().CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
+        MarkChanged();
+        Done();
+        Events.Add(prime ? new ItemPrimed(unit.Id, weapon.Id, fuse) : new ItemUnprimed(unit.Id, weapon.Id));
+        return null;
+    }
+
+    /// <summary>
+    /// The click of a turn, walk, kneel, rethink or close quarters skill's aim (<c>primaryAction</c>'s last branch: <c>UnitTurnBState</c> in front of <c>ProjectileFlyBState</c>): the unit turns towards
+    /// the tile at the usual cost per eighth (a turret unit turns only its turret), then the projectile state looks only at the skill's cost (<c>haveTU</c>: its message is the action's result, shown
+    /// after the turn) and, finding no ammunition for the action, stops. The skill's cost is not paid. Only a skill's attack reaches it (<see cref="SkillAttack"/> found the skill, the action and the
+    /// weapon). A click that changed nothing and has no message to show is <see cref="BattleAttackReasons.NotPerformed"/>.
+    /// </summary>
+    internal CampaignReason? SkillTargetAction(int unitId, int itemId, BattleAimKind kind, BattlePosition target)
+    {
+        if (SelectionUnit(unitId, out var found) is { } closed) return closed;
+        var unit = found!;
+        if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
+        if (!SkillRuns(unit)) return BattleSkillReasons.NotOffered;
+        if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
+        if (!Contains(target)) return BattleShotReasons.TargetOutside;
+        var cost = OwnActionCost(AimType(kind), unit, weapon);
+        var turn = new TargetTurnState(this, unit, target);
+        PushFront(turn);
+        RunStates();
+        // ProjectileFlyBState::init: the time units are tested after the turn took its own; the message is the projectile state's, then the turn's.
+        var message = cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None ? ShortfallMessage(shortfall) : turn.Result;
+        if (!turn.Changed) return message.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(message);
+        if (message.Length != 0) Events.Add(new UnitAttackStopped(unit.Id, weapon.Id, kind, message));
+        MarkChanged();
+        return null;
+    }
+
     private static void ArmInstantGrenade(BattleItem weapon)
     {
         weapon.FuseTimer = 0;
@@ -241,7 +316,7 @@ internal sealed partial class BattleState
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
         var unit = found!;
         if (OfferedSkill(unit, skillId) is not { } skill) return BattleSkillReasons.NotOffered;
-        if (kind is BattleAimKind.Prime or BattleAimKind.Unprime || (int)AimType(kind) != skill.TargetMode) return BattleSkillReasons.ActionMismatch;
+        if ((int)AimType(kind) != skill.TargetMode) return BattleSkillReasons.ActionMismatch;
         if (SkillWeapon(unit, skill, (BattleActionType)skill.TargetMode) is not { } weapon || weapon.Id != itemId) return BattleSkillReasons.WeaponMismatch;
         // The click that chose the skill armed an instant grenade, and the throw is only reached through it: a throw sent without the choice arms it itself, and puts it back if the throw is refused.
         if (kind != BattleAimKind.Throw || weapon.Rule.BattleType != RuntimeBattleItem.GrenadeBattleType) return RunSkillAction(unit, skill, attack);

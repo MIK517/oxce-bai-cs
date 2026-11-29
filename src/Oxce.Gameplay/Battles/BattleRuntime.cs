@@ -178,7 +178,7 @@ internal sealed class BattleRuntime
         Register<PrimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns)));
         Register<UnprimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, false, 0)));
         Register<UseInventoryFeature>(UseInventoryFeature);
-        Register<UseSkill>(command => RunOnLiveBattle(battle => battle.UseSkillAction(State.ResearchGate, command.UnitId, command.SkillId)));
+        Register<UseSkill>(command => RunOnLiveBattle(battle => battle.UseSkillAction(State.ResearchGate, command.UnitId, command.SkillId, command.Fuse, command.Aiming)));
         Register<UseMedikit>(command => RunOnLiveBattle(battle => battle.MedikitAction(State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
     }
 
@@ -302,9 +302,13 @@ internal sealed class BattleRuntime
             battle.ShootAction(research, command.UnitId, command.ItemId, command.Kind, command.Target, command.ForceFire, command.SprayWaypoints),
         BattleAimKind.MindControl or BattleAimKind.Panic => battle.PsiAttackAction(research, command.UnitId, command.ItemId, command.Kind, command.Target),
         BattleAimKind.Use => battle.UseItemAction(research, command.UnitId, command.ItemId, command.Target),
+        // A priming skill chosen while an aim was in progress leaves an aim of the prime kind whose click only turns (BattleSkills.SkillTargetAction).
+        BattleAimKind.Prime or BattleAimKind.Unprime when command.Skill.Length != 0 => battle.SkillTargetAction(command.UnitId, command.ItemId, command.Kind, command.Target),
         BattleAimKind.Prime or BattleAimKind.Unprime => BattleAttackReasons.PrimeIsItsOwnCommand,
         BattleAimKind.Throw => battle.ThrowAction(command.UnitId, command.ItemId, command.Target, command.ForceFire),
         BattleAimKind.Launch => battle.LaunchAction(research, command.UnitId, command.ItemId, command.Waypoints),
+        BattleAimKind.Turn or BattleAimKind.Walk or BattleAimKind.Kneel or BattleAimKind.Rethink or BattleAimKind.CloseQuarters =>
+            battle.SkillTargetAction(command.UnitId, command.ItemId, command.Kind, command.Target),
         _ => BattleAttackReasons.KindUnknown,
     };
 

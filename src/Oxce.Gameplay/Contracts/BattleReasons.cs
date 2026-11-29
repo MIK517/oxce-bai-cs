@@ -109,7 +109,7 @@ internal static class BattlePrimeReasons
         "The item does not offer this action to this unit: it has no fuse, no time cost or no action name for it, it is already primed (or not primed for the unprime), or the unit lacks the psi skill or the mana feature the item needs.");
 
     internal static readonly CampaignReason TurnsInvalid = new("battle.prime-turns-invalid",
-        "An item with a settable fuse is primed for 0 to 23 turns.");
+        "An item with a settable fuse is primed for 0 to 23 turns (a priming skill's value is also -1 for the cancelled prime grenade menu, which primes nothing).");
 
     internal static readonly CampaignReason FuseTypeUnknown = new("battle.prime-fuse-type-unknown",
         "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with.");
@@ -167,9 +167,6 @@ internal static class BattleSkillReasons
 {
     internal static readonly CampaignReason NotOffered = new("battle.skill-not-offered",
         "The unit is no soldier, or the skill is not one of the first five the soldier offers (its soldier bonuses, a cost in time units or mana, and the psi skill it needs).");
-
-    internal static readonly CampaignReason ActionUnsupported = new("battle.skill-action-unsupported",
-        "The skill primes or unprimes its weapon, or turns, walks, kneels, rethinks or fights at close quarters: the reference runs these from the player's targeting click (a priming with the fuse the action last held, a turn paid per eighth), and the battle keeps no player action between commands (the client of Phase 7 branch 6 S27 owns the click).");
 
     internal static readonly CampaignReason WeaponMismatch = new("battle.skill-weapon-mismatch",
         "The weapon is not the one the skill chooses for the unit (the named items, then the type of item the skill names, in the hands, the special weapons and the inventory).");

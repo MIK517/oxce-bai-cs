@@ -897,7 +897,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             var item = menu.Items[index];
             var accuracy = item.HasAccuracy ? $" {item.Accuracy}%" : "";
             var cost = item.TimeUnits > 0 ? $" {item.TimeUnits} TU" : item.Mana > 0 ? $" {item.Mana} Mana" : "";
-            Text($"{index + 1} {Context.Localize(item.SkillId)}{accuracy}{cost}", x, MenuY + index * MenuLineHeight, item.Unsupported ? BattleUiContext.Color.Orange : BattleUiContext.Color.Green);
+            Text($"{index + 1} {Context.Localize(item.SkillId)}{accuracy}{cost}", x, MenuY + index * MenuLineHeight, BattleUiContext.Color.Green);
         }
     }
 

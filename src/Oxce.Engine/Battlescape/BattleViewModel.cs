@@ -216,18 +216,22 @@ public sealed class BattleViewModel
     public void CloseSkillMenu() => SkillMenu = null;
 
     /// <summary>
-    /// A line of the skill menu (<c>SkillMenuState::btnActionMenuItemClick</c>): the rules run the skill's choice (<see cref="UseSkill"/>). A skill whose action the weapon would aim starts the aim of that action
-    /// (the weapon its choice found, the skill named in the attack), a hit is struck at once, and one with no aim ends with its events (a medikit or scanner use, a script's answer). A refusal leaves the menu closed
+    /// A line of the skill menu (<c>SkillMenuState::btnActionMenuItemClick</c>): the rules run the skill's choice (<see cref="UseSkill"/>). A skill whose action the weapon would aim (or turns the unit
+    /// towards a tile: the turn, walk, kneel, rethink and close quarters modes) starts the aim of that action
+    /// (the weapon its choice found, the skill named in the attack), a hit is struck at once, and one with no aim ends with its events (a medikit or scanner use, a priming or unpriming, a script's answer). A refusal leaves the menu closed
     /// and says why.
     /// </summary>
     public bool ChooseSkill(string skillId)
     {
         if (SkillMenu is not { } menu || menu.Items.All(item => item.SkillId != skillId)) return false;
         // The choice replaces the action that was in progress (SkillMenuState::btnActionMenuItemClick sets the action's type, weapon and skill anew).
+        // An aim in progress is targeting still: a priming skill then leaves handleNonTargetAction doing nothing and the aim goes on as one of the prime kind, whose click only turns the unit.
+        var aiming = Aiming is not null;
         CancelAim();
         Message = "";
         LastEvents = [];
-        var result = _commands.Execute(new UseSkill(menu.UnitId, skillId));
+        // A priming skill primes with the value the current action last held (the prime grenade menu's choice, which the client keeps as PrimeTurns).
+        var result = _commands.Execute(new UseSkill(menu.UnitId, skillId, PrimeTurns, aiming));
         Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
@@ -291,7 +295,11 @@ public sealed class BattleViewModel
         Menu = null;
         switch (kind)
         {
-            case BattleAimKind.Prime: return SendAction(new PrimeItem(menu.UnitId, menu.ItemId, PrimeTurns));
+            case BattleAimKind.Prime:
+                // ActionMenuState::btnActionMenuItemClick: a weapon with a settable fuse asks the prime grenade menu (the client's turns); any other sets the action's value to its default fuse, which a
+                // priming skill then uses.
+                if (!menu.FuseSettable) PrimeTurns = menu.FuseDefault;
+                return SendAction(new PrimeItem(menu.UnitId, menu.ItemId, menu.FuseSettable ? Math.Clamp(PrimeTurns, 0, 23) : 0));
             case BattleAimKind.Unprime: return SendAction(new UnprimeItem(menu.UnitId, menu.ItemId));
             case BattleAimKind.Hit: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
             // A medikit's and a scanner's use line takes no target (ActionMenuState::handleAction uses it at once); the psi lines and a mind probe's aim at a unit.

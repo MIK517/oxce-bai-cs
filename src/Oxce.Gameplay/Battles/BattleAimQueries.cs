@@ -87,6 +87,11 @@ internal sealed partial class BattleState
         BattleAimKind.MindControl => BattleActionType.MindControl,
         BattleAimKind.Panic => BattleActionType.Panic,
         BattleAimKind.Use => BattleActionType.Use,
+        BattleAimKind.Turn => BattleActionType.Turn,
+        BattleAimKind.Walk => BattleActionType.Walk,
+        BattleAimKind.Kneel => BattleActionType.Kneel,
+        BattleAimKind.Rethink => BattleActionType.Rethink,
+        BattleAimKind.CloseQuarters => BattleActionType.CloseQuarters,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -169,6 +174,8 @@ internal sealed partial class BattleState
         {
             Waypoints = CurrentWaypoints(weapon),
             SprayWaypoints = battleRule.Combat.SprayWaypoints,
+            FuseSettable = battleRule.FuseType == SetFuseType,
+            FuseDefault = FuseTimerDefault(battleRule),
             IsPsiAmp = rule.BattleType == RuntimeBattleItem.PsiAmpBattleType,
             UseAims = rule.BattleType is RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.MindProbeBattleType,
             LaunchRefusal = items.Any(static item => item.Kind == BattleAimKind.Launch) && LaunchPrecheck(unit, weapon) is { } unready ? unready.Code : "",
@@ -208,7 +215,8 @@ internal sealed partial class BattleState
         BattlePosition target, bool forceFire, string skill = "")
     {
         ArgumentNullException.ThrowIfNull(research);
-        if (kind is BattleAimKind.Launch or BattleAimKind.Hit or BattleAimKind.Prime or BattleAimKind.Unprime or BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use)
+        if (kind is BattleAimKind.Launch or BattleAimKind.Hit or BattleAimKind.Prime or BattleAimKind.Unprime or BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use
+            or BattleAimKind.Turn or BattleAimKind.Walk or BattleAimKind.Kneel or BattleAimKind.Rethink or BattleAimKind.CloseQuarters)
             return null;
         if (ViewersUnitOnTurn(viewer, unitId) is not { } skillUnit) return null;
         if (string.IsNullOrEmpty(skill)) return AimViewOf(research, viewer, unitId, itemId, kind, target, forceFire);

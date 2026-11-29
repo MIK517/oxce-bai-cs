@@ -235,12 +235,96 @@ public sealed class BattleClientItemUseTests
     [Fact]
     public void ASkillTheRulesRefuseShowsTheirReasonAndAimsNothing()
     {
-        // A skill whose action the battle does not run yet (a turn skill): the rules' own refusal is the message, no aim starts.
+        // A turn skill with no weapon to choose: the rules' own refusal is the message, no aim starts.
         var (arena, _) = WithSkill("  - type: SKILL_TURN\n    targetMode: 1\n    costUse: {time: 7}\n");
         var (context, screen, model) = ClientOf(arena);
         Press(context, BattlescapeClient.SkillsKey);
         Press(context, '1');
-        Assert.Equal(("battle.skill-action-unsupported", true), (screen.Message, model.Aiming is null));
+        Assert.Equal(("battle.attack-refused", true), (screen.Message, model.Aiming is null));
+    }
+
+    [Fact]
+    public void ATurnSkillAimsAndItsClickTurnsTheUnitWithTheSkillNamedInTheAttack()
+    {
+        var (arena, gun) = WithSkill("  - type: SKILL_TURN\n    targetMode: 1\n    battleType: 1\n    costUse: {time: 7}\n");
+        var sent = new List<ICampaignCommand>();
+        var (context, screen, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.Equal(((gun.Id, BattleAimKind.Turn), "SKILL_TURN"), (model.Aiming!.Value, model.AimingSkill));
+        // The cursor of a turn shows no shot's numbers (the rules answer none).
+        Assert.Null(model.Aim);
+        sent.Clear();
+        var soldier = arena.Soldier.RequiredPosition;
+        context.Screens.HandleInput(ClickOn(screen, soldier.X, soldier.Y - 3));
+        var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
+        Assert.Equal((BattleAimKind.Turn, gun.Id, "SKILL_TURN"), (attack.Kind, attack.ItemId, attack.Skill));
+        Assert.Equal((0, 98), (arena.Soldier.Direction, arena.Soldier.TimeUnits));
+        // The aim stays, as after a shot.
+        Assert.NotNull(model.Aiming);
+    }
+
+    [Fact]
+    public void APrimingSkillSendsTheClientsFuseAndPrimesAtOnceWithoutAnAim()
+    {
+        var (arena, gun) = WithSkill("  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 1\n    costUse: {time: 7}\n");
+        var sent = new List<ICampaignCommand>();
+        var (context, _, model) = ClientOf(arena, sent);
+        model.PrimeTurns = 4;
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.Equal(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 4), Of(sent).Single());
+        Assert.Null(model.Aiming);
+        Assert.Equal((4, 93), (gun.FuseTimer, arena.Soldier.TimeUnits));
+        Assert.Contains(model.LastEvents, static @event => @event is ItemPrimed { Turns: 4 });
+    }
+
+    [Fact]
+    public void APrimingSkillUsesTheDefaultFuseTheMenuLeftInTheActionWhenItPrimedAWeaponWithAFixedFuse()
+    {
+        // ActionMenuState::btnActionMenuItemClick: a weapon whose fuse is not BFT_SET sets the action's value to getFuseTimerDefault (here 5) and no prime grenade menu asks for turns.
+        const string skills = "  - type: SKILL_UNPRIME\n    targetMode: 5\n    battleType: 4\n    costUse: {time: 7}\n  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 4\n    costUse: {time: 7}\n";
+        var (arena, grenade) = BattleThrowingTests.Load("fuseType: 5", more: rules => rules + "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_UNPRIME, SKILL_PRIME]\nskills:\n" + skills);
+        var (context, _, model) = ClientOf(arena);
+        Press(context, BattlescapeClient.RightHandKey);
+        Assert.False(model.Menu!.FuseSettable);
+        Press(context, '+');
+        Press(context, '+');
+        Press(context, (char)('1' + model.Menu.Items.ToList().FindIndex(static item => item.Kind == BattleAimKind.Prime)));
+        Assert.Equal((5, 5), (model.PrimeTurns, grenade.FuseTimer));
+        Assert.True(model.OpenSkills());
+        Assert.True(model.ChooseSkill("SKILL_UNPRIME"));
+        Assert.Equal(-1, grenade.FuseTimer);
+        // The priming skill takes the value the fixed fuse left, not the 2 the keys set before.
+        Assert.True(model.OpenSkills());
+        Assert.True(model.ChooseSkill("SKILL_PRIME"));
+        Assert.Equal(5, grenade.FuseTimer);
+    }
+
+    [Fact]
+    public void APrimingSkillChosenWhileAnAimIsInProgressPrimesNothingAndItsNextClickOnlyTurnsTheUnit()
+    {
+        // SkillMenuState returns for BA_PRIME with targeting still set, so handleNonTargetAction does nothing and the aim goes on as a prime-kind one: primaryAction's last branch turns the
+        // unit, and ProjectileFlyBState finds no ammunition for the action. Neither the skill's cost nor a fuse is spent.
+        var (arena, gun) = WithSkill("  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 1\n    costUse: {time: 7}\n");
+        var sent = new List<ICampaignCommand>();
+        var (context, screen, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.RightHandKey);
+        Press(context, '1');
+        Assert.NotNull(model.Aiming);
+        sent.Clear();
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.Equal(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 0, true), Of(sent).Single());
+        Assert.Equal(((gun.Id, BattleAimKind.Prime), "SKILL_PRIME"), (model.Aiming!.Value, model.AimingSkill));
+        Assert.Equal((-1, 100), (gun.FuseTimer, arena.Soldier.TimeUnits));
+        sent.Clear();
+        var soldier = arena.Soldier.RequiredPosition;
+        context.Screens.HandleInput(ClickOn(screen, soldier.X, soldier.Y - 3));
+        var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
+        Assert.Equal((BattleAimKind.Prime, "SKILL_PRIME"), (attack.Kind, attack.Skill));
+        Assert.Equal((0, -1, 98), (arena.Soldier.Direction, gun.FuseTimer, arena.Soldier.TimeUnits));
+        Assert.NotNull(model.Aiming);
     }
 
     private static GameInputEvent PointerAt(int x, int y, byte button = 1) =>
@@ -457,7 +541,7 @@ public sealed class BattleClientItemUseTests
         Press(context, BattlescapeClient.SkillsKey);
         context.Screens.HandleInput(PointerAt(BattlescapeClient.MapWidth + 20, 115));
         Assert.Equal("SKILL_AIM", model.AimingSkill);
-        Assert.Equal(new UseSkill(arena.Soldier.Id, "SKILL_AIM"), sent.OfType<UseSkill>().Single());
+        Assert.Equal(new UseSkill(arena.Soldier.Id, "SKILL_AIM", 0, true), sent.OfType<UseSkill>().Single());
     }
 
     [Fact]

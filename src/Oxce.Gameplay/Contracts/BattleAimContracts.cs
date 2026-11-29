@@ -29,6 +29,24 @@ public enum BattleAimKind
     /// mind probe's (at the tile of a unit).
     /// </summary>
     Use,
+
+    /// <summary>
+    /// The target modes only a skill has (Phase 7 branch 6 S27b; <c>BA_TURN</c>, <c>BA_WALK</c>, <c>BA_KNEEL</c>, <c>BA_RETHINK</c> and <c>BA_CQB</c>): the click of an aim that names a skill (<see cref="Attack.Skill"/>) turns the
+    /// unit towards the tile, as <c>primaryAction</c> does with any action that is not a shot, then <c>ProjectileFlyBState</c> stops at once (the skill's cost is only checked). Never sent without a skill.
+    /// </summary>
+    Turn,
+
+    /// <inheritdoc cref="Turn"/>
+    Walk,
+
+    /// <inheritdoc cref="Turn"/>
+    Kneel,
+
+    /// <inheritdoc cref="Turn"/>
+    Rethink,
+
+    /// <inheritdoc cref="Turn"/>
+    CloseQuarters,
 }
 
 /// <summary>The three things a medikit does (<c>BattleMediKitAction</c>'s values, which the <c>healUnit</c> script reads): heal a body part's wound, give a stimulant, give painkillers.</summary>
@@ -101,6 +119,12 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
 
     /// <summary>The weapon's use line takes a target tile with a unit (a psi amp's, a mind probe's): the client aims it. A medikit's and a scanner's use no target.</summary>
     public bool UseAims { get; init; }
+
+    /// <summary>The weapon's fuse is settable (<c>BFT_SET</c>): the priming line asks for the turns (the prime grenade menu). Any other weapon is primed for <see cref="FuseDefault"/>.</summary>
+    public bool FuseSettable { get; init; }
+
+    /// <summary><c>RuleItem::getFuseTimerDefault</c>: what the action's value becomes when a weapon with no settable fuse is primed from the menu (a fixed fuse's turns, 0 for an instant or settable one, -1 for none).</summary>
+    public int FuseDefault { get; init; } = -1;
 
     /// <summary>The refusal code of the launch line's time unit and ammunition checks (<c>ActionMenuState</c> runs them before targeting), or "".</summary>
     public string LaunchRefusal { get; init; } = "";
