@@ -18,8 +18,8 @@ internal sealed partial class BattleState
     private bool NextToDoorAt(BattlePosition position) => Contains(position) && IsNextToDoor(Map.TileIndex(position));
 
     /// <summary>
-    /// <c>AIModule::brutalThink</c> whole: the opening (a team mate to wait for), phase 1 (an attack from where the unit stands) and the movement. Not yet the decider of a running game: <c>ClassicThink</c> still
-    /// refuses a brutal unit and the turn refusal still covers one (S25 retires both).
+    /// <c>AIModule::brutalThink</c> whole: the opening (a team mate to wait for), phase 1 (an attack from where the unit stands) and the movement. The decider of a running game for a unit that uses the brutal AI
+    /// (<see cref="Think"/>); <c>ClassicThink</c> still refuses such a unit.
     /// </summary>
     internal void BrutalThink(BattleUnit unit, BattleAiAction action)
     {

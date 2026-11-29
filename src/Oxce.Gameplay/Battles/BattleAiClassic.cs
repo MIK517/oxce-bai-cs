@@ -311,7 +311,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal void ClassicThink(BattleUnit unit, BattleAiAction action, IClassicAiMoves moves)
     {
-        if (UsesBrutalAi(unit)) throw new InvalidOperationException($"Unit {unit.Id} uses the brutal AI (S22 to S25); the classic decision does not think for it.");
+        if (UsesBrutalAi(unit)) throw new InvalidOperationException($"Unit {unit.Id} uses the brutal AI; the classic decision does not think for it.");
         var (ai, memory) = BeginThink(unit, action);
 
         // Brutal gets priority over Leeroy (the brutal unit was refused above).

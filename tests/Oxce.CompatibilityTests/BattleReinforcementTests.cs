@@ -400,7 +400,7 @@ public sealed class BattleReinforcementTests
     [Fact]
     public void EndTurnDeploysTheWaveAtTheAliensStartAndKeepsABattleWithNoLiveAlienGoing()
     {
-        // (The AI plays the aliens: a wave's units on a side a human plays are refused, see EndTurnIsRefusedWhenAWaveOrAnAiUnitIsOnAHumanPlayedHostileSide.)
+        // (The AI plays the aliens; a wave's units on a side a human plays think after its panics, see TheAiThinksForAWaveAndForAStrayUnitOnAHostileSideAHumanPlaysAndNotForTheHumansUnits.)
         var arena = Played(Wave(Aliens(1)));
         arena.Alien.Status = BattleUnitStatus.Dead;
         var before = arena.Battle.Units.Count;
@@ -417,49 +417,53 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedWhenAWaveBringsUnitsToASideTheAiPlaysAndNotForOtherWaves()
+    public void AWaveThatBringsUnitsToASideTheAiPlaysIsPlayedWithTheBrutalOrTheClassicAi()
     {
-        // The alien is out of the battle, so the aliens' side has nothing to do unless the wave brings units.
+        // The alien is out of the battle, so the aliens' side has only the wave's unit (brutal by the option's default), which thinks in the turn it arrives.
         var arena = Open(Wave(Aliens(1)));
         arena.Alien.Status = BattleUnitStatus.Dead;
-        var before = Frozen(arena);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(arena.Campaign.Execute(new EndTurn(arena.Soldier.Id))));
-        Assert.Equal(before, Frozen(arena));
-        // Neither a wave of a later turn, nor one that brings no unit, nor one of another difficulty.
+        var before = arena.Battle.Units.Count;
+        var result = arena.Campaign.Execute(new EndTurn(arena.Soldier.Id));
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        var unit = Assert.Single(Added(arena, before));
+        Assert.True(arena.Battle.UsesBrutalAi(unit));
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        // Neither a wave of a later turn, nor one that brings no unit, nor one of another difficulty brings a unit.
         foreach (var other in new[] { Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal), Wave(Aliens(0)), Wave(Aliens(1), "minDifficulty: 4, maxDifficulty: -1, useSpawnNodes: false") })
         {
             var quiet = Open(other);
             quiet.Alien.Status = BattleUnitStatus.Dead;
             Assert.DoesNotContain(quiet.Campaign.Execute(new EndTurn(quiet.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
         }
-        // Civilians go to the neutral side, which the AI plays here too; with a human hostile side the run stops before it.
-        var civilians = Open(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
-        civilians.Alien.Status = BattleUnitStatus.Dead;
-        // (The classic AI plays civilians that are not brutal; the brutal civilians' AI is S21 to S25's.)
-        var plain = Open(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
-        plain.Alien.Status = BattleUnitStatus.Dead;
-        Assert.DoesNotContain(plain.Campaign.Execute(new EndTurn(plain.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
-        civilians.Battle.Options = civilians.Battle.Options with { Pathing = new BattlePathingOptions { BrutalCivilians = true } };
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(civilians.Campaign.Execute(new EndTurn(civilians.Soldier.Id))));
+        // Civilians go to the neutral side, which the AI plays too: the classic AI for civilians that are not brutal, the brutal one with the option.
+        foreach (var brutalCivilians in new[] { false, true })
+        {
+            var civilians = Open(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
+            civilians.Alien.Status = BattleUnitStatus.Dead;
+            civilians.Battle.Options = civilians.Battle.Options with { Pathing = new BattlePathingOptions { BrutalCivilians = brutalCivilians } };
+            var count = civilians.Battle.Units.Count;
+            Assert.DoesNotContain(civilians.Campaign.Execute(new EndTurn(civilians.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+            var civilian = Assert.Single(Added(civilians, count));
+            Assert.Equal((brutalCivilians, BattleFaction.Neutral), (civilians.Battle.UsesBrutalAi(civilian), civilian.Faction));
+        }
         var hosted = Hosted(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
         Assert.DoesNotContain(hosted.Campaign.Execute(new EndTurn(hosted.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
     }
 
     [Fact]
-    public void EndTurnIsRefusedWhenAWaveOrAnAiControlledUnitIsOnAHostileSideAHumanPlays()
+    public void TheAiThinksForAWaveAndForAStrayUnitOnAHostileSideAHumanPlaysAndNotForTheHumansUnits()
     {
-        // A wave's units are AI-controlled whatever side a human plays, and the run stops at that side's panics: the AI would never think for them.
+        // A wave's units are AI-controlled whatever side a human plays: the run stops at that side's panics and the AI then thinks for them (and for them only).
         var wave = Hosted(Wave(Aliens(1)));
-        wave.Alien.Status = BattleUnitStatus.Dead;
-        var before = Frozen(wave);
-        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(wave.Campaign.Execute(new EndTurn(wave.Soldier.Id))));
-        Assert.Equal(before, Frozen(wave));
-        // Even with a decision installed, which only plays the sides no human plays.
-        wave.Battle.AiDecider = new IdleAi();
-        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(wave.Campaign.Execute(new EndTurn(wave.Soldier.Id))));
-        // An alien no slot took, beside one a slot plays.
-        var mixed = Hosted(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
-        Assert.DoesNotContain(mixed.Campaign.Execute(new EndTurn(mixed.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+        var thinker = new RecordingAi();
+        wave.Battle.AiDecider = thinker;
+        var before = wave.Battle.Units.Count;
+        Assert.DoesNotContain(wave.Campaign.Execute(new EndTurn(wave.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+        var arrived = Assert.Single(Added(wave, before));
+        Assert.Equal(BattleFaction.Hostile, wave.Battle.Side);
+        Assert.Equal([arrived.Id], thinker.Thinks.Distinct());
+        Assert.Equal(wave.Alien.Id, wave.Battle.SelectedUnitId);
+        // An alien no slot took, beside one a slot plays, with no wave coming.
         var again = Hosted(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
         var stray = new BattleUnit(900, BattleFaction.Hostile, BattleController.Ai)
         {
@@ -471,9 +475,28 @@ public sealed class BattleReinforcementTests
         };
         again.Battle.AddUnit(stray);
         again.Battle.SetTile(stray, At(20, 20));
-        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(again.Campaign.Execute(new EndTurn(again.Soldier.Id))));
-        stray.Status = BattleUnitStatus.Dead;
+        var recorder = new RecordingAi();
+        again.Battle.AiDecider = recorder;
         Assert.DoesNotContain(again.Campaign.Execute(new EndTurn(again.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal([stray.Id], recorder.Thinks.Distinct());
+        // With nobody the AI controls on that side, nothing thinks.
+        var mixed = Hosted(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
+        var quiet = new RecordingAi();
+        mixed.Battle.AiDecider = quiet;
+        Assert.DoesNotContain(mixed.Campaign.Execute(new EndTurn(mixed.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Empty(quiet.Thinks);
+    }
+
+    /// <summary>A decision that leaves every unit where it stands and records who thought.</summary>
+    private sealed class RecordingAi : IBattleAiDecider
+    {
+        public List<int> Thinks { get; } = [];
+
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            Thinks.Add(action.Actor.Id);
+            action.Target = action.Actor.RequiredPosition;
+        }
     }
 
     [Theory]
@@ -512,16 +535,15 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedForAnObjectiveWaveTheEndOfTheTurnCouldReleaseUnlessTheBattleEndsOnIt()
+    public void EndTurnChecksAnObjectiveWaveTheEndOfTheTurnCouldReleaseUnlessTheBattleEndsOnIt()
     {
         var wave = $"{{type: OBJ, objectiveDestroyed: true, useSpawnNodes: false, mapBlockFilterType: 0, data: [{Aliens(1)}]}}";
-        // One objective is left: the fire or an explosion of the turn's end could destroy it before the wave reads it, so the wave counts as one that could come.
+        // One objective is left: the fire or an explosion of the turn's end could destroy it before the wave reads it, so the wave counts as one that could come
+        // (the AI plays the turn, with the objective still standing: the wave does not come).
         var arena = Open(wave);
         arena.Alien.Status = BattleUnitStatus.Dead;
         arena.Battle.ObjectiveCount = 1;
-        var before = Frozen(arena);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(arena.Campaign.Execute(new EndTurn(arena.Soldier.Id))));
-        Assert.Equal(before, Frozen(arena));
+        Assert.DoesNotContain(arena.Campaign.Execute(new EndTurn(arena.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
         // And a wave the reference could not deploy is refused up front too, not after the turn changed the battle.
         var broken = Hosted($"{{type: OBJ, objectiveDestroyed: true, useSpawnNodes: false, data: [{{customUnitType: NO_SUCH_UNIT, lowQty: 1, highQty: 1, itemSets: [[]]}}]}}");
         broken.Battle.ObjectiveCount = 1;
@@ -633,7 +655,7 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
-    public void AnEmptyRaceNamesNoMemberAndAGroupWithAnAiTurnCompanionNeedsABaseQuantityAboveZero()
+    public void AnEmptyRaceNamesNoMemberAndAGroupIsReadOnlyWhenItsBaseQuantityOrAnExtraIsAboveZero()
     {
         // An empty race is no race: a group that names its unit type deploys, one that needs a member is refused (the reference crashes on it).
         var arena = Open(Wave(Aliens(1)));
@@ -644,15 +666,23 @@ public sealed class BattleReinforcementTests
         var needy = Hosted(Wave("{alienRank: 2, lowQty: 1, highQty: 1, itemSets: [[]]}"));
         needy.Battle.ReinforcementsRace = "";
         Assert.Equal("battle.reinforcements-invalid", Refusal(needy.Campaign.Execute(new EndTurn(needy.Soldier.Id))));
-        // At this difficulty the group's base quantity is 0 (lowQty 0, highQty 1: halfway rounds down), with no random extra: it brings nobody, so the AI-played
-        // side has nothing to do and the end of the turn is not refused for it.
-        var none = Open(Wave("{customUnitType: ALIEN, lowQty: 0, highQty: 1, itemSets: [[]]}"));
+        // At this difficulty the group's base quantity is 0 (lowQty 0, highQty 1: halfway rounds down), with no random extra: it brings nobody, so the group is never read
+        // and a unit type no rule has does not refuse the turn (the reference reads it only for a unit it deploys). A random extra of the quantity (extraQty, or dQty)
+        // can bring one, so the same group is then checked and refused.
+        const string Broken = "customUnitType: NO_SUCH_UNIT, lowQty: 0, highQty: 1, ";
+        var none = Open(Wave("{" + Broken + "itemSets: [[]]}"));
         Assert.Equal(CampaignDifficulty.Veteran, none.Campaign.Difficulty);
         none.Alien.Status = BattleUnitStatus.Dead;
         Assert.DoesNotContain(none.Campaign.Execute(new EndTurn(none.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
-        // A random extra can bring one: refused.
-        var extra = Open(Wave("{customUnitType: ALIEN, lowQty: 0, highQty: 1, extraQty: 1, itemSets: [[]]}"));
-        extra.Alien.Status = BattleUnitStatus.Dead;
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(extra.Campaign.Execute(new EndTurn(extra.Soldier.Id))));
+        foreach (var more in new[] { "extraQty: 1, ", "dQty: 1, " })
+        {
+            var extra = Open(Wave("{" + Broken + more + "itemSets: [[]]}"));
+            extra.Alien.Status = BattleUnitStatus.Dead;
+            Assert.Equal("battle.reinforcements-invalid", Refusal(extra.Campaign.Execute(new EndTurn(extra.Soldier.Id))));
+        }
+        // The same group with a base quantity above 0 is refused too.
+        var base1 = Open(Wave("{customUnitType: NO_SUCH_UNIT, lowQty: 1, highQty: 1, itemSets: [[]]}"));
+        base1.Alien.Status = BattleUnitStatus.Dead;
+        Assert.Equal("battle.reinforcements-invalid", Refusal(base1.Campaign.Execute(new EndTurn(base1.Soldier.Id))));
     }
 }

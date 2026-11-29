@@ -908,29 +908,12 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
   would fault on valid state is a validation gap.
 - **Interim refusals between slices.**
   - S9 and S10 port routines that tests drive through a state-level entry. S11 registers `EndTurn`.
-  - From S11 until S25, `EndTurn` keeps the interim `battle.ai-turn-unsupported` before any change. It must cover
-    every AI-controlled unit that can act in the span after the command's first change, not only the live ones at its
-    start. It refuses when a side the command would run (an AI-controlled side: the neutral side, and the hostile side
-    with no human slot) has:
-    - a live unit;
-    - an unconscious unit (`prepareStun` in its new turn wakes it, and a woken brutal unit acts in the same turn,
-      `BattlescapeGame::think`);
-    - a unit in play that can become one (a spawn unit or a conversion, which `ReachableRules` lists, by a death at the
-      turn's end, a bleed or burn death, or an end-of-turn blast);
-    - after S12, a reinforcement wave that could deploy and brings one.
-
-    From S20 it applies only to units that could be brutal (the same conditions), and S25 retires it. A unit could be
-    brutal when its unit rule says `isBrutal`, or when the rule does not say `isNotBrutal` and the options make its side
-    brutal (`BrutalAi` for the aliens, `BrutalCivilians` for the civilians; X-COM's side follows `AutoCombat`). A unit not
-    known yet (an infection or a zombie of a primed item, whose rule is not named) counts when any unit rule says
-    `isBrutal`, which is conservative: it may refuse a turn the classic AI could play, never the other way round. With
-    no decider installed the classic AI plays every other unit through `EndTurn`. S11's tests cover each condition,
-    and S20's the narrowing.
-  - From the branch audit until S25, `EndTurn` also refuses with `battle.human-side-ai-units-unsupported` before any
-    change when the next side a human plays (a hostile or neutral side with a player slot) holds an AI-controlled unit
-    that could act (the same conditions, and a wave that would bring one), whatever decision is installed: the AI turn
-    runs for the sides no human plays, and the run stops at a human side's panics, so those units would never think. S25
-    retires it by running the turn of a human-played side's AI-controlled units after its panics (ADR 0042).
+  - From S11 until S25, `EndTurn` kept the interim `battle.ai-turn-unsupported` before any change (from S20 only for
+    a unit that could be brutal), and from the branch audit until S25 `battle.human-side-ai-units-unsupported` for the
+    AI-controlled units of a human-played hostile or neutral side. S25 retired both: the brutal AI is ported whole, a
+    running game thinks with the classic or the brutal AI by the unit's rules and the options (`isBrutal`, `isNotBrutal`,
+    `BrutalAi` for the aliens, `BrutalCivilians` for the civilians), and the AI-controlled units of a human-played side
+    think after its panics (ADR 0042).
   - From S11 until S12, `EndTurn` also refuses with `battle.reinforcements-unsupported`, before any change, when a
     wave could deploy in the span (the hostile turn's start, or the player's turn 0); a wave brings units for any
     controller, a human slot's included.
@@ -1072,7 +1055,7 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
 | S22 | Brutal AI, turn order and attacks in place: `brutalThink`'s waiting for team mates (the doorway rule), the turret case, the target-selection loop before phase 1 (`AIModule.cpp:3339-3486`: the known, visible and spotting targets and their counts), `brutalValidTarget`, `brutalSelectSpottedUnitForSniper`, `brutalExtendedFireModeChoice` with `brutalScoreFiringMode`'s no-sight form, `damagePotential`, `projectileMayHarmFriends`, `inRangeOfAnyFriend` | a unit waiting for a friend in a doorway; a turret case; targets chosen from known, visible and spotting units; a shot chosen by score; no shot that would hit a friend; a no-sight shot |
 | S23 | Brutal AI weapons and phase 1: `maxExtenderRangeWith`, `brutalThink`'s phase 1 (attacking from the current tile; it calls the four functions below and S22's sniper selection), `brutalBlaster` with `BAM_MISSILE` and `requiredWayPointCount`, `brutalGrenadeAction`, `grenadeThrowAction`, `tryToPickUpGrenade`, `grenadeRiddingUrgency`, `brutalPsiAction`, `blindFire` | a turret attacking from its tile; a launch's waypoints around a wall; a grenade at a group away from friends; a grenade thrown off the unit's own tile; a psi attack chosen; blind fire at a remembered position |
 | S24 | Brutal AI movement (`AIModule.cpp:3713-4592`, about 880 lines, and its helpers): the movement scoring of `brutalThink` (the advance, the peek, the retreat, the end of the unit's turn), `furthestToGoTowards`, `closestToGoTowards`, `isPathToPositionSave`, `closestPositionEnemyCouldReach`, `wantToRun`, `getPeakPosition`, `IsEnemyExposedEnough`, `scoreVisibleTiles` | an advance to cover in reach; a peek and a retreat; a tile an enemy could reach scored down; a unit that wants to run (never, with `strafe` off); the unit's turn ending |
-| S25 | Brutal AI items and search: `getNewTileIDToLookForEnemy` (the search for a lost enemy), `improveItemization`, `getItemPickUpScore` (ported in S16 part 2), `getCorpseTiles`, `isArmed`, `getUnitPower`; `battle.ai-turn-unsupported` and `battle.human-side-ai-units-unsupported` retire (the AI-controlled units of a human-played side think after its panics) | a search for a lost enemy; an item taken by score; a corpse's tiles; `EndTurn` over a full turn of a generated battle with every AI unit acting |
+| S25 | Brutal AI as the decider (as built: S16, S22 and S24 ported the items below earlier; `isArmed` and `getUnitPower` have no caller in the reference and are not ported; S25 itself is `Think`'s dispatch, the two retired refusals and the AI units of a human-played side): `getNewTileIDToLookForEnemy` (the search for a lost enemy), `improveItemization`, `getItemPickUpScore` (ported in S16 part 2), `getCorpseTiles`, `isArmed`, `getUnitPower`; `battle.ai-turn-unsupported` and `battle.human-side-ai-units-unsupported` retire (the AI-controlled units of a human-played side think after its panics) | a search for a lost enemy; an item taken by score; a corpse's tiles; `EndTurn` over a full turn of a generated battle with every AI unit acting |
 | S26 | Battlescape client, the turn: the end turn button and key as `EndTurn`; the next-turn screen from the side-change events (turn, side, the environmental messages, the reinforcement alert); the battle client's replay (an `ISessionClient` in `src/`) of the AI turns from the session's batches, moved here from S2; panic and berserk notices; the zero time units button (`btnZeroTUsClick`, `clearTimeUnits` as a command) and the deselect key (`btnNextStopMClick`); the pending outcome shown with branch 7's refusal; `battle.end-turn-unsupported`, `battle.zero-time-units-unsupported` and `battle.deselect-unsupported` retire (the autosave at turns past the first is the end turn command's, S11; turn 1's request is this client's) | scripted loop tests: a turn ended, a seen alien's walk replayed and an unseen one's not; the next-turn screen's lines; a panic notice; zero time units |
 | S27 | Battlescape client, item uses, psi and skills: the psi button and the psi amp's lines with targeting, the medikit screen (`MedikitState`, `MedikitView`), the scanner screen (`ScannerState`, `ScannerView` from the query), the mind probe's panel, the skills button and `SkillMenuState` (with the skill's aim cursor in `QueryAim` and the targeting click of the priming, unpriming, turn, walk, kneel, rethink and close quarters skills, which retires `battle.skill-action-unsupported`); `battle.psi-unsupported`, `battle.item-use-unsupported` and `battle.skills-unsupported` leave the client | scripted loop tests: a mind control, a heal, a scan, a probe, a skill; a refused action showing its reason |
 | S28 | Acceptance on branch 1's battles and the private active-battle saves (below); AI turn timings in the performance baselines | none beyond acceptance |

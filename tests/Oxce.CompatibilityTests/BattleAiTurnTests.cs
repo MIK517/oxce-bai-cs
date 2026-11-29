@@ -88,10 +88,13 @@ public sealed class BattleAiTurnTests
     }
 
     [Fact]
-    public void WithNoDecisionASideWithAUnitThatCouldActIsStillRefused()
+    public void WithNoDecisionTheBrutalAiPlaysASideWithABrutalUnitAndTheTurnPassesToXcom()
     {
-        var arena = Make();
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena)));
+        // The arena's alien is brutal (the option's default) and no decision is installed: the turn is not refused, the alien thinks and X-COM's next turn begins.
+        var arena = Alive();
+        var result = End(arena);
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
     }
 
     [Fact]
@@ -663,6 +666,36 @@ public sealed class BattleAiTurnTests
     }
 
     [Fact]
+    public void AWaitOnAHumanPlayedSideNeverSelectsOrThinksForAUnitAPlayerControls()
+    {
+        // The AI's run for a human-played hostile side (S25, ADR 0042): the unit set as next to select is a player's, so the wait falls back to the next unit the AI controls.
+        foreach (var aiUnitsOnly in new[] { false, true })
+        {
+            var arena = Alive();
+            var first = Second(arena, 970, 15, 12);
+            var human = Second(arena, 971, 15, 14);
+            human.Controller = BattleController.Human(1);
+            arena.Battle.NextUnitToSelect = human;
+            var waited = false;
+            var decider = new Fixed(action =>
+            {
+                action.Target = action.Actor.RequiredPosition;
+                if (action.Actor != arena.Alien || waited) return;
+                waited = true;
+                action.Type = BattleActionType.Wait;
+            });
+            arena.Battle.AiDecider = decider;
+            arena.Battle.Side = BattleFaction.Hostile;
+            arena.Battle.AiUnitsOnly = aiUnitsOnly;
+            arena.Battle.RunAiTurn();
+            Assert.Equal(arena.Alien.Id, decider.Thinks[0].Unit);
+            // The AI plays the whole side or not: with the run for the AI's units only, the player's unit is skipped.
+            Assert.Equal(aiUnitsOnly ? first.Id : human.Id, decider.Thinks[1].Unit);
+            Assert.Equal(!aiUnitsOnly, decider.Thinks.Any(think => think.Unit == human.Id));
+        }
+    }
+
+    [Fact]
     public void ADeadOrUnconsciousUnitIsNeverSelected()
     {
         var arena = Alive();
@@ -979,37 +1012,62 @@ public sealed class BattleAiTurnTests
     }
 
     [Fact]
-    public void TheClassicAiPlaysAUnitThatIsNotBrutalThroughEndTurnAndABrutalOneIsStillRefused()
+    public void TheUnitsRulesAndTheOptionPickTheClassicOrTheBrutalAiAndNeitherIsRefused()
     {
         // The option's brutal AI off: the alien's turn runs with the classic AI and X-COM's turn begins.
         var classic = Charger();
+        Assert.False(classic.Battle.UsesBrutalAi(classic.Alien));
         var result = End(classic);
         Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
         Assert.Equal((BattleFaction.Player, 2), (classic.Battle.Side, classic.Battle.Turn));
 
-        // The option on makes the unit brutal unless its rule says it is not; the option off lets the rule make it brutal.
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(Charger(brutalOption: true))));
-        Assert.DoesNotContain(End(Charger("    isNotBrutal: true\n", brutalOption: true)).Events, static @event => @event is CampaignActionBlocked);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(Charger("    isBrutal: true\n"))));
-
-        // A refusal changes nothing.
-        var refused = Charger(brutalOption: true);
-        var (revision, turn) = (refused.Battle.Revision, refused.Battle.Turn);
-        End(refused);
-        Assert.Equal((revision, turn), (refused.Battle.Revision, refused.Battle.Turn));
+        // The option on makes the unit brutal unless its rule says it is not; the option off lets the rule make it brutal. The turn is played either way.
+        foreach (var (rule, option, brutal) in new[] { ("", true, true), (NotBrutal, true, false), ("    isBrutal: true\n", false, true) })
+        {
+            var arena = Charger(rule, brutalOption: option);
+            Assert.Equal(brutal, arena.Battle.UsesBrutalAi(arena.Alien));
+            Assert.DoesNotContain(End(arena).Events, static @event => @event is CampaignActionBlocked);
+            Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        }
     }
 
     [Fact]
-    public void AnAlienWithAPsiAmpThatCouldMindControlASoldierIntoABrutalUnitIsRefusedAndOneWithNoAmpOrNoBrutalOptionIsNot()
+    public void AnAlienWithAPsiAmpThatCouldMindControlASoldierIntoABrutalUnitIsNoLongerRefused()
     {
-        // The alien is not brutal, but the soldier it mind controls would be (the option on, a soldier has no rule): the converted unit thinks in the same turn.
-        var arena = Charger(NotBrutal, brutalOption: true, amp: true);
-        var (revision, turn) = (arena.Battle.Revision, arena.Battle.Turn);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena)));
-        Assert.Equal((revision, turn), (arena.Battle.Revision, arena.Battle.Turn));
+        // The alien is not brutal, but the soldier it mind controls would be (the option on, a soldier has no rule): the converted unit thinks in the same turn with the brutal AI.
+        foreach (var arena in new[] { Charger(NotBrutal, brutalOption: true, amp: true), Charger(NotBrutal, brutalOption: true), Charger(NotBrutal, amp: true) })
+        {
+            Assert.DoesNotContain(End(arena).Events, static @event => @event is CampaignActionBlocked);
+            Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        }
+    }
 
-        Assert.DoesNotContain(End(Charger(NotBrutal, brutalOption: true)).Events, static @event => @event is CampaignActionBlocked);
-        Assert.DoesNotContain(End(Charger(NotBrutal, amp: true)).Events, static @event => @event is CampaignActionBlocked);
+    [Fact]
+    public void EndTurnPlaysAFullAiTurnOfAGeneratedBattleWithEveryAlienThinkingAndTheBrutalAiChoosingItsMoves()
+    {
+        // A generated landing battle with no decision installed: the aliens (brutal by the option's default) think through the brutal AI, and the turn passes to X-COM.
+        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules);
+        BattleStartTests.Started(campaign);
+        foreach (var command in new ICampaignCommand[] { new BeginBriefing("", ""), new ConfirmBriefing(), new StartFirstTurn() })
+            Assert.DoesNotContain(campaign.Execute(command).Events, static item => item is CampaignActionBlocked);
+        var battle = BattleStartTests.Battle(campaign);
+        var aliens = battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut).ToList();
+        Assert.NotEmpty(aliens);
+        Assert.All(aliens, unit => Assert.True(battle.UsesBrutalAi(unit)));
+        var soldier = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var result = campaign.Execute(new EndTurn(soldier.Id));
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal((BattleFaction.Player, 2), (battle.Side, battle.Turn));
+        // Every alien took its turn: each has an AI state with the brutal think's node list, and the aliens paid for what they did.
+        Assert.All(aliens, unit => Assert.NotNull(unit.Ai?.Classic?.AllPathFindingNodes));
+        Assert.Contains(aliens, static unit => unit.TimeUnits < unit.Stats.TimeUnits);
+        // A few more turns run the same way (the aliens now know where X-COM is) until the battle is over.
+        for (var turn = 3; turn <= 5 && battle.PendingOutcome is null; turn++)
+        {
+            var next = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+            Assert.DoesNotContain(campaign.Execute(new EndTurn(next.Id)).Events, static @event => @event is CampaignActionBlocked);
+            if (battle.PendingOutcome is null) Assert.Equal((BattleFaction.Player, turn), (battle.Side, battle.Turn));
+        }
     }
 
     private const string NotBrutal = "    isNotBrutal: true\n";

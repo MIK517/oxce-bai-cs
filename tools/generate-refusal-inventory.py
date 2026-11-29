@@ -50,7 +50,7 @@ OVERRIDES = {
     'Battle item {item.Id} lies at {position}, outside the map.': 'input',
     # The classic AI's slice boundaries (Phase 7 branch 6 S17): a Leeroy Jenkins unit is S20's, a brutal unit S21's.
     'Unit {unit.Id} is Leeroy Jenkins (S20); the classic decision does not think for it.': 'phase7',
-    'Unit {unit.Id} uses the brutal AI (S22 to S25); the classic decision does not think for it.': 'phase7',
+    'Unit {unit.Id} uses the brutal AI; the classic decision does not think for it.': 'invariant',
     # Caller invariants of the brutal AI (S22): the opening is asked only of a brutal unit and a reaction is never a throw.
     'Unit {unit.Id} does not use the brutal AI.': 'invariant',
     'A reaction is never a throw.': 'invariant',

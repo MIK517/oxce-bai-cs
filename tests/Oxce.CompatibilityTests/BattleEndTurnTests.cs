@@ -35,97 +35,194 @@ public sealed class BattleEndTurnTests
 
     private static T Single<T>(IEnumerable<ICampaignEvent> events) where T : ICampaignEvent => Assert.Single(events.OfType<T>());
 
-    // ---- what the command refuses, before anything changes ----
+    /// <summary>A decision that records who thinks and leaves the unit idle (the action stays <c>BA_NONE</c> at its own tile).</summary>
+    private sealed class Idle : IBattleAiDecider
+    {
+        public List<int> Thinks { get; } = [];
+
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            Thinks.Add(action.Actor.Id);
+            action.Type = BattleActionType.None;
+            action.Target = action.Actor.RequiredPosition;
+        }
+    }
+
+    private static BattleUnit Stray(Arena arena, int id, BattleFaction faction, int x, int y)
+    {
+        var unit = new BattleUnit(id, faction, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
+        arena.Battle.AddUnit(unit);
+        arena.Battle.SetTile(unit, At(x, y));
+        return unit;
+    }
+
+    private static void AssertPlayed(CampaignCommandResult result, Arena arena) =>
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+
+    // ---- what the AI plays (S25 retires the interim refusals) ----
 
     [Fact]
-    public void EndTurnIsRefusedForAnAiPlayedSideWithALiveUnit()
+    public void EndTurnPlaysAnAiPlayedSideWithALiveUnitAndXcomsNextTurnBegins()
     {
         var arena = Make();
-        var before = Frozen(arena);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
     }
 
     [Fact]
-    public void EndTurnIsRefusedForAnAiPlayedSideWithAnUnconsciousUnitThatWouldWakeUp()
+    public void EndTurnPlaysTheTurnOfAnAiPlayedSideWhoseOnlyUnitIsUnconscious()
     {
         var arena = Make();
         arena.Alien.Status = BattleUnitStatus.Unconscious;
         arena.Alien.StunLevel = 150;
-        var before = Frozen(arena);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
-        // A dead one does not count (and the battle is then over for the aliens).
-        arena.Alien.Status = BattleUnitStatus.Dead;
-        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
+        // (An unconscious alien is no live alien: the battle is over for the aliens at the turn's close, so the unit never wakes or acts; the stun gate of a woken unit is pinned in BattleAiTurnTests.)
+        AssertPlayed(End(arena, arena.Soldier), arena);
     }
 
     [Fact]
-    public void EndTurnIsRefusedWhenADeathCouldTurnAUnitIntoOneOfAnAiPlayedSide()
+    public void EndTurnPlaysTheTurnWhenADeathCouldTurnAUnitIntoOneOfAnAiPlayedSide()
     {
         var arena = Make();
         arena.Alien.Status = BattleUnitStatus.Dead;
-        // A soldier whose death leaves a unit of the hostile side behind (its spawn unit is a rule of the mod).
+        // A soldier whose death leaves a unit of the hostile side behind (its spawn unit is a rule of the mod) or one that is no rule of the mod.
         arena.Soldier.SpawnUnit = "ALIEN";
-        var before = Frozen(arena);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
-        // A spawn unit that is no rule of the mod converts nobody.
-        arena.Soldier.SpawnUnit = "NO_SUCH_UNIT";
-        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        var unknown = Make();
+        unknown.Alien.Status = BattleUnitStatus.Dead;
+        unknown.Soldier.SpawnUnit = "NO_SUCH_UNIT";
+        AssertPlayed(End(unknown, unknown.Soldier), unknown);
     }
 
     [Fact]
-    public void EndTurnIsRefusedForANeutralAiUnitAfterTheHostileSidesTurn()
+    public void EndTurnPlaysANeutralAiUnitAfterTheHostileSidesTurn()
     {
         var arena = Hosted();
-        var civilian = new BattleUnit(41, BattleFaction.Neutral, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
-        arena.Battle.AddUnit(civilian);
-        arena.Battle.SetTile(civilian, At(20, 20));
-        // The brutal civilians' AI is S21 to S25's (the classic AI plays the other civilians).
+        var civilian = Stray(arena, 41, BattleFaction.Neutral, 20, 20);
+        civilian.TimeUnits = 60;
+        civilian.Energy = 60;
+        // The brutal civilians' AI plays the unit.
         arena.Battle.Options = arena.Battle.Options with { Pathing = new BattlePathingOptions { BrutalCivilians = true } };
-        // The aliens' turn is a human's: X-COM ends its turn, then the aliens' end would reach the neutral AI side.
-        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
-        var before = Frozen(arena);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena, arena.Alien)));
-        Assert.Equal(before, Frozen(arena));
+        Assert.True(arena.Battle.UsesBrutalAi(civilian));
+        // The aliens' turn is a human's: X-COM ends its turn, then the aliens' end runs the neutral AI side.
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        var idle = new Idle();
+        arena.Battle.AiDecider = idle;
+        AssertPlayed(End(arena, arena.Alien), arena);
+        Assert.Equal([civilian.Id], idle.Thinks.Distinct());
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
     }
 
     [Fact]
-    public void EndTurnIsRefusedWhenAnAiAlienXcomMindControlsWouldReturnToAHostileSideAHumanPlays()
+    public void AnAiAlienXcomMindControlsIsNoAiUnitOfAHostileSideAHumanPlaysWhileXcomHoldsIt()
     {
         var arena = Hosted();
-        var stray = new BattleUnit(900, BattleFaction.Hostile, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
-        arena.Battle.AddUnit(stray);
-        arena.Battle.SetTile(stray, At(20, 20));
-        // X-COM holds it by mind control (its faction and controller are the attacker's, the AI one waits in HomeController) and its own side gets it back at the turn's start.
+        var stray = Stray(arena, 900, BattleFaction.Hostile, 20, 20);
+        // X-COM holds it by mind control (its faction and controller are the attacker's, the AI one waits in HomeController) and its own side gets it back only at X-COM's next turn start (a turn start prepares only the units whose faction is the side on turn), so nothing of it thinks here.
         stray.Faction = BattleFaction.Player;
         stray.HomeController = stray.Controller;
         stray.Controller = arena.Soldier.Controller;
-        var before = Frozen(arena);
-        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
-        stray.Status = BattleUnitStatus.Dead;
-        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
+        var idle = new Idle();
+        arena.Battle.AiDecider = idle;
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+        // The human's alien is left to its player, and the unit X-COM still holds is not one of the side on turn: nothing thinks.
+        Assert.Empty(idle.Thinks);
     }
 
     [Fact]
-    public void EndTurnIsRefusedWhenASpawnUnitOrAPrimedSpawningItemCouldMakeAnAiUnitOnAHostileSideAHumanPlays()
+    public void ASpawnUnitOrAPrimedSpawningItemOnAHostileSideAHumanPlaysIsNoLongerRefused()
     {
         var arena = Hosted();
         // A soldier whose death leaves a hostile unit behind (the unit is X-COM's own, so only the spawn rule names the side).
         arena.Soldier.SpawnUnit = "ALIEN";
-        var before = Frozen(arena);
-        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
-        arena.Soldier.SpawnUnit = "NO_SUCH_UNIT";
-        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
-
+        AssertPlayed(End(arena, arena.Soldier), arena);
         var primed = Hosted(more: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", "- type: GRENADE\n    battleType: 4\n    weight: 1\n    spawnUnit: ALIEN"));
-        var grenade = primed.Battle.AddItemOnTile(new BattleItem(primed.Battle.TakeItemId(), "GRENADE") { FuseTimer = 2 }, At(12, 12));
-        Assert.Equal("battle.human-side-ai-units-unsupported", Refusal(End(primed, primed.Soldier)));
-        grenade.FuseTimer = -1;
-        Assert.DoesNotContain(End(primed, primed.Soldier).Events, static @event => @event is CampaignActionBlocked);
+        primed.Battle.AddItemOnTile(new BattleItem(primed.Battle.TakeItemId(), "GRENADE") { FuseTimer = 2 }, At(12, 12));
+        AssertPlayed(End(primed, primed.Soldier), primed);
+    }
+
+    [Fact]
+    public void TheAiUnitsOfAHostileSideAHumanPlaysThinkAfterItsPanicsAndTheHumansUnitsAndSelectionAreLeftAlone()
+    {
+        var arena = Hosted();
+        var ai = Stray(arena, 901, BattleFaction.Hostile, 20, 20);
+        ai.Stats = ai.Stats with { TimeUnits = 60, Stamina = 60 };
+        var idle = new Idle();
+        arena.Battle.AiDecider = idle;
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        // The turn stops at the hostile side (its human commands next); only the AI unit thought, the turn did not end and the selection is the side's own again.
+        Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+        Assert.NotEmpty(idle.Thinks);
+        Assert.Equal([ai.Id], idle.Thinks.Distinct());
+        Assert.Equal(arena.Alien.Id, arena.Battle.SelectedUnitId);
+        // The human's alien can still be selected and ends the turn.
+        AssertPlayed(End(arena, arena.Alien), arena);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    /// <summary>A decision that takes a unit out of the battle when it first thinks (a blast of the side's own units, say) and leaves the thinker idle.</summary>
+    private sealed class Fells(BattleUnit victim) : IBattleAiDecider
+    {
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            victim.Status = BattleUnitStatus.Dead;
+            action.Type = BattleActionType.None;
+            action.Target = action.Actor.RequiredPosition;
+        }
+    }
+
+    private static BattleUnit Thinker(Arena arena, int id)
+    {
+        var unit = Stray(arena, id, BattleFaction.Hostile, 20, 20);
+        unit.Stats = unit.Stats with { TimeUnits = 60, Stamina = 60 };
+        return unit;
+    }
+
+    [Fact]
+    public void AHostileSideWhoseSlotUnitsAreAllOutIsPlayedByTheAiWhetherTheyFellBeforeTheTurnOrDuringTheAiRun()
+    {
+        // The reference ends the turn of a side with no unit left to act (BattlescapeGame.cpp:259-264); with nobody to send the end turn command, the side is the AI's whole.
+        var before = Hosted();
+        before.Alien.Status = BattleUnitStatus.Dead;
+        var ai = Thinker(before, 901);
+        var idle = new Idle();
+        before.Battle.AiDecider = idle;
+        AssertPlayed(End(before, before.Soldier), before);
+        Assert.Contains(ai.Id, idle.Thinks);
+        Assert.Equal((BattleFaction.Player, 2), (before.Battle.Side, before.Battle.Turn));
+        // The last unit its player has is taken out while the AI's units play: the turn ends there instead of waiting for a command nobody can give.
+        var during = Hosted();
+        Thinker(during, 901);
+        during.Battle.AiDecider = new Fells(during.Alien);
+        AssertPlayed(End(during, during.Soldier), during);
+        Assert.Equal(BattleUnitStatus.Dead, during.Alien.Status);
+        Assert.Equal((BattleFaction.Player, 2), (during.Battle.Side, during.Battle.Turn));
+        // With the player's unit alive the same battle waits for it.
+        var alive = Hosted();
+        Thinker(alive, 901);
+        alive.Battle.AiDecider = new Idle();
+        AssertPlayed(End(alive, alive.Soldier), alive);
+        Assert.Equal((BattleFaction.Hostile, 1), (alive.Battle.Side, alive.Battle.Turn));
+    }
+
+    [Fact]
+    public void TheSelectionAfterTheHumanSidesAiRunIsALiveUnitAPlayerControls()
+    {
+        foreach (var dies in new[] { false, true })
+        {
+            // The alien the first test arena has is an AI unit here, first in the list, so the side change and the panics select it; a second alien is the player's.
+            var arena = Hosted();
+            arena.Alien.Controller = BattleController.Ai;
+            arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Stamina = 60 };
+            var human = Thinker(arena, 902);
+            human.Controller = BattleController.Human(1);
+            arena.Battle.AiDecider = dies ? new Fells(arena.Alien) : new Idle();
+            AssertPlayed(End(arena, arena.Soldier), arena);
+            Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+            Assert.Equal(dies, arena.Alien.IsOut);
+            // Neither the AI unit nor a dead one is the selection: the player's unit is.
+            Assert.Equal(human.Id, arena.Battle.SelectedUnitId);
+        }
     }
 
     [Fact]
@@ -433,19 +530,17 @@ public sealed class BattleEndTurnTests
     [Theory]
     [InlineData("spawnUnit: ALIEN")]
     [InlineData("zombieUnit: ALIEN")]
-    public void EndTurnIsRefusedWhenAPrimedItemCouldMakeAnAiUnitAtTheTurnsEnd(string line)
+    public void EndTurnPlaysTheTurnWhenAPrimedItemCouldMakeAnAiUnitAtTheTurnsEnd(string line)
     {
         var arena = Make(more: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", $"- type: GRENADE\n    battleType: 4\n    weight: 1\n    {line}"));
         arena.Alien.Status = BattleUnitStatus.Dead;
-        var grenade = arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { FuseTimer = 2 }, At(12, 12));
-        var before = Frozen(arena);
-        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
-        // An item that is not primed goes off at no turn's end; one that spawns a unit could still be primed and thrown during the run, so it stays refused (a zombie unit is made by infection only).
-        grenade.FuseTimer = -1;
-        var unprimed = End(arena, arena.Soldier);
-        if (line.StartsWith("spawnUnit", StringComparison.Ordinal)) Assert.Equal("battle.ai-turn-unsupported", Refusal(unprimed));
-        else Assert.DoesNotContain(unprimed.Events, static @event => @event is CampaignActionBlocked);
+        arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { FuseTimer = 2 }, At(12, 12));
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        // An item that is not primed goes off at no turn's end.
+        var unprimed = Make(more: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", $"- type: GRENADE\n    battleType: 4\n    weight: 1\n    {line}"));
+        unprimed.Alien.Status = BattleUnitStatus.Dead;
+        unprimed.Battle.AddItemOnTile(new BattleItem(unprimed.Battle.TakeItemId(), "GRENADE") { FuseTimer = -1 }, At(12, 12));
+        AssertPlayed(End(unprimed, unprimed.Soldier), unprimed);
     }
 
     /// <summary>The arena with the alien out, the alien rule's extra lines, the options' brutal AI as given, and a soldier whose death spawns an alien or a primed grenade that does.</summary>
@@ -466,45 +561,21 @@ public sealed class BattleEndTurnTests
     }
 
     [Theory]
-    [InlineData("", false, false, false)]
-    [InlineData("    isBrutal: true\n", false, false, true)]
-    [InlineData("", true, false, true)]
-    [InlineData("    isNotBrutal: true\n", true, false, false)]
-    [InlineData("", false, true, false)]
-    [InlineData("    isBrutal: true\n", false, true, true)]
-    [InlineData("", true, true, true)]
-    public void ASpawnUnitOrAPrimedSpawningItemRefusesTheTurnOnlyWhenTheUnitItMakesCouldBeBrutal(string unitRule, bool option, bool primed, bool refused)
+    [InlineData("    isBrutal: true\n", false, true)]
+    public void ASpawnUnitOrAPrimedSpawningItemNeverRefusesTheTurnWhateverAiTheUnitItMakesUses(string unitRule, bool option, bool primed)
     {
-        // The spawn unit's own rule decides (isNotBrutal lets it through whatever the option); a primed item names no unit, so any rule that says isBrutal or the option counts.
+        // The unit the spawn makes thinks with the classic or the brutal AI by its own rule and the option, in the turn that spawned it (the battle may end on the aliens' count first).
         var arena = Spawning(unitRule, option, primed);
-        var before = Frozen(arena);
-        var result = End(arena, arena.Soldier);
-        if (refused)
-        {
-            Assert.Equal("battle.ai-turn-unsupported", Refusal(result));
-            Assert.Equal(before, Frozen(arena));
-        }
-        else Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        AssertPlayed(End(arena, arena.Soldier), arena);
     }
 
     [Theory]
-    [InlineData("", false, false)]
-    [InlineData("    isBrutal: true\n", false, true)]
-    [InlineData("", true, true)]
-    [InlineData("    isNotBrutal: true\n", true, false)]
-    public void AnItemThatIsNotPrimedYetButSpawnsAUnitRefusesTheTurnWhenThatUnitCouldBeBrutal(string unitRule, bool option, bool refused)
+    [InlineData("    isNotBrutal: true\n", true)]
+    public void AnItemThatIsNotPrimedYetButSpawnsAUnitDoesNotRefuseTheTurn(string unitRule, bool option)
     {
-        // A grenade an AI unit could prime and throw spawns its unit mid-run, which the up-front check of the units in play cannot see: the item stands for it.
         var arena = Spawning(unitRule, option, primed: true);
         foreach (var item in arena.Battle.Items.Where(static item => item.FuseTimer >= 0)) item.FuseTimer = -1;
-        var before = Frozen(arena);
-        var result = End(arena, arena.Soldier);
-        if (refused)
-        {
-            Assert.Equal("battle.ai-turn-unsupported", Refusal(result));
-            Assert.Equal(before, Frozen(arena));
-        }
-        else Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        AssertPlayed(End(arena, arena.Soldier), arena);
     }
 
     [Fact]

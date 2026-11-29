@@ -43,8 +43,8 @@ internal sealed class BattleAiAction(BattleUnit actor, int number)
 }
 
 /// <summary>
-/// The AI's decision (<c>AIModule::think</c> and the brutal <c>brutalThink</c>): fills <paramref name="action"/> for the unit. The classic decision (<c>ClassicAiDecider</c>, S17 to S20) is complete;
-/// a running game thinks with it for the units that are not brutal, and the brutal one (S21 to S25) refuses until then (<see cref="BattleState.AiDecider"/> is a test's).
+/// The AI's decision (<c>AIModule::think</c> and the brutal <c>brutalThink</c>): fills <paramref name="action"/> for the unit. The classic decision (<c>ClassicAiDecider</c>, S17 to S20) and the brutal one
+/// (<see cref="BattleState.BrutalThink"/>, S21 to S25) are complete; a running game thinks with them by the unit's rules (<see cref="BattleState.AiDecider"/> is a test's).
 /// </summary>
 internal interface IBattleAiDecider
 {
@@ -63,10 +63,16 @@ internal readonly record struct BattleAiTurnOutcome(bool Changed, string Result)
 internal sealed partial class BattleState
 {
     /// <summary>
-    /// The AI's decision when a test or a host sets one; none in a running game, which thinks with the classic decision (<see cref="ClassicDecider"/>) until S21 to S25 port the brutal one: a side
-    /// the AI plays with a unit that could be brutal and could act is refused instead (<see cref="AiTurnRefusal"/>).
+    /// The AI's decision when a test or a host sets one; none in a running game, which thinks with the brutal decision (<see cref="BrutalThink"/>) for a unit that uses the brutal AI
+    /// (<see cref="UsesBrutalAi"/>) and with the classic one (<see cref="ClassicDecider"/>) for the others, as <c>AIModule::think</c> does.
     /// </summary>
     internal IBattleAiDecider? AiDecider { get; set; }
+
+    /// <summary>The AI's turn runs for the AI-controlled units of a human-played side only: a unit a player slot controls is never selected, waited for or reactivated (<see cref="RunAiUnitsOfHumanSide"/>).</summary>
+    internal bool AiUnitsOnly { get; set; }
+
+    /// <summary>Whether the AI thinks for the unit: always on a side the AI plays, and on a human-played side only for a unit whose controller is the AI.</summary>
+    private bool AiThinksFor(BattleUnit unit) => !AiUnitsOnly || unit.Controller.Kind == BattleControllerKind.Ai;
 
     private ClassicAiDecider? _classicDecider;
 
@@ -198,7 +204,7 @@ internal sealed partial class BattleState
                 if (idleTurns) AiTurn(unit, action.Target, action.Type, action.Kneel);
                 break;
             case BattleActionType.Wait:
-                SelectedUnitId = (NextUnitToSelect ?? SelectPlayerUnit(unit, 1, true, false, false))?.Id;
+                SelectedUnitId = (NextUnitToSelect is { } mate && AiThinksFor(mate) ? mate : SelectPlayerUnit(unit, 1, true, false, false))?.Id;
                 break;
         }
         MarkChanged();
@@ -218,7 +224,9 @@ internal sealed partial class BattleState
             while (MedikitThink(unit, BattleMedikitType.Heal)) { }
             while (MedikitThink(unit, BattleMedikitType.Stimulant)) { }
         }
-        (AiDecider ?? ClassicDecider).Think(this, action);
+        if (AiDecider is not null) AiDecider.Think(this, action);
+        else if (UsesBrutalAi(unit)) BrutalThink(unit, action);
+        else ClassicDecider.Think(this, action);
     }
 
     /// <summary>
@@ -435,7 +443,7 @@ internal sealed partial class BattleState
     {
         foreach (var other in _units)
         {
-            if (other.IsOut || other.Ai is null || other.Faction != unit.Faction || !UsesBrutalAi(other)) continue;
+            if (other.IsOut || other.Ai is null || other.Faction != unit.Faction || !UsesBrutalAi(other) || !AiThinksFor(other)) continue;
             CheckForReactivation(other);
         }
     }

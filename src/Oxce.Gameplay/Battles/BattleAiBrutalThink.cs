@@ -108,7 +108,7 @@ internal sealed partial class BattleState
 
         foreach (var ally in _units)
         {
-            if (ally == unit || ally.IsOut || ally.Faction != unit.Faction || ally.DontReselect || !BattleSight.IsAiControlled(ally)) continue;
+            if (ally == unit || ally.IsOut || ally.Faction != unit.Faction || ally.DontReselect || !BattleSight.IsAiControlled(ally) || !AiThinksFor(ally)) continue;
             // If I am in a doorway, I have absolute priority to clear the choke point: I will not wait for any ally.
             if (iAmBlockingDoor) continue;
             // If I am not in a doorway, but an ally is, they must move first.

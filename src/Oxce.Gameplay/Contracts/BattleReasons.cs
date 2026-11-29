@@ -26,12 +26,6 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason ReinforcementsInvalid = new("battle.reinforcements-invalid",
         "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map.");
 
-    internal static readonly CampaignReason AiTurnUnsupported = new("battle.ai-turn-unsupported",
-        "A side the end of the turn would run is played by the AI and has a unit that could act (a live or an unconscious one, one that a death could convert to it, or one a reinforcement wave would bring); the AI's turn arrives with Phase 7 branch 6.");
-
-    internal static readonly CampaignReason HumanSideAiUnitsUnsupported = new("battle.human-side-ai-units-unsupported",
-        "The side the end of the turn would reach is played by a human but has a unit the AI controls that could act (a live or an unconscious one, one that a death could convert to it, or one a reinforcement wave would bring); the reference has no such side, and the AI's turn for those units arrives with Phase 7 branch 6.");
-
     internal static readonly CampaignReason OutcomeUnsupported = new("battle.outcome-unsupported",
         "The battle is over (a pending outcome was recorded); the debriefing and the return to the geoscape arrive with Phase 7 branch 7.");
 

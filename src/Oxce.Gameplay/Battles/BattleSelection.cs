@@ -77,7 +77,7 @@ internal sealed partial class BattleState
             }
             if (selected is null && index == begin) return null;
         }
-        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory));
+        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory) || !AiThinksFor(_units[index]));
         return _units[index];
     }
 

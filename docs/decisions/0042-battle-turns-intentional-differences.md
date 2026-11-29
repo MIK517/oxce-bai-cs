@@ -44,20 +44,20 @@ client's (S26), as the first turn is not started by `EndTurn`.
 reference's pause menu saves only there. A human-played hostile side exists only in the port (ADR 0037), and a save on its turn would reload on X-COM's, so the port
 refuses it with `battle.save-off-turn-unsupported` instead of inventing a field the reference's saves lack.
 
-**An AI-played side with nothing to do (S11).** Until the AI turn exists (S16 to S25), `EndTurn` passes through a side the AI plays when it has no unit that
-could act (no live or unconscious unit of the side, one that began on it, a unit a death or infection would turn into one of it, or a primed item that
-spawns a unit or infects one when it goes off at the turn's end) and refuses with
-`battle.ai-turn-unsupported` before any change otherwise. The neutral side's turn is so skipped in a battle without civilians, as the reference's AI
-ends it at once; a wave of reinforcements that could deploy and brings units to such a side is refused with the same code (S12 ported the waves; before it every wave that
-could deploy was refused with `battle.reinforcements-unsupported`).
+**An AI-played side with nothing to do (S11, retired by S25).** While the AI turn was being ported (S16 to S25), `EndTurn` passed through a side the AI plays when it had no unit that
+could act and refused with `battle.ai-turn-unsupported` before any change otherwise (a unit that could be brutal, from S20 on). S25 retired that refusal with the brutal AI's
+last part: a side the AI plays always takes its turn, the unit's rules and the options choosing the classic or the brutal think (`isBrutal`, `isNotBrutal`, `brutalAI`,
+`brutalCivilians`), and the neutral side's turn in a battle without civilians still ends at once, as the reference's AI ends it.
 
 **Reinforcements (S12).** The reference throws (an exception that ends the program) for a wave whose unit, race, alien item level or item set the mod lacks; the port refuses the command
 before any change with `battle.reinforcements-invalid`, as a wave that could deploy now. A group with no item set is refused even when its unit would not be placed (the reference throws
 only for a placed unit), and with random members every member the draw may pick must be usable, and every item level's weighted weapon set must exist (the draws are not made when the command is checked). The end of X-COM's turn
 (fire, terrain explosions) can destroy the last objective before `NextTurnState` reads it, so an objective wave counts as one that could come when the command is checked (unless the objective is to destroy it, which ends the battle first).
-A save in the inventory phase after a turn-0 wave came to its odds is refused (ADR 0039). A wave's units are AI-controlled whatever side a human plays, and the AI plays the sides no human plays only: a hostile or neutral side a human plays that holds an AI-controlled unit that could act
-(a live or an unconscious one, one that a death or infection would turn into one, a primed spawning item, or a wave that would bring one) is refused with `battle.human-side-ai-units-unsupported` before any
-change, whatever decision is installed (the reference has no human-played hostile side, and its units there would never think). S25 retires it by running those units' turn after the side's panics. The turn screen's alert for a wave is the unit-less event `ReinforcementsArrived`, and the wave's
+A save in the inventory phase after a turn-0 wave came to its odds is refused (ADR 0039). A wave's units are AI-controlled whatever side a human plays. The reference has no human-played hostile side, so it never meets the case; the port (S25) runs the AI-controlled units of a hostile or neutral side a human plays
+(a wave's units, a spawn or a zombie, an alien no slot took) after that side's panics, in the same command that ended the previous side's turn (`RunAiUnitsOfHumanSide`): they think and act as on a side the AI plays, the units a player slot
+controls are never selected, waited for or reactivated, the turn does not end (the human's commands end it), and the side's selection afterwards is the earlier one when it is still a live unit a player controls, else the side's first such unit (the side change and the panics can select an AI unit, and the run can kill one). A unit X-COM holds by mind control is X-COM's until it is returned
+and is not thought for. A side whose slot units are all out is played by the AI whole, and the command ends its turn when the run takes the last one out (nobody could send its end turn). The reference's nearest case is X-COM under `autoCombat`
+(`BattlescapeGame.cpp:230`, `:259-264`): AI-controlled units think after the panics, only while the selected unit is AI-controlled, and the turn ends when none is left to select. The port follows that after the panics and skips the units a slot controls in the brutal wait (`AIModule.cpp:3225`), but differs in two ways: every AI unit acts before the human does, and the turn is not ended when none is left unless no human unit is. `autoCombat` itself is not run (an option no running game turns on). (The interim refusal `battle.human-side-ai-units-unsupported` is retired.) The turn screen's alert for a wave is the unit-less event `ReinforcementsArrived`, and the wave's
 custom briefing (a button of the turn screen) is a client matter that is not read.
 
 **A pending battle outcome (S9, S11).** The reference's end checks call `finishBattle` at once, which leaves the battlescape for the debriefing, and never save in that state.

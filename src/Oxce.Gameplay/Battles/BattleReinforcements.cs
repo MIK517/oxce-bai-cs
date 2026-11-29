@@ -55,18 +55,6 @@ internal sealed partial class BattleState
 
     private int RunsOf(string wave) => _reinforcementsMemory.GetValueOrDefault(wave);
 
-    /// <summary>Whether a wave that could deploy brings a group of units for the side (a group with <c>percentageOutsideUfo</c> is neutral, the others hostile) in a quantity above 0.</summary>
-    internal bool ReinforcementWaveBringsUnits(BattleFaction side, int difficulty, bool endTurnSpan = false)
-    {
-        foreach (var wave in ReinforcementWaves())
-        {
-            if (!WaveCouldDeploy(wave, difficulty, endTurnSpan)) continue;
-            foreach (var data in wave.Data)
-                if (HasQuantity(data, difficulty) && (data.PercentageOutsideUfo != 0 ? BattleFaction.Neutral : BattleFaction.Hostile) == side) return true;
-        }
-        return false;
-    }
-
     /// <summary>Whether a group can bring a unit at the difficulty: its base quantity there (which draws nothing) or one of its random extras is above 0.</summary>
     private static bool HasQuantity(RuntimeDeploymentData data, int difficulty) =>
         AlienQuantities.BaseQuantity(data, (CampaignDifficulty)difficulty) > 0 || data.DifficultyQuantity > 0 || data.ExtraQuantity > 0;

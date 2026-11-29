@@ -586,6 +586,45 @@ public sealed class BattleAiBrutalTests
     }
 
     [Fact]
+    public void OnAHumanPlayedSideTheBrutalAiNeitherWaitsForNorReactivatesAUnitAPlayerControls()
+    {
+        // The reference tests isAIControlled (a unit of another side always is) and has no human-played alien side; here the AI's run for such a side (S25, ADR 0042) skips a unit a slot controls.
+        var arena = Build();
+        BoxIn(arena, 15, 10);
+        arena.Alien.TimeUnits = arena.Alien.Energy = 1000;
+        var mate = Extra(arena, 90, BattleFaction.Hostile, 20, 10, 1000);
+        mate.Energy = 1000;
+        mate.Controller = BattleController.Human(1);
+        // The AI plays the side whole: the walled-in alien waits for the mate that reaches more tiles (the wait of the previous test).
+        Open(arena, out _, out var waits);
+        Assert.True(waits);
+        Assert.Same(mate, arena.Battle.NextUnitToSelect);
+        // Only for the AI's own units: the same alien does not wait for a unit its player plays, and nobody is picked to select next.
+        arena.Battle.NextUnitToSelect = null;
+        arena.Battle.AiUnitsOnly = true;
+        Open(arena, out var action, out waits);
+        Assert.False(waits);
+        Assert.NotEqual(BattleActionType.Wait, action.Type);
+        Assert.Null(arena.Battle.NextUnitToSelect);
+        // A brutal unit that has ended its turn is thought for again when a team mate sees a new unit (checkForReactivation) unless a player plays it.
+        arena.Battle.AiUnitsOnly = false;
+        var idle = Extra(arena, 91, BattleFaction.Hostile, 20, 12);
+        idle.Controller = BattleController.Human(1);
+        Assert.True(arena.Battle.UsesBrutalAi(idle));
+        idle.Ai = new BattleAiState(BattleFaction.Hostile);
+        idle.Ai.WantToEndTurn = true;
+        idle.DontReselect = true;
+        arena.Battle.AiUnitsOnly = true;
+        arena.Battle.ReactivateBrutalAllies(arena.Alien);
+        Assert.True(idle.Ai.WantToEndTurn);
+        Assert.True(idle.DontReselect);
+        arena.Battle.AiUnitsOnly = false;
+        arena.Battle.ReactivateBrutalAllies(arena.Alien);
+        Assert.False(idle.Ai.WantToEndTurn);
+        Assert.False(idle.DontReselect);
+    }
+
+    [Fact]
     public void WhenBothRunOutOfTimeUnitsTheUnitFurtherFromTheArmedEnemiesWaits()
     {
         var arena = Build();
