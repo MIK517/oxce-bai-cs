@@ -145,7 +145,8 @@ public sealed class PrivateBattleSaveTests
     private static void AssertFreeUnitWalks(string path, RuntimeContent content, OxceSaveLoadOptions options)
     {
         var name = Path.GetFileName(path);
-        var campaign = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign;
+        var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
+        var campaign = loadedFile.Campaign;
         var battle = BattleStartTests.Battle(campaign);
         var context = PrivateBattleGenerationTests.Context(campaign);
         Assert.True(context.Open());
@@ -169,6 +170,11 @@ public sealed class PrivateBattleSaveTests
         if (fight.Shot is null) BattleAcceptanceDriver.RequireLaterBranch(fight.ShotRefusal!);
         // Placement is the generator's rule; a saved battle keeps its units where they were.
         battle.Validate(placement: false);
+        // Phase 7 branch 6 S28: the loaded battle ends turns (the AI plays the hostile side), or the command is refused for a named reason of a later branch; it saves and reloads at
+        // the player's turn and goes on.
+        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
+            OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
+        Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
     }
 
     // BattleUnit::save writes turnsSinceSpotted, turnsLeftSpottedForSnipers and turnsSinceStunned twice, the first two

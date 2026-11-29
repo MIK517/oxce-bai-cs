@@ -393,6 +393,12 @@ public sealed class PrivateBattleGenerationTests
             var kept = restored.Overview(new BattleViewer(faction)).Units;
             Assert.All(battle.Overview(new BattleViewer(faction)).Units, unit => Assert.Contains(unit, kept));
         }
+        // Phase 7 branch 6 S28: the player ends turns (the AI plays the hostile side) until the outcome is pending or for ten turns; each turn validates, filters its events per viewer and
+        // passes to the player; the battle saves and reloads at a player's turn and goes on; the hostile side as a second player slot gets the turn.
+        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 10, reload: live =>
+            OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), Sources.TryGetValue(live, out var from) ? from : throw new InvalidOperationException("The campaign was not loaded by LoadSave.")), "turns.sav", loaded.Content, new SplitMix64RandomSource(17),
+                loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign, secondSlot: true);
+        Assert.True(played.Turns > 0 || played.Stopped is not null, $"{label}: no turn was played and none was refused.");
         return null;
     }
 

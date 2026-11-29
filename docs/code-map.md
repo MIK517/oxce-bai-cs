@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 394 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 395 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -1445,12 +1445,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 394 files.
+`tests/Oxce.CompatibilityTests` - 395 files.
 
 ### `Oxce.CompatibilityTests`
 
 - `BattleAcceptanceCombat` (internal class) [BattleAcceptanceCombat.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceCombat.cs) - Phase 7 branch 5 S11: the scripted combat of the acceptance battles.
 - `BattleAcceptanceDriver` (internal class) [BattleAcceptanceDriver.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs) - Phase 7 branch 4 S11: the scripted soldier of the acceptance battles.
+- `BattleAcceptanceTurns` (internal class) [BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
 - `BattleTestTerrain` (internal class) [BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs) - Synthetic terrain files for battle tests: MCD records, MAP blocks and an in-memory file port.
@@ -2051,6 +2052,13 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceDriver.Outcome` (record) - What a battle's scripted turn did; `Refusal` is the named reason when a command was refused.
 - `BattleAcceptanceDriver.Timing` (record) - The cost of the queries and the field of view on one battle, in microseconds (medians) of a Debug build.
 - members: `Walk`, `Record`, `Measure`, `AssertSameSight`, `RequireLaterBranch`, `OpenDoor`
+
+### [tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs)
+
+- `BattleAcceptanceTurns` (class) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
+- `BattleAcceptanceTurns.Outcome` (record) - What the turns did, counted from the events the rules raised (not as one viewer saw them) and from the units' state.
+- `BattleAcceptanceTurns.Timing` (record) - The cost of the end turn command, with the AI's turn in it, in microseconds in the build that ran (`Build`): the first turn, the median a...
+- members: `Play`
 
 ### [tests/Oxce.CompatibilityTests/BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs)
 

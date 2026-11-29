@@ -193,8 +193,9 @@ internal sealed partial class BattleState
                 var specialDoorCase = false;
                 foreach (var other in _units)
                 {
-                    var unitPosition = other.RequiredPosition;
+                    // (The reference reads the position first; a unit that is out has none here, and nothing reads it before the check.)
                     if (other.IsOut) continue;
+                    var unitPosition = other.RequiredPosition;
                     if (!cheats && other.Faction != unit.Faction) unitPosition = CoordsOfTile(other.TileLastSpottedBy[faction]);
                     var unitDist = TileDistance(pos, unitPosition);
                     if (IsAiAlly(unit, other) && other != unit && unitPosition.Z == pos.Z && !mindControlled)

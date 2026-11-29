@@ -46,6 +46,9 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
         _stamps[battleEvent] = new BattleEventStamp(masks, owners);
     }
 
+    /// <summary>The stamp an event got when it was raised or stamped (who saw the units it names then), or null for none.</summary>
+    internal BattleEventStamp? StampOf(ICampaignEvent battleEvent) => _stamps.GetValueOrDefault(battleEvent);
+
     /// <summary>Stamps the events of a command's result.</summary>
     public void Stamp(IEnumerable<ICampaignEvent> battleEvents)
     {

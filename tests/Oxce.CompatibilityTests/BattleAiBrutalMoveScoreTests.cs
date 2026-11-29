@@ -111,6 +111,19 @@ public sealed class BattleAiBrutalMoveScoreTests
         Assert.NotEqual(-1, action.FinalFacing);
     }
 
+    [Fact]
+    public void AUnitThatIsOutAndOffTheMapDoesNotStopTheThink()
+    {
+        // S28: a unit of the battle that is out has no tile (a body carried off, a unit that fell out of the map): the reference reads its position and skips it
+        // (`AIModule.cpp:3794`, in the loop that starts at 3792), as the think's scan of the other units must.
+        var arena = Build();
+        var gone = Extra(arena, 971, BattleFaction.Player, 3, 3);
+        gone.Status = BattleUnitStatus.Dead;
+        gone.Position = null;
+        var action = Think(arena);
+        Assert.NotEqual(BattleActionType.None, action.Type);
+    }
+
     // ---- a link that leaves the list (S24-M2) ----
 
     [Fact]
