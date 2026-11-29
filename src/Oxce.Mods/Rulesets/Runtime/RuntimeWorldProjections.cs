@@ -452,7 +452,7 @@ public sealed record RuntimeBriefing(int Palette, int TextOffset, string Title, 
 /// <summary>
 /// The ReinforcementsData wave: the pre-requisites NextTurnState::determineReinforcements checks before it deploys (difficulty range,
 /// the objective trigger, turns or the turn range, execution odds and the largest number of runs) and where and what it deploys
-/// (<see cref="UseSpawnNodes"/> to <see cref="Data"/>). The wave's custom briefing (a button of the turn screen) is a client matter and is not read.
+/// (<see cref="UseSpawnNodes"/> to <see cref="Data"/>). The wave's custom briefing (a button of the turn screen) is a client matter; only whether it has one is read (<see cref="HasBriefing"/>).
 /// </summary>
 public sealed record RuntimeReinforcementWave(string Type, int MinimumDifficulty, int MaximumDifficulty, bool ObjectiveDestroyed,
     IReadOnlyList<int> Turns, int MinimumTurn, int MaximumTurn, int ExecutionOdds, int MaximumRuns)
@@ -463,6 +463,9 @@ public sealed record RuntimeReinforcementWave(string Type, int MinimumDifficulty
     public const int FilterByReinforcements = 2;
     public const int FilterByBothUnion = 3;
     public const int FilterByBothIntersection = 4;
+
+    /// <summary>Whether the wave has a custom briefing (<c>wave.briefing.title</c> not empty): the turn screen's "tell me more" button, a client matter; only its presence is read.</summary>
+    public bool HasBriefing { get; init; }
 
     public bool UseSpawnNodes { get; init; } = true;
     public int MapBlockFilterType { get; init; } = FilterByBothUnion;
@@ -507,6 +510,8 @@ public sealed record RuntimeReinforcementWave(string Type, int MinimumDifficulty
                 ForceSpawnNearFriend = map.ReadBoolean("forceSpawnNearFriend", true),
                 Data = data,
                 DataInvalid = invalid,
+                // BriefingData's title: the wave has a custom briefing when it is not empty (NextTurnState shows the button for it).
+                HasBriefing = map.TryGet("briefing", out var briefing) && briefing is Oxce.Formats.Yaml.YamlMappingNode briefingMap && briefingMap.ReadString("title", "").Length != 0,
             });
         }
         return Array.AsReadOnly(result.ToArray());

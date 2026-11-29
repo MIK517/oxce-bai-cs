@@ -350,6 +350,42 @@ public sealed class BattleViewModel
     /// <summary>The kneel reserve button (<c>btnReserveKneelClick</c>).</summary>
     public bool ToggleKneelReserve() => SendReserve(static unit => new ToggleKneelReserve(unit));
 
+    /// <summary>The zero time units button (<c>btnZeroTUsClick</c>): the selected unit gives up its time units. An aim in progress stays.</summary>
+    public bool ClearTimeUnits()
+    {
+        // btnZeroTUsClick acts only on a selected unit (no refusal to show otherwise).
+        Refresh();
+        Message = "";
+        return _selected is not null && SendMovement(static unit => new ClearTimeUnits(unit), follow: false);
+    }
+
+    /// <summary>
+    /// The end turn button (<c>btnEndTurnClick</c>, <c>requestEndTurn(false)</c>: the button asks for no confirmation): an aim ends (<c>cancelCurrentAction</c>), the rules run every side change up
+    /// to the next human-played side, and the selection is the rules' again (the new turn selects its first unit). <see cref="LastEvents"/> is the whole run as the viewer sees it, and
+    /// <see cref="BattleTurnPlan"/> cuts it into the screens and replays the reference shows.
+    /// </summary>
+    public bool EndTurn()
+    {
+        Refresh();
+        CancelAim();
+        Message = "";
+        LastEvents = [];
+        var result = _commands.Execute(new EndTurn(_selected ?? SlotUnit()));
+        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        if (Message.Length != 0) return false;
+        LastEvents = result.Events;
+        _gate.Reset();
+        Refresh();
+        _selected = Selection?.SelectedUnitId;
+        _gate.Reset();
+        Refresh();
+        return true;
+    }
+
+    /// <summary>A unit of this client's slot (the selected one is better); the reference needs none for the buttons that act on the side.</summary>
+    private int SlotUnit() =>
+        Overview?.Units.FirstOrDefault(own => own.Faction == Viewer.Faction && own.ControllerSlot == Viewer.PlayerSlot)?.Id ?? -1;
+
     /// <summary>
     /// The reference needs no selected unit for a reserve button, only that the buttons are allowed; the command names a unit of this client's slot, the selected one or else any.
     /// An aim in progress stays (<c>btnReserveClick</c> does not touch the targeting).
@@ -358,7 +394,7 @@ public sealed class BattleViewModel
     {
         Refresh();
         Message = "";
-        var unit = _selected ?? Overview?.Units.FirstOrDefault(own => own.Faction == Viewer.Faction && own.ControllerSlot == Viewer.PlayerSlot)?.Id ?? -1;
+        var unit = _selected ?? SlotUnit();
         var result = _commands.Execute(command(unit));
         Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
         if (Message.Length != 0) return false;

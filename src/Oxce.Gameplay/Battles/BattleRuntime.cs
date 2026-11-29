@@ -166,6 +166,8 @@ internal sealed class BattleRuntime
         Register<KneelUnit>(KneelUnit);
         Register<SetTimeUnitReserve>(command => Reserve(command.UnitId, command.Kind));
         Register<ToggleKneelReserve>(command => Reserve(command.UnitId, null));
+        Register<ClearTimeUnits>(command => State.ClearTimeUnitsOf(command.UnitId) is { } refusal
+            ? Blocked(refusal) : new CampaignCommandResult([new TimeUnitsCleared(command.UnitId)]));
         Register<SetActiveHand>(command => State.SetActiveHand(command.UnitId, command.RightHand) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new ActiveHandChanged(command.UnitId, command.RightHand)]));
         Register<ToggleHandForReactions>(command => State.ToggleHandForReactions(command.UnitId, command.RightHand, command.Ctrl, out var unit) is { } refusal

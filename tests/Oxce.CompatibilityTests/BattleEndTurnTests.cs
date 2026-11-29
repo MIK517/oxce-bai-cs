@@ -306,13 +306,15 @@ public sealed class BattleEndTurnTests
         Zero(arena);
         var result = End(arena, arena.Soldier);
         // The roll (0 below 100) panics it, the draw of 0 makes it berserk; it has no weapon, so it stands, with no time units and 15 morale.
-        Assert.Equal(new UnitPanicked(arena.Alien.Id, true, false), Single<UnitPanicked>(result.Events));
+        // The infobox names an alien by its unit type and has the unit's gender (a soldier's name is the campaign's: its type is empty).
+        Assert.Equal(new UnitPanicked(arena.Alien.Id, true, false) { UnitType = arena.Alien.UnitType, Gender = arena.Alien.Gender }, Single<UnitPanicked>(result.Events));
+        Assert.NotEqual("", arena.Alien.UnitType);
         Assert.Equal((BattleUnitStatus.Standing, 0, 15, true), (arena.Alien.Status, arena.Alien.TimeUnits, arena.Alien.Morale, arena.Alien.HasPanickedLastTurn));
         Assert.Equal(arena.Alien.Id, arena.Battle.SelectedUnitId);
         // The soldier's panic comes at its own turn.
         arena.Soldier.Morale = 0;
         var back = End(arena, arena.Alien);
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, true, false), Single<UnitPanicked>(back.Events));
+        Assert.Equal(new UnitPanicked(arena.Soldier.Id, true, false) { UnitType = arena.Soldier.SoldierId is null ? arena.Soldier.UnitType : "", Gender = arena.Soldier.Gender }, Single<UnitPanicked>(back.Events));
         Assert.Equal((BattleUnitStatus.Standing, 0, 15), (arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale));
     }
 
@@ -370,7 +372,7 @@ public sealed class BattleEndTurnTests
     public void TheLastSoldierKilledByTheEnvironmentAtXcomsTurnEndsTheBattleOnlyAfterTheDeath()
     {
         var arena = Duel(grenade: "power: 10", more: static rules => rules.Replace("    armorTransformations: {ARMOR: SUIT}\n",
-            "    armorTransformations: {ARMOR: SUIT}\n" + Enviro("chancePerTurn: 100, weaponOrAmmo: GRENADE"), StringComparison.Ordinal));
+            "    armorTransformations: {ARMOR: SUIT}\n" + Enviro("chancePerTurn: 100, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12"), StringComparison.Ordinal));
         arena.Battle.EnviroEffectsId = "ENV_SUIT";
         arena.Battle.EnvironmentalConditions = (true, false, false);
         arena.Alien.Controller = BattleController.Human(1);
@@ -380,11 +382,105 @@ public sealed class BattleEndTurnTests
         var result = End(arena, arena.Alien);
         // The condition's hit kills the soldier, who is then no live soldier at the end check.
         var events = result.Events;
+        // The next-turn screen's line (showMessage) is the condition's message and colour, raised when someone was hurt, X-COM's turn only.
+        Assert.Equal(new EnvironmentalConditionApplied(BattleFaction.Player, "STR_GAS", 12), Single<EnvironmentalConditionApplied>(events));
         var died = events.ToList().FindIndex(static @event => @event is UnitDied);
         Assert.True(died >= 0);
         Assert.True(events.ToList().FindIndex(static @event => @event is BattleOutcomePending) > died);
         Assert.Equal(new BattleOutcome(false, false, 0), arena.Battle.PendingOutcome);
         Assert.Equal((BattleUnitStatus.Dead, BattleFaction.Player, 2), (arena.Soldier.Status, arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    internal static string EnviroOf(string faction, string condition) => "    environmentalConditions:\n      " + faction + ": {" + condition + "}\n";
+
+    /// <summary>The arena of the damage tests with the rules' conditions and the battle's draw of which factions have one; the alien is played by a second slot.</summary>
+    internal static Arena WithEnviro(string conditions, (bool Friendly, bool Hostile, bool Neutral) drawn)
+    {
+        var arena = Duel(grenade: "power: 10", more: rules => rules.Replace("    armorTransformations: {ARMOR: SUIT}\n",
+            "    armorTransformations: {ARMOR: SUIT}\n" + conditions, StringComparison.Ordinal));
+        arena.Battle.EnviroEffectsId = "ENV_SUIT";
+        arena.Battle.EnvironmentalConditions = drawn;
+        arena.Alien.Controller = BattleController.Human(1);
+        return arena;
+    }
+
+    [Fact]
+    public void TheEnvironmentalLineIsRaisedOnlyWhenAConditionHurtSomeoneAndItsMarkerComesFirst()
+    {
+        // NextTurnState::showMessage is set only when applyEnvironmentalConditionToFaction hurt a unit: no chance, a turn before the first or after the last, or a failed roll show nothing.
+        foreach (var (condition, roll) in new[]
+        {
+            ("chancePerTurn: 0, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12", 0),
+            ("chancePerTurn: 100, firstTurn: 5, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12", 0),
+            ("chancePerTurn: 100, lastTurn: 1, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12", 0),
+            ("chancePerTurn: 50, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12", 99),
+        })
+        {
+            var arena = WithEnviro(Enviro(condition), (true, false, false));
+            var health = arena.Soldier.Health;
+            End(arena, arena.Soldier);
+            arena.Battle.Random = new ScriptedDraws([.. Enumerable.Repeat(roll, 400)]);
+            var result = End(arena, arena.Alien);
+            Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+            Assert.Empty(result.Events.OfType<EnvironmentalConditionApplied>());
+            Assert.Equal(health, arena.Soldier.Health);
+            Assert.Equal(new NextTurnScreenPushed(2, BattleFaction.Player), Single<NextTurnScreenPushed>(result.Events));
+        }
+        // The same condition at a chance of 100 hurts, raises its line, and the line follows the marker of the screen it belongs to.
+        var hurt = WithEnviro(Enviro("chancePerTurn: 100, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12"), (true, false, false));
+        hurt.Soldier.Health = 100;
+        End(hurt, hurt.Soldier);
+        var events = End(hurt, hurt.Alien).Events.ToList();
+        Assert.True(events.FindIndex(static raised => raised is NextTurnScreenPushed) < events.FindIndex(static raised => raised is EnvironmentalConditionApplied));
+    }
+
+    [Fact]
+    public void TheHostileAndNeutralConditionsAreRaisedAtTheAliensStartEachWhenItHurtItsFaction()
+    {
+        var rules = EnviroOf("STR_HOSTILE", "chancePerTurn: 100, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12").TrimEnd('\n') + "\n      STR_NEUTRAL: {chancePerTurn: 100, weaponOrAmmo: GRENADE, message: STR_SMOKE, color: 7}\n";
+        var arena = WithEnviro(rules, (false, true, true));
+        arena.Alien.Health = 100;
+        var civilian = new BattleUnit(70, BattleFaction.Neutral, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
+        arena.Battle.AddUnit(civilian);
+        arena.Battle.SetTile(civilian, At(20, 20));
+        var result = End(arena, arena.Soldier);
+        Assert.Equal<EnvironmentalConditionApplied>([new EnvironmentalConditionApplied(BattleFaction.Hostile, "STR_GAS", 12), new EnvironmentalConditionApplied(BattleFaction.Neutral, "STR_SMOKE", 7)],
+            result.Events.OfType<EnvironmentalConditionApplied>());
+        Assert.Equal(new NextTurnScreenPushed(1, BattleFaction.Hostile), Single<NextTurnScreenPushed>(result.Events));
+        // X-COM's condition is not drawn here, and the aliens' start never applies it.
+        Assert.Equal(2, result.Events.OfType<EnvironmentalConditionApplied>().Count());
+    }
+
+    [Fact]
+    public void TheNextTurnScreenIsPushedAtEachSidesStartButNotWhenTheEndCheckFinishedTheBattleFirst()
+    {
+        // A turn limit passed at the end of the neutral side's turn: the end check finishes the battle before NextTurnState, so X-COM's turn 2 has no screen.
+        var arena = Hosted();
+        arena.Battle.TurnLimit = 1;
+        var aliens = End(arena, arena.Soldier);
+        Assert.Equal(new NextTurnScreenPushed(1, BattleFaction.Hostile), Single<NextTurnScreenPushed>(aliens.Events));
+        var over = End(arena, arena.Alien);
+        Assert.NotNull(arena.Battle.PendingOutcome);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        Assert.Contains(over.Events, static raised => raised is BattleSideChanged);
+        Assert.Contains(over.Events, static raised => raised is BattleOutcomePending);
+        Assert.DoesNotContain(over.Events, static raised => raised is NextTurnScreenPushed);
+    }
+
+    [Fact]
+    public void BugHuntModeIsReportedAtXcomsTurnStartOnlyWhenItIsOn()
+    {
+        foreach (var on in new[] { true, false })
+        {
+            var arena = Hosted();
+            arena.Battle.BughuntMode = on;
+            // Off: the check cannot turn it on either (the minimum turn is far away).
+            arena.Battle.BughuntMinTurn = 99;
+            End(arena, arena.Soldier);
+            var result = End(arena, arena.Alien);
+            Assert.Equal(on, result.Events.OfType<BugHuntModeActive>().Any());
+            Assert.Equal(on, arena.Battle.BughuntMode);
+        }
     }
 
     [Fact]
@@ -405,6 +501,8 @@ public sealed class BattleEndTurnTests
         var result = End(destroyed, destroyed.Soldier);
         Assert.Equal(new BattleOutcomePending(false, false, 1), Single<BattleOutcomePending>(result.Events));
         Assert.Equal(new BattleOutcome(false, false, 1), destroyed.Battle.PendingOutcome);
+        // NextTurnState is never pushed for it.
+        Assert.DoesNotContain(result.Events, static raised => raised is NextTurnScreenPushed);
     }
 
     [Fact]

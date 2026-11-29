@@ -43,6 +43,15 @@ public sealed class BattleUiContext
     /// </summary>
     public Action? FirstTurnStarted { get; set; }
 
+    /// <summary>
+    /// Called by the battlescape when a command's events ask for the turn's autosave (<c>CampaignSaveRequested</c>: <c>autosaveFrequency</c> turns at X-COM's start, which the end
+    /// turn command reports); the host that owns the save hooks it, as it does <see cref="FirstTurnStarted"/>.
+    /// </summary>
+    public Action? AutosaveRequested { get; set; }
+
+    /// <summary>The events other players' commands caused (the session's client of this one), replayed when the battlescape is idle; null for a host that attached none.</summary>
+    public BattleSessionFeed? Feed { get; set; }
+
     /// <summary>The client's own selection and camera; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
 

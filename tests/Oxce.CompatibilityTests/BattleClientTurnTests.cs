@@ -1,0 +1,569 @@
+using Oxce.Engine;
+using Oxce.Engine.Battlescape;
+using Oxce.Engine.Input;
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
+using Xunit;
+using static Oxce.CompatibilityTests.BattleClientMovementTests;
+using static Oxce.CompatibilityTests.BattlePanicTests;
+using static Oxce.CompatibilityTests.BattleSightTests;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// Phase 7 branch 6 S26: the battlescape client's turn. The end turn button and key (<see cref="EndTurn"/>), the next-turn screens of the side changes and what happened
+/// between them, the replay of a seen alien's walk (and none of an unseen one's), the panic notice, the zero time units button, the deselect key, the pending outcome, and
+/// the session client that replays the turns other players end.
+/// </summary>
+public sealed class BattleClientTurnTests
+{
+    /// <summary>A decision that walks the unit to a tile with its first think and then idles.</summary>
+    private sealed class Walker(BattlePosition to) : IBattleAiDecider
+    {
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number == 1) (action.Type, action.Target) = (BattleActionType.Walk, to);
+        }
+    }
+
+    private static Arena Alive()
+    {
+        var arena = Make();
+        arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Stamina = 60, Strength = 200 };
+        arena.Alien.TimeUnits = 60;
+        arena.Alien.Energy = 60;
+        return arena;
+    }
+
+    /// <summary>The client of the local player through a session, with the feed it is attached with.</summary>
+    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeClient Screen) Attached(Arena arena, CampaignSession? existing = null, Func<string, string>? localize = null)
+    {
+        var session = existing ?? new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+        session.UseCampaign(arena.Campaign);
+        var feed = new BattleSessionFeed();
+        var handle = session.Attach(PlayerId.Local, feed);
+        var ui = CampaignUiSession.ForSession(handle);
+        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize) { Feed = feed };
+        Assert.True(context.Open());
+        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Assert.True(screen.Model.Select(arena.Soldier.Id));
+        screen.Model.Camera.SetViewLevel(0);
+        screen.Model.Refresh();
+        return (handle, context, screen);
+    }
+
+    private static BattleNextTurnScreen Notice(BattleUiContext context) => Assert.IsType<BattleNextTurnScreen>(context.Screens.Top);
+
+    /// <summary>A notice's parts (the record's own equality would compare its list by reference).</summary>
+    private static void AssertNotice(BattleTurnNotice? actual, int turn, BattleFaction side, bool reinforcements, params BattleEnvironmentLine[] environment)
+    {
+        Assert.NotNull(actual);
+        Assert.Equal((turn, side, reinforcements), (actual.Turn, actual.Side, actual.Reinforcements));
+        Assert.Equal(environment, actual.Environment);
+    }
+
+    private static GameInputEvent Click(int x, int y, byte button = 1) => GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, button, 1);
+
+    // ---- the end turn button and the screens ----
+
+    [Fact]
+    public void TheEndTurnKeyRunsTheAliensTurnAndShowsTheNextTurnScreenOfEachSide()
+    {
+        var arena = Alive();
+        arena.Battle.AiDecider = new Walker(new BattlePosition(18, 10, 0));
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        context.Screens.HandleInput(Key('e'));
+        // The aliens' turn started: its screen hides the map, with the turn, the side and the prompt.
+        var aliens = Notice(context);
+        AssertNotice(aliens.Notice, 1, BattleFaction.Hostile, false);
+        Assert.Equal(["STR_OPENXCOM", "STR_TURN 1", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE"], aliens.Lines);
+        Assert.True(screen.TurnPlaying);
+        // Any key closes it and what the aliens did follows: the soldier sees the alien walk, step by step.
+        context.Screens.HandleInput(Key(' '));
+        Assert.Same(screen, context.Screens.Top);
+        var steps = screen.Replay.Where(static frame => frame.Position is not null).Select(static frame => frame.Position!.Value).ToArray();
+        Assert.Equal([new BattlePosition(16, 10, 0), new BattlePosition(17, 10, 0), new BattlePosition(18, 10, 0)], steps);
+        Play(screen);
+        // Then X-COM's turn: the second screen, then the turn is the player's, with a unit selected.
+        Tick(screen);
+        var xcom = Notice(context);
+        AssertNotice(xcom.Notice, 2, BattleFaction.Player, false);
+        Assert.Equal("STR_SIDE STR_XCOM", xcom.Lines[2]);
+        context.Screens.HandleInput(Key(' '));
+        Tick(screen);
+        Assert.False(screen.TurnPlaying);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        Assert.Equal(arena.Soldier.Id, screen.Model.SelectedUnitId);
+        Assert.Equal(new BattlePosition(10, 10, 0), screen.Model.Camera.Center with { Z = 0 });
+    }
+
+    [Fact]
+    public void AnAliensWalkOutOfSightIsNotReplayed()
+    {
+        var arena = Alive();
+        arena.Stand(arena.Alien, 29, 29, 6);
+        arena.Battle.SetSpotted(arena.Alien, BattleFaction.Player, false);
+        arena.Battle.AiDecider = new Walker(new BattlePosition(28, 29, 0));
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        context.Screens.HandleInput(Key('e'));
+        Assert.Equal(new BattlePosition(28, 29, 0), arena.Alien.RequiredPosition);
+        // The walk reached the battle, not the viewer: its steps are in no event and no frame, and the screens still come.
+        Assert.DoesNotContain(screen.Model.LastEvents, static raised => raised is UnitStepped or UnitWalkEnded);
+        Assert.Equal(BattleFaction.Hostile, Notice(context).Notice.Side);
+        context.Screens.HandleInput(Key(' '));
+        Assert.Empty(screen.Replay);
+        Tick(screen);
+        Assert.Equal(BattleFaction.Player, Notice(context).Notice.Side);
+    }
+
+    [Fact]
+    public void ThePanicNoticeIsTheLocalizedGenderedInfoboxLineWithTheUnitsNameAndCentresTheCamera()
+    {
+        var strings = new Dictionary<string, string>
+        {
+            ["STR_HAS_PANICKED_MALE"] = "{0}{NEWLINE}has Panicked",
+            ["STR_HAS_PANICKED_FEMALE"] = "{0}{NEWLINE}has Panicked (she)",
+            ["STR_HAS_GONE_BERSERK_MALE"] = "{0}{NEWLINE}has gone Berserk",
+            ["STR_HAS_GONE_BERSERK_FEMALE"] = "{0}{NEWLINE}has gone Berserk (she)",
+            ["STR_SECTOID"] = "Sectoid",
+        };
+        string Localize(string key) => strings.GetValueOrDefault(key, key);
+        var frames = BattleReplay.From(
+        [
+            new UnitPanicked(7, false, true) { UnitType = "STR_SECTOID" }, new UnitPanicked(8, true, false) { UnitType = "STR_SECTOID" },
+            new UnitPanicked(9, false, false) { Gender = 1 }, new UnitPanicked(10, true, false) { Gender = 1 },
+        ], Localize);
+        // The reference's infobox has no "flees": the flight is not part of the message. An alien is named by its localized type; a soldier, whose name the battle has no copy of, by its ID.
+        Assert.Equal(["Sectoid has Panicked", "Sectoid has gone Berserk", "Unit 9 has Panicked (she)", "Unit 10 has gone Berserk (she)"], frames.Select(static frame => frame.Text));
+        Assert.Equal([7, 8, 9, 10], frames.Select(static frame => frame.UnitId));
+        Assert.All(frames, static frame => Assert.True(frame.Center));
+        // Without a localizer the keys stand in for the strings.
+        Assert.Equal("Unit 7 STR_HAS_PANICKED_MALE", BattleReplay.From([new UnitPanicked(7, false, false)])[0].Text);
+    }
+
+    [Fact]
+    public void ThePlayersCameraCentresOnAPanickingUnitWhenItsFramePlays()
+    {
+        var arena = Alive();
+        var (handle, context, screen) = Attached(arena, localize: static key => key == "STR_HAS_PANICKED_MALE" ? "{0} panics" : key);
+        using var _ = handle;
+        screen.Model.Camera.CenterOn(new BattlePosition(25, 25, 0));
+        Assert.Equal(new BattlePosition(25, 25, 0), screen.Model.Camera.Center with { Z = 0 });
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null,
+            [new NextTurnScreenPushed(3, BattleFaction.Player), new UnitPanicked(arena.Alien.Id, false, false) { UnitType = "STR_SECTOID" }]));
+        Tick(screen);
+        context.Screens.HandleInput(Key(' '));
+        Play(screen);
+        Assert.Equal("STR_SECTOID panics", screen.Message);
+        Assert.Equal(arena.Alien.RequiredPosition, screen.Model.Camera.Center with { Z = arena.Alien.RequiredPosition.Z });
+    }
+
+    [Fact]
+    public void ATurnRunIsCutIntoItsScreensAndTheEventsBetweenThem()
+    {
+        ICampaignEvent[] run =
+        [
+            new UnitKneeled(3, false, 0), new BattleSideChanged(4, BattleFaction.Hostile),
+            // What the end of X-COM's turn did after the side change (a blast, a death) comes before the screen the reference pushes at the end of endTurn.
+            new UnitKneeled(9, true, 0),
+            new NextTurnScreenPushed(4, BattleFaction.Hostile), new EnvironmentalConditionApplied(BattleFaction.Hostile, "STR_FIRE", 12),
+            new EnvironmentalConditionApplied(BattleFaction.Neutral, "STR_GAS", 3), new ReinforcementsArrived(4, true), new UnitPanicked(5, false, false),
+            new BattleSideChanged(4, BattleFaction.Neutral), new BattleSideChanged(5, BattleFaction.Player), new NextTurnScreenPushed(5, BattleFaction.Player),
+        ];
+        var steps = BattleTurnPlan.From(run);
+        // The end of X-COM's own turn first (the kneel, then the blast after the side change), then the aliens' screen with its lines and what followed it; the neutral side has
+        // no screen (the rules raise none: no battle is over).
+        Assert.Equal(3, steps.Count);
+        Assert.Null(steps[0].Notice);
+        Assert.Equal(2, steps[0].Frames.Count);
+        AssertNotice(steps[1].Notice, 4, BattleFaction.Hostile, true, new(BattleFaction.Hostile, "STR_FIRE", 12), new(BattleFaction.Neutral, "STR_GAS", 3));
+        Assert.True(steps[1].Notice!.ReinforcementBriefing);
+        Assert.Equal(["Unit 5 STR_HAS_PANICKED_MALE"], steps[1].Frames.Select(static frame => frame.Text));
+        AssertNotice(steps[2].Notice, 5, BattleFaction.Player, false);
+        Assert.False(steps[2].Notice!.ReinforcementBriefing);
+        // A battle that is over shows the neutral side's screen too (the rules push NextTurnState at its start when the battle is complete).
+        var over = BattleTurnPlan.From([.. run.Take(9), new NextTurnScreenPushed(4, BattleFaction.Neutral), .. run.Skip(9)]);
+        Assert.Equal<BattleFaction?>([null, BattleFaction.Hostile, BattleFaction.Neutral, BattleFaction.Player], over.Select(static each => each.Notice?.Side));
+        // A run the end check finished before NextTurnState (a turn limit, a destroyed objective) has no screen at the side change: the pending outcome follows the change.
+        var limit = BattleTurnPlan.From([new UnitKneeled(3, false, 0), new BattleSideChanged(21, BattleFaction.Player), new BattleOutcomePending(true, false, 0)]);
+        Assert.Null(Assert.Single(limit).Notice);
+    }
+
+    [Fact]
+    public void TheNextTurnScreenShowsTheTurnLimitTheMessagesAndTheReinforcementAlert()
+    {
+        var arena = Alive();
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        arena.Battle.TurnLimit = 20;
+        Assert.True(context.Open());
+        context.Model.Refresh();
+        var screen = new BattleNextTurnScreen(context, new BattleTurnNotice(7, BattleFaction.Hostile,
+            [new(BattleFaction.Hostile, "STR_FIRE", 12), new(BattleFaction.Neutral, "", 3)], true));
+        // The alert comes first; a condition with no message adds no line; the limit follows the turn.
+        Assert.Equal(["STR_REINFORCEMENTS_ALERT", "STR_OPENXCOM", "STR_TURN 7/20", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE", "STR_FIRE"], screen.Lines);
+        // The condition's message is drawn in its own colour; the rest keep the placeholder groups; the turn is far from the limit.
+        Assert.Equal([-1, -1, -1, -1, -1, 12], screen.PaletteColors);
+        Assert.False(screen.TurnLineWarning);
+        // Within three turns of the limit the turn line takes the warning colour (NextTurnState: turnLimit - turn <= 3).
+        Assert.True(new BattleNextTurnScreen(context, new BattleTurnNotice(17, BattleFaction.Hostile, [], false)).TurnLineWarning);
+        Assert.False(new BattleNextTurnScreen(context, new BattleTurnNotice(16, BattleFaction.Hostile, [], false)).TurnLineWarning);
+        // The colours are drawn, not only carried: the line of an environmental message differs with its colour, and the turn line with the warning.
+        static byte[] Region(BattleNextTurnScreen drawn, int top) =>
+            [.. Enumerable.Range(16, 160).SelectMany(x => Enumerable.Range(top, 14).Select(y => drawn.Frame.GetPixel(x, y)))];
+        static BattleTurnNotice Condition(int color) => new(7, BattleFaction.Hostile, [new(BattleFaction.Hostile, "STR_FIRE", color)], false);
+        Assert.NotEqual(Region(new BattleNextTurnScreen(context, Condition(12)), 136), Region(new BattleNextTurnScreen(context, Condition(44)), 136));
+        Assert.Equal(Region(new BattleNextTurnScreen(context, Condition(12)), 136), Region(new BattleNextTurnScreen(context, Condition(12)), 136));
+        Assert.Contains(Region(new BattleNextTurnScreen(context, Condition(12)), 136), static pixel => pixel > 1);
+        // (Turns 17 and 11 print the same width: only the colour group differs between the warning and the plain line.)
+        Assert.NotEqual(Region(new BattleNextTurnScreen(context, new BattleTurnNotice(17, BattleFaction.Hostile, [], false)), 64).Where(static pixel => pixel > 1).Distinct().Order(),
+            Region(new BattleNextTurnScreen(context, new BattleTurnNotice(11, BattleFaction.Hostile, [], false)), 64).Where(static pixel => pixel > 1).Distinct().Order());
+        // The release of the click that ended the turn does not close it; a key or a press does, and a key repeat does not.
+        screen.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, 5, 5, 1, 1));
+        Assert.False(screen.ExitRequested);
+        screen.HandleInput(Key('x') with { IsRepeat = true });
+        Assert.False(screen.ExitRequested);
+        screen.HandleInput(Click(5, 5));
+        Assert.True(screen.ExitRequested);
+    }
+
+    [Fact]
+    public void TheTellMeMoreButtonOfAWaveWithABriefingNamesItsOwnerAndDoesNotCloseTheScreen()
+    {
+        var arena = Alive();
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        Assert.True(context.Open());
+        context.Model.Refresh();
+        var screen = new BattleNextTurnScreen(context, new BattleTurnNotice(3, BattleFaction.Hostile, [], true, true));
+        Assert.True(screen.HasBriefingButton);
+        Assert.False(new BattleNextTurnScreen(context, new BattleTurnNotice(3, BattleFaction.Hostile, [], true)).HasBriefingButton);
+        // The button sits under the last line (five lines with the alert); a click on it is refused by the briefing screen's owner and the screen stays (the reference returns before it closes).
+        var y = 40 + 24 * screen.Lines.Count + 4;
+        screen.HandleInput(Click(20, y));
+        Assert.False(screen.ExitRequested);
+        Assert.Equal(BattleNextTurnScreen.ReinforcementBriefingCode, screen.Message);
+        // A click elsewhere closes it, as before.
+        screen.HandleInput(Click(300, 300));
+        Assert.True(screen.ExitRequested);
+        // A screen with no briefing has no such button: the same click closes it.
+        var plain = new BattleNextTurnScreen(context, new BattleTurnNotice(3, BattleFaction.Hostile, [], true));
+        plain.HandleInput(Click(20, y));
+        Assert.True(plain.ExitRequested);
+        Assert.Equal("", plain.Message);
+    }
+
+    [Fact]
+    public void TheButtonOnThePanelEndsTheTurnWithALeftClickOnly()
+    {
+        var arena = Alive();
+        arena.Battle.AiDecider = new Walker(arena.Alien.RequiredPosition);
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        context.Screens.HandleInput(Click(520, 260, 3));
+        Assert.Equal(BattleFaction.Player, arena.Battle.Side);
+        context.Screens.HandleInput(Click(460, 260, 3));
+        Assert.Equal(1, arena.Battle.Turn);
+        context.Screens.HandleInput(Click(460, 260));
+        Assert.Equal(BattleFaction.Hostile, Notice(context).Notice.Side);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        Assert.True(screen.TurnPlaying);
+    }
+
+    [Fact]
+    public void AnEndTurnTheRulesRefuseShowsItsCodeAndPlaysNothing()
+    {
+        var arena = Alive();
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        arena.Battle.Side = BattleFaction.Hostile;
+        context.Screens.HandleInput(Key('e'));
+        Assert.NotEqual("", screen.Message);
+        Assert.False(screen.TurnPlaying);
+        Assert.Same(screen, context.Screens.Top);
+        Assert.Equal((BattleFaction.Hostile, 1), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    // ---- the autosave and the pending outcome ----
+
+    [Fact]
+    public void TheAutosaveTheEndTurnCommandAsksForReachesTheHost()
+    {
+        var arena = Alive();
+        arena.Battle.AiDecider = new Walker(arena.Alien.RequiredPosition);
+        arena.Battle.Turn = 4;
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        var saves = 0;
+        context.AutosaveRequested = () => saves++;
+        context.Screens.HandleInput(Key('e'));
+        // Turn 5 is X-COM's start with the autosave frequency of 5.
+        Assert.Equal(1, saves);
+        Assert.Equal((BattleFaction.Player, 5), (arena.Battle.Side, arena.Battle.Turn));
+        Assert.True(screen.TurnPlaying);
+    }
+
+    [Fact]
+    public void ABattleOverAtTheTurnsEndShowsTheOutcomeWithBranchSevensRefusal()
+    {
+        var arena = Alive();
+        arena.Alien.Status = BattleUnitStatus.Dead;
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        context.Screens.HandleInput(Key('e'));
+        // The last alien is dead: the end check records the outcome, which the screen keeps and shows.
+        Assert.NotNull(screen.Outcome);
+        Assert.Equal(arena.Battle.PendingOutcome!.Value.Count, screen.Outcome!.Count);
+        Assert.Equal(arena.Battle.PendingOutcome.Value.SaveAborted, screen.Outcome.SaveAborted);
+        while (context.Screens.Top is BattleNextTurnScreen) context.Screens.HandleInput(Key(' '));
+        Tick(screen);
+        // Every later command is refused by branch 7's name, which the client shows with the outcome.
+        Assert.Equal("battle.outcome-unsupported", Blocked(handle.Execute(new ClearTimeUnits(arena.Soldier.Id))));
+        // The client's own keys show the same refusal with the outcome, and the panel names branch 7 where the later buttons were.
+        var sideAtTheEnd = (arena.Battle.Side, arena.Battle.Turn);
+        context.Screens.HandleInput(Key('e'));
+        Assert.Equal("battle.outcome-unsupported", screen.Message);
+        Assert.StartsWith(screen.Message, BattlescapeClient.OutcomeCode);
+        Assert.Equal(sideAtTheEnd, (arena.Battle.Side, arena.Battle.Turn));
+        Assert.Same(screen, context.Screens.Top);
+    }
+
+    [Fact]
+    public void ATurnLimitOrADestroyedObjectiveEndsTheBattleBeforeTheNextTurnScreenSoNoScreenIsShownForIt()
+    {
+        foreach (var limit in new[] { true, false })
+        {
+            var arena = Alive();
+            arena.Battle.AiDecider = new Walker(arena.Alien.RequiredPosition);
+            if (limit) arena.Battle.TurnLimit = 1;
+            else (arena.Battle.ObjectiveType, arena.Battle.ObjectiveCount, arena.Battle.ObjectivesDestroyed) = (14, 1, 1);
+            var (handle, context, screen) = Attached(arena);
+            using var _ = handle;
+            context.Screens.HandleInput(Key('e'));
+            // The turn limit is passed only at the end of the neutral side's turn, after the aliens' screen; a destroyed objective is found at the end of X-COM's own turn.
+            var shown = new List<(int, BattleFaction)>();
+            for (var guard = 0; guard < 20 && (context.Screens.Top is BattleNextTurnScreen || screen.TurnPlaying); guard++)
+            {
+                if (context.Screens.Top is BattleNextTurnScreen notice)
+                {
+                    shown.Add((notice.Notice.Turn, notice.Notice.Side));
+                    context.Screens.HandleInput(Key(' '));
+                }
+                Play(screen);
+                Tick(screen);
+            }
+            (int, BattleFaction)[] expected = limit ? [(1, BattleFaction.Hostile)] : [];
+            Assert.Equal(expected, shown);
+            Assert.NotNull(screen.Outcome);
+            Assert.False(screen.TurnPlaying);
+            Assert.Equal(limit ? 2 : 1, arena.Battle.Turn);
+        }
+    }
+
+    // ---- the zero time units button and the deselect key ----
+
+    [Fact]
+    public void TheZeroTimeUnitsKeyAndRightClickClearTheSelectedUnitsTimeUnits()
+    {
+        var arena = Alive();
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        Assert.True(arena.Soldier.TimeUnits > 0);
+        var revision = arena.Battle.Revision;
+        context.Screens.HandleInput(Key('z'));
+        Assert.Equal(0, arena.Soldier.TimeUnits);
+        Assert.NotEqual(revision, arena.Battle.Revision);
+        Assert.Equal(0, screen.Model.SelectedUnit!.TimeUnits);
+        Assert.Contains(screen.Model.LastEvents, static raised => raised is TimeUnitsCleared);
+        arena.Soldier.TimeUnits = 9;
+        // The button answers the right click, the Delete key is the reference's key.
+        context.Screens.HandleInput(Click(530, 260, 3));
+        Assert.Equal(0, arena.Soldier.TimeUnits);
+        arena.Soldier.TimeUnits = 9;
+        context.Screens.HandleInput(Key(0x7f));
+        Assert.Equal(0, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void TheZeroTimeUnitsCommandIsRefusedOffTurnForAnUnknownUnitAndChangesNothing()
+    {
+        var arena = Alive();
+        var before = (arena.Battle.Revision, arena.Soldier.TimeUnits);
+        Assert.Equal("battle.selection-unit-unknown", Blocked(arena.Campaign.Execute(new ClearTimeUnits(9999))));
+        arena.Battle.Side = BattleFaction.Hostile;
+        Assert.NotEqual("", Blocked(arena.Campaign.Execute(new ClearTimeUnits(arena.Soldier.Id))));
+        Assert.Equal(before, (arena.Battle.Revision, arena.Soldier.TimeUnits));
+        arena.Battle.Side = BattleFaction.Player;
+        // An alien is no unit of the side on turn.
+        Assert.NotEqual("", Blocked(arena.Campaign.Execute(new ClearTimeUnits(arena.Alien.Id))));
+        var done = arena.Campaign.Execute(new ClearTimeUnits(arena.Soldier.Id));
+        Assert.Equal(new TimeUnitsCleared(arena.Soldier.Id), Assert.Single(done.Events));
+    }
+
+    private static string Blocked(CampaignCommandResult result) => Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code;
+
+    [Fact]
+    public void TheDeselectKeyIsNextAndStopByListOrderAndEscapeIsTheOptionsMenusNotADeselect()
+    {
+        var (handle, context, screen, far, soldier) = ThreeSoldiers();
+        using (handle)
+        {
+            Assert.Equal(soldier.Id, screen.Model.SelectedUnitId);
+            context.Screens.HandleInput(Key('\\'));
+            // btnNextStopLClick: the unit may not be reselected and the next one in the list is selected, though another stands nearer.
+            Assert.Equal(far.Id, screen.Model.SelectedUnitId);
+            Assert.True(soldier.DontReselect);
+            context.Screens.HandleInput(Key(27));
+            Assert.Equal(BattlescapeClient.OptionsCode, screen.Message);
+        }
+        // The same arena with the by-distance key (btnNextStopMClick) picks the near unit instead: the key above is told apart from it.
+        var (otherHandle, otherContext, other, otherFar, _) = ThreeSoldiers();
+        using (otherHandle)
+        {
+            otherContext.Screens.HandleInput(Key('k', InputKeyModifiers.Shift));
+            Assert.NotEqual(otherFar.Id, other.Model.SelectedUnitId);
+            Assert.Equal(52, other.Model.SelectedUnitId);
+        }
+    }
+
+    /// <summary>The soldier at (10, 10), the next in the list far away (51) and the one after it (52) next to the soldier.</summary>
+    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeClient Screen, BattleUnit Far, BattleUnit Soldier) ThreeSoldiers()
+    {
+        var arena = Alive();
+        var far = new BattleUnit(51, BattleFaction.Player, arena.Soldier.Controller) { Stats = arena.Soldier.Stats, ArmorId = arena.Soldier.ArmorId, ArmorSize = 1, UnitType = arena.Soldier.UnitType, Health = 40 };
+        var near = new BattleUnit(52, BattleFaction.Player, arena.Soldier.Controller) { Stats = arena.Soldier.Stats, ArmorId = arena.Soldier.ArmorId, ArmorSize = 1, UnitType = arena.Soldier.UnitType, Health = 40 };
+        arena.Battle.AddUnit(far);
+        arena.Battle.AddUnit(near);
+        arena.Battle.SetTile(far, new BattlePosition(27, 27, 0));
+        arena.Battle.SetTile(near, new BattlePosition(11, 10, 0));
+        var (handle, context, screen) = Attached(arena);
+        return (handle, context, screen, far, arena.Soldier);
+    }
+
+    // ---- the turns other players end ----
+
+    [Fact]
+    public void ATurnAnotherPlayerEndedIsReplayedFromTheSessionsFeed()
+    {
+        var arena = Alive();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+        var (handle, context, screen) = Attached(arena, session);
+        using var _ = handle;
+        // The feed keeps what no command of this client caused, and nothing it did itself.
+        var feed = context.Feed!;
+        feed.OnEvents(new SessionEvents(PlayerId.Local, new SelectUnit(1), [new UnitSelected(1, true)]));
+        Assert.Empty(feed.Take());
+        var other = new SessionEvents(new PlayerId(1), null,
+            [new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player), new UnitPanicked(arena.Alien.Id, false, false),
+                new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne, 3)]);
+        var saves = 0;
+        context.AutosaveRequested = () => saves++;
+        feed.OnEvents(other);
+        Tick(screen);
+        // X-COM's turn 3 starts: its screen, which hides the map until a key is pressed; the panic follows it.
+        AssertNotice(Notice(context).Notice, 3, BattleFaction.Player, false);
+        context.Screens.HandleInput(Key(' '));
+        Assert.Equal([$"Unit {arena.Alien.Id} STR_HAS_PANICKED_MALE"], screen.Replay.Select(static frame => frame.Text));
+        Play(screen);
+        Tick(screen);
+        Assert.False(screen.TurnPlaying);
+        Assert.Empty(feed.Take());
+        // The player who ended the turn asks the host to save, not every client that hears of it.
+        Assert.Equal(0, saves);
+    }
+
+    [Fact]
+    public void AnotherPlayersWalkInTheFeedNeitherSelectsNorMovesTheCamera()
+    {
+        var arena = Alive();
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        screen.Model.Camera.CenterOn(new BattlePosition(25, 25, 0));
+        var revision = arena.Battle.Revision;
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new UnitKneeled(arena.Alien.Id, true, 0)]));
+        Tick(screen);
+        Assert.Equal(["Kneels (0 TU)"], screen.Replay.Select(static frame => frame.Text));
+        Play(screen);
+        Tick(screen);
+        Assert.False(screen.TurnPlaying);
+        // The batch changed nothing of ours: no selection command was sent and the camera stays where the player put it.
+        Assert.Equal(revision, arena.Battle.Revision);
+        Assert.Equal(new BattlePosition(25, 25, 0), screen.Model.Camera.Center with { Z = 0 });
+    }
+
+    [Fact]
+    public void KeysAndClicksAreHeldBetweenTheStepsOfATurnRun()
+    {
+        var arena = Alive();
+        arena.Battle.AiDecider = new Walker(new BattlePosition(18, 10, 0));
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        context.Screens.HandleInput(Key('e'));
+        context.Screens.HandleInput(Key(' '));
+        Play(screen);
+        // The aliens' frames are over and X-COM's screen has not been pushed yet: the rules are already in X-COM's turn 2, which no key may end before its screen was shown.
+        Assert.True(screen.TurnPlaying);
+        Assert.Same(screen, context.Screens.Top);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        context.Screens.HandleInput(Key('e'));
+        context.Screens.HandleInput(Click(460, 260));
+        context.Screens.HandleInput(Key('z'));
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        Assert.True(arena.Soldier.TimeUnits > 0);
+        Assert.Same(screen, context.Screens.Top);
+        Tick(screen);
+        AssertNotice(Notice(context).Notice, 2, BattleFaction.Player, false);
+        context.Screens.HandleInput(Key(' '));
+        Tick(screen);
+        Assert.False(screen.TurnPlaying);
+        // The run is over: the keys act again.
+        context.Screens.HandleInput(Key('z'));
+        Assert.Equal(0, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void TheZeroTimeUnitsButtonWithNothingSelectedIsASilentNoOp()
+    {
+        var arena = Alive();
+        arena.Battle.SelectedUnitId = null;
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        // No battlescape client is opened (its opening selects a unit): the model alone, with the rules' selection empty.
+        context.Model.Refresh();
+        Assert.Null(context.Model.SelectedUnitId);
+        var revision = arena.Battle.Revision;
+        Assert.False(context.Model.ClearTimeUnits());
+        Assert.Equal("", context.Model.Message);
+        Assert.Equal(revision, arena.Battle.Revision);
+    }
+
+    // ---- what the environment and bug hunt show ----
+
+    [Fact]
+    public void TheAliensConditionTheRulesRaisedIsOnTheirScreenInItsColourAndBugHuntShowsOnTheBattlescape()
+    {
+        var arena = BattleEndTurnTests.WithEnviro(BattleEndTurnTests.EnviroOf("STR_HOSTILE", "chancePerTurn: 100, weaponOrAmmo: GRENADE, message: STR_GAS, color: 12"), (false, true, false));
+        // The aliens are the AI's here (WithEnviro gives them a second player).
+        arena.Alien.Controller = BattleController.Ai;
+        arena.Alien.Health = 100;
+        arena.Battle.AiDecider = new Walker(arena.Alien.RequiredPosition);
+        arena.Battle.BughuntMode = true;
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        Assert.Equal("", screen.BugHuntMessage);
+        context.Screens.HandleInput(Key('e'));
+        var aliens = Notice(context);
+        AssertNotice(aliens.Notice, 1, BattleFaction.Hostile, false, new BattleEnvironmentLine(BattleFaction.Hostile, "STR_GAS", 12));
+        Assert.Equal(["STR_OPENXCOM", "STR_TURN 1", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE", "STR_GAS"], aliens.Lines);
+        Assert.Equal([-1, -1, -1, -1, 12], aliens.PaletteColors);
+        context.Screens.HandleInput(Key(' '));
+        Play(screen);
+        Tick(screen);
+        context.Screens.HandleInput(Key(' '));
+        Tick(screen);
+        // X-COM's turn started with the mode on: the battlescape says so in its top left corner.
+        Assert.Equal("STR_BUG_HUNT_ACTIVATED", screen.BugHuntMessage);
+    }
+}

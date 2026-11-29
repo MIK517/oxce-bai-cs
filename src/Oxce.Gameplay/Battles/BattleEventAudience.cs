@@ -49,7 +49,8 @@ internal static class BattleEventAudience
     /// <summary>The battle's events that name no unit and no place: every viewer gets them.</summary>
     internal static readonly IReadOnlySet<Type> UnitLess = new HashSet<Type>
     {
-        typeof(BattleStarted), typeof(BriefingOpened), typeof(BriefingConfirmed), typeof(BattleSideChanged), typeof(BattleOutcomePending), typeof(ReinforcementsArrived),
+        typeof(BattleStarted), typeof(BriefingOpened), typeof(BriefingConfirmed), typeof(BattleSideChanged), typeof(BattleOutcomePending), typeof(ReinforcementsArrived), typeof(EnvironmentalConditionApplied),
+        typeof(NextTurnScreenPushed), typeof(BugHuntModeActive),
     };
 
     /// <summary>The event types with a rule (a unit-naming one).</summary>
@@ -125,6 +126,7 @@ internal static class BattleEventAudience
         Add<HandForReactionsChanged>(e => [e.UnitId], own: true);
         Add<ActiveHandChanged>(e => [e.UnitId], own: true);
         Add<TimeUnitReserveChanged>(e => [e.UnitId], own: true);
+        Add<TimeUnitsCleared>(e => [e.UnitId], own: true);
         Add<UnitSelected>(e => [e.UnitId], own: true);
         Add<UnitSkipped>(e => [e.UnitId, e.SelectedUnitId], own: true);
         // The first turn starts for everyone; which unit the player has selected and how many soldiers' layouts the closing inventory saved are its own side's (-1 stays "no unit").

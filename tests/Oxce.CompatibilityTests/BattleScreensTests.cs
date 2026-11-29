@@ -308,8 +308,6 @@ public sealed class BattleScreensTests
         // The level buttons and the center button are silent no-ops when they cannot act.
         model.Camera.SetViewLevel(0);
         model.Refresh();
-        Press(context.Screens, 'e');
-        Assert.StartsWith("battle.end-turn", screen.Message);
         Press(context.Screens, '[');
         Assert.Equal("", screen.Message);
         Press(context.Screens, ']');
@@ -328,7 +326,7 @@ public sealed class BattleScreensTests
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         var revision = battle.Revision;
         Press(context.Screens, Escape);
-        Assert.Equal(BattlescapeClient.DeselectCode, screen.Message);
+        Assert.Equal(BattlescapeClient.OptionsCode, screen.Message);
         Press(context.Screens, 'b', InputKeyModifiers.LeftControl);
         Assert.Equal(BattlescapeClient.BriefingAgainCode, screen.Message);
         // The middle button over a unit is the alien inventory of Phase 8.

@@ -1,4 +1,5 @@
 using Oxce.Engine.Input;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Engine.Battlescape;
@@ -24,16 +25,28 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     [
         ('p', "battle.psi-unsupported", "Phase 7 branch 6"),
         ('j', "battle.skills-unsupported", "Phase 7 branch 6"),
-        ('z', "battle.zero-time-units-unsupported", "Phase 7 branch 6"),
-        ('e', "battle.end-turn-unsupported", "Phase 7 branch 6"),
         ('a', "battle.abort-unsupported", "Phase 7 branch 7"),
         ('s', "battle.unit-stats-unsupported", "Phase 8 (UnitInfoState)"),
         ('o', "battle.options-unsupported", "Phase 8 (options, pause and save screens)"),
         ('m', "battle.minimap-unsupported", "Phase 7 branch 8 or Phase 8"),
     ];
 
-    /// <summary>Reference handlers on other inputs, refused by owner: Esc (<c>keyBattleDeselectUnit</c>), Ctrl-B (the info-only briefing) and the middle button over a unit (<c>AlienInventoryState</c>).</summary>
-    public const string DeselectCode = "battle.deselect-unsupported (Phase 7 branch 6)";
+    /// <summary>
+    /// The end turn, zero time units and deselect keys (<c>keyBattleEndTurn</c> and <c>keyBattleZeroTUs</c>; Backspace and Delete are the reference's, <c>e</c> and <c>z</c> the port's, as for the other
+    /// buttons). The deselect key (<c>keyBattleDeselectUnit</c>, the backslash) is the "next and stop" button's, which <c>k</c> is too.
+    /// </summary>
+    public const char EndTurnKey = 'e', ZeroTimeUnitsKey = 'z', DeselectKey = '\\';
+
+    private const uint KeyBackspace = 8, KeyDelete = 0x7f;
+
+    /// <summary>The panel's end turn and zero time units buttons, as (x, width) at <see cref="TurnButtonsY"/>.</summary>
+    private const int TurnButtonsY = 256, TurnButtonHeight = 12, EndTurnX = MapWidth + 8, EndTurnWidth = 60, ZeroTimeUnitsX = EndTurnX + EndTurnWidth + 4, ZeroTimeUnitsWidth = 72;
+
+    /// <summary>What a pending outcome shows (the battle is over; the debriefing is branch 7's) and Esc, which is the options menu's.</summary>
+    public const string OutcomeCode = "battle.outcome-unsupported (Phase 7 branch 7)";
+    public const string OptionsCode = "battle.options-unsupported (Phase 8 (options, pause and save screens))";
+
+    /// <summary>Reference handlers on other inputs, refused by owner: Ctrl-B (the info-only briefing) and the middle button over a unit (<c>AlienInventoryState</c>).</summary>
     public const string BriefingAgainCode = "battle.briefing-info-unsupported (Phase 8)";
     public const string AlienInventoryCode = "battle.alien-inventory-unsupported (Phase 8, AlienInventoryState)";
 
@@ -58,6 +71,11 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     private IReadOnlyList<BattleReplayFrame> _replay = [];
     private int _replayAt;
+
+    // An end turn command's run, cut into steps (BattleTurnPlan): the frames of the step whose next-turn screen is open wait for it to close.
+    private readonly Queue<BattleTurnStep> _turnSteps = new();
+    private IReadOnlyList<BattleReplayFrame> _afterScreen = [];
+    private bool _turnRunning, _opensTurn, _screenOpensTurn, _opened;
 
     public BattlescapeClient(BattleUiContext context) : base(context)
     {
@@ -85,7 +103,78 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     public void Revealed()
     {
         Model.Refresh();
+        // NextTurnState::close for this viewer's own side: the turn opens with a selected unit and the camera on it (btnCenterClick), before what followed the screen (the panics) is shown.
+        if (_screenOpensTurn)
+        {
+            _screenOpensTurn = false;
+            _opened = true;
+            Opened();
+        }
+        // NextTurnState::close: what followed the screen is shown now.
+        if (_afterScreen.Count != 0)
+        {
+            _replay = _afterScreen;
+            _replayAt = 0;
+            _afterScreen = [];
+        }
         Changed();
+    }
+
+    /// <summary>The pending outcome the battle's end check recorded (the battle is over; branch 7's debriefing is not built), or null.</summary>
+    public BattleOutcomePending? Outcome { get; private set; }
+
+    /// <summary>True while a run of side changes is being played back: its frames and next-turn screens are not all shown yet.</summary>
+    public bool TurnPlaying => _turnRunning;
+
+    /// <summary>
+    /// Plays back the events of an end turn run, or of turns another player ended (the session's feed): the end of the side's own turn, then for each side change the
+    /// next-turn screen (<see cref="BattleNextTurnScreen"/>) and what happened in that turn. The autosave the run asked for is the host's to make.
+    /// </summary>
+    private void StartTurn(IReadOnlyList<ICampaignEvent> events, bool own)
+    {
+        // Only the player who ended the turn asks the host to save (the host that owns the save is one for every client); the autosave is requested before the screens, though the
+        // reference makes it when X-COM's screen closes: the saved state is the same, the rules ran the whole run.
+        if (own && events.OfType<CampaignSaveRequested>().Any()) Context.AutosaveRequested?.Invoke();
+        if (events.OfType<BattleOutcomePending>().LastOrDefault() is { } outcome) Outcome = outcome;
+        if (events.OfType<BugHuntModeActive>().Any()) BugHuntMessage = Context.Localize("STR_BUG_HUNT_ACTIVATED");
+        foreach (var step in BattleTurnPlan.From(events, Context.Localize)) _turnSteps.Enqueue(step);
+        // X-COM's turn opens with a selection and the camera (and a command to select): for a run that ends in this viewer's turn, not for any batch another player's command made.
+        _opensTurn = own || events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
+        _turnRunning = true;
+        NextStep();
+    }
+
+    /// <summary>The bug hunt message (<c>BattlescapeState::bugHuntMessage</c>, shown in the top left corner) once X-COM's turn started with the mode on; empty before.</summary>
+    public string BugHuntMessage { get; private set; } = "";
+
+    private void NextStep()
+    {
+        while (_turnSteps.Count != 0)
+        {
+            var step = _turnSteps.Dequeue();
+            if (step.Notice is { } notice)
+            {
+                _afterScreen = step.Frames;
+                _screenOpensTurn = _opensTurn && notice.Side == Model.Viewer.Faction;
+                Context.Screens.Push(new BattleNextTurnScreen(Context, notice));
+                return;
+            }
+            if (step.Frames.Count == 0) continue;
+            _replay = step.Frames;
+            _replayAt = 0;
+            return;
+        }
+        // The run is over: X-COM's turn opens with a selected unit and the camera on it (NextTurnState::close, btnCenterClick).
+        _turnRunning = false;
+        Model.Refresh();
+        if (_opensTurn && !_opened) Opened();
+        _opened = false;
+    }
+
+    private void Ended()
+    {
+        if (Model.EndTurn()) StartTurn(Model.LastEvents, own: true);
+        else Message = Model.Message;
     }
 
     protected override bool Poll() => Model.Refresh();
@@ -105,11 +194,28 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         // The battle already holds the result of the command: the replay only shows how it came about, one event a tick.
         if (!Replaying)
         {
+            if (_turnRunning && _afterScreen.Count == 0 && Context.Screens.Top is not BattleNextTurnScreen)
+            {
+                NextStep();
+                Changed();
+                return;
+            }
+            // Turns another player ended: the session's feed holds what this viewer may see of them.
+            if (!_turnRunning && Context.Feed?.Take() is { Count: > 0 } heard)
+            {
+                Model.Refresh();
+                StartTurn(heard, own: false);
+                Changed();
+                return;
+            }
             base.Tick(fixedInterval);
             return;
         }
         Model.Refresh();
-        Message = _replay[_replayAt].Text;
+        var frame = _replay[_replayAt];
+        Message = frame.Text;
+        // handlePanickingUnit centres the camera on the unit before the infobox.
+        if (frame.Center) Model.CenterOnUnit(frame.UnitId);
         _replayAt++;
         Changed();
     }
@@ -148,6 +254,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             if (input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 3) Message = CancelWalkCode;
             return true;
         }
+        // allowButtons: the game is busy until the run of side changes has been shown (a gap between two of its steps is no time to act on the turn the rules are already in).
+        if (_turnRunning) return true;
         EndReplay();
         if (input.Kind == GameInputEventKind.PointerPressed) return Click(input) || replayed;
         Model.Refresh();
@@ -170,7 +278,10 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             case 'r': Report(Model.ReselectSkipped()); return true;
             case 'c' when (input.Modifiers & InputKeyModifiers.Control) != 0: Model.Camera.ToggleShowAllLayers(); return true;
             case 'c' or HomeKey: Report(Model.CenterOnSelection()); return true;
-            case KeyEscape: Message = DeselectCode; return true;
+            case KeyEscape: Message = OptionsCode; return true;
+            case EndTurnKey or KeyBackspace: Ended(); return true;
+            case ZeroTimeUnitsKey or KeyDelete: Report(Model.ClearTimeUnits()); return true;
+            case DeselectKey: Report(Model.Skip()); return true;
             case >= '0' and <= '9': VisibleUnit((int)(key - '1' + VisibleKeys) % VisibleKeys, right: false); return true;
             case KeyPageUp or ']': Report(Model.LevelUp()); return true;
             case KeyPageDown or '[': Report(Model.LevelDown()); return true;
@@ -283,6 +394,13 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             else Model.CancelAim();
             return true;
         }
+        if (TurnButtonAt(input) is { } turnButton)
+        {
+            // The end turn button answers a left click, the zero time units button a right one (btnZeroTUs's onMouseClick).
+            if (turnButton == 0 && input.PointerButton == 1) Ended();
+            else if (turnButton == 1 && input.PointerButton == 3) Report(Model.ClearTimeUnits());
+            return true;
+        }
         if (input.PointerButton == 1 && ReserveButtonAt(input) is { } reserve)
         {
             Report(reserve == 4 ? Model.ToggleKneelReserve() : Model.Reserve((BattleReserveKind)reserve));
@@ -340,6 +458,14 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         }
         Moved(Model.Walk(x, y, Shift(input)));
         return true;
+    }
+
+    /// <summary>The panel's turn button under the pointer: 0 for end turn, 1 for zero time units.</summary>
+    private static int? TurnButtonAt(in GameInputEvent input)
+    {
+        if (input.Y < TurnButtonsY || input.Y >= TurnButtonsY + TurnButtonHeight) return null;
+        if (input.X >= EndTurnX && input.X < EndTurnX + EndTurnWidth) return 0;
+        return input.X >= ZeroTimeUnitsX && input.X < ZeroTimeUnitsX + ZeroTimeUnitsWidth ? 1 : null;
     }
 
     private int? MenuLineAt(in GameInputEvent input)
@@ -577,6 +703,10 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             }
         DrawAim(x);
         DrawReserve(x);
+        Frame.FillRectangle(EndTurnX, TurnButtonsY, EndTurnWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
+        Text("End turn", EndTurnX + 4, TurnButtonsY + 2);
+        Frame.FillRectangle(ZeroTimeUnitsX, TurnButtonsY, ZeroTimeUnitsWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
+        Text("Zero TUs (R)", ZeroTimeUnitsX + 4, TurnButtonsY + 2);
         if (Model.Path is { } path)
         {
             Text(path.Steps.Count == 0 ? path.NoPathReason : $"Path {path.Steps.Count} steps  {path.TimeUnitsCost} TU {path.EnergyCost} En", x, 300,
@@ -584,7 +714,10 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         }
         DrawVisibleButtons(x);
         if (Model.SelectedUnit is { } indicated && (indicated.WoundedUnitIds.Count > 0 || indicated.BurningUnitIds.Count > 0)) Text(IndicatorButtonsCode, x, 336, BattleUiContext.Color.Orange);
-        Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
+        // The debug text field of the top left corner (_txtDebug).
+        if (BugHuntMessage.Length != 0) Text(BugHuntMessage, 4, 4, BattleUiContext.Color.Orange);
+        if (Outcome is not null) Text($"Battle over: {OutcomeCode}", x, 348, BattleUiContext.Color.Orange);
+        else Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
         Text("Tab next  K skip  R undo  C center", x, 360);
         Text("X kneel  U/D up/down  G reach  PgUp/PgDn  I inv", x, 372);
         if (Message.Length != 0) Text(Message, x, 388, BattleUiContext.Color.Orange);

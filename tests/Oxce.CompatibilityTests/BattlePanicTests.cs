@@ -38,6 +38,9 @@ public sealed class BattlePanicTests
         return gun;
     }
 
+    /// <summary>The panic event of the arena's soldier: a soldier's name is the campaign's (no unit type in the event), its gender the soldier's.</summary>
+    internal static UnitPanicked Panicked(Arena arena, bool berserk, bool flees) => new(arena.Soldier.Id, berserk, flees) { Gender = arena.Soldier.Gender };
+
     /// <summary>Handles the unit's panic with the given draws (the first is the flight's percentage roll) and returns what it raised.</summary>
     internal static List<ICampaignEvent> Panic(Arena arena, BattleUnit unit, BattleUnitStatus status, params int[] draws)
     {
@@ -68,7 +71,7 @@ public sealed class BattlePanicTests
         var gun = Arm(arena);
         var events = Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 60);
         // The draw of 60 is no flight: the roll is the only draw, the gun stays in the hand and the unit is the selection.
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, false, false), Assert.Single(events));
+        Assert.Equal(Panicked(arena, false, false), Assert.Single(events));
         Assert.Equal((BattleUnitStatus.Standing, 0, 65, new BattlePosition(10, 10, 0)), (arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale, arena.Soldier.RequiredPosition));
         Assert.Equal(("STR_RIGHT_HAND", arena.Soldier.Id), (gun.Slot, gun.OwnerUnitId));
         Assert.Equal(arena.Soldier.Id, arena.Battle.SelectedUnitId);
@@ -84,7 +87,7 @@ public sealed class BattlePanicTests
         arena.Battle.AddItem(left);
         // The roll flees (below 50), then the tile: x and y offsets of -5 and 0.
         var events = Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 10, -5, 0);
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, false, true), events[0]);
+        Assert.Equal(Panicked(arena, false, true), events[0]);
         Assert.Equal(At(5, 10), arena.Soldier.RequiredPosition);
         Assert.Equal(At(5, 10), Assert.IsType<UnitWalkEnded>(events.OfType<UnitWalkEnded>().Single()).Position);
         // Both weapons fell to the tile the unit left (dropped with the reference's `dropItem` as a thrown away item).
@@ -103,7 +106,7 @@ public sealed class BattlePanicTests
         var gun = Arm(arena);
         // The offsets are 0, so every target is the unit's own tile: there is no path to it (one roll and two draws for each of the twenty tries).
         var events = Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 10);
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, false, true), Assert.Single(events));
+        Assert.Equal(Panicked(arena, false, true), Assert.Single(events));
         Assert.Equal(1 + 20 * 2, ((ScriptedDraws)arena.Battle.Random).Calls.Count);
         Assert.Equal((At(10, 10), BattleUnitStatus.Standing, 0, 65), (arena.Soldier.RequiredPosition, arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale));
         Assert.Null(gun.OwnerUnitId);
@@ -149,7 +152,7 @@ public sealed class BattlePanicTests
         var arena = Make(soldierExtra: "    fearImmune: true\n");
         var events = Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 60);
         // The panic itself was handled (the status was set by the caller); only the morale it would gain is kept out.
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, false, false), Assert.Single(events));
+        Assert.Equal(Panicked(arena, false, false), Assert.Single(events));
         Assert.Equal((BattleUnitStatus.Standing, 0, 50), (arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale));
     }
 
@@ -269,7 +272,7 @@ public sealed class BattlePanicTests
         var arena = Make(gun: "tuAuto: 50\ntuSnap: 20\nconfAuto: {shots: 3}\naccuracyAuto: 100\naccuracySnap: 100", timeUnits: 75);
         Arm(arena);
         var events = Panic(arena, arena.Soldier, BattleUnitStatus.Berserk, 60);
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, true, false), events[0]);
+        Assert.Equal(Panicked(arena, true, false), events[0]);
         Assert.Equal([.. Enumerable.Repeat(BattleAimKind.AutoShot, 6), BattleAimKind.SnapShot], Fired(events).ConvertAll(static shot => shot.Kind));
         Assert.Equal((BattleUnitStatus.Standing, 0, 65), (arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale));
     }
@@ -391,7 +394,7 @@ public sealed class BattlePanicTests
     {
         var arena = Make();
         var events = Panic(arena, arena.Soldier, BattleUnitStatus.Berserk, 60);
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, true, false), Assert.Single(events));
+        Assert.Equal(Panicked(arena, true, false), Assert.Single(events));
         Assert.Equal((BattleUnitStatus.Standing, 0, 65), (arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale));
     }
 

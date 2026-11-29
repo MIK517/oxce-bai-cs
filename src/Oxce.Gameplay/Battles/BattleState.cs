@@ -43,8 +43,8 @@ internal sealed partial class BattleState
     public int Width => Map.Width;
     public int Length => Map.Length;
     public int Height => Map.Height;
-    public int TurnLimit { get; }
-    public int ChronoTrigger { get; }
+    public int TurnLimit { get; internal set; }
+    public int ChronoTrigger { get; internal set; }
     public int CheatTurn { get; }
 
     /// <summary>The terrain the map was generated with (SavedBattleGame's terrain for later stages and scripts).</summary>

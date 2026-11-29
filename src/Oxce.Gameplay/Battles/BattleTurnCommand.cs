@@ -80,9 +80,14 @@ internal sealed partial class BattleState
             // NextTurnState is pushed at every side's start but the neutral side's, which it follows only when the battle is complete.
             if (Side != BattleFaction.Neutral || end.BattleComplete)
             {
+                Events.Add(new NextTurnScreenPushed(Turn, Side));
                 ApplyEnvironmentalConditions();
-                // NextTurnState's constructor, at X-COM's turn: the bug hunt check.
-                if (Side == BattleFaction.Player) CheckBugHuntMode();
+                // NextTurnState's constructor, at X-COM's turn: the bug hunt check, then the battlescape's message when the mode is on.
+                if (Side == BattleFaction.Player)
+                {
+                    CheckBugHuntMode();
+                    if (BughuntMode) Events.Add(new BugHuntModeActive());
+                }
                 // The aliens' start of a turn: the reinforcements (the units they bring count in close's end check below).
                 RunReinforcements(campaign.Difficulty);
                 if (CloseTurn())

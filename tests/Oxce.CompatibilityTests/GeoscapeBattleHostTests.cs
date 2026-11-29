@@ -24,17 +24,17 @@ public sealed class GeoscapeBattleHostTests
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(80);
 
     internal static GeoscapeClient Client(CampaignState campaign, List<CampaignSaveKind> saves, out CampaignSession host, out SessionHandle local,
-        Func<string, string>? localize = null)
+        Func<string, string>? localize = null, BattleSessionFeed? feed = null, PlayerId? player = null)
     {
         host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        local = host.Attach(PlayerId.Local);
+        local = host.Attach(player ?? PlayerId.Local, feed);
         host.UseCampaign(campaign);
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local),
+        return new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local) with { BattleFeed = feed },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
             SaveRequested = saves.Add,
@@ -87,6 +87,47 @@ public sealed class GeoscapeBattleHostTests
         client.Tick(Step);
         client.Tick(Step);
         Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
+    }
+
+    [Fact]
+    public void TheHostPointsTheBattlesAutosaveRequestAndFeedAtTheSessionsOwn()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var campaign = Briefing();
+        var feed = new BattleSessionFeed();
+        var client = Client(campaign, saves, out _, out var local, feed: feed);
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        client.Tick(Step);
+        client.Tick(Step);
+        Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
+        // A turn another player ended reaches the screen through the feed the host attached: the next-turn screen of its side change opens.
+        feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new NextTurnScreenPushed(2, BattleFaction.Player)]));
+        client.Tick(Step);
+        Assert.IsType<BattleNextTurnScreen>(client.Screens.Top);
+        Key(client, ' ');
+        client.Tick(Step);
+        Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        // Turn 5 of X-COM asks for the autosave (every fifth turn), which the host answers as it answers turn 1's, and the turn another player ended asked for none.
+        Battle(campaign).Turn = 4;
+        Key(client, 'e');
+        Assert.Equal([CampaignSaveKind.BattleTurnOne, CampaignSaveKind.BattleTurnOne], saves);
+        Assert.Equal((BattleFaction.Player, 5), (Battle(campaign).Side, Battle(campaign).Turn));
+    }
+
+    [Fact]
+    public void APlayerWhoControlsNoUnitOfTheBattleGetsTheSessionsRefusalAsTheStatusAndNoScreen()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var campaign = Briefing();
+        var client = Client(campaign, saves, out _, out var local, player: new PlayerId(5));
+        using var session = local;
+        client.Tick(Step);
+        Assert.Equal(0, client.Screens.Count);
+        Assert.Equal(SessionReasons.PlayerHasNoSlot, client.Status);
     }
 
     [Fact]

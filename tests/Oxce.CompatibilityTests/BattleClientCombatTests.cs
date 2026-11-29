@@ -475,7 +475,7 @@ public sealed class BattleClientCombatTests
         Press(context, '\u001b');
         Assert.Null(model.Aiming);
         Press(context, '\u001b');
-        Assert.Equal(BattlescapeClient.DeselectCode, screen.Message);
+        Assert.Equal(BattlescapeClient.OptionsCode, screen.Message);
     }
 
     // ---- throwing, priming, melee, launching ----

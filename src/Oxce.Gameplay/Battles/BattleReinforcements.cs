@@ -164,12 +164,13 @@ internal sealed partial class BattleState
     internal void RunReinforcements(int difficulty)
     {
         if (!(Side == BattleFaction.Hostile && Turn > 0 || Side == BattleFaction.Player && Turn == 0)) return;
-        if (DetermineReinforcements(difficulty) && Turn > 0) Events.Add(new ReinforcementsArrived(Turn));
+        if (DetermineReinforcements(difficulty, out var hasBriefing) && Turn > 0) Events.Add(new ReinforcementsArrived(Turn, hasBriefing));
     }
 
-    /// <summary>NextTurnState::determineReinforcements: whether any wave deployed a unit.</summary>
-    private bool DetermineReinforcements(int difficulty)
+    /// <summary>NextTurnState::determineReinforcements: whether any wave deployed a unit, and whether one of those has a custom briefing (<c>_showBriefing</c>).</summary>
+    private bool DetermineReinforcements(int difficulty, out bool hasBriefing)
     {
+        hasBriefing = false;
         var waves = ReinforcementWaves();
         if (waves.Count == 0) return false;
         var showAlert = false;
@@ -193,6 +194,7 @@ internal sealed partial class BattleState
             if (!deployer.Deploy(wave)) continue;
             _reinforcementsMemory[wave.Type] = RunsOf(wave.Type) + 1;
             showAlert = true;
+            if (wave.HasBriefing) hasBriefing = true;
         }
         return showAlert;
     }

@@ -28,6 +28,8 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public ICampaignFundingQuery? Funding { get; init; } = Queries as ICampaignFundingQuery;
     /// <summary>The player's battle queries (the session fixes the viewer); the geoscape opens a battle only when they are present.</summary>
     public IBattlePlayerQueries? Battle { get; init; }
+    /// <summary>The session client the battle screens replay other players' turns from, attached with the handle (<see cref="Handle"/>); null when the host attached none.</summary>
+    public Battlescape.BattleSessionFeed? BattleFeed { get; init; }
     /// <summary>The open interception windows.</summary>
     public ICampaignInterceptionQuery? Interceptions { get; init; } = Queries as ICampaignInterceptionQuery;
     /// <summary>Where the geoscape globe looked when the campaign was saved (SavedGame globe fields).</summary>

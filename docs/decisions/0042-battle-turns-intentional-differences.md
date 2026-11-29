@@ -142,3 +142,14 @@ reference keeps the scored tiles in an `std::unordered_map` and picks the peek t
 adds a missing position to the unit's kept map with 0 (`std::map::operator[]`); the port does the same, so a later `size()` of that map counts it as the reference does. The reference's `_visibleEnemies`, which only the classic think sets, is the unit's `VisibleEnemies` (0 for a brutal one). The
 `strafe` option is off, so `wantToRun` is never true, and `battleRealisticAccuracy` is off, so the exposure of a line of fire is never read (the reference's `aiPerformanceOptimization` branches are ported). `getPeakPosition` and `IsEnemyExposedEnough` have no caller in the reference's
 `brutalThink` and are not ported; the encircle mode of `furthestToGoTowards` has none either.
+
+**The battlescape client's turn (S26).** The rules ran the whole end turn run in one command (above), so the client replays it afterwards: `NextTurnScreenPushed` marks where the reference
+pushes `NextTurnState`, so what a side's turn end did after the side change (the terrain explosions, the deaths) is shown before the next screen, as in the reference, and the conditions,
+the reinforcements and the panics after it. A human-played neutral slot (a port-only case, ADR 0037) gets the neutral side's screen only when the battle is complete, as the reference's
+neutral side does; no extra notice exists for it. The autosave a run asks for is requested by the client that ended the turn when the run starts, before its screens, where the reference
+saves when X-COM's screen closes; the saved state is the same because the rules ran the whole run, so only the order against the screens differs. The panic infobox is the replay's line
+(`handlePanickingUnit`: the gendered string with the unit's name, the camera on the unit) without the sounds; a soldier's name is the campaign's and the battle's view has none, so the line names a
+soldier `Unit <id>` until Phase 8's unit screens bring the name (an alien is named by its localized type, as `getName` does). The hidden movement background and the tooltips of
+`NextTurnState`, the touch buttons' toggle around the turn and the interface rules' palette colour of the turn limit warning are Phase 8's (the themed screens); the wave briefing's "tell me
+more" button names `BriefingState`'s owner, Phase 8, in its refusal `battle.reinforcement-briefing-unsupported`. The `skipNextTurnScreen` and `noAlienPanicMessages` options are off
+(the plan's "User options at their defaults"). A player with no unit in the battle gets the session's refusal as the geoscape client's status (the reference has one player).

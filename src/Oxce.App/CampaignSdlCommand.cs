@@ -136,12 +136,14 @@ internal static class CampaignSdlCommand
         {
             hostSession?.Dispose();
             var host = new CampaignSession(extensionSession, extensionSession);
-            var local = host.Attach(PlayerId.Local);
+            // The battle screens replay the turns other players end from what the session delivers to this client.
+            var feed = new Oxce.Engine.Battlescape.BattleSessionFeed();
+            var local = host.Attach(PlayerId.Local, feed);
             // Every battle unit is the local player's to command until a second player attaches.
             host.UseCampaign(campaign);
             hostSession = local;
             hostLoop = host;
-            return CampaignUiSession.ForSession(local);
+            return CampaignUiSession.ForSession(local) with { BattleFeed = feed };
         }
 
         CampaignUiSession Load()

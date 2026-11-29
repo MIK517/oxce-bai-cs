@@ -86,7 +86,7 @@ public sealed class RuntimeBattleRules
 
     private static RuntimeEnviroCondition Condition(EnviroEffectsRule rule, string faction) =>
         rule.EnvironmentalConditions.TryGetValue(faction, out var condition)
-            ? new(condition.ChancePerTurn, condition.FirstTurn, condition.LastTurn, condition.WeaponOrAmmo, condition.Side, condition.BodyPart)
+            ? new(condition.ChancePerTurn, condition.FirstTurn, condition.LastTurn, condition.WeaponOrAmmo, condition.Side, condition.BodyPart) { Message = condition.Message, Color = condition.Color }
             : RuntimeEnviroCondition.None;
 
     private static int Chance(EnviroEffectsRule rule, string faction) =>
@@ -160,6 +160,11 @@ public readonly record struct RuntimeEnviroChances(int Friendly, int Hostile, in
 /// <summary>An environmental condition's per-turn damage (EnvironmentalCondition: chance, turn range, the weapon or ammunition whose damage it deals, the side and body part, -1 for random).</summary>
 public sealed record RuntimeEnviroCondition(int ChancePerTurn, int FirstTurn, int LastTurn, string WeaponOrAmmo, int Side, int BodyPart)
 {
+    /// <summary>The next-turn screen's message key and its colour (the rule's <c>message</c> and <c>color</c>, default 29).</summary>
+    public string Message { get; init; } = "";
+
+    public int Color { get; init; } = 29;
+
     /// <summary>EnvironmentalCondition's defaults: no chance per turn.</summary>
     public static RuntimeEnviroCondition None { get; } = new(0, 1, 1000, "", -1, -1);
 }

@@ -54,6 +54,10 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
     protected void Text(string text, int x, int y, int group = BattleUiContext.Color.White) =>
         Context.Font.DrawText(Frame, text, x, y, group);
 
+    /// <summary>Text in a rule's palette colour (<c>Text::setColor</c>): each glyph pixel is shifted by it, as the reference's coloured text is.</summary>
+    protected void ShiftedText(string text, int x, int y, byte color) =>
+        Context.Font.DrawTextShifted(Frame, text, x, y, color);
+
     protected static string Code(CampaignCommandResult result) =>
         result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
 

@@ -90,7 +90,7 @@ internal sealed partial class BattleState
         var berserk = status == BattleUnitStatus.Berserk;
         var flee = RandomPercent(50);
         var flees = !berserk && flee;
-        Events.Add(new UnitPanicked(unit.Id, berserk, flees));
+        Events.Add(new UnitPanicked(unit.Id, berserk, flees) { UnitType = unit.SoldierId is null ? unit.UnitType : "", Gender = unit.Gender });
         if (flees)
         {
             if (HandWeapon(unit, RightHand) is { } right) ItemDrop(unit.RequiredPosition, right, true);

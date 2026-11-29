@@ -87,6 +87,24 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
+    public void TheAlertTellsWhetherAWaveThatDeployedHasACustomBriefing()
+    {
+        // NextTurnState shows its "tell me more" button when a wave that deployed has a briefing with a title (_showBriefing); an empty title is none.
+        var draws = new[] { 0, 0, 1, 4, 3, 5, 3, 0, 1, 0, 1, 1, 6, 0 };
+        foreach (var (more, expected) in new[]
+        {
+            ("useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: STR_WAVE_BRIEFING}", true),
+            ("useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: \"\"}", false),
+            ("useSpawnNodes: false, mapBlockFilterType: 0", false),
+        })
+        {
+            var arena = Open(Wave(Aliens(2), more));
+            Run(arena, draws);
+            Assert.Equal(new ReinforcementsArrived(1, expected), Assert.Single(arena.Battle.Events.Of<ReinforcementsArrived>()));
+        }
+    }
+
+    [Fact]
     public void ALevelThatTheShuffleTriesFirstWithNoFloorFallsThroughToTheNextAndTheFirstTurnsWaveGivesNoAlert()
     {
         var arena = Open(Wave(Aliens(1)));

@@ -255,7 +255,8 @@ internal sealed partial class BattleState
                 hurt = true;
             }
         }
-        // Now check for new casualties (the reference passes the hidden-explosion flag, as for the power sources').
+        // The next-turn screen's line for the faction (showMessage), then the new casualties (the reference passes the hidden-explosion flag, as for the power sources').
+        if (hurt) Events.Add(new EnvironmentalConditionApplied(faction, condition.Message, condition.Color));
         return hurt ? [.. CheckForCasualties(null, default, hiddenExplosion: true)] : [];
     }
 }

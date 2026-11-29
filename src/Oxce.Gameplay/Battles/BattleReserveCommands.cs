@@ -41,6 +41,15 @@ internal sealed partial class BattleState
         return null;
     }
 
+    /// <summary><c>btnZeroTUsClick</c>: <c>BattleUnit::clearTimeUnits</c> on a live unit of the side on turn (the button needs a selected unit; the command names it).</summary>
+    internal CampaignReason? ClearTimeUnitsOf(int unitId)
+    {
+        if (SelectionUnit(unitId, out var unit) is { } refusal) return refusal;
+        unit!.TimeUnits = 0;
+        MarkChanged();
+        return null;
+    }
+
     /// <summary>BattleUnit::toggleRightHandForReactions and toggleLeftHandForReactions for a live unit of the side on turn.</summary>
     internal CampaignReason? ToggleHandForReactions(int unitId, bool rightHand, bool ctrl, out BattleUnit? changed)
     {
