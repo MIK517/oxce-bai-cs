@@ -43,8 +43,8 @@ internal sealed class BattleAiAction(BattleUnit actor, int number)
 }
 
 /// <summary>
-/// The AI's decision (<c>AIModule::think</c> and the brutal <c>brutalThink</c>): fills <paramref name="action"/> for the unit. The classic decision (<c>ClassicAiDecider</c>, S17 to S19b) is complete
-/// but for S20's units; the decider a running game installs is S20's and S21's end (<see cref="BattleState.AiDecider"/>), and until then the decisions are a test's.
+/// The AI's decision (<c>AIModule::think</c> and the brutal <c>brutalThink</c>): fills <paramref name="action"/> for the unit. The classic decision (<c>ClassicAiDecider</c>, S17 to S20) is complete;
+/// a running game thinks with it for the units that are not brutal, and the brutal one (S21 to S25) refuses until then (<see cref="BattleState.AiDecider"/> is a test's).
 /// </summary>
 internal interface IBattleAiDecider
 {
@@ -62,8 +62,16 @@ internal readonly record struct BattleAiTurnOutcome(bool Changed, string Result)
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary>The AI's decision. None in a running game until S20 and S21 leave no refused unit: a side the AI plays with a unit that could act is refused instead (<see cref="AiTurnRefusal"/>).</summary>
+    /// <summary>
+    /// The AI's decision when a test or a host sets one; none in a running game, which thinks with the classic decision (<see cref="ClassicDecider"/>) until S21 to S25 port the brutal one: a side
+    /// the AI plays with a unit that could be brutal and could act is refused instead (<see cref="AiTurnRefusal"/>).
+    /// </summary>
     internal IBattleAiDecider? AiDecider { get; set; }
+
+    private ClassicAiDecider? _classicDecider;
+
+    /// <summary>The classic AI over the moves and attacks of S18 to S20.</summary>
+    private ClassicAiDecider ClassicDecider => _classicDecider ??= new ClassicAiDecider(new ClassicAiMoves(new ClassicAiAttacks()));
 
     /// <summary><c>BattlescapeGame::_AIActionCounter</c>.</summary>
     private int _aiActionCounter;
@@ -198,13 +206,19 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// <c>BattleUnit::think</c>: the unit reloads, heals itself once a turn (<c>medikit_think</c>, S20: nothing is done here yet), and the decision fills the action.
+    /// <c>BattleUnit::think</c>: the unit reloads, heals itself once a turn (<c>medikit_think</c>: every wound, then stun and energy), and the decision fills the action.
     /// </summary>
     private void Think(BattleUnit unit, BattleAiAction action)
     {
         ReloadAmmo(unit, false);
-        if (!unit.AiMedikitUsed) unit.AiMedikitUsed = true;
-        AiDecider!.Think(this, action);
+        if (!unit.AiMedikitUsed)
+        {
+            // Only performed once per turn.
+            unit.AiMedikitUsed = true;
+            while (MedikitThink(unit, BattleMedikitType.Heal)) { }
+            while (MedikitThink(unit, BattleMedikitType.Stimulant)) { }
+        }
+        (AiDecider ?? ClassicDecider).Think(this, action);
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
 
@@ -52,7 +53,8 @@ internal sealed partial class BattleState
         while (!IsHumanSide(next))
         {
             if (AiTurnRefusal(next) is { } ai) return ai;
-            if (waves && AiDecider is null && ReinforcementWaveBringsUnits(next, campaign.Difficulty, endTurnSpan: true)) return BattleFlowReasons.AiTurnUnsupported;
+            if (waves && AiDecider is null && MayUseBrutalAi(next, null) && ReinforcementWaveBringsUnits(next, campaign.Difficulty, endTurnSpan: true))
+                return BattleFlowReasons.AiTurnUnsupported;
             next = SideAfter(next);
             var started = next;
             if (RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, started), allStats: true) is { } recovery) return recovery;
@@ -96,10 +98,11 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The decision of the AI is a later slice (S17 on), so a side it plays may not run with a unit that could act while no decision is installed
-    /// (<see cref="AiDecider"/>): a unit of the side that is alive or unconscious (it wakes up in
-    /// its new turn, and a woken unit acts in the same turn), a unit in play whose death or infection would turn it into a unit of the side (a spawn unit), or a
-    /// primed item that spawns a unit or infects one when it goes off at the turn's end (<c>spawnNewUnit</c> in <c>endTurn</c>'s explosions, <c>convertInfected</c>).
+    /// The brutal AI is a later slice (S21 to S25), so a side it plays may not run with a unit that could act and that it would think for while no decision is installed
+    /// (<see cref="AiDecider"/>; the classic decision thinks for the rest): a unit of the side that is alive or unconscious (it wakes up in its new turn, and a woken unit acts in the
+    /// same turn), a unit in play whose death or infection would turn it into a unit of the side (a spawn unit), or a primed item that spawns a unit or infects one when it goes
+    /// off at the turn's end (<c>spawnNewUnit</c> in <c>endTurn</c>'s explosions, <c>convertInfected</c>). A unit that could be brutal is one whose side the options make brutal and
+    /// whose rule does not say otherwise, or whose rule says so; a unit that is not known (an infection, a zombie of a primed item) could be one when any rule says so.
     /// </summary>
     private CampaignReason? AiTurnRefusal(BattleFaction side)
     {
@@ -107,10 +110,74 @@ internal sealed partial class BattleState
         foreach (var unit in _units)
         {
             if (unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) continue;
-            if (unit.Faction == side || unit.OriginalFaction == side) return BattleFlowReasons.AiTurnUnsupported;
-            if (HasSpawnUnit(unit) && (BattleFaction)unit.SpawnUnitFaction == side) return BattleFlowReasons.AiTurnUnsupported;
+            if ((unit.Faction == side || unit.OriginalFaction == side) && MayUseBrutalAi(side, unit.SoldierId is null ? unit.UnitRule : null, unit.SoldierId is not null)) return BattleFlowReasons.AiTurnUnsupported;
+            // (A spawn unit that is no rule of the mod is no spawn unit: HasSpawnUnit.)
+            if (HasSpawnUnit(unit) && (BattleFaction)unit.SpawnUnitFaction == side && RequiredRules.Units.TryGet(unit.SpawnUnit, out var spawn) &&
+                MayUseBrutalAi(side, RequiredRules.Units[spawn].Value.Battle))
+                return BattleFlowReasons.AiTurnUnsupported;
         }
-        return PrimedSpawnItem() ? BattleFlowReasons.AiTurnUnsupported : null;
+        if (PrimedSpawnItem() && MayUseBrutalAi(side, null)) return BattleFlowReasons.AiTurnUnsupported;
+        return SpawningItemMayBringBrutalUnit(side) || MindControlMakesBrutalUnit(side) ? BattleFlowReasons.AiTurnUnsupported : null;
+    }
+
+    /// <summary>
+    /// An item in play (held or lying, primed or not) whose rule spawns a unit of this side: an AI unit of an earlier side of the run can prime and throw it, or its blast spawns the unit
+    /// (<c>spawnNewUnit</c>), and the unit joins the side during the run, to act in its turn. A spawn faction of -1 is the thrower's, so any side could get it; a unit that is no rule of the mod
+    /// spawns nothing. The up-front check cannot see the unit that does not exist yet, so the item stands for it.
+    /// </summary>
+    private bool SpawningItemMayBringBrutalUnit(BattleFaction side)
+    {
+        foreach (var item in _items)
+        {
+            var rule = item.BattleRule;
+            if (rule.SpawnUnit.Length == 0 || !RequiredRules.Units.TryGet(rule.SpawnUnit, out var spawn)) continue;
+            if (rule.SpawnUnitFaction != -1 && SpawnFaction(null, rule) != side) continue;
+            if (MayUseBrutalAi(side, RequiredRules.Units[spawn].Value.Battle)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// A unit of the side with a psi amp that could mind control a unit of another side (the psi action's victims: size 1) who would then be brutal on this side (<c>convertToFaction</c>,
+    /// then <c>isBrutal</c> reads the new side's option and the unit's rule): the converted unit recovers its time units and thinks in the same turn, and the brutal think is a later slice.
+    /// </summary>
+    private bool MindControlMakesBrutalUnit(BattleFaction side)
+    {
+        var amp = false;
+        foreach (var unit in _units)
+            if (!unit.IsOut && unit.Faction == side && unit.OriginalFaction == side && UtilityWeapon(unit, RuntimeBattleItem.PsiAmpBattleType) is not null) { amp = true; break; }
+        if (!amp) return false;
+        foreach (var victim in _units)
+        {
+            if (victim.IsOut || victim.ArmorSize != 1 || victim.Faction == side || victim.OriginalFaction == side) continue;
+            if (MayUseBrutalAi(side, victim.SoldierId is null ? victim.UnitRule : null, victim.SoldierId is not null)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// <c>BattleUnit::isBrutal</c> for a unit of the side that has the rule (a soldier has none): the unit rule's <c>isNotBrutal</c> and <c>isBrutal</c>, else the options' brutal AI for the
+    /// aliens or brutal civilians for the civilians. With no rule (a unit not known yet) any rule that says <c>isBrutal</c> counts; a soldier (<paramref name="soldier"/>) has none and only the side's option decides.
+    /// </summary>
+    private bool MayUseBrutalAi(BattleFaction side, RuntimeBattleUnitRule? rule, bool soldier = false)
+    {
+        if (rule is not null)
+        {
+            if (rule.IsNotBrutal) return false;
+            if (rule.IsBrutal) return true;
+        }
+        else if (!soldier)
+        {
+            foreach (var known in RequiredRules.Units.Rules)
+                if (known.Value.Battle.IsBrutal) return true;
+        }
+        var pathing = Options.Pathing;
+        return side switch
+        {
+            BattleFaction.Hostile => pathing.BrutalAi,
+            BattleFaction.Neutral => pathing.BrutalCivilians,
+            _ => pathing.AutoCombat,
+        };
     }
 
     /// <summary>
@@ -155,7 +222,7 @@ internal sealed partial class BattleState
                 return;
             }
             // The turn the AI plays ends with its own end of turn (requestEndTurn), which the loop runs next.
-            if (AiDecider is not null) RunAiTurn();
+            RunAiTurn();
         }
     }
 

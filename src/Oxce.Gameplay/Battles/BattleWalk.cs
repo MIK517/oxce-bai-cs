@@ -253,7 +253,8 @@ internal sealed partial class BattleState
                     {
                         var facing = finalFacing;
                         if (finalAction) unit.DontReselect = true;
-                        if (unit.IsHiding)
+                        // A charging unit looks at its target (and strikes it when it is in reach); it makes no hiding turn.
+                        if (!ChargeFacing(unit, ref facing) && unit.IsHiding)
                         {
                             facing = unit.Direction + 4;
                             unit.IsHiding = false;
@@ -381,6 +382,8 @@ internal sealed partial class BattleState
                 if (Spotted())
                 {
                     ReactivateBrutalAllies(unit);
+                    // A unit that charges a target does not stop for the units it sees.
+                    if (unit.Charging is not null) return false;
                     if (beforeFirstStep)
                     {
                         preMovementCost *= unit.TurnCost(RequiredRules);

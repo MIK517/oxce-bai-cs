@@ -919,8 +919,13 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
       turn's end, a bleed or burn death, or an end-of-turn blast);
     - after S12, a reinforcement wave that could deploy and brings one.
 
-    From S20 it applies only to units of the brutal AI (the same conditions), and S25 retires it. S11's tests cover
-    each condition.
+    From S20 it applies only to units that could be brutal (the same conditions), and S25 retires it. A unit could be
+    brutal when its unit rule says `isBrutal`, or when the rule does not say `isNotBrutal` and the options make its side
+    brutal (`BrutalAi` for the aliens, `BrutalCivilians` for the civilians; X-COM's side follows `AutoCombat`). A unit not
+    known yet (an infection or a zombie of a primed item, whose rule is not named) counts when any unit rule says
+    `isBrutal`, which is conservative: it may refuse a turn the classic AI could play, never the other way round. With
+    no decider installed the classic AI plays every other unit through `EndTurn`. S11's tests cover each condition,
+    and S20's the narrowing.
   - From the branch audit until S25, `EndTurn` also refuses with `battle.human-side-ai-units-unsupported` before any
     change when the next side a human plays (a hostile or neutral side with a player slot) holds an AI-controlled unit
     that could act (the same conditions, and a wave that would bring one), whatever decision is installed: the AI turn

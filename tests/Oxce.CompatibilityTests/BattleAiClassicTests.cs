@@ -931,7 +931,7 @@ public sealed class BattleAiClassicTests
     }
 
     [Fact]
-    public void TheEscapeAndAmbushStartOverWithEachOfTheAisTurnsAndTheClassicAiRefusesTheBrutalAndLeeroyJenkinsUnits()
+    public void TheEscapeAndAmbushStartOverWithEachOfTheAisTurnsAndTheClassicAiRefusesTheBrutalUnitsAndPatrolsTheLeeroyJenkinsOnes()
     {
         var arena = Build();
         arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile) { Classic = new ClassicAiMemory(arena.Alien) { EscapeTimeUnits = 4, AmbushTimeUnits = 6 } };
@@ -945,7 +945,10 @@ public sealed class BattleAiClassicTests
 
         var leeroy = Build(unitExtra: "    isLeeroyJenkins: true\n");
         Assert.True(leeroy.Alien.UnitRule!.IsLeeroyJenkins);
-        Assert.Contains("Leeroy", Assert.Throws<InvalidOperationException>(() => Think(leeroy, new Moves())).Message, StringComparison.Ordinal);
+        // The Leeroy Jenkins unit (S20) charges or patrols and sets up nothing else; with no weapon to strike with it patrols.
+        var leeroyMoves = new Moves();
+        Think(leeroy, leeroyMoves);
+        Assert.Equal(["Patrol"], leeroyMoves.Calls);
         Assert.False(Build().Alien.UnitRule!.IsLeeroyJenkins);
     }
 
@@ -990,7 +993,11 @@ public sealed class BattleAiClassicTests
             var arena = Build();
             arena.Battle.CampaignLink = new FlagLink(0, flag);
             var moves = new Moves();
-            if (refuses) Assert.Contains("Leeroy", Assert.Throws<InvalidOperationException>(() => ThinkAs(arena, arena.Soldier, moves, ClassicAiMemory.Patrol)).Message, StringComparison.Ordinal);
+            if (refuses)
+            {
+                ThinkAs(arena, arena.Soldier, moves, ClassicAiMemory.Patrol);
+                Assert.Equal(["Patrol"], moves.Calls);
+            }
             else
             {
                 ThinkAs(arena, arena.Soldier, moves, ClassicAiMemory.Patrol);
@@ -1167,6 +1174,225 @@ public sealed class BattleAiClassicTests
         Hold(melee, ClassicAiMemory.Patrol);
         Think(melee, new Moves(), 1, 100);
         AssertReachWithAttack(melee, stab, BattleActionType.Hit, BattleActionType.SnapShot);
+    }
+
+    // ---- S20: dont_think and the charge ----
+
+    private const string StabRule = "- type: STAB\n    battleType: 3\n    clipSize: -1\n    tuMelee: 50\n  - type: GRENADE\n    battleType: 4\n    weight: 1";
+
+    /// <summary>The Leeroy Jenkins alien with a melee weapon in its hand (with the rule's extra lines), the soldier at (10, 10) and the alien at (15, 10).</summary>
+    private static (Arena Arena, ClassicAiMemory Memory) Leeroy(string stab = "", bool weapon = true, bool leeroy = true, bool run = true)
+    {
+        var rule = stab.Length == 0 ? StabRule : StabRule.Replace("tuMelee: 50", "tuMelee: 50\n    " + stab, StringComparison.Ordinal);
+        var arena = Build(unitExtra: leeroy ? "    isLeeroyJenkins: true\n" : "", alienExtra: run ? "    allowsRunning: true\n" : "", more: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", rule));
+        if (weapon)
+        {
+            var blade = new BattleItem(arena.Battle.TakeItemId(), "STAB") { OwnerUnitId = arena.Alien.Id, Slot = "STR_RIGHT_HAND" };
+            blade.AmmoSlots[0] = blade.Id;
+            arena.Battle.AddItem(blade);
+        }
+        Spot(arena.Soldier);
+        return (arena, Mind(arena.Alien).Memory);
+    }
+
+    [Fact]
+    public void ALeeroyJenkinsUnitWithAMeleeWeaponChargesTheNearestEnemyAtARunAndSetsNoOtherMove()
+    {
+        var (arena, memory) = Leeroy();
+        var moves = new Moves();
+        var action = Think(arena, moves);
+        // It runs (its armor allows and its energy is over 40 percent) to the first tile next to the soldier along a shortest path (the north-east one, the first the scan finds); no escape, ambush, attack or patrol is set up.
+        Assert.Equal((BattleActionType.Walk, true, At(11, 9)), (action.Type, action.Run, action.Target));
+        Assert.Equal(arena.Soldier, arena.Alien.Charging);
+        Assert.True(memory.Melee);
+        Assert.Empty(moves.Calls);
+
+        // Tired (24 energy is 40 percent of 60 and not over it): it walks.
+        var (tired, _) = Leeroy();
+        tired.Alien.Energy = 24;
+        var walk = Think(tired, new Moves());
+        Assert.Equal((BattleActionType.Walk, false, At(11, 9)), (walk.Type, walk.Run, walk.Target));
+
+        // Its armor does not allow running (the reference asks with a default of no): it walks.
+        var (heavy, _) = Leeroy(run: false);
+        Assert.False(Think(heavy, new Moves()).Run);
+        Assert.Equal(tired.Soldier, tired.Alien.Charging);
+    }
+
+    [Fact]
+    public void ALeeroyJenkinsUnitNextToItsEnemyStrikesAtOnceAndChargesNoOne()
+    {
+        var (arena, _) = Leeroy();
+        arena.Stand(arena.Alien, 11, 10, 6);
+        var action = Think(arena, new Moves());
+        Assert.Equal((BattleActionType.Hit, arena.Soldier.RequiredPosition), (action.Type, action.Target));
+        Assert.Null(arena.Alien.Charging);
+    }
+
+    [Fact]
+    public void ALeeroyJenkinsUnitThatCannotUseItsMeleeWeaponOrSeesNoOneOrFindsNoPlacePatrolsWithNoChargeAndNoReserve()
+    {
+        // No melee weapon, a weapon that is not used yet (the mod's delay is the turn 3), no enemy to charge: a patrol and nothing else.
+        var bare = Leeroy(weapon: false);
+        var late = Leeroy("ai: {useDelay: 3}");
+        var blind = Leeroy();
+        blind.Arena.Soldier.Status = BattleUnitStatus.Dead;
+        foreach (var (arena, memory) in new[] { bare, late, blind })
+        {
+            var (ai, _) = Mind(arena.Alien);
+            (ai.Reserve, arena.Alien.Charging) = (BattleActionType.AimedShot, arena.Soldier);
+            var moves = new Moves { On = (name, mind) => mind.PatrolAction.Type = BattleActionType.Walk };
+            var action = Think(arena, moves);
+            Assert.True(moves.Calls.Count == 1, $"case {Array.IndexOf(new[] { bare, late, blind }, (arena, memory))} calls {string.Join(",", moves.Calls)} action {action.Type}");
+            Assert.Equal((BattleActionType.Walk, BattleActionType.None), (action.Type, ai.Reserve));
+            Assert.Null(arena.Alien.Charging);
+            Assert.False(memory.Melee && ReferenceEquals(arena, late.Arena));
+        }
+        // The delayed weapon is used from its turn.
+        late.Arena.Battle.Turn = 3;
+        var charge = Think(late.Arena, new Moves());
+        Assert.Equal(BattleActionType.Walk, charge.Type);
+        Assert.Equal(late.Arena.Soldier, late.Arena.Alien.Charging);
+    }
+
+    [Fact]
+    public void ALeeroyJenkinsUnitThatCannotReachTheTileNextToItsTargetDoesNotChargeIt()
+    {
+        // The soldier is walled in by dangers nobody checks for a charge and by no path at all: a wall of the four sides.
+        var (arena, _) = Leeroy();
+        var id = 970;
+        foreach (var (x, y) in new[] { (9, 9), (10, 9), (11, 9), (9, 10), (11, 10), (9, 11), (10, 11), (11, 11) })
+            Extra(arena, id++, BattleFaction.Hostile, x, y);
+        var moves = new Moves();
+        var action = Think(arena, moves);
+        Assert.NotEqual(BattleActionType.Walk, action.Type);
+        Assert.Null(arena.Alien.Charging);
+    }
+
+    [Fact]
+    public void ALeeroyJenkinsUnitChargesTheNearestOfSeveralEnemiesAndChargesEvenWhenItCannotPayForTheHit()
+    {
+        // The soldier (listed first) is five tiles away, another X-COM unit three: the nearer one is charged.
+        var (arena, _) = Leeroy();
+        var near = Extra(arena, 960, BattleFaction.Player, 12, 10);
+        Spot(near);
+        var action = Think(arena, new Moves());
+        Assert.Equal((BattleActionType.Walk, near), (action.Type, arena.Alien.Charging));
+        Assert.Equal(near.RequiredPosition.X + 1, action.Target.X);
+
+        // No time units: the walk is still set (a charge asks for none), and the charge is kept.
+        var (broke, _) = Leeroy();
+        broke.Alien.TimeUnits = 0;
+        var broken = Think(broke, new Moves());
+        Assert.Equal((BattleActionType.Walk, broke.Soldier), (broken.Type, broke.Alien.Charging));
+    }
+
+    [Fact]
+    public void TheChargeLoopTakesValidTargetsTheUnitDoesNotSeeWhereTheNearestTargetSearchDoesNot()
+    {
+        // A wall on the row between the alien (15, 10) and both X-COM units hides them; the target search counts what it sees, the charge does not look.
+        var (arena, memory) = Leeroy();
+        var near = Extra(arena, 960, BattleFaction.Player, 12, 10);
+        Spot(near);
+        arena.Put(14, 10, 0, BattleTilePart.ObjectPart, Wall);
+        Assert.Equal(0, arena.Battle.SelectNearestTargetLeeroy(arena.Alien, memory, false));
+        Assert.Null(memory.AggroTarget);
+        arena.Battle.MeleeActionLeeroy(arena.Alien, memory, false);
+        Assert.Equal((BattleActionType.Walk, near), (memory.AttackAction.Type, arena.Alien.Charging));
+        Assert.Equal(near, memory.AggroTarget);
+    }
+
+    [Fact]
+    public void AnEnemyNextToALeeroyJenkinsUnitIsChargedWithNoSearchForAPointToStrikeFrom()
+    {
+        // The alien stands next to the soldier and every other tile around the soldier is held, so no point is found for it; as it is next to the unit it is taken all the same and hit.
+        var (arena, memory) = Leeroy();
+        arena.Stand(arena.Alien, 11, 10, 6);
+        var id = 970;
+        foreach (var (x, y) in new[] { (9, 9), (10, 9), (11, 9), (9, 10), (9, 11), (10, 11), (11, 11) })
+            Extra(arena, id++, BattleFaction.Hostile, x, y);
+        Assert.False(arena.Battle.SelectPointNearTargetLeeroy(arena.Alien, memory, arena.Soldier, false));
+        memory.AggroTarget = null;
+        arena.Battle.MeleeActionLeeroy(arena.Alien, memory, false);
+        Assert.Equal(arena.Soldier, arena.Alien.Charging);
+        Assert.Equal((BattleActionType.Hit, arena.Soldier), (memory.AttackAction.Type, memory.AggroTarget));
+    }
+
+    [Fact]
+    public void ThinkClearsAChargeOnATargetThatIsOutAndTheMovesThatAreNotCombatClearItToo()
+    {
+        // The target died: the charge is cleared after the counts (the Leeroy unit then has no one to charge).
+        var (dead, _) = Leeroy();
+        dead.Alien.Charging = dead.Soldier;
+        dead.Soldier.Status = BattleUnitStatus.Dead;
+        Think(dead, new Moves());
+        Assert.Null(dead.Alien.Charging);
+
+        // A unit that is not Leeroy Jenkins loses it in a patrol, an ambush or an escape.
+        foreach (var mode in new[] { ClassicAiMemory.Patrol, ClassicAiMemory.Ambush, ClassicAiMemory.Escape })
+        {
+            var arena = Build();
+            // (Each mode as a think leaves it unchanged: the ambush has a rifle and a lined up ambush, the escape is spotted, the patrol holds its route.)
+            if (mode == ClassicAiMemory.Ambush) GunFor(arena.Battle, arena.Alien);
+            if (mode == ClassicAiMemory.Escape) Spot(arena.Soldier);
+            var (_, memory) = Hold(arena, mode);
+            memory.AmbushTimeUnits = 10;
+            arena.Alien.Charging = arena.Soldier;
+            Think(arena, new Moves(), 1, 100);
+            Assert.True(arena.Alien.Charging is null, $"mode {mode}");
+        }
+
+        // In combat it is kept while the attack walks.
+        var combat = Build();
+        Spot(combat.Soldier);
+        Hold(combat, ClassicAiMemory.Combat);
+        combat.Alien.Charging = combat.Soldier;
+        Think(combat, new Moves { On = (_, mind) => mind.AttackAction.Type = BattleActionType.Walk }, 1, 100);
+        Assert.Equal(combat.Soldier, combat.Alien.Charging);
+
+        // A unit in combat whose attack walks is not cleared by the mode, so a charge on a target that is out is cleared by the think alone.
+        var corpse = Build();
+        Spot(corpse.Soldier);
+        Hold(corpse, ClassicAiMemory.Combat);
+        var fallen = Extra(corpse, 960, BattleFaction.Player, 20, 20);
+        fallen.Status = BattleUnitStatus.Dead;
+        corpse.Alien.Charging = fallen;
+        Think(corpse, new Moves { On = (_, mind) => mind.AttackAction.Type = BattleActionType.Walk }, 1, 100);
+        Assert.Null(corpse.Alien.Charging);
+    }
+
+    [Fact]
+    public void AChargingUnitKeepsToCombatWhileItsAttackHasSomethingToDoAndHasFewerEscapeOddsWhenItDoesNot()
+    {
+        // The attack walks (it is not a rethink): combat with no draw at all.
+        var arena = Build();
+        Spot(arena.Soldier);
+        var (ai, memory) = Prepare(arena, 1, 1, 2, rifle: true);
+        arena.Alien.Charging = arena.Soldier;
+        memory.AttackAction.Type = BattleActionType.Walk;
+        var scripted = new ScriptedDraws();
+        arena.Battle.Random = scripted;
+        arena.Battle.EvaluateAiMode(arena.Alien, ai, memory, new Moves());
+        Assert.Equal((ClassicAiMemory.Combat, 0), (ai.Mode, scripted.Calls.Count));
+
+        // A rethink evaluates: with under half its time units the unit's escape odds are 15 (5 when it charges), and combat is enforced on the result.
+        var escape = Build();
+        escape.Alien.TimeUnits = 20;
+        Spot(escape.Soldier);
+        Prepare(escape, 1, 1, 2, rifle: true);
+        var moves = new Moves { On = (name, mind) => mind.EscapeTimeUnits += name == "Escape" ? 7 : 0 };
+        var plain = Evaluate(escape, moves, 1);
+        Assert.Equal(ClassicAiMemory.Escape, plain.Mode);
+
+        var charging = Build();
+        charging.Alien.TimeUnits = 20;
+        Spot(charging.Soldier);
+        var (chargingAi, chargingMemory) = Prepare(charging, 1, 1, 2, rifle: true);
+        charging.Alien.Charging = charging.Soldier;
+        chargingMemory.AttackAction.Type = BattleActionType.Rethink;
+        var result = Evaluate(charging, new Moves { On = moves.On }, 1);
+        Assert.True(result.Decision.Maximum < plain.Decision.Maximum, $"{result.Decision} {plain.Decision}");
+        Assert.NotEqual(ClassicAiMemory.Escape, chargingAi.Mode);
     }
 
     private sealed class IdleDecider : IBattleAiDecider

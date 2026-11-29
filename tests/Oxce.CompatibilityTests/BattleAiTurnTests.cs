@@ -5,6 +5,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
+using static Oxce.CompatibilityTests.BattleDamageTests;
 using static Oxce.CompatibilityTests.BattlePanicTests;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
@@ -438,9 +439,9 @@ public sealed class BattleAiTurnTests
             WalkTo(action, At(12, 10));
             action.Desperate = true;
         });
+        // The turn does not stop it (the reference's step check does not read the charge, so the first step's own spotting does).
         var events = End(arena).Events;
-        Assert.DoesNotContain(events, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.SpottedUnits });
-        Assert.Equal(At(12, 10), arena.Alien.RequiredPosition);
+        Assert.Contains(events, static @event => @event is UnitStepped);
     }
 
     [Fact]
@@ -866,4 +867,150 @@ public sealed class BattleAiTurnTests
             Assert.Equal(!reactivated, unit.DontReselect);
         }
     }
+
+    // ---- the charge, the classic AI in a running game and the narrowed refusal (S20) ----
+
+    private const string Stab = "- type: STAB\n    battleType: 3\n    clipSize: -1\n    meleePower: 30\n    costMelee: {time: 20}\n    accuracyMelee: 100\n    meleeType: 1\n    meleeAlter: {RandomType: 3}\n  - type: GRENADE\n    battleType: 4\n    weight: 1";
+
+    /// <summary>The alien (with a melee weapon on its belt, the unit rule's extra lines and the options' brutal AI as given) that can act, the soldier unarmed at (10, 10).</summary>
+    private static Arena Charger(string unitExtra = "", bool brutalOption = false, bool amp = false)
+    {
+        const string Amp = "\n  - type: AMP\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 100\n    costMindControl: {time: 10}\n    psiAttackName: STR_PSI";
+        var arena = Duel(unitExtra: unitExtra, more: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1", amp ? Stab + Amp : Stab));
+        foreach (var item in arena.Battle.InventoryOf(arena.Soldier).ToList()) arena.Battle.RemoveItem(item);
+        arena.Battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = brutalOption } };
+        arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Stamina = 60, Strength = 200 };
+        arena.Alien.TimeUnits = 60;
+        arena.Alien.Energy = 60;
+        var stab = new BattleItem(arena.Battle.TakeItemId(), "STAB") { OwnerUnitId = arena.Alien.Id, Slot = "STR_RIGHT_HAND" };
+        // A weapon with no ammunition of its own is its own ammunition (BattleItem's constructor).
+        stab.AmmoSlots[0] = stab.Id;
+        arena.Battle.AddItem(stab);
+        if (amp) arena.Battle.AddItem(new BattleItem(arena.Battle.TakeItemId(), "AMP") { OwnerUnitId = arena.Alien.Id, Slot = "STR_LEFT_HAND" });
+        return arena;
+    }
+
+    [Fact]
+    public void AChargingUnitDoesNotStopForTheUnitsItSeesAndOneThatIsNotChargingDoes()
+    {
+        var control = Charger();
+        control.Alien.Direction = 2;
+        control.Battle.AiDecider = Script(action =>
+        {
+            ForgetSeen(action.Actor);
+            WalkTo(action, At(12, 10));
+        });
+        // The turn to the west reveals the soldier: the unit stops before its first step.
+        var stopped = End(control).Events;
+        Assert.Contains(stopped, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.SpottedUnits });
+        Assert.DoesNotContain(stopped, static @event => @event is UnitStepped);
+
+        var arena = Charger();
+        arena.Alien.Direction = 2;
+        arena.Battle.AiDecider = Script(action =>
+        {
+            ForgetSeen(action.Actor);
+            WalkTo(action, At(12, 10));
+            action.Actor.Charging = arena.Soldier;
+        });
+        // The turn does not stop it (the reference's step check does not read the charge, so the first step's own spotting does).
+        var events = End(arena).Events;
+        Assert.Contains(events, static @event => @event is UnitStepped);
+    }
+
+    [Fact]
+    public void AChargingUnitLooksAtItsTargetAtThePathsEndStrikesWhenItIsInReachAndMakesNoHidingTurn()
+    {
+        // Two tiles away: it faces the target and goes on charging.
+        var near = Charger();
+        near.Battle.AiDecider = Script(action =>
+        {
+            WalkTo(action, At(12, 10));
+            action.Actor.Charging = near.Soldier;
+            action.Actor.IsHiding = true;
+        });
+        var nearEvents = End(near).Events;
+        Assert.DoesNotContain(nearEvents, static @event => @event is UnitMeleeAttacked);
+        Assert.Equal((6, near.Soldier, true), (near.Alien.Direction, near.Alien.Charging, near.Alien.IsHiding));
+
+        // Next to it: the strike is made behind the walk, the charge is over, and the hiding unit's turn round is still not made.
+        var strike = Charger();
+        strike.Battle.AiDecider = Script(action =>
+        {
+            WalkTo(action, At(11, 10));
+            action.Actor.Charging = strike.Soldier;
+            action.Actor.IsHiding = true;
+        });
+        var events = End(strike).Events;
+        // (A hostile unit strikes the weapon's AI hit count of times.)
+        var hit = events.OfType<UnitMeleeAttacked>().First();
+        Assert.Equal((strike.Alien.Id, strike.Soldier.Id), (hit.UnitId, hit.TargetUnitId));
+        Assert.Contains(events, static @event => @event is UnitWalkEnded { Stop: BattleWalkStop.Arrived });
+        Assert.Equal((6, null, true), (strike.Alien.Direction, strike.Alien.Charging, strike.Alien.IsHiding));
+    }
+
+    [Fact]
+    public void AChargingUnitWhoseTargetHasNoPlaceLooksAtTheFarCornerStrikesNoOneAndKeepsCharging()
+    {
+        // The reference reads the position of a target that is out (the one it lay at, or (-1, -1, -1) for a carried one) and finds no unit to strike on it.
+        var arena = Charger();
+        arena.Battle.AiDecider = Script(action =>
+        {
+            WalkTo(action, At(12, 10));
+            action.Actor.Charging = arena.Soldier;
+            arena.Soldier.Position = null;
+        });
+        var events = End(arena).Events;
+        Assert.DoesNotContain(events, static @event => @event is UnitMeleeAttacked);
+        Assert.Equal((BattleGeometry.DirectionTo(At(12, 10), new BattlePosition(-1, -1, -1)), arena.Soldier), (arena.Alien.Direction, arena.Alien.Charging));
+    }
+
+    [Fact]
+    public void ALeeroyJenkinsUnitChargesTheNearestEnemyAndStrikesWhenItArrivesInAPlayingGame()
+    {
+        // No decision is installed: the classic AI thinks, and the unit runs next to the soldier and hits it.
+        var arena = Charger("    isLeeroyJenkins: true\n");
+        var result = End(arena);
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        var hit = result.Events.OfType<UnitMeleeAttacked>().First();
+        Assert.Equal((arena.Alien.Id, arena.Soldier.Id), (hit.UnitId, hit.TargetUnitId));
+        Assert.Equal(1, Math.Max(Math.Abs(arena.Alien.RequiredPosition.X - 10), Math.Abs(arena.Alien.RequiredPosition.Y - 10)));
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    [Fact]
+    public void TheClassicAiPlaysAUnitThatIsNotBrutalThroughEndTurnAndABrutalOneIsStillRefused()
+    {
+        // The option's brutal AI off: the alien's turn runs with the classic AI and X-COM's turn begins.
+        var classic = Charger();
+        var result = End(classic);
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal((BattleFaction.Player, 2), (classic.Battle.Side, classic.Battle.Turn));
+
+        // The option on makes the unit brutal unless its rule says it is not; the option off lets the rule make it brutal.
+        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(Charger(brutalOption: true))));
+        Assert.DoesNotContain(End(Charger("    isNotBrutal: true\n", brutalOption: true)).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(Charger("    isBrutal: true\n"))));
+
+        // A refusal changes nothing.
+        var refused = Charger(brutalOption: true);
+        var (revision, turn) = (refused.Battle.Revision, refused.Battle.Turn);
+        End(refused);
+        Assert.Equal((revision, turn), (refused.Battle.Revision, refused.Battle.Turn));
+    }
+
+    [Fact]
+    public void AnAlienWithAPsiAmpThatCouldMindControlASoldierIntoABrutalUnitIsRefusedAndOneWithNoAmpOrNoBrutalOptionIsNot()
+    {
+        // The alien is not brutal, but the soldier it mind controls would be (the option on, a soldier has no rule): the converted unit thinks in the same turn.
+        var arena = Charger(NotBrutal, brutalOption: true, amp: true);
+        var (revision, turn) = (arena.Battle.Revision, arena.Battle.Turn);
+        Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena)));
+        Assert.Equal((revision, turn), (arena.Battle.Revision, arena.Battle.Turn));
+
+        Assert.DoesNotContain(End(Charger(NotBrutal, brutalOption: true)).Events, static @event => @event is CampaignActionBlocked);
+        Assert.DoesNotContain(End(Charger(NotBrutal, amp: true)).Events, static @event => @event is CampaignActionBlocked);
+    }
+
+    private const string NotBrutal = "    isNotBrutal: true\n";
 }

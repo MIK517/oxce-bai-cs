@@ -5,14 +5,11 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// The classic AI's attacks (S19): <c>selectMeleeOrRanged</c>, <c>meleeAction</c>, <c>projectileAction</c>, <c>sniperAction</c> and <c>grenadeAction</c> over <see cref="BattleState"/>'s
-/// firing mode scoring, and the blaster's <c>wayPointAction</c> (S19b). <c>psiAction</c> is not ported yet (S20) and stops with a named refusal.
+/// firing mode scoring, the blaster's <c>wayPointAction</c> (S19b) and the psi attack (S20, in <c>BattleAiPsi.cs</c>).
 /// </summary>
 internal sealed class ClassicAiAttacks : IClassicAiAttacks
 {
-    private static NotSupportedException Refuse(string name) =>
-        new($"The classic AI's {name} is not ported yet (S20); the decider is not installed in a running game.");
-
-    public bool PsiAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("psiAction (S20)");
+    public bool PsiAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => battle.PsiActionOfAi(unit, memory);
 
     public void WayPointAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => battle.WayPointAction(unit, memory);
 

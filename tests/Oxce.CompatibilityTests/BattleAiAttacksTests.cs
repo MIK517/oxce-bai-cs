@@ -896,14 +896,15 @@ public sealed class BattleAiAttacksTests
     }
 
     [Fact]
-    public void TheAttacksOfTheDeciderAreTheBattlesAndThePsiActionStopsWithARefusal()
+    public void TheAttacksOfTheDeciderAreTheBattlesAndAUnitWithNoPsiAmpMakesNoPsiAttack()
     {
         var (arena, memory, _) = Duelist();
         var attacks = new ClassicAiAttacks();
         arena.Battle.Random = new ScriptedDraws();
         attacks.ProjectileAction(arena.Battle, arena.Alien, memory);
         Assert.Equal(BattleActionType.SnapShot, memory.AttackAction.Type);
-        Assert.Throws<NotSupportedException>(() => attacks.PsiAction(arena.Battle, arena.Alien, memory));
+        // (The alien has no psi amp: no psi attack.)
+        Assert.False(attacks.PsiAction(arena.Battle, arena.Alien, memory));
         var (blaster, blasterMemory, _) = Blaster();
         attacks.WayPointAction(blaster.Battle, blaster.Alien, blasterMemory);
         Assert.Equal(BattleActionType.Launch, blasterMemory.AttackAction.Type);

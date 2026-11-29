@@ -82,6 +82,8 @@ public sealed class BattleEndTurnTests
         var civilian = new BattleUnit(41, BattleFaction.Neutral, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
         arena.Battle.AddUnit(civilian);
         arena.Battle.SetTile(civilian, At(20, 20));
+        // The brutal civilians' AI is S21 to S25's (the classic AI plays the other civilians).
+        arena.Battle.Options = arena.Battle.Options with { Pathing = new BattlePathingOptions { BrutalCivilians = true } };
         // The aliens' turn is a human's: X-COM ends its turn, then the aliens' end would reach the neutral AI side.
         Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
         var before = Frozen(arena);
@@ -439,9 +441,70 @@ public sealed class BattleEndTurnTests
         var before = Frozen(arena);
         Assert.Equal("battle.ai-turn-unsupported", Refusal(End(arena, arena.Soldier)));
         Assert.Equal(before, Frozen(arena));
-        // An item that is not primed goes off at no turn's end.
+        // An item that is not primed goes off at no turn's end; one that spawns a unit could still be primed and thrown during the run, so it stays refused (a zombie unit is made by infection only).
         grenade.FuseTimer = -1;
-        Assert.DoesNotContain(End(arena, arena.Soldier).Events, static @event => @event is CampaignActionBlocked);
+        var unprimed = End(arena, arena.Soldier);
+        if (line.StartsWith("spawnUnit", StringComparison.Ordinal)) Assert.Equal("battle.ai-turn-unsupported", Refusal(unprimed));
+        else Assert.DoesNotContain(unprimed.Events, static @event => @event is CampaignActionBlocked);
+    }
+
+    /// <summary>The arena with the alien out, the alien rule's extra lines, the options' brutal AI as given, and a soldier whose death spawns an alien or a primed grenade that does.</summary>
+    private static Arena Spawning(string unitRule, bool option, bool primed)
+    {
+        const string Alien = "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n";
+        const string Grenade = "- type: GRENADE\n    battleType: 4\n    weight: 1";
+        var arena = Make(more: rules =>
+        {
+            if (unitRule.Length != 0) rules = Replaced(rules, Alien, Alien + unitRule);
+            return primed ? Replaced(rules, Grenade, Grenade + "\n    spawnUnit: ALIEN") : rules;
+        });
+        arena.Battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = option } };
+        arena.Alien.Status = BattleUnitStatus.Dead;
+        if (primed) arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { FuseTimer = 2 }, At(12, 12));
+        else arena.Soldier.SpawnUnit = "ALIEN";
+        return arena;
+    }
+
+    [Theory]
+    [InlineData("", false, false, false)]
+    [InlineData("    isBrutal: true\n", false, false, true)]
+    [InlineData("", true, false, true)]
+    [InlineData("    isNotBrutal: true\n", true, false, false)]
+    [InlineData("", false, true, false)]
+    [InlineData("    isBrutal: true\n", false, true, true)]
+    [InlineData("", true, true, true)]
+    public void ASpawnUnitOrAPrimedSpawningItemRefusesTheTurnOnlyWhenTheUnitItMakesCouldBeBrutal(string unitRule, bool option, bool primed, bool refused)
+    {
+        // The spawn unit's own rule decides (isNotBrutal lets it through whatever the option); a primed item names no unit, so any rule that says isBrutal or the option counts.
+        var arena = Spawning(unitRule, option, primed);
+        var before = Frozen(arena);
+        var result = End(arena, arena.Soldier);
+        if (refused)
+        {
+            Assert.Equal("battle.ai-turn-unsupported", Refusal(result));
+            Assert.Equal(before, Frozen(arena));
+        }
+        else Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+    }
+
+    [Theory]
+    [InlineData("", false, false)]
+    [InlineData("    isBrutal: true\n", false, true)]
+    [InlineData("", true, true)]
+    [InlineData("    isNotBrutal: true\n", true, false)]
+    public void AnItemThatIsNotPrimedYetButSpawnsAUnitRefusesTheTurnWhenThatUnitCouldBeBrutal(string unitRule, bool option, bool refused)
+    {
+        // A grenade an AI unit could prime and throw spawns its unit mid-run, which the up-front check of the units in play cannot see: the item stands for it.
+        var arena = Spawning(unitRule, option, primed: true);
+        foreach (var item in arena.Battle.Items.Where(static item => item.FuseTimer >= 0)) item.FuseTimer = -1;
+        var before = Frozen(arena);
+        var result = End(arena, arena.Soldier);
+        if (refused)
+        {
+            Assert.Equal("battle.ai-turn-unsupported", Refusal(result));
+            Assert.Equal(before, Frozen(arena));
+        }
+        else Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
     }
 
     [Fact]

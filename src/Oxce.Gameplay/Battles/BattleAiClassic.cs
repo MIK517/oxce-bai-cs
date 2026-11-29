@@ -35,6 +35,9 @@ internal sealed class ClassicAiMemory(BattleUnit unit)
     internal BattleActionCost CostThrow { get; } = new(unit);
     internal BattleActionCost CostMelee { get; } = new(unit);
     internal BattleActionCost CostLaunch { get; } = new(unit);
+
+    /// <summary>Scratch of <c>psiAction</c> (S20): the costs of the amp's use, panic and mind control.</summary>
+    internal BattleActionCost[] PsiCosts { get; } = [new(unit), new(unit), new(unit)];
     internal BattleAiAction GrenadeAttack { get; } = new(unit, 0);
     internal List<BattleUnit> SniperTargets { get; } = [];
     internal List<BattleActionType> SniperTypes { get; } = [];
@@ -94,8 +97,8 @@ internal interface IClassicAiMoves
 }
 
 /// <summary>
-/// The classic AI as a decider (Phase 7 branch 6 S17): <c>AIModule::think</c> for the units that are not brutal. The brutal AI (S21) and the Leeroy path (S20) refuse; the moves
-/// come from <see cref="IClassicAiMoves"/> (S18 on). A running game installs no decider until the moves and attacks it chooses exist.
+/// The classic AI as a decider (Phase 7 branch 6 S17): <c>AIModule::think</c> for the units that are not brutal. The brutal AI (S21) refuses; the Leeroy path is S20's; the moves
+/// come from <see cref="IClassicAiMoves"/> (S18 on). A running game thinks with it for every unit that is not brutal.
 /// </summary>
 internal sealed class ClassicAiDecider(IClassicAiMoves moves) : IBattleAiDecider
 {
@@ -290,13 +293,12 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>AIModule::think</c> for a unit that is not brutal: the counts of enemies known, visible and spotting it, the weapon it can use, the moves set up (escape when spotted, ambush when it
-    /// knows of enemies and is no melee unit, attack, patrol), the psi attack S20 sets up, whether to evaluate the mode again, and the action of the mode it is in. The unit's charging is not
-    /// carried (S20).
+    /// knows of enemies and is no melee unit, attack, patrol), whether to evaluate the mode again, and the action of the mode it is in. A unit that charges (<c>dont_think</c>) is thought for by the Leeroy path; a charge on a
+    /// target that is out is cleared after the counts and before the moves.
     /// </summary>
     internal void ClassicThink(BattleUnit unit, BattleAiAction action, IClassicAiMoves moves)
     {
         if (UsesBrutalAi(unit)) throw new InvalidOperationException($"Unit {unit.Id} uses the brutal AI (S21); the classic decision does not think for it.");
-        if (IsLeeroyJenkins(unit)) throw new InvalidOperationException($"Unit {unit.Id} is Leeroy Jenkins (S20); the classic decision does not think for it.");
         var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction);
         var memory = ai.Classic ??= new ClassicAiMemory(unit);
         action.Type = BattleActionType.Rethink;
@@ -317,6 +319,14 @@ internal sealed partial class BattleState
         memory.RanOutOfTimeUnits = ranOut;
         ai.WasHitBy.Clear();
         memory.FoundBaseModuleToDestroy = false;
+        if (unit.Charging is { IsOut: true }) unit.Charging = null;
+
+        // Brutal gets priority over Leeroy (the brutal unit was refused above).
+        if (IsLeeroyJenkins(unit))
+        {
+            DontThink(unit, action, ai, memory, moves);
+            return;
+        }
 
         if (action.Weapon is { } weapon)
         {
@@ -385,6 +395,7 @@ internal sealed partial class BattleState
         switch (ai.Mode)
         {
             case ClassicAiMemory.Escape:
+                unit.Charging = null;
                 action.Type = memory.EscapeAction.Type;
                 action.Target = memory.EscapeAction.Target;
                 // End this unit's turn, ignore new targets, and spin 180 at the end of the route.
@@ -395,6 +406,7 @@ internal sealed partial class BattleState
                 unit.IsHiding = true;
                 break;
             case ClassicAiMemory.Patrol:
+                unit.Charging = null;
                 if (action.Weapon is { } held && held.Rule.BattleType == RuntimeBattleItem.FirearmBattleType)
                 {
                     switch (unit.Aggression)
@@ -439,6 +451,7 @@ internal sealed partial class BattleState
                 else if (action.Type is BattleActionType.AimedShot or BattleActionType.AutoShot) action.Kneel = RuntimeBattleArmor.Allows(ArmorOf(unit).AllowsKneeling, false);
                 break;
             case ClassicAiMemory.Ambush:
+                unit.Charging = null;
                 action.Type = memory.AmbushAction.Type;
                 action.Target = memory.AmbushAction.Target;
                 // Face where we think our target will appear and end this unit's turn.
@@ -462,10 +475,16 @@ internal sealed partial class BattleState
     /// </summary>
     internal void EvaluateAiMode(BattleUnit unit, BattleAiState ai, ClassicAiMemory memory, IClassicAiMoves moves)
     {
+        // A unit that charges keeps at it until the attack has nothing to do.
+        if (unit.Charging is not null && memory.AttackAction.Type != BattleActionType.Rethink)
+        {
+            ai.Mode = ClassicAiMemory.Combat;
+            return;
+        }
         var stats = unit.Stats;
         var escapeOdds = memory.Melee ? 12 : 15;
-        // Don't try to run away as often with 50% or more time units remaining.
-        if (unit.Faction == BattleFaction.Hostile && unit.TimeUnits > stats.TimeUnits / 2) escapeOdds = 5;
+        // Don't try to run away as often with 50% or more time units remaining, or when charging.
+        if (unit.Faction == BattleFaction.Hostile && (unit.TimeUnits > stats.TimeUnits / 2 || unit.Charging is not null)) escapeOdds = 5;
         var ambushOdds = 12;
         var combatOdds = 20;
         // We're less likely to patrol if we see enemies.
@@ -594,8 +613,8 @@ internal sealed partial class BattleState
         }
         else ai.Mode = ClassicAiMemory.Escape;
 
-        // If the aliens are cheating, enforce combat as a priority.
-        if (unit.Faction == BattleFaction.Hostile && IsCheating) ai.Mode = ClassicAiMemory.Combat;
+        // If the aliens are cheating, or the unit is charging, enforce combat as a priority.
+        if (unit.Faction == BattleFaction.Hostile && IsCheating || unit.Charging is not null) ai.Mode = ClassicAiMemory.Combat;
 
         // Enforce the validity of our decision, and try fallback behaviour according to priority.
         var attack = memory.AttackAction;

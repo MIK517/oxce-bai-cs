@@ -435,6 +435,11 @@ public sealed class BattleReinforcementTests
         // Civilians go to the neutral side, which the AI plays here too; with a human hostile side the run stops before it.
         var civilians = Open(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
         civilians.Alien.Status = BattleUnitStatus.Dead;
+        // (The classic AI plays civilians that are not brutal; the brutal civilians' AI is S21 to S25's.)
+        var plain = Open(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
+        plain.Alien.Status = BattleUnitStatus.Dead;
+        Assert.DoesNotContain(plain.Campaign.Execute(new EndTurn(plain.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+        civilians.Battle.Options = civilians.Battle.Options with { Pathing = new BattlePathingOptions { BrutalCivilians = true } };
         Assert.Equal("battle.ai-turn-unsupported", Refusal(civilians.Campaign.Execute(new EndTurn(civilians.Soldier.Id))));
         var hosted = Hosted(Wave("{customUnitType: CIVILIAN, percentageOutsideUfo: 50, lowQty: 1, highQty: 1, itemSets: [[]]}"));
         Assert.DoesNotContain(hosted.Campaign.Execute(new EndTurn(hosted.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
