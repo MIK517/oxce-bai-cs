@@ -106,10 +106,10 @@ internal sealed partial class BattleState
     /// AIModule::validateArcingShot: whether an arcing shot (or a throw) of the action reaches its target tile from the unit's tile: the first of the target's
     /// voxels (the unit's middle, bottom and top when it is visible to X-COM, else the object's, wall's or floor's) that a throw arc can reach.
     /// </summary>
-    private bool ValidateArcingShot(BattleAimAction action)
+    internal bool ValidateArcingShot(BattleAimAction action, BattlePosition? originTile = null)
     {
         var projectile = new BattleProjectile(this, RequiredRules, action, action.Actor.RequiredPosition, default);
-        var arc = projectile.FindArc(null, out _, out _, out _, out var forced, visibleUnitsOnly: true);
+        var arc = projectile.FindArc(null, out _, out _, out _, out var forced, visibleUnitsOnly: true, originTile: originTile);
         return forced || arc != BattleVoxelType.OutOfBounds;
     }
 

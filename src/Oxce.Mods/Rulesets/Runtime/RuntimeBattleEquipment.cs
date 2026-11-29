@@ -281,6 +281,7 @@ public sealed class RuntimeBattleEquipment
             TimeUnitsToUnload = List(rule.TimeUnitsToUnload),
             LosRequired = values.Boolean("LOSRequired"),
             LandOnly = values.Boolean("landOnly"),
+            HiddenOnMinimap = values.Boolean("hiddenOnMinimap"),
             SpecialUseEmptyHand = values.Boolean("specialUseEmptyHand"),
             SpecialUseEmptyHandShow = values.Boolean("specialUseEmptyHandShow"),
             SpecialIconSprite = rule.ResourceIndexes["specialIconSprite"].Index,

@@ -59,6 +59,9 @@ internal sealed record BattleOptions
     /// <summary><c>Options::ignoreDelay</c> (on): the brutal blaster launches at a target on a start point too (off, it keeps its missiles from the craft's landing tiles).</summary>
     public bool IgnoreDelay { get; init; } = true;
 
+    /// <summary><c>Options::allowPreprime</c> (on): the brutal AI primes a grenade it holds when its time units allow, before it acts.</summary>
+    public bool AllowPreprime { get; init; } = true;
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 }

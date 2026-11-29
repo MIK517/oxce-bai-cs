@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 310 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 313 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 390 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 392 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -353,7 +353,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 310 files.
+`src/Oxce.Gameplay` - 313 files.
 
 ### `Oxce.Gameplay`
 
@@ -1428,7 +1428,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 390 files.
+`tests/Oxce.CompatibilityTests` - 392 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1441,12 +1441,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>382 test classes</summary>
+<details><summary>384 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
 - `BattleAiAttacksTests` ([BattleAiAttacksTests.cs](../tests/Oxce.CompatibilityTests/BattleAiAttacksTests.cs))
 - `BattleAiBrutalAttackTests` ([BattleAiBrutalAttackTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalAttackTests.cs))
+- `BattleAiBrutalMoveScoreTests` ([BattleAiBrutalMoveScoreTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalMoveScoreTests.cs))
+- `BattleAiBrutalMoveTests` ([BattleAiBrutalMoveTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalMoveTests.cs))
 - `BattleAiBrutalTests` ([BattleAiBrutalTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalTests.cs))
 - `BattleAiClassicTests` ([BattleAiClassicTests.cs](../tests/Oxce.CompatibilityTests/BattleAiClassicTests.cs))
 - `BattleAiMovesTests` ([BattleAiMovesTests.cs](../tests/Oxce.CompatibilityTests/BattleAiMovesTests.cs))

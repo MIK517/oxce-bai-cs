@@ -355,7 +355,7 @@ public sealed class BattleAiBrutalAttackTests
     }
 
     /// <summary>A wall across the map at the column with a gap of the row, over both levels.</summary>
-    private static void Wall(Arena arena, int x, int gap)
+    internal static void Wall(Arena arena, int x, int gap)
     {
         for (var y = 0; y < arena.Map.Length; y++)
             if (y != gap)
@@ -1025,7 +1025,7 @@ public sealed class BattleAiBrutalAttackTests
         Assert.Equal(BattleState.GroundSlot, late.Slot);
     }
 
-    private static BattleItem Lying(Arena arena, string type, bool primed, int x = 15, int y = 10)
+    internal static BattleItem Lying(Arena arena, string type, bool primed, int x = 15, int y = 10)
     {
         var item = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), type);
         item.Slot = BattleState.GroundSlot;

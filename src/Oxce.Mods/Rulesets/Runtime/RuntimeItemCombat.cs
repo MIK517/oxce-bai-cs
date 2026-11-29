@@ -84,6 +84,10 @@ public sealed record RuntimeItemCombat
     /// <summary>RuleItem::isLOSRequired, isLandOnly (isWaterOnly is the strategic projection's <c>WaterOnly</c>), getSpecialUseEmptyHand and isFireExtinguisher.</summary>
     public bool LosRequired { get; init; }
     public bool LandOnly { get; init; }
+
+    /// <summary>RuleItem::isHiddenOnMinimap (<c>hiddenOnMinimap</c>): the brutal AI's mine check skips a primed item with it.</summary>
+    public bool HiddenOnMinimap { get; init; }
+
     public bool SpecialUseEmptyHand { get; init; }
     public bool SpecialUseEmptyHandShow { get; init; }
 

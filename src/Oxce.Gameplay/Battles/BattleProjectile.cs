@@ -120,11 +120,11 @@ internal sealed class BattleProjectile
     /// of fire). It draws nothing, so a query can ask it.
     /// </summary>
     public BattleVoxelType FindArc(List<BattleObstacle>? obstacles, out BattlePosition originVoxel, out BattlePosition targetVoxel, out double curvature, out bool forced,
-        bool visibleUnitsOnly = false)
+        bool visibleUnitsOnly = false, BattlePosition? originTile = null)
     {
         var actor = _action.Actor;
         var targetTile = _map.TileIndex(_action.Target);
-        originVoxel = _sight.OriginVoxel(_action);
+        originVoxel = _sight.OriginVoxel(_action, originTile);
         var corner = new BattlePosition(_action.Target.X * 16, _action.Target.Y * 16, _action.Target.Z * 24);
         BattlePosition Offset(int x, int y, int z) => new(corner.X + x, corner.Y + y, corner.Z + z);
         targetVoxel = Offset(8, 8, 1 + -_map.TerrainLevel(targetTile));
