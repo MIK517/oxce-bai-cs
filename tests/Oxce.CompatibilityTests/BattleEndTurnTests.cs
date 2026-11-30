@@ -699,6 +699,128 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
+    public void EndTurnChecksEverySideStartUpToXcomsEvenWhileAMindControlledAlienMakesTheHostileSideLookHumanPlayed()
+    {
+        // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now. At the aliens' start the unit goes back to the AI,
+        // the run plays the aliens and the neutral side and starts X-COM's next turn, whose soldier's scripted recovery would fault the battle after the first change.
+        var arena = Make(soldierExtra: "    recovery: {health: \"return bonus;\"}\n");
+        arena.Alien.HomeController = BattleController.Ai;
+        arena.Alien.Faction = BattleFaction.Player;
+        arena.Alien.Controller = arena.Soldier.Controller;
+        Assert.True(arena.Battle.IsHumanSide(BattleFaction.Hostile));
+        var before = Frozen(arena);
+        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
+        Assert.Equal(before, Frozen(arena));
+    }
+
+    [Fact]
+    public void TheOptionsAModFixesReachTheBattleOverTheDefaults()
+    {
+        // Mod::loadAll loads fixedUserOptions into every option, over the player's choice: the battle's rules read them through its options.
+        var plain = Make();
+        Assert.Equal(new BattleOptions(), plain.Battle.Options);
+        var arena = Make(global: "fixedUserOptions:\n  strafe: true\n  allowPsionicCapture: true\n  sneakyAI: true\n  aiCheatMode: 2\n  avoidMines: false\n  brutalCivilians: 1\n  aiPeformance: true\n  unrelated: 7");
+        var options = arena.Battle.Options;
+        Assert.True(options.Strafe);
+        Assert.True(options.AllowPsionicCapture);
+        Assert.Equal(2, options.AiCheatMode);
+        Assert.False(options.AvoidMines);
+        Assert.True(options.Pathing.SneakyAi);
+        Assert.True(options.Pathing.BrutalCivilians);
+        Assert.True(options.Pathing.AiPerformanceOptimization);
+        // What a mod does not fix keeps its default.
+        Assert.True(options.IgnoreDelay);
+        Assert.True(options.Pathing.BrutalAi);
+        Assert.False(options.Pathing.StrictBlockedChecking);
+        // OptionInfo::load's reading, the campaign's: a bool is a case-sensitive "true" prefix and anything else reads false, an int its leading digits and 0 without any.
+        var read = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string>
+        {
+            ["ignoreDelay"] = "1",
+            ["avoidMines"] = "True",
+            ["allowPreprime"] = "yes",
+            ["strafe"] = "true and more",
+            ["aiCheatMode"] = "12abc",
+            ["oxceReactionFireThreshold"] = "often",
+            ["brutalAI"] = "true",
+            ["brutalCivilians"] = "2",
+        });
+        Assert.Equal((false, false, false, true, 12, 0), (read.IgnoreDelay, read.AvoidMines, read.AllowPreprime, read.Strafe, read.AiCheatMode, read.ReactionFireThreshold));
+        Assert.Equal((false, true, true), (read.Pathing.BrutalAi, read.Pathing.BrutalCivilians, read.Pathing.HostileLeeroyJenkins));
+        Assert.Equal((false, false, true), (BattleOptions.AutoCombatFixed(new Dictionary<string, string> { ["autoCombat"] = "1" }),
+            BattleOptions.AutoCombatFixed(new Dictionary<string, string> { ["autoCombat"] = "True" }), BattleOptions.AutoCombatFixed(new Dictionary<string, string> { ["autoCombat"] = "true" })));
+    }
+
+    [Fact]
+    public void TheBattleOptionsAModFixesThatTheAiAndTheRulesReadAreCarriedAndAWoundableAlienFollowsAlienBleeding()
+    {
+        var carried = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string>
+        { ["battleUFOExtenderAccuracy"] = "true", ["battleExplosionHeight"] = "3", ["alienBleeding"] = "true" });
+        Assert.Equal((true, 3, true), (carried.ExtenderAccuracy, carried.ExplosionHeight, carried.AlienBleeding));
+        Assert.Equal((false, 0, false), (BattleOptions.Default.ExtenderAccuracy, BattleOptions.Default.ExplosionHeight, BattleOptions.Default.AlienBleeding));
+        // BattleUnit::isWoundable: an alien that was not X-COM's bleeds only under alienBleeding (the armor's own bleedImmune says otherwise); a soldier always does.
+        var arena = Make();
+        var armor = arena.Battle.ArmorOf(arena.Alien);
+        Assert.Null(armor.BleedImmune);
+        Assert.False(BattleState.IsWoundable(armor, arena.Alien));
+        Assert.True(BattleState.IsWoundable(armor, arena.Alien, alienBleeding: true));
+        arena.Alien.OriginalFaction = BattleFaction.Player;
+        Assert.False(BattleState.IsWoundable(armor, arena.Alien, alienBleeding: true));
+        Assert.True(BattleState.IsWoundable(arena.Battle.ArmorOf(arena.Soldier), arena.Soldier));
+    }
+
+    [Fact]
+    public void AModThatFixesABattleOptionOnThatTheRulesModelOnlyOffRefusesTheBriefingAndTheTurnEnd()
+    {
+        foreach (var option in new[] { "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
+        {
+            var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
+            BattleStartTests.Started(campaign);
+            Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
+            var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+            Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
+            // (the turn end and the first turn check the same content: BattleState.FixedOptionRefusal)
+            Assert.Equal(BattleFlowReasons.FixedOptionUnsupported, BattleState.FixedOptionRefusal(campaign.Content));
+        }
+        // Fixed off (what the rules model) the battle plays.
+        var off = Make(global: "fixedUserOptions:\n  battleRealisticAccuracy: false\n  battleInstantGrenade: false");
+        AssertPlayed(End(off, off.Soldier), off);
+    }
+
+    [Fact]
+    public void AModThatFixesAutoCombatOnRefusesTheBattleAtTheBriefingAndAnyTurnEnd()
+    {
+        // The player's AI-controlled units are not ported (Phase 8): the first turn is refused before anything changes, as the turn end is.
+        const string Fixed = "\nfixedUserOptions:\n  autoCombat: true\n";
+        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + Fixed, "UFO_SUITED");
+        BattleStartTests.Started(campaign);
+        Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
+        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, blocked.Reason);
+        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, BattleState.AutoCombatRefusal(campaign.Content));
+        // Off, the same battle plays its turns.
+        var off = Make(global: "fixedUserOptions:\n  autoCombat: false");
+        AssertPlayed(End(off, off.Soldier), off);
+    }
+
+    [Fact]
+    public void EndTurnChecksTheArmorsOfUnitsTheRunCanCreate()
+    {
+        // The only alien is ignored, so nothing in the battle starts a scripted turn, but a unit of the soldier's spawn is an alien in the scripted armor: it would be made during the run
+        // and start its turns as any other.
+        var arena = Make(more: static rules => Replaced(Replaced(rules, "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: ALIEN\n    armor: VEHICLE_ARMOR\n"),
+            "  - type: VEHICLE_ARMOR\n    size: 2\n", "  - type: VEHICLE_ARMOR\n    size: 2\n    recovery: {time: \"return bonus;\"}\n"));
+        arena.Alien.Status = BattleUnitStatus.IgnoreMe;
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        arena = Make(more: static rules => Replaced(Replaced(rules, "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: ALIEN\n    armor: VEHICLE_ARMOR\n"),
+            "  - type: VEHICLE_ARMOR\n    size: 2\n", "  - type: VEHICLE_ARMOR\n    size: 2\n    recovery: {time: \"return bonus;\"}\n"));
+        arena.Alien.Status = BattleUnitStatus.IgnoreMe;
+        arena.Soldier.SpawnUnit = "ALIEN";
+        var before = Frozen(arena);
+        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
+        Assert.Equal(before, Frozen(arena));
+    }
+
+    [Fact]
     public void ARescueMissionWithVipsIsNotWonByKillingTheLastAlien()
     {
         var arena = Make();

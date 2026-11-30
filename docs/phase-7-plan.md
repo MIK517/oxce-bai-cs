@@ -100,7 +100,7 @@ saves and UI actions integrated for what it adds; headless acceptance comes befo
 | 5 | `claude/battle-combat` | Line of fire and voxel tests, accuracy, projectiles, explosions, armor and damage, wounds, death and unconsciousness, melee, reaction fire |
 | 6 | `claude/battle-turns-ai` | The session boundary for queries, events and the clock, rule references and the contracts namespace ([audit follow-up](#audit-follow-up-2026-11-14)), then: turn and phase processing, morale and panic, psi, item uses (medikit, scanner, mind probe), skills, special abilities, environmental conditions, reinforcements, AI controller, and one script family end to end (visibility) |
 | 7 | `claude/battle-outcome` | Objectives, abort and end of mission, recovery, debriefing and its campaign effects, final-mission victory; the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario) closes |
-| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, Phase 7 closure |
+| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, the AI turn's timing on the largest map (Rosigma) once `battle.combat-script-unsupported` lifts (branch 6 S28 hands it over), the user options of branches 4 and 5 that the 40k and Rosigma mods fix (see branch 6's "Out of scope"), Phase 7 closure |
 
 Branch 8's strategic restriction work (shadow promotion) does not depend on the battle and may be scheduled earlier
 if the maintainer prefers.
@@ -1000,8 +1000,17 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
 - **User options at their defaults** (added to branches 4 and 5's lists):
   - `brutalAI` 1, `brutalCivilians` 0, `sneakyAI` off, `aiCheatMode` 0, `aiPerformanceOptimization` off, `avoidMines`
     on (`isAvoidMines`);
-  - `autoCombat` off: no player unit is AI-controlled;
-  - `strafe` off: a brutal unit never runs, since `handleAI` runs only with it;
+  - `autoCombat` off: no player unit is AI-controlled (a mod that fixes it on is refused with
+    `battle.auto-combat-unsupported`, Phase 8's);
+  - `strafe` off: a brutal unit never runs, since `handleAI` runs only with it (a mod that fixes it on gets the run:
+    `wantToRun` is ported, and the turret-direction sight; the player's Ctrl and Alt walks are Phase 8's input);
+  - `battleUFOExtenderAccuracy` off, `battleExplosionHeight` 0 and `alienBleeding` off, which the AI and the rules read
+    and the two corpus mods fix: carried the same way (branch audit);
+  - `battleRealisticAccuracy`, `oxceEnableOffCentreShooting`, `battleAutoEnd`, `battleInstantGrenade`,
+    `weaponSelfDestruction` and `instantPrime` off: the rules are modelled only off, and a mod that fixes one on is
+    refused with `battle.fixed-option-unsupported` (Phase 8's);
+  - these are defaults, not constants: a mod's `fixedUserOptions` are loaded over them (`Mod::loadAll`), so the battle
+    reads the fixed value of each option it models (branch audit; ADR 0042, "The options a mod fixes");
   - `traceAI` off (logging only), `skipNextTurnScreen` and `noAlienPanicMessages` off (client), `autosaveFrequency`
     5 (S11), `battleAutoEnd` off, `oxceSwapDontReselectActions` off (the deselect key is "next and stop" by list order).
 
@@ -1011,8 +1020,8 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
   `pickUpWeaponsMoreActivelyCiv`, `reactionFireThreshold`, `reactionFireThresholdCiv` (branch 5) and the
   `targetWeight*` fields; the legacy top-level keys `turnAIUseGrenade` and `turnAIUseBlaster` (read before the `ai`
   node, which overrides them) set `useDelayGrenade` and `useDelayBlaster`. Three more are top-level mod keys:
-  `maxLookVariant`, `tooMuchSmokeThreshold` (read with them) and `extendedBerserkWithAimed`; `fireDamageRange` is
-  branch 5's.
+  `tooMuchSmokeThreshold` (read with them) and `extendedBerserkWithAimed`; `fireDamageRange` is branch 5's.
+  (`maxLookVariant` is read by the reference only for the soldier avatar, `SoldierAvatarState`, and so is Phase 8's.)
 - **Saved state.** What this branch changes is typed battle state since branch 2: the side and turn, units' turn state
   (time units, energy, health, stun, morale, mana, fire, wounds, panicking and berserk status, the turns-since
   counters, `dontReselect`), the AI module, fuses and the items a turn removes. A battle saved at a player turn and
@@ -1023,8 +1032,17 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     check's `tallyUnits` with `isSurrendering` is S9's);
   - branch 8: script bindings other than the visibility family;
   - Phase 8: the hit log and `TurnDiaryState`, sounds, the next-turn screen's art, `UnitInfoState`'s look (the mind
-    probe shows its query in a plain panel);
-  - not ported while their options are off: `autoCombat` and debug play.
+    probe shows its query in a plain panel); `autoCombat` (the player's AI-controlled units: the option, the per-soldier
+    flag, its toggles and the turn `RunEndTurn` would run for them after the panics, ending when none is left to
+    select) and debug play; the battlescape client's later buttons and codes (`LaterButtons`: abort is branch 7's, the
+    stats, options and minimap are Phase 8's), the wave briefing's button (`battle.reinforcement-briefing-unsupported`,
+    `BriefingState`) and the inventory screen's layout, clear, auto equip, template and rename flows;
+  - Phase 8: the battle options the rules model only off (`battleRealisticAccuracy`, `oxceEnableOffCentreShooting`,
+    `battleAutoEnd`, `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`: `battle.fixed-option-unsupported`)
+    and the player's Ctrl and Alt walks (run, strafe, sneak, the turret's strafe) under a mod that fixes `strafe` on;
+  - branch 8: the AI turn's timing on the largest map once `battle.combat-script-unsupported` lifts;
+  - permanent port decisions, never lifted: `battle.cancel-walk-unsupported`, `battle.save-off-turn-unsupported` (ADR
+    0042) and `battle.save-after-start-waves-unsupported` (ADR 0039).
 
 ### Slices
 
@@ -1055,7 +1073,7 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
 | S22 | Brutal AI, turn order and attacks in place: `brutalThink`'s waiting for team mates (the doorway rule), the turret case, the target-selection loop before phase 1 (`AIModule.cpp:3339-3486`: the known, visible and spotting targets and their counts), `brutalValidTarget`, `brutalSelectSpottedUnitForSniper`, `brutalExtendedFireModeChoice` with `brutalScoreFiringMode`'s no-sight form, `damagePotential`, `projectileMayHarmFriends`, `inRangeOfAnyFriend` | a unit waiting for a friend in a doorway; a turret case; targets chosen from known, visible and spotting units; a shot chosen by score; no shot that would hit a friend; a no-sight shot |
 | S23 | Brutal AI weapons and phase 1: `maxExtenderRangeWith`, `brutalThink`'s phase 1 (attacking from the current tile; it calls the four functions below and S22's sniper selection), `brutalBlaster` with `BAM_MISSILE` and `requiredWayPointCount`, `brutalGrenadeAction`, `grenadeThrowAction`, `tryToPickUpGrenade`, `grenadeRiddingUrgency`, `brutalPsiAction`, `blindFire` | a turret attacking from its tile; a launch's waypoints around a wall; a grenade at a group away from friends; a grenade thrown off the unit's own tile; a psi attack chosen; blind fire at a remembered position |
 | S24 | Brutal AI movement (`AIModule.cpp:3713-4592`, about 880 lines, and its helpers): the movement scoring of `brutalThink` (the advance, the peek, the retreat, the end of the unit's turn), `furthestToGoTowards`, `closestToGoTowards`, `isPathToPositionSave`, `closestPositionEnemyCouldReach`, `wantToRun`, `getPeakPosition`, `IsEnemyExposedEnough`, `scoreVisibleTiles` | an advance to cover in reach; a peek and a retreat; a tile an enemy could reach scored down; a unit that wants to run (never, with `strafe` off); the unit's turn ending |
-| S25 | Brutal AI as the decider (as built: S16, S22 and S24 ported the items below earlier; `isArmed` and `getUnitPower` have no caller in the reference and are not ported; S25 itself is `Think`'s dispatch, the two retired refusals and the AI units of a human-played side): `getNewTileIDToLookForEnemy` (the search for a lost enemy), `improveItemization`, `getItemPickUpScore` (ported in S16 part 2), `getCorpseTiles`, `isArmed`, `getUnitPower`; `battle.ai-turn-unsupported` and `battle.human-side-ai-units-unsupported` retire (the AI-controlled units of a human-played side think after its panics) | a search for a lost enemy; an item taken by score; a corpse's tiles; `EndTurn` over a full turn of a generated battle with every AI unit acting |
+| S25 | Brutal AI as the decider (as built: S16, S22 and S24 ported the items below earlier; `isArmed` and `getUnitPower` have no caller in the reference and are not ported; S25 itself is `Think`'s dispatch, the two retired refusals and the AI units of a human-played side): `getNewTileIDToLookForEnemy` (the search for a lost enemy), `improveItemization`, `getItemPickUpScore` (ported in S16 part 2), `getCorpseTiles`, `isArmed`, `getUnitPower`; `battle.ai-turn-unsupported` and `battle.human-side-ai-units-unsupported` retire (the AI-controlled units of a human-played side think after its panics) | a search for a lost enemy; an item taken by score; a corpse's tiles; `EndTurn` over a full turn of a generated battle with every alien thinking (each records its search) and the aliens spending time units |
 | S26 | Battlescape client, the turn: the end turn button and key as `EndTurn`; the next-turn screen from the side-change events (turn, side, the environmental messages, the reinforcement alert); the battle client's replay (an `ISessionClient` in `src/`) of the AI turns from the session's batches, moved here from S2; panic and berserk notices; the zero time units button (`btnZeroTUsClick`, `clearTimeUnits` as a command) and the deselect key (`btnNextStopLClick`, "next and stop" by list order: the key's binding while `oxceSwapDontReselectActions` is off; `btnNextStopMClick` is the by-distance form, which `Shift`+`k` already sends); the pending outcome shown with branch 7's refusal; `battle.end-turn-unsupported`, `battle.zero-time-units-unsupported` and `battle.deselect-unsupported` retire (the autosave at turns past the first is the end turn command's, S11; turn 1's request is this client's) | scripted loop tests: a turn ended, a seen alien's walk replayed and an unseen one's not; the next-turn screen's lines; a panic notice; zero time units |
 | S27 | Battlescape client, item uses, psi and skills: the psi button and the psi amp's lines with targeting, the medikit screen (`MedikitState`, `MedikitView`), the scanner screen (`ScannerState`, `ScannerView` from the query), the mind probe's panel, the skills button and `SkillMenuState` (with the skill's aim cursor in `QueryAim` and the targeting click of the priming, unpriming, turn, walk, kneel, rethink and close quarters skills, which retired `battle.skill-action-unsupported` in S27b); `battle.psi-unsupported`, `battle.item-use-unsupported` and `battle.skills-unsupported` leave the client | scripted loop tests: a mind control, a heal, a scan, a probe, a skill; a refused action showing its reason |
 | S28 | Acceptance on branch 1's battles and the private active-battle saves (below); AI turn timings in the performance baselines | none beyond acceptance |
@@ -1068,6 +1086,14 @@ pending, or for ten turns. On each turn:
 - units bleed, recover, panic and burn as the rules say;
 - reinforcements arrive where the deployment has them;
 - the battle validates, saves and reloads at the player's turn, and continues like a never-saved battle.
+
+As built (S28): the acceptance counts what the turns did and asserts that the AI's units acted over several turns; the
+bullets for bleeding, recovery, panic, burning and reinforcements are asserted by the synthetic tests named in the
+[S28 section](battle-turns-ai-status.md#s28--acceptance-and-the-ai-timings), since no corpus battle throws a grenade, burns
+a unit, wakes a stunned one or meets a wave. The reload is checked at every one of the player's turns in a Release run, and
+at the first and the fourth in a Debug run (a reload plays its turn a second time, and a Debug AI turn takes seconds to
+minutes); each reloaded battle is compared with the live one for the turn that follows, event by event (as data), unit by
+unit, item by item and tile by tile for fire and smoke.
 
 Each viewer receives only its own faction's events and sees only its own spotted units. A battle with the hostile side
 under a second player slot hands the turn to that slot. Each private active-battle save loads and ends a turn, or the

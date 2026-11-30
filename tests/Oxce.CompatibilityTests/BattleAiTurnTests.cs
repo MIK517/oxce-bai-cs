@@ -1032,6 +1032,36 @@ public sealed class BattleAiTurnTests
     }
 
     [Fact]
+    public void UnderTheStrafeOptionTheAiPlansAWalkAsARunForAUnitThatWantsToRun()
+    {
+        // handleAI plans the path as a run (BAM_RUN) when strafe is on and the brutal unit wants to run (AiWalk plans with AiPlanMove), and walks it as the action says.
+        var arena = Alive();
+        arena.Alien.Stats = arena.Alien.Stats with { Stamina = 90 };
+        arena.Alien.Energy = 90;
+        Assert.Equal(BattleActionMove.Normal, arena.Battle.AiPlanMove(arena.Alien));
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        Assert.Equal(BattleActionMove.Run, arena.Battle.AiPlanMove(arena.Alien));
+        // A unit that does not want to run (no energy to spare) or is not brutal plans a normal walk.
+        arena.Alien.Energy = 20;
+        Assert.Equal(BattleActionMove.Normal, arena.Battle.AiPlanMove(arena.Alien));
+        arena.Alien.Energy = 90;
+        arena.Battle.Options = arena.Battle.Options with { Pathing = arena.Battle.Options.Pathing with { BrutalAi = false } };
+        Assert.Equal(BattleActionMove.Normal, arena.Battle.AiPlanMove(arena.Alien));
+        arena.Battle.Options = arena.Battle.Options with { Pathing = arena.Battle.Options.Pathing with { BrutalAi = true } };
+        // The turn plans and walks it.
+        var target = At(25, 20);
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number != 1) return;
+            WalkTo(action, target);
+            action.Run = true;
+        });
+        End(arena);
+        Assert.Equal(target, arena.Alien.RequiredPosition);
+    }
+
+    [Fact]
     public void AnAlienWithAPsiAmpThatCouldMindControlASoldierIntoABrutalUnitIsNoLongerRefused()
     {
         // The alien is not brutal, but the soldier it mind controls would be (the option on, a soldier has no rule): the converted unit thinks in the same turn with the brutal AI.
@@ -1058,8 +1088,8 @@ public sealed class BattleAiTurnTests
         var result = campaign.Execute(new EndTurn(soldier.Id));
         Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
         Assert.Equal((BattleFaction.Player, 2), (battle.Side, battle.Turn));
-        // Every alien took its turn: each has an AI state with the brutal think's node list, and the aliens paid for what they did.
-        Assert.All(aliens, unit => Assert.NotNull(unit.Ai?.Classic?.AllPathFindingNodes));
+        // Every alien took its turn: the brutal think leaves each its search from where it stood (at least its own tile; the classic decider and a unit that never thought leave none), and the aliens paid for what they did.
+        Assert.All(aliens, unit => Assert.NotEmpty(unit.Ai?.Classic?.AllPathFindingNodes ?? []));
         Assert.Contains(aliens, static unit => unit.TimeUnits < unit.Stats.TimeUnits);
         // A few more turns run the same way (the aliens now know where X-COM is) until the battle is over.
         for (var turn = 3; turn <= 5 && battle.PendingOutcome is null; turn++)

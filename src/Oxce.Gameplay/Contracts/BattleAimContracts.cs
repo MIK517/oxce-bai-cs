@@ -147,10 +147,11 @@ public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, B
 /// middle of the tile, whatever stands there). <see cref="SprayWaypoints"/> are the tiles of the spray auto shot (a weapon with <c>sprayWaypoints</c>, Ctrl and Shift): the
 /// first is the target (<see cref="Target"/> is ignored), and the weapon's shots are spaced along them. A throw (S8) turns the unit to <see cref="Target"/> and throws the item;
 /// a launch (S8) turns it to the first of <see cref="Waypoints"/> (tiles; <see cref="Target"/> is ignored), and the missile flies through them in order and explodes at the last; the
-/// weapon (or its ammunition) limits their number.
+/// weapon (or its ammunition) limits their number. <see cref="TurnOnly"/> (with a <see cref="Skill"/>) is the click of an aim a skill chosen during another aim left (<see cref="SkillUsed.TurnOnly"/>): the
+/// unit only turns; <see cref="NoAction"/> is then an aim whose action is none, which tests no cost.
 /// </summary>
 public sealed record Attack(int UnitId, int ItemId, BattleAimKind Kind, bool AltPressed = false, BattlePosition Target = default, bool ForceFire = false,
-    IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null, string Skill = "")
+    IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null, string Skill = "", bool TurnOnly = false, bool NoAction = false)
     : IBattleCommand, IUnitCommand;
 
 /// <summary>

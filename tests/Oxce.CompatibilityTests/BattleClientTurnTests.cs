@@ -476,6 +476,26 @@ public sealed class BattleClientTurnTests
     }
 
     [Fact]
+    public void WhatTheFeedHeardBeforeTheBattleScreenExistedIsNotReplayedByIt()
+    {
+        var arena = Alive();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+        session.UseCampaign(arena.Campaign);
+        var feed = new BattleSessionFeed();
+        using var handle = session.Attach(PlayerId.Local, feed);
+        // Another player's turn heard on the geoscape (or in an earlier battle), before any battle screen.
+        feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player)]));
+        var ui = CampaignUiSession.ForSession(handle);
+        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator()) { Feed = feed };
+        Assert.True(context.Open());
+        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Tick(screen);
+        Assert.Same(screen, context.Screens.Top);
+        Assert.False(screen.TurnPlaying);
+        Assert.Empty(feed.Take());
+    }
+
+    [Fact]
     public void AnotherPlayersWalkInTheFeedNeitherSelectsNorMovesTheCamera()
     {
         var arena = Alive();

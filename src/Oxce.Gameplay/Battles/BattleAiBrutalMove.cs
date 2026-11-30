@@ -12,9 +12,22 @@ namespace Oxce.Gameplay.Battles;
 internal sealed partial class BattleState
 {
     /// <summary>
-    /// <c>Options::strafe</c> is off: <c>AIModule::wantToRun</c> (which asks the option first) never runs.
+    /// <c>AIModule::wantToRun</c>: under <c>Options::strafe</c> (a mod can fix it on), a unit whose armor allows running and whose energy per time unit is more than the run's energy per time
+    /// cost (<c>getMoveCostRun</c>) wants to run.
     /// </summary>
-    internal static bool WantToRun() => false;
+    internal bool WantToRun(BattleUnit unit)
+    {
+        var armor = ArmorOf(unit);
+        if (!Options.Strafe || !RuntimeBattleArmor.Allows(armor.AllowsRunning, true)) return false;
+        var run = armor.StepCosts.Run;
+        return unit.TimeUnits > 0 && (float)unit.Energy / unit.TimeUnits > (float)run.Energy / run.Time;
+    }
+
+    /// <summary><c>BattlescapeGame::handleAI</c>'s plan of a walk: the path is found as a run (<c>BAM_RUN</c>) when <c>Options::strafe</c> is on and the brutal unit wants to run, else as a normal walk.</summary>
+    internal BattleActionMove AiPlanMove(BattleUnit unit) => Options.Strafe && UsesBrutalAi(unit) && WantToRun(unit) ? BattleActionMove.Run : BattleActionMove.Normal;
+
+    /// <summary>The move type of the AI's whole-map search and its brutal unit's walks: <c>BAM_RUN</c> when <c>Options::strafe</c> is on and the unit wants to run, else <c>BAM_NORMAL</c>.</summary>
+    internal BattleActionMove StrafeMoveType(BattleUnit unit) => Options.Strafe && WantToRun(unit) ? BattleActionMove.Run : BattleActionMove.Normal;
 
     /// <summary>
     /// <c>AIModule::furthestToGoTowards</c> (the plain mode; no caller of the brutal think asks for the encircle one): the node nearest to the target (the node itself when the list has it; else the

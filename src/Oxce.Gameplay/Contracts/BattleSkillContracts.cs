@@ -28,6 +28,8 @@ public sealed record UseSkill(int UnitId, string SkillId, int Fuse = 0, bool Aim
 /// when the skill's action went on to its end or stopped: a use done at once, no action or a script that stopped it), <see cref="SpentCost"/> says the skill's script paid its cost, and
 /// <see cref="Message"/> is the action's result when the skill could not go on after its script paid (<c>STR_SKILL_NEEDS_ITEM</c>, an empty text otherwise).
 /// <see cref="Waypoints"/> and <see cref="SprayWaypoints"/> are the weapon's limits (<c>getCurrentWaypoints</c>, the spray's rule), which the aim of a weapon carried outside the hands cannot ask the
-/// weapon's own menu for.
+/// weapon's own menu for. <see cref="TurnOnly"/> is set when the skill was chosen while an aim was in progress and the aim goes on as the skill's kind (targeting stays set): a hit that
+/// struck nothing, a medikit or scanner screen opened, or a skill whose result (<see cref="Message"/>) ended <c>handleAction</c> early; the click of that aim only turns the unit.
+/// <see cref="NoAction"/>: a hit that found nobody to strike turns the action into none, whose click tests no cost.
 /// </summary>
-public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "", int Waypoints = 0, int SprayWaypoints = 0) : Campaigns.ICampaignEvent;
+public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "", int Waypoints = 0, int SprayWaypoints = 0, bool TurnOnly = false, bool NoAction = false) : Campaigns.ICampaignEvent;

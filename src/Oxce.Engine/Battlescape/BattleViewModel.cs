@@ -94,6 +94,17 @@ public sealed class BattleViewModel
     /// <summary>The skill whose action is being aimed (<c>BattleAction::skillRules</c>): its attack carries it so the rules pay the skill's cost. Empty for a weapon's own action.</summary>
     public string AimingSkill { get; private set; } = "";
 
+    /// <summary>
+    /// The aim is one the rules answered a skill with while another aim was in progress (a hit, medikit or scanner skill, or a skill the rules could not carry out: its result is shown and
+    /// targeting stays on): its click only turns the unit. <see cref="_noAction"/>: the action is none (a hit that found nobody to strike), whose click tests no cost.
+    /// </summary>
+    private bool _turnOnly;
+
+    private bool _noAction;
+
+    /// <summary>The reference's language key of the last refusal a command got (its result), or empty.</summary>
+    private string _blockedTextKey = "";
+
     /// <summary>The events of the last command that ran (empty after a refusal): what the screen replays.</summary>
     public IReadOnlyList<ICampaignEvent> LastEvents { get; private set; } = [];
 
@@ -140,7 +151,7 @@ public sealed class BattleViewModel
         }
         else if ((Aiming?.ItemId ?? Menu?.ItemId) is { } weapon && (SelectedUnit is null || SelectedUnit.UnitId != (Menu?.UnitId ?? SelectedUnit.UnitId) ||
                 SelectedUnit.RightHand?.ItemId != weapon && SelectedUnit.LeftHand?.ItemId != weapon && SelectedUnit.SpecialWeaponIds?.Contains(weapon) != true)) CancelAim();
-        Aim = Aiming is { Kind: not (BattleAimKind.Launch or BattleAimKind.Hit) } aiming && _aimTile is var (ax, ay, force) && _selected is { } shooter
+        Aim = Aiming is { Kind: not (BattleAimKind.Launch or BattleAimKind.Hit) } aiming && !_turnOnly && _aimTile is var (ax, ay, force) && _selected is { } shooter
             ? _queries.QueryAim(shooter, aiming.ItemId, aiming.Kind, new BattlePosition(ax, ay, Camera.ViewLevel), force, AimingSkill)
             : null;
         return true;
@@ -238,11 +249,13 @@ public sealed class BattleViewModel
         _gate.Reset();
         Refresh();
         var used = result.Events.OfType<SkillUsed>().LastOrDefault();
-        // A script that paid and could not go on answers in the event (STR_SKILL_NEEDS_ITEM).
+        // A script that paid and could not go on answers in the event (STR_SKILL_NEEDS_ITEM), and so does a skill chosen during an aim that the rules could not carry out (the aim goes on).
         if (used is { Message.Length: > 0 }) Message = used.Message;
         if (used is not { Kind: { } kind, ItemId: >= 0 and var itemId }) return true;
-        if (kind == BattleAimKind.Hit) return SendAction(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
+        if (kind == BattleAimKind.Hit && !aiming) return SendAction(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
         AimSkill(menu.UnitId, kind, skillId, used);
+        // The rules say when targeting stays set with a click that only turns the unit (a hit, medikit or scanner chosen during an aim, or a result that left the aim on).
+        (_turnOnly, _noAction) = (used.TurnOnly, used.NoAction);
         return true;
     }
 
@@ -251,6 +264,7 @@ public sealed class BattleViewModel
     {
         Aiming = (used.ItemId, kind);
         AimingSkill = skillId;
+        (_turnOnly, _noAction) = (false, false);
         _skillUnit = unitId;
         Path = null;
         _waypoints.Clear();
@@ -298,8 +312,11 @@ public sealed class BattleViewModel
             case BattleAimKind.Prime:
                 // ActionMenuState::btnActionMenuItemClick: a weapon with a settable fuse asks the prime grenade menu (the client's turns); any other sets the action's value to its default fuse, which a
                 // priming skill then uses.
-                if (!menu.FuseSettable) PrimeTurns = menu.FuseDefault;
-                return SendAction(new PrimeItem(menu.UnitId, menu.ItemId, menu.FuseSettable ? Math.Clamp(PrimeTurns, 0, 23) : 0));
+                // The value is set once the research and use checks passed (handleAction's BA_PRIME branch) and the time units are paid after: a prime refused for what it costs still leaves it, one
+                // refused by a check before it leaves it as it was.
+                var primed = SendAction(new PrimeItem(menu.UnitId, menu.ItemId, menu.FuseSettable ? Math.Clamp(PrimeTurns, 0, 23) : 0));
+                if (!menu.FuseSettable && (primed || _blockedTextKey.StartsWith("STR_NOT_ENOUGH_", StringComparison.Ordinal))) PrimeTurns = menu.FuseDefault;
+                return primed;
             case BattleAimKind.Unprime: return SendAction(new UnprimeItem(menu.UnitId, menu.ItemId));
             case BattleAimKind.Hit: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
             // A medikit's and a scanner's use line takes no target (ActionMenuState::handleAction uses it at once); the psi lines and a mind probe's aim at a unit.
@@ -320,7 +337,7 @@ public sealed class BattleViewModel
     /// <summary>Closes the menu and ends the aim and its waypoints (<c>cancelCurrentAction</c>).</summary>
     public void CancelAim()
     {
-        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill) = (null, null, null, null, null, "");
+        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill, _turnOnly, _noAction) = (null, null, null, null, null, "", false, false);
         _waypoints.Clear();
         _spraying = false;
         // The hovered tile's path preview comes back with the next refresh.
@@ -374,7 +391,7 @@ public sealed class BattleViewModel
             _waypoints.Add(target);
             return true;
         }
-        return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, target, force, Skill: AimingSkill));
+        return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, target, force, Skill: AimingSkill, TurnOnly: _turnOnly, NoAction: _noAction));
     }
 
     /// <summary>The launch button (<c>btnLaunchClick</c>): the missile flies through the waypoints set so far. Nothing happens without a waypoint.</summary>
@@ -410,7 +427,9 @@ public sealed class BattleViewModel
         Message = "";
         LastEvents = [];
         var result = _commands.Execute(command);
-        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        var blocked = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault();
+        Message = blocked?.Code ?? "";
+        _blockedTextKey = blocked?.TextKey ?? "";
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
         // popState's actionFailed: a throw or launch that stopped with a result keeps the aim and the waypoints.

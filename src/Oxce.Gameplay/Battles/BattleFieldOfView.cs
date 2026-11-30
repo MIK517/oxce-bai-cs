@@ -96,18 +96,19 @@ internal sealed partial class BattleUnit
     }
 
     /// <summary>
-    /// BattleUnit::checkViewSector: whether a tile lies in the half-plane quadrant the unit faces from any of its tiles (the body's direction;
-    /// <c>strafe</c> is off, so the turret never decides, and <c>aiCheatMode</c> is off).
+    /// BattleUnit::checkViewSector: whether a tile lies in the half-plane quadrant the unit faces from any of its tiles (the body's direction, or the
+    /// turret's with <paramref name="useTurretDirection"/>, which the field of view sets when <c>strafe</c> is on and the unit has a turret).
     /// </summary>
-    public bool CheckViewSector(BattlePosition position)
+    public bool CheckViewSector(BattlePosition position, bool useTurretDirection = false)
     {
         var self = RequiredPosition;
+        var facing = useTurretDirection ? DirectionTurret : Direction;
         for (var x = 0; x < ArmorSize; ++x)
             for (var y = 0; y < ArmorSize; ++y)
             {
                 var deltaX = position.X - (self.X + x);
                 var deltaY = self.Y + y - position.Y;
-                var inside = Direction switch
+                var inside = facing switch
                 {
                     0 => deltaX + deltaY >= 0 && deltaY - deltaX >= 0,
                     1 => deltaX >= 0 && deltaY >= 0,

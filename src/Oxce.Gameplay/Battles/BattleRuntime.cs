@@ -297,6 +297,8 @@ internal sealed class BattleRuntime
 
     private static CampaignReason? AttackAction(BattleState battle, Attack command, BattleResearchGate research) => command.Kind switch
     {
+        // A skill chosen while an aim was in progress that the rules answered with an aim whose click only turns the unit (SkillUsed.TurnOnly, BattleSkills.SkillTargetAction).
+        _ when command.TurnOnly && command.Skill.Length != 0 => battle.SkillTargetAction(command.UnitId, command.ItemId, command.Kind, command.Target, command.NoAction),
         BattleAimKind.Hit => battle.MeleeAttackAction(research, command.UnitId, command.ItemId, command.AltPressed),
         BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot =>
             battle.ShootAction(research, command.UnitId, command.ItemId, command.Kind, command.Target, command.ForceFire, command.SprayWaypoints),

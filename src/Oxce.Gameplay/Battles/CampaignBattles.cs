@@ -52,8 +52,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     {
         _battle = battle;
         _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, VisibilityHooksOf(battle),
-            // The one user option the campaign already holds (saved, fixable by a mod): a psi attack trains its victim's psi strength as the labs do.
-            BattleOptions.Default with { AllowPsiStrengthImprovement = campaign.Options.AllowPsiStrengthImprovement });
+            // The options at their defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
+            // its victim's psi strength as the labs do.
+            BattleOptions.Default.WithFixedUserOptions(campaign.Content.RuntimeRules.Campaign.FixedUserOptions) with
+            {
+                AllowPsiStrengthImprovement = campaign.Options.AllowPsiStrengthImprovement,
+            });
     }
 
     /// <summary>

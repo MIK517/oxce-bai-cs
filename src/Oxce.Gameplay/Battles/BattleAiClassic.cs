@@ -126,10 +126,11 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>BattleUnit::isLeeroyJenkins</c>: the unit rule's, or for a soldier the geoscape soldier's flag (true by default, as <c>Soldier::_isLeeroyJenkins</c>; true too for a
-    /// soldier the link does not know). The options' brutalAI 2 is not an option here.
+    /// soldier the link does not know); any hostile unit when the options' <c>brutalAI</c> or <c>brutalCivilians</c> is 2.
     /// </summary>
     private bool IsLeeroyJenkins(BattleUnit unit) =>
-        unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId)?.Personal.IsLeeroyJenkins ?? true : unit.UnitRule is { IsLeeroyJenkins: true };
+        (unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId)?.Personal.IsLeeroyJenkins ?? true : unit.UnitRule is { IsLeeroyJenkins: true }) ||
+        unit.Faction == BattleFaction.Hostile && Options.Pathing.HostileLeeroyJenkins;
 
     /// <summary>
     /// <c>AIModule::validTarget</c>: a unit that is not out, stands on no dangerous tile (when assessing danger), is not one the AI ignores (the player's side is never ignored) and weighs

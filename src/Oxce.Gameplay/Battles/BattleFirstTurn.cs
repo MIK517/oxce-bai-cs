@@ -328,6 +328,8 @@ internal sealed partial class BattleState
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
+        if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
+        if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         if (VisibilityScriptRefusal(content) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content) is { } combat) return combat;
@@ -373,6 +375,19 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
+    /// The recovery scripts of the armors of units a run of <see cref="EndTurn"/> can create (a wave's, a spawn's or a zombie's, <see cref="ReachableRules"/>): such a unit
+    /// was never in the units when the sides' starts were checked, and it starts its turns as any other unit does.
+    /// </summary>
+    private CampaignReason? ReachableArmorRecoveryRefusal(RuntimeContent content)
+    {
+        var rules = content.RuntimeRules;
+        foreach (var id in ReachableRules(rules).Armors)
+            if (rules.TryGetBattleArmor(id, out var armor) && armor.StatBonuses.Recovery.HasScript)
+                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
+        return null;
+    }
+
+    /// <summary>
     /// A successful mind control recovers the victim's time units and energy as a unit of a new turn does (<c>TileEngine::psiAttack</c>'s <c>recoverTimeUnits</c>), so the recovery
     /// scripts of any unit still in play are refused before the attack runs (<see cref="RecoveryScriptRefusal"/>; the victim is not known until the target is read, and a
     /// sleeping unit is not the victim). A psi amp's use line never reaches <c>psiAttack</c>, so it is not gated.
@@ -388,6 +403,14 @@ internal sealed partial class BattleState
             if (HasEventPlan(content, parser)) return true;
         return false;
     }
+
+    /// <summary>A mod that fixes <c>autoCombat</c> on hands the player's units to the AI, which the battle does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>).</summary>
+    internal static CampaignReason? AutoCombatRefusal(RuntimeContent content) =>
+        BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) ? BattleFlowReasons.AutoCombatUnsupported : null;
+
+    /// <summary>A mod that fixes on one of the battle options the rules model only off (<see cref="BattleOptions.UnportedFixed"/>): the battle would play the wrong rule.</summary>
+    internal static CampaignReason? FixedOptionRefusal(RuntimeContent content) =>
+        BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
 
     /// <summary>
     /// <c>newTurnUpdateScripts</c>' scripts (the armor's <c>newTurnUnit</c> of a unit still in play, an item's <c>newTurnItem</c> unless its owner is out of

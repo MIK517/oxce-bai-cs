@@ -807,7 +807,7 @@ internal sealed partial class BattleState
                 var distanceSquared = (from.X - to.X) * (from.X - to.X) + (from.Y - to.Y) * (from.Y - to.Y) + (from.Z - to.Z) * (from.Z - to.Z);
                 var distance = (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
                 var accuracy = battle.FiringAccuracy(_unit, action.Weapon, action.Type);
-                var dropoff = BattleState.CalculateLimits(action.Weapon, action.Type, out var upperLimit, out var lowerLimit);
+                var dropoff = BattleState.CalculateLimits(action.Weapon, action.Type, out var upperLimit, out var lowerLimit, battle.Options.ExtenderAccuracy, battle.Depth);
                 if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
                 else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
                 if (accuracy < 0) accuracy = 0;

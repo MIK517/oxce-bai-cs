@@ -153,8 +153,8 @@ internal sealed partial class BattleState
         if (MainHandWeapon(unit) is { } mainHand && mainHand.Rule.BattleType == RuntimeBattleItem.MeleeBattleType) pureMelee = true;
         if (pureMelee) memory.AttackAction.Weapon = UtilityWeapon(unit, RuntimeBattleItem.MeleeBattleType);
         scan.PureMelee = pureMelee;
-        // The strafe option is off: the walk is a normal one.
-        var nodes = memory.AllPathFindingNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true).Nodes;
+        // (`bam` is the run when the strafe option is on and the unit wants to run.)
+        var nodes = memory.AllPathFindingNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true, bam: StrafeMoveType(unit)).Nodes;
         scan.Contact = unit.TurnsSinceSeenBy[(int)AiTargetFactionOf(unit)] == 0;
         // Check if I'm a turret. In this case I can skip everything about walking.
         if (!ArmorOf(unit).AllowsMoving || unit.Energy == 0)

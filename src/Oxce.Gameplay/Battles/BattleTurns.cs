@@ -61,6 +61,8 @@ internal sealed partial class BattleState
     internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
+        if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
+        if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         if (VisibilityScriptRefusal(content) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content) is { } combat) return combat;

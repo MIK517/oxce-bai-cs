@@ -154,6 +154,8 @@ internal sealed partial class BattleState
             if (pathThroughLift && targetPosition.Z > myPosition.Z && !mindControlled) enemyHasHighGround = true;
 
             var pathOfNode = new List<BattlePosition>();
+            // How often each enemy's visible tiles hold a tile (the reference walks the list for every tile of every path of every node; the list does not change during the think).
+            var visibleCounts = new Dictionary<int, Dictionary<int, int>>();
             foreach (var pu in nodes)
             {
                 var pos = pu.Position;
@@ -295,9 +297,14 @@ internal sealed partial class BattleState
                         if (bu.ReactionScore < remainingTimeUnits * unit.Stats.Reactions / (double)unit.Stats.TimeUnits) continue;
                         if (TileDistance(pathPosition, bu.RequiredPosition) > viewDistance) continue;
                         if (TileDistance(pathPosition, bu.RequiredPosition) > MaxExtenderRangeWith(bu, bu.TimeUnits)) continue;
-                        var pathTile = Map.TileIndex(pathPosition);
-                        foreach (var visible in bu.VisibleTiles)
-                            if (visible == pathTile) crossEnemyVision++;
+                        if (!visibleCounts.TryGetValue(bu.Id, out var counts))
+                        {
+                            // (sparse: a unit sees a small part of the map, and a map-sized array per enemy per think is a large object heap block)
+                            counts = [];
+                            foreach (var visible in bu.VisibleTiles) counts[visible] = counts.GetValueOrDefault(visible) + 1;
+                            visibleCounts[bu.Id] = counts;
+                        }
+                        crossEnemyVision += counts.GetValueOrDefault(Map.TileIndex(pathPosition));
                     }
                 }
                 if (!memory.Blaster && lineOfFire && haveTimeUnitsToAttack && !shouldHaveBeenAbleToAttack && (highestDamage > 0 || specialDoorCase) && !enemyHasHighGround)
@@ -658,7 +665,7 @@ internal sealed partial class BattleState
         {
             action.Target = FurthestToGoTowards(unit, travelTarget, memory.AllPathFindingNodes);
             action.Type = BattleActionType.Walk;
-            action.Run = WantToRun();
+            action.Run = WantToRun(unit);
         }
         else
         {
@@ -733,15 +740,13 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// <c>getReachableBy(_unit, _ranOutOfTUs, false, true)[position]</c>: the time units the unit would have left at the position by the tiles it could reach with all its time units (0 for none); as
-    /// <c>std::map::operator[]</c> does, a position that is not there is added with 0 to the unit's kept map.
+    /// <c>getReachableBy(_unit, _ranOutOfTUs, false, true)[position]</c>: the time units the unit would have left at the position by the tiles it could reach with all its time units (0 for none). The reference's
+    /// <c>operator[]</c> inserts into the copy <c>getReachableBy</c> returns, so the unit's kept map is left alone.
     /// </summary>
     private int ReachValueAt(BattleUnit unit, BattlePosition position, ClassicAiMemory memory)
     {
         var reach = ReachableBy(unit, unit, out var ranOut, false, true);
         memory.RanOutOfTimeUnits |= ranOut;
-        if (reach.TryGetValue(position, out var value)) return value;
-        if (reach is SortedDictionary<BattlePosition, int> kept) kept[position] = 0;
-        return 0;
+        return reach.GetValueOrDefault(position);
     }
 }

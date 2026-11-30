@@ -233,7 +233,7 @@ internal sealed class BattleProjectile
 
         if (_action.Type != BattleActionType.Hit)
         {
-            var dropoff = BattleState.CalculateLimits(_action.Weapon, _action.Type, out var upperLimit, out var lowerLimit);
+            var dropoff = BattleState.CalculateLimits(_action.Weapon, _action.Type, out var upperLimit, out var lowerLimit, _battle.Options.ExtenderAccuracy, _battle.Depth);
             var distance = realDistance / 16; // distance in tiles, but still fractional
             var accuracyLoss = 0.0;
             if (distance > upperLimit) accuracyLoss = (dropoff * (distance - upperLimit)) / 100;

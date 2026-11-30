@@ -83,7 +83,7 @@ internal sealed partial class BattleState
         var accuracy = FiringAccuracy(unit, weapon, type);
         var distanceSquared = DistanceSquaredBetween(unit.RequiredPosition, target.RequiredPosition);
         var distance = (int)Math.Ceiling(Math.Sqrt((float)distanceSquared));
-        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit);
+        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
         if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
         else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
         if (type == BattleActionType.Throw ? IsOutOfThrowRange(weapon, distanceSquared, Depth) : IsOutOfRange(weapon, distanceSquared)) accuracy = 0;

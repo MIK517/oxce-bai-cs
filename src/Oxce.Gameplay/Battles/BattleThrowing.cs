@@ -17,6 +17,9 @@ internal sealed partial class BattleState
     private const int SetFuseType = -1;
     private const int MaximumFuseTurns = 24;
 
+    /// <summary>The largest fixed fuse (<c>RuleItem::getFuseTimerDefault</c> of a fuse type below 64): a priming skill primes with any value the action can hold.</summary>
+    private const int MaximumFixedFuseTurns = 63;
+
     /// <summary>RuleItem::getFuseTimerDefault: a fixed fuse is its value, a settable or instant one 0, none -1 (cannot be primed).</summary>
     internal static int FuseTimerDefault(RuntimeBattleItem rule)
     {

@@ -18,6 +18,24 @@ public sealed class BattleAiMovesTests
 {
     private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
 
+    /// <summary>The attacks seam with nothing behind it: the escape and the ambush asked through <see cref="ClassicAiMoves"/> never attack, and one that did would fail the test.</summary>
+    private sealed class NoAttacks : IClassicAiAttacks
+    {
+        public bool PsiAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw new NotSupportedException();
+
+        public void WayPointAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw new NotSupportedException();
+
+        public bool SniperAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw new NotSupportedException();
+
+        public void SelectMeleeOrRanged(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw new NotSupportedException();
+
+        public void GrenadeAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw new NotSupportedException();
+
+        public void MeleeAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw new NotSupportedException();
+
+        public void ProjectileAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw new NotSupportedException();
+    }
+
     private static Arena Build(string global = "", string alienExtra = "", string unitExtra = "", string gun = "")
     {
         var arena = Duel(gun: gun, global: global, alienExtra: alienExtra, unitExtra: unitExtra);
@@ -872,7 +890,7 @@ public sealed class BattleAiMovesTests
         var arena = Walled(out var memory);
         memory.SpottingEnemies = 1;
         arena.Battle.Random = new ScriptedDraws();
-        var moves = new ClassicAiMoves(new UnportedClassicAiAttacks());
+        var moves = new ClassicAiMoves(new NoAttacks());
         moves.SetupAmbush(arena.Battle, arena.Alien, memory);
         Assert.Equal((BattleActionType.Walk, At(15, 13)), (memory.AmbushAction.Type, memory.AmbushAction.Target));
         moves.SetupEscape(arena.Battle, arena.Alien, memory);
@@ -887,7 +905,7 @@ public sealed class BattleAiMovesTests
         Nodes(arena, Node(0, 15, 12), Node(1, 5, 5));
         var memory = Reach(arena);
         arena.Battle.Random = new ScriptedDraws();
-        var moves = new ClassicAiMoves(new UnportedClassicAiAttacks());
+        var moves = new ClassicAiMoves(new NoAttacks());
         moves.SetupPatrol(arena.Battle, arena.Alien, memory);
         Assert.Equal(BattleActionType.Walk, memory.PatrolAction.Type);
         Assert.False(moves.FindFirePoint(arena.Battle, arena.Alien, memory));

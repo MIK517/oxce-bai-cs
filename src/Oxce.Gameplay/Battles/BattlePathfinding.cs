@@ -4,7 +4,7 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
-/// BattleActionMove: how a unit moves along a path. A player's walk is always <see cref="Normal"/>; the AI runs, strafes and sneaks, and
+/// BattleActionMove: how a unit moves along a path. A player's walk is <see cref="Normal"/> (Ctrl and Alt make a run, a strafe or a sneak only under a mod-fixed <c>strafe</c>, and the client sends no such walk: Phase 8's input); the AI runs, strafes and sneaks, and
 /// plans the waypoints of a guided missile with <see cref="Missile"/> (only <see cref="BattlePathfinder.CalculateMissile"/> takes it).
 /// </summary>
 internal enum BattleActionMove
@@ -326,6 +326,11 @@ internal sealed class BattlePathfinder
         }
         return false;
     }
+
+    private OpenSet? _reachOpen;
+    private Node[]? _reachOpenNodes;
+    private readonly List<int> _reachBuffer = [];
+    private long[] _sortKeys = [];
 
     /// <summary>Every node unchecked and out of the open set, before a search.</summary>
     private static void ResetNodes(Node[] nodes)
@@ -993,9 +998,13 @@ internal sealed class BattlePathfinder
         var startTile = Tile(start);
         if (startTile < 0) throw new InvalidOperationException($"The start {start} is outside the map.");
         Connect(nodes, startTile, default, -1, 0);
-        var unvisited = new OpenSet(nodes);
+        // The open set and the visited list are the pathfinder's own and kept: the brutal AI searches the whole map several times a think, and the search does not nest.
+        if (!ReferenceEquals(_reachOpenNodes, nodes)) (_reachOpen, _reachOpenNodes) = (new OpenSet(nodes), nodes);
+        var unvisited = _reachOpen!;
+        unvisited.Clear();
         unvisited.Push(startTile);
-        var reachable = new List<int>();
+        var reachable = _reachBuffer;
+        reachable.Clear();
         var size = _map.TileCount;
         var maxTilesToReturn = size;
         if (_options.AiPerformanceOptimization)
@@ -1034,10 +1043,21 @@ internal sealed class BattlePathfinder
             if (justCheckIfAnyMovementIsPossible && reachable.Count > 1) break;
         }
 
-        var sorted = reachable.OrderBy(tile => nodes[tile].Cost.Time).ThenBy(tile => nodes[tile].Cost.Energy)
-            .Select(tile => new BattleReachableNode(_map.PositionOf(tile), nodes[tile].Cost,
-                nodes[tile].Previous >= 0 ? _map.PositionOf(nodes[tile].Previous) : null, nodes[tile].PreviousDirection))
-            .ToArray();
+        // The order is the time, then the energy, then the order the nodes were visited in (the stable sort of the earlier OrderBy and ThenBy): each node is one key, sorted as numbers.
+        var keys = _sortKeys.Length >= reachable.Count ? _sortKeys : _sortKeys = new long[Math.Max(reachable.Count, _sortKeys.Length * 2)];
+        for (var visit = 0; visit < reachable.Count; visit++)
+        {
+            var visited = nodes[reachable[visit]].Cost;
+            keys[visit] = (((long)visited.Time + 32768) << 40) | (((long)visited.Energy + 32768) << 24) | (uint)visit;
+        }
+        Array.Sort(keys, 0, reachable.Count);
+        var sorted = new BattleReachableNode[reachable.Count];
+        for (var at = 0; at < sorted.Length; at++)
+        {
+            var tile = reachable[(int)(keys[at] & 0xFFFFFF)];
+            ref var node = ref nodes[tile];
+            sorted[at] = new BattleReachableNode(_map.PositionOf(tile), node.Cost, node.Previous >= 0 ? _map.PositionOf(node.Previous) : null, node.PreviousDirection);
+        }
         return new BattleReachability(sorted, ranOutOfTimeUnits);
     }
 }

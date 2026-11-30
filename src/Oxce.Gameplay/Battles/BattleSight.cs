@@ -24,8 +24,8 @@ internal enum BattleVoxelType
 /// (<c>calculateLineTile</c>), <c>canTargetUnit</c>, <c>getSightOriginVoxel</c>, <c>getOriginVoxel</c> for a snap shot, <c>visible</c>, and the
 /// field of view (<c>calculateTilesInFOV</c>, <c>calculateUnitsInFOV</c>, both <c>calculateFOV</c> forms and <c>recalculateFOV</c>). It reads the
 /// battle's map, units and light cache and changes the units' sight lists, spotting fields and the map's visibility and discovery. The user
-/// options it reads (<c>strafe</c>, <c>battleRealisticAccuracy</c>, <c>oxceEnableOffCentreShooting</c>, <c>aiCheatMode</c>) are at their defaults
-/// (off), so the turret-direction, off-centre and cheating branches are not ported. One instance serves one operation, as it keeps the event
+/// options it reads are <c>strafe</c> (a unit with a turret sees by the turret's direction; a mod can fix it on), <c>battleRealisticAccuracy</c> and
+/// <c>oxceEnableOffCentreShooting</c> (off: a mod that fixes either on is refused, <c>battle.fixed-option-unsupported</c>, so the off-centre branches are not ported) and <c>aiCheatMode</c>. One instance serves one operation, as it keeps the event
 /// sector the reference keeps in the engine.
 /// </summary>
 internal sealed partial class BattleSight
@@ -601,8 +601,10 @@ internal sealed partial class BattleSight
     public void CalculateTilesInFov(BattleUnit unit, BattlePosition? eventPosition = null, int eventRadius = 0)
     {
         var eventAt = eventPosition ?? Invalid;
-        var direction = unit.Direction;
-        if (eventRadius == 1 && !unit.CheckViewSector(eventAt)) return; // The event wasn't meant for us and/or visible for us.
+        // Options::strafe with a turret: the view cone follows the turret.
+        var useTurretDirection = _battle.Options.Strafe && unit.TurretType > -1;
+        var direction = useTurretDirection ? unit.DirectionTurret : unit.Direction;
+        if (eventRadius == 1 && !unit.CheckViewSector(eventAt, useTurretDirection)) return; // The event wasn't meant for us and/or visible for us.
         if (unit.IsOut)
         {
             unit.ClearVisibleTiles(_map);
@@ -692,6 +694,8 @@ internal sealed partial class BattleSight
     {
         var eventAt = eventPosition ?? Invalid;
         var oldCount = unit.UnitsSpottedThisTurn.Count;
+        // Options::strafe with a turret: the view cone follows the turret.
+        var useTurretDirection = _battle.Options.Strafe && unit.TurretType > -1;
         if (unit.IsOut) return false;
         var self = unit.RequiredPosition;
         if (SetupEventVisibilitySector(self, eventAt, eventRadius))
@@ -715,7 +719,7 @@ internal sealed partial class BattleSight
                     var toCheck = new BattlePosition(otherPosition.X + x, otherPosition.Y + y, otherPosition.Z);
                     // If we can now find any unit within the arc defined by the event tangent points, its visibility may have been affected.
                     if (!InEventVisibilitySector(toCheck)) continue;
-                    if (!unit.CheckViewSector(toCheck))
+                    if (!unit.CheckViewSector(toCheck, useTurretDirection))
                     {
                         // Unit within the arc but not in the view sector: if it just walked out we need to remove it.
                         notInViewSector++;

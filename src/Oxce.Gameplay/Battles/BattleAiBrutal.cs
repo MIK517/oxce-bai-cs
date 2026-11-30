@@ -35,13 +35,40 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// <c>AIModule::maxExtenderRangeWith</c> (<c>battleUFOExtenderAccuracy</c> is off): the range of the unit's main hand weapon, 1 for a melee weapon and 0 without one; the time units do not
-    /// change it.
+    /// <c>AIModule::maxExtenderRangeWith</c>: without <c>battleUFOExtenderAccuracy</c> the range of the unit's main hand weapon, 1 for a melee weapon and 0 without one (the time units do
+    /// not change it); with it the highest range of a mode the unit can pay with fewer than the time units (the aimed, snap and auto ranges, the throw range of a grenade, 1 for a melee cost),
+    /// at most the weapon's maximum range.
     /// </summary>
     internal int MaxExtenderRangeWith(BattleUnit unit, int timeUnits)
     {
         if (MainHandWeapon(unit) is not { } weapon) return 0;
-        return weapon.Rule.BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : weapon.BattleRule.Combat.MaxRange;
+        var combat = weapon.BattleRule.Combat;
+        if (!Options.ExtenderAccuracy) return weapon.Rule.BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : combat.MaxRange;
+        var costs = weapon.BattleRule.ActionCosts;
+        var highest = 0;
+        // (the rule's cost must be positive, then the unit's own cost of the mode must be under the time units)
+        bool Affordable(string key, BattleActionType type) => costs.Of(key).Cost.Time > 0 && unit.ActionCost(costs, type).Time < timeUnits;
+        if (Affordable(RuntimeItemActionCosts.Aimed, BattleActionType.AimedShot)) highest = combat.Aimed.Range;
+        if (Affordable(RuntimeItemActionCosts.Snap, BattleActionType.SnapShot)) highest = Math.Max(highest, combat.Snap.Range);
+        if (Affordable(RuntimeItemActionCosts.Auto, BattleActionType.AutoShot)) highest = Math.Max(highest, combat.Auto.Range);
+        if (weapon.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType && Affordable(RuntimeItemActionCosts.Throw, BattleActionType.Throw)) highest = Math.Max(highest, combat.ThrowRange);
+        if (Affordable(RuntimeItemActionCosts.Melee, BattleActionType.Hit)) highest = Math.Max(highest, 1);
+        return Math.Min(highest, combat.MaxRange);
+    }
+
+    /// <summary>
+    /// With <c>battleUFOExtenderAccuracy</c> the AI's own score loses accuracy past the mode's range and below the minimum range (<c>brutalScoreFiringMode</c> and <c>damagePotential</c>;
+    /// a throw is never scored by it). The player's shots do it in <see cref="CalculateLimits"/>.
+    /// </summary>
+    internal float ExtenderDropoff(BattleItem weapon, BattleActionType type, float distance, float accuracy)
+    {
+        if (!Options.ExtenderAccuracy || type == BattleActionType.Throw) return accuracy;
+        var combat = weapon.BattleRule.Combat;
+        var upperLimit = type == BattleActionType.AimedShot ? combat.Aimed.Range : type == BattleActionType.AutoShot ? combat.Auto.Range : combat.Snap.Range;
+        var lowerLimit = combat.MinRange;
+        if (distance > upperLimit) accuracy -= (distance - upperLimit) * combat.Dropoff;
+        else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * combat.Dropoff;
+        return accuracy;
     }
 
     /// <summary>
@@ -153,6 +180,7 @@ internal sealed partial class BattleState
 
                 // Get base accuracy for the action
                 float accuracy = FiringAccuracy(unit, weapon, type);
+                accuracy = ExtenderDropoff(weapon, type, distance, accuracy);
                 if (combat.NoLosAccuracyPenalty != -1)
                 {
                     var targetArmor = ArmorOf(target);

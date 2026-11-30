@@ -85,7 +85,7 @@ public sealed class BattleAiBrutalMoveTests
         // In peak mode the node whose previous node the start sees is the answer: here the whole open way is in sight, so the target itself.
         Assert.Equal(At(10, 10), arena.Battle.ClosestToGoTowards(arena.Alien, At(10, 10), nodes, from, peakMode: true));
         Assert.Equal(from, arena.Battle.ClosestToGoTowards(arena.Alien, At(10, 10), [], from));
-        Assert.False(BattleState.WantToRun());
+        Assert.False(arena.Battle.WantToRun(arena.Alien));
     }
 
     // ---- isPathToPositionSave ----
@@ -214,6 +214,61 @@ public sealed class BattleAiBrutalMoveTests
     }
 
     [Fact]
+    public void ASoldierMindControlledByTheAliensThinksWithTheBrutalAiAsASweepingUnitAgainstItsOwnSide()
+    {
+        // A soldier converted to the hostile side (its original faction is X-COM) is a brutal unit of that side (the option is for the side) and runs `BrutalThink`: the aliens are its allies and the
+        // other soldier its enemy, which it walks to as near as it can (the mind control makes it a sweeping unit) and ends its turn.
+        var arena = Build();
+        var converted = arena.Soldier;
+        converted.OriginalFaction = BattleFaction.Player;
+        converted.Faction = BattleFaction.Hostile;
+        converted.Ai = new BattleAiState(BattleFaction.Hostile);
+        GunFor(arena.Battle, converted);
+        converted.Energy = converted.TimeUnits = 60;
+        converted.Stats = converted.Stats with { TimeUnits = 60, Stamina = 60 };
+        var enemy = Extra(arena, 90, BattleFaction.Player, 10, 20);
+        enemy.OriginalFaction = BattleFaction.Player;
+        Assert.True(arena.Battle.UsesBrutalAi(converted));
+        var action = new BattleAiAction(converted, 3);
+        enemy.TileLastSpottedBy[Hostile] = arena.Tile(10, 20);
+        arena.Battle.BrutalThink(converted, action);
+        Assert.Equal(BattleActionType.Walk, action.Type);
+        Assert.Equal(enemy.RequiredPosition, action.Target);
+        Assert.True(converted.Ai.WantToEndTurn);
+    }
+
+    [Fact]
+    public void AUnitThatIsSeenDoesNotTurnToTheOneThatSeesItWhenItSeesAnEnemyItself()
+    {
+        // The reference's think counts the visible enemies for every unit before the brutal dispatch, so a seen unit that sees a target has a count and keeps its facing.
+        var arena = Build(armed: false);
+        // It faces a little off the way to the soldier, whom it still sees, so the turn to the seer would be a different direction.
+        arena.Alien.SetDirection(5);
+        arena.Soldier.AddToVisibleUnits(arena.Alien.Id);
+        arena.Alien.AddToVisibleUnits(arena.Soldier.Id);
+        arena.Soldier.TurnsSinceSpotted[(int)BattleFaction.Hostile] = 0;
+        var action = Think(arena, seen: true);
+        Assert.True(arena.Alien.Ai!.Classic!.VisibleEnemies > 0);
+        Assert.NotEqual(BattleActionType.Turn, action.Type);
+    }
+
+    [Fact]
+    public void AUnitThatCheatsInItsMovementDoesNotTurnToTheOneThatSeesItEvenWhenItSeesNobody()
+    {
+        var arena = Build(cheat: 1);
+        arena.Alien.SetDirection(2);
+        arena.Soldier.AddToVisibleUnits(arena.Alien.Id);
+        var action = Think(arena);
+        Assert.Equal(0, arena.Alien.Ai!.Classic!.VisibleEnemies);
+        Assert.NotEqual(BattleActionType.Turn, action.Type);
+        // The same unit without the cheat turns.
+        var plain = Build();
+        plain.Alien.SetDirection(2);
+        plain.Soldier.AddToVisibleUnits(plain.Alien.Id);
+        Assert.Equal(BattleActionType.Turn, Think(plain).Type);
+    }
+
+    [Fact]
     public void ASweepingUnitWalksAsNearTheEnemyAsItCanAndEndsItsTurnThere()
     {
         // A Leeroy Jenkins unit takes no cover and no peek: the fallback is the tile the cheapest walk from the enemy reaches, here the enemy's own tile.
@@ -227,6 +282,111 @@ public sealed class BattleAiBrutalMoveTests
         seeing.Alien.AddToVisibleUnits(seeing.Soldier.Id);
         Think(seeing);
         Assert.False(seeing.Alien.Ai!.WantToEndTurn);
+    }
+
+    [Fact]
+    public void UnderTheStrafeOptionAUnitWithEnergyToSpareWantsToRunAndItsThinkSearchesAndWalksAsARun()
+    {
+        // AIModule::wantToRun: the option, an armor that allows running, and more energy per time unit than the run costs (runPercent 75 time, 75 energy: a ratio of 1).
+        var arena = Build(unitExtra: "    isLeeroyJenkins: true\n");
+        arena.Alien.Energy = 90;
+        Assert.False(arena.Battle.WantToRun(arena.Alien));
+        var walking = Think(arena);
+        Assert.False(walking.Run);
+        var walkNodes = arena.Alien.Ai!.Classic!.AllPathFindingNodes;
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        Assert.True(arena.Battle.WantToRun(arena.Alien));
+        arena.Alien.Energy = 60;
+        Assert.False(arena.Battle.WantToRun(arena.Alien));
+        arena.Alien.Energy = 90;
+        arena.Alien.TimeUnits = 0;
+        Assert.False(arena.Battle.WantToRun(arena.Alien));
+        arena.Alien.TimeUnits = 60;
+        var running = Think(arena);
+        Assert.Equal((BattleActionType.Walk, true), (running.Type, running.Run));
+        // The search the think made was a run's: the same tile costs less of the time units (75 of every 100).
+        var runNodes = arena.Alien.Ai!.Classic!.AllPathFindingNodes;
+        var far = arena.Soldier.RequiredPosition;
+        Assert.True(runNodes.First(node => node.Position == far).Cost.Time < walkNodes.First(node => node.Position == far).Cost.Time);
+    }
+
+    [Fact]
+    public void BrutalAiAtTwoMakesEveryHostileUnitALeeroyJenkinsAndOneDoesNot()
+    {
+        // BattleUnit::isLeeroyJenkins: a hostile unit when brutalAI (or brutalCivilians, a quirk of the reference) is 2: no cover, no peek, the walk towards the enemy and the end of the turn.
+        foreach (var option in new[] { "brutalAI", "brutalCivilians" })
+        {
+            var arena = Build();
+            arena.Battle.Options = arena.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { [option] = "2" });
+            var action = Think(arena);
+            Assert.Equal((BattleActionType.Walk, arena.Soldier.RequiredPosition, true), (action.Type, action.Target, arena.Alien.Ai!.WantToEndTurn));
+        }
+        var one = Build();
+        one.Battle.Options = one.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { ["brutalAI"] = "1" });
+        Assert.False(one.Battle.Options.Pathing.HostileLeeroyJenkins);
+        var plain = Think(one);
+        Assert.NotEqual((BattleActionType.Walk, one.Soldier.RequiredPosition, true), (plain.Type, plain.Target, one.Alien.Ai!.WantToEndTurn));
+    }
+
+    [Fact]
+    public void UnderTheStrafeOptionAUnitThatCanOnlyAffordARunsStepFindsAnyMovementPossible()
+    {
+        // AIModule::isAnyMovementPossible searches as a run when the unit wants to run: a step that costs 4 does not fit in 3 time units, three quarters of it does.
+        var arena = Build();
+        arena.Alien.Energy = 90;
+        arena.Alien.TimeUnits = 3;
+        Assert.False(arena.Battle.IsAnyMovementPossible(arena.Alien));
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        Assert.True(arena.Battle.WantToRun(arena.Alien));
+        Assert.True(arena.Battle.IsAnyMovementPossible(arena.Alien));
+    }
+
+    [Fact]
+    public void UnderTheExtenderAccuracyOptionTheAiRangesByTheModesItCanPayAndScoresTheDropoffPastThem()
+    {
+        // AIModule::maxExtenderRangeWith: without the option the weapon's maximum range; with it the highest range of a mode the unit can pay with fewer than the time units given
+        // (a snap and an auto shot cost 12 of the 60, an aimed one 24).
+        var arena = Build();
+        var (_, gun) = Armed(arena);
+        var battle = arena.Battle;
+        Assert.Equal((200, 200, 200), (battle.MaxExtenderRangeWith(arena.Alien, 5), battle.MaxExtenderRangeWith(arena.Alien, 13), battle.MaxExtenderRangeWith(arena.Alien, 25)));
+        Assert.Equal(100f, battle.ExtenderDropoff(gun, BattleActionType.SnapShot, 20f, 100f));
+        battle.Options = battle.Options with { ExtenderAccuracy = true };
+        Assert.Equal((0, 15, 200), (battle.MaxExtenderRangeWith(arena.Alien, 5), battle.MaxExtenderRangeWith(arena.Alien, 13), battle.MaxExtenderRangeWith(arena.Alien, 25)));
+        // The score loses the weapon's dropoff (2) per tile past the range of the mode (snap 15, auto 7, aimed 200), never for a throw.
+        Assert.Equal((100f, 90f, 94f, 100f, 100f), (battle.ExtenderDropoff(gun, BattleActionType.SnapShot, 15f, 100f), battle.ExtenderDropoff(gun, BattleActionType.SnapShot, 20f, 100f),
+            battle.ExtenderDropoff(gun, BattleActionType.AutoShot, 10f, 100f), battle.ExtenderDropoff(gun, BattleActionType.AimedShot, 20f, 100f), battle.ExtenderDropoff(gun, BattleActionType.Throw, 250f, 100f)));
+        // The player's shots take the mode's range too (RuleItem::calculateLimits), a throw's the dropoff range by the depth.
+        BattleState.CalculateLimits(gun, BattleActionType.SnapShot, out var plain, out _);
+        BattleState.CalculateLimits(gun, BattleActionType.SnapShot, out var snap, out _, extenderAccuracy: true);
+        BattleState.CalculateLimits(gun, BattleActionType.Throw, out var thrown, out _, extenderAccuracy: true, depth: 1);
+        Assert.Equal((200, 15, gun.BattleRule.Combat.UnderwaterThrowDropoffRange), (plain, snap, thrown));
+    }
+
+    [Fact]
+    public void UnderTheExplosionHeightOptionTheAiCountsABlastOnAnotherLevelInItsEstimate()
+    {
+        // AIModule::explosiveEfficacy: "don't go kamikaze" when the attacker is within battleExplosionHeight levels of the target, which is the same level only at the default 0.
+        var arena = Build();
+        arena.Alien.Morale = 20;
+        var above = arena.Soldier.RequiredPosition with { Z = 1 };
+        var flat = arena.Battle.ExplosiveEfficacy(above, arena.Alien, 30, 0);
+        arena.Battle.Options = arena.Battle.Options with { ExplosionHeight = 3 };
+        Assert.True(arena.Battle.ExplosiveEfficacy(above, arena.Alien, 30, 0) < flat);
+    }
+
+    [Fact]
+    public void AnArmorThatForbidsRunningNeverWantsToRun()
+    {
+        var arena = Build(unitExtra: "    isLeeroyJenkins: true\n");
+        arena.Alien.Energy = 90;
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        Assert.True(arena.Battle.WantToRun(arena.Alien));
+        var closed = Build(unitExtra: "    isLeeroyJenkins: true\n", more: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n",
+            "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowsRunning: false\n"));
+        closed.Alien.Energy = 90;
+        closed.Battle.Options = closed.Battle.Options with { Strafe = true };
+        Assert.False(closed.Battle.WantToRun(closed.Alien));
     }
 
     [Fact]

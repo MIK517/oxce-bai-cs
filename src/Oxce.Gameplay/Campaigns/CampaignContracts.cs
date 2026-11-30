@@ -80,7 +80,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
 
     // OptionInfo::load's `ss >> std::dec >> i`: leading whitespace, an optional sign and decimal digits; a failed
     // extraction stores 0 and an out-of-range value the nearest limit.
-    private static int ReadFixedInteger(string value)
+    internal static int ReadFixedInteger(string value)
     {
         var text = value.AsSpan();
         var index = 0;
@@ -96,7 +96,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
         return (int)Math.Clamp(signed, int.MinValue, int.MaxValue);
     }
 
-    private static bool ReadFixedBoolean(string value)
+    internal static bool ReadFixedBoolean(string value)
     {
         var text = value.AsSpan();
         var start = 0;

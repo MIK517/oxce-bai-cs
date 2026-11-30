@@ -26,7 +26,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         ('a', "battle.abort-unsupported", "Phase 7 branch 7"),
         ('s', "battle.unit-stats-unsupported", "Phase 8 (UnitInfoState)"),
         ('o', "battle.options-unsupported", "Phase 8 (options, pause and save screens)"),
-        ('m', "battle.minimap-unsupported", "Phase 7 branch 8 or Phase 8"),
+        ('m', "battle.minimap-unsupported", "Phase 8"),
     ];
 
     /// <summary>
@@ -81,6 +81,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     public BattlescapeClient(BattleUiContext context) : base(context)
     {
+        // What the feed heard before this screen existed (on the geoscape, or in an earlier battle) is not this battle's.
+        Context.Feed?.Take();
         Context.Model.Refresh();
         Opened();
         Changed();

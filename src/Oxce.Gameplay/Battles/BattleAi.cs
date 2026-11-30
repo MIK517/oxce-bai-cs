@@ -16,8 +16,8 @@ internal sealed partial class BattleState
     /// <summary>AIAttackWeight's <c>AIW_SCALE</c>: the base scale of attack weights.</summary>
     private const int AiWeightScale = 100;
 
-    /// <summary><c>Options::battleExplosionHeight</c> (0): the levels above or below an explosion that it still reaches in the AI's estimate.</summary>
-    private const int AiExplosionHeight = 0;
+    /// <summary><c>Options::battleExplosionHeight</c> (0 by default): the levels above or below an explosion that it still reaches in the AI's estimate (the option as it is, not clamped).</summary>
+    private int AiExplosionHeight => Options.ExplosionHeight;
 
     /// <summary>
     /// <c>AIModule::_targetFaction</c> of the unit: the side its AI module aims at (a unit that began on X-COM's or the civilians' side aims at the aliens, an alien
@@ -91,14 +91,11 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// AIModule::shouldAvoidMeleeRange: a unit that can only reach one tile with its main weapon never does; else, with close quarters combat on, one avoids an
-    /// enemy whose armor makes a melee threat unless its own armor ignores that. (<c>battleUFOExtenderAccuracy</c> is off: the extended range is the weapon's
-    /// maximum range, a melee weapon's is 1.)
+    /// enemy whose armor makes a melee threat unless its own armor ignores that (<see cref="MaxExtenderRangeWith"/>).
     /// </summary>
     internal bool ShouldAvoidMeleeRange(BattleUnit unit, BattleUnit enemy)
     {
-        var weapon = MainHandWeapon(unit);
-        var maxRange = weapon is null ? 0 : weapon.Rule.BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : weapon.BattleRule.Combat.MaxRange;
-        if (maxRange == 1) return false;
+        if (MaxExtenderRangeWith(unit, MaxTimeUnitsOf(unit)) == 1) return false;
         return RequiredRules.Campaign.Combat.EnableCloseQuartersCombat != 0 && !(ArmorOf(unit).IgnoresMeleeThreat ?? false) && (ArmorOf(enemy).CreatesMeleeThreat ?? true);
     }
 

@@ -59,6 +59,12 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
         "A unit's time, energy, health, mana, morale or stun recovery is scripted (the armor's or a soldier bonus's, or a global event); recovery scripts arrive with Phase 7 branch 8.");
 
+    internal static readonly CampaignReason AutoCombatUnsupported = new("battle.auto-combat-unsupported",
+        "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");
+
+    internal static readonly CampaignReason FixedOptionUnsupported = new("battle.fixed-option-unsupported",
+        "A loaded mod fixes a battle option on that the battle rules model only off (battleRealisticAccuracy, oxceEnableOffCentreShooting, battleAutoEnd, battleInstantGrenade, weaponSelfDestruction or instantPrime); their rules arrive with Phase 8's options.");
+
     internal static readonly CampaignReason EnvironmentalConditionItemUnknown = new("battle.environmental-condition-item-unknown",
         "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it.");
 }
@@ -109,7 +115,7 @@ internal static class BattlePrimeReasons
         "The item does not offer this action to this unit: it has no fuse, no time cost or no action name for it, it is already primed (or not primed for the unprime), or the unit lacks the psi skill or the mana feature the item needs.");
 
     internal static readonly CampaignReason TurnsInvalid = new("battle.prime-turns-invalid",
-        "An item with a settable fuse is primed for 0 to 23 turns (a priming skill's value is also -1 for the cancelled prime grenade menu, which primes nothing).");
+        "An item with a settable fuse is primed for 0 to 23 turns (a priming skill's value is also -1 for the cancelled prime grenade menu, which primes nothing, or the 0 to 63 turns of a fixed fuse the action menu left in the action).");
 
     internal static readonly CampaignReason FuseTypeUnknown = new("battle.prime-fuse-type-unknown",
         "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with.");

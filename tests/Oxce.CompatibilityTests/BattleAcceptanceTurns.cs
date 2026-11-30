@@ -27,11 +27,19 @@ internal static class BattleAcceptanceTurns
     /// <summary>The cost of the end turn command, with the AI's turn in it, in microseconds in the build that ran (<c>Build</c>): the first turn, the median and the slowest of the turns played.</summary>
     internal sealed record Timing(string Label, string Build, string Size, int Tiles, int Units, int AiUnits, int Turns, double FirstUs, double MedianUs, double MaxUs, double[] TurnUs);
 
-    /// <summary>The player's turns (by index) a battle is saved and loaded again at: the first, which every battle plays, and a later one.</summary>
-    private static readonly int[] ReloadTurns = [0, 3];
+    /// <summary>Whether a battle is saved and loaded again at the player's turn of this index: every turn in a Release build, the first and the fourth in a Debug one.</summary>
+    private static bool ReloadsAt(int turn) =>
+#if DEBUG
+        // Each reload plays its turn a second time, and a Debug build plays an AI turn in seconds to minutes: two turns are checked there.
+        turn is 0 or 3;
+#else
+        // The plan's "on each turn": the battle saves and reloads at every one of the player's turns.
+        true;
+#endif
 
     private static readonly object Gate = new();
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Compact = new() { IncludeFields = true };
 
     /// <summary>
     /// Ends up to <paramref name="turns"/> turns of the player. <paramref name="reload"/> writes the campaign as a save and loads it again (null skips the reload). A battle that has
@@ -60,7 +68,7 @@ internal static class BattleAcceptanceTurns
             BattleState? cloneBattle = null;
             IReadOnlyList<ICampaignEvent>? cloneEvents = null;
             string? cloneRefusal = null;
-            if (reload is not null && ReloadTurns.Contains(turn))
+            if (reload is not null && ReloadsAt(turn))
             {
                 Assert.Null(campaign.QuerySaveRefusal());
                 ForgetWhatTheSaveDrops(battle);
@@ -180,6 +188,8 @@ internal static class BattleAcceptanceTurns
             unit.PositionOfUpdate = new(-1, -1, -1);
             unit.MaxTimeUnitsOfUpdate = false;
             unit.RanOutOfTimeUnits = false;
+            // The AI module of a loaded unit is a new one (AIModule is not saved): what the classic AI remembered from its last think is gone.
+            if (unit.Ai is { } ai) ai.Classic = null;
         }
     }
 
@@ -193,8 +203,8 @@ internal static class BattleAcceptanceTurns
         Assert.Equal((live.Side, live.Turn, live.PendingOutcome is null), (reloaded.Side, reloaded.Turn, reloaded.PendingOutcome is null));
         reloaded.Validate(placement: false);
         for (var index = 0; index < Math.Min(liveEvents.Count, reloadedEvents.Count); index++)
-            Assert.True(liveEvents[index].ToString() == reloadedEvents[index].ToString(),
-                $"{label}, turn index {turn}: the reload's event {index} is {reloadedEvents[index]}, the live battle's {liveEvents[index]}.");
+            Assert.True(Describe(liveEvents[index]) == Describe(reloadedEvents[index]),
+                $"{label}, turn index {turn}: the reload's event {index} is {Describe(reloadedEvents[index])}, the live battle's {Describe(liveEvents[index])}.");
         Assert.Equal(liveEvents.Count, reloadedEvents.Count);
         Assert.Equal(live.Units.Count, reloaded.Units.Count);
         foreach (var unit in live.Units)
@@ -202,9 +212,22 @@ internal static class BattleAcceptanceTurns
             var other = reloaded.Units.Single(candidate => candidate.Id == unit.Id);
             Assert.True((unit.Position, unit.Health, unit.Status, unit.Direction, unit.TimeUnits, unit.Faction) == (other.Position, other.Health, other.Status, other.Direction, other.TimeUnits, other.Faction),
                 $"{label}, turn index {turn}: unit {unit.Id} ends at {other.Position} with {other.Health} health after a reload, at {unit.Position} with {unit.Health} without.");
+            Assert.True((unit.Energy, unit.Morale, unit.StunLevel, unit.Fire, unit.Kneeled, unit.FatalWounds.Sum()) == (other.Energy, other.Morale, other.StunLevel, other.Fire, other.Kneeled, other.FatalWounds.Sum()),
+                $"{label}, turn index {turn}: unit {unit.Id} ends with another energy, morale, stun, fire, kneel or wounds after a reload.");
         }
+        // The items (where each is, in whose hands, how it is loaded and primed) and the tiles' fire and smoke.
+        Assert.Equal(Items(live), Items(reloaded));
+        Assert.Equal(live.Map.TileCount, reloaded.Map.TileCount);
+        for (var tile = 0; tile < live.Map.TileCount; tile++)
+            Assert.True((live.Map.Fire(tile), live.Map.Smoke(tile)) == (reloaded.Map.Fire(tile), reloaded.Map.Smoke(tile)), $"{label}, turn index {turn}: tile {tile} burns or smokes otherwise after a reload.");
         Assert.Equal(liveCampaign.Capture().RandomState, reloadedCampaign.Capture().RandomState);
     }
+
+    /// <summary>An event as its data (the record's own text prints a list member as its type's name, so two events with different contents would read alike).</summary>
+    private static string Describe(ICampaignEvent raised) => raised.GetType().Name + JsonSerializer.Serialize(raised, raised.GetType(), Compact);
+
+    private static List<(int Id, string Type, string Slot, int Ammo, int Fuse, int? Owner, BattlePosition? Tile)> Items(BattleState battle) =>
+        [.. battle.Items.OrderBy(static item => item.Id).Select(static item => (item.Id, item.ItemType, item.Slot, item.AmmoQuantity, item.FuseTimer, item.OwnerUnitId, item.Tile))];
 
     /// <summary>The units each side's overview shows it: what a filtered event may name.</summary>
     private static Dictionary<BattleFaction, HashSet<int>> Seen(BattleState battle) =>

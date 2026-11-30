@@ -162,6 +162,20 @@ internal sealed partial class BattleState
     /// </summary>
     internal CampaignReason? UseSkillAction(BattleResearchGate research, int unitId, string skillId, int fuse = 0, bool aiming = false)
     {
+        var reason = UseSkillChoice(research, unitId, skillId, fuse, aiming);
+        // A result only (TileEngine::skillUse, handleAction's research, use, time unit and melee range checks) leaves targeting as it was: with an aim in progress the aim goes on as the skill's kind,
+        // whose click only turns the unit (a hit that found nobody makes the action none), and the result is shown.
+        if (!aiming || reason is not { Code: "battle.attack-refused", TextKey.Length: > 0 } || SelectionUnit(unitId, out var found) is not null) return reason;
+        var unit = found!;
+        var skill = OfferedSkill(unit, skillId)!;
+        var weapon = SkillWeapon(unit, skill, (BattleActionType)skill.TargetMode);
+        if (weapon is null || SkillAimKind((BattleActionType)skill.TargetMode) is not { } kind) return reason;
+        Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, reason.TextKey, CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints, TurnOnly: true, NoAction: kind == BattleAimKind.Hit));
+        return null;
+    }
+
+    private CampaignReason? UseSkillChoice(BattleResearchGate research, int unitId, string skillId, int fuse, bool aiming)
+    {
         ArgumentNullException.ThrowIfNull(research);
         ArgumentNullException.ThrowIfNull(skillId);
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
@@ -170,7 +184,7 @@ internal sealed partial class BattleState
         if (OfferedSkill(unit, skillId) is not { } skill) return BattleSkillReasons.NotOffered;
         var type = (BattleActionType)skill.TargetMode;
         // The client's value is the prime grenade menu's: a turn count of its buttons, or -1 for the cancelled menu (which primes nothing).
-        if (type == BattleActionType.Prime && fuse is < -1 or >= MaximumFuseTurns) return BattlePrimeReasons.TurnsInvalid;
+        if (type == BattleActionType.Prime && fuse is < -1 or > MaximumFixedFuseTurns) return BattlePrimeReasons.TurnsInvalid;
         var weapon = SkillWeapon(unit, skill, type);
         var cost = BattleActionCost.For(RequiredRules, type, unit, weapon, skill);
         var shortfall = cost.Shortfall();
@@ -227,7 +241,8 @@ internal sealed partial class BattleState
         }
         if (type == BattleActionType.Use && weapon.Rule.BattleType is RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType)
         {
-            Events.Add(new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
+            // With an aim in progress targeting is still set: the screen opens (handleAction uses the item) and the aim goes on as one of the use kind, whose click only turns the unit.
+            Events.Add(aiming ? new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true) : new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
             return RunSkillAction(unit, skill, () => UseItemAction(research, unit.Id, weapon.Id, default));
         }
         if (type == BattleActionType.Launch)
@@ -235,6 +250,15 @@ internal sealed partial class BattleState
             // The launch's own check, with the skill's cost and the time units left after the script.
             var unready = RunSkillAction(unit, skill, () => LaunchPrecheck(unit, weapon));
             if (unready is not null) return values.SpendCost ? Done() : unready;
+        }
+        // handleAction's BA_HIT branch only checks and pops: the time units, then a unit in the facing direction or a part of the terrain to strike (else STR_THERE_IS_NO_ONE_THERE, and the action
+        // becomes none). With an aim in progress (targeting still set) nothing strikes and the aim goes on as a hit one whose click only turns the unit.
+        if (type == BattleActionType.Hit && aiming)
+        {
+            if (!ValidMeleeRange(unit.RequiredPosition, unit.Direction, unit, null, out _) && !ValidTerrainMeleeRange(unit, weapon, false, out _, out _))
+                return BattleAttackReasons.ForMessage(BattleAttackReasons.NoOneThere);
+            Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
+            return null;
         }
         // An instant grenade (<c>BA_THROW</c> of a grenade) is armed by the choice itself (<c>setFuseTimer(0)</c>, <c>setFuseEnabled(true)</c>).
         if (instantGrenade)
@@ -280,7 +304,7 @@ internal sealed partial class BattleState
     /// after the turn) and, finding no ammunition for the action, stops. The skill's cost is not paid. Only a skill's attack reaches it (<see cref="SkillAttack"/> found the skill, the action and the
     /// weapon). A click that changed nothing and has no message to show is <see cref="BattleAttackReasons.NotPerformed"/>.
     /// </summary>
-    internal CampaignReason? SkillTargetAction(int unitId, int itemId, BattleAimKind kind, BattlePosition target)
+    internal CampaignReason? SkillTargetAction(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool noAction = false)
     {
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
         var unit = found!;
@@ -293,7 +317,8 @@ internal sealed partial class BattleState
         PushFront(turn);
         RunStates();
         // ProjectileFlyBState::init: the time units are tested after the turn took its own; the message is the projectile state's, then the turn's.
-        var message = cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None ? ShortfallMessage(shortfall) : turn.Result;
+        // (a hit that found nobody is an action of none: ProjectileFlyBState tests no cost and finds no ammunition to ask for)
+        var message = !noAction && cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None ? ShortfallMessage(shortfall) : turn.Result;
         if (!turn.Changed) return message.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(message);
         if (message.Length != 0) Events.Add(new UnitAttackStopped(unit.Id, weapon.Id, kind, message));
         MarkChanged();

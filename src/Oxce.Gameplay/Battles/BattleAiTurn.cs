@@ -283,8 +283,8 @@ internal sealed partial class BattleState
         {
             var pathfinder = new BattlePathfinder(this, RequiredRules);
             var move = action.Run ? BattleActionMove.Run : BattleActionMove.Normal;
-            // The path is found as a normal walk (only the brutal AI's wantToRun changes it); the steps are paid by the action's move type (UnitWalkBState).
-            pathfinder.Plan(unit, action.Target, BattleActionMove.Normal);
+            // The path is found as a normal walk unless the brutal AI wants to run under the strafe option (handleAI's own test); the steps are paid by the action's move type (UnitWalkBState).
+            pathfinder.Plan(unit, action.Target, AiPlanMove(unit));
             if (pathfinder.StartDirection != -1)
             {
                 // The unit is told about the units it sees only through the walk's own stop; a refusal here is a first step that could not be paid.
@@ -489,7 +489,7 @@ internal sealed partial class BattleState
         return best;
     }
 
-    /// <summary><c>AIModule::isAnyMovementPossible</c>: the unit can reach any tile besides its own (with all its time units and energy; the strafe option is off).</summary>
+    /// <summary><c>AIModule::isAnyMovementPossible</c>: the unit can reach any tile besides its own (with all its time units and energy; as a run when the strafe option is on and it wants to).</summary>
     internal bool IsAnyMovementPossible(BattleUnit unit) =>
-        AiPathfinder.FindReachableNodes(unit, new BattleActionCost(unit), false, null, true).Nodes.Count > 1;
+        AiPathfinder.FindReachableNodes(unit, new BattleActionCost(unit), false, null, true, bam: StrafeMoveType(unit)).Nodes.Count > 1;
 }

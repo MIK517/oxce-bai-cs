@@ -169,19 +169,19 @@ internal static class BattleInventoryReasons
         "The item has no fuse, or no time cost to prime or unprime it.");
 
     internal static readonly CampaignReason LayoutScreensUnsupported = new("battle.inventory-layout-screens-unsupported",
-        "Saving and loading named inventory layouts is not ported yet.");
+        "Saving and loading named inventory layouts is not ported yet (Phase 8, the remaining inventory flows).");
 
     internal static readonly CampaignReason ClearUnsupported = new("battle.inventory-clear-unsupported",
-        "Clearing a unit's inventory to the ground is not ported yet.");
+        "Clearing a unit's inventory to the ground is not ported yet (Phase 8, the remaining inventory flows).");
 
     internal static readonly CampaignReason AutoEquipUnsupported = new("battle.inventory-autoequip-unsupported",
-        "Automatic equipping from the inventory screen is not ported yet.");
+        "Automatic equipping from the inventory screen is not ported yet (Phase 8, the remaining inventory flows).");
 
     internal static readonly CampaignReason TemplateUnsupported = new("battle.inventory-template-unsupported",
-        "Applying and creating inventory templates, which write the soldier's personal layout, is not ported yet.");
+        "Applying and creating inventory templates, which write the soldier's personal layout, is not ported yet (Phase 8, the soldiers' layouts and the remaining inventory flows).");
 
     internal static readonly CampaignReason RenameUnsupported = new("battle.inventory-rename-unsupported",
-        "Renaming a soldier from the inventory screen is not ported yet.");
+        "Renaming a soldier from the inventory screen is not ported yet (Phase 8, the remaining inventory flows).");
 
     internal static CampaignReason For(InventoryFeature feature) => feature switch
     {

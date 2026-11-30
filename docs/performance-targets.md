@@ -68,6 +68,21 @@ first representative scenarios. AI turns may legitimately exceed one display fra
 but input, rendering, and audio must remain responsive while bounded background or
 incremental work proceeds.
 
+### Battle AI turns
+
+The first representative scenario is Phase 7 branch 6 S28 ([baselines](performance-baselines.md#battle-ai-turns-branch-6-s28-2026-11-29)):
+the `EndTurn` command with the AI's whole turn in it, on the acceptance battles and the private active-battle saves.
+
+| Scenario | Measured (Release, Windows) | Status |
+|---|---:|---|
+| One AI turn, 4 to 7 aliens on a 40x40 map | 0.7–1.3 s | Exceeds one frame; no budget is set. |
+| One AI turn, 19 to 25 aliens on a 50x50 to 60x60 map | 5–11 s (the first turn the slowest) | Exceeded. Reason: the turn runs inside one host command (ADR 0038: a command resolves a whole action and its events are replayed), and the brutal AI scores every tile each alien can reach (the reference's algorithm; [profile](performance-baselines.md#battle-ai-turns-branch-6-s28-2026-11-29)). The client's frame loop sends the command, so input, rendering and audio wait for it. |
+
+No branch, phase or ADR yet assigns the responsiveness (an AI turn run off the frame loop or in bounded steps, with the
+command's result delivered when it ends) or a budget for the turn; the plan's phase 9 names "performance tuning using
+representative large mods" only. It is an open question for the owner: see the open questions of the
+[battle turns and AI status](battle-turns-ai-status.md#next).
+
 ## Dependency and redistribution policy
 
 Media dependencies are selected per format for the most convenient compatible

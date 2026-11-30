@@ -798,7 +798,7 @@ public sealed class BattleAiBrutalMoveScoreTests
     }
 
     [Fact]
-    public void ThePeekComparesWithTheTilesTheUnitReachesAndAddsAPositionItDoesNotReachWithNothing()
+    public void ThePeekComparesWithTheTilesTheUnitReachesAndReadsAPositionItDoesNotReachAsNothingWithoutAddingIt()
     {
         var arena = PeekArena();
         var far = At(14, 14);
@@ -812,8 +812,8 @@ public sealed class BattleAiBrutalMoveScoreTests
         var action = Move(arena, PeekNodes(), NoReach);
         Assert.Equal(far, action.Target);
         var after = arena.Battle.ReachableBy(arena.Alien, arena.Alien, out _, false, true);
-        Assert.True(after.TryGetValue(far, out var value));
-        Assert.Equal(0, value);
+        // The reference's operator[] writes into the copy getReachableBy returns: the unit's kept map does not gain the position.
+        Assert.False(after.ContainsKey(far));
     }
 
     // ---- isPathToPositionSave (S24-M7) ----
@@ -987,35 +987,114 @@ public sealed class BattleAiBrutalMoveScoreTests
         Assert.Equal(At(13, 9), Attack(true));
     }
 
-    [Fact]
-    public void AnAttackIsCappedToOneWhereAnEnemySeesTwoTilesOfThePathAndInContactWhereItSeesOne()
+    /// <summary>
+    /// The attack tiles (14, 9) and (14, 11) of the cross-vision scenario: the enemy (armed unless a test takes the gun away, reactions 100 against the unit's 1) sees (14, 9) and the shared step
+    /// (14, 10) when <paramref name="seen"/>; <paramref name="change"/> alters the arena before the think.
+    /// </summary>
+    private static BattlePosition CrossVisionPick(bool seen, bool contact, Action<Arena>? change = null)
     {
-        BattlePosition Pick(bool seen, bool contact)
+        var arena = Build();
+        See(arena);
+        arena.Alien.Stats = arena.Alien.Stats with { Reactions = 1 };
+        arena.Soldier.Stats = arena.Soldier.Stats with { Reactions = 100 };
+        GunFor(arena.Battle, arena.Soldier);
+        // The wall stops the line of fire along the row: no attack from the unit's tile or the shared first step (14, 10).
+        arena.Put(13, 10, 0, BattleTilePart.ObjectPart, SolidWall);
+        Relit(arena);
+        // The two attack tiles (14, 9) and (14, 11) are a step from the shared one; the enemy sees (14, 9) and the shared tile.
+        if (seen)
         {
-            var arena = Build();
-            See(arena);
-            arena.Alien.Stats = arena.Alien.Stats with { Reactions = 1 };
-            arena.Soldier.Stats = arena.Soldier.Stats with { Reactions = 100 };
-            GunFor(arena.Battle, arena.Soldier);
-            // The wall stops the line of fire along the row: no attack from the unit's tile or the shared first step (14, 10).
-            arena.Put(13, 10, 0, BattleTilePart.ObjectPart, SolidWall);
-            Relit(arena);
-            // The two attack tiles (14, 9) and (14, 11) are a step from the shared one; the enemy sees (14, 9) and the shared tile.
-            if (seen)
+            arena.Soldier.AddVisibleTile(arena.Tile(14, 9));
+            arena.Soldier.AddVisibleTile(arena.Tile(14, 10));
+        }
+        change?.Invoke(arena);
+        var action = Move(arena, [Node(15, 10, 0, null), Node(14, 10, 4, At(15, 10)), Node(14, 9, 8, At(14, 10)), Node(14, 11, 12, At(14, 10))], scan => scan.Contact = contact);
+        Assert.Equal(BattleActionType.Walk, action.Type);
+        return action.Target;
+    }
+
+    [Fact]
+    public void AnIndirectPeekNextToAnEnemyThatCreatesAMeleeThreatScoresATenthAndSoLeavesTheDirectionOfTheViewTheDirectPeekIsCountedFrom()
+    {
+        const string CloseQuarters = "ai: {useDelayGrenade: 0, useDelayBlaster: 0}\nenableCloseQuartersCombat: 1";
+        var direct = At(10, 13);
+        var first = At(14, 13);
+        var second = At(26, 1);
+        // The first direction (of the eight, in order) in which a tile shows the most new tiles, as the think's loop keeps it.
+        static int FirstBest(Arena arena, BattlePosition position)
+        {
+            var best = (Direction: 0, Score: 0);
+            for (var direction = 0; direction < 8; direction++)
             {
-                arena.Soldier.AddVisibleTile(arena.Tile(14, 9));
-                arena.Soldier.AddVisibleTile(arena.Tile(14, 10));
+                var score = arena.Battle.ScoreVisibleTiles(arena.Alien, arena.Battle.VisibleTilesFrom(arena.Alien, position, direction));
+                if (score > best.Score) best = (direction, score);
             }
-            var action = Move(arena, [Node(15, 10, 0, null), Node(14, 10, 4, At(15, 10)), Node(14, 9, 8, At(14, 10)), Node(14, 11, 12, At(14, 10))], scan => scan.Contact = contact);
+            return best.Direction;
+        }
+        BattlePosition Run(bool melee, out Arena arena)
+        {
+            arena = Build(global: CloseQuarters);
+            arena.Alien.SetDirection(0);
+            arena.Battle.Turn = 10;
+            Explored(arena);
+            // Two tiles nobody looked at: the first (age 10) south of the direct peek and of the first indirect peek, the second (age 6) to the west of the second indirect peek, which is too far from the first to see it.
+            arena.Map.SetLastExplored(arena.Tile(12, 18), BattleFaction.Hostile, 0);
+            arena.Map.SetLastExplored(arena.Tile(10, 0), BattleFaction.Hostile, 4);
+            // A haze column hides the soldier from the two indirect peeks (not from the direct peek, which stands in its column).
+            for (var y = 8; y <= 12; y++) arena.Put(11, y, 0, BattleTilePart.ObjectPart, Haze);
+            Relit(arena);
+            // An enemy whose last known tile is next to the second peek (it stands far off; the spotted tile is what the think reads, and the opening of the think moves it, so it is set after).
+            var spotted = arena.Tile(27, 1);
+            var other = melee ? Extra(arena, 90, BattleFaction.Player, 25, 25) : null;
+            var action = Move(arena, [Node(15, 10, 0, null), Node(10, 13, 8, At(15, 10)), Node(14, 13, 36, At(15, 10)), Node(26, 1, 4, At(15, 10))], scan =>
+            {
+                scan.EnemyReachable.Clear();
+                if (other is not null) other.TileLastSpottedBy[Hostile] = spotted;
+            });
             Assert.Equal(BattleActionType.Walk, action.Type);
             return action.Target;
         }
+        var capped = Run(true, out var arena);
+        // The views: the first peek's best is south (4) with the old tile; the second's is west (6), not the unit's own facing (north); the direct peek sees the old tile to the south and nothing to the west.
+        Assert.Equal(4, FirstBest(arena, first));
+        Assert.Equal(6, FirstBest(arena, second));
+        Assert.True(arena.Battle.ScoreVisibleTiles(arena.Alien, arena.Battle.VisibleTilesFrom(arena.Alien, direct, 4)) > 0);
+        Assert.Equal(0, arena.Battle.ScoreVisibleTiles(arena.Alien, arena.Battle.VisibleTilesFrom(arena.Alien, direct, 6)));
+        // The second peek's score (6 x 56 = 336) is more than the first's (10 x 24 = 240) but a tenth of it is not: the direction stays south, the direct peek sees new tiles and the unit goes there.
+        Assert.Equal(direct, capped);
+        // Without a threat the second peek keeps its direction (west): the direct peek would see nothing new, and the unit takes a peek that keeps its time units instead.
+        Assert.NotEqual(direct, Run(false, out _));
+    }
+
+    [Fact]
+    public void AnAttackIsCappedToOneWhereAnEnemySeesTwoTilesOfThePathAndInContactWhereItSeesOne()
+    {
         // No enemy sees any of it: the nearer tile has more time units left.
-        Assert.Equal(At(14, 9), Pick(false, false));
+        Assert.Equal(At(14, 9), CrossVisionPick(false, false));
         // The enemy sees two tiles of the path to (14, 9) (it and the shared step) and one of the path to (14, 11): the first is capped to a damage of 1 and the other is not.
-        Assert.Equal(At(14, 11), Pick(true, false));
+        Assert.Equal(At(14, 11), CrossVisionPick(true, false));
         // In contact one is enough: both are capped, and the nearer wins again.
-        Assert.Equal(At(14, 9), Pick(true, true));
+        Assert.Equal(At(14, 9), CrossVisionPick(true, true));
+    }
+
+    [Fact]
+    public void AnEnemyThatReactsSlowerSeesTooShortOrCannotReachFarEnoughDoesNotCapTheAttackThroughTheTilesItSees()
+    {
+        // Each of the cross-vision count's three checks (`AIModule.cpp:3945-3950`) skips the enemy, so the path to (14, 9) is not capped and the nearer tile wins again.
+        Assert.Equal(At(14, 11), CrossVisionPick(true, false));
+        // The enemy's reaction score is under the unit's remaining time units times its reactions over its time units.
+        Assert.Equal(At(14, 9), CrossVisionPick(true, false, static arena =>
+        {
+            arena.Alien.Stats = arena.Alien.Stats with { Reactions = 100 };
+            arena.Soldier.Stats = arena.Soldier.Stats with { Reactions = 1 };
+        }));
+        // The view distance (with the smoke on the enemy's tile) is under the distance from the enemy to the path.
+        Assert.Equal(At(14, 9), CrossVisionPick(true, false, static arena => arena.Map.SetSmoke(arena.Tile(10, 10), 15)));
+        // The enemy's weapon does not reach (it has none).
+        Assert.Equal(At(14, 9), CrossVisionPick(true, false, static arena =>
+        {
+            foreach (var item in arena.Battle.InventoryOf(arena.Soldier).ToList()) arena.Battle.RemoveItem(item);
+        }));
     }
 
     [Fact]

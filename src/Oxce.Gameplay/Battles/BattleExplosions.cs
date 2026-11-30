@@ -502,6 +502,14 @@ internal sealed partial class BattleState
             _ => BattleBlockType.Damage,
         };
 
+        // Options::battleExplosionHeight, clamped to 3: a ray that changes level loses the flat decrement, or a share of the radius reduction under 1 to 3.
+        var verticalDecrement = Math.Clamp(Options.ExplosionHeight, 0, 3) switch
+        {
+            1 => (int)(3.0f * type.RadiusReduction),
+            2 => (int)(1.0f * type.RadiusReduction),
+            3 => (int)(0.5f * type.RadiusReduction),
+            _ => FlatExplosionDecrement,
+        };
         for (var fi = -90; fi <= 90; fi += 5)
         {
             // raytrace every 3 degrees makes sure we cover all tiles in a circle.
@@ -535,7 +543,7 @@ internal sealed partial class BattleState
                     // blockage by terrain is deducted from the explosion power
                     rayPower = (int)(rayPower - type.RadiusReduction); // explosive damage decreases by 10 per tile
                     var originPosition = Map.PositionOf(origin);
-                    if (originPosition.Z != tileZ) rayPower -= FlatExplosionDecrement; // 3d explosion factor
+                    if (originPosition.Z != tileZ) rayPower -= verticalDecrement; // 3d explosion factor
 
                     if (type.FireBlastCalc)
                     {

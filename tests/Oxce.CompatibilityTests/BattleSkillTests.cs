@@ -261,7 +261,7 @@ public sealed class BattleSkillTests
         Assert.Null(Choose(arena, "SKILL_PRIME", fuse: -1));
         Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), Assert.Single(arena.Battle.Events.Drain()));
         Assert.Equal((-1, 100), (gun.FuseTimer, arena.Soldier.TimeUnits));
-        AssertUnchangedRefusal(arena, "SKILL_PRIME", "battle.prime-turns-invalid", fuse: 24);
+        AssertUnchangedRefusal(arena, "SKILL_PRIME", "battle.prime-turns-invalid", fuse: 64);
         arena.Soldier.TimeUnits = 6;
         AssertUnchangedRefusal(arena, "SKILL_PRIME", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
         Assert.Equal(-1, gun.FuseTimer);
@@ -747,6 +747,59 @@ public sealed class BattleSkillTests
         // A skill the soldier does not have brings no script in.
         Assert.Equal("", Briefed(Aim, unlisted: "  - type: SKILL_OTHER\n    costUse: {time: 1}\n    scripts:\n      skillUseUnit: |\n        return;\n"));
         Assert.Equal("battle.combat-script-unsupported", Briefed(Aim, "\nextended:\n  scripts:\n    skillUseUnit:\n      - new: global-skill\n        offset: 1\n        code: |\n          return;\n"));
+    }
+
+    private const string HitSkill = "  - type: SKILL_HIT\n    targetMode: 10\n    battleType: 1\n    costUse: {time: 7}\n";
+
+    private static CampaignReason? ChooseAiming(Arena arena, string skill) => arena.Battle.UseSkillAction(BattleResearchGate.Everything, arena.Soldier.Id, skill, 0, aiming: true);
+
+    [Fact]
+    public void ASkillThatCouldNotPayChosenDuringAnAimLeavesTheAimOfItsKindWithTheResultWhereOneChosenAloneIsRefused()
+    {
+        // TileEngine::skillUse only sets the result and SkillMenuState clears targeting only when a script stopped the action: with an aim in progress the aim goes on, its click only turning the unit.
+        var (arena, gun) = Open(Aim + HitSkill, distance: 5);
+        arena.Soldier.TimeUnits = 3;
+        Assert.Equal("battle.attack-refused", Choose(arena, "SKILL_AIM")!.Code);
+        Assert.Empty(arena.Battle.Events.Drain());
+        Assert.Null(ChooseAiming(arena, "SKILL_AIM"));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.AimedShot, gun.Id, "STR_NOT_ENOUGH_TIME_UNITS", true, false, 3), (used.Kind, used.ItemId, used.Message, used.TurnOnly, used.NoAction, arena.Soldier.TimeUnits));
+        // A hit that cannot pay is the same, with the action none (the click tests no cost, a priming skill chosen during an aim already is one that does not).
+        Assert.Null(ChooseAiming(arena, "SKILL_HIT"));
+        used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Hit, "STR_NOT_ENOUGH_TIME_UNITS", true, true), (used.Kind, used.Message, used.TurnOnly, used.NoAction));
+    }
+
+    [Fact]
+    public void AHitSkillChosenDuringAnAimChecksTheMeleeRangeAsTheMenuDoesAndStrikesNothing()
+    {
+        // handleAction's BA_HIT branch: nobody in reach is STR_THERE_IS_NO_ONE_THERE and the action becomes none; somebody in reach leaves a hit aim that only turns.
+        var (far, farGun) = Open(HitSkill, distance: 5);
+        far.Battle.Events.Drain();
+        Assert.Null(ChooseAiming(far, "SKILL_HIT"));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(far.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Hit, farGun.Id, "STR_THERE_IS_NO_ONE_THERE", true, true), (used.Kind, used.ItemId, used.Message, used.TurnOnly, used.NoAction));
+        var (near, nearGun) = Open(HitSkill, distance: 1);
+        var health = near.Alien.Health;
+        Assert.Null(ChooseAiming(near, "SKILL_HIT"));
+        used = Assert.IsType<SkillUsed>(Assert.Single(near.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Hit, nearGun.Id, "", true, false), (used.Kind, used.ItemId, used.Message, used.TurnOnly, used.NoAction));
+        Assert.Equal((health, 100), (near.Alien.Health, near.Soldier.TimeUnits));
+    }
+
+    [Fact]
+    public void TheClickOfAnActionOfNoneTestsNoCostWhereTheClickOfAHitDoes()
+    {
+        // ProjectileFlyBState of a hit that found nobody (BA_NONE) finds nothing to pay; of a real action it finds the skill's cost after the turn.
+        var (arena, gun) = Open(HitSkill, distance: 1);
+        var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
+        arena.Soldier.TimeUnits = 4;
+        Assert.Null(arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_HIT", BattleAimKind.Hit, gun.Id, () => arena.Battle.SkillTargetAction(arena.Soldier.Id, gun.Id, BattleAimKind.Hit, north, noAction: true)));
+        Assert.DoesNotContain(arena.Battle.Events.Drain(), static item => item is UnitAttackStopped);
+        arena.Soldier.SetDirection(2);
+        arena.Soldier.TimeUnits = 4;
+        Assert.Null(arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_HIT", BattleAimKind.Hit, gun.Id, () => arena.Battle.SkillTargetAction(arena.Soldier.Id, gun.Id, BattleAimKind.Hit, north)));
+        Assert.Contains(arena.Battle.Events.Drain(), static item => item is UnitAttackStopped { Reason: "STR_NOT_ENOUGH_TIME_UNITS" });
     }
 
     [Fact]

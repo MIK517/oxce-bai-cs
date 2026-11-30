@@ -325,7 +325,7 @@ internal static partial class BattleScriptBindings
         Status("isCollapsing", BattleUnitStatus.Collapsing);
         Status("isAiming", BattleUnitStatus.Aiming);
         Int<BattleUnit>("BattleUnit.isFearable", (h, u, _) => BattleState.IsFearable(BattleState.ArmorOf(h.Rules, u)) ? 1 : 0);
-        Int<BattleUnit>("BattleUnit.isWoundable", (h, u, _) => BattleState.IsWoundable(BattleState.ArmorOf(h.Rules, u), u) ? 1 : 0);
+        Int<BattleUnit>("BattleUnit.isWoundable", (h, u, _) => BattleState.IsWoundable(BattleState.ArmorOf(h.Rules, u), u, h.Battle.Options.AlienBleeding) ? 1 : 0);
         Int<BattleUnit>("BattleUnit.getReactionScore", (_, u, _) => Truncate(u.ReactionScore));
         Int<BattleUnit>("BattleUnit.getDirection", (_, u, _) => u.Direction);
         Int<BattleUnit>("BattleUnit.getIntelligence", (_, u, _) => BattleState.IntelligenceOf(u));

@@ -49,7 +49,7 @@ internal sealed partial class BattleState
         int tuTotal = unit.TimeUnits, energyTotal = unit.Energy;
         float explosionMod = 1;
 
-        // battleUFOExtenderAccuracy is off: the range dropoff is the player's, not the AI's.
+        accuracy = ExtenderDropoff(weapon, type, distance, accuracy);
         if (combat.NoLosAccuracyPenalty != -1)
         {
             // Whether the AI thinks the target is in its sight: within the distance it sees a unit on that tile (by day, or at dark on a dark tile that does not burn), less the smoke.

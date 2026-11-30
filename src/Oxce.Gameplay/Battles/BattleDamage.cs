@@ -56,8 +56,9 @@ internal sealed partial class BattleState
         unit.Morale = Bound(unit.Morale + change, 0, 100);
     }
 
-    /// <summary>BattleUnit::isWoundable: a bleed immune armor does not wound; the default is immune unless the unit is a soldier (aliens bleed only under <c>alienBleeding</c>, off).</summary>
-    internal static bool IsWoundable(RuntimeBattleArmor armor, BattleUnit unit) => !(armor.BleedImmune ?? unit.SoldierId is null);
+    /// <summary>BattleUnit::isWoundable: a bleed immune armor does not wound; the default is immune unless the unit is a soldier (aliens that were not X-COM's bleed only under <c>alienBleeding</c>, off by default).</summary>
+    internal static bool IsWoundable(RuntimeBattleArmor armor, BattleUnit unit, bool alienBleeding = false) =>
+        !(armor.BleedImmune ?? !(unit.SoldierId is not null || alienBleeding && unit.OriginalFaction != BattleFaction.Player));
 
     /// <summary>BattleUnit::isOutThresholdExceed: no health, or the stun reaches the health.</summary>
     internal static bool IsOutThresholdExceeded(BattleUnit unit) => unit.Health <= 0 || unit.Health <= unit.StunLevel;
@@ -228,7 +229,7 @@ internal sealed partial class BattleState
             unit.Health = Bound(unit.Health - toHealth, Math.Min(overKillMinimum, unit.Health), unit.Stats.Health);
             unit.Mana = Bound(unit.Mana - toMana, 0, unit.Stats.Mana);
             unit.Energy = Bound(unit.Energy - toEnergy, 0, unit.Stats.Stamina);
-            if (IsWoundable(armor, unit))
+            if (IsWoundable(armor, unit, Options.AlienBleeding))
             {
                 unit.FatalWounds[bodyPart] = Bound(unit.FatalWounds[bodyPart] + toWound, 0, BaseStatLimit);
                 MoraleChange(armor, unit, -toWound);

@@ -32,27 +32,6 @@ internal interface IClassicAiAttacks
     void ProjectileAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory);
 }
 
-/// <summary>The default seam with no attacks behind it (the pre-S19 fake; <see cref="ClassicAiAttacks"/> is the real one): a decider built on this refuses at its first attack, so none is installed in a running game.</summary>
-internal sealed class UnportedClassicAiAttacks : IClassicAiAttacks
-{
-    private static NotSupportedException Refuse(string name) =>
-        new($"The classic AI's {name} has no implementation behind this seam; the decider is not installed in a running game.");
-
-    public bool PsiAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("psiAction");
-
-    public void WayPointAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("wayPointAction");
-
-    public bool SniperAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("sniperAction");
-
-    public void SelectMeleeOrRanged(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("selectMeleeOrRanged");
-
-    public void GrenadeAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("grenadeAction");
-
-    public void MeleeAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("meleeAction");
-
-    public void ProjectileAction(BattleState battle, BattleUnit unit, ClassicAiMemory memory) => throw Refuse("projectileAction");
-}
-
 /// <summary>The classic AI's moves (S18): <c>setupEscape</c>, <c>setupAmbush</c>, <c>setupAttack</c>, <c>setupPatrol</c> and <c>findFirePoint</c>, each in <see cref="BattleState"/>.</summary>
 internal sealed class ClassicAiMoves(IClassicAiAttacks attacks) : IClassicAiMoves
 {

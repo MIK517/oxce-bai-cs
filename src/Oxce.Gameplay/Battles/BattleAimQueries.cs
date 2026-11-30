@@ -242,7 +242,7 @@ internal sealed partial class BattleState
         var distanceSquared = BattleSight.DistanceSquared(unit, target);
         var distance = (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
         var accuracy = FiringAccuracy(unit, weapon, type);
-        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit);
+        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
         if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
         else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
         // The penalty for the tile out of the unit's sight (the cursor does not ask for a tile outside the unit's view, the shot does not either).

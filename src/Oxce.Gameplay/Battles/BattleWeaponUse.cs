@@ -24,7 +24,7 @@ internal sealed record BattleResearchGate(Func<string, bool> IsResearched, bool 
 /// Using a weapon and shooting with it (Phase 7 branch 5 S2): <c>SavedBattleGame::canUseWeapon</c>, <c>BattleUnit::getFiringAccuracy</c> and
 /// <c>getAccuracyModifier</c>, the item's range checks and limits (<c>RuleItem::isOutOfRange</c>, <c>isOutOfThrowRange</c>, <c>calculateLimits</c>),
 /// <c>BattleItem::getTotalWeight</c> and <c>getArcingShot</c>, and <c>Projectile::getHitChance</c>. The user option <c>battleUFOExtenderAccuracy</c>
-/// is off, so <c>calculateLimits</c> takes the aimed range for every shot.
+/// (off unless a mod fixes it) makes <c>calculateLimits</c> take the range of the mode instead of the aimed range.
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -104,11 +104,27 @@ internal sealed partial class BattleState
     /// RuleItem::calculateLimits: the range up to which the accuracy holds (200 tiles for a throw, else the aimed range) and the range below which it
     /// drops (0 for a throw, else the minimum range), and the loss per tile past them (the throw's or the weapon's dropoff).
     /// </summary>
-    internal static int CalculateLimits(BattleItem weapon, BattleActionType type, out int upperLimit, out int lowerLimit)
+    internal static int CalculateLimits(BattleItem weapon, BattleActionType type, out int upperLimit, out int lowerLimit, bool extenderAccuracy = false, int depth = 0)
     {
         var combat = weapon.BattleRule.Combat;
         upperLimit = type == BattleActionType.Throw ? 200 : combat.Aimed.Range;
         lowerLimit = type == BattleActionType.Throw ? 0 : combat.MinRange;
+        // With battleUFOExtenderAccuracy the accuracy holds up to the range of the mode itself (a throw's by the depth of the battle).
+        if (extenderAccuracy)
+        {
+            switch (type)
+            {
+                case BattleActionType.SnapShot:
+                    upperLimit = combat.Snap.Range;
+                    break;
+                case BattleActionType.AutoShot:
+                    upperLimit = combat.Auto.Range;
+                    break;
+                case BattleActionType.Throw:
+                    upperLimit = depth > 0 ? combat.UnderwaterThrowDropoffRange : combat.ThrowDropoffRange;
+                    break;
+            }
+        }
         return type == BattleActionType.Throw ? combat.ThrowDropoff : combat.Dropoff;
     }
 

@@ -240,6 +240,27 @@ public sealed class BattleSightTests
     // ---- seeing ----
 
     [Fact]
+    public void UnderTheStrafeOptionAUnitWithATurretSeesByTheTurretsDirection()
+    {
+        // calculateUnitsInFOV and calculateTilesInFOV: with Options::strafe a unit with a turret has the view cone of its turret, not its body (facing east, the alien five tiles east).
+        foreach (var (strafe, turretDirection, sees) in new[] { (false, 6, true), (true, 6, false), (true, 2, true) })
+        {
+            var arena = Flat();
+            arena.Battle.Options = arena.Battle.Options with { Strafe = strafe };
+            arena.Soldier.TurretType = 0;
+            arena.Soldier.DirectionTurret = turretDirection;
+            arena.See();
+            Assert.Equal((sees, true), (Arena.Sees(arena.Soldier, arena.Alien), arena.Soldier.Direction == 2));
+        }
+        // A unit with no turret keeps its body's cone whatever the option says.
+        var bodyOnly = Flat();
+        bodyOnly.Battle.Options = bodyOnly.Battle.Options with { Strafe = true };
+        bodyOnly.Soldier.DirectionTurret = 6;
+        bodyOnly.See();
+        Assert.True(Arena.Sees(bodyOnly.Soldier, bodyOnly.Alien));
+    }
+
+    [Fact]
     public void AUnitInTheOpenIsSeenAndTheSeeingFactionsSpottingFieldsAreSet()
     {
         var arena = Flat(unitExtra: "    spotter: 3\n");

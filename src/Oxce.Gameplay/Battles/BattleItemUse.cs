@@ -67,7 +67,7 @@ internal sealed partial class BattleState
             {
                 // we can heal a unit that is at the same position, unconscious and healable(=woundable)
                 if (RestingPosition(other) != user.Position || other == user ||
-                    other.Status != BattleUnitStatus.Unconscious || !(IsWoundable(ArmorOf(other), other) || rule.TargetImmune))
+                    other.Status != BattleUnitStatus.Unconscious || !(IsWoundable(ArmorOf(other), other, Options.AlienBleeding) || rule.TargetImmune))
                     continue;
                 // never EVER apply anything to 2x2 units on the ground
                 if (other.IsBigUnit) continue;
@@ -80,7 +80,7 @@ internal sealed partial class BattleState
             }
         }
         if (target is null && rule.AllowStanding && ValidMeleeRange(user.RequiredPosition, user.Direction, user, null, out var dest, preferEnemy: false) &&
-            UnitOnTile(Map.TileIndex(dest!.Value)) is { } front && (IsWoundable(ArmorOf(front), front) || rule.TargetImmune) &&
+            UnitOnTile(Map.TileIndex(dest!.Value)) is { } front && (IsWoundable(ArmorOf(front), front, Options.AlienBleeding) || rule.TargetImmune) &&
             ((matrix & 2) != 0 && front.OriginalFaction == BattleFaction.Player || (matrix & 8) != 0 && front.OriginalFaction == BattleFaction.Neutral ||
                 (matrix & 32) != 0 && front.OriginalFaction == BattleFaction.Hostile))
             target = front;

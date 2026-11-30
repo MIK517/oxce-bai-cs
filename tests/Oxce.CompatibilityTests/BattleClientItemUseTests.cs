@@ -446,6 +446,136 @@ public sealed class BattleClientItemUseTests
     }
 
     [Fact]
+    public void APrimingSkillPrimesWithAFixedFuseAbove23TheMenuLeftInTheAction()
+    {
+        // getFuseTimerDefault of a fixed fuse is 0 to 63 and handleNonTargetAction primes with any value above -1.
+        const string skills = "  - type: SKILL_UNPRIME\n    targetMode: 5\n    battleType: 4\n    costUse: {time: 7}\n  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 4\n    costUse: {time: 7}\n";
+        var (arena, grenade) = BattleThrowingTests.Load("fuseType: 30", more: rules => rules + "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_UNPRIME, SKILL_PRIME]\nskills:\n" + skills);
+        var (context, _, model) = ClientOf(arena);
+        Press(context, BattlescapeClient.RightHandKey);
+        Press(context, (char)('1' + model.Menu!.Items.ToList().FindIndex(static item => item.Kind == BattleAimKind.Prime)));
+        Assert.Equal((30, 30), (model.PrimeTurns, grenade.FuseTimer));
+        Assert.True(model.OpenSkills());
+        Assert.True(model.ChooseSkill("SKILL_UNPRIME"));
+        Assert.Equal(-1, grenade.FuseTimer);
+        Assert.True(model.OpenSkills());
+        Assert.True(model.ChooseSkill("SKILL_PRIME"));
+        Assert.Equal((30, ""), (grenade.FuseTimer, model.Message));
+    }
+
+    [Fact]
+    public void APrimeTheRulesRefusedLeavesTheValueAPrimingSkillUses()
+    {
+        // handleAction sets the action's value in the BA_PRIME branch, after the checks that can refuse: a refused prime leaves it as it was (here the grenade got primed behind the open menu).
+        var (arena, grenade) = BattleThrowingTests.Load("fuseType: 5");
+        var (context, _, model) = ClientOf(arena);
+        Press(context, BattlescapeClient.RightHandKey);
+        Press(context, '+');
+        Press(context, '+');
+        grenade.FuseTimer = 3;
+        Press(context, (char)('1' + model.Menu!.Items.ToList().FindIndex(static item => item.Kind == BattleAimKind.Prime)));
+        Assert.NotEqual("", model.Message);
+        Assert.Equal((2, 3), (model.PrimeTurns, grenade.FuseTimer));
+    }
+
+    [Fact]
+    public void APrimeRefusedForTheTimeUnitsStillLeavesTheFixedFuseTheValueAPrimingSkillUses()
+    {
+        // The value is set once the research and use checks passed and the time units are paid after (handleNonTargetAction): a shortfall is the action's result, the value stays.
+        var (arena, grenade) = BattleThrowingTests.Load("fuseType: 30");
+        arena.Soldier.TimeUnits = 0;
+        var (context, _, model) = ClientOf(arena);
+        Press(context, BattlescapeClient.RightHandKey);
+        Press(context, (char)('1' + model.Menu!.Items.ToList().FindIndex(static item => item.Kind == BattleAimKind.Prime)));
+        Assert.Equal(("battle.attack-refused", 30, -1), (model.Message, model.PrimeTurns, grenade.FuseTimer));
+    }
+
+    [Fact]
+    public void APsiAmpsUseSkillChosenWhileAnAimIsInProgressIsAimedAtAUnitAndItsClickIsNotTurnOnly()
+    {
+        // Only a medikit or scanner is used at once (handleAction); a psi amp's use goes on to targeting, whose click is primaryAction's psi branch.
+        var (arena, _) = BattleSkillTests.Open(Aim + "  - type: SKILL_PSIUSE\n    targetMode: 11\n    battleType: 9\n    costUse: {time: 7}\n");
+        arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 100 };
+        var amp = BattleSkillTests.Carry(arena, "AMP", "STR_LEFT_HAND");
+        var sent = new List<ICampaignCommand>();
+        var (context, screen, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.Equal(BattleAimKind.AimedShot, model.Aiming!.Value.Kind);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '2');
+        Assert.Equal(((amp.Id, BattleAimKind.Use), "SKILL_PSIUSE"), (model.Aiming!.Value, model.AimingSkill));
+        sent.Clear();
+        var alien = arena.Alien.Position!.Value;
+        context.Screens.HandleInput(ClickOn(screen, alien.X, alien.Y));
+        var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
+        Assert.Equal((BattleAimKind.Use, false, false), (attack.Kind, attack.TurnOnly, attack.NoAction));
+    }
+
+    [Fact]
+    public void ASkillTheRulesCouldNotPayChosenWhileAnAimIsInProgressKeepsAnAimWhoseClickOnlyTurnsAndAHitThatCouldNotPayMakesItNone()
+    {
+        var (arena, gun) = BattleSkillTests.Open(Aim + Hit, distance: 1);
+        var sent = new List<ICampaignCommand>();
+        var (context, screen, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.NotNull(model.Aiming);
+        arena.Soldier.TimeUnits = 3;
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '2');
+        Assert.Equal((((gun.Id, BattleAimKind.Hit), "SKILL_HIT"), "STR_NOT_ENOUGH_TIME_UNITS"), ((model.Aiming!.Value, model.AimingSkill), model.Message));
+        sent.Clear();
+        var soldier = arena.Soldier.RequiredPosition;
+        context.Screens.HandleInput(ClickOn(screen, soldier.X, soldier.Y - 3));
+        var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
+        Assert.Equal((BattleAimKind.Hit, true, true), (attack.Kind, attack.TurnOnly, attack.NoAction));
+        Assert.NotNull(model.Aiming);
+    }
+
+    [Fact]
+    public void AHitSkillChosenWhileAnAimIsInProgressStrikesNothingAndItsNextClickOnlyTurnsTheUnit()
+    {
+        // The skill menu leaves targeting set, handleNonTargetAction does nothing and the click goes through primaryAction's last branch: the unit turns and no melee state runs.
+        var (arena, gun) = BattleSkillTests.Open(Aim + Hit, distance: 1);
+        var sent = new List<ICampaignCommand>();
+        var (context, screen, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.NotNull(model.Aiming);
+        sent.Clear();
+        var health = arena.Alien.Health;
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '2');
+        Assert.Equal(new UseSkill(arena.Soldier.Id, "SKILL_HIT", 0, true), Of(sent).Single());
+        Assert.Equal(((gun.Id, BattleAimKind.Hit), "SKILL_HIT"), (model.Aiming!.Value, model.AimingSkill));
+        Assert.Equal((health, 100), (arena.Alien.Health, arena.Soldier.TimeUnits));
+        sent.Clear();
+        var soldier = arena.Soldier.RequiredPosition;
+        context.Screens.HandleInput(ClickOn(screen, soldier.X, soldier.Y - 3));
+        var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
+        Assert.Equal((BattleAimKind.Hit, "SKILL_HIT", true), (attack.Kind, attack.Skill, attack.TurnOnly));
+        Assert.Equal(health, arena.Alien.Health);
+        Assert.NotNull(model.Aiming);
+    }
+
+    [Fact]
+    public void AMedikitSkillChosenWhileAnAimIsInProgressOpensItsScreenAndLeavesAnAimWhoseClickOnlyTurnsTheUnit()
+    {
+        var (arena, gun) = BattleSkillTests.Open(Aim + "  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        var kit = BattleSkillTests.CarryKit(arena, "MED");
+        var sent = new List<ICampaignCommand>();
+        var (context, _, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.Equal((gun.Id, BattleAimKind.AimedShot), model.Aiming!.Value);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '2');
+        Assert.IsType<BattleMedikitScreen>(context.Screens.Top);
+        Assert.Equal(((kit.Id, BattleAimKind.Use), "SKILL_MED"), (model.Aiming!.Value, model.AimingSkill));
+    }
+
+    [Fact]
     public void APsiSkillAimsTheAmpTheSoldierCarriesAndItsClickNamesTheSkillAndPaysItsCost()
     {
         var (arena, gun) = BattleSkillTests.Open("  - type: SKILL_PANIC\n    targetMode: 14\n    battleType: 9\n    costUse: {time: 7}\n");

@@ -29,8 +29,8 @@ internal enum BattleActionType
 }
 
 /// <summary>
-/// The user options the battle rules read, at their defaults (Phase 7 plan, "User options are at their defaults"); they
-/// become settings with Phase 8's options screen. The battle runtime holds the set and gives it to the state, so a rule reads
+/// The user options the battle rules read: their defaults (Phase 7 plan, "User options at their defaults") with the ones a mod fixes laid over them
+/// (<see cref="WithFixedUserOptions"/>); the player's own choice becomes a setting with Phase 8's options screen. The battle runtime holds the set and gives it to the state, so a rule reads
 /// <see cref="BattleState.Options"/> and a test chooses another set without a process-wide switch.
 /// </summary>
 internal sealed record BattleOptions
@@ -62,13 +62,84 @@ internal sealed record BattleOptions
     /// <summary><c>Options::allowPreprime</c> (on): the brutal AI primes a grenade it holds when its time units allow, before it acts.</summary>
     public bool AllowPreprime { get; init; } = true;
 
+    /// <summary><c>Options::strafe</c> (off): a brutal unit that has the energy for it runs (<c>AIModule::wantToRun</c>).</summary>
+    public bool Strafe { get; init; }
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
+
+    /// <summary><c>Options::battleUFOExtenderAccuracy</c> (off): the accuracy of a shot holds up to the range of its own firing mode (<c>RuleItem::calculateLimits</c>) and the AI scores, ranges and limits by it.</summary>
+    public bool ExtenderAccuracy { get; init; }
+
+    /// <summary><c>Options::battleExplosionHeight</c> (0, a flat explosion; 1 to 3 let it reach levels above and below: <c>TileEngine::explode</c> clamps it to 3 and the AI's estimate reads it as it is).</summary>
+    public int ExplosionHeight { get; init; }
+
+    /// <summary><c>Options::alienBleeding</c> (off): an alien that was not X-COM's bleeds from fatal wounds where its armor does not say (<c>BattleUnit::isWoundable</c>).</summary>
+    public bool AlienBleeding { get; init; }
+
+    /// <summary>
+    /// The options with the ones a mod fixes (<c>Mod::loadAll</c> loads <c>fixedUserOptions</c> into every <c>OptionInfo</c>, over the player's choice) laid over them: the keys of the options
+    /// the battle rules read, with the value <c>OptionInfo::load</c> reads (the campaign's own readers: a bool is a case-sensitive <c>true</c> prefix, anything else false; an int its leading
+    /// digits, 0 without any); a key the rules do not read is left. <c>autoCombat</c> is not applied (the rules of the player's AI-controlled units are not ported, <see cref="AutoCombatFixed"/>),
+    /// nor are the other battle options that are only modelled at their defaults (<see cref="UnportedFixed"/>).
+    /// </summary>
+    public BattleOptions WithFixedUserOptions(IReadOnlyDictionary<string, string> fixedOptions)
+    {
+        ArgumentNullException.ThrowIfNull(fixedOptions);
+        var options = this;
+        foreach (var (key, text) in fixedOptions)
+        {
+            options = key switch
+            {
+                "allowPsionicCapture" => options with { AllowPsionicCapture = Flag(text) },
+                "allowPsiStrengthImprovement" => options with { AllowPsiStrengthImprovement = Flag(text) },
+                "strafe" => options with { Strafe = Flag(text) },
+                "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
+                "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
+                "aiCheatMode" => options with { AiCheatMode = Number(text) },
+                "avoidMines" => options with { AvoidMines = Flag(text) },
+                "ignoreDelay" => options with { IgnoreDelay = Flag(text) },
+                "allowPreprime" => options with { AllowPreprime = Flag(text) },
+                "battleUFOExtenderAccuracy" => options with { ExtenderAccuracy = Flag(text) },
+                "battleExplosionHeight" => options with { ExplosionHeight = Number(text) },
+                "alienBleeding" => options with { AlienBleeding = Flag(text) },
+                "strictBlockedChecking" => options with { Pathing = options.Pathing with { StrictBlockedChecking = Flag(text) } },
+                "sneakyAI" => options with { Pathing = options.Pathing with { SneakyAi = Flag(text) } },
+                // (brutalAI and brutalCivilians are ints: 2 makes every unit of the side a Leeroy Jenkins, BattleUnit::isLeeroyJenkins)
+                "brutalAI" => options with { Pathing = options.Pathing with { BrutalAi = Number(text) != 0, BrutalAiValue = Number(text) } },
+                "brutalCivilians" => options with { Pathing = options.Pathing with { BrutalCivilians = Number(text) != 0, BrutalCiviliansValue = Number(text) } },
+                // (the option's key is "aiPeformance")
+                "aiPeformance" => options with { Pathing = options.Pathing with { AiPerformanceOptimization = Flag(text) } },
+                _ => options,
+            };
+        }
+        return options;
+    }
+
+    private static bool Flag(string text) => Campaigns.CampaignOptions.ReadFixedBoolean(text);
+
+    private static int Number(string text) => Campaigns.CampaignOptions.ReadFixedInteger(text);
+
+    /// <summary>Whether a mod fixes <c>autoCombat</c> on: the player's units would be AI-controlled, which the battle does not run (Phase 8's, <c>battle.auto-combat-unsupported</c>).</summary>
+    public static bool AutoCombatFixed(IReadOnlyDictionary<string, string> fixedOptions) =>
+        fixedOptions.TryGetValue("autoCombat", out var text) && Flag(text);
+
+    /// <summary>The boolean battle options the rules model only off, which a mod can fix on (<c>battle.fixed-option-unsupported</c>).</summary>
+    private static readonly string[] UnportedFlags =
+        ["battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime"];
+
+    /// <summary>The first battle option a mod fixes to a value the rules do not play (one of <see cref="UnportedFlags"/> on), or null.</summary>
+    public static string? UnportedFixed(IReadOnlyDictionary<string, string> fixedOptions)
+    {
+        foreach (var key in UnportedFlags)
+            if (fixedOptions.TryGetValue(key, out var text) && Flag(text)) return key;
+        return null;
+    }
 }
 
 /// <summary>
 /// The user options pathfinding reads (<c>Options::strictBlockedChecking</c>, <c>sneakyAI</c>, <c>brutalAI</c>, <c>brutalCivilians</c>,
-/// <c>autoCombat</c>, <c>autoCombatControlPerUnit</c>, <c>aiPerformanceOptimization</c>), at their defaults. A pathfinder takes them as a
+/// <c>autoCombat</c>, <c>autoCombatControlPerUnit</c>, <c>aiPerformanceOptimization</c>), at their defaults with a mod's fixed values laid over them. A pathfinder takes them as a
 /// value, so a test chooses another set without a process-wide switch.
 /// </summary>
 internal sealed record BattlePathingOptions
@@ -77,6 +148,14 @@ internal sealed record BattlePathingOptions
     public bool SneakyAi { get; init; }
     public bool BrutalAi { get; init; } = true;
     public bool BrutalCivilians { get; init; }
+
+    /// <summary>The ints of <c>Options::brutalAI</c> (1) and <c>brutalCivilians</c> (0): a 2 makes the side's units Leeroy Jenkins (<c>BattleUnit::isLeeroyJenkins</c>); any other non-zero value is brutal only.</summary>
+    public int BrutalAiValue { get; init; } = 1;
+
+    public int BrutalCiviliansValue { get; init; }
+
+    /// <summary>Whether the hostile faction's units are Leeroy Jenkins by the options (<c>brutalAI</c> or <c>brutalCivilians</c> at 2).</summary>
+    public bool HostileLeeroyJenkins => BrutalAiValue == 2 || BrutalCiviliansValue == 2;
     public bool AutoCombat { get; init; }
     public bool AutoCombatControlPerUnit { get; init; } = true;
     public bool AiPerformanceOptimization { get; init; }

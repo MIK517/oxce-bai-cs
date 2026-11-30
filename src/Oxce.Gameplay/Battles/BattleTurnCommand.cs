@@ -50,12 +50,16 @@ internal sealed partial class BattleState
         // NextTurnState::determineReinforcements at the aliens' turn start (only X-COM's turn ending leads there): what its deployment would throw.
         // The end of X-COM's turn (fire, terrain explosions) can destroy the last objective before the waves read it: such a wave counts as one that could come.
         if (next == BattleFaction.Hostile && ReinforcementsRefusal(campaign.Difficulty, endTurnSpan: true) is { } invalid) return invalid;
-        while (!IsHumanSide(next))
+        // The run can outgrow any span read from the state now: a unit held by mind control goes back to its own side's AI at that side's start (so a side that a slot "plays"
+        // at this check is the AI's at run time), a human-played side can lose its last slot unit during the run (the AI then plays it whole), and a unit made during the run (a wave,
+        // a spawn, a zombie) was never in the units. So every side's start up to X-COM's, the one side certain to stop the run, is checked, and the armors the run can create.
+        for (var started = next; started != BattleFaction.Player;)
         {
-            next = SideAfter(next);
-            var started = next;
-            if (RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, started), allStats: true) is { } recovery) return recovery;
+            started = SideAfter(started);
+            var side = started;
+            if (RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, side), allStats: true) is { } recovery) return recovery;
         }
+        if (ReachableArmorRecoveryRefusal(content) is { } created) return created;
         return null;
     }
 
