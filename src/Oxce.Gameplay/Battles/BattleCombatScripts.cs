@@ -202,10 +202,13 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// The script gate of a running battle's command: <see cref="VisibilityScriptRefusal(RuntimeContent)"/>, then <see cref="CombatScriptRefusal(RuntimeContent)"/>,
-    /// with the reachable armors and items computed once for both.
+    /// with the reachable armors and items computed once for both. Ahead of them come the fixed user options the battle does not play (<see cref="AutoCombatRefusal"/>,
+    /// <see cref="FixedOptionRefusal"/>), so a loaded save under such a mod takes no command, as the briefing and the end turn refuse it.
     /// </summary>
     internal CampaignReason? ScriptRefusal(RuntimeContent content)
     {
+        if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
+        if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
         return VisibilityScriptRefusal(content, reachable.Armors) ?? CombatScriptRefusal(content, reachable);
     }

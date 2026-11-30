@@ -162,6 +162,8 @@ internal sealed partial class BattleState
     /// </summary>
     internal CampaignReason? UseSkillAction(BattleResearchGate research, int unitId, string skillId, int fuse = 0, bool aiming = false)
     {
+        // A new choice ends the aim a former one left; the choice leaves its own when the rules answer with one (BeginTurnOnlyAim).
+        _turnOnlyAim = null;
         var reason = UseSkillChoice(research, unitId, skillId, fuse, aiming);
         // A result only (TileEngine::skillUse, handleAction's research, use, time unit and melee range checks) leaves targeting as it was: with an aim in progress the aim goes on as the skill's kind,
         // whose click only turns the unit (a hit that found nobody makes the action none), and the result is shown.
@@ -170,9 +172,25 @@ internal sealed partial class BattleState
         var skill = OfferedSkill(unit, skillId)!;
         var weapon = SkillWeapon(unit, skill, (BattleActionType)skill.TargetMode);
         if (weapon is null || SkillAimKind((BattleActionType)skill.TargetMode) is not { } kind) return reason;
-        Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, reason.TextKey, CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints, TurnOnly: true, NoAction: kind == BattleAimKind.Hit));
+        BeginTurnOnlyAim(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, reason.TextKey, CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints, TurnOnly: true, NoAction: kind == BattleAimKind.Hit));
         return null;
     }
+
+    /// <summary>The aim a skill chosen during another aim left, whose click only turns the unit (<see cref="SkillUsed.TurnOnly"/>): the client holds it as the current action, the host keeps what it was told.</summary>
+    private (int UnitId, string SkillId, BattleAimKind Kind, int ItemId)? _turnOnlyAim;
+
+    private void BeginTurnOnlyAim(SkillUsed used)
+    {
+        _turnOnlyAim = (used.UnitId, used.SkillId, used.Kind!.Value, used.ItemId);
+        Events.Add(used);
+    }
+
+    /// <summary>Whether the skill's turn-only aim is the one a choice left and nothing has ended (<see cref="SkillUsed.TurnOnly"/>): a click sent for any other aim is one the rules never offered.</summary>
+    internal bool TurnOnlyAimIs(int unitId, string skillId, BattleAimKind kind, int itemId) =>
+        _turnOnlyAim is { } aim && aim == (unitId, skillId, kind, itemId);
+
+    /// <summary>Ends the turn-only aim: an attack that is not its click, as a shot or a throw ends the aim in the client.</summary>
+    internal void EndTurnOnlyAim() => _turnOnlyAim = null;
 
     private CampaignReason? UseSkillChoice(BattleResearchGate research, int unitId, string skillId, int fuse, bool aiming)
     {
@@ -242,7 +260,8 @@ internal sealed partial class BattleState
         if (type == BattleActionType.Use && weapon.Rule.BattleType is RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType)
         {
             // With an aim in progress targeting is still set: the screen opens (handleAction uses the item) and the aim goes on as one of the use kind, whose click only turns the unit.
-            Events.Add(aiming ? new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true) : new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
+            if (aiming) BeginTurnOnlyAim(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
+            else Events.Add(new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
             return RunSkillAction(unit, skill, () => UseItemAction(research, unit.Id, weapon.Id, default));
         }
         if (type == BattleActionType.Launch)
@@ -257,7 +276,7 @@ internal sealed partial class BattleState
         {
             if (!ValidMeleeRange(unit.RequiredPosition, unit.Direction, unit, null, out _) && !ValidTerrainMeleeRange(unit, weapon, false, out _, out _))
                 return BattleAttackReasons.ForMessage(BattleAttackReasons.NoOneThere);
-            Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
+            BeginTurnOnlyAim(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
             return null;
         }
         // An instant grenade (<c>BA_THROW</c> of a grenade) is armed by the choice itself (<c>setFuseTimer(0)</c>, <c>setFuseEnabled(true)</c>).

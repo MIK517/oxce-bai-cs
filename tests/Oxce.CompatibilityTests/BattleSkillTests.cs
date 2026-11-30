@@ -771,6 +771,24 @@ public sealed class BattleSkillTests
     }
 
     [Fact]
+    public void ATurnOnlyClickIsTakenOnlyForTheAimTheRulesLeftAndAnyOtherAttackEndsIt()
+    {
+        var (arena, gun) = Open(Aim + HitSkill, distance: 5);
+        var runtime = RuntimeOf(arena);
+        var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
+        Attack Click(string skill, BattleAimKind kind) => new(arena.Soldier.Id, gun.Id, kind, Target: north, Skill: skill, TurnOnly: true);
+        // No choice left an aim: a client's turn-only click of a shot skill is one the reference has no state for.
+        Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(Click("SKILL_AIM", BattleAimKind.AimedShot))));
+        arena.Soldier.TimeUnits = 3;
+        Assert.IsType<SkillUsed>(Assert.Single(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_AIM", Aiming: true)).Events));
+        // Only the aim that was left: not another skill's kind, and not once another attack has ended the aim.
+        Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(Click("SKILL_HIT", BattleAimKind.Hit))));
+        Assert.Contains(runtime.Execute(Click("SKILL_AIM", BattleAimKind.AimedShot)).Events, static item => item is UnitTurned);
+        runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: north));
+        Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(Click("SKILL_AIM", BattleAimKind.AimedShot))));
+    }
+
+    [Fact]
     public void AHitSkillChosenDuringAnAimChecksTheMeleeRangeAsTheMenuDoesAndStrikesNothing()
     {
         // handleAction's BA_HIT branch: nobody in reach is STR_THERE_IS_NO_ONE_THERE and the action becomes none; somebody in reach leaves a hit aim that only turns.

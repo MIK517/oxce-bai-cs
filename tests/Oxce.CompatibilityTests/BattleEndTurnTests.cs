@@ -802,6 +802,25 @@ public sealed class BattleEndTurnTests
         AssertPlayed(End(off, off.Soldier), off);
     }
 
+    [Theory]
+    [InlineData("autoCombat", "battle.auto-combat-unsupported")]
+    [InlineData("instantPrime", "battle.fixed-option-unsupported")]
+    public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommandBeforeItsFirstTurnEnd(string option, string code)
+    {
+        // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the visibility script's test makes it)
+        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
+        BattleStartTests.Started(campaign);
+        var held = BattleStartTests.Battle(campaign);
+        held.Phase = BattlePhase.InProgress;
+        held.Turn = 1;
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
+        foreach (var each in new[] { campaign, restored })
+        {
+            var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(each.Execute(new SelectNextUnit(held.Units[0].Id, false, false)).Events));
+            Assert.Equal(code, blocked.Code);
+        }
+    }
+
     [Fact]
     public void EndTurnChecksTheArmorsOfUnitsTheRunCanCreate()
     {
