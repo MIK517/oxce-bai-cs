@@ -427,11 +427,12 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
-    public void ABlastOrFireReachesTheSideOnTurnAndTheFactionsThatKnowItsTile()
+    public void ABlastReachesEveryViewerAndAFireTheSideOnTurnAndTheFactionsThatKnowItsTile()
     {
         var (campaign, battle, _, _) = Playing();
         var tile = battle.Map.TileIndex(new BattlePosition(3, 3, 0));
         battle.Map.SetVisibility(tile, 0);
+        battle.Map.SetDiscovered(tile, BattleTilePart.Floor, false, BattleFaction.Player);
         battle.Map.SetLastExplored(tile, BattleFaction.Hostile, 0);
         battle.Map.SetDiscovered(tile, BattleTilePart.Floor, false, BattleFaction.Hostile);
         var blast = new BattleExploded(new BattlePosition(3 * 16 + 8, 3 * 16 + 8, 12), 40, 4, false);
@@ -441,23 +442,24 @@ public sealed class BattleEventFilterTests
         battle.Events.Add(fire);
         var (player, hostile) = Shown(campaign, blast, fire);
         Assert.Equal<ICampaignEvent>([blast, fire], player);
-        Assert.Empty(hostile);
-        // On the other side's turn the unseen blast stays hidden from the player and the side on turn gets it.
+        // A blast on a tile the hostile side never knew still reaches it (Map::draw shows every big explosion); the fire does not.
+        Assert.Equal<ICampaignEvent>([blast], hostile);
+        // On the other side's turn the blast on a tile the player has not discovered still reaches the player; its fire does not.
         battle.Side = BattleFaction.Hostile;
         var next = new BattleExploded(new BattlePosition(3 * 16 + 8, 3 * 16 + 8, 12), 20, 2, true);
         var nextFire = new TileIgnited(new BattlePosition(3, 3, 0), 1);
         battle.Events.Add(next);
         battle.Events.Add(nextFire);
         (player, hostile) = Shown(campaign, next, nextFire);
-        Assert.Empty(player);
+        Assert.Equal<ICampaignEvent>([next], player);
         Assert.Equal<ICampaignEvent>([next, nextFire], hostile);
-        // A tile the player sees shows it; one the hostile side has discovered shows it on the player's turn.
-        battle.Map.SetVisibility(tile, 1);
-        var seen = new BattleExploded(new BattlePosition(3 * 16 + 8, 3 * 16 + 8, 12), 20, 2, true);
-        battle.Events.Add(seen);
-        Assert.Same(seen, Single(Shown(campaign, seen).Player));
+        // A fire on a tile whose floor the player discovered reaches it although no soldier sees the tile now (Map::draw draws smoke
+        // and fire where isDiscovered(O_FLOOR)); one the hostile side has discovered reaches it on the player's turn.
+        battle.Map.SetDiscovered(tile, BattleTilePart.Floor, true, BattleFaction.Player);
+        var discoveredByPlayer = new TileIgnited(new BattlePosition(3, 3, 0), 2);
+        battle.Events.Add(discoveredByPlayer);
+        Assert.Same(discoveredByPlayer, Single(Shown(campaign, discoveredByPlayer).Player));
         battle.Side = BattleFaction.Player;
-        battle.Map.SetVisibility(tile, 0);
         battle.Map.SetDiscovered(tile, BattleTilePart.Floor, true, BattleFaction.Hostile);
         var discovered = new TileIgnited(new BattlePosition(3, 3, 0), 3);
         battle.Events.Add(discovered);
@@ -536,15 +538,15 @@ public sealed class BattleEventFilterTests
     {
         var (campaign, battle, _, alien) = Playing();
         var unstamped = new UnitDied(alien.Id, -1);
-        var blast = new BattleExploded(new BattlePosition(3, 3, 0), 40, 4, false);
-        var (player, hostile) = Shown(campaign, unstamped, blast);
+        var fire = new TileIgnited(new BattlePosition(3, 3, 0), 2);
+        var (player, hostile) = Shown(campaign, unstamped, fire);
         Assert.Empty(player);
         Assert.Empty(hostile);
         // With no battle in play nothing of the battle's is delivered, the rest still is.
         var (empty, _) = Requested(Rules, "UFO_CRAFTED", [new("VEHICLE", 0)]);
         var host = ((ICampaignQueryProvider)empty).GetQuery<IBattleHostQueries>()!;
         var open = new CampaignActionBlocked("no");
-        Assert.Same(open, Assert.Single(host.FilterEvents([unstamped, blast, open], static () => new BattleViewer(BattleFaction.Player))));
+        Assert.Same(open, Assert.Single(host.FilterEvents([unstamped, fire, open], static () => new BattleViewer(BattleFaction.Player))));
         Assert.NotNull(battle);
     }
 

@@ -864,7 +864,9 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     dropped, and a shot by an unseen shooter loses the shooter's ID (branch 5's "Hidden information"). A shot keeps the
     voxels of its trajectory whose tiles a unit of the viewer's side sees at the stamp, all of them on the viewer's own
     turn (the second branch audit's R2 and its review's G2). Other players get the events, not the sender's command. A seen unit of another side shows no health, time units, energy or
-    stop reason, and a blast or a fire reaches the side on turn and the factions that know its tile. The battle client's replay
+    stop reason. A blast reaches every viewer (`Map::draw` shows a big explosion wherever it is), and a fire reaches the
+    side on turn and the factions that know its tile (X-COM: a tile whose floor it discovered, where `Map::draw` draws
+    smoke and fire). The battle client's replay
     of what the session delivers moves to S26 (the AI turns' replay, with the first client that has events to replay). Every event of branches 4 and 5 is covered, including the falls, hits and deaths
     (branch 5 audit M5).
   - B3 (S3): clock requests (speed, cover, interrupt, advance) are commands with a sender. The host loop pumps the clock

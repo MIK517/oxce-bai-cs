@@ -76,9 +76,9 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The factions that know a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a blast or a fire: the side on turn
-    /// always (it draws what happens), the player through a visible tile (<c>Tile::getVisible</c>), the others through a tile they
-    /// have discovered or explored.
+    /// The factions that know a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a fire: the side on turn always (it
+    /// draws what happens), the player through a tile whose floor it discovered (<c>Map::draw</c> draws smoke and fire where
+    /// <c>isDiscovered(O_FLOOR)</c>), the others through a tile they have discovered or explored.
     /// </summary>
     private byte FactionsKnowing(BattlePosition tile)
     {
@@ -86,7 +86,7 @@ internal sealed partial class BattleState
         if (!Contains(tile)) return mask;
         var index = Map.TileIndex(tile);
         foreach (var faction in Enum.GetValues<BattleFaction>())
-            if (faction == BattleFaction.Player ? Map.IsVisible(index) : Map.LastExplored(index, faction) > 0 || Map.IsDiscovered(index, BattleTilePart.Floor, faction))
+            if (faction == BattleFaction.Player ? Map.IsDiscovered(index, BattleTilePart.Floor, faction) : Map.LastExplored(index, faction) > 0 || Map.IsDiscovered(index, BattleTilePart.Floor, faction))
                 mask |= (byte)(1 << (int)faction);
         return mask;
     }
