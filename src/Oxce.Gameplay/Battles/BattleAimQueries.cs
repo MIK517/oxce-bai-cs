@@ -227,6 +227,8 @@ internal sealed partial class BattleState
 
     private BattleAimView? AimViewOf(BattleResearchGate research, BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire)
     {
+        // (Ctrl force-fires only under Options::forceFire.)
+        forceFire &= Options.ForceFire;
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon || !Contains(target)) return null;
         var targetTile = Map.TileIndex(target);
         if (!ViewerKnowsTile(viewer, targetTile)) return null;
@@ -256,7 +258,8 @@ internal sealed partial class BattleState
         var outOfRange = type == BattleActionType.Throw ? IsOutOfThrowRange(weapon, distanceSquared, Depth) : IsOutOfRange(weapon, distanceSquared);
         if (accuracy <= 0 || outOfRange) accuracy = 0;
         var size = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? unitOnTile.ArmorSize : 1;
-        var hitChance = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size));
+        // (the chance to hit replaces the accuracy only under Options::useChanceToHit, on by default)
+        var hitChance = Options.UseChanceToHit ? HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size)) : accuracy;
 
         bool lineOfFire;
         if (type == BattleActionType.Throw || ArcingShot(weapon, type))

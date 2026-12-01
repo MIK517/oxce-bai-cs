@@ -103,8 +103,8 @@ public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accu
 
 /// <summary>
 /// The aiming actions a weapon in a viewer's unit's hand offers (<c>ActionMenuState</c>'s constructor): a throw for an item that is not fixed, the
-/// shots of a firearm (a launch instead of the aimed shot for a launcher), a hit, and the priming and unpriming lines (S8); the medikit,
-/// scanner, psi amp and mind probe lines are branch 6's. <see cref="Reason"/> is empty, or why the unit cannot use the weapon at all (<c>canUseWeapon</c>'s message).
+/// shots of a firearm (a launch instead of the aimed shot for a launcher), a hit, and the priming and unpriming lines (S8), and the psi amp's lines
+/// and the use line of a medikit, scanner or mind probe (branch 6 S13 and S14). <see cref="Reason"/> is empty, or why the unit cannot use the weapon at all (<c>canUseWeapon</c>'s message).
 /// </summary>
 public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<BattleAimMenuItem> Items, bool Usable, string Reason)
 {
@@ -148,10 +148,10 @@ public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, B
 /// first is the target (<see cref="Target"/> is ignored), and the weapon's shots are spaced along them. A throw (S8) turns the unit to <see cref="Target"/> and throws the item;
 /// a launch (S8) turns it to the first of <see cref="Waypoints"/> (tiles; <see cref="Target"/> is ignored), and the missile flies through them in order and explodes at the last; the
 /// weapon (or its ammunition) limits their number. <see cref="TurnOnly"/> (with a <see cref="Skill"/>) is the click of an aim a skill chosen during another aim left (<see cref="SkillUsed.TurnOnly"/>): the
-/// unit only turns; <see cref="NoAction"/> is then an aim whose action is none, which tests no cost.
+/// unit only turns. The host keeps that aim by unit, with whether its action is none (<see cref="SkillUsed.NoAction"/>), and takes the click only for its unit, skill, kind and weapon.
 /// </summary>
 public sealed record Attack(int UnitId, int ItemId, BattleAimKind Kind, bool AltPressed = false, BattlePosition Target = default, bool ForceFire = false,
-    IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null, string Skill = "", bool TurnOnly = false, bool NoAction = false)
+    IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null, string Skill = "", bool TurnOnly = false)
     : IBattleCommand, IUnitCommand;
 
 /// <summary>

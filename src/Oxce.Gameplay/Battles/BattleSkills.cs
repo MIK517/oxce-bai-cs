@@ -155,45 +155,90 @@ internal sealed partial class BattleState
     /// <summary>
     /// <c>SkillMenuState::btnActionMenuItemClick</c> and <c>TileEngine::skillUse</c>. A refusal comes before any change. The hook may spend the skill's cost and stop the action; a skill with no action,
     /// or whose hook stopped it ends here; one with no weapon is refused with
-    /// <c>STR_SKILL_NEEDS_ITEM</c> (a script that already paid answers it in the event); an instant grenade is armed even when the soldier cannot pay (the throw then fails); a priming or unpriming
+    /// <c>STR_SKILL_NEEDS_ITEM</c> (a script that already paid answers it in the event); a skill the soldier cannot pay whose action <c>handleAction</c> sends to targeting (a shot, a throw, whose
+    /// instant grenade is armed, a psi or probe use, a turn mode) is chosen all the same and its click fails on the cost, while a launch, a hit or a priming skill is refused; a priming or unpriming
     /// skill returns from the menu without the weapon's checks and runs <c>handleNonTargetAction</c> (<see cref="RunSkillPriming"/>, with the <paramref name="fuse"/> the client's current action held);
     /// then the action goes on as <c>ActionMenuState::handleAction</c> does (the weapon's research and use checks; a medikit, scanner or launch, hit time and ammunition checks) and a throw, shot,
-    /// launch, hit, psi attack, turn, walk, kneel, rethink or close quarters action is left for the unit's <see cref="Attack"/> with the skill (<see cref="SkillUsed"/>).
+    /// launch, hit, psi attack, turn, walk, kneel, rethink or close quarters action is left for the unit's <see cref="Attack"/> with the skill (<see cref="SkillUsed"/>). With an aim in progress
+    /// (<paramref name="aiming"/>) a result leaves the aim going on (<see cref="AimGoesOn"/>) instead of refusing.
     /// </summary>
     internal CampaignReason? UseSkillAction(BattleResearchGate research, int unitId, string skillId, int fuse = 0, bool aiming = false)
     {
-        // A new choice ends the aim a former one left; the choice leaves its own when the rules answer with one (BeginTurnOnlyAim).
-        _turnOnlyAim = null;
-        var reason = UseSkillChoice(research, unitId, skillId, fuse, aiming);
-        // A result only (TileEngine::skillUse, handleAction's research, use, time unit and melee range checks) leaves targeting as it was: with an aim in progress the aim goes on as the skill's kind,
-        // whose click only turns the unit (a hit that found nobody makes the action none), and the result is shown.
-        if (!aiming || reason is not { Code: "battle.attack-refused", TextKey.Length: > 0 } || SelectionUnit(unitId, out var found) is not null) return reason;
-        var unit = found!;
-        var skill = OfferedSkill(unit, skillId)!;
-        var weapon = SkillWeapon(unit, skill, (BattleActionType)skill.TargetMode);
-        if (weapon is null || SkillAimKind((BattleActionType)skill.TargetMode) is not { } kind) return reason;
-        BeginTurnOnlyAim(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, reason.TextKey, CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints, TurnOnly: true, NoAction: kind == BattleAimKind.Hit));
+        // A new choice replaces the aim a former one left the unit (SkillMenuState sets the action anew); the choice keeps its own when the rules answer with one (BeginSkillAim). A choice
+        // refused before skillUse ran changes nothing, so the former aim stays; one refused after it is the reference's targeting = false (the script stopped the action, or the time units fell
+        // short of a launch, a hit or a priming skill with no aim) or an action with no weapon left: the former aim is gone, as the client's is.
+        var unit = UnitById(unitId);
+        var former = unit?.SkillAim;
+        if (unit is not null) unit.SkillAim = null;
+        var reason = UseSkillChoice(research, unitId, skillId, fuse, aiming, out var replaced);
+        if (reason is not null && !replaced && unit is not null) unit.SkillAim = former;
+        return reason;
+    }
+
+    /// <summary>
+    /// The answer of a skill chosen during an aim whose choice ended with a result (<c>TileEngine::skillUse</c>'s time units, <c>handleAction</c>'s research and <c>canUseWeapon</c> checks, the
+    /// launch's and the hit's checks, a medikit with nobody to treat): <c>handleAction</c> only sets the result and pops, so targeting stays set and the aim goes on as the skill's action and
+    /// weapon. A psi amp's panic, mind control or use and a mind probe's use stay that action (the psi branch's <c>PsiAttackBState</c> and the probe branch fail on the cost without turning the
+    /// unit), and so does a launch (<c>launchAction</c> turns the unit and the projectile state fails on the time units or the ammunition; the host keeps the aim so that its launch skips the
+    /// launch's own check, <see cref="BattleSkillAim.WaivesUseChecks"/>). A shot whose result was the research or <c>canUseWeapon</c> check (<paramref name="useResult"/>) stays the shot and its
+    /// click fires (<c>ProjectileFlyBState</c> asks neither; the host keeps the aim so that click alone skips them), and so does the psi or probe action. Any other aim's click reaches <c>primaryAction</c>'s last branch with nothing
+    /// the projectile state can carry out, so it only turns the unit (<see cref="SkillUsed.TurnOnly"/>), and a hit with a result is an action of none (<see cref="SkillUsed.NoAction"/>).
+    /// </summary>
+    private CampaignReason? AimGoesOn(BattleUnit unit, RuntimeSkillRule skill, BattleAimKind kind, BattleItem weapon, bool spentByScript, string result, bool useResult)
+    {
+        var real = kind is BattleAimKind.Panic or BattleAimKind.MindControl or BattleAimKind.Launch ||
+            kind == BattleAimKind.Use && weapon.Rule.BattleType is RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.MindProbeBattleType ||
+            useResult && kind is BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot;
+        var used = new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, spentByScript, result, CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints, TurnOnly: !real,
+            NoAction: !real && kind == BattleAimKind.Hit);
+        // A psi or probe action whose cost fell short is checked again by its click, which fails as the reference's does, so only the turn-only aim, the aim that skips the use checks and the
+        // launch (whose launch then skips handleAction's checks too and turns before the projectile state fails on the time units or the ammunition) are kept.
+        if (!real || useResult || kind == BattleAimKind.Launch) BeginSkillAim(unit, used);
+        else Events.Add(used);
         return null;
     }
 
-    /// <summary>The aim a skill chosen during another aim left, whose click only turns the unit (<see cref="SkillUsed.TurnOnly"/>): the client holds it as the current action, the host keeps what it was told.</summary>
-    private (int UnitId, string SkillId, BattleAimKind Kind, int ItemId)? _turnOnlyAim;
-
-    private void BeginTurnOnlyAim(SkillUsed used)
+    /// <summary>Keeps the aim the choice left the unit (<see cref="BattleUnit.SkillAim"/>) and raises its event.</summary>
+    private void BeginSkillAim(BattleUnit unit, SkillUsed used)
     {
-        _turnOnlyAim = (used.UnitId, used.SkillId, used.Kind!.Value, used.ItemId);
+        unit.SkillAim = new BattleSkillAim(used.SkillId, used.Kind!.Value, used.ItemId, used.TurnOnly, used.NoAction);
         Events.Add(used);
     }
 
-    /// <summary>Whether the skill's turn-only aim is the one a choice left and nothing has ended (<see cref="SkillUsed.TurnOnly"/>): a click sent for any other aim is one the rules never offered.</summary>
-    internal bool TurnOnlyAimIs(int unitId, string skillId, BattleAimKind kind, int itemId) =>
-        _turnOnlyAim is { } aim && aim == (unitId, skillId, kind, itemId);
+    /// <summary>The aim a skill chosen during another aim left the unit, when the attack names its skill, kind and weapon (the aim's click, or another action of that aim such as a spray), or null.</summary>
+    internal BattleSkillAim? SkillAimOf(int unitId, string skillId, BattleAimKind kind, int itemId) =>
+        UnitById(unitId)?.SkillAim is { } aim && aim.SkillId == skillId && aim.Kind == kind && aim.ItemId == itemId ? aim : null;
 
-    /// <summary>Ends the turn-only aim: an attack that is not its click, as a shot or a throw ends the aim in the client.</summary>
-    internal void EndTurnOnlyAim() => _turnOnlyAim = null;
-
-    private CampaignReason? UseSkillChoice(BattleResearchGate research, int unitId, string skillId, int fuse, bool aiming)
+    /// <summary>Ends the aim a skill chosen during another aim left the unit (<c>cancelCurrentAction</c>, <c>cancelAllActions</c>, or another action chosen).</summary>
+    internal void EndSkillAim(int? unitId)
     {
+        if (unitId is { } id && UnitById(id) is { } unit) unit.SkillAim = null;
+    }
+
+    /// <summary><c>cancelAllActions</c> of one player's client: the aims of the units that player's slot controls end; another slot's stay.</summary>
+    internal void EndSkillAims(BattleController slot)
+    {
+        if (slot.Kind != BattleControllerKind.Player) return;
+        foreach (var unit in _units)
+            if (unit.Controller == slot)
+                unit.SkillAim = null;
+    }
+
+    /// <summary><c>requestEndTurn</c>'s <c>cancelCurrentAction</c>: no aim outlives the turn.</summary>
+    internal void EndSkillAims()
+    {
+        foreach (var unit in _units) unit.SkillAim = null;
+    }
+
+    /// <summary>Whether the running command is the click of the unit's aim that skips the research and <c>canUseWeapon</c> checks (<see cref="BattleSkillAim.WaivesUseChecks"/>).</summary>
+    private bool UseChecksWaived(BattleUnit unit) => _waiveUseChecks && SkillRuns(unit);
+
+    /// <summary>Set only while <see cref="SkillAttack"/> runs the click of an aim that skips the use checks; never saved.</summary>
+    private bool _waiveUseChecks;
+
+    private CampaignReason? UseSkillChoice(BattleResearchGate research, int unitId, string skillId, int fuse, bool aiming, out bool replaced)
+    {
+        replaced = false;
         ArgumentNullException.ThrowIfNull(research);
         ArgumentNullException.ThrowIfNull(skillId);
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
@@ -207,9 +252,11 @@ internal sealed partial class BattleState
         var cost = BattleActionCost.For(RequiredRules, type, unit, weapon, skill);
         var shortfall = cost.Shortfall();
         var haveTimeUnits = shortfall == BattleActionShortfall.None;
-        // The result of a skill that could not pay: a refusal while nothing was spent (a script that paid has changed the battle, so its command goes on and says nothing).
+        // The result of a skill that could not pay (a script that paid has changed the battle, so its command goes on and says nothing).
         var message = haveTimeUnits ? "" : ShortfallMessage(shortfall);
 
+        // From here the reference's action is the skill's (btnActionMenuItemClick set its type, weapon and skill before skillUse).
+        replaced = true;
         var values = Hooks.SkillUseUnit(unit, weapon, skill, type, haveTimeUnits, new BattleSkillUseValues(true, false));
         if (values.SpendCost)
         {
@@ -228,14 +275,34 @@ internal sealed partial class BattleState
         if (weapon is null) return Stopped(BattleSkillReasons.NeedsItem);
         var kind = SkillAimKind(type)!.Value;
         var instantGrenade = type == BattleActionType.Throw && weapon.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType;
+        var usesItem = type == BattleActionType.Use && weapon.Rule.BattleType is RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType;
+        var useChecked = false;
         if (message.Length != 0 && !values.SpendCost)
         {
-            // TileEngine::skillUse only sets the action's result; the click goes on, arms the grenade and the throw that follows fails on the time units.
-            if (!instantGrenade) return BattleAttackReasons.ForMessage(message);
-            ArmInstantGrenade(weapon);
-            MarkChanged();
-            Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
-            return null;
+            // handleAction's research and use checks still run after skillUse set the result (a throw and a priming skill skip them), and their result replaces it.
+            if (type is not (BattleActionType.Throw or BattleActionType.Prime or BattleActionType.Unprime))
+            {
+                if (CanUseWeapon(research, weapon, unit, false, type) is { Usable: false } unusable)
+                    return aiming ? AimGoesOn(unit, skill, kind, weapon, false, unusable.Message, useResult: true) : BattleAttackReasons.ForMessage(unusable.Message);
+                useChecked = true;
+            }
+            // TileEngine::skillUse only sets the action's result. A medikit's and a scanner's use go on into handleAction's own branches below (nobody to treat replaces the result, a normal
+            // medikit with a target opens its screen without a time unit test, the others fail on spendTU). With an aim in progress any other aim goes on with the result. With none, the launch's
+            // and the hit's branches stop on haveTU and a priming skill returns before handleAction (handleNonTargetAction shows the result), so those are refused; every other action reaches
+            // handleAction's final else, which starts targeting whatever the result holds and shows nothing (handleNonTargetAction waits while targeting): the aim begins (an instant grenade is
+            // armed first) and its click runs the real action, which turns the unit and fails on the time units (a psi or probe use fails on the cost without turning).
+            if (!usesItem)
+            {
+                if (aiming) return AimGoesOn(unit, skill, kind, weapon, false, message, useResult: false);
+                if (type is BattleActionType.Launch or BattleActionType.Hit or BattleActionType.Prime or BattleActionType.Unprime) return BattleAttackReasons.ForMessage(message);
+                if (instantGrenade)
+                {
+                    ArmInstantGrenade(weapon);
+                    MarkChanged();
+                }
+                Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
+                return null;
+            }
         }
         if (type is BattleActionType.Prime or BattleActionType.Unprime)
         {
@@ -243,7 +310,7 @@ internal sealed partial class BattleState
             // skill becomes an aim of the prime kind and its click only turns the unit (primaryAction's last branch).
             if (aiming)
             {
-                Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost));
+                BeginSkillAim(unit, new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
                 return null;
             }
             // A result the skill's check left (a script paid) is only shown by handleNonTargetAction.
@@ -252,22 +319,36 @@ internal sealed partial class BattleState
         }
 
         // handleAction: the research and the use checks come first (a throw is exempt).
-        if (type != BattleActionType.Throw)
+        if (type != BattleActionType.Throw && !useChecked)
         {
             var usable = CanUseWeapon(research, weapon, unit, false, type);
-            if (!usable.Usable) return Stopped(usable.Message);
+            if (!usable.Usable) return aiming ? AimGoesOn(unit, skill, kind, weapon, values.SpendCost, usable.Message, useResult: true) : Stopped(usable.Message);
         }
-        if (type == BattleActionType.Use && weapon.Rule.BattleType is RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType)
+        if (usesItem)
         {
-            // With an aim in progress targeting is still set: the screen opens (handleAction uses the item) and the aim goes on as one of the use kind, whose click only turns the unit.
-            if (aiming) BeginTurnOnlyAim(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
-            else Events.Add(new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
-            return RunSkillAction(unit, skill, () => UseItemAction(research, unit.Id, weapon.Id, default));
+            if (!aiming)
+            {
+                // The choice's event comes before the use's; a use that ends with a result is the refusal, or once a script paid the choice's message.
+                var before = Events.Count;
+                var done = RunSkillAction(unit, skill, () => UseItemAction(research, unit.Id, weapon.Id, default));
+                if (done is null) Events.Insert(before, new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
+                return done is { TextKey.Length: > 0 } stopped && values.SpendCost ? Done(stopped.TextKey) : done;
+            }
+            // With an aim in progress targeting is still set: the screen opens (handleAction uses the item) and the aim goes on as one of the use kind, whose click only turns the unit. A use that
+            // ended with a result (nobody to treat, a scanner that cannot be paid) leaves the same aim with the result: one choice, one event.
+            var at = Events.Count;
+            var used = RunSkillAction(unit, skill, () => UseItemAction(research, unit.Id, weapon.Id, default));
+            if (used is { TextKey.Length: > 0 } result) return AimGoesOn(unit, skill, kind, weapon, values.SpendCost, result.TextKey, useResult: false);
+            if (used is not null) return used;
+            Events.Insert(at, new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
+            unit.SkillAim = new BattleSkillAim(skill.Id, kind, weapon.Id, TurnOnly: true, NoAction: false);
+            return null;
         }
         if (type == BattleActionType.Launch)
         {
-            // The launch's own check, with the skill's cost and the time units left after the script.
+            // The launch's own check, with the skill's cost and the time units left after the script. With an aim in progress the launch aim goes on with the result.
             var unready = RunSkillAction(unit, skill, () => LaunchPrecheck(unit, weapon));
+            if (unready is not null && aiming && unready.TextKey is { Length: > 0 } key) return AimGoesOn(unit, skill, kind, weapon, values.SpendCost, key, useResult: false);
             if (unready is not null) return values.SpendCost ? Done() : unready;
         }
         // handleAction's BA_HIT branch only checks and pops: the time units, then a unit in the facing direction or a part of the terrain to strike (else STR_THERE_IS_NO_ONE_THERE, and the action
@@ -275,8 +356,8 @@ internal sealed partial class BattleState
         if (type == BattleActionType.Hit && aiming)
         {
             if (!ValidMeleeRange(unit.RequiredPosition, unit.Direction, unit, null, out _) && !ValidTerrainMeleeRange(unit, weapon, false, out _, out _))
-                return BattleAttackReasons.ForMessage(BattleAttackReasons.NoOneThere);
-            BeginTurnOnlyAim(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
+                return AimGoesOn(unit, skill, kind, weapon, values.SpendCost, BattleAttackReasons.NoOneThere, useResult: false);
+            BeginSkillAim(unit, new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true));
             return null;
         }
         // An instant grenade (<c>BA_THROW</c> of a grenade) is armed by the choice itself (<c>setFuseTimer(0)</c>, <c>setFuseEnabled(true)</c>).
@@ -362,18 +443,21 @@ internal sealed partial class BattleState
         if (OfferedSkill(unit, skillId) is not { } skill) return BattleSkillReasons.NotOffered;
         if ((int)AimType(kind) != skill.TargetMode) return BattleSkillReasons.ActionMismatch;
         if (SkillWeapon(unit, skill, (BattleActionType)skill.TargetMode) is not { } weapon || weapon.Id != itemId) return BattleSkillReasons.WeaponMismatch;
+        // The aim a choice during another aim left after the research or canUseWeapon check fires as the projectile or psi state would, without those checks (AimGoesOn).
+        var waive = SkillAimOf(unitId, skillId, kind, itemId) is { WaivesUseChecks: true };
         // The click that chose the skill armed an instant grenade, and the throw is only reached through it: a throw sent without the choice arms it itself, and puts it back if the throw is refused.
-        if (kind != BattleAimKind.Throw || weapon.Rule.BattleType != RuntimeBattleItem.GrenadeBattleType) return RunSkillAction(unit, skill, attack);
+        if (kind != BattleAimKind.Throw || weapon.Rule.BattleType != RuntimeBattleItem.GrenadeBattleType) return RunSkillAction(unit, skill, attack, waive);
         var (timer, enabled) = (weapon.FuseTimer, weapon.FuseEnabled);
         ArmInstantGrenade(weapon);
-        var reason = RunSkillAction(unit, skill, attack);
+        var reason = RunSkillAction(unit, skill, attack, waive);
         if (reason is not null) (weapon.FuseTimer, weapon.FuseEnabled) = (timer, enabled);
         return reason;
     }
 
-    private T RunSkillAction<T>(BattleUnit unit, RuntimeSkillRule skill, Func<T> run)
+    private T RunSkillAction<T>(BattleUnit unit, RuntimeSkillRule skill, Func<T> run, bool waiveUseChecks = false)
     {
         _actionSkill = (unit, skill);
+        _waiveUseChecks = waiveUseChecks;
         try
         {
             return run();
@@ -381,6 +465,27 @@ internal sealed partial class BattleState
         finally
         {
             _actionSkill = null;
+            _waiveUseChecks = false;
         }
     }
+}
+
+/// <summary>
+/// The aim a skill chosen during another aim left a unit (the reference's <c>_currentAction</c> with <c>targeting</c> still set, which the client holds): kept by the host only where the click
+/// differs from the action's own attack. <see cref="TurnOnly"/>: the click only turns the unit (<see cref="SkillUsed.TurnOnly"/>, with <see cref="NoAction"/> for an action of none); else the
+/// click is the action itself with <c>handleAction</c>'s checks skipped (<see cref="WaivesUseChecks"/>: the research and <c>canUseWeapon</c>, and a launch's time unit and ammunition check, which the
+/// projectile state makes after the turn).
+/// </summary>
+internal readonly record struct BattleSkillAim(string SkillId, BattleAimKind Kind, int ItemId, bool TurnOnly, bool NoAction)
+{
+    public bool WaivesUseChecks => !TurnOnly;
+}
+
+internal sealed partial class BattleUnit
+{
+    /// <summary>
+    /// The aim a skill chosen during another aim left the unit (<see cref="BattleSkillAim"/>), or null; kept by unit so another player's command leaves it, ended by the unit's next choice, another of
+    /// its actions, a selection change, a move, the inventory and the end of the turn; not saved: a loaded battle has no aim.
+    /// </summary>
+    internal BattleSkillAim? SkillAim { get; set; }
 }

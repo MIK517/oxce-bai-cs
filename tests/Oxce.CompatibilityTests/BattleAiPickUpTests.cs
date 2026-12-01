@@ -517,7 +517,7 @@ public sealed class BattleAiPickUpTests
     {
         // A fleeing alien that keeps half its time units for an aimed shot stops at the first step (4 time units of its 18): the AI's flag says the panics are handled. The same flight
         // by the human side's panics keeps no reserve and runs all four steps.
-        BattleAiState Reserved() => new(BattleFaction.Hostile) { Reserve = BattleActionType.AimedShot };
+        BattleAiState Reserved() => new(BattleFaction.Hostile, timeUnits: 0) { Reserve = BattleActionType.AimedShot };
         var ai = Far();
         ai.Alien.Stats = ai.Alien.Stats with { TimeUnits = 60 };
         ai.Stand(ai.Alien, 22, 25, 6);

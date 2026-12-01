@@ -1,5 +1,8 @@
+using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAiBrutalAttackTests;
 using static Oxce.CompatibilityTests.BattleAiBrutalTests;
@@ -200,6 +203,55 @@ public sealed class BattleAiBrutalMoveTests
     }
 
     [Fact]
+    public void ALoadedTurretThatKeptTimeUnitsFromItsLastTurnDoesNotEndItsTurnAtItsFirstThink()
+    {
+        // AIModule::AIModule takes _tuWhenChecking from the unit when the load makes the module (SavedBattleGame::load): the 20 time units the alien kept from its last turn,
+        // not the 60 its turn start gives it. At its first think after the load the turret's check (20 == 60) fails, so it does not end its turn at once. (Unarmed, so that it
+        // has no attack from its tile.)
+        var arena = Build(armed: false);
+        arena.Alien.TimeUnits = 20;
+        var restored = BattleStartTests.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
+            BattleStartTests.TerrainFiles(WithStartFloor)));
+        var alien = restored.Units.Single(unit => unit.Id == arena.Alien.Id);
+        Assert.Equal(20, alien.Ai!.TimeUnitsWhenChecking);
+        restored.Options = arena.Battle.Options;
+        restored.Random = new ScriptedDraws();
+        alien.TimeUnits = 60;
+        alien.Energy = 0;
+        var action = new BattleAiAction(alien, 3);
+        restored.BrutalThink(alien, action);
+        Assert.False(alien.Ai.WantToEndTurn);
+        // The same turret whose module was made with the time units it thinks with ends its turn.
+        alien.Ai = new BattleAiState(alien.OriginalFaction, alien.TimeUnits);
+        action = new BattleAiAction(alien, 3);
+        restored.BrutalThink(alien, action);
+        Assert.Equal(BattleActionType.None, action.Type);
+        Assert.True(alien.Ai.WantToEndTurn);
+    }
+
+    [Fact]
+    public void TheAcceptancesReloadPointMakesAnAiStateOnlyWhereTheLoadMakesOne()
+    {
+        // SavedBattleGame::load makes an AI module only for a unit not of the player's side that is neither dead nor ignored: a mind-controlled alien that kept its module from generation
+        // has none after the load, and the acceptance's live battle forgets its module at the reload point as well; an alien of its own side gets a new one from the time units it has then.
+        var arena = Build(armed: false);
+        arena.Alien.Ai ??= new BattleAiState(arena.Alien.OriginalFaction, arena.Alien.TimeUnits);
+        arena.Alien.Ai.WasHitBy.Add(arena.Soldier.Id);
+        arena.Alien.Faction = BattleFaction.Player;
+        var restored = BattleStartTests.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
+            BattleStartTests.TerrainFiles(WithStartFloor)));
+        Assert.Null(restored.Units.Single(unit => unit.Id == arena.Alien.Id).Ai);
+        BattleAcceptanceTurns.ForgetWhatTheSaveDrops(arena.Battle);
+        Assert.Null(arena.Alien.Ai);
+
+        var own = Build(armed: false);
+        own.Alien.Ai ??= new BattleAiState(own.Alien.OriginalFaction, 60);
+        own.Alien.TimeUnits = 20;
+        BattleAcceptanceTurns.ForgetWhatTheSaveDrops(own.Battle);
+        Assert.Equal(20, own.Alien.Ai!.TimeUnitsWhenChecking);
+    }
+
+    [Fact]
     public void AUnitThatIsSeenAndSeesNobodyTurnsToTheOneThatSeesIt()
     {
         var arena = Build();
@@ -222,7 +274,7 @@ public sealed class BattleAiBrutalMoveTests
         var converted = arena.Soldier;
         converted.OriginalFaction = BattleFaction.Player;
         converted.Faction = BattleFaction.Hostile;
-        converted.Ai = new BattleAiState(BattleFaction.Hostile);
+        converted.Ai = new BattleAiState(BattleFaction.Hostile, converted.TimeUnits);
         GunFor(arena.Battle, converted);
         converted.Energy = converted.TimeUnits = 60;
         converted.Stats = converted.Stats with { TimeUnits = 60, Stamina = 60 };
@@ -308,6 +360,37 @@ public sealed class BattleAiBrutalMoveTests
         var runNodes = arena.Alien.Ai!.Classic!.AllPathFindingNodes;
         var far = arena.Soldier.RequiredPosition;
         Assert.True(runNodes.First(node => node.Position == far).Cost.Time < walkNodes.First(node => node.Position == far).Cost.Time);
+    }
+
+    [Fact]
+    public void UnderTheStrafeOptionTheThinksSearchFromTheChosenTileIsARunsSoTheFinalFacingFollowsTheRunsWay()
+    {
+        // AIModule::brutalThink passes `bam` to its search from the chosen tile (myNodes, AIModule.cpp:4566), whose path towards the enemy gives the final facing. A wall three tiles thick
+        // stands between the alien (20, 10) and the soldier it knows of (10, 10), with two gaps: one to the north (y 8) on fire, whose 32 a step does not scale, and a longer one to the
+        // south (y 26). A walk's steps cost so much that the fire is cheaper; a run's (75 of every 100) make the way round cheaper. The alien has 1 time unit, so it stays and only faces.
+        var arena = Build(armed: false);
+        arena.Stand(arena.Alien, 20, 10, 6);
+        for (var x = 14; x <= 16; x++)
+            for (var y = 0; y < 30; y++)
+            {
+                if (y == 26) continue;
+                if (y == 8) arena.Map.SetFire(arena.Tile(x, y), 5);
+                else arena.Put(x, y, 0, BattleTilePart.ObjectPart, SolidWall);
+            }
+        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        arena.Alien.TimeUnits = 1;
+        arena.Alien.Energy = 90;
+        Assert.True(arena.Battle.WantToRun(arena.Alien));
+        var from = arena.Alien.RequiredPosition;
+        BattlePosition FirstStep(BattleActionMove bam) => arena.Battle.ClosestToGoTowards(arena.Alien, arena.Soldier.RequiredPosition,
+            arena.Battle.AiPathfinder.FindReachableNodes(arena.Alien, new BattleActionCost(), true, from, bam: bam).Nodes, from);
+        var runFacing = BattleGeometry.DirectionTo(from, FirstStep(BattleActionMove.Run));
+        var walkFacing = BattleGeometry.DirectionTo(from, FirstStep(BattleActionMove.Normal));
+        Assert.NotEqual(walkFacing, runFacing);
+        var action = Think(arena);
+        Assert.Equal(from, action.Target);
+        Assert.Equal(runFacing, action.FinalFacing);
     }
 
     [Fact]

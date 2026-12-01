@@ -77,6 +77,37 @@ internal sealed record BattleOptions
     /// <summary><c>Options::alienBleeding</c> (off): an alien that was not X-COM's bleeds from fatal wounds where its armor does not say (<c>BattleUnit::isWoundable</c>).</summary>
     public bool AlienBleeding { get; init; }
 
+    /// <summary><c>Options::diagTerrainMelee</c> (off): terrain melee faces a diagonal too, and Alt lifts the big wall check on the unit's own tile (<c>TileEngine::validTerrainMeleeRange</c>).</summary>
+    public bool DiagTerrainMelee { get; init; }
+
+    /// <summary><c>Options::shootingSpreadMode</c> (1, the uniform spread; 2 the tightened uniform one; any other value the vanilla one, square for 0; <c>Projectile::applyAccuracy</c>).</summary>
+    public int ShootingSpreadMode { get; init; } = 1;
+
+    /// <summary><c>Options::useChanceToHit</c> (on): a reactor's accuracy goes through the hit chance table before the reaction fire threshold (<c>TileEngine::getSpottingUnits</c>).</summary>
+    public bool UseChanceToHit { get; init; } = true;
+
+    /// <summary><c>Options::battleAltGrenades</c> (off): a throw's deviation grows past a distance the accuracy allows and spreads by tiles (<c>Projectile::applyAccuracy</c>).</summary>
+    public bool AltGrenades { get; init; }
+
+    /// <summary><c>Options::battleTerrainSquishyness</c> (1): the map data's armor and high explosive block as they are; 0 makes them 255, 2 to 5 cap them (<c>MapData::getArmor</c>, <c>getBlock</c>).</summary>
+    public int TerrainSquishyness { get; init; } = 1;
+
+    /// <summary><c>Options::updateTurnsSinceSeenByClue</c> (on): a clue to a unit's place (a shot, a hit, a dropped item, a door) restarts the factions' turns since seen it (<c>BattleUnit::updateEnemyKnowledge</c>).</summary>
+    public bool UpdateTurnsSinceSeenByClue { get; init; } = true;
+
+    /// <summary><c>Options::autosaveFrequency</c> (5): a new X-COM turn that is a multiple of it asks the host to save (<c>NextTurnState::close</c>; 0 asks never, ADR 0042).</summary>
+    public int AutosaveFrequency { get; init; } = 5;
+
+    /// <summary><c>Options::forceFire</c> (on): Ctrl force-fires (the shot aims at the tile and skips the line of fire check); off, the command's flag is ignored.</summary>
+    public bool ForceFire { get; init; } = true;
+
+    /// <summary>
+    /// <c>Options::oxceTogglePersonalLightType</c> (1, a HIDDEN option a mod can still fix): where the personal light toggle is kept, 1 with the battle, 2 with the campaign
+    /// (<c>SavedGame::getTogglePersonalLight</c>), any other value nowhere, so every battle and every load starts with the light on (<c>TileEngine::TileEngine</c>,
+    /// <c>togglePersonalLighting</c>).
+    /// </summary>
+    public int TogglePersonalLightType { get; init; } = 1;
+
     /// <summary>
     /// The options with the ones a mod fixes (<c>Mod::loadAll</c> loads <c>fixedUserOptions</c> into every <c>OptionInfo</c>, over the player's choice) laid over them: the keys of the options
     /// the battle rules read, with the value <c>OptionInfo::load</c> reads (the campaign's own readers: a bool is a case-sensitive <c>true</c> prefix, anything else false; an int its leading
@@ -103,6 +134,15 @@ internal sealed record BattleOptions
                 "battleUFOExtenderAccuracy" => options with { ExtenderAccuracy = Flag(text) },
                 "battleExplosionHeight" => options with { ExplosionHeight = Number(text) },
                 "alienBleeding" => options with { AlienBleeding = Flag(text) },
+                "diagTerrainMelee" => options with { DiagTerrainMelee = Flag(text) },
+                "shootingSpreadMode" => options with { ShootingSpreadMode = Number(text) },
+                "useChanceToHit" => options with { UseChanceToHit = Flag(text) },
+                "battleAltGrenades" => options with { AltGrenades = Flag(text) },
+                "battleTerrainSquishyness" => options with { TerrainSquishyness = Number(text) },
+                "updateTurnsSinceSeenByClue" => options with { UpdateTurnsSinceSeenByClue = Flag(text) },
+                "autosaveFrequency" => options with { AutosaveFrequency = Number(text) },
+                "forceFire" => options with { ForceFire = Flag(text) },
+                "oxceTogglePersonalLightType" => options with { TogglePersonalLightType = Number(text) },
                 "strictBlockedChecking" => options with { Pathing = options.Pathing with { StrictBlockedChecking = Flag(text) } },
                 "sneakyAI" => options with { Pathing = options.Pathing with { SneakyAi = Flag(text) } },
                 // (brutalAI and brutalCivilians are ints: 2 makes every unit of the side a Leeroy Jenkins, BattleUnit::isLeeroyJenkins)
@@ -124,15 +164,22 @@ internal sealed record BattleOptions
     public static bool AutoCombatFixed(IReadOnlyDictionary<string, string> fixedOptions) =>
         fixedOptions.TryGetValue("autoCombat", out var text) && Flag(text);
 
-    /// <summary>The boolean battle options the rules model only off, which a mod can fix on (<c>battle.fixed-option-unsupported</c>).</summary>
-    private static readonly string[] UnportedFlags =
-        ["battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime"];
+    /// <summary>
+    /// The battle options the rules model only at one value, with that value (a bool as 0 or 1) and whether the option is an int, which a mod can fix to another
+    /// (<c>battle.fixed-option-unsupported</c>; Phase 8's options). The realistic accuracy's own options (<c>battleRealisticImprovedAimed</c> and the others) and
+    /// <c>autoCombat</c>'s are read only under those options, so they need no entry.
+    /// </summary>
+    private static readonly (string Key, bool Integer, int Modelled)[] Unported =
+    [
+        ("battleRealisticAccuracy", false, 0), ("oxceEnableOffCentreShooting", false, 0), ("battleAutoEnd", false, 0), ("battleInstantGrenade", false, 0),
+        ("weaponSelfDestruction", false, 0), ("instantPrime", false, 0),
+    ];
 
-    /// <summary>The first battle option a mod fixes to a value the rules do not play (one of <see cref="UnportedFlags"/> on), or null.</summary>
+    /// <summary>The first battle option a mod fixes to a value other than the one the rules model (<see cref="Unported"/>, read as <c>OptionInfo::load</c> reads its type), or null.</summary>
     public static string? UnportedFixed(IReadOnlyDictionary<string, string> fixedOptions)
     {
-        foreach (var key in UnportedFlags)
-            if (fixedOptions.TryGetValue(key, out var text) && Flag(text)) return key;
+        foreach (var (key, integer, modelled) in Unported)
+            if (fixedOptions.TryGetValue(key, out var text) && (integer ? Number(text) : Flag(text) ? 1 : 0) != modelled) return key;
         return null;
     }
 }

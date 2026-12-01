@@ -100,7 +100,7 @@ saves and UI actions integrated for what it adds; headless acceptance comes befo
 | 5 | `claude/battle-combat` | Line of fire and voxel tests, accuracy, projectiles, explosions, armor and damage, wounds, death and unconsciousness, melee, reaction fire |
 | 6 | `claude/battle-turns-ai` | The session boundary for queries, events and the clock, rule references and the contracts namespace ([audit follow-up](#audit-follow-up-2026-11-14)), then: turn and phase processing, morale and panic, psi, item uses (medikit, scanner, mind probe), skills, special abilities, environmental conditions, reinforcements, AI controller, and one script family end to end (visibility) |
 | 7 | `claude/battle-outcome` | Objectives, abort and end of mission, recovery, debriefing and its campaign effects, final-mission victory; the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario) closes |
-| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, the AI turn's timing on the largest map (Rosigma) once `battle.combat-script-unsupported` lifts (branch 6 S28 hands it over), the user options of branches 4 and 5 that the 40k and Rosigma mods fix (see branch 6's "Out of scope"), Phase 7 closure |
+| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, what branch 6 hands over (its "Out of scope" in [its section](#branch-6--battle-turns-and-ai)), Phase 7 closure |
 
 Branch 8's strategic restriction work (shadow promotion) does not depend on the battle and may be scheduled earlier
 if the maintainer prefers.
@@ -422,7 +422,8 @@ kneel and personal-light fields, `allowsMoving`, `allowsKneeling`).
 - **Lighting is runtime state.** The four light layers and the blockage cache are not saved; they are computed at
   generation (`BattlescapeGenerator` after the map), on load (`loadMapResources`) and after every change the
   reference recomputes them for. `togglePersonalLight` is saved battle state already; the option
-  `oxceTogglePersonalLightType` is at its default (per battle). A loaded battle's lighting and field of view equal
+  `oxceTogglePersonalLightType` is at its default (per battle; branch 6's second audit carries a mod's fixed value,
+  see its user options). A loaded battle's lighting and field of view equal
   those of the never-saved battle, which the reload comparisons check.
 - **User options are at their defaults.** `strafe` off, `battleRealisticAccuracy` off, `oxceEnableOffCentreShooting`
   off, `sneakyAI` off, `strictBlockedChecking` off, `oxceTogglePersonalLightType` 1, `forcedAbsoluteCosts` off (read by
@@ -733,8 +734,10 @@ corpses, the melee dodge and threat fields, `selfDestructItem`, pain and zombie 
 - **Hidden information.** The attack queries take the viewer. These are the action menu's actions with their costs, and
   the accuracy for a target (`ActionMenuState`, the cursor). They answer only for a unit of the viewer's side on its
   turn, aiming at a tile the viewer has discovered. A refusal or stop reason never names a unit the viewer has not
-  spotted. Events of a shot by a shooter the viewer has not spotted carry the trajectory (the reference draws the
-  projectile), and the client does not draw the shooter.
+  spotted. A shot's event carries the voxels of its trajectory over the tiles the viewer's side sees when it is fired
+  (a tile one of its units sees then, not one it explored before), all of them on the viewer's own turn (`Map::draw`
+  draws the projectile while X-COM is on turn or its tile is visible); a shot by a shooter
+  the viewer has not spotted loses the shooter, and the client does not draw it.
 - **Saved state.** What this branch changes is typed battle state since branch 2: health, stun, wounds per body part,
   armor per side, morale, fire, the murderer and fatal-shot fields, statistics, experience, the AI's `wasHitBy`, ammo
   quantities, fuses, and corpses with their units. A battle reloaded after combat equals the live one in its saved and
@@ -858,8 +861,9 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     so a human slot can own hostile units. This closes branch 3's named gap "queries carry no player yet".
   - B2 (S2): the sink stamps each event, when it is raised, with the factions that see each unit it names. The session
     filters a committed batch for each attached client's viewer, so an event about a unit the viewer has not spotted is
-    dropped, and a shot by an unseen shooter keeps its trajectory but loses the shooter's ID (branch 5's "Hidden
-    information"). Other players get the events, not the sender's command. A seen unit of another side shows no health, time units, energy or
+    dropped, and a shot by an unseen shooter loses the shooter's ID (branch 5's "Hidden information"). A shot keeps the
+    voxels of its trajectory whose tiles a unit of the viewer's side sees at the stamp, all of them on the viewer's own
+    turn (the second branch audit's R2 and its review's G2). Other players get the events, not the sender's command. A seen unit of another side shows no health, time units, energy or
     stop reason, and a blast or a fire reaches the side on turn and the factions that know its tile. The battle client's replay
     of what the session delivers moves to S26 (the AI turns' replay, with the first client that has events to replay). Every event of branches 4 and 5 is covered, including the falls, hits and deaths
     (branch 5 audit M5).
@@ -1011,6 +1015,12 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     refused with `battle.fixed-option-unsupported` (Phase 8's);
   - these are defaults, not constants: a mod's `fixedUserOptions` are loaded over them (`Mod::loadAll`), so the battle
     reads the fixed value of each option it models (branch audit; ADR 0042, "The options a mod fixes");
+  - so do branch 5's `shootingSpreadMode`, `useChanceToHit`, `diagTerrainMelee`, `forceFire`, `battleAltGrenades` and
+    `battleTerrainSquishyness`, branch 4's `updateTurnsSinceSeenByClue` and `oxceTogglePersonalLightType` (a HIDDEN
+    option, which `Mod::loadAll` fixes too: 2 keeps the personal light toggle in the campaign's `togglePersonalLight`,
+    saved as `SavedGame::save` writes it, and any value but 1 and 2 keeps it nowhere) and this branch's
+    `autosaveFrequency`: the rules read them as constants until the second branch audit carried them with the
+    reference's other values;
   - `traceAI` off (logging only), `skipNextTurnScreen` and `noAlienPanicMessages` off (client), `autosaveFrequency`
     5 (S11), `battleAutoEnd` off, `oxceSwapDontReselectActions` off (the deselect key is "next and stop" by list order).
 
@@ -1040,6 +1050,30 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
   - Phase 8: the battle options the rules model only off (`battleRealisticAccuracy`, `oxceEnableOffCentreShooting`,
     `battleAutoEnd`, `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`: `battle.fixed-option-unsupported`)
     and the player's Ctrl and Alt walks (run, strafe, sneak, the turret's strafe) under a mod that fixes `strafe` on;
+  - not battle options, though a mod can fix them (the battlescape, AI and auto keys of `Options.cpp` that no battle
+    rule reads; second branch audit's inventory): the client's and the UI's (`battleDragScrollInvert`,
+    `battleHairBleach`, `battleSmoothCamera`, `battleConfirmFireMode`, `battleThrownSpeed` (a thrown projectile's
+    animation speed), `showMoreStatsInInventoryView`, `skipNextTurnScreen`, `noAlienPanicMessages`,
+    `oxcePlayBriefingMusicDuringEquipment`, `oxceNightVisionColor`, `oxceAutoNightVisionThreshold`,
+    `oxceShowAccuracyOnCrosshair`, `oxceFOW`, `oxceFOWColor`, `oxceSmartCtrlEquip`, `battleRealisticDisplayRolls`,
+    `battleRealisticDisplayOthersRolls`, `autosave` (whether the client takes a requested save), `traceAI`) and every
+    `key*` binding; the client's HIDDEN battlescape keys (`oxceDisableAlienInventory`, `oxceDisableHitLog`,
+    `oxceDisableInventoryTuCost` (the grid labels only, `Inventory.cpp:596`, `:1734`), `oxceShowBurningAsWounded`,
+    `oxceDisableInfoOnThrowCursor`, `oxceSwapDontReselectActions` (which key is the deselect one),
+    `oxceEnableUnitResponseSounds`, `oxceHiddenMovementBackgroundChangeFrequency`, `oxceToggleNightVisionType` and
+    `oxceToggleBrightnessType` (where `Map` keeps the display toggles, with the battle's and the campaign's
+    `toggleNightVision` and `toggleBrightness`), `oxceInventoryShowUnitSlot`, `oxceInventorySplitScrollButton`,
+    `oxceInventoryDropItemOverPaperdoll`, `oxceInventoryUnloadFixedWeapons` (the unload button with no item selected
+    unloads a fixed weapon in hand, `Inventory.cpp:1264`), `oxceMaxEquipmentLayoutTemplates` (the inventory template
+    flows) and `oxceBattleTouchButtonsEnabled`); the campaign's (`disableAutoEquip`, `preprimeGrenades`, `includePrimeStateInSavedLayout` and
+    `oxceWoundedDefendBaseIf`, campaign options the generation reads; `oxceAutoSell` and `oxceAutomaticPromotions`,
+    branch 7's debriefing; `oxceCrashedOrLanded`, the new battle menu's); and the ones read only under a refused
+    option (`battleRealisticImprovedAimed`, `battleRealisticImprovedLof`, `battleRealisticShotDispersion` and
+    `battleRealisticCoverEfficiency` under `battleRealisticAccuracy`; `autoCombatEachCombat`, `autoCombatEachTurn`,
+    `autoCombatControlPerUnit`, `autoCombatDefaultSoldier`, `autoCombatDefaultHWP`, `autoCombatDefaultRemain` and
+    `autoCombatDefaultMindControl` under `autoCombat`: the defaults set a unit's and a new soldier's saved
+    `allowAutoCombat`, `BattleUnit.cpp:517-532`, `Soldier.cpp:60`, which only the player's AI-controlled units read, so
+    the port's on stays until Phase 8 brings `autoCombat`);
   - branch 8: the AI turn's timing on the largest map once `battle.combat-script-unsupported` lifts;
   - permanent port decisions, never lifted: `battle.cancel-walk-unsupported`, `battle.save-off-turn-unsupported` (ADR
     0042) and `battle.save-after-start-waves-unsupported` (ADR 0039).

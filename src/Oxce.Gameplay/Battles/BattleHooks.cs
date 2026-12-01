@@ -40,8 +40,8 @@ internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, Cl
 /// Where the battle's rules would run a tactical script (<c>ModScript</c>), as one method per script. Each method gets what the script reads and the
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
-/// function calls the hook where the reference calls the script. A battle whose content binds a script is still refused (the combat, stat bonus
-/// and visibility script refusals) until branch 6 and 8 bind the hooks.
+/// function calls the hook where the reference calls the script. A battle whose content binds a combat or stat bonus script is still refused (their
+/// script refusals) until branch 8 binds the hooks; the visibility family runs (<c>BattleVisibilityScripts.cs</c>), refused only for a binding the host lacks.
 /// </summary>
 internal interface IBattleHooks
 {

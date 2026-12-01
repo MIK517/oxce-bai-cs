@@ -197,8 +197,8 @@ internal sealed partial class BattleState
                 if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
                 else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
                 var outOfRange = IsOutOfRange(weapon, distanceSquared);
-                // Options::useChanceToHit is on, battleRealisticAccuracy off.
-                accuracy = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
+                // (battleRealisticAccuracy is refused; Options::useChanceToHit off compares the accuracy itself with the threshold.)
+                if (Options.UseChanceToHit) accuracy = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
                 if (!(accuracy >= threshold && !outOfRange)) continue;
             }
             spotters.Add(reaction);

@@ -8,8 +8,7 @@ namespace Oxce.Gameplay.Battles;
 /// the reaction form of <c>brutalScoreFiringMode</c>, <c>explosiveEfficacy</c> and <c>brutalExplosiveEfficacy</c> with the target weights, <c>validateArcingShot</c>,
 /// <c>getSideFacingToPosition</c> and <c>shouldAvoidMeleeRange</c>. The AI's own turn (branch 6) calls the same functions with the rest of their parameters.
 /// The danger zone of a grenade with a live fuse (<c>Tile::getDangerous</c>, a flag of the tile that <c>TileEngine::setDangerZone</c> sets when such a grenade is
-/// dropped where a unit stands; the AI's own throw sets it too, branch 6) is kept on the map; the reference clears it at the end of every side's turn, which
-/// branch 6's turn processing ports.
+/// dropped where a unit stands, and the AI's own throw) is kept on the map until the end of the side's turn clears it (<c>BattleTurns.cs</c>).
 /// </summary>
 internal sealed partial class BattleState
 {

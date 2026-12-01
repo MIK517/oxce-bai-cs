@@ -95,12 +95,10 @@ public sealed class BattleViewModel
     public string AimingSkill { get; private set; } = "";
 
     /// <summary>
-    /// The aim is one the rules answered a skill with while another aim was in progress (a hit, medikit or scanner skill, or a skill the rules could not carry out: its result is shown and
-    /// targeting stays on): its click only turns the unit. <see cref="_noAction"/>: the action is none (a hit that found nobody to strike), whose click tests no cost.
+    /// The aim is one the rules answered a skill with while another aim was in progress whose click only turns the unit (<see cref="SkillUsed.TurnOnly"/>: a hit, medikit, scanner or priming skill,
+    /// or a shot or other skill whose time units fell short: its result is shown and targeting stays on). The host keeps the aim and whether its action is none.
     /// </summary>
     private bool _turnOnly;
-
-    private bool _noAction;
 
     /// <summary>The reference's language key of the last refusal a command got (its result), or empty.</summary>
     private string _blockedTextKey = "";
@@ -255,7 +253,7 @@ public sealed class BattleViewModel
         if (kind == BattleAimKind.Hit && !aiming) return SendAction(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
         AimSkill(menu.UnitId, kind, skillId, used);
         // The rules say when targeting stays set with a click that only turns the unit (a hit, medikit or scanner chosen during an aim, or a result that left the aim on).
-        (_turnOnly, _noAction) = (used.TurnOnly, used.NoAction);
+        _turnOnly = used.TurnOnly;
         return true;
     }
 
@@ -264,7 +262,7 @@ public sealed class BattleViewModel
     {
         Aiming = (used.ItemId, kind);
         AimingSkill = skillId;
-        (_turnOnly, _noAction) = (false, false);
+        _turnOnly = false;
         _skillUnit = unitId;
         Path = null;
         _waypoints.Clear();
@@ -280,6 +278,7 @@ public sealed class BattleViewModel
         Refresh();
         Message = "";
         if (_waypoints.Count != 0 || SelectedUnit?.PsiButton is not { } psi) return false;
+        EndHostSkillAim();
         CancelAim();
         Aiming = (psi.ItemId, psi.Kind);
         Path = null;
@@ -337,7 +336,7 @@ public sealed class BattleViewModel
     /// <summary>Closes the menu and ends the aim and its waypoints (<c>cancelCurrentAction</c>).</summary>
     public void CancelAim()
     {
-        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill, _turnOnly, _noAction) = (null, null, null, null, null, "", false, false);
+        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill, _turnOnly) = (null, null, null, null, null, "", false);
         _waypoints.Clear();
         _spraying = false;
         // The hovered tile's path preview comes back with the next refresh.
@@ -391,7 +390,7 @@ public sealed class BattleViewModel
             _waypoints.Add(target);
             return true;
         }
-        return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, target, force, Skill: AimingSkill, TurnOnly: _turnOnly, NoAction: _noAction));
+        return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, target, force, Skill: AimingSkill, TurnOnly: _turnOnly));
     }
 
     /// <summary>The launch button (<c>btnLaunchClick</c>): the missile flies through the waypoints set so far. Nothing happens without a waypoint.</summary>
@@ -403,8 +402,8 @@ public sealed class BattleViewModel
     }
 
     /// <summary>
-    /// The right click or Esc while aiming (<c>cancelCurrentAction</c>): the last waypoint of a launch or a spray goes first (the spray ends with its last one), else the aim ends. False
-    /// when nothing was aimed.
+    /// The right click or Esc while aiming (<c>cancelCurrentAction</c>): the last waypoint of a launch or a spray goes first (the spray ends with its last one), else the aim ends (a skill's aim
+    /// at the host too, <see cref="CancelAction"/>). False when nothing was aimed.
     /// </summary>
     public bool CancelLast()
     {
@@ -414,8 +413,21 @@ public sealed class BattleViewModel
             _waypoints.RemoveAt(_waypoints.Count - 1);
             if (_waypoints.Count == 0) _spraying = false;
         }
-        else CancelAim();
+        else
+        {
+            EndHostSkillAim();
+            CancelAim();
+        }
         return true;
+    }
+
+    /// <summary>
+    /// Tells the host that the aim of a skill's action ends here (<see cref="CancelAction"/>): the host keeps that aim for its clicks that are not the action's own attack, and only the client
+    /// sees the cancel. A refusal (the battle went on without the unit) changes nothing to show.
+    /// </summary>
+    private void EndHostSkillAim()
+    {
+        if (Aiming is not null && AimingSkill.Length != 0) _commands.Execute(new CancelAction(_skillUnit));
     }
 
     /// <summary>

@@ -288,6 +288,8 @@ public sealed record CampaignSnapshot(
     public bool DebugMode { get; init; }
     /// <summary>SavedGame::_warned: the monthly report has warned about funds at or below defeatFunds.</summary>
     public bool Warned { get; init; }
+    /// <summary>SavedGame::_togglePersonalLight (on): the personal light a battle keeps per campaign under <c>oxceTogglePersonalLightType</c> 2.</summary>
+    public bool TogglePersonalLight { get; init; } = true;
     /// <summary>SavedGame::_missionStatistics, in save order.</summary>
     public IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; init; } = [];
     public CampaignOptions Options { get; init; } = new();

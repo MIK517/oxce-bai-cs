@@ -160,7 +160,7 @@ internal static class BattleAcceptanceTurns
     /// <see cref="AssertContinuesAlike"/> checks; with them kept an alien on a map whose tiles above the ground are void walks elsewhere (TFTD <c>battlescape 2.sav</c>, found by the
     /// state difference between the live battle and its reload, then by playing both with this step in and out).
     /// </summary>
-    private static void ForgetWhatTheSaveDrops(BattleState battle)
+    internal static void ForgetWhatTheSaveDrops(BattleState battle)
     {
         var saved = battle.Capture().Tiles.Select(static tile => tile.Index).ToHashSet();
         for (var tile = 0; tile < battle.Map.TileCount; tile++)
@@ -188,8 +188,21 @@ internal static class BattleAcceptanceTurns
             unit.PositionOfUpdate = new(-1, -1, -1);
             unit.MaxTimeUnitsOfUpdate = false;
             unit.RanOutOfTimeUnits = false;
-            // The AI module of a loaded unit is a new one (AIModule is not saved): what the classic AI remembered from its last think is gone.
-            if (unit.Ai is { } ai) ai.Classic = null;
+            // The AI module of a loaded unit is a new one, made from the saved AI and the unit's time units now (AIModule::AIModule, AIModule::load): what the classic AI remembered
+            // from its last think is gone and _tuWhenChecking is the time units it has at the reload point. Only a unit not of the player's side that is neither dead nor ignored gets one
+            // (SavedBattleGame::load, BattleState.RestoreUnits); any other loses the module it had, as the load leaves it none.
+            if (unit.Faction == BattleFaction.Player || unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) unit.Ai = null;
+            else if (unit.Ai is { } ai)
+            {
+                unit.Ai = new BattleAiState(unit.OriginalFaction, unit.TimeUnits, ai.FromNode)
+                {
+                    ToNode = ai.ToNode,
+                    Mode = ai.Mode,
+                    WeaponPickedUp = ai.WeaponPickedUp,
+                    TargetFaction = ai.TargetFaction,
+                };
+                unit.Ai.WasHitBy.AddRange(ai.WasHitBy);
+            }
         }
     }
 
@@ -226,8 +239,11 @@ internal static class BattleAcceptanceTurns
     /// <summary>An event as its data (the record's own text prints a list member as its type's name, so two events with different contents would read alike).</summary>
     private static string Describe(ICampaignEvent raised) => raised.GetType().Name + JsonSerializer.Serialize(raised, raised.GetType(), Compact);
 
-    private static List<(int Id, string Type, string Slot, int Ammo, int Fuse, int? Owner, BattlePosition? Tile)> Items(BattleState battle) =>
-        [.. battle.Items.OrderBy(static item => item.Id).Select(static item => (item.Id, item.ItemType, item.Slot, item.AmmoQuantity, item.FuseTimer, item.OwnerUnitId, item.Tile))];
+    private static List<(int Id, string Type, string Slot, int SlotX, int SlotY, int Ammo, string AmmoSlots, int Fuse, bool FuseEnabled, int? Owner, BattlePosition? Tile)> Items(
+        BattleState battle) =>
+        // (A save keeps the position of an item in a grid section only, as BattleItem::save does: a hand's or the ground's is arranged again.)
+        [.. battle.Items.OrderBy(static item => item.Id).Select(item => (item.Id, item.ItemType, item.Slot, battle.SlotIsGrid(item.Slot) ? item.SlotX : 0,
+            battle.SlotIsGrid(item.Slot) ? item.SlotY : 0, item.AmmoQuantity, string.Join(',', item.AmmoSlots), item.FuseTimer, item.FuseEnabled, item.OwnerUnitId, item.Tile))];
 
     /// <summary>The units each side's overview shows it: what a filtered event may name.</summary>
     private static Dictionary<BattleFaction, HashSet<int>> Seen(BattleState battle) =>

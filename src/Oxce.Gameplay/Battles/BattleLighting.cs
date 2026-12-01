@@ -100,13 +100,36 @@ internal sealed partial class BattleState
         Map.Contains(position) ? Map.Shade(Map.TileIndex(position)) : throw new ArgumentOutOfRangeException(nameof(position));
 
     /// <summary>
-    /// TileEngine::togglePersonalLighting: the soldiers' personal light goes on or off (kept with the battle, as the default
-    /// <c>oxceTogglePersonalLightType</c> 1 does), and the units' light is recomputed, then every unit's field of view (a unit sees
-    /// others by their tiles' light).
+    /// TileEngine's <c>_personalLighting</c> (and SavedBattleGame's <c>_togglePersonalLightTemp</c>): whether X-COM's units carry their personal light now. Not saved:
+    /// <see cref="StartPersonalLighting"/> sets it where the reference makes the tile engine, before the map's first lighting.
+    /// </summary>
+    internal bool PersonalLighting { get; set; } = true;
+
+    /// <summary>
+    /// TileEngine::TileEngine's personal light: the battle's saved toggle under <c>oxceTogglePersonalLightType</c> 1, the campaign's under 2
+    /// (<paramref name="campaignToggle"/>, null for a battle without a campaign, which keeps the light on), on under any other value.
+    /// </summary>
+    internal void StartPersonalLighting(int toggleType, bool? campaignToggle) =>
+        PersonalLighting = toggleType switch
+        {
+            2 => campaignToggle ?? true,
+            1 => TogglePersonalLight,
+            _ => true,
+        };
+
+    /// <summary>
+    /// TileEngine::togglePersonalLighting: the soldiers' personal light goes on or off, kept with the battle under <c>oxceTogglePersonalLightType</c> 1 (the default), with the
+    /// campaign under 2 (through the link) and nowhere under any other value; the units' light is recomputed, then every unit's field of view (a unit sees others by their
+    /// tiles' light).
     /// </summary>
     internal void TogglePersonalLighting()
     {
-        TogglePersonalLight = !TogglePersonalLight;
+        PersonalLighting = !PersonalLighting;
+        if (Options.TogglePersonalLightType == 2)
+        {
+            if (CampaignLink is { } link) link.TogglePersonalLight = PersonalLighting;
+        }
+        else if (Options.TogglePersonalLightType == 1) TogglePersonalLight = PersonalLighting;
         CalculateLighting(BattleLightLayer.Units);
         Sight().RecalculateFov();
         MarkChanged();
@@ -288,7 +311,7 @@ internal sealed partial class BattleState
                 var vision = armorRule.Vision;
                 light = Math.Max(light, unit.Faction switch
                 {
-                    BattleFaction.Player => TogglePersonalLight ? vision.PersonalLight : 0,
+                    BattleFaction.Player => PersonalLighting ? vision.PersonalLight : 0,
                     BattleFaction.Hostile => vision.PersonalLightHostile,
                     _ => vision.PersonalLightNeutral,
                 });

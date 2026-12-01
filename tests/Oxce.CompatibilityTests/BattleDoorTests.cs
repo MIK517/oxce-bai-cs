@@ -177,6 +177,11 @@ public sealed class BattleDoorTests
             soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile]));
         Assert.Equal((tile, 0), (soldier.TileLastSpottedBy[(int)BattleFaction.Neutral], soldier.TurnsSinceSeenBy[(int)BattleFaction.Neutral]));
         Assert.Equal((-1, 255), (soldier.TileLastSpottedBy[(int)BattleFaction.Player], soldier.TurnsSinceSeenBy[(int)BattleFaction.Player]));
+        // Under a mod's fixed updateTurnsSinceSeenByClue off a clue tells the tile but leaves the turns since seen.
+        arena.Battle.Options = arena.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { ["updateTurnsSinceSeenByClue"] = "false" });
+        Array.Fill(soldier.TurnsSinceSeenBy, 255);
+        soldier.UpdateEnemyKnowledge(arena.Tile(10, 11));
+        Assert.Equal((arena.Tile(10, 11), 255), (soldier.TileLastSpottedBy[(int)BattleFaction.Hostile], soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile]));
     }
 
     [Fact]
@@ -448,7 +453,7 @@ public sealed class BattleDoorTests
         arena.Battle.Side = BattleFaction.Hostile;
         arena.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
         // A snap shot reserved keeps a third of the unit's time units back: the door opens (UnitOpensDoor opens first), but the cost is not paid for less.
-        alien.Ai = new BattleAiState(BattleFaction.Hostile) { Reserve = BattleActionType.SnapShot };
+        alien.Ai = new BattleAiState(BattleFaction.Hostile, alien.TimeUnits) { Reserve = BattleActionType.SnapShot };
         var cost = UfoCost(alien);
         alien.TimeUnits = cost + alien.Stats.TimeUnits / 3 - 1;
         var units = alien.TimeUnits;
@@ -459,7 +464,7 @@ public sealed class BattleDoorTests
         var enough = Make();
         enough.Battle.Side = BattleFaction.Hostile;
         enough.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
-        enough.Alien.Ai = new BattleAiState(BattleFaction.Hostile) { Reserve = BattleActionType.SnapShot };
+        enough.Alien.Ai = new BattleAiState(BattleFaction.Hostile, enough.Alien.TimeUnits) { Reserve = BattleActionType.SnapShot };
         enough.Alien.TimeUnits = cost + enough.Alien.Stats.TimeUnits / 3;
         Assert.Null(enough.Battle.UnitOpensDoor(enough.Alien, true, -1, out var paid));
         Assert.Equal((BattleDoorResult.UfoDoorOpened, enough.Alien.Stats.TimeUnits / 3), (paid.Result, enough.Alien.TimeUnits));

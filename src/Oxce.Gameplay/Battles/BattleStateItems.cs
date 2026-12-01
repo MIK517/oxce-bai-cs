@@ -115,7 +115,7 @@ internal sealed partial class BattleState
             // RuleItem's default (100) for a battle built without content.
             RuleInventoryMoveCostPercent = battleRule?.InventoryMoveCostPercent ?? 100,
             Slot = item.Slot,
-            SlotIsGrid = InventoryType(item.Slot) == RuntimeBattleInventory.Slot,
+            SlotIsGrid = SlotIsGrid(item.Slot),
             SlotX = item.SlotX,
             SlotY = item.SlotY,
             Position = item.Tile,
@@ -134,6 +134,9 @@ internal sealed partial class BattleState
             ScriptValues = Array.AsReadOnly((item.ScriptValues?.Capture() ?? []).ToArray()),
         };
     }
+
+    /// <summary>Whether a section is an inventory grid (INV_SLOT), the only kind whose item position is saved (a hand's or the ground's is arranged again).</summary>
+    internal bool SlotIsGrid(string slot) => InventoryType(slot) == RuntimeBattleInventory.Slot;
 
     // RuleInventory::getType of a section, or null for none or an unknown one.
     private int? InventoryType(string slot) =>

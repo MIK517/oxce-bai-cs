@@ -30,7 +30,7 @@ internal sealed record BattleTurnEnd(BattleFaction Side, int Turn, IReadOnlyList
 /// counters, hiding the units the player no longer sees, the danger flags) and <c>SavedBattleGame::prepareNewTurn</c> (fire and smoke spread and
 /// their damage to the units) at the change from the neutral side to X-COM's. The reference runs these as states with the animations between them;
 /// the port runs them in one call, in the reference's order. The start of a unit's turn, the environmental conditions, the reinforcements, the
-/// panics and the AI are later slices (the plan's S10-S12 and S16): <see cref="TurnEndRefusal"/> stops a side change that would need a unit's new turn.
+/// panics and the AI turn are their own files (S10-S12, S16); <see cref="TurnEndRefusal"/> stops a side change whose scripts, data or conditions the battle cannot run.
 /// </summary>
 internal sealed partial class BattleState
 {

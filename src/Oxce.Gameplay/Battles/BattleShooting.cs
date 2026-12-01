@@ -62,8 +62,8 @@ internal sealed partial class BattleState
         if (kind is not (BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot) || !SkillRuns(unit) && !WeaponOffersShot(research, unit, weapon, kind))
             return BattleShotReasons.ShotNotOffered;
         var type = AimType(kind);
-        var usable = CanUseWeapon(research, weapon, unit, false, type);
-        if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
+        // handleAction's research and canUseWeapon checks, which the click of an aim a skill chosen during another aim left after them skips (ProjectileFlyBState asks neither).
+        if (!UseChecksWaived(unit) && CanUseWeapon(research, weapon, unit, false, type) is { Usable: false } usable) return BattleAttackReasons.ForMessage(usable.Message);
         // primaryAction's spray targeting: the waypoints of an auto shot with a weapon that has spray waypoints (the first is the action's target).
         var spray = sprayWaypoints is { Count: > 0 };
         if (spray)
@@ -75,7 +75,8 @@ internal sealed partial class BattleState
         }
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
 
-        var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire };
+        // (Ctrl force-fires only under Options::forceFire.)
+        var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire && Options.ForceFire };
         if (spray)
         {
             action.SprayTargeting = true;
@@ -99,7 +100,7 @@ internal sealed partial class BattleState
         // The menu's throw line: an item that is not fixed with a time cost for the throw.
         if (!SkillRuns(unit) && (battleRule.Fixed || battleRule.ActionCosts.Of(RuntimeItemActionCosts.Throw).Cost.Time <= 0)) return BattleShotReasons.ShotNotOffered;
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
-        return RunProjectileAction(unit, weapon, BattleAimKind.Throw, new BattleAimAction(unit, BattleActionType.Throw, weapon, target) { ForceFire = forceFire });
+        return RunProjectileAction(unit, weapon, BattleAimKind.Throw, new BattleAimAction(unit, BattleActionType.Throw, weapon, target) { ForceFire = forceFire && Options.ForceFire });
     }
 
     /// <summary>
@@ -128,9 +129,13 @@ internal sealed partial class BattleState
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
         if (!SkillRuns(unit) && !WeaponOffersShot(research, unit, weapon, BattleAimKind.Launch)) return BattleShotReasons.ShotNotOffered;
-        var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Launch);
-        if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
-        if (LaunchPrecheck(unit, weapon) is { } unready) return unready;
+        // handleAction's checks, which the launch of an aim a skill chosen during another aim left skips (ProjectileFlyBState tests the time units and the ammunition after the turn).
+        if (!UseChecksWaived(unit))
+        {
+            var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Launch);
+            if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
+            if (LaunchPrecheck(unit, weapon) is { } unready) return unready;
+        }
         var allowed = CurrentWaypoints(weapon);
         if (waypoints is not { Count: > 0 } || allowed != -1 && waypoints.Count > allowed) return BattleShotReasons.WaypointsInvalid;
         if (waypoints.Any(waypoint => !Contains(waypoint))) return BattleShotReasons.TargetOutside;

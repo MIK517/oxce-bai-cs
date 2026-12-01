@@ -108,8 +108,12 @@ public sealed class BattleEventFilterTests
     [Fact]
     public void AShotByAnUnseenShooterKeepsItsTrajectoryAndLosesTheShooterAndItsItems()
     {
+        // X-COM is on turn: Map::draw draws the whole flight for it. The hostile side, off its turn, gets the voxels over the tiles one of its units sees
+        // when the shot is stamped, not over a tile it only explored.
         var (campaign, battle, _, alien) = Playing();
-        BattlePosition[] path = [new(1, 1, 0), new(2, 1, 0), new(3, 1, 0)];
+        BattlePosition[] path = [new(8, 8, 0), new(24, 8, 0), new(40, 8, 0)];
+        HostileSeesOnly(battle, alien, new BattlePosition(2, 0, 0));
+        battle.Map.SetLastExplored(battle.Map.TileIndex(new BattlePosition(1, 0, 0)), BattleFaction.Hostile, 1);
         var shot = new UnitFired(alien.Id, 40, 41, BattleAimKind.SnapShot, path, 4);
         battle.Events.Add(shot);
         var (player, hostile) = Shown(campaign, shot);
@@ -117,7 +121,69 @@ public sealed class BattleEventFilterTests
         Assert.Equal((-1, -1, -1), (blanked.UnitId, blanked.ItemId, blanked.AmmoItemId));
         Assert.Equal(path, blanked.Trajectory);
         Assert.Equal((BattleAimKind.SnapShot, 4), (blanked.Kind, blanked.Impact));
+        var own = Assert.IsType<UnitFired>(Assert.Single(hostile));
+        Assert.Equal((alien.Id, 40, 41), (own.UnitId, own.ItemId, own.AmmoItemId));
+        Assert.Equal([new BattlePosition(40, 8, 0)], own.Trajectory);
+    }
+
+    /// <summary>Every hostile unit forgets the tiles it saw, and <paramref name="watcher"/> sees <paramref name="tile"/> only.</summary>
+    private static void HostileSeesOnly(BattleState battle, BattleUnit watcher, BattlePosition tile)
+    {
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile)) unit.ClearVisibleTiles(battle.Map);
+        Assert.True(watcher.AddVisibleTile(battle.Map.TileIndex(tile)));
+    }
+
+    [Fact]
+    public void AnXcomShotFromAnExploredTileNoAlienSeesGivesTheHostileSideNoVoxelOverTheShootersTile()
+    {
+        // The hostile side explored the vehicle's tile and the next one earlier, but no alien sees them now: its client gets the shot without the shooter and
+        // with only the voxels over the tile its alien sees, so the muzzle voxel does not give the hidden vehicle away (Map.cpp:333-341, a tile seen now).
+        var (campaign, battle, _, alien) = Playing();
+        var vehicle = Vehicle(battle);
+        var at = vehicle.Position!.Value;
+        var step = at.X + 2 < battle.Map.Width ? 1 : -1;
+        BattlePosition[] tiles = [at, at with { X = at.X + step }, at with { X = at.X + 2 * step }];
+        var path = tiles.Select(static tile => new BattlePosition(tile.X * 16 + 8, tile.Y * 16 + 8, tile.Z * 24 + 12)).ToArray();
+        HostileSeesOnly(battle, alien, tiles[2]);
+        foreach (var tile in tiles[..2])
+        {
+            battle.Map.SetLastExplored(battle.Map.TileIndex(tile), BattleFaction.Hostile, 1);
+            battle.Map.SetDiscovered(battle.Map.TileIndex(tile), BattleTilePart.Floor, true, BattleFaction.Hostile);
+        }
+        Assert.False(vehicle.IsSpottedBy(BattleFaction.Hostile));
+        var shot = new UnitFired(vehicle.Id, 50, 51, BattleAimKind.AimedShot, path, 4);
+        battle.Events.Add(shot);
+        var (player, hostile) = Shown(campaign, shot);
+        // X-COM on its own turn draws the whole flight of its own shot.
+        Assert.Same(shot, Assert.Single(player));
+        var seen = Assert.IsType<UnitFired>(Assert.Single(hostile));
+        Assert.Equal((-1, -1, -1, 4), (seen.UnitId, seen.ItemId, seen.AmmoItemId, seen.Impact));
+        Assert.Equal([path[2]], seen.Trajectory);
+    }
+
+    [Fact]
+    public void AnAiTurnShotByAnUnseenAlienGivesXcomOnlyTheVoxelsOverTilesItSees()
+    {
+        // Map.cpp:333-341: off X-COM's turn the projectile is drawn only while its tile is visible, so the hidden shooter's tile never reaches X-COM's client.
+        var (campaign, battle, _, alien) = Playing();
+        battle.Side = BattleFaction.Hostile;
+        for (var tile = 0; tile < battle.Map.TileCount; tile++) battle.Map.SetVisibility(tile, 0);
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(2, 0, 0)), 1);
+        BattlePosition[] path = [new(8, 8, 0), new(9, 8, 0), new(24, 8, 0), new(40, 8, 0), new(41, 8, 0)];
+        var shot = new UnitFired(alien.Id, 40, 41, BattleAimKind.SnapShot, path, 4);
+        battle.Events.Add(shot);
+        var (player, hostile) = Shown(campaign, shot);
+        var seen = Assert.IsType<UnitFired>(Assert.Single(player));
+        Assert.Equal((-1, -1, -1, 4), (seen.UnitId, seen.ItemId, seen.AmmoItemId, seen.Impact));
+        Assert.Equal([new BattlePosition(40, 8, 0), new BattlePosition(41, 8, 0)], seen.Trajectory);
+        Assert.All(seen.Trajectory, voxel => Assert.True(battle.Map.IsVisible(battle.Map.TileIndex(BattleGeometry.TileOfVoxel(voxel)))));
+        // The side on turn draws its own shot whole.
         Assert.Same(shot, Assert.Single(hostile));
+        // A shot over no tile X-COM sees still sounds: the event stays, with no voxel.
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(2, 0, 0)), 0);
+        var hidden = new UnitFired(alien.Id, 40, 41, BattleAimKind.SnapShot, path, 4);
+        battle.Events.Add(hidden);
+        Assert.Empty(Assert.IsType<UnitFired>(Assert.Single(Shown(campaign, hidden).Player)).Trajectory);
     }
 
     [Fact]
@@ -520,7 +586,9 @@ public sealed class BattleEventFilterTests
         var forHostile = Assert.IsType<UnitFired>(Assert.Single(Assert.Single(hostileEars.Batches).Events));
         Assert.Equal((-1, -1, -1), (forPlayer.UnitId, forPlayer.ItemId, forPlayer.AmmoItemId));
         Assert.Equal(alien.Id, forHostile.UnitId);
-        Assert.Equal(forPlayer.Trajectory, forHostile.Trajectory);
+        // X-COM is on turn and draws the whole flight; the hostile side, off its turn, knows no tile of it.
+        Assert.Equal([new BattlePosition(1, 1, 0)], forPlayer.Trajectory);
+        Assert.Empty(forHostile.Trajectory);
         Assert.Null(Assert.Single(hostileEars.Batches).Command);
     }
 

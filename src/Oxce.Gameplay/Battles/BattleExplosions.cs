@@ -706,14 +706,14 @@ internal sealed partial class BattleState
             // get the volume of the object by checking it's loftemps objects.
             for (var layer = 0; layer < BattleMapData.LoftLayers; layer++)
                 if (first.LoftId(layer) != 0) ++volume;
-            if (i == 6 && (bigwall == 2 || bigwall == 3) && first.Armor > remainingPower) bigwallDestroyed = false; // not enough to destroy
+            if (i == 6 && (bigwall == 2 || bigwall == 3) && Map.ArmorOf(first) > remainingPower) bigwallDestroyed = false; // not enough to destroy
 
             // iterate through tile armor and destroy if can
-            while (Map.MapData(tiles[i], currentPart) is { } data && data.Armor <= remainingPower && data.Armor != 255)
+            while (Map.MapData(tiles[i], currentPart) is { } data && Map.ArmorOf(data) <= remainingPower && Map.ArmorOf(data) != 255)
             {
                 if (i == 6 && (bigwall == 2 || bigwall == 3)) bigwallDestroyed = true; // diagonals for the current tile
                 if (i == 6 && bigwall is 6 or 7 or 8) skipNorthWest = false; // n/w/nw
-                remainingPower -= data.Armor;
+                remainingPower -= Map.ArmorOf(data);
                 destroyed = true;
                 if (MissionType == BaseDefenseMissionType && data.IsBaseModule) CountModuleLost(pos);
                 // this trick is to follow transformed object parts (object can become a ground)

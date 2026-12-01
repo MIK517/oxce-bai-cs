@@ -251,7 +251,7 @@ public sealed class BattlePsiTests
     public void AMindControlClearsTheVictimsWishToEndItsTurn()
     {
         var (arena, amp) = Psi();
-        var ai = arena.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        var ai = arena.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits);
         ai.WantToEndTurn = true;
         Assert.Null(Act(arena, amp, BattleAimKind.MindControl));
         Assert.False(ai.WantToEndTurn);

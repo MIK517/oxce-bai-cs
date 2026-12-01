@@ -6,7 +6,8 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// <c>BattleActionAttack</c>: the kind of action, the unit that attacks, the weapon that causes the damage and the item whose damage it is (the
-/// ammunition of a firearm, or the weapon or grenade itself). The skill rule of the reference belongs to the skills, which branch 6 ports.
+/// ammunition of a firearm, or the weapon or grenade itself). The reference's skill rule is not carried: only the combat and stat bonus scripts read
+/// it from here (<c>HitUnit</c>, <c>DamageUnit</c>, the psi attack scripts; branch 8's, refused until then), and the skills keep their own (<c>BattleSkills.cs</c>).
 /// </summary>
 internal readonly record struct BattleAttack(BattleActionType Type, BattleUnit? Attacker = null, BattleItem? Weapon = null, BattleItem? DamageItem = null);
 
@@ -386,8 +387,8 @@ internal sealed partial class BattleState
         if (attack.Attacker is { OriginalFaction: BattleFaction.Player }) AwardExperience(attack, target, rangeAttack);
 
         // Use case: an xcom soldier throwing a smoke grenade on a dying unit should not override the previously remembered murderer.
-        // (Armor recovery bonuses are not ported yet, so a unit never regenerates negatively here: branch 6.)
-        var relevant = !(attack.Attacker is not null && healthDamage <= 0 && target.MurdererId > 0 && (target.Fire > 0 || target.FatalWoundCount > 0));
+        var relevant = !(attack.Attacker is not null && healthDamage <= 0 && target.MurdererId > 0 &&
+            (target.Fire > 0 || target.FatalWoundCount > 0 || HasNegativeHealthRegen(target)));
         if (relevant && attack.Attacker is { } murderer)
         {
             // Record the last unit to hit our victim. If a victim dies without warning, this unit gets the credit.

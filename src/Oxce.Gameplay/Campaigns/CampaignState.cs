@@ -37,6 +37,12 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>SavedGame::getWarned/setWarned, read and changed by the monthly report.</summary>
     internal bool Warned { get; set; }
 
+    /// <summary>
+    /// SavedGame::_togglePersonalLight (on): the soldiers' personal light as the player last left it, which a battle starts with and its toggle writes when a mod fixes
+    /// <c>oxceTogglePersonalLightType</c> at 2 (kept per campaign, <see cref="Battles.BattleOptions.TogglePersonalLightType"/>).
+    /// </summary>
+    internal bool TogglePersonalLight { get; set; } = true;
+
     /// <summary>SavedGame::_missionStatistics, which commendations read; unchanged until Phase 7 adds battles.</summary>
     internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private init; } = [];
     private readonly List<DeadSoldierSnapshot> _deadSoldiers = [];
@@ -294,6 +300,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         DeadSoldiers = CampaignSnapshot.ReadOnly(_deadSoldiers),
         DebugMode = _debugMode,
         Warned = Warned,
+        TogglePersonalLight = TogglePersonalLight,
         MissionStatistics = MissionStatistics,
         Options = Options,
     });
@@ -423,6 +430,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 _restrictions = CampaignSnapshot.ReadOnly(snapshot.Restrictions),
                 _debugMode = snapshot.DebugMode,
                 Warned = snapshot.Warned,
+                TogglePersonalLight = snapshot.TogglePersonalLight,
                 MissionStatistics = CampaignSnapshot.ReadOnly(snapshot.MissionStatistics),
                 // Mods that fix user options override the options a save was made with.
                 Options = snapshot.Options.WithFixedUserOptions(content.RuntimeRules.Campaign.FixedUserOptions),

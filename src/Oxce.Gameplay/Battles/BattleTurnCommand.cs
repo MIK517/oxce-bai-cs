@@ -13,9 +13,6 @@ namespace Oxce.Gameplay.Battles;
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary><c>Options::autosaveFrequency</c>'s default: a new X-COM turn that is a multiple of it asks the host to save (the first turn's request is the client's).</summary>
-    internal const int AutosaveFrequency = 5;
-
     /// <summary>The side after <paramref name="side"/>: X-COM, then the aliens, then the neutral side.</summary>
     private static BattleFaction SideAfter(BattleFaction side) => side switch
     {
@@ -72,6 +69,8 @@ internal sealed partial class BattleState
     /// </summary>
     internal void RunEndTurn(BattleRestoreCampaign campaign)
     {
+        // requestEndTurn starts with cancelCurrentAction: no aim a skill left outlives the turn.
+        EndSkillAims();
         while (true)
         {
             var end = EndTurn(campaign);
@@ -99,7 +98,9 @@ internal sealed partial class BattleState
                     RunStates();
                     return;
                 }
-                if (Side == BattleFaction.Player && Turn % AutosaveFrequency == 0)
+                // NextTurnState::close: a new X-COM turn that is a multiple of Options::autosaveFrequency asks the host to save (the first turn's request is the client's). A
+                // frequency of 0 divides by zero in the reference; the battle asks for no save then (ADR 0042).
+                if (Side == BattleFaction.Player && Options.AutosaveFrequency != 0 && Turn % Options.AutosaveFrequency == 0)
                     Events.Add(new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne, Turn));
             }
             // The battlescape thinks again: the deaths and the falls first.

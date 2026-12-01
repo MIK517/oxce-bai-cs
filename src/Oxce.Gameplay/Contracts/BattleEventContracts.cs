@@ -31,7 +31,8 @@ public sealed record UnitIgnited(int UnitId, int Turns) : ICampaignEvent;
 
 /// <summary>
 /// A shot left the weapon (<c>ProjectileFlyBState::createNewProjectile</c>, after the ammunition was spent): the unit, the weapon, the ammunition item it fired
-/// (the weapon itself for a self-fed one), the kind of shot, the voxels the projectile flew over (the last is where it ended) and what it ended in (the
+/// (the weapon itself for a self-fed one), the kind of shot, the voxels of the flight over the tiles the viewer's side saw when it was fired (all of them on the
+/// viewer's own turn; otherwise the list can be empty or have gaps, and its last voxel need not be where the flight ended) and what it ended in (the
 /// reference's <c>VoxelType</c>: -1 empty, 0 floor, 1 west wall, 2 north wall, 3 object, 4 unit, 5 out of the map). The impact follows as the blast or the hit.
 /// </summary>
 public sealed record UnitFired(int UnitId, int ItemId, int AmmoItemId, BattleAimKind Kind, IReadOnlyList<BattlePosition> Trajectory, int Impact) : ICampaignEvent;

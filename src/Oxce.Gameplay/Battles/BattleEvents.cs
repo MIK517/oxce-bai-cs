@@ -9,7 +9,8 @@ namespace Oxce.Gameplay.Battles;
 /// a runtime command (the generator's explosions, the battlescape's opening falls) stays in the sink until the next command empties it, so no
 /// command returns it. Where a handler's own event must follow the events of the rules it runs, it raises it through the sink.
 /// </summary>
-internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = null, Func<BattlePosition, byte>? factionsKnowing = null)
+internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = null, Func<BattlePosition, byte>? factionsKnowing = null,
+    Func<BattlePosition, byte>? factionsSeeingTile = null)
 {
     private readonly List<ICampaignEvent> _events = [];
     private readonly Dictionary<ICampaignEvent, BattleEventStamp> _stamps = new(ReferenceEqualityComparer.Instance);
@@ -19,6 +20,14 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
     {
         ArgumentNullException.ThrowIfNull(battleEvent);
         _events.Add(battleEvent);
+        Stamp(battleEvent);
+    }
+
+    /// <summary>Raises <paramref name="battleEvent"/> at <paramref name="index"/> among what was raised (an event that comes before the ones its own action raised), stamped as <see cref="Add"/> does.</summary>
+    public void Insert(int index, ICampaignEvent battleEvent)
+    {
+        ArgumentNullException.ThrowIfNull(battleEvent);
+        _events.Insert(index, battleEvent);
         Stamp(battleEvent);
     }
 
@@ -43,7 +52,27 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
             masks[id] = factionsSeeing(id, named.Own);
             owners[id] = factionsSeeing(id, true);
         }
-        _stamps[battleEvent] = new BattleEventStamp(masks, owners);
+        _stamps[battleEvent] = new BattleEventStamp(masks, owners, path: PathMasks(battleEvent));
+    }
+
+    /// <summary>For a shot, the factions that see the tile of each voxel of its path now (a run of voxels in one tile is asked once); null for any other event.</summary>
+    private byte[]? PathMasks(ICampaignEvent battleEvent)
+    {
+        if (factionsSeeingTile is null || BattleEventAudience.PathOf(battleEvent) is not { } voxels) return null;
+        var masks = new byte[voxels.Count];
+        BattlePosition? tile = null;
+        byte mask = 0;
+        for (var index = 0; index < voxels.Count; index++)
+        {
+            var at = BattleGeometry.TileOfVoxel(voxels[index]);
+            if (tile != at)
+            {
+                tile = at;
+                mask = factionsSeeingTile(at);
+            }
+            masks[index] = mask;
+        }
+        return masks;
     }
 
     /// <summary>The stamp an event got when it was raised or stamped (who saw the units it names then), or null for none.</summary>
@@ -77,7 +106,8 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
                 }
                 var view = new BattleEventAudience.Viewing(
                     id => viewer is { } side && stamp.Sees(id, side.Faction), id => viewer is { } side && stamp.Owns(id, side.Faction),
-                    viewer is { } placeSide && stamp.KnowsPlace(placeSide.Faction), viewer?.Faction);
+                    viewer is { } placeSide && stamp.KnowsPlace(placeSide.Faction), viewer?.Faction,
+                    stamp.HasPath ? voxel => viewer is { } pathSide && stamp.KnowsPath(voxel, pathSide.Faction) : null);
                 result = BattleEventAudience.Show(original, view);
             }
             else if (BattleEventAudience.IsFiltered(original)) result = null;

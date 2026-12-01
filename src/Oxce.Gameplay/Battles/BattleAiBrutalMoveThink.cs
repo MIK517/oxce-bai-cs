@@ -77,7 +77,7 @@ internal sealed partial class BattleState
         }
 
         // Check if I'm a turret. In this case I can skip everything about walking.
-        if (scan.Immobile && memory.TimeUnitsWhenChecking == unit.TimeUnits)
+        if (scan.Immobile && unit.Ai!.TimeUnitsWhenChecking == unit.TimeUnits)
         {
             action.Type = BattleActionType.None;
             unit.Ai!.WantToEndTurn = true;
@@ -142,7 +142,7 @@ internal sealed partial class BattleState
         {
             var attackDirection = targetPosition;
             var walkTarget = FurthestToGoTowards(unit, targetPosition, memory.AllPathFindingNodes);
-            var targetNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true, walkTarget).Nodes;
+            var targetNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true, walkTarget, bam: scan.MoveType).Nodes;
             // The search has an alternate start: the reference fills the pathfinder's other node array, so the think's nodes keep the costs and links from the unit.
             var nodes = memory.AllPathFindingNodes;
             float myTuDistFromTarget = TuCostToReachPosition(unit, memory.PositionAtStartOfTurn, targetNodes, null, true);
@@ -259,7 +259,7 @@ internal sealed partial class BattleState
                             lineOfFire = true;
                     }
                 }
-                var shouldHaveBeenAbleToAttack = pos == myPosition && memory.TimeUnitsWhenChecking == unit.TimeUnits;
+                var shouldHaveBeenAbleToAttack = pos == myPosition && unit.Ai!.TimeUnitsWhenChecking == unit.TimeUnits;
                 var realLineOfFire = lineOfFire;
                 // Special case: our target is at a door and the tile we want to go to is too and they have a distance of 1. That means the target is blocking the door from the other side: we go there and open it.
                 if (!lineOfFire)
@@ -439,11 +439,11 @@ internal sealed partial class BattleState
                     }
                 }
                 if ((discoverThreat == 0 || scan.ImmobileEnemies) && !contact && !pureMelee && !Map.Dangerous(tile) && Map.Fire(tile) == 0 && !IsNextToDoor(tile) &&
-                    (pu.Cost.Time < memory.TimeUnitsToBreakLineOfSight || memory.TimeUnitsWhenChecking != unit.TimeUnits))
+                    (pu.Cost.Time < memory.TimeUnitsToBreakLineOfSight || unit.Ai!.TimeUnitsWhenChecking != unit.TimeUnits))
                 {
                     memory.TimeUnitsToBreakLineOfSight = pu.Cost.Time;
                     memory.EnergyToBreakLineOfSight = pu.Cost.Energy;
-                    memory.TimeUnitsWhenChecking = unit.TimeUnits;
+                    unit.Ai!.TimeUnitsWhenChecking = unit.TimeUnits;
                 }
                 fallbackScore = 100 / walkToDist;
                 greatCoverScore /= cuddleAvoidModifier;
@@ -490,7 +490,7 @@ internal sealed partial class BattleState
                 var bonus = 100f;
                 if (inDoors)
                 {
-                    var aboveArmor = Map.MapData(tileAbove, BattleTilePart.Floor)!.Armor;
+                    var aboveArmor = Map.ArmorOf(Map.MapData(tileAbove, BattleTilePart.Floor)!);
                     if (contact) bonus += aboveArmor;
                     else bonus = (float)(bonus + Math.Max(20.0, aboveArmor / 5.0));
                 }
@@ -716,7 +716,7 @@ internal sealed partial class BattleState
         else if (unitToWalkTo is not null)
         {
             var lookTarget = cheats ? unitToWalkTo.RequiredPosition : CoordsOfTile(unitToWalkTo.TileLastSpottedBy[faction]);
-            var myNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true, action.Target).Nodes;
+            var myNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true, action.Target, bam: scan.MoveType).Nodes;
             var lookAt = ClosestToGoTowards(unit, lookTarget, myNodes, action.Target);
             if (lookAt != action.Target) action.FinalFacing = BattleGeometry.DirectionTo(action.Target, lookAt);
         }

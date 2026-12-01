@@ -216,8 +216,8 @@ internal sealed partial class BattleState
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
         var type = kind is BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use ? AimType(kind) : BattleActionType.None;
         if (!SkillRuns(unit) ? !WeaponOffersPsi(research, unit, weapon, type) : type == BattleActionType.None) return BattleAttackReasons.ActionNotOffered;
-        var usable = CanUseWeapon(research, weapon, unit, false, type);
-        if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
+        // handleAction's checks, which the click of an aim a skill chosen during another aim left after them skips (primaryAction's psi branch and PsiAttackBState ask neither).
+        if (!UseChecksWaived(unit) && CanUseWeapon(research, weapon, unit, false, type) is { Usable: false } usable) return BattleAttackReasons.ForMessage(usable.Message);
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
 
         // SavedBattleGame::selectUnit: the unit on the tile, unless it is out.

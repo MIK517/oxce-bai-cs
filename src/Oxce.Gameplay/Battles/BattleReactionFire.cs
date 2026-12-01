@@ -120,7 +120,7 @@ internal sealed partial class BattleState
         // hostile units will go into an "aggro" state when they react.
         if (unit.Faction == BattleFaction.Hostile)
         {
-            unit.Ai ??= new BattleAiState(unit.OriginalFaction);
+            unit.Ai ??= new BattleAiState(unit.OriginalFaction, unit.TimeUnits);
             var radius = ExplosionRadius(ammo, new BattleAttack(type, unit, weapon, ammo));
             if (type != BattleActionType.Hit && radius > 0 && ExplosiveEfficacy(action.Target, unit, radius) == 0) return false;
         }
@@ -137,7 +137,7 @@ internal sealed partial class BattleState
         if (original.Weapon is not null) values = Hooks.ReactionWeaponAction(context, values);
 
         // Use the AI to check whether our shot should actually hit (for some reason the unit may have no AI routine assigned).
-        unit.Ai ??= new BattleAiState(unit.OriginalFaction);
+        unit.Ai ??= new BattleAiState(unit.OriginalFaction, unit.TimeUnits);
         if (ReactionScore(action, target) <= 0) return false;
 
         values = Hooks.ReactionUnitAction(context, values);

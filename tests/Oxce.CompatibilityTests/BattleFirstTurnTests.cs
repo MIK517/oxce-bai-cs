@@ -554,7 +554,7 @@ public sealed class BattleFirstTurnTests
         bool Hunt(Action<BattleState>? adjust = null, string? ruleText = null)
         {
             var (campaign, battle) = Begun(ruleText ?? rules, "UFO_ALIENS");
-            Assert.Equal((false, ruleText is null ? 1 : 999), (battle.BughuntMode, battle.BughuntMinTurn));
+            Assert.Equal((false, ruleText == Rules ? 999 : 1), (battle.BughuntMode, battle.BughuntMinTurn));
             foreach (var alien in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) alien.Rank = 3;
             adjust?.Invoke(battle);
             Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
@@ -571,11 +571,20 @@ public sealed class BattleFirstTurnTests
         Assert.False(Hunt(battle => Aliens(battle).First().TimeUnits = 30));
         Assert.False(Hunt(battle => Aliens(battle).First().SetSpottedBy(BattleFaction.Player, true)));
         Assert.False(Hunt(battle => Aliens(battle).First().Rank = 0));
+        // An unspotted alien X-COM's mind control holds, or one in always visible armor, is seen (BattleUnit::getVisible).
+        Assert.False(Hunt(battle =>
+        {
+            var alien = Aliens(battle).First();
+            alien.HomeController = alien.Controller;
+            alien.Faction = BattleFaction.Player;
+            alien.Controller = battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Player).Controller;
+        }));
+        Assert.False(Hunt(ruleText: rules.Replace("  - type: SMALL_VEHICLE_ARMOR\n", "  - type: SMALL_VEHICLE_ARMOR\n    alwaysVisible: true\n", StringComparison.Ordinal)));
         Assert.False(Hunt(battle =>
         {
             foreach (var alien in Aliens(battle).ToArray())
             {
-                var copy = new BattleUnit(alien.Id + 500, BattleFaction.Hostile, BattleController.Ai) { Stats = alien.Stats, Rank = 3, Health = 10 };
+                var copy = new BattleUnit(alien.Id + 500, BattleFaction.Hostile, BattleController.Ai) { Stats = alien.Stats, Rank = 3, Health = 10, ArmorId = alien.ArmorId };
                 battle.AddUnit(copy);
             }
         }));
@@ -741,7 +750,7 @@ public sealed class BattleFirstTurnTests
         var ignored = Extra(902, BattleUnitStatus.IgnoreMe);
         // A mind-controlled soldier returns to its side and recovers nothing.
         var controlled = Extra(903, BattleUnitStatus.Standing, BattleFaction.Hostile);
-        controlled.Ai = new BattleAiState(BattleFaction.Hostile);
+        controlled.Ai = new BattleAiState(BattleFaction.Hostile, controlled.TimeUnits);
         // Unconscious units over the out threshold neither wake nor skip: give it none to wake.
         unconscious.Health = 0;
         Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());

@@ -464,6 +464,9 @@ public sealed class BattleLineOfFireTests
         var view = AimAt(arena, gun, BattleAimKind.AimedShot, 15);
         Assert.Equal(Firing(arena.Soldier), view.Accuracy);
         Assert.Equal(50, view.HitChance);
+        // Under a mod's fixed useChanceToHit off the cursor shows the accuracy (Map::drawTerrain).
+        arena.Battle.Options = arena.Battle.Options with { UseChanceToHit = false };
+        Assert.Equal(view.Accuracy, AimAt(arena, gun, BattleAimKind.AimedShot, 15).HitChance);
         // Without a table the chance is the accuracy.
         var (plain, plainGun, _) = Armed(gun: "accuracyAimed: 100");
         var untabled = AimAt(plain, plainGun, BattleAimKind.AimedShot, 15);
@@ -492,6 +495,38 @@ public sealed class BattleLineOfFireTests
         new BattleProjectile(arena.Battle, arena.Rules, action, arena.Soldier.RequiredPosition, target).ApplyAccuracy(origin, ref target, 0.5, false, false);
         Assert.Equal(new BattlePosition(180, 100, 16), target);
         Assert.Equal([(0, 100), (0, 26), (0, 26), (0, 22), (0, 22), (0, 11)], redraw.Calls.Select(static call => (call.Minimum, call.Maximum)).ToArray());
+    }
+
+    [Fact]
+    public void AModsFixedShootingSpreadModeAndAltGrenadesChangeTheShiftTheDispersionAndTheThrowsDeviation()
+    {
+        var (arena, gun, _) = Armed();
+        var action = new BattleAimAction(arena.Soldier, BattleActionType.AimedShot, gun, new BattlePosition(15, 10, 0));
+        var origin = new BattlePosition(100, 100, 18);
+        (BattlePosition Target, (int, int)[] Calls) Apply(BattleAimAction shot, int mode, bool altGrenades, double accuracy, params int[] values)
+        {
+            arena.Battle.Options = BattleOptions.Default with { ShootingSpreadMode = mode, AltGrenades = altGrenades };
+            var draws = new ScriptedDraws(values);
+            arena.Battle.Random = draws;
+            var target = new BattlePosition(180, 160, 18);
+            new BattleProjectile(arena.Battle, arena.Rules, shot, arena.Soldier.RequiredPosition, target).ApplyAccuracy(origin, ref target, accuracy, false, false);
+            return (target, draws.Calls.Select(static call => (call.Minimum, call.Maximum)).ToArray());
+        }
+        // 80 east and 60 south at 50% accuracy (a draw of 80: 80 - 50 + 50 = 80): mode 1's shift is (80 + 60 / 4) * 0.839 = 79, the deviation 79 * 80 / 200 = 31.
+        Assert.Equal((0, 31), Apply(action, 1, false, 0.5, 80, 15, 15, 0).Calls[1]);
+        // Mode 0 (vanilla): 80 / 4 + 60 = 80, the deviation 32, and a square spread: (16, 16) outside the circle is kept, with no redraw.
+        var vanilla = Apply(action, 0, false, 0.5, 80, 32, 32, 0);
+        Assert.Equal(new BattlePosition(196, 176, 14), vanilla.Target);
+        Assert.Equal(new[] { (0, 100), (0, 32), (0, 32), (0, 16) }, vanilla.Calls);
+        // Mode 2 (tightened): (80 + 60) / 2 = 70, the deviation 28, drawn inside the circle: (14, 14) is outside, redrawn at 23.
+        var tightened = Apply(action, 2, false, 0.5, 80, 28, 28, 11, 11, 4);
+        Assert.Equal(new BattlePosition(180, 160, 18), tightened.Target);
+        Assert.Equal(new[] { (0, 100), (0, 28), (0, 28), (0, 23), (0, 23), (0, 11) }, tightened.Calls);
+        // A throw under battleAltGrenades: a hit (a negative deviation, the penalty draw 0 within the distance the accuracy allows) spreads 18, scaled 79 * 18 / 200 = 7;
+        // without it the same draws give the tightest spread.
+        var throwing = new BattleAimAction(arena.Soldier, BattleActionType.Throw, gun, new BattlePosition(15, 10, 0));
+        Assert.Equal(new[] { (0, 100), (0, 0), (0, 7), (0, 7), (0, 3) }, Apply(throwing, 1, true, 1.09, 0, 0, 3, 3, 0).Calls);
+        Assert.Equal(new[] { (0, 100), (0, 1), (0, 1), (0, 0) }, Apply(throwing, 1, false, 1.09, 0, 0, 0, 0).Calls);
     }
 
     [Fact]

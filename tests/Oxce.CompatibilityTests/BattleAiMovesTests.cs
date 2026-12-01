@@ -46,13 +46,13 @@ public sealed class BattleAiMovesTests
         arena.Alien.Energy = 60;
         // The map's own nodes (the spawn points) are out of the way: the test's nodes are the first, with their IDs as indices.
         ((List<BattleNode>)typeof(BattleMap).GetField("_nodes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(arena.Map)!).Clear();
-        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile);
+        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits);
         return arena;
     }
 
     private static (BattleAiState Ai, ClassicAiMemory Memory) Mind(BattleUnit unit)
     {
-        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction);
+        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction, unit.TimeUnits);
         return (ai, ai.Classic ??= new ClassicAiMemory(unit));
     }
 
@@ -164,7 +164,7 @@ public sealed class BattleAiMovesTests
         var alone = Build();
         Nodes(alone, Node(0, 15, 12, rank: 1));
         var aloneMemory = Reach(alone);
-        alone.Alien.Ai = new BattleAiState(BattleFaction.Hostile, 0);
+        alone.Alien.Ai = new BattleAiState(BattleFaction.Hostile, alone.Alien.TimeUnits, 0);
         alone.Battle.SetupPatrol(alone.Alien, aloneMemory);
         Assert.Equal((-1, BattleActionType.Rethink), (alone.Alien.Ai.ToNode, aloneMemory.PatrolAction.Type));
 
@@ -174,7 +174,7 @@ public sealed class BattleAiMovesTests
         cheat.Map.Nodes[0].Links.AddRange([1, 2]);
         cheat.Battle.IsCheating = true;
         var cheatMemory = Reach(cheat);
-        cheat.Alien.Ai = new BattleAiState(BattleFaction.Hostile, 0);
+        cheat.Alien.Ai = new BattleAiState(BattleFaction.Hostile, cheat.Alien.TimeUnits, 0);
         cheat.Battle.Random = new ScriptedDraws(1);
         cheat.Battle.SetupPatrol(cheat.Alien, cheatMemory);
         Assert.Equal(2, cheat.Alien.Ai.ToNode);

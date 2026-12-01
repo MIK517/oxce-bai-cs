@@ -13,14 +13,17 @@ internal sealed record BattleSoldier(string SoldierType, SoldierPersonalState Pe
 
 /// <summary>
 /// The campaign side of a battle restore: the geoscape soldiers the soldier units are made from (SavedGame::getSoldier,
-/// null for an ID no soldier has) and the difficulty a hostile unit's constructor adjusts its statistics with.
+/// null for an ID no soldier has), the difficulty a hostile unit's constructor adjusts its statistics with, and the campaign's personal light toggle
+/// (<c>SavedGame::getTogglePersonalLight</c>, which the tile engine starts from under <c>oxceTogglePersonalLightType</c> 2).
 /// </summary>
 internal sealed record BattleRestoreCampaign(Func<int, BattleSoldier?> Soldiers, int Difficulty)
 {
+    public bool TogglePersonalLight { get; init; } = true;
+
     public static BattleRestoreCampaign From(CampaignState campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        return new(campaign.BattleSoldier, (int)campaign.Difficulty);
+        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight };
     }
 }
 
@@ -52,7 +55,7 @@ internal sealed partial class BattleState
     /// The ordered events the rules raise where an outcome happens (hits, deaths, blasts, fire, steps and falls). A battle in play has the
     /// <see cref="BattleRuntime"/>'s command empty it; every state, a trial copy included, has a sink of its own.
     /// </summary>
-    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing);
+    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile);
 
     private BattleEventSink? _events;
 
@@ -88,6 +91,22 @@ internal sealed partial class BattleState
         return mask;
     }
 
+    /// <summary>
+    /// The factions that see a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a shot's path (<c>Map::draw</c>'s <c>_projectileInFOV</c>): the side on
+    /// turn always, the player through a visible tile (<c>Tile::getVisible</c>, the count of its units that see it), any other faction through a tile one of its
+    /// units sees (<c>BattleUnit::getVisibleTiles</c>), not one it explored before.
+    /// </summary>
+    private byte FactionsSeeingTile(BattlePosition tile)
+    {
+        var mask = (byte)(1 << (int)Side);
+        if (!Contains(tile)) return mask;
+        var index = Map.TileIndex(tile);
+        if (Map.IsVisible(index)) mask |= (byte)(1 << (int)BattleFaction.Player);
+        foreach (var unit in _units)
+            if (unit.Faction != BattleFaction.Player && unit.HasVisibleTile(index)) mask |= (byte)(1 << (int)unit.Faction);
+        return mask;
+    }
+
     /// <summary>The tactical script hooks the rules call; the default does nothing (see <see cref="IBattleHooks"/>).</summary>
     internal IBattleHooks Hooks { get; set; } = DefaultBattleHooks.Instance;
 
@@ -113,7 +132,7 @@ internal sealed partial class BattleState
         var unit = NewUnit(id, faction, controller, type, rule, armor, difficulty);
         unit.SummonedPlayerUnit = summoned;
         unit.BannedInNextStage = BannedInNextStage(unit.ArmorId);
-        if (faction != BattleFaction.Player) unit.Ai = new BattleAiState(faction);
+        if (faction != BattleFaction.Player) unit.Ai = new BattleAiState(faction, unit.TimeUnits);
         return unit;
     }
 
@@ -448,7 +467,7 @@ internal sealed partial class BattleState
             {
                 // AIModule::load: a node ID outside the battle's nodes is none.
                 int Node(int id) => id >= 0 && id < Map.Nodes.Count ? id : -1;
-                unit.Ai = new BattleAiState(unit.OriginalFaction, Node(ai.FromNode))
+                unit.Ai = new BattleAiState(unit.OriginalFaction, unit.TimeUnits, Node(ai.FromNode))
                 {
                     ToNode = Node(ai.ToNode),
                     Mode = ai.Mode,

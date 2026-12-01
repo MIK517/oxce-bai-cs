@@ -39,8 +39,8 @@ internal sealed partial class BattleState
         // A skill's use is not filtered by the menu's use line (the skill menu applies none of the line's rules), but only the three items have a use to run.
         if (SkillRuns(unit) ? weapon.Rule.BattleType is not (RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType or RuntimeBattleItem.MindProbeBattleType)
             : !WeaponOffersUse(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
-        var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Use);
-        if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
+        // handleAction's checks, which the mind probe click of an aim a skill chosen during another aim left after them skips (primaryAction's probe branch asks neither).
+        if (!UseChecksWaived(unit) && CanUseWeapon(research, weapon, unit, false, BattleActionType.Use) is { Usable: false } usable) return BattleAttackReasons.ForMessage(usable.Message);
         return weapon.Rule.BattleType switch
         {
             RuntimeBattleItem.MedikitBattleType => OpenMedikit(unit, weapon),

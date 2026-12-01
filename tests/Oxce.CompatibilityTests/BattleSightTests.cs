@@ -92,6 +92,9 @@ public sealed class BattleSightTests
     internal const int BigSouth = 44;
     internal const int BigWest = 45;
     internal const int BigWestNorth = 46;
+    internal const int BigNesw = 47; // an object on a diagonal big wall, north-east to south-west
+    internal const int BigNwse = 48; // north-west to south-east
+    internal const int BigEastSouth = 49;
 
     private static byte[] Filled(params (int Offset, byte Value)[] more) => Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), .. more]);
 
@@ -104,6 +107,9 @@ public sealed class BattleSightTests
         Filled((33, 7)),
         Filled((33, 4)),
         Filled((33, 9)),
+        Filled((33, 2)),
+        Filled((33, 3)),
+        Filled((33, 8)),
     ];
 
     private static readonly byte[][] FireRecords =
@@ -232,7 +238,7 @@ public sealed class BattleSightTests
         battle.SetTile(alien, new BattlePosition(27, 0, 0)); // out of the way while the soldier moves
         arena.Stand(soldier, from, 10, 2);
         arena.Stand(alien, from + distance, 10, 6);
-        battle.TogglePersonalLight = personalLight;
+        (battle.TogglePersonalLight, battle.PersonalLighting) = (personalLight, personalLight);
         arena.See();
         return arena;
     }

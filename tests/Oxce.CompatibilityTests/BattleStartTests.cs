@@ -839,6 +839,30 @@ public sealed class BattleStartTests
     }
 
     [Fact]
+    public void ACrashedUfosPowerSourceExplosionsReadTheModsFixedTerrainSquishyness()
+    {
+        // Mod::loadAll loads fixedUserOptions before BattlescapeGenerator::run, so explodePowerSources reads them: at battleTerrainSquishyness 0 every
+        // part's armor reads 255 (MapData::getArmor) and the sources the blast reaches stay; at the default the blast takes the ones that went off.
+        static BattleState Crashed(string rules)
+        {
+            var (campaign, _) = Requested(rules, "UFO_POWER", adjust: snapshot => snapshot with
+            {
+                World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Crashed }] },
+            });
+            Started(campaign);
+            return Battle(campaign);
+        }
+        static int SourcesLeft(BattleState battle) =>
+            new[] { new BattlePosition(5, 5, 0), new BattlePosition(6, 5, 0) }.Count(tile => battle.Map.MapData(battle.Map.TileIndex(tile), BattleTilePart.ObjectPart) is not null);
+        var plain = Crashed(Rules);
+        Assert.NotEmpty(plain.Events.Of<BattleExploded>());
+        Assert.True(SourcesLeft(plain) < 2);
+        var squished = Crashed(Rules + "\nfixedUserOptions:\n  battleTerrainSquishyness: 0\n");
+        Assert.NotEmpty(squished.Events.Of<BattleExploded>());
+        Assert.Equal(2, SourcesLeft(squished));
+    }
+
+    [Fact]
     public void MapGrenadesPrimedToExplodeAtTheStartGoOffWhenTheBattleIsGenerated()
     {
         var (campaign, _) = Requested(Rules, "UFO_JUNK");

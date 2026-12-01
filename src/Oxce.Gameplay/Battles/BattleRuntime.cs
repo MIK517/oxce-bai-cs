@@ -81,6 +81,12 @@ internal sealed class BattleRuntime
         public void KillSoldier(int soldierId, BattleUnitKillSnapshot cause)
         {
         }
+
+        public bool TogglePersonalLight
+        {
+            get => live.TogglePersonalLight;
+            set { }
+        }
     }
 
     /// <summary>Registers the handler of one command type (exact type); a second handler is a defect.</summary>
@@ -155,14 +161,16 @@ internal sealed class BattleRuntime
 
     private void RegisterCommands()
     {
-        Register<MoveInventoryItem>(MoveInventory);
-        Register<AutoPlaceInventoryItem>(AutoPlaceInventory);
-        Register<SelectUnit>(SelectUnit);
-        Register<SelectNextUnit>(SelectNextUnit);
-        Register<SkipUnit>(SkipUnit);
-        Register<ReselectSkippedUnit>(ReselectSkippedUnit);
-        Register<SelectSpotter>(SelectSpotter);
-        Register<TurnUnit>(TurnUnit);
+        // The inventory (btnInventoryClick's cancelAllActions), a selection change (cancelAllActions), a turn (the right click that cancels no aim), a move and a priming chosen anew end the aim a
+        // skill chosen during another aim left the unit (BattleUnit.SkillAim).
+        Register<MoveInventoryItem>(command => EndingSkillAim(command.UnitId, MoveInventory(command)));
+        Register<AutoPlaceInventoryItem>(command => EndingSkillAim(command.UnitId, AutoPlaceInventory(command)));
+        Register<SelectUnit>(command => Selecting(command.UnitId, () => SelectUnit(command)));
+        Register<SelectNextUnit>(command => Selecting(command.UnitId, () => SelectNextUnit(command)));
+        Register<SkipUnit>(command => Selecting(command.UnitId, () => SkipUnit(command)));
+        Register<ReselectSkippedUnit>(command => Selecting(command.UnitId, () => ReselectSkippedUnit(command)));
+        Register<SelectSpotter>(command => Selecting(command.UnitId, () => SelectSpotter(command)));
+        Register<TurnUnit>(command => EndingSkillAim(command.UnitId, TurnUnit(command)));
         Register<KneelUnit>(KneelUnit);
         Register<SetTimeUnitReserve>(command => Reserve(command.UnitId, command.Kind));
         Register<ToggleKneelReserve>(command => Reserve(command.UnitId, null));
@@ -172,14 +180,42 @@ internal sealed class BattleRuntime
             ? Blocked(refusal) : new CampaignCommandResult([new ActiveHandChanged(command.UnitId, command.RightHand)]));
         Register<ToggleHandForReactions>(command => State.ToggleHandForReactions(command.UnitId, command.RightHand, command.Ctrl, out var unit) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new HandForReactionsChanged(command.UnitId, unit!.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand)]));
-        Register<WalkUnit>(command => RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies)));
-        Register<MoveUnitUpDown>(command => RunOnLiveBattle(battle => battle.MoveUpDown(command.UnitId, command.Up)));
+        Register<WalkUnit>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies))));
+        Register<MoveUnitUpDown>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.MoveUpDown(command.UnitId, command.Up))));
         Register<Attack>(Attack);
-        Register<PrimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns)));
-        Register<UnprimeItem>(command => RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, false, 0)));
-        Register<UseInventoryFeature>(UseInventoryFeature);
+        Register<PrimeItem>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns))));
+        Register<UnprimeItem>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, false, 0))));
+        Register<UseInventoryFeature>(command => EndingSkillAim(command.UnitId, UseInventoryFeature(command)));
         Register<UseSkill>(command => RunOnLiveBattle(battle => battle.UseSkillAction(State.ResearchGate, command.UnitId, command.SkillId, command.Fuse, command.Aiming)));
+        Register<CancelAction>(CancelAction);
         Register<UseMedikit>(command => RunOnLiveBattle(battle => battle.MedikitAction(State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
+    }
+
+    /// <summary>A command of the unit that passed its checks ends the aim a skill chosen during another aim left it (<c>cancelCurrentAction</c>, <c>cancelAllActions</c>); a refusal leaves it.</summary>
+    private CampaignCommandResult EndingSkillAim(int unitId, CampaignCommandResult result)
+    {
+        if (!result.Events.Any(static raised => raised is CampaignActionBlocked)) State.EndSkillAim(unitId);
+        return result;
+    }
+
+    /// <summary>
+    /// A selection command that passed its checks ends the aims of the units of the sending player's slot (<c>cancelAllActions</c>): the client's current action is the slot's own, so whichever
+    /// unit that slot had selected loses its aim, whether or not the slot writes the saved selection, and another slot's aims stay (the unit the command names is the slot's).
+    /// </summary>
+    private CampaignCommandResult Selecting(int unitId, Func<CampaignCommandResult> select)
+    {
+        var controller = State.UnitById(unitId)?.Controller;
+        var result = select();
+        if (!result.Events.Any(static raised => raised is CampaignActionBlocked) && controller is { } slot) State.EndSkillAims(slot);
+        return result;
+    }
+
+    /// <summary>The client's cancel of a skill's aim (<c>cancelCurrentAction</c>): the unit's kept aim ends. A unit that is not of the side on turn is refused; nothing changes otherwise.</summary>
+    private CampaignCommandResult CancelAction(CancelAction command)
+    {
+        if (State.SelectionUnit(command.UnitId, out _) is { } refusal) return Blocked(refusal);
+        State.EndSkillAim(command.UnitId);
+        return new CampaignCommandResult([]);
     }
 
     /// <summary>The unload and the pre-battle priming of the inventory screen; the other features are refused by name.</summary>
@@ -289,25 +325,35 @@ internal sealed class BattleRuntime
     private CampaignCommandResult Attack(Attack command)
     {
         var research = State.ResearchGate;
-        // A skill's action runs the same attack with the skill's cost and weapon (BattleState.SkillAttack checks the skill, the action and the weapon first).
-        if (command.Skill.Length != 0)
-            return RunOnLiveBattle(battle => battle.SkillAttack(command.UnitId, command.Skill, command.Kind, command.ItemId, () =>
-            {
-                if (!command.TurnOnly) battle.EndTurnOnlyAim();
-                return AttackAction(battle, command, research);
-            }));
         return RunOnLiveBattle(battle =>
         {
-            // An attack that is no click of the aim ends it.
-            battle.EndTurnOnlyAim();
-            return AttackAction(battle, command, research);
+            // The aim a skill chosen during another aim left the unit, when the attack is its click or another action of the same aim (a spray of an auto shot aim).
+            var own = battle.SkillAimOf(command.UnitId, command.Skill, command.Kind, command.ItemId);
+            // A skill's action runs the same attack with the skill's cost and weapon (BattleState.SkillAttack checks the skill, the action and the weapon first).
+            var reason = command.Skill.Length != 0
+                ? battle.SkillAttack(command.UnitId, command.Skill, command.Kind, command.ItemId, () => AttackAction(battle, command, research))
+                : AttackAction(battle, command, research);
+            if (reason is null && EndsSkillAim(battle, own)) battle.EndSkillAim(command.UnitId);
+            return reason;
         });
     }
 
-    /// <summary>The click of a turn-only aim, which only an aim the rules left (<see cref="SkillUsed.TurnOnly"/>) has; any other attack ends that aim.</summary>
+    /// <summary>
+    /// Whether an attack that ran ends the unit's skill aim: any action of another aim does (the client chose it, replacing the aim); the aim's own action keeps it, as the reference keeps
+    /// targeting after a shot, a psi attack or a click that failed, but a launch that was done and a mind probe end it (<c>popState</c>'s <c>cancelCurrentAction</c>, the probe branch's).
+    /// </summary>
+    private static bool EndsSkillAim(BattleState battle, BattleSkillAim? own) => own switch
+    {
+        null => true,
+        { TurnOnly: true } => false,
+        { Kind: BattleAimKind.Launch } => !battle.Events.All.Any(static raised => raised is UnitAttackStopped),
+        _ => battle.Events.All.Any(static raised => raised is MindProbed),
+    };
+
+    /// <summary>The click of a turn-only aim, which only an aim the rules left the unit (<see cref="SkillUsed.TurnOnly"/>) has; its action of none is the host's, not the client's.</summary>
     private static CampaignReason? TurnOnlyClick(BattleState battle, Attack command) =>
-        battle.TurnOnlyAimIs(command.UnitId, command.Skill, command.Kind, command.ItemId)
-            ? battle.SkillTargetAction(command.UnitId, command.ItemId, command.Kind, command.Target, command.NoAction)
+        battle.SkillAimOf(command.UnitId, command.Skill, command.Kind, command.ItemId) is { TurnOnly: true } aim
+            ? battle.SkillTargetAction(command.UnitId, command.ItemId, command.Kind, command.Target, aim.NoAction)
             : BattleSkillReasons.ActionMismatch;
 
     private static CampaignReason? AttackAction(BattleState battle, Attack command, BattleResearchGate research) => command.Kind switch
@@ -319,8 +365,8 @@ internal sealed class BattleRuntime
             battle.ShootAction(research, command.UnitId, command.ItemId, command.Kind, command.Target, command.ForceFire, command.SprayWaypoints),
         BattleAimKind.MindControl or BattleAimKind.Panic => battle.PsiAttackAction(research, command.UnitId, command.ItemId, command.Kind, command.Target),
         BattleAimKind.Use => battle.UseItemAction(research, command.UnitId, command.ItemId, command.Target),
-        // A priming skill chosen while an aim was in progress leaves an aim of the prime kind whose click only turns (BattleSkills.SkillTargetAction).
-        BattleAimKind.Prime or BattleAimKind.Unprime when command.Skill.Length != 0 => battle.SkillTargetAction(command.UnitId, command.ItemId, command.Kind, command.Target),
+        // A priming skill chosen while an aim was in progress leaves an aim of the prime kind whose click only turns (BattleSkills.SkillTargetAction); without that aim no prime click exists.
+        BattleAimKind.Prime or BattleAimKind.Unprime when command.Skill.Length != 0 => TurnOnlyClick(battle, command),
         BattleAimKind.Prime or BattleAimKind.Unprime => BattleAttackReasons.PrimeIsItsOwnCommand,
         BattleAimKind.Throw => battle.ThrowAction(command.UnitId, command.ItemId, command.Target, command.ForceFire),
         BattleAimKind.Launch => battle.LaunchAction(research, command.UnitId, command.ItemId, command.Waypoints),

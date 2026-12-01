@@ -12,6 +12,9 @@ internal sealed class BrutalThinkScan
     /// <summary><c>IAmPureMelee</c>: a melee unit with no ranged weapon or grenade, or one whose main hand weapon is a melee weapon.</summary>
     public bool PureMelee { get; set; }
 
+    /// <summary><c>bam</c>: the run when the strafe option is on and the unit wants to run at the opening, else the walk; the think's three searches from the unit (the whole map, from the walk target and from the chosen tile) take it.</summary>
+    public BattleActionMove MoveType { get; set; }
+
     /// <summary><c>checkedAttack</c>: phase 1's condition held, so the attack was checked (set by <see cref="BattleState.BrutalThinkAttackFromHere"/>; the end of the think reads it).</summary>
     public bool CheckedAttack { get; set; }
 
@@ -143,7 +146,7 @@ internal sealed partial class BattleState
         }
 
         // Create reachability and turn cost lists for the entire map.
-        if (memory.TimeUnitsWhenChecking != unit.TimeUnits)
+        if (unit.Ai!.TimeUnitsWhenChecking != unit.TimeUnits)
         {
             memory.TimeUnitsToBreakLineOfSight = -1;
             memory.EnergyToBreakLineOfSight = -1;
@@ -154,7 +157,8 @@ internal sealed partial class BattleState
         if (pureMelee) memory.AttackAction.Weapon = UtilityWeapon(unit, RuntimeBattleItem.MeleeBattleType);
         scan.PureMelee = pureMelee;
         // (`bam` is the run when the strafe option is on and the unit wants to run.)
-        var nodes = memory.AllPathFindingNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true, bam: StrafeMoveType(unit)).Nodes;
+        scan.MoveType = StrafeMoveType(unit);
+        var nodes = memory.AllPathFindingNodes = AiPathfinder.FindReachableNodes(unit, new BattleActionCost(), true, bam: scan.MoveType).Nodes;
         scan.Contact = unit.TurnsSinceSeenBy[(int)AiTargetFactionOf(unit)] == 0;
         // Check if I'm a turret. In this case I can skip everything about walking.
         if (!ArmorOf(unit).AllowsMoving || unit.Energy == 0)

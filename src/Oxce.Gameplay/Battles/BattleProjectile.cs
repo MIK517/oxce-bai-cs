@@ -6,8 +6,8 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// A projectile's flight (<c>Projectile</c>, Phase 7 branch 5 S2): the trajectory of a straight shot (<c>calculateTrajectory</c>) or of a throw and
 /// an arcing shot (<c>calculateThrow</c>), with the classic <c>applyAccuracy</c> that turns the shooter's accuracy into a deviation of the target
-/// voxel. It draws from the battle's random stream, in the reference's order. The realistic accuracy (<c>battleRealisticAccuracy</c>), the
-/// alternative grenade throw (<c>battleAltGrenades</c>) and the display and animation members belong to options that are off or to Phase 8.
+/// voxel. It draws from the battle's random stream, in the reference's order. The realistic accuracy (<c>battleRealisticAccuracy</c>, refused when a mod
+/// fixes it on) and the display and animation members belong to Phase 8.
 /// </summary>
 internal sealed class BattleProjectile
 {
@@ -217,9 +217,10 @@ internal sealed class BattleProjectile
     /// <summary>
     /// Projectile::applyAccuracy (the classic form): the new target voxel from the accuracy. The accuracy loses the dropoff past the weapon's
     /// ranges, and a share without sight of the target (the no line of sight penalty); the deviation grows with the distance and shrinks with the
-    /// accuracy (a draw of 0 to 100 against the accuracy). With <c>shootingSpreadMode</c> 1 (the default) the shift is uniform and the
-    /// horizontal deviation is drawn inside a circle (up to 15 tries, the radius cut to 0.85 after the first); the line is extended to the
-    /// farthest range (a thousand tiles) unless <paramref name="extendLine"/> is off.
+    /// accuracy (a draw of 0 to 100 against the accuracy; a throw under <c>battleAltGrenades</c> adds a penalty past a distance and spreads by tiles).
+    /// <c>shootingSpreadMode</c> 1 (the default) makes the shift uniform, 2 the tightened uniform one, any other value the vanilla one; under a mode other
+    /// than 0 the horizontal deviation is drawn inside a circle (up to 15 tries, the radius cut to 0.85 after the first), under 0 in a square. The line
+    /// is extended to the farthest range (a thousand tiles) unless <paramref name="extendLine"/> is off.
     /// </summary>
     internal void ApplyAccuracy(BattlePosition origin, ref BattlePosition target, double accuracy, bool keepRange, bool extendLine)
     {
@@ -246,10 +247,19 @@ internal sealed class BattleProjectile
         var zDist = Math.Abs(origin.Z - target.Z);
         int xyShift, zShift;
 
-        // Uniform shooting spread (shootingSpreadMode 1).
-        if (xDist <= yDist) xyShift = xDist / 4 + yDist;
-        else xyShift = xDist + yDist / 4;
-        xyShift = (int)(xyShift * 0.839); // constant to match the average xyShift to vanilla
+        var spreadMode = _battle.Options.ShootingSpreadMode;
+        if (spreadMode == 1)
+        {
+            // Uniform shooting spread.
+            if (xDist <= yDist) xyShift = xDist / 4 + yDist;
+            else xyShift = xDist + yDist / 4;
+            xyShift = (int)(xyShift * 0.839); // constant to match the average xyShift to vanilla
+        }
+        // Tightened uniform shooting spread.
+        else if (spreadMode == 2) xyShift = (xDist + yDist) / 2; // the uniform part of spreading from vanilla
+        // Vanilla shooting spread (shootingSpreadMode 0, and any other value).
+        else if (xDist / 2 <= yDist) xyShift = xDist / 4 + yDist; // yes, we need to add some x/y non-uniformity
+        else xyShift = (xDist + yDist) / 2; // that's the uniform part of spreading
 
         if (xyShift <= zDist) zShift = xyShift / 2 + zDist; // slight z deviation
         else zShift = xyShift + zDist / 2;
@@ -270,30 +280,49 @@ internal sealed class BattleProjectile
         var random = _battle.Random;
         var deviation = (int)(random.NextInclusive(0, 100) - accuracy * 100);
 
+        if (_action.Type == BattleActionType.Throw && _battle.Options.AltGrenades)
+        {
+            // The alternative throwing mechanic: a penalty past a distance the accuracy allows; throwing has per-tile precision.
+            var distance = (int)Math.Round(realDistance / 16, MidpointRounding.AwayFromZero);
+            var maxDistanceWithoutPenalty = (int)(Math.Sqrt(accuracy * 100) * 3);
+            var penalty = Math.Max(0, (distance - maxDistanceWithoutPenalty) * 16);
+            deviation += random.NextInclusive(0, penalty);
+            if (deviation >= 0) deviation += 30; // an extra spread to "miss" the cloud is like 2 additional tiles at most
+            else deviation = 18; // a successful hit means that the "grenade" hits the target or (sometimes) an adjacent tile
+        }
         // Shooting has per-voxel precision.
-        if (deviation >= 0) deviation += 50; // add an extra spread to the "miss" cloud
+        else if (deviation >= 0) deviation += 50; // add an extra spread to the "miss" cloud
         else deviation += 10; // an accuracy of 109 or greater will become 1 (the tightest spread)
 
         deviation = Math.Max(1, zShift * deviation / 200); // range ratio
 
-        // Make the shooting dispersion round instead of square for the uniform options.
-        const double secondarySpreadCoefficient = 0.85; // inner spread circle diameter compared to outer
-        var resultShifted = false;
-        int dX = 0, dY = 0;
-        for (var i = 0; i < 15; ++i) // break from this cycle when a proper target is found
+        if (spreadMode != 0)
         {
-            dX = random.NextInclusive(0, deviation) - deviation / 2;
-            dY = random.NextInclusive(0, deviation) - deviation / 2;
-            var radiusSq = dX * dX + dY * dY;
-            var deviateRadius = deviation / 2;
-            if (radiusSq <= deviateRadius * deviateRadius) break; // if we are inside of the spread circle, we're done
-            if (!resultShifted)
+            // Make the shooting dispersion round instead of square for the uniform options.
+            const double secondarySpreadCoefficient = 0.85; // inner spread circle diameter compared to outer
+            var resultShifted = false;
+            int dX = 0, dY = 0;
+            for (var i = 0; i < 15; ++i) // break from this cycle when a proper target is found
             {
-                resultShifted = true;
-                deviation = (int)(deviation * secondarySpreadCoefficient); // change the spread radius for the second and later attempts
+                dX = random.NextInclusive(0, deviation) - deviation / 2;
+                dY = random.NextInclusive(0, deviation) - deviation / 2;
+                var radiusSq = dX * dX + dY * dY;
+                var deviateRadius = deviation / 2;
+                if (radiusSq <= deviateRadius * deviateRadius) break; // if we are inside of the spread circle, we're done
+                if (!resultShifted)
+                {
+                    resultShifted = true;
+                    deviation = (int)(deviation * secondarySpreadCoefficient); // change the spread radius for the second and later attempts
+                }
             }
+            target = target with { X = target.X + dX, Y = target.Y + dY };
         }
-        target = target with { X = target.X + dX, Y = target.Y + dY };
+        else
+        {
+            // The classic shooting spread.
+            target = target with { X = target.X + random.NextInclusive(0, deviation) - deviation / 2 };
+            target = target with { Y = target.Y + random.NextInclusive(0, deviation) - deviation / 2 };
+        }
         target = target with { Z = target.Z + random.NextInclusive(0, deviation / 2) / 2 - deviation / 8 };
 
         if (extendLine)

@@ -312,7 +312,8 @@ internal sealed partial class BattleState
         foreach (var unit in _units)
         {
             if (unit.IsOut || unit.OriginalFaction != BattleFaction.Hostile) continue;
-            if (unit.IsSpottedBy(BattleFaction.Player) || unit.Rank <= campaign.BughuntRank) return;
+            // (BattleUnit::getVisible: a unit X-COM controls now or of always visible armor counts as seen, as a spotted one does.)
+            if (unit.IsVisibleToPlayer(RequiredRules) || unit.Rank <= campaign.BughuntRank) return;
             if (++count > campaign.BughuntMaxEnemies) return;
             var hasWeapon = InventoryOf(unit).Any(static item => item.Slot is "STR_LEFT_HAND" or "STR_RIGHT_HAND");
             var ruleTime = unit.UnitRule is { } unitRule ? unitRule.Stats.GetValueOrDefault("tu") : 0;
@@ -323,16 +324,19 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// What stops <see cref="StartFirstTurn"/> before it changes anything: a new-turn or recovery script the rules bind (the
-    /// reference runs them; script bindings in battle are branch 8's).
+    /// reference runs them; script bindings in battle are branch 8's), with the script families a running battle's commands refuse
+    /// (<see cref="ScriptRefusal"/>), the health recovery a hit reads among them.
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
-        if (VisibilityScriptRefusal(content) is { } visibility) return visibility;
+        var reachable = ReachableRules(content.RuntimeRules);
+        if (VisibilityScriptRefusal(content, reachable.Armors) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
-        if (CombatScriptRefusal(content) is { } combat) return combat;
+        if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
+        if (HealthRecoveryScriptRefusal(content, reachable.Armors, campaign.Soldiers) is { } health) return health;
         // (Any side's unit wakes up; only X-COM's live units prepare their first turn.)
         return RecoveryScriptRefusal(content, campaign, static unit => unit.OriginalFaction == BattleFaction.Player && !unit.IsOut);
     }
@@ -408,7 +412,7 @@ internal sealed partial class BattleState
     internal static CampaignReason? AutoCombatRefusal(RuntimeContent content) =>
         BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) ? BattleFlowReasons.AutoCombatUnsupported : null;
 
-    /// <summary>A mod that fixes on one of the battle options the rules model only off (<see cref="BattleOptions.UnportedFixed"/>): the battle would play the wrong rule.</summary>
+    /// <summary>A mod that fixes a battle option to a value other than the one the rules model (<see cref="BattleOptions.UnportedFixed"/>): the battle would play the wrong rule.</summary>
     internal static CampaignReason? FixedOptionRefusal(RuntimeContent content) =>
         BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
 

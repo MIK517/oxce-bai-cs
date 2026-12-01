@@ -494,6 +494,17 @@ public sealed class BattleShootingTests
         var result = RuntimeOf(arena).Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(13, 10, 0), ForceFire: true));
         var fired = Assert.IsType<UnitFired>(Events(result)[0]);
         Assert.Contains(fired.Trajectory, static voxel => voxel == new BattlePosition(13 * 16 + 8, 10 * 16 + 8, 12));
+        // Under a mod's fixed forceFire off the flag is ignored: the shot flies as one without it.
+        IReadOnlyList<BattlePosition> Path(bool forceFire, bool option)
+        {
+            var (each, eachGun, _) = Load();
+            var runtime = RuntimeOf(each);
+            each.Battle.Options = each.Battle.Options with { ForceFire = option };
+            var shot = runtime.Execute(new Attack(each.Soldier.Id, eachGun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(13, 10, 0), ForceFire: forceFire));
+            return Assert.IsType<UnitFired>(Events(shot)[0]).Trajectory;
+        }
+        Assert.Equal(Path(false, true), Path(true, false));
+        Assert.NotEqual(Path(false, true), Path(true, true));
     }
 
     // ---- the pellets' power and the explosive's centre ----

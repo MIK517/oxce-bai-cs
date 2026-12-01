@@ -176,6 +176,7 @@ internal sealed partial class BattleState
         set
         {
             _options = value ?? throw new ArgumentNullException(nameof(value));
+            Map.TerrainSquishyness = value.TerrainSquishyness;
             _aiPathfinder = null;
             foreach (var unit in _units) unit.Options = value;
         }

@@ -225,17 +225,22 @@ public sealed partial class BattleScriptBindingTests
     [Fact]
     public void TheRuleLookupsAndTheRuleGettersOfTheUnitsAnswerTheRulesOwnValues()
     {
-        var arena = Make();
+        // The alien's unit rule names a unit to spawn (another unit type, so a getter that answered its receiver would fail), a live alien item and a recovery
+        // item, so each RuleUnit getter has a value to compare.
+        var arena = Flat(distance: 5, unitExtra: "    spawnUnit: CIVILIAN\n    liveAlien: SUPPLY\n    civilianRecoveryType: CORPSE\n");
         var rules = arena.Rules;
         var carried = arena.Battle.OrderedInventoryOf(arena.Soldier).ToArray();
         var second = carried.First(candidate => !ReferenceEquals(candidate.Rule, carried[0].Rule));
         var soldierRule = rules.Soldiers.Rules[0];
-        var armorId = arena.Soldier.Armor is { } ? rules.Armors.Rules[0].Id : "";
+        var armorId = arena.Soldier.ArmorId;
+        Assert.NotEqual(armorId, arena.Alien.ArmorId);
+        var unitId = arena.Alien.UnitType;
         Check(arena,
         [
             ($"var ptr RuleItem a; var ptr RuleItem b; rules.getRuleItem a \"{second.ItemType}\"; rules.getRuleItem b \"{carried[0].ItemType}\"; if neq a b; set current_visibility 1; end;", 1),
             ($"var ptr RuleItem a; rules.getRuleItem a \"STR_NONE\"; if eq a null; set current_visibility 1; end;", 1),
-            ($"var ptr RuleArmor a; var ptr RuleArmor b; rules.getRuleArmor a \"{armorId}\"; observer_unit.getRuleArmor b; if neq a null; set current_visibility 1; end;", 1),
+            // The soldier's own armor by its name is the observer's armor, and not the target's.
+            ($"var ptr RuleArmor a; var ptr RuleArmor b; var ptr RuleArmor t; rules.getRuleArmor a \"{armorId}\"; observer_unit.getRuleArmor b; target_unit.getRuleArmor t; if neq a null; if eq a b; if neq a t; set current_visibility 1; end; end; end;", 1),
             ($"var ptr RuleSoldier a; rules.getRuleSoldier a \"{soldierRule.Id}\"; if neq a null; set current_visibility 1; end;", 1),
             ($"var ptr RuleSoldier a; rules.getRuleSoldier a \"NO_SUCH\"; if eq a null; set current_visibility 1; end;", 1),
             ($"var ptr RuleSoldier a; rules.getRuleSoldier a \"{soldierRule.Id}\"; a.StatsMax.getTimeUnits current_visibility;", soldierRule.Value.MaximumStats.GetValueOrDefault("tu")),
@@ -243,13 +248,22 @@ public sealed partial class BattleScriptBindingTests
             ("var ptr RuleSkill a; rules.getRuleSkill a \"NO_SUCH\"; if eq a null; set current_visibility 1; end;", 1),
             ("var ptr RuleResearch a; rules.getRuleResearch a \"NO_SUCH\"; if eq a null; set current_visibility 1; end;", 1),
             ("var ptr RuleUnit a; rules.getRuleUnit a \"NO_SUCH\"; if eq a null; set current_visibility 1; end;", 1),
-            ("var ptr RuleUnit a; target_unit.getRuleUnit a; var ptr RuleUnit s; a.getSpawnUnit s; var ptr RuleItem l; a.getLiveAlienGeoscape l; var ptr RuleItem c; a.getCivilianRecoveryItemType c; set current_visibility 1;", 1),
+            ($"var ptr RuleUnit a; target_unit.getRuleUnit a; var ptr RuleUnit u; rules.getRuleUnit u \"{unitId}\"; if neq a null; if eq a u; set current_visibility 1; end; end;", 1),
+            ($"var ptr RuleUnit a; target_unit.getRuleUnit a; var ptr RuleUnit s; a.getSpawnUnit s; var ptr RuleUnit u; rules.getRuleUnit u \"CIVILIAN\"; if neq s null; if eq s u; if neq s a; set current_visibility 1; end; end; end;", 1),
+            ("var ptr RuleUnit a; target_unit.getRuleUnit a; var ptr RuleItem l; a.getLiveAlienGeoscape l; var ptr RuleItem i; rules.getRuleItem i \"SUPPLY\"; if neq l null; if eq l i; set current_visibility 1; end; end;", 1),
+            ("var ptr RuleUnit a; target_unit.getRuleUnit a; var ptr RuleItem c; a.getCivilianRecoveryItemType c; var ptr RuleItem i; rules.getRuleItem i \"CORPSE\"; if neq c null; if eq c i; set current_visibility 1; end; end;", 1),
+            // The soldier is no unit rule's unit.
+            ("var ptr RuleUnit a; observer_unit.getRuleUnit a; if eq a null; set current_visibility 1; end;", 1),
             ("rules.getMaxDarknessToSeeUnits current_visibility;", rules.Campaign.MaximumDarknessToSeeUnits),
             (FirstItem + "var ptr RuleItem r; i.getRuleItem r; var ptr RuleDamageType m; r.getMeleeDamageType m; if neq m null; set current_visibility 1; end;", 1),
             (FirstItem + "var ptr RuleItem r; i.getRuleItem r; r.getMeleePower current_visibility;", carried[0].Rule.MeleePower),
             (FirstItem + "var ptr RuleItem r; i.getRuleItem r; r.hasCategory current_visibility \"NO_SUCH_CATEGORY\";", 0),
             (FirstItem + "var ptr RuleItem r; i.getRuleItem r; r.hasCategory current_visibility \"" + (carried[0].Rule.Categories.FirstOrDefault() ?? "NO_SUCH_CATEGORY") + "\";", carried[0].Rule.Categories.Count != 0 ? 1 : 0),
-            ("var ptr RuleArmor a; observer_unit.getRuleArmor a; var ptr RuleItem c; a.getCorpseGeoscape c; var ptr RuleItem d; a.getCorpseBattlescape d 0; var ptr RuleResearch q; a.getRequiredResearch q; set current_visibility 1;", 1),
+            // The suit's corpses (corpseGeo and corpseBattle CORPSE, one part) and no required research.
+            ("var ptr RuleArmor a; observer_unit.getRuleArmor a; var ptr RuleItem e; rules.getRuleItem e \"CORPSE\"; var ptr RuleItem c; a.getCorpseGeoscape c; if neq c null; if eq c e; set current_visibility 1; end; end;", 1),
+            ("var ptr RuleArmor a; observer_unit.getRuleArmor a; var ptr RuleItem e; rules.getRuleItem e \"CORPSE\"; var ptr RuleItem d; a.getCorpseBattlescape d 0; if neq d null; if eq d e; set current_visibility 1; end; end;", 1),
+            ("var ptr RuleArmor a; observer_unit.getRuleArmor a; var ptr RuleItem d; a.getCorpseBattlescape d 1; if eq d null; set current_visibility 1; end;", 1),
+            ("var ptr RuleArmor a; observer_unit.getRuleArmor a; var ptr RuleResearch q; a.getRequiredResearch q; if eq q null; set current_visibility 1; end;", 1),
             ("var ptr RuleInventory s; rules.getRuleInventoryBackpack s; var ptr RuleInventory t; rules.getRuleInventoryBelt t; var ptr RuleInventory l; rules.getRuleInventoryLeftHand l; if and neq s t neq l s; set current_visibility 1; end;", 1),
         ]);
     }

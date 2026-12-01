@@ -335,7 +335,7 @@ public sealed class BattleMovementGroundworkTests
         // A hostile unit on the hostile side reserves by the AI's percentage of its time units, by the AI's reserve mode (none: nothing).
         var alien = battle.Units.First(static unit => unit.Faction == BattleFaction.Hostile);
         battle.Side = BattleFaction.Hostile;
-        alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        alien.Ai ??= new BattleAiState(BattleFaction.Hostile, alien.TimeUnits);
         alien.TimeUnits = 30;
         Assert.Equal(new ReservedTimeUnitsResult(true), Check(battle, set, alien, 30));
         Assert.False(Check(battle, set, alien, 31).Allowed);

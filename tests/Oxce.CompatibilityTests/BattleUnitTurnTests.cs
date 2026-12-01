@@ -349,7 +349,7 @@ public sealed class BattleUnitTurnTests
         var alien = arena.Alien;
         Prepare(arena, alien);
         alien.Faction = BattleFaction.Neutral;
-        alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        alien.Ai ??= new BattleAiState(BattleFaction.Hostile, alien.TimeUnits);
         alien.Ai.TargetFaction = (int)BattleFaction.Neutral;
         End(arena, BattleFaction.Neutral);
         Assert.Equal((int)BattleFaction.Player, alien.Ai!.TargetFaction);
@@ -456,7 +456,7 @@ public sealed class BattleUnitTurnTests
             var arena = Duel();
             var alien = arena.Alien;
             Prepare(arena, alien);
-            alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+            alien.Ai ??= new BattleAiState(BattleFaction.Hostile, alien.TimeUnits);
             alien.Health = 1;
             if (burning) alien.Fire = 3;
             else alien.FatalWounds[1] = 2;
@@ -467,7 +467,7 @@ public sealed class BattleUnitTurnTests
         // A unit that lives keeps it.
         var alive = Duel();
         Prepare(alive, alive.Alien);
-        alive.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        alive.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile, alive.Alien.TimeUnits);
         alive.Alien.FatalWounds[1] = 2;
         End(alive, BattleFaction.Player);
         Assert.NotNull(alive.Alien.Ai);
@@ -502,12 +502,12 @@ public sealed class BattleUnitTurnTests
 
     private static string Code(CampaignReason? reason) => reason?.Code ?? "";
 
+    // (healthRecoveryBonusStats and healthSoldierRecoveryBonusStats are not among them: a hit reads the health recovery, of the soldier bonuses too, and the
+    // fixture's soldier has a commendation's bonus, so the briefing refuses them already, BattleDamageTests.)
     [Theory]
-    [InlineData("healthRecoveryBonusStats")]
     [InlineData("manaRecoveryBonusStats")]
     [InlineData("moraleRecoveryBonusStats")]
     [InlineData("stunRecoveryBonusStats")]
-    [InlineData("healthSoldierRecoveryBonusStats")]
     [InlineData("manaSoldierRecoveryBonusStats")]
     [InlineData("moraleSoldierRecoveryBonusStats")]
     [InlineData("stunSoldierRecoveryBonusStats")]
@@ -527,7 +527,7 @@ public sealed class BattleUnitTurnTests
     [Fact]
     public void ASoldierBonusWithAScriptedRestRecoveryRefusesTheSideChangeThatStartsTheSoldiersTurnButNotTheFirstTurn()
     {
-        var arena = Duel(global: Bonus.Replace("{RECOVERY}", "{health: \"return bonus;\"}", StringComparison.Ordinal));
+        var arena = Duel(global: Bonus.Replace("{RECOVERY}", "{mana: \"return bonus;\"}", StringComparison.Ordinal));
         var content = arena.Campaign.Content;
         var plain = BattleRestoreCampaign.From(arena.Campaign);
         var link = BonusLink(arena);
@@ -538,19 +538,25 @@ public sealed class BattleUnitTurnTests
         arena.Battle.Side = BattleFaction.Player;
         Assert.Equal("", Code(arena.Battle.TurnEndRefusal(content, link)));
         Assert.Equal("", Code(arena.Battle.FirstTurnRefusal(content, link)));
+        // A scripted health recovery is read by a hit too (hasNegativeHealthRegen): the first turn refuses it for a soldier who has the bonus, from the campaign it is given.
+        var health = Duel(global: Bonus.Replace("{RECOVERY}", "{health: \"return bonus;\"}", StringComparison.Ordinal));
+        health.Battle.Side = BattleFaction.Player;
+        Assert.Equal("battle.turn-recovery-script-unsupported", Code(health.Battle.FirstTurnRefusal(health.Campaign.Content, BonusLink(health))));
+        Assert.Equal("", Code(health.Battle.FirstTurnRefusal(health.Campaign.Content, BattleRestoreCampaign.From(health.Campaign))));
     }
 
     [Fact]
-    public void AScriptedHealthRecoveryRefusesTheSideChangeOfAUnitThatStartsItsTurnButACoefficientOneDoesNot()
+    public void AScriptedRestRecoveryRefusesTheSideChangeOfAUnitThatStartsItsTurnButACoefficientOneDoesNot()
     {
-        var arena = Duel(alienExtra: "    recovery: {health: {flatOne: 2}}\n");
+        var arena = Duel(alienExtra: "    recovery: {health: {flatOne: 2}, mana: {flatOne: 2}}\n");
         var link = BattleRestoreCampaign.From(arena.Campaign);
         arena.Battle.Side = BattleFaction.Player;
         Assert.Null(arena.Battle.TurnEndRefusal(arena.Campaign.Content, link));
 
-        var scripted = Duel(alienExtra: "    recovery: {health: \"return bonus;\"}\n");
+        // (A mana recovery: a scripted health recovery, which a hit reads, is refused at the briefing already.)
+        var scripted = Duel(alienExtra: "    recovery: {mana: \"return bonus;\"}\n");
         link = BattleRestoreCampaign.From(scripted.Campaign);
-        // The aliens' turn starts: the alien's health recovery is scripted.
+        // The aliens' turn starts: the alien's mana recovery is scripted.
         scripted.Battle.Side = BattleFaction.Player;
         Assert.Equal("battle.turn-recovery-script-unsupported", scripted.Battle.TurnEndRefusal(scripted.Campaign.Content, link)!.Code);
         // Nobody of the alien's side starts a turn at X-COM's: the soldier's armor has no script.

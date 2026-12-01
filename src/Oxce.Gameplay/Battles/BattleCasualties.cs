@@ -33,6 +33,13 @@ internal interface IBattleCampaignLink
 
     /// <summary>What the saved game knows that using a weapon asks about (<c>isResearched</c>, the debug mode); a battle without a link has every research done.</summary>
     BattleResearchGate Research => BattleResearchGate.Everything;
+
+    /// <summary><c>SavedGame::getTogglePersonalLight</c> and <c>setTogglePersonalLight</c>: the personal light kept per campaign (<c>oxceTogglePersonalLightType</c> 2); a link without a campaign keeps nothing.</summary>
+    bool TogglePersonalLight
+    {
+        get => true;
+        set { }
+    }
 }
 
 /// <summary>A geoscape soldier's name and rank string, as the kill statistics name it.</summary>

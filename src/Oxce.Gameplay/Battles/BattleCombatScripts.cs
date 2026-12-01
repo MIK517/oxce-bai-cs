@@ -210,7 +210,28 @@ internal sealed partial class BattleState
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
-        return VisibilityScriptRefusal(content, reachable.Armors) ?? CombatScriptRefusal(content, reachable);
+        return VisibilityScriptRefusal(content, reachable.Armors) ?? CombatScriptRefusal(content, reachable) ?? HealthRecoveryScriptRefusal(content, reachable.Armors);
+    }
+
+    /// <summary>
+    /// A hit reads the target's health recovery (<see cref="HasNegativeHealthRegen"/>, for the murderer rule): an armor of the battle written as code, a soldier bonus of a
+    /// soldier in it written as code, or the global events of the health recovery; the reference runs them, and recovery scripts are branch 8's. The soldiers come from
+    /// <paramref name="soldiers"/> (the briefing's and the first turn's campaign) or the link.
+    /// </summary>
+    internal CampaignReason? HealthRecoveryScriptRefusal(RuntimeContent content, HashSet<string> armors, Func<int, BattleSoldier?>? soldiers = null)
+    {
+        var rules = content.RuntimeRules;
+        if (HasEventPlan(content, "healthRecoveryBonusStats")) return BattleFlowReasons.TurnRecoveryScriptUnsupported;
+        foreach (var armorId in armors)
+            if (rules.TryGetBattleArmor(armorId, out var armor) && armor.StatBonuses.Recovery.Health.IsScript) return BattleFlowReasons.TurnRecoveryScriptUnsupported;
+        foreach (var unit in _units)
+        {
+            if (unit.SoldierId is not { } soldierId || (soldiers is null ? CampaignLink?.SoldierOf(soldierId) : soldiers(soldierId)) is not { } soldier) continue;
+            foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
+                if (HasEventPlan(content, "healthSoldierRecoveryBonusStats") || RequiredRules.SoldierBonuses[bonus].Value.Recovery.Health.IsScript)
+                    return BattleFlowReasons.TurnRecoveryScriptUnsupported;
+        }
+        return null;
     }
 }
 

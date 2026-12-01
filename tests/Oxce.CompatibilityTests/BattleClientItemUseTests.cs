@@ -322,7 +322,7 @@ public sealed class BattleClientItemUseTests
         var soldier = arena.Soldier.RequiredPosition;
         context.Screens.HandleInput(ClickOn(screen, soldier.X, soldier.Y - 3));
         var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
-        Assert.Equal((BattleAimKind.Prime, "SKILL_PRIME"), (attack.Kind, attack.Skill));
+        Assert.Equal((BattleAimKind.Prime, "SKILL_PRIME", true), (attack.Kind, attack.Skill, attack.TurnOnly));
         Assert.Equal((0, -1, 98), (arena.Soldier.Direction, gun.FuseTimer, arena.Soldier.TimeUnits));
         Assert.NotNull(model.Aiming);
     }
@@ -509,7 +509,7 @@ public sealed class BattleClientItemUseTests
         var alien = arena.Alien.Position!.Value;
         context.Screens.HandleInput(ClickOn(screen, alien.X, alien.Y));
         var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
-        Assert.Equal((BattleAimKind.Use, false, false), (attack.Kind, attack.TurnOnly, attack.NoAction));
+        Assert.Equal((BattleAimKind.Use, false), (attack.Kind, attack.TurnOnly));
     }
 
     [Fact]
@@ -529,8 +529,57 @@ public sealed class BattleClientItemUseTests
         var soldier = arena.Soldier.RequiredPosition;
         context.Screens.HandleInput(ClickOn(screen, soldier.X, soldier.Y - 3));
         var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
-        Assert.Equal((BattleAimKind.Hit, true, true), (attack.Kind, attack.TurnOnly, attack.NoAction));
+        Assert.Equal((BattleAimKind.Hit, true), (attack.Kind, attack.TurnOnly));
+        // The host kept the action of none with the aim: the click turned the unit and tested no cost.
+        Assert.Contains(model.LastEvents, static item => item is UnitTurned);
+        Assert.DoesNotContain(model.LastEvents, static item => item is UnitAttackStopped);
         Assert.NotNull(model.Aiming);
+    }
+
+    [Fact]
+    public void AShotSkillTheRulesCouldNotPayChosenWithNoAimStartsItsAimWhoseClickTurnsTheUnitAndShowsTheShortfall()
+    {
+        // handleAction's last branch starts targeting whatever the result holds and nothing is shown; the click turns the unit and ProjectileFlyBState fails on the time units.
+        var (arena, gun) = BattleSkillTests.Open(Aim);
+        var sent = new List<ICampaignCommand>();
+        var (context, screen, model) = ClientOf(arena, sent);
+        arena.Soldier.TimeUnits = 5;
+        arena.Soldier.SetDirection(6);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Assert.Equal((((gun.Id, BattleAimKind.AimedShot), "SKILL_AIM"), ""), ((model.Aiming!.Value, model.AimingSkill), model.Message));
+        sent.Clear();
+        var alien = arena.Alien.RequiredPosition;
+        context.Screens.HandleInput(ClickOn(screen, alien.X, alien.Y));
+        var attack = Assert.IsType<Attack>(Assert.Single(Of(sent)));
+        Assert.Equal((BattleAimKind.AimedShot, "SKILL_AIM", false), (attack.Kind, attack.Skill, attack.TurnOnly));
+        Assert.Contains(model.LastEvents, static item => item is UnitTurned);
+        Assert.Contains(model.LastEvents, static item => item is UnitAttackStopped { Reason: "STR_NOT_ENOUGH_TIME_UNITS" });
+        Assert.Equal((2, 1), (arena.Soldier.Direction, arena.Soldier.TimeUnits));
+    }
+
+    [Fact]
+    public void TheCancelOfASkillsAimTellsTheHostWhichEndsTheAimItKept()
+    {
+        // cancelCurrentAction ends targeting: the host's kept aim of a skill chosen during another aim ends with the client's, and its turn-only click is no longer taken.
+        var (arena, gun) = BattleSkillTests.Open(Aim + Hit, distance: 1);
+        var sent = new List<ICampaignCommand>();
+        var (context, _, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '2');
+        Assert.Equal(new BattleSkillAim("SKILL_HIT", BattleAimKind.Hit, gun.Id, true, false), arena.Soldier.SkillAim);
+        sent.Clear();
+        Press(context, '\u001b');
+        Assert.Null(model.Aiming);
+        Assert.Equal(new CancelAction(arena.Soldier.Id), Of(sent).Single());
+        Assert.Null(arena.Soldier.SkillAim);
+        // A weapon's own aim is the client's alone: its cancel sends nothing.
+        Pick(context, model, BattleAimKind.AimedShot);
+        sent.Clear();
+        Press(context, '\u001b');
+        Assert.Empty(Of(sent));
     }
 
     [Fact]

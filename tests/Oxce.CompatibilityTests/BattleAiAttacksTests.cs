@@ -36,7 +36,7 @@ public sealed class BattleAiAttacksTests
         arena.Alien.TimeUnits = 60;
         arena.Alien.Energy = 60;
         ((List<BattleNode>)typeof(BattleMap).GetField("_nodes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(arena.Map)!).Clear();
-        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile);
+        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits);
         arena.Alien.Aggression = 1;
         return arena;
     }
@@ -47,7 +47,7 @@ public sealed class BattleAiAttacksTests
     private static (ClassicAiMemory Memory, BattleItem Gun) Armed(Arena arena)
     {
         Spot(arena.Soldier);
-        var ai = arena.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        var ai = arena.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits);
         var memory = ai.Classic ??= new ClassicAiMemory(arena.Alien);
         memory.Pathfinder = new BattlePathfinder(arena.Battle, arena.Rules);
         memory.Reachable = memory.ReachableWithAttack = memory.Pathfinder.FindReachable(arena.Alien, new BattleActionCost(arena.Alien), out _);

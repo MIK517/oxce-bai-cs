@@ -26,11 +26,13 @@ public sealed class BattleSkillTests
     private const string Free = "  - type: SKILL_FREE\n    targetMode: 9\n    battleType: 1\n";
     private const string Psi = "  - type: SKILL_PSI\n    isPsiRequired: true\n    costUse: {time: 5}\n";
     private const string Bonus = "  - type: SKILL_BONUS\n    requiredBonuses: [BONUS]\n    costUse: {time: 5}\n";
-    private const string Extra = "\nsoldierBonuses:\n  - name: BONUS\n    frontArmor: 0\n";
+    private const string Extra = "\nsoldierBonuses:\n  - name: BONUS\n    frontArmor: 0\nresearch:\n  - name: STR_ALIEN_ALLOYS\n    cost: 1\n";
 
     private const string Items = "- type: FLARE_SET\n    battleType: 10\n    weight: 1\n    power: 8\n    fuseType: -1\n  - type: SCAN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}\n  - type: MED\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    medikitTargetSelf: true\n" +
         "  - type: MEDH\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    medikitType: 1\n    medikitTargetSelf: true\n" +
-        "  - type: AMP\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    accuracyMindControl: 100\n    costPanic: {time: 0}\n  ";
+        "  - type: AMP\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    accuracyMindControl: 100\n    costPanic: {time: 0}\n" +
+        "  - type: AMPR\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    costPanic: {time: 0}\n    requires: [STR_ALIEN_ALLOYS]\n" +
+        "  - type: PROBE\n    battleType: 8\n    weight: 1\n    costUse: {time: 9}\n  - type: PROBER\n    battleType: 8\n    weight: 1\n    costUse: {time: 9}\n    requires: [STR_ALIEN_ALLOYS]\n  - type: MEDN\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n  ";
 
     internal const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
@@ -225,12 +227,13 @@ public sealed class BattleSkillTests
     [Fact]
     public void ASkillRefusedForItsActionItsWeaponOrItsCostChangesNothing()
     {
-        var (arena, gun) = Open("  - type: SKILL_TURN\n    targetMode: 1\n    costUse: {time: 7}\n  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n" + Aim);
+        var (arena, gun) = Open("  - type: SKILL_TURN\n    targetMode: 1\n    costUse: {time: 7}\n  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n" + Aim + HitSkill);
         // A turn skill with no weapon to choose is refused as any other action with no item.
         AssertUnchangedRefusal(arena, "SKILL_TURN", "battle.attack-refused", "STR_SKILL_NEEDS_ITEM");
         AssertUnchangedRefusal(arena, "SKILL_MELEE", "battle.attack-refused", "STR_SKILL_NEEDS_ITEM");
+        // A hit the soldier cannot pay stops in handleAction's BA_HIT branch (a shot goes on to targeting: see the tests of the choice with no aim).
         arena.Soldier.TimeUnits = 6;
-        AssertUnchangedRefusal(arena, "SKILL_AIM", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+        AssertUnchangedRefusal(arena, "SKILL_HIT", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
         Assert.Equal(gun.Id, Chosen(arena, "SKILL_AIM"));
     }
 
@@ -668,7 +671,7 @@ public sealed class BattleSkillTests
     [Fact]
     public void AnUnresearchedWeaponStopsTheChoiceUnlessAScriptPaidAndAScriptThatPaidAnswersWhatStoppedItInTheEvent()
     {
-        var (arena, _) = Open(Aim, "\nresearch:\n  - name: STR_ALIEN_ALLOYS\n    cost: 1\n", Rifle + "\nrequires: [STR_ALIEN_ALLOYS]");
+        var (arena, _) = Open(Aim, gun: Rifle + "\nrequires: [STR_ALIEN_ALLOYS]");
         var locked = new BattleResearchGate(static _ => false, false);
         var (revision, time) = (arena.Battle.Revision, arena.Soldier.TimeUnits);
         var refusal = arena.Battle.UseSkillAction(locked, arena.Soldier.Id, "SKILL_AIM");
@@ -754,12 +757,12 @@ public sealed class BattleSkillTests
     private static CampaignReason? ChooseAiming(Arena arena, string skill) => arena.Battle.UseSkillAction(BattleResearchGate.Everything, arena.Soldier.Id, skill, 0, aiming: true);
 
     [Fact]
-    public void ASkillThatCouldNotPayChosenDuringAnAimLeavesTheAimOfItsKindWithTheResultWhereOneChosenAloneIsRefused()
+    public void ASkillThatCouldNotPayChosenDuringAnAimLeavesTheAimOfItsKindWithTheResultWhereAHitChosenAloneIsRefused()
     {
         // TileEngine::skillUse only sets the result and SkillMenuState clears targeting only when a script stopped the action: with an aim in progress the aim goes on, its click only turning the unit.
         var (arena, gun) = Open(Aim + HitSkill, distance: 5);
         arena.Soldier.TimeUnits = 3;
-        Assert.Equal("battle.attack-refused", Choose(arena, "SKILL_AIM")!.Code);
+        Assert.Equal("battle.attack-refused", Choose(arena, "SKILL_HIT")!.Code);
         Assert.Empty(arena.Battle.Events.Drain());
         Assert.Null(ChooseAiming(arena, "SKILL_AIM"));
         var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
@@ -773,19 +776,225 @@ public sealed class BattleSkillTests
     [Fact]
     public void ATurnOnlyClickIsTakenOnlyForTheAimTheRulesLeftAndAnyOtherAttackEndsIt()
     {
-        var (arena, gun) = Open(Aim + HitSkill, distance: 5);
+        var (arena, gun) = Open(Aim + HitSkill + Prime, distance: 5);
         var runtime = RuntimeOf(arena);
         var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
         Attack Click(string skill, BattleAimKind kind) => new(arena.Soldier.Id, gun.Id, kind, Target: north, Skill: skill, TurnOnly: true);
-        // No choice left an aim: a client's turn-only click of a shot skill is one the reference has no state for.
+        // No choice left an aim: a client's turn-only click of a shot skill is one the reference has no state for, and so is a priming skill's click, turn-only or not.
         Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(Click("SKILL_AIM", BattleAimKind.AimedShot))));
+        Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(Click("SKILL_PRIME", BattleAimKind.Prime))));
+        Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Prime, Target: north, Skill: "SKILL_PRIME"))));
+        // A priming skill chosen during an aim primes nothing and is tracked like the others: its turn-only click is taken.
+        var primed = Assert.IsType<SkillUsed>(Assert.Single(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", Aiming: true)).Events));
+        Assert.Equal((BattleAimKind.Prime, true), (primed.Kind, primed.TurnOnly));
+        Assert.Contains(runtime.Execute(Click("SKILL_PRIME", BattleAimKind.Prime)).Events, static item => item is UnitTurned);
+        arena.Soldier.SetDirection(2);
         arena.Soldier.TimeUnits = 3;
         Assert.IsType<SkillUsed>(Assert.Single(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_AIM", Aiming: true)).Events));
         // Only the aim that was left: not another skill's kind, and not once another attack has ended the aim.
         Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(Click("SKILL_HIT", BattleAimKind.Hit))));
         Assert.Contains(runtime.Execute(Click("SKILL_AIM", BattleAimKind.AimedShot)).Events, static item => item is UnitTurned);
-        runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: north));
+        // A weapon's own shot that ran is another action the player chose: it ends the aim.
+        arena.Soldier.TimeUnits = 100;
+        Assert.Contains(Events(runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: north))), static item => item is UnitFired);
         Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(Click("SKILL_AIM", BattleAimKind.AimedShot))));
+    }
+
+    /// <summary>Whether the soldier's turn-only aim of the aimed shot skill is still kept: its click is not refused as one the rules never offered.</summary>
+    private static bool AimKept(CampaignCommandResult click) =>
+        !click.Events.Any(static item => item is CampaignActionBlocked { Code: "battle.skill-action-mismatch" });
+
+    [Fact]
+    public void TheHostKeepsATurnOnlyAimByUnitUntilACommandOfThatUnitPassesItsChecksOrTheTurnEnds()
+    {
+        // The aim is the reference's current action, which only that player's own choices, a cancel, a selection change and requestEndTurn's cancelCurrentAction end.
+        var (arena, gun) = Open(Aim + HitSkill, distance: 5);
+        arena.Alien.Controller = BattleController.Human(1);
+        var campaign = arena.Campaign;
+        var soldier = arena.Soldier;
+        var north = soldier.RequiredPosition with { Y = soldier.RequiredPosition.Y - 3 };
+        var south = soldier.RequiredPosition with { Y = soldier.RequiredPosition.Y + 3 };
+        var flip = false;
+        CampaignCommandResult Click() => campaign.Execute(new Attack(soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: (flip = !flip) ? north : south, Skill: "SKILL_AIM", TurnOnly: true));
+        void Leave()
+        {
+            soldier.TimeUnits = 3;
+            Assert.IsType<SkillUsed>(Assert.Single(campaign.Execute(new UseSkill(soldier.Id, "SKILL_AIM", Aiming: true)).Events));
+        }
+
+        Leave();
+        // A refused attack and a refused choice change nothing, so the aim stays.
+        Assert.NotEqual("", Refusal(campaign.Execute(new Attack(soldier.Id, gun.Id, BattleAimKind.SnapShot, Target: new BattlePosition(999, 0, 0)))));
+        Assert.Equal("battle.skill-not-offered", Refusal(campaign.Execute(new UseSkill(soldier.Id, "SKILL_NOPE", Aiming: true))));
+        Assert.True(AimKept(Click()));
+
+        // Another X-COM unit's attack (a second player's slot) leaves it: the aim is the unit's.
+        var mate = new BattleUnit(98, BattleFaction.Player, BattleController.Human(2)) { Stats = soldier.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
+        arena.Battle.AddUnit(mate);
+        arena.Stand(mate, 10, 12, 2);
+        mate.TimeUnits = 100;
+        var mateGun = GunFor(arena.Battle, mate);
+        Assert.Contains(Events(campaign.Execute(new Attack(mate.Id, mateGun.Id, BattleAimKind.SnapShot, Target: new BattlePosition(15, 12, 0)))), static item => item is UnitFired);
+        Assert.True(AimKept(Click()));
+
+        // A second choice ends it, and so does a selection change.
+        soldier.TimeUnits = 100;
+        Assert.IsType<SkillUsed>(Assert.Single(Events(campaign.Execute(new UseSkill(soldier.Id, "SKILL_AIM")))));
+        Assert.False(AimKept(Click()));
+        Leave();
+        Events(campaign.Execute(new SelectUnit(soldier.Id)));
+        Assert.False(AimKept(Click()));
+
+        // The end of the turn ends it.
+        Leave();
+        Events(campaign.Execute(new EndTurn(soldier.Id)));
+        Events(campaign.Execute(new EndTurn(arena.Alien.Id)));
+        Assert.Equal(BattleFaction.Player, arena.Battle.Side);
+        Assert.False(AimKept(Click()));
+    }
+
+    [Fact]
+    public void AnAttackOfTheTurnOnlyAimsOwnSkillKindAndWeaponLeavesTheAimAsAFailedSprayLeavesTargeting()
+    {
+        // The spray of a turn-only auto shot aim turns the unit and fails haveTU in ProjectileFlyBState; the aim stays, and its next click turns the unit again.
+        var (arena, gun) = Open("  - type: SKILL_AUTO\n    targetMode: 7\n    battleType: 1\n    costUse: {time: 7}\n", gun: Rifle + "\nsprayWaypoints: 3");
+        var runtime = RuntimeOf(arena);
+        var at = arena.Soldier.RequiredPosition;
+        arena.Soldier.TimeUnits = 6;
+        var used = Assert.IsType<SkillUsed>(Assert.Single(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_AUTO", Aiming: true)).Events));
+        Assert.Equal((BattleAimKind.AutoShot, true, 3), (used.Kind, used.TurnOnly, used.SprayWaypoints));
+        BattlePosition[] spray = [at with { Y = at.Y - 3 }, at with { X = at.X - 3, Y = at.Y - 3 }];
+        var sprayed = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, Target: spray[0], ForceFire: true, SprayWaypoints: spray, Skill: "SKILL_AUTO"));
+        Assert.Contains(Events(sprayed), static item => item is UnitAttackStopped { Reason: "STR_NOT_ENOUGH_TIME_UNITS" });
+        var click = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, Target: at with { Y = at.Y + 3 }, Skill: "SKILL_AUTO", TurnOnly: true));
+        Assert.Contains(Events(click), static item => item is UnitTurned);
+    }
+
+    [Fact]
+    public void APsiAmpOrMindProbeSkillThatCouldNotPayChosenDuringAnAimStaysItsActionWhoseClickFailsOnTheCostWithoutTurning()
+    {
+        // The skill menu leaves targeting set with the psi or probe action: primaryAction's psi branch pushes PsiAttackBState, whose spendTU fails (the probe branch warns the same way), and the
+        // unit never turns: no turn-only click is offered.
+        foreach (var (mode, battleType, item, kind) in new[]
+                 {
+                     (14, 9, "AMP", BattleAimKind.Panic), (13, 9, "AMP", BattleAimKind.MindControl), (11, 9, "AMP", BattleAimKind.Use), (11, 8, "PROBE", BattleAimKind.Use),
+                 })
+        {
+            var (arena, gun) = Open($"  - type: SKILL_PSI\n    targetMode: {mode}\n    battleType: {battleType}\n    costUse: {{time: 30}}\n");
+            arena.Battle.RemoveItem(gun);
+            arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 100 };
+            var weapon = Carry(arena, item, "STR_RIGHT_HAND");
+            arena.Soldier.TimeUnits = 3;
+            arena.Soldier.SetDirection(0);
+            Assert.Null(ChooseAiming(arena, "SKILL_PSI"));
+            var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+            Assert.Equal((kind, weapon.Id, "STR_NOT_ENOUGH_TIME_UNITS", false, false), (used.Kind, used.ItemId, used.Message, used.TurnOnly, used.NoAction));
+            var runtime = RuntimeOf(arena);
+            var alien = arena.Alien.RequiredPosition;
+            var refused = Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(new Attack(arena.Soldier.Id, weapon.Id, kind, Target: alien, Skill: "SKILL_PSI")).Events));
+            Assert.Equal(("battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS"), (refused.Code, refused.TextKey));
+            Assert.Equal("battle.skill-action-mismatch", Refusal(runtime.Execute(new Attack(arena.Soldier.Id, weapon.Id, kind, Target: alien, Skill: "SKILL_PSI", TurnOnly: true))));
+            Assert.Equal((0, 3), (arena.Soldier.Direction, arena.Soldier.TimeUnits));
+        }
+    }
+
+    [Fact]
+    public void AShotOrPsiSkillOfAnUnresearchedWeaponChosenDuringAnAimStaysItsActionAndItsClickRunsWithoutTheResearchCheck()
+    {
+        // handleAction's research check only sets the result and pops: targeting stays with the skill's shot, and ProjectileFlyBState (or PsiAttackBState) asks no research.
+        var locked = new BattleResearchGate(static _ => false, false);
+        var (arena, gun) = Open(Aim, gun: Rifle + "\nrequires: [STR_ALIEN_ALLOYS]");
+        Assert.Null(arena.Battle.UseSkillAction(locked, arena.Soldier.Id, "SKILL_AIM", aiming: true));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.AimedShot, gun.Id, "STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED", false), (used.Kind, used.ItemId, used.Message, used.TurnOnly));
+        CampaignReason? Shoot() => arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_AIM", BattleAimKind.AimedShot, gun.Id,
+            () => arena.Battle.ShootAction(locked, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Far, false));
+        Assert.Null(Shoot());
+        Assert.Contains(arena.Battle.Events.Drain(), static item => item is UnitFired);
+        Assert.Equal(93, arena.Soldier.TimeUnits);
+        // A choice made with no aim in progress replaces that aim, and its shot meets the research check again.
+        Assert.Null(Choose(arena, "SKILL_AIM"));
+        Assert.Equal("STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED", Shoot()!.TextKey);
+
+        var (psi, psiGun) = Open("  - type: SKILL_PANIC\n    targetMode: 14\n    battleType: 9\n    costUse: {time: 7}\n");
+        psi.Battle.RemoveItem(psiGun);
+        psi.Soldier.Stats = psi.Soldier.Stats with { PsiSkill = 100 };
+        var amp = Carry(psi, "AMPR", "STR_RIGHT_HAND");
+        Assert.Null(psi.Battle.UseSkillAction(locked, psi.Soldier.Id, "SKILL_PANIC", aiming: true));
+        var panic = Assert.IsType<SkillUsed>(Assert.Single(psi.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Panic, "STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED", false), (panic.Kind, panic.Message, panic.TurnOnly));
+        Assert.Null(psi.Battle.SkillAttack(psi.Soldier.Id, "SKILL_PANIC", BattleAimKind.Panic, amp.Id,
+            () => psi.Battle.PsiAttackAction(locked, psi.Soldier.Id, amp.Id, BattleAimKind.Panic, Far)));
+        Assert.Contains(psi.Battle.Events.Drain(), static item => item is UnitPsiAttacked);
+
+        // A mind probe's use the same way: primaryAction's probe branch asks no research.
+        var (probe, probeGun) = Open("  - type: SKILL_PROBE\n    targetMode: 11\n    battleType: 8\n    costUse: {time: 7}\n");
+        probe.Battle.RemoveItem(probeGun);
+        var prober = Carry(probe, "PROBER", "STR_RIGHT_HAND");
+        Assert.Null(probe.Battle.UseSkillAction(locked, probe.Soldier.Id, "SKILL_PROBE", aiming: true));
+        Assert.False(Assert.IsType<SkillUsed>(Assert.Single(probe.Battle.Events.Drain())).TurnOnly);
+        Assert.Null(probe.Battle.SkillAttack(probe.Soldier.Id, "SKILL_PROBE", BattleAimKind.Use, prober.Id,
+            () => probe.Battle.UseItemAction(locked, probe.Soldier.Id, prober.Id, Far)));
+        Assert.Contains(probe.Battle.Events.Drain(), static item => item is MindProbed);
+    }
+
+    [Fact]
+    public void ASkillThatCouldNotPayOfAnUnresearchedWeaponShowsTheResearchResultWhichHandleActionSetsAfterTheCostCheck()
+    {
+        // TileEngine::skillUse sets the cost's result, then handleAction's research check sets its own and pops: the research message is the one shown.
+        var locked = new BattleResearchGate(static _ => false, false);
+        var (arena, gun) = Open(Aim, gun: Rifle + "\nrequires: [STR_ALIEN_ALLOYS]");
+        arena.Soldier.TimeUnits = 6;
+        Assert.Equal("STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED", arena.Battle.UseSkillAction(locked, arena.Soldier.Id, "SKILL_AIM")?.TextKey);
+        Assert.Empty(arena.Battle.Events.Drain());
+        // During an aim the shot stays the skill's action, as after a research result alone, and its click, which asks no research, fails on the time units without firing.
+        Assert.Null(arena.Battle.UseSkillAction(locked, arena.Soldier.Id, "SKILL_AIM", aiming: true));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.AimedShot, gun.Id, "STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED", false), (used.Kind, used.ItemId, used.Message, used.TurnOnly));
+        var shot = arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_AIM", BattleAimKind.AimedShot, gun.Id,
+            () => arena.Battle.ShootAction(locked, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Far, false));
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", shot?.TextKey);
+        Assert.DoesNotContain(arena.Battle.Events.Drain(), static item => item is UnitFired);
+        Assert.Equal(6, arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ALaunchSkillThatCouldNotPayChosenDuringAnAimKeepsTheLaunchAimWhoseLaunchTurnsTheUnitAndFailsOnTheTimeUnits()
+    {
+        // handleAction's launch branch only sets the result; the waypoints are placed and launchAction pushes the turn and the projectile state, whose haveTU fails after the turn.
+        var (arena, gun) = Open("  - type: SKILL_LAUNCH\n    targetMode: 12\n    battleType: 1\n    costUse: {time: 7}\n", gun: "accuracyAimed: 100\nwaypoints: 3");
+        var runtime = RuntimeOf(arena);
+        arena.Soldier.TimeUnits = 6;
+        arena.Soldier.SetDirection(0);
+        var used = Assert.IsType<SkillUsed>(Assert.Single(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_LAUNCH", Aiming: true)).Events));
+        Assert.Equal((BattleAimKind.Launch, "STR_NOT_ENOUGH_TIME_UNITS", false), (used.Kind, used.Message, used.TurnOnly));
+        var launched = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Launch, Waypoints: [Far], Skill: "SKILL_LAUNCH"));
+        Assert.Contains(Events(launched), static item => item is UnitAttackStopped { Reason: "STR_NOT_ENOUGH_TIME_UNITS" });
+        Assert.Equal(2, arena.Soldier.Direction);
+        // The failed launch kept the aim; a launch that was done ends it (popState's cancelCurrentAction), and a later launch of the skill meets the launch's own check before any turn.
+        arena.Soldier.TimeUnits = 100;
+        Assert.DoesNotContain(Events(runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Launch, Waypoints: [Far], Skill: "SKILL_LAUNCH"))),
+            static item => item is UnitAttackStopped);
+        arena.Soldier.TimeUnits = 6;
+        arena.Soldier.SetDirection(0);
+        Assert.Equal("battle.attack-refused", Refusal(runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Launch, Waypoints: [Far], Skill: "SKILL_LAUNCH"))));
+    }
+
+    [Fact]
+    public void AMedikitSkillChosenDuringAnAimRaisesOneChoiceWithTheResultWhenItFindsNobodyAndOneBeforeTheScreenWhenItFindsSomebody()
+    {
+        var (arena, gun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n");
+        arena.Battle.RemoveItem(gun);
+        var lone = CarryKit(arena, "MEDN");
+        Assert.Null(ChooseAiming(arena, "SKILL_MED"));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Use, lone.Id, "STR_THERE_IS_NO_ONE_THERE", true, 100), (used.Kind, used.ItemId, used.Message, used.TurnOnly, arena.Soldier.TimeUnits));
+        arena.Battle.RemoveItem(lone);
+        var kit = CarryKit(arena, "MED");
+        Assert.Null(ChooseAiming(arena, "SKILL_MED"));
+        var events = arena.Battle.Events.Drain();
+        Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_MED", BattleAimKind.Use, kit.Id, false, TurnOnly: true), events[0]);
+        Assert.IsType<MedikitOpened>(events[1]);
     }
 
     [Fact]
@@ -818,6 +1027,162 @@ public sealed class BattleSkillTests
         arena.Soldier.TimeUnits = 4;
         Assert.Null(arena.Battle.SkillAttack(arena.Soldier.Id, "SKILL_HIT", BattleAimKind.Hit, gun.Id, () => arena.Battle.SkillTargetAction(arena.Soldier.Id, gun.Id, BattleAimKind.Hit, north)));
         Assert.Contains(arena.Battle.Events.Drain(), static item => item is UnitAttackStopped { Reason: "STR_NOT_ENOUGH_TIME_UNITS" });
+    }
+
+    [Fact]
+    public void AShotThrowOrTurnModeSkillThatCouldNotPayChosenWithNoAimStartsItsAimAndItsClickTurnsTheUnitAndFailsOnTheTimeUnits()
+    {
+        // TileEngine::skillUse only sets the result; handleAction's last branch sets targeting whatever the result holds and handleNonTargetAction shows nothing while targeting. The click is the
+        // real action: UnitTurnBState in front of ProjectileFlyBState, whose haveTU fails after the turn. The host keeps no aim: the click is the action's own attack.
+        foreach (var (skills, skill, kind, time, target) in new[]
+                 {
+                     (Aim, "SKILL_AIM", BattleAimKind.AimedShot, 5, Far),
+                     ("  - type: SKILL_THROW\n    targetMode: 6\n    battleType: 1\n    costUse: {time: 9}\n", "SKILL_THROW", BattleAimKind.Throw, 6, new BattlePosition(13, 10, 0)),
+                     (Modes, "SKILL_TURN", BattleAimKind.Turn, 6, Far),
+                     (Modes, "SKILL_CQB", BattleAimKind.CloseQuarters, 6, Far),
+                 })
+        {
+            var (arena, gun) = Open(skills);
+            var runtime = RuntimeOf(arena);
+            arena.Soldier.TimeUnits = time;
+            arena.Soldier.SetDirection(6);
+            Assert.Equal(new SkillUsed(arena.Soldier.Id, skill, kind, gun.Id, false), Assert.Single(Events(runtime.Execute(new UseSkill(arena.Soldier.Id, skill)))));
+            Assert.Null(arena.Soldier.SkillAim);
+            var click = Events(runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, kind, Target: target, Skill: skill)));
+            Assert.Contains(click, static item => item is UnitTurned);
+            Assert.Contains(click, static item => item is UnitAttackStopped { Reason: "STR_NOT_ENOUGH_TIME_UNITS" });
+            Assert.DoesNotContain(click, static item => item is UnitFired);
+            // The turn from west to east took four eighths; the skill's cost was not paid.
+            Assert.Equal((2, time - 4), (arena.Soldier.Direction, arena.Soldier.TimeUnits));
+        }
+    }
+
+    [Fact]
+    public void APsiOrProbeSkillThatCouldNotPayChosenWithNoAimStartsItsAimAndItsClickFailsOnTheCostWithoutTurning()
+    {
+        foreach (var (mode, battleType, item, kind) in new[] { (14, 9, "AMP", BattleAimKind.Panic), (13, 9, "AMP", BattleAimKind.MindControl), (11, 8, "PROBE", BattleAimKind.Use) })
+        {
+            var (arena, gun) = Open($"  - type: SKILL_PSI\n    targetMode: {mode}\n    battleType: {battleType}\n    costUse: {{time: 30}}\n");
+            arena.Battle.RemoveItem(gun);
+            arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 100 };
+            var weapon = Carry(arena, item, "STR_RIGHT_HAND");
+            var runtime = RuntimeOf(arena);
+            arena.Soldier.TimeUnits = 3;
+            arena.Soldier.SetDirection(0);
+            Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_PSI", kind, weapon.Id, false), Assert.Single(Events(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PSI")))));
+            var refused = Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(new Attack(arena.Soldier.Id, weapon.Id, kind, Target: arena.Alien.RequiredPosition, Skill: "SKILL_PSI")).Events));
+            Assert.Equal(("STR_NOT_ENOUGH_TIME_UNITS", 0, 3), (refused.TextKey, arena.Soldier.Direction, arena.Soldier.TimeUnits));
+        }
+    }
+
+    [Fact]
+    public void ALaunchHitOrPrimingSkillThatCouldNotPayChosenWithNoAimIsRefusedAndAMedikitOrScannerRunsItsOwnBranchOfHandleAction()
+    {
+        // handleAction's launch and hit branches stop on haveTU, and a priming skill returns before handleAction: targeting is never set and the result is shown.
+        var (arena, _) = Open(HitSkill + Prime + "  - type: SKILL_LAUNCH\n    targetMode: 12\n    battleType: 1\n    costUse: {time: 7}\n", gun: "accuracyAimed: 100\nwaypoints: 3");
+        arena.Soldier.TimeUnits = 3;
+        foreach (var skill in new[] { "SKILL_HIT", "SKILL_PRIME", "SKILL_LAUNCH" }) AssertUnchangedRefusal(arena, skill, "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+
+        // The medikit branch: nobody to treat replaces the time units' result, a normal medikit with somebody opens its screen without a time unit test, a heal type fails on spendTU.
+        const string Med = "  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n";
+        var (lone, loneGun) = Open(Med);
+        lone.Battle.RemoveItem(loneGun);
+        CarryKit(lone, "MEDN");
+        lone.Soldier.TimeUnits = 3;
+        AssertUnchangedRefusal(lone, "SKILL_MED", "battle.attack-refused", "STR_THERE_IS_NO_ONE_THERE");
+        // A script that paid and found nobody answers in the event (the payment is not undone).
+        lone.Battle.Hooks = new SkillHook { Change = static values => values with { SpendCost = true } };
+        Assert.Null(Choose(lone, "SKILL_MED"));
+        Assert.Equal(new SkillUsed(lone.Soldier.Id, "SKILL_MED", null, -1, true, "STR_THERE_IS_NO_ONE_THERE"), Assert.Single(lone.Battle.Events.Drain()));
+
+        var (normal, normalGun) = Open(Med);
+        normal.Battle.RemoveItem(normalGun);
+        var kit = CarryKit(normal, "MED");
+        normal.Soldier.TimeUnits = 3;
+        Assert.Null(Choose(normal, "SKILL_MED"));
+        var events = normal.Battle.Events.Drain();
+        Assert.Equal(new SkillUsed(normal.Soldier.Id, "SKILL_MED", null, -1, false), events[0]);
+        Assert.Equal((kit.Id, 3), (Assert.IsType<MedikitOpened>(Assert.Single(events.Skip(1))).ItemId, normal.Soldier.TimeUnits));
+        // The screen's button then meets the cost.
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", normal.Battle.MedikitAction(BattleResearchGate.Everything, normal.Soldier.Id, kit.Id, BattleMedikitAction.Stimulant, 0)?.TextKey);
+        // Chosen during an aim, the screen opens the same way and the aim goes on with a click that only turns.
+        Assert.Null(ChooseAiming(normal, "SKILL_MED"));
+        events = normal.Battle.Events.Drain();
+        Assert.Equal(new SkillUsed(normal.Soldier.Id, "SKILL_MED", BattleAimKind.Use, kit.Id, false, TurnOnly: true), events[0]);
+        Assert.IsType<MedikitOpened>(events[1]);
+
+        var (heal, healGun) = Open(Med);
+        heal.Battle.RemoveItem(healGun);
+        CarryKit(heal, "MEDH");
+        heal.Soldier.TimeUnits = 3;
+        AssertUnchangedRefusal(heal, "SKILL_MED", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+
+        // The scanner branch fails on spendTU.
+        var (scan, scanGun) = Open("  - type: SKILL_SCAN\n    targetMode: 11\n    battleType: 7\n    costUse: {time: 6}\n");
+        scan.Battle.RemoveItem(scanGun);
+        Carry(scan, "SCAN", "STR_RIGHT_HAND");
+        scan.Soldier.TimeUnits = 3;
+        AssertUnchangedRefusal(scan, "SKILL_SCAN", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
+    }
+
+    [Fact]
+    public void TheClientsCancelAndAChoiceTheReferenceAnswersWithoutTargetingEndTheKeptAim()
+    {
+        var (arena, gun) = Open(Aim, distance: 5);
+        var campaign = arena.Campaign;
+        var soldier = arena.Soldier;
+        var north = soldier.RequiredPosition with { Y = soldier.RequiredPosition.Y - 3 };
+        var south = soldier.RequiredPosition with { Y = soldier.RequiredPosition.Y + 3 };
+        var flip = false;
+        CampaignCommandResult Click() => campaign.Execute(new Attack(soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: (flip = !flip) ? north : south, Skill: "SKILL_AIM", TurnOnly: true));
+        void Leave()
+        {
+            soldier.TimeUnits = 3;
+            Assert.IsType<SkillUsed>(Assert.Single(campaign.Execute(new UseSkill(soldier.Id, "SKILL_AIM", Aiming: true)).Events));
+        }
+
+        // cancelCurrentAction: the client's right click or Esc ends the aim; a cancel for a unit not of the side on turn is refused and changes nothing.
+        Leave();
+        Assert.Equal("battle.selection-unit-unknown", Refusal(campaign.Execute(new CancelAction(arena.Alien.Id))));
+        Assert.True(AimKept(Click()));
+        Assert.Empty(campaign.Execute(new CancelAction(soldier.Id)).Events);
+        Assert.False(AimKept(Click()));
+
+        // SkillMenuState's !continueAction: targeting = false, so a choice the script stopped while the soldier could not pay ends the former aim although the choice is refused.
+        Leave();
+        arena.Battle.Hooks = new SkillHook { Change = static values => values with { ContinueAction = false } };
+        Assert.Equal("battle.attack-refused", Refusal(campaign.Execute(new UseSkill(soldier.Id, "SKILL_AIM", Aiming: true))));
+        Assert.False(AimKept(Click()));
+    }
+
+    [Fact]
+    public void ASelectionEndsTheAimsOfTheSendingSlotsUnitsWhetherOrNotItWritesTheSavedSelection()
+    {
+        // cancelAllActions is the sending client's: a second X-COM player (slot 2, which does not write the saved selection) selecting another of its units ends its soldier's aim, and the first
+        // player's selection leaves it.
+        var (arena, gun) = Open(Aim, distance: 5);
+        var campaign = arena.Campaign;
+        var soldier = arena.Soldier;
+        soldier.Controller = BattleController.Human(2);
+        BattleUnit Mate(int id, int slot, int y)
+        {
+            var mate = new BattleUnit(id, BattleFaction.Player, BattleController.Human(slot)) { Stats = soldier.Stats, ArmorId = arena.Alien.ArmorId, ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
+            arena.Battle.AddUnit(mate);
+            arena.Stand(mate, 10, y, 2);
+            return mate;
+        }
+        var first = Mate(98, 1, 12);
+        var second = Mate(97, 2, 13);
+        var north = soldier.RequiredPosition with { Y = soldier.RequiredPosition.Y - 3 };
+        var south = soldier.RequiredPosition with { Y = soldier.RequiredPosition.Y + 3 };
+        var flip = false;
+        CampaignCommandResult Click() => campaign.Execute(new Attack(soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: (flip = !flip) ? north : south, Skill: "SKILL_AIM", TurnOnly: true));
+        soldier.TimeUnits = 3;
+        Assert.IsType<SkillUsed>(Assert.Single(campaign.Execute(new UseSkill(soldier.Id, "SKILL_AIM", Aiming: true)).Events));
+        Assert.True(Events(campaign.Execute(new SelectUnit(first.Id))).OfType<UnitSelected>().Single().Saved);
+        Assert.True(AimKept(Click()));
+        Assert.False(Events(campaign.Execute(new SelectUnit(second.Id))).OfType<UnitSelected>().Single().Saved);
+        Assert.False(AimKept(Click()));
     }
 
     [Fact]

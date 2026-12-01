@@ -517,6 +517,16 @@ public sealed class BattleEndTurnTests
             Assert.Equal(turn + 1, arena.Battle.Turn);
             Assert.Equal(saves, result.Events.OfType<CampaignSaveRequested>().Any(static request => request.Kind == CampaignSaveKind.BattleTurnOne));
         }
+        // A mod's fixed autosaveFrequency sets the multiple; at 0 (the reference divides by zero) no turn asks.
+        foreach (var (frequency, turn, saves) in new[] { (3, 2, true), (3, 4, false), (0, 4, false) })
+        {
+            var arena = Hosted();
+            arena.Battle.Options = arena.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { ["autosaveFrequency"] = $"{frequency}" });
+            arena.Battle.Turn = turn;
+            End(arena, arena.Soldier);
+            var result = End(arena, arena.Alien);
+            Assert.Equal(saves, result.Events.OfType<CampaignSaveRequested>().Any(static request => request.Kind == CampaignSaveKind.BattleTurnOne));
+        }
         // The request is raised at the turn's start, before the panics (the reference saves before them too); the host saves when the command returns, so the battle it
         // saves holds the soldier's panic handled (ADR 0042).
         var panicking = Hosted();
@@ -691,7 +701,8 @@ public sealed class BattleEndTurnTests
     public void EndTurnIsRefusedForARecoveryScriptOfAUnitThatStartsItsTurnAfterAnAiPlayedSide()
     {
         // The aliens' turn has nobody and starts no scripted unit, but the soldier's own turn starts after the empty hostile and neutral turns: the loop refuses there.
-        var arena = Make(soldierExtra: "    recovery: {health: \"return bonus;\"}\n");
+        // (A mana recovery: a scripted health recovery, which a hit reads, is refused at the briefing and by every command already.)
+        var arena = Make(soldierExtra: "    recovery: {mana: \"return bonus;\"}\n");
         arena.Alien.Status = BattleUnitStatus.Dead;
         var before = Frozen(arena);
         Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
@@ -703,7 +714,7 @@ public sealed class BattleEndTurnTests
     {
         // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now. At the aliens' start the unit goes back to the AI,
         // the run plays the aliens and the neutral side and starts X-COM's next turn, whose soldier's scripted recovery would fault the battle after the first change.
-        var arena = Make(soldierExtra: "    recovery: {health: \"return bonus;\"}\n");
+        var arena = Make(soldierExtra: "    recovery: {mana: \"return bonus;\"}\n");
         arena.Alien.HomeController = BattleController.Ai;
         arena.Alien.Faction = BattleFaction.Player;
         arena.Alien.Controller = arena.Soldier.Controller;
@@ -757,6 +768,27 @@ public sealed class BattleEndTurnTests
         { ["battleUFOExtenderAccuracy"] = "true", ["battleExplosionHeight"] = "3", ["alienBleeding"] = "true" });
         Assert.Equal((true, 3, true), (carried.ExtenderAccuracy, carried.ExplosionHeight, carried.AlienBleeding));
         Assert.Equal((false, 0, false), (BattleOptions.Default.ExtenderAccuracy, BattleOptions.Default.ExplosionHeight, BattleOptions.Default.AlienBleeding));
+        // The options the rules read as constants before the second branch audit, each at its default and as a mod fixes it (ints as OptionInfo::load reads them).
+        var fixedOnes = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string>
+        {
+            ["diagTerrainMelee"] = "true",
+            ["shootingSpreadMode"] = "2",
+            ["useChanceToHit"] = "false",
+            ["battleAltGrenades"] = "true",
+            ["battleTerrainSquishyness"] = "3x",
+            ["updateTurnsSinceSeenByClue"] = "false",
+            ["autosaveFrequency"] = "7",
+            ["forceFire"] = "false",
+        });
+        var d = BattleOptions.Default;
+        Assert.Equal((false, 1, true, false, 1, true, 5, true),
+            (d.DiagTerrainMelee, d.ShootingSpreadMode, d.UseChanceToHit, d.AltGrenades, d.TerrainSquishyness, d.UpdateTurnsSinceSeenByClue, d.AutosaveFrequency, d.ForceFire));
+        Assert.Equal((true, 2, false, true, 3, false, 7, false), (fixedOnes.DiagTerrainMelee, fixedOnes.ShootingSpreadMode, fixedOnes.UseChanceToHit, fixedOnes.AltGrenades,
+            fixedOnes.TerrainSquishyness, fixedOnes.UpdateTurnsSinceSeenByClue, fixedOnes.AutosaveFrequency, fixedOnes.ForceFire));
+        // The battle's map reads its data's armor and high explosive block under the squishyness the options carry.
+        var squashed = Make();
+        squashed.Battle.Options = fixedOnes;
+        Assert.Equal(3, squashed.Battle.Map.TerrainSquishyness);
         // BattleUnit::isWoundable: an alien that was not X-COM's bleeds only under alienBleeding (the armor's own bleedImmune says otherwise); a soldier always does.
         var arena = Make();
         var armor = arena.Battle.ArmorOf(arena.Alien);
@@ -778,9 +810,11 @@ public sealed class BattleEndTurnTests
             Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
             var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
             Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
-            // (the turn end and the first turn check the same content: BattleState.FixedOptionRefusal)
-            Assert.Equal(BattleFlowReasons.FixedOptionUnsupported, BattleState.FixedOptionRefusal(campaign.Content));
+            AssertTurnEndRefused(campaign, BattleFlowReasons.FixedOptionUnsupported);
         }
+        // A value is compared with the one the rules model as OptionInfo::load reads it: "1" and "True" read false for a bool.
+        foreach (var (text, refused) in new[] { ("true", "battleAutoEnd"), ("false", null), ("1", null), ("True", null) })
+            Assert.Equal(refused, BattleOptions.UnportedFixed(new Dictionary<string, string> { ["battleAutoEnd"] = text }));
         // Fixed off (what the rules model) the battle plays.
         var off = Make(global: "fixedUserOptions:\n  battleRealisticAccuracy: false\n  battleInstantGrenade: false");
         AssertPlayed(End(off, off.Soldier), off);
@@ -796,16 +830,32 @@ public sealed class BattleEndTurnTests
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, blocked.Reason);
-        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, BattleState.AutoCombatRefusal(campaign.Content));
+        AssertTurnEndRefused(campaign, BattleFlowReasons.AutoCombatUnsupported);
         // Off, the same battle plays its turns.
         var off = Make(global: "fixedUserOptions:\n  autoCombat: false");
         AssertPlayed(End(off, off.Soldier), off);
     }
 
+    /// <summary>
+    /// The briefing-refused battle of <paramref name="campaign"/> put in play on X-COM's first turn (as a save the mod's options changed under): the command gate refuses
+    /// <see cref="EndTurn"/>, and so does the end turn's own check behind it (<c>TurnEndRefusal</c>), with nothing changed.
+    /// </summary>
+    private static void AssertTurnEndRefused(CampaignState campaign, CampaignReason reason)
+    {
+        var battle = BattleStartTests.Battle(campaign);
+        battle.Phase = BattlePhase.InProgress;
+        battle.Turn = 1;
+        var soldier = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var frozen = (battle.Revision, battle.Side, battle.Turn);
+        Assert.Equal(reason.Text, Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new EndTurn(soldier.Id)).Events)).Reason);
+        Assert.Equal(reason, battle.EndTurnRefusal(soldier.Id, campaign.Content, BattleRestoreCampaign.From(campaign)));
+        Assert.Equal(frozen, (battle.Revision, battle.Side, battle.Turn));
+    }
+
     [Theory]
     [InlineData("autoCombat", "battle.auto-combat-unsupported")]
     [InlineData("instantPrime", "battle.fixed-option-unsupported")]
-    public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommandBeforeItsFirstTurnEnd(string option, string code)
+    public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommand(string option, string code)
     {
         // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the visibility script's test makes it)
         var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
@@ -815,10 +865,11 @@ public sealed class BattleEndTurnTests
         held.Turn = 1;
         var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
         foreach (var each in new[] { campaign, restored })
-        {
-            var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(each.Execute(new SelectNextUnit(held.Units[0].Id, false, false)).Events));
-            Assert.Equal(code, blocked.Code);
-        }
+            foreach (var command in new IBattleCommand[] { new SelectNextUnit(held.Units[0].Id, false, false), new EndTurn(held.Units[0].Id) })
+            {
+                var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(each.Execute(command).Events));
+                Assert.Equal(code, blocked.Code);
+            }
     }
 
     [Fact]

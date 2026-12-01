@@ -15,6 +15,25 @@ internal sealed partial class BattleMap
     /// <summary>The most tiles the port accepts in one battle; reference maps stay far below.</summary>
     public const int MaximumTiles = 4_000_000;
 
+    /// <summary><c>Options::battleTerrainSquishyness</c> (1), set from the battle's options: how the map data's armor and high explosive block read.</summary>
+    internal int TerrainSquishyness { get; set; } = 1;
+
+    /// <summary><c>MapData::getArmor</c> under the terrain squishyness: 0 makes every part 255 (indestructible), 2 to 5 cap the armor at 100, 25, 12 and 4.</summary>
+    public int ArmorOf(BattleMapData data) => Squished(data.Armor);
+
+    /// <summary><c>MapData::getBlock</c> of a damage type other than smoke (the high explosive block) under the terrain squishyness, as <see cref="ArmorOf"/>.</summary>
+    public int DamageBlockOf(BattleMapData data) => Squished(data.Block(2));
+
+    private int Squished(int value) => TerrainSquishyness switch
+    {
+        0 => 255,
+        2 => Math.Min(value, 100),
+        3 => Math.Min(value, 25),
+        4 => Math.Min(value, 12),
+        5 => Math.Min(value, 4),
+        _ => value,
+    };
+
     private readonly List<BattleMapDataSet> _dataSets;
     private int[] _ids = [];
     private int[] _sets = [];
@@ -298,7 +317,7 @@ internal sealed partial class BattleMap
 
     /// <summary>
     /// Tile::getDangerous and setDangerous: a grenade with a live fuse landed within reach of the tile this turn (the AI avoids it). Not saved, as the reference's
-    /// tile cache; the reference clears every flag at the end of each side's turn and in the environment's turn (turn processing, branch 6).
+    /// tile cache; the end of each side's turn clears every flag, as the reference does (<c>BattleTurns.cs</c>).
     /// </summary>
     public bool Dangerous(int tile) => _dangerous[tile];
 

@@ -75,13 +75,12 @@ internal sealed class ClassicAiMemory(BattleUnit unit)
     public BattlePathfinder? Pathfinder { get; set; }
 
     /// <summary>
-    /// The brutal think's fields (S22): <c>_allPathFindingNodes</c> (every tile of the map the unit can walk to, cheapest first, a snapshot of the think's search; the reference's are live pointers into the pathfinder's nodes, which a later search with no alternate start resets, so the snapshot is exact for S22's readers only),<c>_tuWhenChecking</c> (the
-    /// time units of the unit when it made its module, which the reference reads in the think's checks; a unit that has never thought has the ones it has now),
-    /// the time units and energy to the nearest tile that breaks the enemies' line of sight (<c>-1</c> for none), <c>_allowedToCheckAttack</c> and <c>_positionAtStartOfTurn</c>.
+    /// The brutal think's fields (S22): <c>_allPathFindingNodes</c> (every tile of the map the unit can walk to, cheapest first, a snapshot of the think's search; the reference's are live pointers into the pathfinder's nodes, which a later search with no alternate start resets, so the snapshot is exact for S22's readers only),
+    /// the time units and energy to the nearest tile that breaks the enemies' line of sight (<c>-1</c> for none), <c>_allowedToCheckAttack</c> and <c>_positionAtStartOfTurn</c>. The module's
+    /// <c>_tuWhenChecking</c>, which depends on when the module was made, is <see cref="BattleAiState.TimeUnitsWhenChecking"/>.
     /// </summary>
     internal IReadOnlyList<BattleReachableNode> AllPathFindingNodes { get; set; } = [];
 
-    internal int TimeUnitsWhenChecking { get; set; } = unit.TimeUnits;
     internal int TimeUnitsToBreakLineOfSight { get; set; } = -1;
     internal int EnergyToBreakLineOfSight { get; set; } = -1;
     internal bool AllowedToCheckAttack { get; set; }
@@ -337,7 +336,7 @@ internal sealed partial class BattleState
     /// </summary>
     private (BattleAiState Ai, ClassicAiMemory Memory) BeginThink(BattleUnit unit, BattleAiAction action)
     {
-        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction);
+        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction, unit.TimeUnits);
         var memory = ai.Classic ??= new ClassicAiMemory(unit);
         action.Type = BattleActionType.Rethink;
         action.Weapon = MainHandWeapon(unit, false);

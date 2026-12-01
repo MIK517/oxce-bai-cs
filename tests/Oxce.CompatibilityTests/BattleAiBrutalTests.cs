@@ -35,7 +35,7 @@ public sealed class BattleAiBrutalTests
     /// <summary>An object that stops sight and light (255) but costs nothing to walk or fly through (a missile can cross it, the unit's tile sight cannot).</summary>
     internal static readonly int Haze = StartFloor + 1;
 
-    private static void WithStartFloor(Dictionary<string, byte[]> files)
+    internal static void WithStartFloor(Dictionary<string, byte[]> files)
     {
         Terrain(files);
         files["TERRAIN/TESTSET.MCD"] = [.. files["TERRAIN/TESTSET.MCD"], .. Record((39, 4), (40, 4), (41, 4), (59, 1)), .. Record((31, 1), (51, 255))];
@@ -52,7 +52,7 @@ public sealed class BattleAiBrutalTests
         arena.Alien.TimeUnits = 60;
         arena.Alien.Energy = 60;
         ((List<BattleNode>)typeof(BattleMap).GetField("_nodes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(arena.Map)!).Clear();
-        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile);
+        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits);
         arena.Alien.Aggression = 1;
         arena.Battle.ResetVisibilityCache();
         // The damage types' draws are the lowest, so that a score is the same each time it is asked.
@@ -611,7 +611,7 @@ public sealed class BattleAiBrutalTests
         var idle = Extra(arena, 91, BattleFaction.Hostile, 20, 12);
         idle.Controller = BattleController.Human(1);
         Assert.True(arena.Battle.UsesBrutalAi(idle));
-        idle.Ai = new BattleAiState(BattleFaction.Hostile);
+        idle.Ai = new BattleAiState(BattleFaction.Hostile, idle.TimeUnits);
         idle.Ai.WantToEndTurn = true;
         idle.DontReselect = true;
         arena.Battle.AiUnitsOnly = true;
@@ -892,12 +892,12 @@ public sealed class BattleAiBrutalTests
         var memory = arena.Alien.Ai!.Classic ??= new ClassicAiMemory(arena.Alien);
         memory.TimeUnitsToBreakLineOfSight = 7;
         memory.EnergyToBreakLineOfSight = 7;
-        memory.TimeUnitsWhenChecking = arena.Alien.TimeUnits;
+        arena.Alien.Ai.TimeUnitsWhenChecking = arena.Alien.TimeUnits;
         var scan = Open(arena, out _, out _)!;
         Assert.Equal(7, memory.TimeUnitsToBreakLineOfSight);
         Assert.False(scan.Contact);
         Assert.Equal(arena.Alien.RequiredPosition, scan.VisibleFromPosition);
-        memory.TimeUnitsWhenChecking = arena.Alien.TimeUnits - 1;
+        arena.Alien.Ai.TimeUnitsWhenChecking = arena.Alien.TimeUnits - 1;
         See(arena);
         arena.Alien.TurnsSinceSeenBy[(int)BattleFaction.Player] = 0;
         scan = Open(arena, out _, out _)!;

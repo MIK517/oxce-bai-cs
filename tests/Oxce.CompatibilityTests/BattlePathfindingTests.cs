@@ -732,6 +732,22 @@ public sealed class BattlePathfindingTests
         Assert.NotNull(far.PreviousPosition);
     }
 
+    [Fact]
+    public void ReachableTilesOfEqualTimeAreOrderedByEnergyAndThenByTheOrderTheSearchVisitedThem()
+    {
+        // At a quarter of the time a straight step and a diagonal one both cost 1 time unit (4 and 6 at 25%, rounded down), but 2 and 3 energy. With 1 time unit the search reaches
+        // the start's eight neighbours, pushed in direction order at one cost; the open set (std::pop_heap's order on a tie) visits them north, east, west, south-west, north-west,
+        // south, north-east, south-east. Sorted by time, then energy, then that visit order: the four straight steps (north, east, west, south) before the four diagonals.
+        var arena = Flat();
+        var soldier = arena.Soldier;
+        soldier.MoveCosts = RuntimeArmorMoveCosts.Default with { Base = (25, 100) };
+        soldier.TimeUnits = 1;
+        var nodes = arena.Finder().FindReachableNodes(soldier, new BattleActionCost(soldier)).Nodes;
+        Assert.Equal([0, 1, 1, 1, 1, 1, 1, 1, 1], nodes.Select(static node => (int)node.Cost.Time));
+        Assert.Equal([0, 2, 2, 2, 2, 3, 3, 3, 3], nodes.Select(static node => (int)node.Cost.Energy));
+        Assert.Equal([At(5, 5), At(5, 4), At(6, 5), At(4, 5), At(5, 6), At(4, 6), At(4, 4), At(6, 4), At(6, 6)], nodes.Select(static node => node.Position));
+    }
+
     private static string WithMoveCosts(string costs) => Replaced(Rules, SuitText, SuitText + "\n    moveCost: {" + costs + "}");
 
     [Fact]

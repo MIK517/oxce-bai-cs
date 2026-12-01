@@ -43,7 +43,7 @@ public sealed class BattleAiPsiTests
         var item2 = new BattleItem(arena.Battle.TakeItemId(), "AMP") { OwnerUnitId = arena.Alien.Id, Slot = "STR_RIGHT_HAND" };
         arena.Battle.AddItem(item2);
         if (spot) arena.Soldier.TurnsSinceSpotted[(int)BattleFaction.Hostile] = 0;
-        var ai = arena.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        var ai = arena.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits);
         var memory = ai.Classic ??= new ClassicAiMemory(arena.Alien);
         return (arena, memory, item2);
     }

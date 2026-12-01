@@ -299,6 +299,9 @@ public sealed class BattleReactionTests
         var tabled = Make(rules => rules + $"\nai:\n  reactionFireThreshold: {accuracy}\n" + rows);
         Arm(tabled, tabled.Alien);
         Assert.Empty(Spotters(tabled, tabled.Soldier));
+        // Under a mod's fixed useChanceToHit off the table is not read: the accuracy itself reaches the threshold.
+        tabled.Battle.Options = tabled.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { ["useChanceToHit"] = "false" });
+        Assert.Single(Spotters(tabled, tabled.Soldier));
         // The same threshold without the table is the accuracy itself, which reaches it.
         var untabled = Make(rules => rules + $"\nai:\n  reactionFireThreshold: {accuracy}\n");
         Arm(untabled, untabled.Alien);
@@ -1172,7 +1175,7 @@ public sealed class BattleReactionTests
         // The module's target faction decides which of the hostile weights a target has.
         var arena = Make(rules => rules + "\nai:\n  targetWeightAsHostileCivilians: 400\n");
         Assert.Equal(1, arena.Battle.ExplosiveEfficacy(arena.Soldier.RequiredPosition, arena.Alien, 3, 0));
-        arena.Alien.Ai ??= new BattleAiState(arena.Alien.OriginalFaction);
+        arena.Alien.Ai ??= new BattleAiState(arena.Alien.OriginalFaction, arena.Alien.TimeUnits);
         arena.Alien.Ai.TargetFaction = (int)BattleFaction.Neutral;
         Assert.Equal(4, arena.Battle.ExplosiveEfficacy(arena.Soldier.RequiredPosition, arena.Alien, 3, 0));
 

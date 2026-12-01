@@ -371,7 +371,7 @@ public sealed class BattleAiTurnTests
         arena.Battle.Side = BattleFaction.Hostile;
         // A brutal ally that has passed (it wants to end its turn): only the walk's reactivation can wake it, as it is not the unit that sees.
         var ally = Second(arena, 970, 17, 12);
-        ally.Ai = new BattleAiState(BattleFaction.Hostile) { WantToEndTurn = true };
+        ally.Ai = new BattleAiState(BattleFaction.Hostile, ally.TimeUnits) { WantToEndTurn = true };
         ally.DontReselect = true;
         ally.SetDirection(2);
         var decider = new Fixed(action =>
@@ -472,7 +472,7 @@ public sealed class BattleAiTurnTests
     {
         var arena = Alive();
         var alien = arena.Alien;
-        alien.Ai = new BattleAiState(BattleFaction.Hostile) { WantToEndTurn = true };
+        alien.Ai = new BattleAiState(BattleFaction.Hostile, alien.TimeUnits) { WantToEndTurn = true };
         alien.DontReselect = true;
         arena.Battle.CheckForReactivation(alien);
         Assert.False(alien.Ai.WantToEndTurn);
@@ -532,6 +532,58 @@ public sealed class BattleAiTurnTests
         Assert.Equal(3, events.OfType<UnitMeleeAttacked>().Count(attacked => attacked.UnitId == arena.Alien.Id && attacked.TargetUnitId == arena.Soldier.Id));
         Assert.Equal(60 - 3 * 18, arena.Alien.TimeUnits);
         Assert.Equal([(arena.Alien.Id, 1), (arena.Alien.Id, 2)], decider.Thinks);
+    }
+
+    [Fact]
+    public void AnAiHitOnItsSidesTurnFollowsTheAisTargetNotTheUnitOnTheTile()
+    {
+        // MeleeAttackBState::init: a non-player unit on its own side's turn takes AIModule::getTarget (the aggro target) as the hit's target when it has one, whoever stands on the
+        // struck tile. Here the aggro target is a soldier elsewhere that is already knocked out, so after the first strike the further hits stop (the target is out), where the
+        // soldier on the tile would have taken all three.
+        var arena = Alive(rules => Replaced(rules, "tuAuto: 20\n    tuSnap: 20", "tuMelee: 30\n    tuAuto: 20\n    tuSnap: 20"));
+        var gun = GunFor(arena.Battle, arena.Alien);
+        arena.Stand(arena.Alien, 11, 10, 6);
+        var stale = KnockedOutSoldier(arena);
+        var soldier = arena.Soldier.RequiredPosition;
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number != 1) return;
+            (action.Type, action.Target, action.Weapon) = (BattleActionType.Hit, soldier, gun);
+            (action.Actor.Ai!.Classic ??= new ClassicAiMemory(action.Actor)).AggroTarget = stale;
+        });
+        arena.Battle.Side = BattleFaction.Hostile;
+        arena.Battle.RunAiTurn();
+        var events = arena.Battle.Events.Drain().ToList();
+        Assert.Single(events.OfType<UnitMeleeAttacked>(), attacked => attacked.UnitId == arena.Alien.Id);
+        Assert.Equal(60 - 18, arena.Alien.TimeUnits);
+        // A hostile unit a player controls (the reference's debug play: no AI to ask) strikes the unit on the tile, whatever its memory holds: all three hits.
+        var human = Alive(rules => Replaced(rules, "tuAuto: 20\n    tuSnap: 20", "tuMelee: 30\n    tuAuto: 20\n    tuSnap: 20"));
+        var humanGun = GunFor(human.Battle, human.Alien);
+        human.Stand(human.Alien, 11, 10, 6);
+        human.Alien.Controller = BattleController.Human(1);
+        (human.Alien.Ai!.Classic ??= new ClassicAiMemory(human.Alien)).AggroTarget = KnockedOutSoldier(human);
+        human.Battle.Side = BattleFaction.Hostile;
+        Assert.Null(human.Battle.StrikeMelee(human.Alien, humanGun, human.Soldier.RequiredPosition, 0, BattleActionCost.For(human.Rules, BattleActionType.Hit, human.Alien, humanGun)));
+        Assert.Equal(3, human.Battle.Events.Drain().OfType<UnitMeleeAttacked>().Count(attacked => attacked.UnitId == human.Alien.Id));
+    }
+
+    /// <summary>A second soldier at (20, 20), knocked out (its stun at its health).</summary>
+    private static BattleUnit KnockedOutSoldier(Arena arena)
+    {
+        var unit = new BattleUnit(91, BattleFaction.Player, BattleController.Human(0))
+        {
+            Stats = arena.Soldier.Stats,
+            ArmorId = arena.Soldier.ArmorId,
+            ArmorSize = 1,
+            UnitType = arena.Soldier.UnitType,
+            SoldierId = 991,
+            Health = 100,
+            StunLevel = 100,
+        };
+        arena.Battle.AddUnit(unit);
+        arena.Battle.SetTile(unit, At(20, 20));
+        return unit;
     }
 
     private const string GunText = "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]\n    weight: 1";
@@ -782,7 +834,7 @@ public sealed class BattleAiTurnTests
         unit.SetDirection(direction);
         unit.TimeUnits = 60;
         unit.Energy = 60;
-        unit.Ai = new BattleAiState(faction) { WantToEndTurn = true };
+        unit.Ai = new BattleAiState(faction, unit.TimeUnits) { WantToEndTurn = true };
         unit.DontReselect = true;
         return unit;
     }
@@ -1059,6 +1111,44 @@ public sealed class BattleAiTurnTests
         });
         End(arena);
         Assert.Equal(target, arena.Alien.RequiredPosition);
+    }
+
+    [Fact]
+    public void UnderTheStrafeOptionTheAiWalksTheWayARunsPlanFindsWhereAWalksPlanGoesAnotherWay()
+    {
+        // BattlescapeGame::handleAI calculates the path with BAM_RUN for a brutal unit that wants to run under strafe. A wall three tiles thick stands between the alien (15, 10) and its
+        // target (25, 10), with a gap on fire to the north (y 8; the fire's 32 is not scaled by the step's percentage) and a longer open gap to the south (y 26). A walk's plan goes
+        // through the fire, a run's (75 of every 100 per step) round the south: the alien's steps are the run plan's.
+        var arena = Alive();
+        arena.Alien.Stats = arena.Alien.Stats with { Stamina = 90 };
+        arena.Alien.Energy = 90;
+        for (var x = 19; x <= 21; x++)
+            for (var y = 0; y < 30; y++)
+            {
+                if (y == 26) continue;
+                if (y == 8) arena.Map.SetFire(arena.Tile(x, y), 5);
+                else arena.Put(x, y, 0, BattleTilePart.ObjectPart, SolidWall);
+            }
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        var target = At(25, 10);
+        IReadOnlyList<int> Plan(BattleActionMove bam)
+        {
+            var pathfinder = new BattlePathfinder(arena.Battle, arena.Rules);
+            pathfinder.Plan(arena.Alien, target, bam);
+            return pathfinder.Path;
+        }
+        var run = Plan(BattleActionMove.Run);
+        Assert.NotEqual(Plan(BattleActionMove.Normal)[0], run[0]);
+        arena.Battle.AiDecider = new Fixed(action =>
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number != 1) return;
+            WalkTo(action, target);
+            action.Run = true;
+        });
+        var steps = End(arena).Events.OfType<UnitStepped>().Where(step => step.UnitId == arena.Alien.Id).Select(static step => step.Direction).ToList();
+        Assert.NotEmpty(steps);
+        Assert.Equal(run.Take(steps.Count), steps);
     }
 
     [Fact]

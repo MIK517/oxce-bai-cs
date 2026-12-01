@@ -233,11 +233,15 @@ internal sealed partial class BattleUnit
 /// </summary>
 internal sealed class BattleAiState
 {
-    /// <summary>AIModule::AIModule: the player as target, the hostile faction for a neutral or player unit.</summary>
-    public BattleAiState(BattleFaction originalFaction, int fromNode = -1)
+    /// <summary>
+    /// AIModule::AIModule: the player as target, the hostile faction for a neutral or player unit, and <c>_tuWhenChecking</c> the unit's time units now
+    /// (<paramref name="timeUnits"/>: the creation's, the load's restored ones, or <c>handleAI</c>'s and reaction fire's at their call).
+    /// </summary>
+    public BattleAiState(BattleFaction originalFaction, int timeUnits, int fromNode = -1)
     {
         FromNode = fromNode;
         TargetFaction = (int)DefaultTargetFaction(originalFaction);
+        TimeUnitsWhenChecking = timeUnits;
     }
 
     /// <summary>AIModule::AIModule's target: the hostile faction for a unit that began on the neutral or player side, the player for the rest.</summary>
@@ -257,6 +261,12 @@ internal sealed class BattleAiState
     /// <summary><c>AIModule::_wantToEndTurn</c>: the unit has nothing more to do this turn. Not saved; <c>prepareNewTurn</c> clears it.</summary>
     public bool WantToEndTurn { get; set; }
 
+    /// <summary>
+    /// <c>AIModule::_tuWhenChecking</c>: the unit's time units when its module was made, until the brutal think records a way out of the enemies' sight and sets it to the time units
+    /// it has then. Not saved (<c>AIModule::load</c> does not read it): a load makes it from the restored time units.
+    /// </summary>
+    public int TimeUnitsWhenChecking { get; set; }
+
     /// <summary>The classic AI's working state (S17), made by its first think; null for a unit that never thought with it.</summary>
     public ClassicAiMemory? Classic { get; set; }
 }
@@ -265,7 +275,7 @@ internal sealed partial class BattleUnit
 {
     /// <summary>
     /// BattleUnit::updateEnemyKnowledge(index, clue: true, door): the hostile and neutral factions' last spotted tile (and the blind shot
-    /// one) is the tile and their turns since seen restart (<c>updateTurnsSinceSeenByClue</c>, default true); the player's too unless the
+    /// one) is the tile and their turns since seen restart (only with <c>updateTurnsSinceSeenByClue</c>, default true); the player's too unless the
     /// knowledge comes from a door (<paramref name="door"/>), which tells the player's side nothing.
     /// </summary>
     internal void UpdateEnemyKnowledge(int tileIndex, bool door = false)
@@ -275,7 +285,7 @@ internal sealed partial class BattleUnit
             if (door && faction == (int)BattleFaction.Player) continue;
             TileLastSpottedBy[faction] = tileIndex;
             TileLastSpottedForBlindShotBy[faction] = tileIndex;
-            TurnsSinceSeenBy[faction] = 0;
+            if (Options.UpdateTurnsSinceSeenByClue) TurnsSinceSeenBy[faction] = 0;
         }
     }
 }

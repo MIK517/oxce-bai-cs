@@ -115,8 +115,9 @@ public sealed class BattlePanicTests
     [Fact]
     public void ATargetOutsideTheMapCostsATryAndAHighTargetLooksOneLevelLowerAfterTenFailures()
     {
-        // A flying soldier on the upper level at (2, 10); a wall at (5, 10, 1) blocks the target there, but not the tile below it.
-        var arena = Make(more: static rules => Replaced(rules, "movementType: 1", "movementType: 0"));
+        // The flying soldier (the suit's movement type 1; the pathfinder lowers a walker's target in the air itself) on the upper level at (2, 10); a wall at
+        // (5, 10, 1) blocks the target there, but not the tile below it.
+        var arena = Make();
         arena.Put(2, 10, 1, BattleTilePart.Floor, Floor);
         arena.Put(5, 10, 1, BattleTilePart.ObjectPart, Wall);
         arena.Battle.SetTile(arena.Soldier, At(2, 10, 1));
@@ -128,6 +129,28 @@ public sealed class BattlePanicTests
         Assert.Equal(At(5, 10, 0), arena.Soldier.RequiredPosition);
         Assert.Equal(At(5, 10, 0), events.OfType<UnitWalkEnded>().Single().Position);
         Assert.Equal(1 + 11 * 2, ((ScriptedDraws)arena.Battle.Random).Calls.Count);
+    }
+
+    [Fact]
+    public void AHighTargetLooksTwoLevelsLowerAfterFifteenFailures()
+    {
+        // handlePanickingUnit's "still failing? try further down" (i >= 15): a map three levels high, the flying soldier (the suit's movement type 1) on the top
+        // level at (2, 10). A walker would not show it: the pathfinder lowers a walker's target in the air to the ground itself.
+        var arena = Make(more: static rules => Replaced(rules,
+            "    width: 30\n    length: 30\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: CRAFTED\n    enviroEffects: ENV_SUIT",
+            "    width: 30\n    length: 30\n    height: 3\n    terrains: [TEST_TERRAIN]\n    script: CRAFTED\n    enviroEffects: ENV_SUIT"));
+        Assert.Equal(3, arena.Map.Height);
+        arena.Put(2, 10, 2, BattleTilePart.Floor, Floor);
+        arena.Battle.SetTile(arena.Soldier, At(2, 10, 2));
+        // The first fifteen tries are 5 tiles west (outside the map; the eleventh to the fifteenth one level lower); the sixteenth is 3 tiles east, two levels
+        // lower: the flight goes to the ground, not to the open air at (5, 10, 1) that a single drop would reach.
+        var tries = new List<int> { 10 };
+        for (var i = 0; i < 15; i++) tries.AddRange([-5, 0]);
+        tries.AddRange([3, 0]);
+        var events = Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, [.. tries]);
+        Assert.Equal(At(5, 10, 0), arena.Soldier.RequiredPosition);
+        Assert.Equal(At(5, 10, 0), events.OfType<UnitWalkEnded>().Single().Position);
+        Assert.Equal(1 + 16 * 2, ((ScriptedDraws)arena.Battle.Random).Calls.Count);
     }
 
     [Fact]

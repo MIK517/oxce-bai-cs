@@ -99,6 +99,20 @@ internal sealed partial class BattleState
         }
     }
 
+    /// <summary>
+    /// BattleUnit::hasNegativeHealthRegen: a living unit whose armor's health recovery, with its soldier bonuses' summed first, is below zero. A recovery written as script
+    /// code throws: the command gate refuses such battles beforehand (<see cref="HealthRecoveryScriptRefusal"/>).
+    /// </summary>
+    internal bool HasNegativeHealthRegen(BattleUnit unit)
+    {
+        if (unit.Health <= 0) return false;
+        var healthRecovery = 0;
+        if (unit.SoldierId is { } soldierId && CampaignLink?.SoldierOf(soldierId) is { } soldier)
+            foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
+                healthRecovery += RequiredRules.SoldierBonuses[bonus].Value.Recovery.Health.Evaluate(unit);
+        return ArmorOf(unit).StatBonuses.Recovery.Health.Evaluate(unit, healthRecovery) < 0;
+    }
+
     /// <summary>BattleUnit::prepareTimeUnits: the recovery added (up to the maximum), cut by encumbrance and by 10% per fatal wound of a leg.</summary>
     private static void PrepareTimeUnits(BattleUnit unit, int recovery, UnitEquipment equipment)
     {

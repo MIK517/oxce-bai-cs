@@ -336,7 +336,10 @@ internal sealed partial class BattleState
             var sees = snapshot.Turn >= 1;
             battle.IsBeforeGame = !sees;
             // loadMapResources: the lighting of the restored map, then every unit's field of view. The saved spotting and discovery stay:
-            // the recomputation only adds to them.
+            // the recomputation only adds to them. The tile engine the load makes first takes the personal light from where the mods' fixed
+            // oxceTogglePersonalLightType keeps it.
+            battle.StartPersonalLighting(BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions).TogglePersonalLightType,
+                campaign?.TogglePersonalLight);
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
             if (sees && battle.VisibilityScriptRefusal(content) is null)
             {

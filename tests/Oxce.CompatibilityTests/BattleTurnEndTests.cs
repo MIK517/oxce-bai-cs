@@ -401,7 +401,8 @@ public sealed class BattleTurnEndTests
     [Fact]
     public void AHostileUnitTurnedNeutralRunsItsScriptedRecoveryAtXcomsAndTheAliensTurnsAndNotAtTheNeutralSides()
     {
-        var arena = Duel(alienExtra: "    recovery: {health: \"return bonus;\"}\n");
+        // (A mana recovery: a scripted health recovery, which a hit reads, is refused at the briefing already.)
+        var arena = Duel(alienExtra: "    recovery: {mana: \"return bonus;\"}\n");
         var content = arena.Campaign.Content;
         var link = BattleRestoreCampaign.From(arena.Campaign);
         foreach (var unit in arena.Battle.Units.Where(unit => unit.OriginalFaction == BattleFaction.Hostile && unit != arena.Alien))

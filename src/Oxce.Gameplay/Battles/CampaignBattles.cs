@@ -109,6 +109,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<UseInventoryFeature>(command => Forward(command, BattleInventoryReasons.Unavailable));
         registry.Command<UseMedikit>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<UseSkill>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<CancelAction>(command => Forward(command, BattleSelectionReasons.Unavailable));
         // The end of the turn needs the campaign's content and soldiers (the recovery bonuses, the scripts' gates), so it runs here, with the runtime's fault path.
         registry.Command<EndTurn>(EndTurnCommand);
         // A faulted battle is not saved over the last good save (ADR 0038); nor is one whose outcome is pending (the reference never saves in that state).
@@ -139,7 +140,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// <c>BattlescapeGame::requestEndTurn</c> through <c>NextTurnState</c> and the panics (S11): refused before anything changes when the unit is not the side's,
-    /// a script gate or a later slice's work (the AI's turn, a reinforcement wave) would stop a side change the command runs.
+    /// or a script gate, a reinforcement wave the reference could not deploy or another check of <see cref="BattleState.EndTurnRefusal"/> would stop a side change the command runs.
     /// </summary>
     private CampaignCommandResult EndTurnCommand(EndTurn command)
     {
@@ -531,7 +532,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private static CampaignCommandResult Blocked(CampaignReason reason) =>
         new([CampaignActionBlocked.From(reason)]);
 
-    /// <summary>What the battle asks of the campaign (<see cref="IBattleCampaignLink"/>): the mission count, the difficulty, the soldiers' names and the memorial.</summary>
+    /// <summary>What the battle asks of the campaign (<see cref="IBattleCampaignLink"/>): the mission count, the difficulty, the soldiers' names, the memorial and the personal light toggle.</summary>
     private sealed class BattleLink(CampaignState campaign) : IBattleCampaignLink
     {
         private static readonly string[] DefaultRanks = ["STR_ROOKIE", "STR_SQUADDIE", "STR_SERGEANT", "STR_CAPTAIN", "STR_COLONEL", "STR_COMMANDER"];
@@ -549,6 +550,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         }
 
         public BattleSoldier? SoldierOf(int soldierId) => campaign.BattleSoldier(soldierId);
+
+        public bool TogglePersonalLight
+        {
+            get => campaign.TogglePersonalLight;
+            set => campaign.TogglePersonalLight = value;
+        }
 
         /// <summary>Soldier::getRankString: the soldier type's own rank names, or the defaults.</summary>
         private string RankString(BattleSoldier soldier)

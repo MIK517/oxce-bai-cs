@@ -8,7 +8,9 @@ namespace Oxce.Gameplay.Battles;
 /// The sink stamps each event, when it is raised, with the factions that see each unit it names, the faction each owns and, for a
 /// blast or a fire, the factions that know its tile; the session asks for the form a viewer may see. An event about a unit the
 /// viewer has not spotted is dropped; a unit an event only mentions (a shooter, a killer, an attacker) the viewer has not spotted is
-/// blanked to -1, with its items, so a shot by an unseen shooter keeps its trajectory (the reference draws the projectile). What a
+/// blanked to -1, with its items, and a shot shows the voxels of its trajectory over the tiles the viewer's side saw at the stamp (a tile one of
+/// its units saw then, not one it explored before), all of them on the viewer's own turn (<c>Map::draw</c> draws the projectile while X-COM is on
+/// turn or its tile is visible), so the tile of a shooter no unit of the viewer's side sees stays hidden. What a
 /// seen unit of another side has in hand stays hidden: its health, the time units and energy it spent and why it stopped (the
 /// reference shows these for the selected own unit only) are blanked, and an event about a unit's own state (selection, reserves,
 /// hands, the inventory, a primed item, what a walker spotted, why an attack stopped) reaches the unit's own faction only. A blast or
@@ -19,8 +21,28 @@ namespace Oxce.Gameplay.Battles;
 internal static class BattleEventAudience
 {
     /// <summary>What a viewer sees of an event's stamp: the unit IDs it sees, the ones its faction owns and whether it knows the place.</summary>
-    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place, BattleFaction? faction = null)
+    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place, BattleFaction? faction = null, Func<int, bool>? knowsPath = null)
     {
+        /// <summary>
+        /// The voxels of a projectile's path whose tiles the viewer's side saw when the shot was stamped (<c>Map::draw</c>'s <c>_projectileInFOV</c>: the side on turn draws the
+        /// whole flight, any other viewer the voxels over the tiles its units see); the same list when it saw them all or the stamp has no path.
+        /// </summary>
+        public IReadOnlyList<BattlePosition> KnownPath(IReadOnlyList<BattlePosition> voxels)
+        {
+            if (knowsPath is null) return voxels;
+            List<BattlePosition>? known = null;
+            for (var index = 0; index < voxels.Count; index++)
+            {
+                if (knowsPath(index))
+                {
+                    known?.Add(voxels[index]);
+                    continue;
+                }
+                known ??= [.. voxels.Take(index)];
+            }
+            return known is null ? voxels : known;
+        }
+
         /// <summary>The viewer's faction; null for a viewer of no side.</summary>
         public BattleFaction? Faction => faction;
 
@@ -75,8 +97,14 @@ internal static class BattleEventAudience
         // Each side keeps the unit it sees: the one it does not see is blanked.
         Add<UnitConverted>(e => [e.UnitId, e.NewUnitId], show: (e, v) => v.Id(e.UnitId) < 0 && v.Id(e.NewUnitId) < 0 ? null : e with { UnitId = v.Id(e.UnitId), NewUnitId = v.Id(e.NewUnitId) });
         Add<UnitIgnited>(e => [e.UnitId]);
-        // A shot keeps its trajectory whoever fired it; an unseen shooter loses its ID and its weapon and ammunition.
-        Add<UnitFired>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1 } : e);
+        // A shot shows the part of its trajectory over the tiles the viewer's side saw (all of it on the viewer's own turn), whoever fired it; an unseen shooter loses its ID and its
+        // weapon and ammunition.
+        Add<UnitFired>(e => [e.UnitId], show: (e, v) =>
+        {
+            var path = v.KnownPath(e.Trajectory);
+            if (v.Id(e.UnitId) < 0) return e with { UnitId = -1, ItemId = -1, AmmoItemId = -1, Trajectory = path };
+            return ReferenceEquals(path, e.Trajectory) ? e : e with { Trajectory = path };
+        });
         // Why an attack stopped is the attacker's own side's message (popState warns the player's side only).
         Add<UnitAttackStopped>(e => [e.UnitId], own: true);
         Add<UnitCloseQuartersFailed>(e => [e.UnitId, e.DefenderId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
@@ -141,6 +169,9 @@ internal static class BattleEventAudience
     internal static (int[] Ids, bool Own)? Named(ICampaignEvent battleEvent) =>
         Rules.TryGetValue(battleEvent.GetType(), out var rule) ? (rule.Ids(battleEvent), rule.Own) : null;
 
+    /// <summary>The voxels a projectile flew over (a shot's, a throw's or a launch leg's trajectory); null for an event with none.</summary>
+    internal static IReadOnlyList<BattlePosition>? PathOf(ICampaignEvent battleEvent) => battleEvent is UnitFired fired ? fired.Trajectory : null;
+
     /// <summary>The tile a blast or a fire happens at; null for an event with no place rule.</summary>
     internal static BattlePosition? PlaceOf(ICampaignEvent battleEvent) =>
         Places.TryGetValue(battleEvent.GetType(), out var place) ? place(battleEvent) : null;
@@ -159,10 +190,17 @@ internal static class BattleEventAudience
 
 /// <summary>
 /// What an event's stamp holds, taken when the event was raised: a bit per <see cref="BattleFaction"/> for the factions that see each
-/// unit the event names, the faction each of them belongs to, and the factions that know the tile of a blast or a fire.
+/// unit the event names, the faction each of them belongs to, the factions that know the tile of a blast or a fire, and for a shot the factions that saw the tile of
+/// each voxel of its path.
 /// </summary>
-internal sealed class BattleEventStamp(IReadOnlyDictionary<int, byte> masks, IReadOnlyDictionary<int, byte> owners, byte place = 0)
+internal sealed class BattleEventStamp(IReadOnlyDictionary<int, byte> masks, IReadOnlyDictionary<int, byte> owners, byte place = 0, byte[]? path = null)
 {
+    /// <summary>Whether the stamp holds a path (a shot's).</summary>
+    public bool HasPath => path is not null;
+
+    /// <summary>Whether the faction saw the tile of the path's voxel at <paramref name="index"/> (the side on turn always).</summary>
+    public bool KnowsPath(int index, BattleFaction faction) => path is not null && (uint)index < (uint)path.Length && (path[index] & (1 << (int)faction)) != 0;
+
     public bool Sees(int unitId, BattleFaction faction) => masks.TryGetValue(unitId, out var mask) && (mask & (1 << (int)faction)) != 0;
 
     public bool Owns(int unitId, BattleFaction faction) => owners.TryGetValue(unitId, out var mask) && (mask & (1 << (int)faction)) != 0;

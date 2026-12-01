@@ -90,7 +90,7 @@ public sealed class BattleAiClassicTests
 
     private static (BattleAiState Ai, ClassicAiMemory Memory) Mind(BattleUnit unit)
     {
-        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction);
+        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction, unit.TimeUnits);
         return (ai, ai.Classic ??= new ClassicAiMemory(unit));
     }
 
@@ -934,7 +934,7 @@ public sealed class BattleAiClassicTests
     public void TheEscapeAndAmbushStartOverWithEachOfTheAisTurnsAndTheClassicAiRefusesTheBrutalUnitsAndPatrolsTheLeeroyJenkinsOnes()
     {
         var arena = Build();
-        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile) { Classic = new ClassicAiMemory(arena.Alien) { EscapeTimeUnits = 4, AmbushTimeUnits = 6 } };
+        arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits) { Classic = new ClassicAiMemory(arena.Alien) { EscapeTimeUnits = 4, AmbushTimeUnits = 6 } };
         arena.Battle.AiDecider = new IdleDecider();
         Assert.DoesNotContain(arena.Campaign.Execute(new EndTurn(arena.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
         Assert.Equal((0, 0), (arena.Alien.Ai.Classic!.EscapeTimeUnits, arena.Alien.Ai.Classic.AmbushTimeUnits));
@@ -975,7 +975,7 @@ public sealed class BattleAiClassicTests
     /// <summary>One think of any unit, in the mode held with a route.</summary>
     private static BattleAiAction ThinkAs(Arena arena, BattleUnit unit, Moves moves, int mode)
     {
-        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction);
+        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction, unit.TimeUnits);
         (ai.Mode, ai.ToNode) = (mode, 0);
         arena.Battle.Random = new ScriptedDraws(100);
         var action = new BattleAiAction(unit, 1);

@@ -28,8 +28,20 @@ public sealed record UseSkill(int UnitId, string SkillId, int Fuse = 0, bool Aim
 /// when the skill's action went on to its end or stopped: a use done at once, no action or a script that stopped it), <see cref="SpentCost"/> says the skill's script paid its cost, and
 /// <see cref="Message"/> is the action's result when the skill could not go on after its script paid (<c>STR_SKILL_NEEDS_ITEM</c>, an empty text otherwise).
 /// <see cref="Waypoints"/> and <see cref="SprayWaypoints"/> are the weapon's limits (<c>getCurrentWaypoints</c>, the spray's rule), which the aim of a weapon carried outside the hands cannot ask the
-/// weapon's own menu for. <see cref="TurnOnly"/> is set when the skill was chosen while an aim was in progress and the aim goes on as the skill's kind (targeting stays set): a hit that
-/// struck nothing, a medikit or scanner screen opened, or a skill whose result (<see cref="Message"/>) ended <c>handleAction</c> early; the click of that aim only turns the unit.
-/// <see cref="NoAction"/>: a hit that found nobody to strike turns the action into none, whose click tests no cost.
+/// weapon's own menu for. A skill chosen with no aim in progress whose time units fell short still starts the aim of a shot, a throw, a psi or probe use or a turn mode (<c>handleAction</c>'s
+/// last branch sets targeting whatever the result holds, and nothing is shown while targeting): its click is the real action, which fails on the cost (after turning the unit, but for the psi
+/// and probe uses). A skill chosen while an aim was in progress leaves the aim going on as the skill's kind (targeting stays set), with its result in <see cref="Message"/>.
+/// <see cref="TurnOnly"/> is set when the click of that aim only turns the unit (<c>primaryAction</c>'s last branch with nothing the projectile state can carry out): a hit, a medikit or
+/// scanner screen opened, a priming or unpriming skill, or a shot, throw, turn-mode or other use whose time units fell short. A psi amp's or mind probe's aim and a launch stay the real
+/// action: a psi or probe click fails on the cost without turning (<c>PsiAttackBState</c>, the probe branch); a launch's launch turns the unit first and fails in the projectile state. So
+/// does a shot whose result was the research or <c>canUseWeapon</c> check: its click fires as <c>ProjectileFlyBState</c> does, without those checks. <see cref="NoAction"/>: a hit that found
+/// nobody to strike, or any hit with a result, turns the action into none, whose click tests no cost.
 /// </summary>
 public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "", int Waypoints = 0, int SprayWaypoints = 0, bool TurnOnly = false, bool NoAction = false) : Campaigns.ICampaignEvent;
+
+/// <summary>
+/// The right click or Esc that ends an aim (<c>cancelCurrentAction</c> while targeting), and the psi button that replaces one: the aim a skill's choice left the unit (<see cref="SkillUsed"/>),
+/// which the host keeps for the clicks that are not the action's own attack, ends. The client sends it for a skill's aim only, as it ends it (the host keeps no other aim); nothing else changes
+/// and no event is raised.
+/// </summary>
+public sealed record CancelAction(int UnitId) : IBattleCommand, IUnitCommand;

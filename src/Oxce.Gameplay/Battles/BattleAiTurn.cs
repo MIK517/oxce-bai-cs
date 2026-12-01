@@ -128,7 +128,7 @@ internal sealed partial class BattleState
     private bool HandleAi(BattleUnit unit)
     {
         // The unit just woke up from being stunned, say: it has no AI routine yet.
-        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction);
+        var ai = unit.Ai ??= new BattleAiState(unit.OriginalFaction, unit.TimeUnits);
         var brutal = UsesBrutalAi(unit);
         var wantsToEnd = WantsToEndTurn(unit);
         if (unit.TimeUnits <= 5 && !brutal || unit.TimeUnits < 1 || wantsToEnd) unit.DontReselect = true;
