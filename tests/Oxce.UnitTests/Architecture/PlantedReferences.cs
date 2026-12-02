@@ -71,9 +71,17 @@ internal sealed class PlantedLocal
 {
     internal static int Count()
     {
-        // Only the local's type names Battles: no token in the body does.
+        // Only the local's type names Battles: no token in the body does. The local is read inside a loop so a Release build keeps its slot: a
+        // local whose reads all follow its write in one block is kept on the stack and drops out of the method's local signature.
         BattleEventSink? sink = null;
-        return sink is null ? 0 : 1;
+        var count = 0;
+        for (var i = 0; i < 2; i++)
+        {
+            if (sink is null)
+                count++;
+        }
+
+        return count;
     }
 }
 
