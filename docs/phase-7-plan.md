@@ -1114,6 +1114,7 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
 | S27 | Battlescape client, item uses, psi and skills: the psi button and the psi amp's lines with targeting, the medikit screen (`MedikitState`, `MedikitView`), the scanner screen (`ScannerState`, `ScannerView` from the query), the mind probe's panel, the skills button and `SkillMenuState` (with the skill's aim cursor in `QueryAim` and the targeting click of the priming, unpriming, turn, walk, kneel, rethink and close quarters skills, which retired `battle.skill-action-unsupported` in S27b); `battle.psi-unsupported`, `battle.item-use-unsupported` and `battle.skills-unsupported` leave the client | scripted loop tests: a mind control, a heal, a scan, a probe, a skill; a refused action showing its reason |
 | S28 | Acceptance on branch 1's battles and the private active-battle saves (below); AI turn timings in the performance baselines | none beyond acceptance |
 | — | Branch audit (`git diff main...HEAD`) | — |
+| S29 | The AI turn off the frame loop (the first branch audit's B3; [ADR 0043](decisions/0043-host-commands-off-the-frame-loop.md)): `EndTurn` submitted through the session runs on a worker thread while the session is busy; `Pump` and `PumpWithoutHostLoop` skip the clock and dogfight and complete a finished run on the frame thread (broadcast, the sender's filtered result); every command, host command and battle query in flight is refused with `session.command-running` (the flag read with no lock, since the worker holds the campaign's transaction gate) and nothing on the frame thread reads the campaign; the viewers are snapshotted at the submit; the app's save and load refuse the run and its exit waits for it (`WaitForRun`); the geoscape client skips its battle poll, cover report and refresh while busy; the battle client keeps its last view with the hidden-movement message (`STR_HIDDEN_MOVEMENT`, `STR_THINKING`) and the run's progress for its viewer; a scheduler seam runs the command inline (the default: every existing test unchanged), manually (tests) or on a thread (the app). Reference: `Map::draw`'s hidden-movement branch and `Map::setPalette` (`Map.cpp`), `BattlescapeMessage`, and `BattlescapeGame::think` and `handleAI` (`BattlescapeGame.cpp`), which think one AI step per frame and so never freeze; no rule is ported. The files are listed in the decisions below. About 800 added source lines | under the manual scheduler: the session busy between submit and the run, every command (a player's, another player's, a host's, a clock request, an extension's host-routed one) and every battle query refused with no read of the battle (a counting host query), `Pump` running no clock step and completing the run once, the result and the broadcast equal to the inline run's; the progress (side, units done of the total) published during the run and filtered per viewer; a run completed by `Pump` and then taken once by `TryTake` (the result, or the escaped exception rethrown once, false before and after), and one whose sender detached recorded in `Faults`; the geoscape client keeping its battle context and sending no clock request while busy; with the worker held inside the command on a real thread (a blocking test target): an extension's host-routed command from it refused at once, and `Pump`, `TimeCanRun`, `Busy` and the battle queries on the frame thread returning without waiting (a timeout fails the test); a battle fault (`battle.faulted`) delivered as the run's result; on the thread scheduler: a generated battle's `EndTurn` equal to the inline run's (events, random state, save bytes) and an `AsyncLocal` switch seen on the worker; scripted loop tests: the battle client drawing its frozen view and the message, swallowing input, refreshing nothing until the run ends, then replaying as before with the autosave request of `own: true`; the app's save and load refused into the geoscape's status, the close waiting for the run before its exit save, and no exit save after an escaped exception |
 
 Acceptance: this covers each acceptance battle of branch 1 that starts. The three Rosigma battles stay refused at the
 briefing by branch 8's `battle.new-turn-script-unsupported`. The player ends turns until the battle's outcome is
@@ -1135,6 +1136,81 @@ Each viewer receives only its own faction's events and sees only its own spotted
 under a second player slot hands the turn to that slot. Each private active-battle save loads and ends a turn, or the
 command is refused for a named reason of a later branch. AI turn costs on the acceptance maps are recorded in the
 performance baselines.
+
+S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-host-commands-off-the-frame-loop.md)):
+- **What runs off the frame.** Only a command marked `IBackgroundCommand` (a contracts marker; `EndTurn` alone) and only
+  through `SessionHandle.Submit`, which returns a `SessionRun`; `Execute` stays synchronous for every command, so the
+  acceptance, the tests and a client with no worker keep today's path. The session's scheduler (`ISessionCommandScheduler`:
+  inline by default, manual in tests, a dedicated background thread in `Oxce.App`) starts the run; the thread captures the
+  execution context, so `AsyncLocal` test switches flow, and its stack is no smaller than the frame thread's. ADR 0038's
+  model is unchanged: the run is still one command with one result, and `BattleTurnPlan` and `StartTurn` replay it as now.
+- **Two locks, one rule.** The worker holds the campaign's `_transactionGate` (`CampaignState.Execute`) and the extension
+  session's lock for the whole run, and every campaign read (`QueryOverview`, `CaptureForSave`, the capability queries,
+  the battle host queries with `QueryControllers`) takes `_transactionGate`. So while the session is busy **nothing on
+  the frame thread reads the campaign**, and the busy flag is a volatile field read without any lock
+  (`CampaignSession.Busy`, `SessionHandle.Busy`, `IBattlePlayerQueries.Busy`). `Execute` and `ExecuteAsHost` test it before
+  taking `_gate` and again under it, so a command from the worker (an extension's host-routed command from a dispatch
+  callback, which today nests inside the command) is refused at once with `session.command-running` and never waits on
+  `_gate`; every `_gate` member that reads the campaign (`TimeCanRun`, `WorldReady`, `Pump`'s dogfight and clock checks,
+  `BattleQueriesOf`, `GetQuery`) tests the flag first and reads nothing while busy, so the frame thread never holds `_gate`
+  while it waits on `_transactionGate`. `SessionHandle.QueryOverview`, `QueryStores` and `GetQuery` throw
+  `InvalidOperationException` while busy (a client checks `Busy` first). `UseCampaign`, `UseQueries` and `Controllers`
+  throw too (host misuse); attach and detach stay allowed (no campaign read).
+- **The viewers are snapshotted.** `Submit` records, under `_gate` and before the worker starts, every attached player's
+  viewer (`BattleUnitControllers.ViewerOf`). While busy, `BattlePlayerQueries.Viewer` answers the snapshot (null for a
+  player who attached later), `Refusal` answers `session.command-running`, and every query answers null without calling
+  the host; the per-viewer filter at completion reads the controllers again, after the worker is done.
+- **Clients tell busy from "no battle".** `GeoscapeClient.Tick` skips `PollBattle`, `ReportCover` and its `Refresh` while
+  the handle is busy (the battle context, its autosave and feed hooks stay; no clock request is sent, so none is
+  refused per frame) and still ticks its screens; `BattleViewModel.Refresh` returns false and keeps its overview,
+  selection and aim while busy, so the battle screen, the inventory and the item screens keep their last view.
+- **The result reaches the sender once.** A `SessionRun` is pending, then finished (the worker stored the raw result or the
+  escaped exception), then completed, then taken. Completion runs on the frame thread under `_gate`, by `Pump` (the host
+  loop, before `client.Tick`) or by `TryTake` (no host loop): the per-viewer filter, the broadcast to the clients attached
+  then (`OnEvents` stays on the frame thread) and the sender's filtered result kept on the run; completion is the memory
+  fence between the threads. `TryTake` returns the kept result, or rethrows the kept exception, exactly once, and false
+  before and after. The model owns it: `BattleViewModel.BeginEndTurn` (today's refresh, `CancelAim` and the send, by
+  `Submit`) and `TryFinishEndTurn` (`TryTake`, then the rest of today's `EndTurn`: `LastEvents`, the gate reset, the
+  refreshes, `_selected`); `BattlescapeClient.Ended` calls both, so the inline scheduler finishes in the same input as
+  today, and its `Tick` calls `TryFinishEndTurn` while the run is open and then `StartTurn(LastEvents, own: true)` (the
+  autosave request) as now. The feed ignores the sender's own batch, so nothing replays twice.
+- **Faults.** The battle's own failures already end as a `battle.faulted` refusal inside `BattleRuntime.Guard`, which is the
+  run's result. An exception that escapes the command target is captured on the worker (`ExceptionDispatchInfo`) and
+  rethrown by `TryTake` to the sender on the frame thread, as the synchronous `Execute` throws it today; `Pump` never
+  throws it; the session is idle again after completion, and an exception whose sender has detached is recorded in
+  `Faults`.
+- **Save, load and exit.** The app's `Save` and `Load` test `CampaignSession.Busy` first and throw
+  `InvalidOperationException` with `session.command-running`, which the geoscape's `Guard` shows as its status (F5, F9,
+  `SaveRequested`); the turn autosaves come from the completed result and are not affected. Closing the window ends the
+  frame loop at once; the app then calls `CampaignSession.WaitForRun()` (blocks until the worker is done, completes the run
+  and returns the escaped exception, if any, instead of throwing) before its exit save and before
+  `extensionSession.Dispose()` (whose lock the worker held). With no exception the exit save is the battle at X-COM's
+  turn, as without S29; with one, the exit prints it and writes no save, since the state is what the escaped exception
+  left.
+- **Input and drawing.** The battle client swallows input while its run is open and draws its last frame with the
+  reference's hidden-movement message (`Map::draw` shows `STR_HIDDEN_MOVEMENT` and `STR_THINKING` over the
+  `hiddenMovementBackground` whenever the selected unit is not visible during another side's turn), redrawing only when
+  the progress changes.
+- **Progress.** `BattleState` publishes an immutable `BattleAiProgress` (the side on turn, the side's units the AI thinks for
+  and how many of them are done, `DontReselect` set; a reactivation can lower it) with a volatile write at each
+  `HandleAi` selection. The campaign hands the session, at `UseCampaign` (not busy), an `IBattleAiProgressQuery` whose one
+  read takes no lock (the documented exception to "capability queries take the transaction gate"); it is the only battle
+  value read while the run is open. `IBattlePlayerQueries.QueryRunProgress()` filters it with the snapshotted viewer (ADR
+  0037 rule 4): the side on turn always, and the counts only for a side the viewer's faction plays (a hostile side a
+  second player holds, or that side's AI units), since the number of aliens left is hidden information the reference
+  never shows; for the aliens' turn in single-player the message shows the side and no count. The reference has no
+  progress line; ADR 0043 records it as a presentation addition.
+- **Queries with no session.** `BattlePlayerQueries.ForViewer` (`CampaignLogisticsClient`'s fallback with no handle) is never
+  busy (`Busy` false, no snapshot): such queries only ever sit beside the inline scheduler, which is the default.
+- **Files.** `Oxce.Gameplay`: `CampaignSession` and `SessionHandle`, `SessionRun`, `ISessionCommandScheduler` and its inline
+  and thread forms, `BattlePlayerQueries`, `SessionContracts` (`IBackgroundCommand`, `SessionReasons.CommandRunning`; a
+  transient session refusal, which the refusal inventory and the matrices do not list, as they list no other session
+  code), `IBattlePlayerQueries` (`Busy`, `QueryRunProgress`), the progress contract and query, `BattleState` and
+  `BattleAiTurn` (publishing it), `EndTurn` (the marker). `Oxce.Engine`: `BattleViewModel`, `BattlescapeClient`,
+  `GeoscapeClient` and `GeoscapeClient.Battle`. `Oxce.App`: `CampaignSdlCommand` (the thread scheduler, `Save`, `Load`, the
+  exit). Tests: a manual scheduler helper in `tests/Shared`.
+- **Docs.** `performance-targets.md`'s AI rows say the window stays responsive (S29) and the wait itself is unchanged; the
+  code map is regenerated for the new types.
 
 ## Inherited refusals
 
