@@ -41,6 +41,12 @@ public interface IUnitCommand : ICampaignCommand
     int UnitId { get; }
 }
 
+/// <summary>
+/// Marks a command the session may run on a worker (<c>SessionHandle.Submit</c>, ADR 0043): it keeps the session busy until the frame thread completes it.
+/// <c>EndTurn</c> alone, since the AI's whole turn runs inside it.
+/// </summary>
+public interface IBackgroundCommand : ICampaignCommand;
+
 /// <summary>Which player controls a unit. The battle supplies it; the session only asks.</summary>
 public interface IUnitControllers
 {
@@ -77,6 +83,11 @@ public static class SessionReasons
     public const string ClockSpeedInvalid = "session.clock-speed-invalid";
     public const string ClockCommandFromHost = "session.clock-command-from-host";
     public const string ClockRequestUnknownCode = "session.clock-request-unknown";
+    public const string CommandRunning = "session.command-running";
+
+    /// <summary>A transient refusal: a background command is running, so nothing else is accepted until its run is completed.</summary>
+    public static CampaignReason Running() =>
+        new(CommandRunning, "A command is still running; wait for it to finish.");
 
     public static CampaignReason NotAttached(PlayerId player) =>
         new(PlayerNotAttached, $"{player} is not attached to the session.");

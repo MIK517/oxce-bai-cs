@@ -183,9 +183,20 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     private void Ended()
     {
-        if (Model.EndTurn()) StartTurn(Model.LastEvents, own: true);
-        else Message = Model.Message;
+        Model.BeginEndTurn();
+        FinishEnded();
     }
+
+    /// <summary>Takes the end turn run's result once it is complete and plays it; false while the run is still open.</summary>
+    private bool FinishEnded()
+    {
+        if (!Model.TryFinishEndTurn(out var ran)) return false;
+        if (ran) StartTurn(Model.LastEvents, own: true);
+        else Message = Model.Message;
+        return true;
+    }
+
+    private BattleAiProgress? _shownProgress;
 
     protected override bool Poll() => Model.Refresh();
 
@@ -201,6 +212,23 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     public override void Tick(TimeSpan fixedInterval)
     {
+        // The AI's turn runs off the frame loop (ADR 0043): the last view stays, with the hidden movement message and the progress, redrawn when the progress changes.
+        if (Model.EndTurnOpen)
+        {
+            if (FinishEnded())
+            {
+                _shownProgress = null;
+                Changed();
+                return;
+            }
+            var progress = Model.RunProgress;
+            if (progress != _shownProgress)
+            {
+                _shownProgress = progress;
+                Changed();
+            }
+            return;
+        }
         // The battle already holds the result of the command: the replay only shows how it came about, one event a tick.
         if (!Replaying)
         {
@@ -251,6 +279,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     protected override bool Handle(in GameInputEvent input)
     {
+        // The game is busy while the AI's turn runs: all input is swallowed, the pointer's too.
+        if (Model.EndTurnOpen) return false;
         // The pointer moving only previews; any other input ends a replay in progress (the battle already holds its result).
         if (input.Kind == GameInputEventKind.PointerMoved) return Hover(input);
         // Releases, text and key repeats do not end it (the release of the click that started the walk follows it at once).
@@ -653,6 +683,20 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     {
         DrawMap();
         DrawPanel();
+        if (Model.EndTurnOpen) DrawHiddenMovement();
+    }
+
+    /// <summary>
+    /// <c>Map::draw</c>'s message over the hidden movement background while another side's turn is thought through: STR_HIDDEN_MOVEMENT and STR_THINKING, and the AI's progress for this
+    /// viewer (a presentation addition, ADR 0043: the side on turn, and the counts only for a side the viewer's faction plays).
+    /// </summary>
+    private void DrawHiddenMovement()
+    {
+        Frame.FillRectangle(0, 80, MapWidth, 70, BattleUiContext.Color.Frame);
+        Text(Context.Localize("STR_HIDDEN_MOVEMENT"), 16, 92, BattleUiContext.Color.Orange);
+        Text(Context.Localize("STR_THINKING"), 16, 106, BattleUiContext.Color.White);
+        if (Model.RunProgress is { } progress)
+            Text(progress.HasCounts ? $"{progress.Side}: {progress.Done}/{progress.Total}" : progress.Side.ToString(), 16, 120, BattleUiContext.Color.White);
     }
 
     private void DrawMap()

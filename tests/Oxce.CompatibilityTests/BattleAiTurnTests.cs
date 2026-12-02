@@ -3,6 +3,7 @@ using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleDamageTests;
@@ -1188,6 +1189,36 @@ public sealed class BattleAiTurnTests
             Assert.DoesNotContain(campaign.Execute(new EndTurn(next.Id)).Events, static @event => @event is CampaignActionBlocked);
             if (battle.PendingOutcome is null) Assert.Equal((BattleFaction.Player, turn), (battle.Side, battle.Turn));
         }
+    }
+
+    private static (IReadOnlyList<ICampaignEvent> Events, CampaignSnapshot Snapshot) PlayedThroughTheSession(ISessionCommandScheduler scheduler)
+    {
+        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules);
+        BattleStartTests.Started(campaign);
+        foreach (var command in new ICampaignCommand[] { new BeginBriefing("", ""), new ConfirmBriefing(), new StartFirstTurn() })
+            Assert.DoesNotContain(campaign.Execute(command).Events, static item => item is CampaignActionBlocked);
+        var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero) { Scheduler = scheduler };
+        session.UseCampaign(campaign);
+        using var handle = session.Attach(PlayerId.Local);
+        var soldier = BattleStartTests.Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var run = handle.Submit(new EndTurn(soldier.Id));
+        Assert.Null(session.WaitForRun());
+        Assert.True(run.TryTake(out var result));
+        Assert.DoesNotContain(result.Events, static item => item is CampaignActionBlocked);
+        return (result.Events, campaign.Capture());
+    }
+
+    [Fact]
+    public void AGeneratedBattlesAiTurnOnAWorkerThreadEndsWithTheEventsRandomStateAndSaveOfTheInlineRun()
+    {
+        // ADR 0043 rule 5 and ADR 0037 rule 9: the thread changes nothing the turn decides.
+        var inline = PlayedThroughTheSession(InlineSessionScheduler.Instance);
+        var thread = PlayedThroughTheSession(new ThreadSessionScheduler());
+
+        Assert.NotEmpty(inline.Events);
+        Assert.Equivalent(inline.Events, thread.Events, strict: true);
+        Assert.Equal(inline.Snapshot.RandomState, thread.Snapshot.RandomState);
+        Assert.Equivalent(inline.Snapshot, thread.Snapshot, strict: true);
     }
 
     private const string NotBrutal = "    isNotBrutal: true\n";

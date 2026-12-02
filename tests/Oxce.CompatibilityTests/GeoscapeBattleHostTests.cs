@@ -10,6 +10,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleStartTests;
 
@@ -87,6 +88,47 @@ public sealed class GeoscapeBattleHostTests
         client.Tick(Step);
         client.Tick(Step);
         Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
+    }
+
+    [Fact]
+    public void TheGeoscapeClientKeepsTheBattleContextAndStatusWhileTheAiTurnRunsAndTheBattleScreenStaysUp()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var campaign = Briefing();
+        var client = Client(campaign, saves, out var host, out var local);
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        client.Tick(Step);
+        client.Tick(Step);
+        var screen = Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        var scheduler = new ManualSessionScheduler();
+        host.Scheduler = scheduler;
+        Battle(campaign).Turn = 4;
+        saves.Clear();
+        var context = client.BattleContext;
+        var status = client.Status;
+        Assert.NotNull(context);
+
+        Key(client, 'e');
+
+        // Busy is not "no battle": a poll that read the busy session's null overview would drop the context and write the refusal as the status,
+        // so every tick skips it; the screen stays and no autosave is asked for yet.
+        Assert.True(local.Busy);
+        for (var tick = 0; tick < 3; tick++) client.Tick(Step);
+        Assert.Same(context, client.BattleContext);
+        Assert.Equal(status, client.Status);
+        Assert.Same(screen, client.Screens.Top);
+        Assert.True(screen.Model.EndTurnOpen);
+        Assert.Empty(saves);
+
+        Assert.True(scheduler.RunNext());
+        client.Tick(Step);
+        Assert.False(local.Busy);
+        Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
+        Assert.Equal((BattleFaction.Player, 5), (Battle(campaign).Side, Battle(campaign).Turn));
     }
 
     [Fact]

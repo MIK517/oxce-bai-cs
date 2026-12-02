@@ -8,7 +8,7 @@ namespace Oxce.Gameplay.Contracts;
 /// environmental conditions and the panics (Phase 7 branch 6 S11). <see cref="UnitId"/> names a live unit of the sending slot on the side on turn (any of
 /// them, as for the reserve buttons: the reference needs no unit). The fatal wounds confirmation (<c>ConfirmEndMissionState</c>) is the client's.
 /// </summary>
-public sealed record EndTurn(int UnitId) : IBattleCommand, IUnitCommand;
+public sealed record EndTurn(int UnitId) : IBattleCommand, IUnitCommand, IBackgroundCommand;
 
 /// <summary>
 /// A unit's panic or berserk was handled (<c>BattlescapeGame::handlePanickingUnit</c>): the unit panicked (<see cref="Berserk"/> false) or went berserk, and a

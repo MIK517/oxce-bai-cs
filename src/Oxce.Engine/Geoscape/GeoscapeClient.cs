@@ -148,7 +148,13 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
 
     private void Send(IClockCommand command) => _session.Handle!.Execute(command);
 
-    private void ReportCover(bool covered) => Send(new ReportClockCover(covered));
+    /// <summary>True while a background command (the AI's turn) runs: nothing reads the campaign and no clock request is sent (ADR 0043); the cover stays as it was.</summary>
+    private bool SessionBusy => _session.Handle?.Busy == true;
+
+    private void ReportCover(bool covered)
+    {
+        if (!SessionBusy) Send(new ReportClockCover(covered));
+    }
 
     /// <summary>A popup, a choice or a name box opens: the host stops what the clock owes and learns of the cover now, not a frame later.</summary>
     private void InterruptForCover()
@@ -240,6 +246,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     /// <summary>The globe's own tick: the root and the geoscape's mode screens run it.</summary>
     internal void TickGlobe(TimeSpan fixedInterval)
     {
+        if (SessionBusy) return;
         var redraw = TickHover(fixedInterval);
         _blinkElapsed += fixedInterval;
         while (_blinkElapsed >= BlinkInterval)

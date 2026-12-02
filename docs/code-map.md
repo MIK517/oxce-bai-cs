@@ -18,7 +18,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 313 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 314 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 395 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 116 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 117 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -363,7 +363,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 313 files.
+`src/Oxce.Gameplay` - 314 files.
 
 ### `Oxce.Gameplay`
 
@@ -777,6 +777,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit turned (possibly not all the way): its direction now, the eighths it turned and the time units it paid.
 - `UnitKneeled` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit kneeled or stood up (`Kneeling` is whether it kneels now), paying `TimeUnitsSpent`.
 - `IBattlePlayerQueries` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
+- `BattleAiProgress` (record) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them ar...
+- `IBattleAiProgressQuery` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The published progress of the running AI turn.
 - `BattleReserveKind` (enum) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The time units a side keeps for a shot (`btnReserveClick`'s four buttons: none, snap, aimed and auto).
 - `SetTimeUnitReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve button of the battlescape (`BattlescapeState::btnReserveClick` calling `BattlescapeGame::setTUReserved`): the saved time unit r...
 - `ToggleKneelReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The kneel reserve button (`btnReserveKneelClick`): the saved `kneelReserved` is flipped.
@@ -831,6 +833,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IActorCommandTarget` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A command target that also learns who sent the command.
 - `IHostRoutedCommands` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A layer under the session that originates commands of its own (extensions).
 - `IUnitCommand` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A command that addresses one battle unit by its stable ID.
+- `IBackgroundCommand` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Marks a command the session may run on a worker (`SessionHandle.Submit`, ADR 0043): it keeps the session busy until the frame thread comp...
 - `IUnitControllers` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Which player controls a unit.
 - `ISessionClient` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with nothing lef...
 - `SessionEvents` (record) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - The events of one committed command, as the receiving client may see them, and the player who sent it.
@@ -844,6 +847,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SessionHandle` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - One player's view of the session: commands are sent as that player and queries are read for that player.
 - `SessionClockStep` (record struct) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - The outcome of one host tick of the geoscape clock.
 - `SessionClock` (class) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - GeoscapeState::timeAdvance driven by the host clock.
+- `ISessionCommandScheduler` (interface) [SessionRun.cs](../src/Oxce.Gameplay/Sessions/SessionRun.cs) - Starts the work of a background command (`IBackgroundCommand`) for the session (ADR 0043).
+- `InlineSessionScheduler` (class) [SessionRun.cs](../src/Oxce.Gameplay/Sessions/SessionRun.cs) - Runs the work before `ISessionCommandScheduler.Start` returns: the default, so every caller behaves as before the worker existed.
+- `ThreadSessionScheduler` (class) [SessionRun.cs](../src/Oxce.Gameplay/Sessions/SessionRun.cs) - Runs each piece of work on a dedicated background thread that carries the starting thread's execution context, so `AsyncLocal{T}` test sw...
+- `SessionRun` (class) [SessionRun.cs](../src/Oxce.Gameplay/Sessions/SessionRun.cs) - One background command in flight (`SessionHandle.Submit`): pending, then finished (the worker stored the raw result or the exception that...
 
 ## Oxce.Mods
 
@@ -1862,7 +1869,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 116 files.
+`tests/Oxce.UnitTests` - 117 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -1882,7 +1889,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>115 test classes</summary>
+<details><summary>116 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -1932,6 +1939,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignCapabilityRegistryTests` ([CampaignCapabilityRegistryTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignCapabilityRegistryTests.cs))
 - `CampaignFoundationTests` ([CampaignFoundationTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignFoundationTests.cs))
 - `CampaignLogisticsTests` ([CampaignLogisticsTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignLogisticsTests.cs))
+- `CampaignSessionRunTests` ([CampaignSessionRunTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionRunTests.cs))
 - `CampaignSessionTests` ([CampaignSessionTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionTests.cs))
 - `CampaignTimeDispatcherTests` ([CampaignTimeDispatcherTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignTimeDispatcherTests.cs))
 - `CampaignTimeSpeedTests` ([CampaignTimeSpeedTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignTimeSpeedTests.cs))
@@ -2128,6 +2136,11 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `GameplayVerification` (class) - Turns on the gameplay self-checks that only tests run.
 - members: `Enable`
 
+### [tests/Shared/ManualSessionScheduler.cs](../tests/Shared/ManualSessionScheduler.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `ManualSessionScheduler` (class) - A scheduler that holds the work until the test runs it, so a test can pin the session's busy state between the submit and the run (ADR 00...
+- members: `Pending`, `Start`, `RunNext`
+
 ### [tests/Shared/ScriptedDraws.cs](../tests/Shared/ScriptedDraws.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
 - `ScriptedDraws` (class) - A random source whose inclusive draws return the scripted numbers in order (kept inside the asked range; zero once the script runs out),...
@@ -2164,6 +2177,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TypedRuleReplayFixtureTests.ProbeRule` (private record) [TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)
 - `VirtualFileCatalogFixtureTests.FixtureRow` (private record) [VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)
 - `ScriptedLoopClientTests.Recorder` (private class) [ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs)
+- `CampaignSessionRunTests.Recorder` (private class) [CampaignSessionRunTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionRunTests.cs)
 - `CampaignSessionTests.Recorder` (private class) [CampaignSessionTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionTests.cs)
 - `ContentSnapshotTests.TemporaryArchiveMod` (private class) [ContentSnapshotTests.cs](../tests/Oxce.UnitTests/Mods/ContentSnapshotTests.cs)
 - `InstallationContentLoaderTests.ProgressCollector` (private class) [InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs)

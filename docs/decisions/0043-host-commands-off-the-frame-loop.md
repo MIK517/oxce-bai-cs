@@ -44,6 +44,10 @@ the frame thread. This amends nothing in ADR 0037 or 0038 and adds these rules:
    their last view. The one value readable in flight is the published AI progress, an immutable record written with a
    volatile write and read through a query that takes no lock, filtered with the snapshotted viewer: counts only for a
    side the viewer's faction plays.
+   The typed strategic queries a client caches at attach (the world, landings, interceptions, logistics) read the campaign directly and
+   are not guarded: only `SessionHandle.GetQuery`, `QueryOverview` and `QueryStores` throw while busy, so a frame-thread path that is not
+   behind the busy test would freeze the window instead of failing loudly. Every path the clients take is behind it today (`TickGlobe`,
+   the polls, the cover report; `Replace` and `EnterWorld` run only after a load, which is refused while busy), and a new one must be.
 4. **The frame thread owns delivery.** Completion (the per-viewer filter, `ISessionClient.OnEvents`, the sender's
    result, an escaped exception rethrown to the sender) runs on the frame thread under the session lock, in `Pump` or
    `SessionRun.TryTake`; the run keeps the sender's result, which `TryTake` returns (or whose exception it rethrows)

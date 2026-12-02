@@ -96,13 +96,22 @@ internal static class CampaignSdlCommand
         try
         {
             result = host.Run();
-            if (savePath is not null)
+            // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first (ADR 0043).
+            var escaped = hostLoop?.WaitForRun();
+            if (escaped is not null)
+                Console.Error.WriteLine($"The running command failed and no save was written: {escaped.GetType().Name}: {escaped.Message}");
+            else if (savePath is not null)
             {
                 try { Save(savePath); }
                 catch (InvalidOperationException error) { Console.Error.WriteLine(error.Message); }
             }
         }
-        finally { extensionSession.Dispose(); }
+        finally
+        {
+            // The worker holds the extension session's lock: wait for it before disposing.
+            hostLoop?.WaitForRun();
+            extensionSession.Dispose();
+        }
         PrintWarnings(extensionDiagnostics);
         return result;
 
@@ -114,6 +123,7 @@ internal static class CampaignSdlCommand
 
         void Save(string path)
         {
+            if (hostLoop?.Busy == true) throw new InvalidOperationException($"{SessionReasons.CommandRunning}: the AI's turn is running; save when it ends.");
             // D2: a pending acknowledgement with gameplay effects cannot be saved; the geoscape shows why.
             if (campaign.CaptureForSave(out var refusal) is not { } snapshot)
                 throw new InvalidOperationException($"The campaign was not saved: {refusal}");
@@ -135,7 +145,8 @@ internal static class CampaignSdlCommand
         CampaignUiSession Attach()
         {
             hostSession?.Dispose();
-            var host = new CampaignSession(extensionSession, extensionSession);
+            // The AI's turn runs on a worker thread, so the window keeps drawing (ADR 0043).
+            var host = new CampaignSession(extensionSession, extensionSession) { Scheduler = new ThreadSessionScheduler() };
             // The battle screens replay the turns other players end from what the session delivers to this client.
             var feed = new Oxce.Engine.Battlescape.BattleSessionFeed();
             var local = host.Attach(PlayerId.Local, feed);
@@ -148,6 +159,7 @@ internal static class CampaignSdlCommand
 
         CampaignUiSession Load()
         {
+            if (hostLoop?.Busy == true) throw new InvalidOperationException($"{SessionReasons.CommandRunning}: the AI's turn is running; load when it ends.");
             var saveDiagnostics = new DiagnosticCollector();
             var restored = OxceSaveAdapter.LoadFile(savePath!, content, new SplitMix64RandomSource(0),
                 new(masterId, activeMods.ToHashSet(StringComparer.Ordinal), Diagnostics: saveDiagnostics) { BattleTerrainFiles = battleFiles });

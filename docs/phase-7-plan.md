@@ -1204,8 +1204,8 @@ S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-hos
   busy (`Busy` false, no snapshot): such queries only ever sit beside the inline scheduler, which is the default.
 - **Files.** `Oxce.Gameplay`: `CampaignSession` and `SessionHandle`, `SessionRun`, `ISessionCommandScheduler` and its inline
   and thread forms, `BattlePlayerQueries`, `SessionContracts` (`IBackgroundCommand`, `SessionReasons.CommandRunning`; a
-  transient session refusal, which the refusal inventory and the matrices do not list, as they list no other session
-  code), `IBattlePlayerQueries` (`Busy`, `QueryRunProgress`), the progress contract and query, `BattleState` and
+  transient session refusal; the regenerated refusal inventory lists it with the other session codes, and the matrices
+  do not), `IBattlePlayerQueries` (`Busy`, `QueryRunProgress`), the progress contract and query, `BattleState` and
   `BattleAiTurn` (publishing it), `EndTurn` (the marker). `Oxce.Engine`: `BattleViewModel`, `BattlescapeClient`,
   `GeoscapeClient` and `GeoscapeClient.Battle`. `Oxce.App`: `CampaignSdlCommand` (the thread scheduler, `Save`, `Load`, the
   exit). Tests: a manual scheduler helper in `tests/Shared`.

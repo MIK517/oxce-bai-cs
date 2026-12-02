@@ -9,10 +9,30 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
     private readonly IBattleHostQueries _host;
     private readonly Func<BattleViewer?> _viewer;
 
-    internal BattlePlayerQueries(IBattleHostQueries host, Func<BattleViewer?> viewer)
+    private readonly Func<bool> _busy;
+    private readonly Func<BattleViewer?> _snapshot;
+    private readonly Func<IBattleAiProgressQuery?> _progress;
+
+    internal BattlePlayerQueries(IBattleHostQueries host, Func<BattleViewer?> viewer, Func<bool>? busy = null, Func<BattleViewer?>? snapshot = null,
+        Func<IBattleAiProgressQuery?>? progress = null)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
+        _busy = busy ?? (static () => false);
+        _snapshot = snapshot ?? (static () => null);
+        _progress = progress ?? (static () => null);
+    }
+
+    public bool Busy => _busy();
+
+    // While a background command runs nothing reads the battle: every query answers null and the viewer is the one snapshotted at the submit.
+    private BattleViewer? Live => Busy ? null : _viewer();
+
+    public BattleAiProgress? QueryRunProgress()
+    {
+        if (!Busy || _progress() is not { } query || query.QueryRunProgress() is not { } progress || _snapshot() is not { } viewer) return null;
+        // The number of units left is hidden information: counts only for the side the viewer's faction plays (a side its slot or the AI's units of that side).
+        return progress.Side == viewer.Faction ? progress : progress with { Total = -1, Done = -1 };
     }
 
     /// <summary>The queries of a host with no session (a bare campaign): the viewer is fixed by the caller.</summary>
@@ -21,35 +41,35 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
     /// <summary>As above with a viewer read on every call; null makes the queries answer nothing, as for a player that holds no unit.</summary>
     public static BattlePlayerQueries ForViewer(IBattleHostQueries host, Func<BattleViewer?> viewer) => new(host, viewer);
 
-    public BattleViewer? Viewer => _viewer();
+    public BattleViewer? Viewer => Busy ? _snapshot() : _viewer();
 
-    public CampaignReason? Refusal => Viewer is null && _host.QueryControllers().Count > 0 ? SessionReasons.NoSlot() : null;
+    public CampaignReason? Refusal => Busy ? SessionReasons.Running() : Viewer is null && _host.QueryControllers().Count > 0 ? SessionReasons.NoSlot() : null;
 
-    public BattleOverview? QueryBattle() => Viewer is { } viewer ? _host.QueryBattle(viewer) : null;
+    public BattleOverview? QueryBattle() => Live is { } viewer ? _host.QueryBattle(viewer) : null;
 
-    public BattleBriefing? QueryBriefing() => Viewer is null ? null : _host.QueryBriefing();
+    public BattleBriefing? QueryBriefing() => Live is null ? null : _host.QueryBriefing();
 
-    public BattleSelectionView? QuerySelection() => Viewer is { } viewer ? _host.QuerySelection(viewer) : null;
+    public BattleSelectionView? QuerySelection() => Live is { } viewer ? _host.QuerySelection(viewer) : null;
 
-    public BattleLevelView? QueryLevel(int level) => Viewer is { } viewer ? _host.QueryLevel(viewer, level) : null;
+    public BattleLevelView? QueryLevel(int level) => Live is { } viewer ? _host.QueryLevel(viewer, level) : null;
 
-    public BattleUnitInfo? QueryUnitInfo(int unitId) => Viewer is { } viewer ? _host.QueryUnitInfo(viewer, unitId) : null;
+    public BattleUnitInfo? QueryUnitInfo(int unitId) => Live is { } viewer ? _host.QueryUnitInfo(viewer, unitId) : null;
 
-    public BattleLegalActions? QueryLegalActions(int unitId) => Viewer is { } viewer ? _host.QueryLegalActions(viewer, unitId) : null;
+    public BattleLegalActions? QueryLegalActions(int unitId) => Live is { } viewer ? _host.QueryLegalActions(viewer, unitId) : null;
 
     public BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal) =>
-        Viewer is { } viewer ? _host.QueryPath(viewer, unitId, target, move) : null;
+        Live is { } viewer ? _host.QueryPath(viewer, unitId, target, move) : null;
 
-    public BattleReachableView? QueryReachable(int unitId) => Viewer is { } viewer ? _host.QueryReachable(viewer, unitId) : null;
+    public BattleReachableView? QueryReachable(int unitId) => Live is { } viewer ? _host.QueryReachable(viewer, unitId) : null;
 
-    public BattleAimMenuView? QueryAimMenu(int unitId, int itemId) => Viewer is { } viewer ? _host.QueryAimMenu(viewer, unitId, itemId) : null;
-    public BattleSkillMenuView? QuerySkillMenu(int unitId) => Viewer is { } viewer ? _host.QuerySkillMenu(viewer, unitId) : null;
+    public BattleAimMenuView? QueryAimMenu(int unitId, int itemId) => Live is { } viewer ? _host.QueryAimMenu(viewer, unitId, itemId) : null;
+    public BattleSkillMenuView? QuerySkillMenu(int unitId) => Live is { } viewer ? _host.QuerySkillMenu(viewer, unitId) : null;
 
     public BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
-        Viewer is { } viewer ? _host.QueryAim(viewer, unitId, itemId, kind, target, forceFire, skill) : null;
+        Live is { } viewer ? _host.QueryAim(viewer, unitId, itemId, kind, target, forceFire, skill) : null;
 
-    public BattleInventoryView? QueryInventory(int unitId) => Viewer is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
+    public BattleInventoryView? QueryInventory(int unitId) => Live is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
 
     public string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY) =>
-        Viewer is { } viewer ? _host.CheckInventoryMove(viewer, unitId, itemId, slot, slotX, slotY) : BattleInventoryReasons.UnitUnavailable.Code;
+        Live is { } viewer ? _host.CheckInventoryMove(viewer, unitId, itemId, slot, slotX, slotY) : BattleInventoryReasons.UnitUnavailable.Code;
 }

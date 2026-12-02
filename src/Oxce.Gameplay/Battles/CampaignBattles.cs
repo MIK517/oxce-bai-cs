@@ -32,13 +32,16 @@ internal interface ICampaignDeploymentHandOver
 /// The campaign's battle (<c>SavedGame::_battleGame</c>): at most one, generated from the pending deployment
 /// request. While it exists the campaign refuses every strategic command and time.
 /// </summary>
-internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries
+internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries, IBattleAiProgressQuery
 {
     /// <summary>A save holding a battle restores the battle's map, which loads the installation's terrain files.</summary>
     internal const string RestoreNeedsTerrainFiles =
         "The save holds a battle, whose map needs the installation's terrain files, which the host has not attached.";
 
     private BattleState? _battle;
+
+    /// <summary>No lock: the worker running the AI's turn holds the campaign's gate, and the published progress is an immutable record read by one volatile load.</summary>
+    public BattleAiProgress? QueryRunProgress() => Volatile.Read(ref _battle)?.AiProgress;
     private BattleRuntime? _runtime;
     private readonly BattleLink _link = new(campaign);
     private BattleTerrainLoader? _loader;
@@ -81,6 +84,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Query<IBattleInventoryQuery>(this);
         registry.Query<IBattleViewQuery>(this);
         registry.Query<IBattleHostQueries>(this);
+        registry.Query<IBattleAiProgressQuery>(this);
         registry.Command<StartBattle>(command => Start(command));
         // The pre-battle flow needs the campaign's storage, layouts and trial, so its handlers stay here; they run through the runtime's fault path.
         registry.Command<BeginBriefing>(command => Guarded(() => BeginBriefing(command)));

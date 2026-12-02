@@ -76,6 +76,24 @@ internal sealed partial class BattleState
 
     private ClassicAiDecider? _classicDecider;
 
+    private volatile BattleAiProgress? _aiProgress;
+
+    /// <summary>The progress of the AI turn being run (<see cref="RunAiTurn"/>), published with a volatile write for a reader on another thread; null between turns.</summary>
+    internal BattleAiProgress? AiProgress => _aiProgress;
+
+    private void PublishAiProgress()
+    {
+        var total = 0;
+        var done = 0;
+        foreach (var unit in _units)
+        {
+            if (unit.IsOut || unit.Faction != Side || !AiThinksFor(unit)) continue;
+            total++;
+            if (unit.DontReselect) done++;
+        }
+        _aiProgress = new BattleAiProgress(Side, total, done);
+    }
+
     /// <summary>The classic AI over the moves and attacks of S18 to S20.</summary>
     private ClassicAiDecider ClassicDecider => _classicDecider ??= new ClassicAiDecider(new ClassicAiMoves(new ClassicAiAttacks()));
 
@@ -90,6 +108,12 @@ internal sealed partial class BattleState
     /// turn (the caller runs it next). A unit that panics is handled first, then its action.
     /// </summary>
     internal void RunAiTurn()
+    {
+        try { RunAiTurnCore(); }
+        finally { _aiProgress = null; }
+    }
+
+    private void RunAiTurnCore()
     {
         var limit = 64 * (_units.Count + 1) * (Map.Width + Map.Length + Map.Height);
         for (var guard = 0; ; guard++)
@@ -109,6 +133,7 @@ internal sealed partial class BattleState
                 continue;
             }
             if (HandlePanickingUnit(selected, aiTurn: true)) continue;
+            PublishAiProgress();
             if (HandleAi(selected)) return;
         }
     }

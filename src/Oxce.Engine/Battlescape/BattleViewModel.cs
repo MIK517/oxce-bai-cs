@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 
 namespace Oxce.Engine.Battlescape;
 
@@ -118,6 +119,8 @@ public sealed class BattleViewModel
     /// </summary>
     public bool Refresh()
     {
+        // A background command runs (ADR 0043): nothing reads the battle, and the last view, selection and aim stay.
+        if (_queries.Busy) return false;
         var overview = _queries.QueryBattle();
         if (overview is null)
         {
@@ -482,11 +485,58 @@ public sealed class BattleViewModel
     /// </summary>
     public bool EndTurn()
     {
+        BeginEndTurn();
+        return TryFinishEndTurn(out var ran) && ran;
+    }
+
+    private SessionRun? _endRun;
+
+    /// <summary>True from <see cref="BeginEndTurn"/> until <see cref="TryFinishEndTurn"/> takes the result: the client keeps its last view meanwhile.</summary>
+    public bool EndTurnOpen => _endRun is not null;
+
+    /// <summary>The AI's progress through the turn being run, for this viewer (null when nothing is published or running).</summary>
+    public BattleAiProgress? RunProgress => _endRun is null ? null : _queries.QueryRunProgress();
+
+    /// <summary>
+    /// The first half of <see cref="EndTurn"/>: the refresh, the end of an aim and the send. Through a session handle the command is submitted (it may run on a worker, the session busy
+    /// until its run is completed); any other target runs it now.
+    /// </summary>
+    public void BeginEndTurn()
+    {
+        if (_endRun is not null) return;
         Refresh();
         CancelAim();
         Message = "";
         LastEvents = [];
-        var result = _commands.Execute(new EndTurn(_selected ?? SlotUnit()));
+        var command = new EndTurn(_selected ?? SlotUnit());
+        _endRun = _commands is SessionHandle handle ? handle.Submit(command) : SessionRun.Answered(_commands.Execute(command), command);
+    }
+
+    /// <summary>
+    /// The second half: takes the run's result when it is complete (false while it is not; the exception that escaped the command is rethrown here, once) and does the rest of
+    /// <see cref="EndTurn"/>. <paramref name="ran"/> is false for a refusal, whose code is <see cref="Message"/>.
+    /// </summary>
+    public bool TryFinishEndTurn(out bool ran)
+    {
+        ran = false;
+        if (_endRun is not { } run) return false;
+        CampaignCommandResult result;
+        try
+        {
+            if (!run.TryTake(out result!)) return false;
+        }
+        catch
+        {
+            _endRun = null;
+            throw;
+        }
+        _endRun = null;
+        ran = FinishEndTurn(result);
+        return true;
+    }
+
+    private bool FinishEndTurn(CampaignCommandResult result)
+    {
         Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
         if (Message.Length != 0) return false;
         LastEvents = result.Events;

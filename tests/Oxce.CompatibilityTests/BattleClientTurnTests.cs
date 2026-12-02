@@ -5,6 +5,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattlePanicTests;
@@ -100,6 +101,93 @@ public sealed class BattleClientTurnTests
         Assert.Equal(arena.Soldier.Id, screen.Model.SelectedUnitId);
         Assert.Equal(new BattlePosition(10, 10, 0), screen.Model.Camera.Center with { Z = 0 });
     }
+
+    /// <summary>A decision that reads the viewer's run progress while the AI thinks, as the frame thread would.</summary>
+    private sealed class ProgressReader(Func<BattleAiProgress?> read, Func<BattleAiProgress?> raw, Func<BattleAiProgress?>? hostile = null) : IBattleAiDecider
+    {
+        public List<(BattleAiProgress? Shown, BattleAiProgress? Raw)> Seen { get; } = [];
+        public List<BattleAiProgress?> SeenByHostile { get; } = [];
+
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            Seen.Add((read(), raw()));
+            if (hostile is not null) SeenByHostile.Add(hostile());
+            action.Target = action.Actor.RequiredPosition;
+        }
+    }
+
+    [Fact]
+    public void WhileTheAiTurnRunsOffTheFrameTheClientKeepsItsLastViewWithTheHiddenMovementMessageAndTheTurnIsPlayedWhenItEnds()
+    {
+        var arena = Alive();
+        var scheduler = new ManualSessionScheduler();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = scheduler };
+        var (handle, context, screen) = Attached(arena, session);
+        using var _ = handle;
+        BattleAiProgress? raw() => arena.Campaign.GetQuery<IBattleAiProgressQuery>()!.QueryRunProgress();
+        // A viewer of the hostile faction, as a second player who holds that side would be (busy, with its snapshot from the submit).
+        var progressQuery = arena.Campaign.GetQuery<IBattleAiProgressQuery>();
+        var hostileQueries = new BattlePlayerQueries(arena.Campaign.GetQuery<IBattleHostQueries>()!, static () => null, static () => true,
+            static () => new BattleViewer(BattleFaction.Hostile), () => progressQuery);
+        var reader = new ProgressReader(() => handle.Battle!.QueryRunProgress(), raw, hostileQueries.QueryRunProgress);
+        arena.Battle.AiDecider = reader;
+        var overview = screen.Model.Overview;
+        var before = screen.PresentationRevision;
+
+        context.Screens.HandleInput(Key('e'));
+
+        // The run is queued: the session is busy, the view is the last one, the screen was redrawn once with the message, and input is swallowed.
+        Assert.True(handle.Busy);
+        Assert.True(screen.Model.EndTurnOpen);
+        Assert.Same(overview, screen.Model.Overview);
+        Assert.Equal(before + 1, screen.PresentationRevision);
+        Assert.Null(handle.Battle!.QueryBattle());
+        Assert.Equal(SessionReasons.CommandRunning, handle.Battle.Refusal?.Code);
+        Assert.False(screen.Model.Refresh());
+        context.Screens.HandleInput(Key('e'));
+        Tick(screen);
+        Assert.True(screen.Model.EndTurnOpen);
+        Assert.Equal(1, scheduler.Pending);
+        Assert.Equal(before + 1, screen.PresentationRevision);
+
+        Assert.True(scheduler.RunNext());
+        // Finished is not completed: the frame thread's tick completes it and plays the aliens' turn screen.
+        Assert.True(handle.Busy);
+        Tick(screen);
+        Assert.False(handle.Busy);
+        Assert.False(screen.Model.EndTurnOpen);
+        Assert.Equal(BattleFaction.Hostile, AssertNoticeSide(context));
+        // The progress the AI published was readable meanwhile, its counts hidden from X-COM (the number of aliens left is not X-COM's to know).
+        var seen = Assert.Single(reader.Seen);
+        Assert.Equal(new BattleAiProgress(BattleFaction.Hostile, 1, 0), seen.Raw);
+        Assert.Equal(new BattleAiProgress(BattleFaction.Hostile, -1, -1), seen.Shown);
+        // A viewer whose faction plays the side is told the counts.
+        Assert.Equal(new BattleAiProgress(BattleFaction.Hostile, 1, 0), Assert.Single(reader.SeenByHostile));
+    }
+
+    [Fact]
+    public void ATurnRunOnTheThreadSchedulerEndsAsTheInlineRunDoesAndTheTurnIsPlayedAsBefore()
+    {
+        var arena = Alive();
+        arena.Battle.AiDecider = new Walker(new BattlePosition(18, 10, 0));
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = new ThreadSessionScheduler() };
+        var (handle, context, screen) = Attached(arena, session);
+        using var _ = handle;
+
+        context.Screens.HandleInput(Key('e'));
+        // The worker is waited for with the session's own call (no clock, no polling); the frame's tick then takes the completed run.
+        Assert.Null(session.WaitForRun());
+        Tick(screen);
+
+        Assert.False(screen.Model.EndTurnOpen);
+        Assert.False(handle.Busy);
+        AssertNotice(Notice(context).Notice, 1, BattleFaction.Hostile, false);
+        context.Screens.HandleInput(Key(' '));
+        var steps = screen.Replay.Where(static frame => frame.Position is not null).Select(static frame => frame.Position!.Value).ToArray();
+        Assert.Equal([new BattlePosition(16, 10, 0), new BattlePosition(17, 10, 0), new BattlePosition(18, 10, 0)], steps);
+    }
+
+    private static BattleFaction AssertNoticeSide(BattleUiContext context) => Assert.IsType<BattleNextTurnScreen>(context.Screens.Top).Notice!.Side;
 
     [Fact]
     public void AnAliensWalkOutOfSightIsNotReplayed()

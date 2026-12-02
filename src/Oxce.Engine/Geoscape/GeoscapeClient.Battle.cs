@@ -32,7 +32,8 @@ public sealed partial class GeoscapeClient
     /// </summary>
     private void PollBattle()
     {
-        if (!CanHostBattle) return;
+        // A busy session is not "no battle": the battle's client keeps its last view until the run is completed.
+        if (!CanHostBattle || SessionBusy) return;
         var overview = _session.Battle!.QueryBattle();
         if (overview is null)
         {

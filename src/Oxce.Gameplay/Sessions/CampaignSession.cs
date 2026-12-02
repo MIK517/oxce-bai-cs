@@ -25,6 +25,39 @@ public sealed class CampaignSession
     private bool _hostLoop;
     private bool _worldEntered;
     private TimeSpan _dogfightElapsed;
+    private volatile bool _busy;
+    private SessionRun? _run;
+    private ISessionCommandScheduler _scheduler = InlineSessionScheduler.Instance;
+    private IBattleAiProgressQuery? _progress;
+    private Dictionary<PlayerId, BattleViewer?> _snapshot = [];
+
+    /// <summary>
+    /// True from the submit of a background command (<see cref="SessionHandle.Submit"/>) until its run is completed on the frame thread (ADR 0043). Read with no
+    /// lock: while it is true nothing on the frame thread may read the campaign, whose transaction gate the worker holds.
+    /// </summary>
+    public bool Busy => _busy;
+
+    /// <summary>Starts the work of background commands: inline by default (the command runs before the submit returns), a thread in the app, a manual queue in tests.</summary>
+    public ISessionCommandScheduler Scheduler
+    {
+        get { lock (_gate) return _scheduler; }
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            lock (_gate)
+            {
+                ThrowIfBusy();
+                _scheduler = value;
+            }
+        }
+    }
+
+    internal void ThrowIfBusyUnlocked() => ThrowIfBusy();
+
+    private void ThrowIfBusy()
+    {
+        if (_busy) throw new InvalidOperationException(SessionReasons.CommandRunning + ": " + SessionReasons.Running().Text);
+    }
 
     /// <param name="stopwatch">Monotonic time for the clock's frame budget; the system stopwatch by default.</param>
     public CampaignSession(IActorCommandTarget commands, ICampaignQuery queries, Func<TimeSpan>? stopwatch = null)
@@ -46,10 +79,13 @@ public sealed class CampaignSession
     public CampaignCommandResult ExecuteAsHost(ICampaignCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        // Tested before the lock: a host-routed command the worker's own command originates must never wait on the frame thread.
+        if (_busy) return Refuse(SessionReasons.Running());
         lock (_gate)
         {
             if (_dispatching)
                 throw new InvalidOperationException("Commands cannot be submitted from a session event callback.");
+            if (_busy) return Refuse(SessionReasons.Running());
             if (command is IClockCommand) return Refuse(SessionReasons.ClockFromHost());
             if (command is IUnitCommand unit) return Refuse(SessionReasons.NotControlled(PlayerId.Host, unit.UnitId));
             var result = _commands.Execute(PlayerId.Host, command);
@@ -74,8 +110,8 @@ public sealed class CampaignSession
     /// <summary>The battle's unit ownership. Without it every unit command is refused.</summary>
     public IUnitControllers? Controllers
     {
-        get { lock (_gate) return _controllers; }
-        set { lock (_gate) _controllers = value; }
+        get { lock (_gate) { ThrowIfBusy(); return _controllers; } }
+        set { lock (_gate) { ThrowIfBusy(); _controllers = value; } }
     }
 
     /// <summary>
@@ -88,7 +124,9 @@ public sealed class CampaignSession
         ArgumentNullException.ThrowIfNull(campaign);
         lock (_gate)
         {
+            ThrowIfBusy();
             _provider = campaign;
+            _progress = campaign.GetQuery<IBattleAiProgressQuery>();
             _battle = campaign.GetQuery<IBattleHostQueries>();
             _ownership = _battle is null ? null : new BattleUnitControllers(_battle, slotPlayer);
             _playerQueries.Clear();
@@ -104,12 +142,20 @@ public sealed class CampaignSession
     public void UseQueries(ICampaignQueryProvider campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        lock (_gate) _provider = campaign;
+        lock (_gate)
+        {
+            ThrowIfBusy();
+            _provider = campaign;
+        }
     }
 
     internal TQuery? GetQuery<TQuery>() where TQuery : class
     {
-        lock (_gate) return _provider?.GetQuery<TQuery>();
+        lock (_gate)
+        {
+            ThrowIfBusy();
+            return _provider?.GetQuery<TQuery>();
+        }
     }
 
     /// <summary>The battle queries of a player, or null when <see cref="UseCampaign"/> found no battle capability.</summary>
@@ -119,7 +165,8 @@ public sealed class CampaignSession
         {
             if (_battle is not { } battle || _ownership is not { } ownership) return null;
             if (!_playerQueries.TryGetValue(player, out var queries))
-                _playerQueries[player] = queries = new BattlePlayerQueries(battle, () => ownership.ViewerOf(player));
+                _playerQueries[player] = queries = new BattlePlayerQueries(battle, () => ownership.ViewerOf(player),
+                    () => _busy, () => _snapshot.GetValueOrDefault(player), () => _progress);
             return queries;
         }
     }
@@ -152,13 +199,116 @@ public sealed class CampaignSession
         }
     }
 
+    /// <summary>
+    /// Sends a command as <paramref name="sender"/>; a background command runs on the scheduler with the session busy until the run is completed (ADR 0043), any
+    /// other command runs now. Refusals and a command that ran now come back as a run that is already complete.
+    /// </summary>
+    internal SessionRun Submit(Attachment sender, ICampaignCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (_busy) return SessionRun.Answered(Refuse(SessionReasons.Running()), command);
+        lock (_gate)
+        {
+            if (command is not IBackgroundCommand) return SessionRun.Answered(Execute(sender, command), command);
+            if (_dispatching)
+                throw new InvalidOperationException("Commands cannot be submitted from a session event callback.");
+            var actor = sender.Player;
+            if (!_attachments.Contains(sender)) return SessionRun.Answered(Refuse(SessionReasons.NotAttached(actor)), command);
+            if (command is IUnitCommand unit && Authorize(actor, unit) is { } refusal) return SessionRun.Answered(Refuse(refusal), command);
+            var run = new SessionRun(this, sender, command);
+            var snapshot = new Dictionary<PlayerId, BattleViewer?>();
+            if (_ownership is { } ownership)
+                foreach (var attachment in _attachments) snapshot[attachment.Player] = ownership.ViewerOf(attachment.Player);
+            _snapshot = snapshot;
+            _run = run;
+            _busy = true;
+            try
+            {
+                _scheduler.Start(() => RunWorker(run, actor));
+            }
+            catch
+            {
+                _busy = false;
+                _run = null;
+                throw;
+            }
+            return run;
+        }
+    }
+
+    // Runs on the scheduler's thread and touches no session state but the run: the campaign's own gates cover everything else.
+    private void RunWorker(SessionRun run, PlayerId actor)
+    {
+        try { run.Raw = _commands.Execute(actor, run.Command); }
+        catch (Exception exception) { run.Error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception); }
+        finally { run.Finish(); }
+    }
+
+    /// <summary>
+    /// Completes a finished run on the frame thread: the per-viewer filter, the broadcast, the sender's filtered result; the session is idle after. An exception
+    /// that escaped stays on the run for its sender, and is recorded as a fault when the sender has detached.
+    /// </summary>
+    internal void CompleteRun(SessionRun run)
+    {
+        lock (_gate)
+        {
+            if (run.State != SessionRun.Finished) return;
+            try
+            {
+                if (run.Error is null)
+                {
+                    // The viewers are read again now: the worker is done.
+                    _busy = false;
+                    try
+                    {
+                        var result = run.Raw!;
+                        var actor = run.Sender!.Player;
+                        Broadcast(new SessionEvents(actor, run.Command, result.Events));
+                        var shown = ViewFor(actor, result.Events);
+                        run.Shown = ReferenceEquals(shown, result.Events) ? result : new CampaignCommandResult(shown);
+                    }
+                    catch (Exception exception)
+                    {
+                        // A failure of the completion itself is the run's escaped exception: the sender takes it once, and the run never ends with no result.
+                        run.Error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
+                    }
+                }
+                if (run.Error is { } error && run.Sender is { } sender && !_attachments.Contains(sender))
+                    _faults.Add($"{sender.Player} detached: {error.SourceException.GetType().Name}: {error.SourceException.Message}");
+            }
+            finally
+            {
+                _busy = false;
+                _run = null;
+                _snapshot = [];
+                run.Complete();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Blocks until the run in flight is done, completes it and returns the exception that escaped it, if any (the run's sender never takes it then). For an exit
+    /// that must save after the worker, or dispose what the worker's lock guards.
+    /// </summary>
+    public Exception? WaitForRun()
+    {
+        SessionRun? run;
+        lock (_gate) run = _run;
+        if (run is null) return null;
+        run.Done.Wait();
+        CompleteRun(run);
+        return run.Error?.SourceException;
+    }
+
     internal CampaignCommandResult Execute(Attachment sender, ICampaignCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (_busy) return Refuse(SessionReasons.Running());
         lock (_gate)
         {
             if (_dispatching)
                 throw new InvalidOperationException("Commands cannot be submitted from a session event callback.");
+            if (_busy) return Refuse(SessionReasons.Running());
             var actor = sender.Player;
             if (!_attachments.Contains(sender)) return Refuse(SessionReasons.NotAttached(actor));
             if (command is IClockCommand clock) return ExecuteClock(sender, clock);
@@ -224,7 +374,7 @@ public sealed class CampaignSession
     /// </summary>
     public bool TimeCanRun
     {
-        get { lock (_gate) return !Clock.Covered && WorldReady() && !WindowsOpen(); }
+        get { lock (_gate) return !_busy && !Clock.Covered && WorldReady() && !WindowsOpen(); }
     }
 
     /// <summary>
@@ -240,6 +390,12 @@ public sealed class CampaignSession
         {
             if (_dispatching)
                 throw new InvalidOperationException("The clock cannot be pumped from a session event callback.");
+            // A run the worker has finished is completed here, before the frame's clients tick, and that is this frame's pump; while it works nothing reads the campaign.
+            if (_busy)
+            {
+                CompleteRun(_run!);
+                return;
+            }
             // A dogfight step the clients will answer with a popup leaves no time for the clock this frame.
             if (!PumpDogfights(elapsed)) PumpClock(elapsed);
         }
@@ -434,6 +590,15 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
     public CampaignCommandResult Execute(ICampaignCommand command) => _session.Execute(_attachment, command);
 
     /// <summary>
+    /// Sends a command that may run on a worker (<see cref="IBackgroundCommand"/>, ADR 0043): the run stays open, and the session busy, until the frame thread takes
+    /// its result (<see cref="SessionRun.TryTake"/>) or pumps the session. Any other command runs at once and comes back as a completed run.
+    /// </summary>
+    public SessionRun Submit(ICampaignCommand command) => _session.Submit(_attachment, command);
+
+    /// <summary>True while a background command runs: nothing may read the campaign through this handle, and clients keep their last view.</summary>
+    public bool Busy => _session.Busy;
+
+    /// <summary>
     /// The host's steps since the last call, in order: the first call asks for them and returns none. A client reads them once per tick
     /// and refreshes from its queries.
     /// </summary>
@@ -471,9 +636,17 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
             ? query
             : null;
 
-    public CampaignOverview QueryOverview() => _session.Queries.QueryOverview();
+    public CampaignOverview QueryOverview()
+    {
+        _session.ThrowIfBusyUnlocked();
+        return _session.Queries.QueryOverview();
+    }
 
-    public CampaignStores QueryStores(int baseId) => _session.Queries.QueryStores(baseId);
+    public CampaignStores QueryStores(int baseId)
+    {
+        _session.ThrowIfBusyUnlocked();
+        return _session.Queries.QueryStores(baseId);
+    }
 
     public void Dispose() => _session.Detach(_attachment);
 }

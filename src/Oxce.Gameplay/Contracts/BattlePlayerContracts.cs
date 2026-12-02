@@ -30,4 +30,28 @@ public interface IBattlePlayerQueries
 
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
     string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY);
+
+    /// <summary>True while a background command runs (ADR 0043): every other query answers null, the refusal is <c>session.command-running</c> and the viewer is the one snapshotted at the submit.</summary>
+    bool Busy { get; }
+
+    /// <summary>
+    /// The AI's progress through the turn being run, filtered for the viewer (ADR 0037 rule 4): the side on turn always, the counts only for a side the viewer's faction
+    /// plays. The one battle value readable while <see cref="Busy"/>; null when nothing runs or no progress was published.
+    /// </summary>
+    BattleAiProgress? QueryRunProgress();
+}
+
+/// <summary>
+/// The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them are done
+/// (<c>DontReselect</c> set; a reactivation can lower it). The counts are -1 for a viewer who may not see them.
+/// </summary>
+public sealed record BattleAiProgress(BattleFaction Side, int Total, int Done)
+{
+    public bool HasCounts => Total >= 0;
+}
+
+/// <summary>The published progress of the running AI turn. Its one read takes no lock (the documented exception to "capability queries take the transaction gate").</summary>
+public interface IBattleAiProgressQuery
+{
+    BattleAiProgress? QueryRunProgress();
 }
