@@ -25,7 +25,8 @@ public sealed class GeoscapeBattleHostTests
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(80);
 
     internal static GeoscapeClient Client(CampaignState campaign, List<CampaignSaveKind> saves, out CampaignSession host, out SessionHandle local,
-        Func<string, string>? localize = null, BattleSessionFeed? feed = null, PlayerId? player = null)
+        Func<string, string>? localize = null, BattleSessionFeed? feed = null, PlayerId? player = null, Func<CampaignSession, Action>? save = null,
+        Func<CampaignSession, Func<CampaignUiSession>>? load = null)
     {
         host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         local = host.Attach(player ?? PlayerId.Local, feed);
@@ -39,6 +40,8 @@ public sealed class GeoscapeBattleHostTests
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
             SaveRequested = saves.Add,
+            Save = save?.Invoke(host),
+            Load = load?.Invoke(host),
         });
     }
 
@@ -129,6 +132,45 @@ public sealed class GeoscapeBattleHostTests
         Assert.False(local.Busy);
         Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
         Assert.Equal((BattleFaction.Player, 5), (Battle(campaign).Side, Battle(campaign).Turn));
+    }
+
+    private sealed record Background : IBackgroundCommand;
+
+    /// <summary>
+    /// The app's quick save and quick load go through <see cref="HostSaveGuard"/> (ADR 0043): while a background command runs, F5 and a confirmed F9 are refused before
+    /// they read the campaign and the refusal is the geoscape's status line, as the app shows it; once the run is completed the save goes through.
+    /// </summary>
+    [Fact]
+    public void TheAppsSaveAndLoadWhileARunIsOpenAreRefusedIntoTheGeoscapesStatus()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var (written, loaded) = (0, 0);
+        var client = Client(Briefing(), saves, out var host, out var local,
+            save: session => () => HostSaveGuard.Save(session, () => written++),
+            load: session => () => HostSaveGuard.Load<CampaignUiSession>(session, () => { loaded++; throw new InvalidOperationException("loaded"); }));
+        using var handle = local;
+        var scheduler = new ManualSessionScheduler();
+        host.Scheduler = scheduler;
+        local.Submit(new Background());
+        Assert.True(local.Busy);
+        const string refused = SessionReasons.CommandRunning + ": the AI's turn is running; ";
+
+        Key(client, 0x4000003E);
+        Assert.Equal(refused + "save when it ends.", client.Status);
+        Key(client, 0x40000042);
+        Key(client, 13);
+        Assert.Equal(refused + "load when it ends.", client.Status);
+        Assert.Equal((0, 0), (written, loaded));
+
+        Assert.True(scheduler.RunNext());
+        Assert.True(local.Busy);
+        Key(client, 0x4000003E);
+        Assert.Equal(0, written);
+        host.Pump(TimeSpan.Zero);
+        Assert.False(local.Busy);
+        Key(client, 0x4000003E);
+        Assert.Equal("Campaign saved.", client.Status);
+        Assert.Equal(1, written);
     }
 
     [Fact]

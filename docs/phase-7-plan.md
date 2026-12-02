@@ -1179,10 +1179,11 @@ S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-hos
   rethrown by `TryTake` to the sender on the frame thread, as the synchronous `Execute` throws it today; `Pump` never
   throws it; the session is idle again after completion, and an exception whose sender has detached is recorded in
   `Faults`.
-- **Save, load and exit.** The app's `Save` and `Load` test `CampaignSession.Busy` first and throw
+- **Save, load and exit.** The app's `Save` and `Load` go through `HostSaveGuard` (`Oxce.Gameplay.Sessions`, so the tests
+  reach it; `CampaignSdlCommand` only calls it), which tests `CampaignSession.Busy` first and throws
   `InvalidOperationException` with `session.command-running`, which the geoscape's `Guard` shows as its status (F5, F9,
   `SaveRequested`); the turn autosaves come from the completed result and are not affected. Closing the window ends the
-  frame loop at once; the app then calls `CampaignSession.WaitForRun()` (blocks until the worker is done, completes the run
+  frame loop at once; the app's `HostSaveGuard.Close` then calls `CampaignSession.WaitForRun()` (blocks until the worker is done, completes the run
   and returns the escaped exception, if any, instead of throwing) before its exit save and before
   `extensionSession.Dispose()` (whose lock the worker held). With no exception the exit save is the battle at X-COM's
   turn, as without S29; with one, the exit prints it and writes no save, since the state is what the escaped exception
@@ -1206,9 +1207,9 @@ S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-hos
   and thread forms, `BattlePlayerQueries`, `SessionContracts` (`IBackgroundCommand`, `SessionReasons.CommandRunning`; a
   transient session refusal; the regenerated refusal inventory lists it with the other session codes, and the matrices
   do not), `IBattlePlayerQueries` (`Busy`, `QueryRunProgress`), the progress contract and query, `BattleState` and
-  `BattleAiTurn` (publishing it), `EndTurn` (the marker). `Oxce.Engine`: `BattleViewModel`, `BattlescapeClient`,
-  `GeoscapeClient` and `GeoscapeClient.Battle`. `Oxce.App`: `CampaignSdlCommand` (the thread scheduler, `Save`, `Load`, the
-  exit). Tests: a manual scheduler helper in `tests/Shared`.
+  `BattleAiTurn` (publishing it), `EndTurn` (the marker), `HostSaveGuard` (the app's save, load and exit). `Oxce.Engine`: `BattleViewModel`, `BattlescapeClient`,
+  `GeoscapeClient` and `GeoscapeClient.Battle`. `Oxce.App`: `CampaignSdlCommand` (the thread scheduler; `Save`, `Load` and the
+  exit call `HostSaveGuard`). Tests: a manual scheduler helper in `tests/Shared`.
 - **Docs.** `performance-targets.md`'s AI rows say the window stays responsive (S29) and the wait itself is unchanged; the
   code map is regenerated for the new types.
 

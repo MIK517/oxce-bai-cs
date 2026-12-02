@@ -1,3 +1,4 @@
+using System.Reflection;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
@@ -47,6 +48,109 @@ public sealed class CampaignSessionRunTests
     }
 
     private static string Code(CampaignCommandResult result) => Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code;
+
+    /// <summary>
+    /// The battle's host queries as a counting double: every call is a read of the battle; the controller table gives slot 1 an X-COM unit and the event filter passes
+    /// the events.
+    /// </summary>
+    public class CountingBattle : DispatchProxy
+    {
+        private int _reads;
+
+        public int Reads => Volatile.Read(ref _reads);
+
+        public static IBattleHostQueries Create(out CountingBattle counter)
+        {
+            var proxy = Create<IBattleHostQueries, CountingBattle>();
+            counter = (CountingBattle)(object)proxy;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            Interlocked.Increment(ref _reads);
+            return targetMethod!.Name switch
+            {
+                nameof(IBattleControllerQuery.QueryControllers) =>
+                    (IReadOnlyList<BattleUnitController>)[new(1, BattleFaction.Player, 1), new(2, BattleFaction.Hostile, -1)],
+                nameof(IBattleEventAudience.FilterEvents) => args![0],
+                _ => targetMethod.ReturnType.IsValueType ? Activator.CreateInstance(targetMethod.ReturnType) : null,
+            };
+        }
+    }
+
+    private sealed class BattleProvider(IBattleHostQueries battle) : ICampaignQueryProvider
+    {
+        public TQuery? GetQuery<TQuery>() where TQuery : class => battle as TQuery;
+    }
+
+    /// <summary>Every member of a player's battle queries, called with default arguments; the answers of the <c>Query</c> methods and the inventory check.</summary>
+    private static List<object?> ReadEverything(IBattlePlayerQueries queries) =>
+    [
+        .. typeof(IBattlePlayerQueries).GetMethods().Select(method => (method.Name, Answer: method.Invoke(queries,
+                [.. method.GetParameters().Select(static p => p.ParameterType == typeof(string) ? "" : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null)])))
+            .Where(static each => each.Name.StartsWith("Query", StringComparison.Ordinal) || each.Name == nameof(IBattlePlayerQueries.CheckInventoryMove))
+            .Select(static each => each.Answer),
+    ];
+
+    /// <summary>
+    /// The plan's counting host query (ADR 0043 rule 3): from the submit until the frame thread completes the run, no battle query of any player, no command of a player
+    /// or the host, no host read and no pump reads the battle; every query answers null (the inventory check its unavailable code), the viewer is the snapshot, and the
+    /// battle is read again once the run is completed.
+    /// </summary>
+    [Fact]
+    public void FromTheSubmitUntilTheRunIsCompletedNothingReadsTheBattle()
+    {
+        var battle = CountingBattle.Create(out var counter);
+        var session = new CampaignSession(new Target(), new NoQueries());
+        var scheduler = new ManualSessionScheduler();
+        session.Scheduler = scheduler;
+        using var one = session.Attach(First);
+        using var two = session.Attach(Second);
+        session.UseCampaign(new BattleProvider(battle));
+        IBattlePlayerQueries[] players = [one.Battle!, two.Battle!];
+        // Idle, the double sees the reads.
+        Assert.Equal(new BattleViewer(BattleFaction.Player, 1), players[0].Viewer);
+        foreach (var queries in players) ReadEverything(queries);
+        Assert.True(counter.Reads > 0);
+
+        var run = one.Submit(new Background());
+        var atSubmit = counter.Reads;
+
+        void WhileBusy(bool pump)
+        {
+            foreach (var queries in players)
+            {
+                Assert.True(queries.Busy);
+                Assert.Equal(SessionReasons.CommandRunning, queries.Refusal?.Code);
+                Assert.Null(queries.QueryRunProgress());
+                Assert.All(ReadEverything(queries), static answer => Assert.True(answer is null or "battle.inventory-unit-unavailable", $"answered {answer}"));
+            }
+            Assert.Equal(new BattleViewer(BattleFaction.Player, 1), players[0].Viewer);
+            Assert.Null(players[1].Viewer);
+            Assert.Equal(SessionReasons.CommandRunning, Code(one.Execute(new KneelUnit(1))));
+            Assert.Equal(SessionReasons.CommandRunning, Code(two.Execute(new KneelUnit(1))));
+            Assert.Equal(SessionReasons.CommandRunning, Code(two.Submit(new EndTurn(1)).TryTake(out var again) ? again : null!));
+            Assert.Equal(SessionReasons.CommandRunning, Code(session.ExecuteAsHost(new KneelUnit(1))));
+            Assert.Throws<InvalidOperationException>(() => session.Controllers);
+            Assert.Throws<InvalidOperationException>(() => one.GetQuery<IBattleAiProgressQuery>());
+            Assert.False(session.TimeCanRun);
+            if (pump) session.Pump(TimeSpan.FromMilliseconds(16));
+            Assert.Equal(atSubmit, counter.Reads);
+        }
+
+        WhileBusy(pump: true);
+        Assert.True(scheduler.RunNext());
+        // Finished is not completed: still no read until the frame thread completes the run.
+        WhileBusy(pump: false);
+
+        session.Pump(TimeSpan.FromMilliseconds(16));
+        Assert.False(session.Busy);
+        Assert.True(run.TryTake(out _));
+        var atCompletion = counter.Reads;
+        ReadEverything(players[0]);
+        Assert.True(counter.Reads > atCompletion);
+    }
 
     [Fact]
     public void TheInlineSchedulerRunsABackgroundCommandBeforeTheSubmitReturnsAndTheSenderTakesItOnce()

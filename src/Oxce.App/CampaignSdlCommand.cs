@@ -96,15 +96,8 @@ internal static class CampaignSdlCommand
         try
         {
             result = host.Run();
-            // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first (ADR 0043).
-            var escaped = hostLoop?.WaitForRun();
-            if (escaped is not null)
-                Console.Error.WriteLine($"The running command failed and no save was written: {escaped.GetType().Name}: {escaped.Message}");
-            else if (savePath is not null)
-            {
-                try { Save(savePath); }
-                catch (InvalidOperationException error) { Console.Error.WriteLine(error.Message); }
-            }
+            // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
+            if (HostSaveGuard.Close(hostLoop, savePath is null ? null : () => Save(savePath)) is { } failure) Console.Error.WriteLine(failure);
         }
         finally
         {
@@ -121,9 +114,9 @@ internal static class CampaignSdlCommand
             if (BattleSavePolicy.PathFor(kind, campaign.Identity.Ironman, campaign.Options.Autosave, path) is { } target) Save(target);
         }
 
-        void Save(string path)
+        // Refused while the AI's turn runs (ADR 0043); the geoscape shows the message as its status.
+        void Save(string path) => HostSaveGuard.Save(hostLoop, () =>
         {
-            if (hostLoop?.Busy == true) throw new InvalidOperationException($"{SessionReasons.CommandRunning}: the AI's turn is running; save when it ends.");
             // D2: a pending acknowledgement with gameplay effects cannot be saved; the geoscape shows why.
             if (campaign.CaptureForSave(out var refusal) is not { } snapshot)
                 throw new InvalidOperationException($"The campaign was not saved: {refusal}");
@@ -132,7 +125,7 @@ internal static class CampaignSdlCommand
             var options = new OxceSaveWriteOptions { GlobeView = new(view.Longitude, view.Latitude, view.Zoom) };
             if (source is null) OxceSaveAdapter.WriteNewCampaignAtomic(path, snapshot, options);
             else OxceSaveAdapter.RewriteLoadedCampaignAtomic(path, snapshot, source, options);
-        }
+        });
 
         static void PrintWarnings(DiagnosticCollector diagnostics)
         {
@@ -157,9 +150,11 @@ internal static class CampaignSdlCommand
             return CampaignUiSession.ForSession(local) with { BattleFeed = feed };
         }
 
-        CampaignUiSession Load()
+        // Refused while the AI's turn runs (ADR 0043), as the save is.
+        CampaignUiSession Load() => HostSaveGuard.Load(hostLoop, LoadNow);
+
+        CampaignUiSession LoadNow()
         {
-            if (hostLoop?.Busy == true) throw new InvalidOperationException($"{SessionReasons.CommandRunning}: the AI's turn is running; load when it ends.");
             var saveDiagnostics = new DiagnosticCollector();
             var restored = OxceSaveAdapter.LoadFile(savePath!, content, new SplitMix64RandomSource(0),
                 new(masterId, activeMods.ToHashSet(StringComparer.Ordinal), Diagnostics: saveDiagnostics) { BattleTerrainFiles = battleFiles });

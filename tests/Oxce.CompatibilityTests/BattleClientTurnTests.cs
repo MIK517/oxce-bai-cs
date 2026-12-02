@@ -5,6 +5,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
+using Oxce.Rendering;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
@@ -163,6 +164,70 @@ public sealed class BattleClientTurnTests
         Assert.Equal(new BattleAiProgress(BattleFaction.Hostile, -1, -1), seen.Shown);
         // A viewer whose faction plays the side is told the counts.
         Assert.Equal(new BattleAiProgress(BattleFaction.Hostile, 1, 0), Assert.Single(reader.SeenByHostile));
+    }
+
+    /// <summary>
+    /// The frozen view as drawn (<c>Map::draw</c>'s hidden movement branch blits <c>BattlescapeMessage</c> over the map while the battlescape's panel stays): while the
+    /// run is open the message band carries STR_HIDDEN_MOVEMENT and STR_THINKING over the last view, every pixel outside it is the frame from before the end turn, and
+    /// the band is gone once the run ends.
+    /// </summary>
+    [Fact]
+    public void TheFrozenViewDrawsTheHiddenMovementMessageOverTheLastFrameOnlyWhileTheRunIsOpen()
+    {
+        var arena = Alive();
+        arena.Battle.AiDecider = new ProgressReader(static () => null, static () => null);
+        var scheduler = new ManualSessionScheduler();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = scheduler };
+        var (handle, context, screen) = Attached(arena, session);
+        using var _ = handle;
+        const int bandTop = 80, bandBottom = 150;
+        static bool InBand(int x, int y) => x < BattlescapeClient.MapWidth && y is >= bandTop and < bandBottom;
+        static byte[] Band(BattlescapeClient drawn) =>
+            [.. Enumerable.Range(bandTop, bandBottom - bandTop).SelectMany(y => Enumerable.Range(0, BattlescapeClient.MapWidth).Select(x => drawn.Frame.GetPixel(x, y)))];
+        var before = screen.Frame.Pixels.ToArray();
+        var width = screen.Frame.Width;
+        // The last view has the map in the band too (the alien's arena is drawn there), so a missing message would leave it as it was.
+        Assert.Contains(Band(screen), static pixel => pixel != BattleUiContext.Color.Frame);
+
+        context.Screens.HandleInput(Key('e'));
+
+        Assert.True(screen.Model.EndTurnOpen);
+        var frozen = screen.Frame.Pixels.ToArray();
+        // Outside the band: the frame from before, the map and the panel alike.
+        for (var index = 0; index < frozen.Length; index++)
+            if (!InBand(index % width, index / width))
+                Assert.True(before[index] == frozen[index], $"pixel ({index % width}, {index / width}) changed outside the message");
+        // The band: the message's background with the two lines in their colours (the localizer's keys are drawn as given).
+        var band = Band(screen);
+        byte[] bandBefore = [.. before.Where((_, index) => InBand(index % width, index / width))];
+        Assert.NotEqual(bandBefore, band);
+        // The message's background hides the map above and below the lines; each line has its text (no progress line: none was published yet).
+        byte[] Rows(int top, int bottom) => [.. Enumerable.Range(top, bottom - top).SelectMany(y => Enumerable.Range(0, BattlescapeClient.MapWidth).Select(x => screen.Frame.GetPixel(x, y)))];
+        Assert.All(Rows(bandTop, 92), static pixel => Assert.Equal(BattleUiContext.Color.Frame, pixel));
+        Assert.All(Rows(120, bandBottom), static pixel => Assert.Equal(BattleUiContext.Color.Frame, pixel));
+        // Each line is its text in its colour group where Map::draw's message puts it: STR_HIDDEN_MOVEMENT orange at 92, STR_THINKING white at 106.
+        var expected = new IndexedSurface(screen.Frame.Width, screen.Frame.Height);
+        context.Font.DrawText(expected, context.Localize("STR_HIDDEN_MOVEMENT"), 16, 92, BattleUiContext.Color.Orange);
+        context.Font.DrawText(expected, context.Localize("STR_THINKING"), 16, 106, BattleUiContext.Color.White);
+        var glyphs = 0;
+        for (var y = 92; y < 120; y++)
+            for (var x = 0; x < BattlescapeClient.MapWidth; x++)
+                if (expected.GetPixel(x, y) is var glyph and not 0)
+                {
+                    glyphs++;
+                    Assert.True(glyph == screen.Frame.GetPixel(x, y), $"pixel ({x}, {y}) is not the message's text");
+                }
+        Assert.True(glyphs > 0);
+        // A tick while the run is open keeps the same frame.
+        Tick(screen);
+        Assert.Equal(frozen, screen.Frame.Pixels.ToArray());
+
+        Assert.True(scheduler.RunNext());
+        Tick(screen);
+
+        // The run is over: the screen's own frame no longer carries the message.
+        Assert.False(screen.Model.EndTurnOpen);
+        Assert.Equal(bandBefore, Band(screen));
     }
 
     [Fact]
