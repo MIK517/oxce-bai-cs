@@ -83,6 +83,9 @@ public sealed class BattleViewModel
     private readonly List<BattlePosition> _waypoints = [];
     private (int X, int Y, bool Force)? _aimTile;
     private int _maxWaypoints, _sprayMax, _skillUnit;
+
+    /// <summary>Whether the host may still keep the aim of the last skill chosen (set with the client's skill aim, cleared when the client ends it at the host).</summary>
+    private bool _hostSkillAim;
     private bool _spraying;
 
     /// <summary>The hand and special buttons' middle click (Ufopaedia), refused by owner.</summary>
@@ -262,6 +265,7 @@ public sealed class BattleViewModel
     {
         Aiming = (used.ItemId, kind);
         AimingSkill = skillId;
+        _hostSkillAim = true;
         _turnOnly = false;
         _skillUnit = unitId;
         Path = null;
@@ -306,6 +310,8 @@ public sealed class BattleViewModel
     {
         if (Menu is not { } menu || menu.Items.All(item => item.Kind != kind)) return false;
         Menu = null;
+        // The menu's action replaces the current action (ActionMenuState sets it anew): a skill's aim the host still keeps ends with it, whatever ended the client's.
+        if (_hostSkillAim) EndHostSkillAim(true);
         switch (kind)
         {
             case BattleAimKind.Prime:
@@ -425,9 +431,10 @@ public sealed class BattleViewModel
     /// Tells the host that the aim of a skill's action ends here (<see cref="CancelAction"/>): the host keeps that aim for its clicks that are not the action's own attack, and only the client
     /// sees the cancel. A refusal (the battle went on without the unit) changes nothing to show.
     /// </summary>
-    private void EndHostSkillAim()
+    private void EndHostSkillAim(bool kept = false)
     {
-        if (Aiming is not null && AimingSkill.Length != 0) _commands.Execute(new CancelAction(_skillUnit));
+        if (kept || (Aiming is not null && AimingSkill.Length != 0)) _commands.Execute(new CancelAction(_skillUnit));
+        _hostSkillAim = false;
     }
 
     /// <summary>

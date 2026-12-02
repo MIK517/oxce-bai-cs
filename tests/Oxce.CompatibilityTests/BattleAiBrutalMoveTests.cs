@@ -394,6 +394,33 @@ public sealed class BattleAiBrutalMoveTests
     }
 
     [Fact]
+    public void UnderTheStrafeOptionTheThinksSearchFromTheWalkTargetIsARunToo()
+    {
+        // AIModule.cpp:3718 passes `bam` to the search from the walk target (targetNodes) whose cost to the unit's start of turn is myTuDistFromTarget. Same arena as the facing test above.
+        var arena = Build(armed: false);
+        arena.Stand(arena.Alien, 20, 10, 6);
+        for (var x = 14; x <= 16; x++)
+            for (var y = 0; y < 30; y++)
+            {
+                if (y == 26) continue;
+                if (y == 8) arena.Map.SetFire(arena.Tile(x, y), 5);
+                else arena.Put(x, y, 0, BattleTilePart.ObjectPart, SolidWall);
+            }
+        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        arena.Alien.TimeUnits = 1;
+        arena.Alien.Energy = 90;
+        Assert.True(arena.Battle.WantToRun(arena.Alien));
+        Think(arena);
+        var (walkTarget, seen) = arena.Battle.LastBrutalTargetSearch!.Value;
+        List<BattleReachableNode> Search(BattleActionMove bam) =>
+            [.. arena.Battle.AiPathfinder.FindReachableNodes(arena.Alien, new BattleActionCost(), true, walkTarget, bam: bam).Nodes];
+        var run = Search(BattleActionMove.Run);
+        Assert.NotEqual(run, Search(BattleActionMove.Normal));
+        Assert.Equal(run, seen);
+    }
+
+    [Fact]
     public void BrutalAiAtTwoMakesEveryHostileUnitALeeroyJenkinsAndOneDoesNot()
     {
         // BattleUnit::isLeeroyJenkins: a hostile unit when brutalAI (or brutalCivilians, a quirk of the reference) is 2: no cover, no peek, the walk towards the enemy and the end of the turn.

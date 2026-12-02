@@ -595,6 +595,21 @@ public sealed class BattleSkillTests
     }
 
     [Fact]
+    public void AGrenadeSkillChosenDuringAnAimWithTooFewTimeUnitsDoesNotArmTheGrenadeAnIntentionalDifference()
+    {
+        // SkillMenuState.cpp:212-215 primes the grenade at 0 even then (it would explode in the hand at the end of the turn); the port keeps it unprimed (ADR 0042).
+        var (arena, gun) = Open(Aim + "  - type: SKILL_THROW\n    targetMode: 6\n    battleType: 4\n    costUse: {time: 9}\n");
+        var grenade = Carry(arena, "GRENADE", "STR_LEFT_HAND");
+        var before = (grenade.FuseTimer, grenade.FuseEnabled);
+        arena.Soldier.TimeUnits = 8;
+        Assert.Null(ChooseAiming(arena, "SKILL_THROW"));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Throw, true), (used.Kind, used.TurnOnly));
+        Assert.Equal(before, (grenade.FuseTimer, grenade.FuseEnabled));
+        Assert.False(grenade.FuseEnabled);
+    }
+
+    [Fact]
     public void ASkillLaunchChecksTheSkillsCostAndNotTheLaunchersOwn()
     {
         const string Launcher = "accuracyAimed: 100\nwaypoints: 3";

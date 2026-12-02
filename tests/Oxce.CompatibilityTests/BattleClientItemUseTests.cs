@@ -583,6 +583,25 @@ public sealed class BattleClientItemUseTests
     }
 
     [Fact]
+    public void AnActionMenuAimStartedAfterTheClientDroppedASkillsAimEndsTheAimTheHostKept()
+    {
+        var (arena, gun) = BattleSkillTests.Open(Aim + Hit, distance: 1);
+        var sent = new List<ICampaignCommand>();
+        var (context, _, model) = ClientOf(arena, sent);
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '1');
+        Press(context, BattlescapeClient.SkillsKey);
+        Press(context, '2');
+        Assert.NotNull(arena.Soldier.SkillAim);
+        // The client's aim ends without telling the host (nothing sent), then a weapon's own aim replaces the action.
+        model.CancelAim();
+        sent.Clear();
+        Pick(context, model, BattleAimKind.AimedShot);
+        Assert.Contains(new CancelAction(arena.Soldier.Id), Of(sent));
+        Assert.Null(arena.Soldier.SkillAim);
+    }
+
+    [Fact]
     public void AHitSkillChosenWhileAnAimIsInProgressStrikesNothingAndItsNextClickOnlyTurnsTheUnit()
     {
         // The skill menu leaves targeting set, handleNonTargetAction does nothing and the click goes through primaryAction's last branch: the unit turns and no melee state runs.

@@ -5,6 +5,9 @@ namespace Oxce.Gameplay.Battles;
 
 internal sealed partial class BattleState
 {
+    /// <summary>The walk target of the brutal think's last search from it (<c>targetNodes</c>) and the nodes it found; for the tests of the search's move type.</summary>
+    internal (BattlePosition WalkTarget, IReadOnlyList<BattleReachableNode> Nodes)? LastBrutalTargetSearch { get; private set; }
+
     /// <summary><c>AIModule::MoveEvaluation</c>: what the brutal think keeps of a tile it scored.</summary>
     private struct BrutalMoveEvaluation
     {
@@ -146,6 +149,7 @@ internal sealed partial class BattleState
             // The search has an alternate start: the reference fills the pathfinder's other node array, so the think's nodes keep the costs and links from the unit.
             var nodes = memory.AllPathFindingNodes;
             float myTuDistFromTarget = TuCostToReachPosition(unit, memory.PositionAtStartOfTurn, targetNodes, null, true);
+            LastBrutalTargetSearch = (walkTarget, targetNodes);
             var corpseTiles = CorpseTiles(nodes);
             var pathThroughLift = false;
             var pathToEnemyPositions = PositionsOnPathTo(targetPosition, nodes);

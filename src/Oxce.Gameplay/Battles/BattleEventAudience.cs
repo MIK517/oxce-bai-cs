@@ -15,7 +15,7 @@ namespace Oxce.Gameplay.Battles;
 /// reference shows these for the selected own unit only) are blanked, and an event about a unit's own state (selection, reserves,
 /// hands, the inventory, a primed item, what a walker spotted, why an attack stopped) reaches the unit's own faction only. A fire
 /// reaches the side on turn and the factions that know its tile (<c>Map::draw</c> draws smoke and fire over a tile X-COM discovered). A blast
-/// (an area explosion: the reference's big explosion, which <c>Map::draw</c> shows wherever it is, with the screen's flash) reaches every
+/// (an area explosion: the reference's big explosion, which <c>Map::draw</c> shows wherever it is; OXCE draws no screen flash) reaches every
 /// viewer, as do the briefing and the battle's start; so does every event this filter has no stamp for and no rule (the campaign's). A battle event with a rule and no stamp
 /// is dropped.
 /// </summary>
@@ -70,7 +70,7 @@ internal static class BattleEventAudience
 
     /// <summary>
     /// The battle's events that name no unit and no place a viewer must know: every viewer gets them. A blast is one: <c>Map::draw</c> sets
-    /// <c>_explosionInFOV</c> for any big explosion (an area blast's, <c>ExplosionBState</c>) wherever it is, and the blast flashes the screen.
+    /// <c>_explosionInFOV</c> for any big explosion (an area blast's, <c>ExplosionBState</c>) wherever it is (<c>setBlastFlash</c> turns the screen flash off).
     /// </summary>
     internal static readonly IReadOnlySet<Type> UnitLess = new HashSet<Type>
     {
