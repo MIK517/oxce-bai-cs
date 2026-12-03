@@ -168,6 +168,12 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
         var result = Context.Commands.Execute(new StartFirstTurn());
         Message = Code(result);
         if (Message.Length != 0) return;
+        // NextTurnState::close ended the battle before it began (no live soldier or alien): the outcome is held and the debriefing is a later slice's.
+        if (result.Events.OfType<BattleOutcomePending>().Any())
+        {
+            Message = BattlescapeClient.OutcomeCode;
+            return;
+        }
         // startFirstTurn reselects the unit standing on the inventory tile; the battlescape shows that one, not the last unit
         // the inventory walk stopped on.
         if (result.Events.OfType<BattleFirstTurnStarted>().FirstOrDefault() is { } started) Context.Model.FollowSelection(started.SelectedUnitId);

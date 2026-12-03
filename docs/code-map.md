@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 315 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 317 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 396 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 397 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -363,7 +363,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 315 files.
+`src/Oxce.Gameplay` - 317 files.
 
 ### `Oxce.Gameplay`
 
@@ -776,6 +776,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleTurnStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a turn ended.
 - `UnitTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit turned (possibly not all the way): its direction now, the eighths it turned and the time units it paid.
 - `UnitKneeled` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit kneeled or stood up (`Kneeling` is whether it kneels now), paying `TimeUnitsSpent`.
+- `AbortMission` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - The abort mission window's OK (`AbortMissionState::btnOkClick`: `setAborted(true)`, then `finishBattle(true, inExit)`): X-COM leaves the...
+- `BattleAbortView` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - What the abort window shows (`AbortMissionState`'s constructor, `AbortMissionState.cpp:70-152`): the units of X-COM in the entrance (the...
 - `IBattlePlayerQueries` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
 - `BattleAiProgress` (record) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them ar...
 - `IBattleAiProgressQuery` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The published progress of the running AI turn.
@@ -1462,7 +1464,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 396 files.
+`tests/Oxce.CompatibilityTests` - 397 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1476,10 +1478,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>387 test classes</summary>
+<details><summary>388 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
+- `BattleAbortTests` ([BattleAbortTests.cs](../tests/Oxce.CompatibilityTests/BattleAbortTests.cs))
 - `BattleAiAttacksTests` ([BattleAiAttacksTests.cs](../tests/Oxce.CompatibilityTests/BattleAiAttacksTests.cs))
 - `BattleAiBrutalAttackTests` ([BattleAiBrutalAttackTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalAttackTests.cs))
 - `BattleAiBrutalMoveScoreTests` ([BattleAiBrutalMoveScoreTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalMoveScoreTests.cs))

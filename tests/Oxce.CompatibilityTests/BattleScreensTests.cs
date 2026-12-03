@@ -387,15 +387,16 @@ public sealed class BattleScreensTests
     }
 
     [Fact]
-    public void ClosingThePreBattleInventoryWithNoLiveSoldiersShowsTheEndOfBattleRefusal()
+    public void ClosingThePreBattleInventoryWithNoLiveSoldiersHoldsTheBattlesOutcome()
     {
         var (_, battle, context) = Open(BattlePhase.Inventory);
         context.Open();
         var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
         Press(context.Screens, Escape);
-        // NextTurnState::close would finish the battle (branch 7); the rules refuse it by name and the inventory stays.
-        Assert.Equal("battle.no-live-soldiers", screen.Message);
+        // NextTurnState::close finishes the battle (the rules record the outcome); the debriefing is a later slice's, so the screen names the hold and stays.
+        Assert.Equal(BattlescapeClient.OutcomeCode, screen.Message);
+        Assert.NotNull(battle.PendingOutcome);
         Assert.Same(screen, context.Screens.Top);
     }
 

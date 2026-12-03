@@ -14,7 +14,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 |---|---|
 | S0 planning | Done (2026-12-03); audited, findings closed |
 | S1 debriefing rule data | Built and audited (2026-12-03) ([S1](#s1--debriefing-rule-data-2026-12-03)) |
-| S2 abort and the other ends | Not started |
+| S2 abort and the other ends | Built (2026-12-03) ([S2](#s2--abort-and-the-other-ends-2026-12-03)) |
 | S3 the debriefing up to the units loop | Not started |
 | S4 the recovery routines | Not started |
 | S5a the units loop | Not started |
@@ -106,9 +106,9 @@ are closed in the plan's branch decisions and slices, and in this record:
 | Refusal | From | Retired by |
 |---|---|---|
 | `battle.outcome-unsupported` (commands and saves after the outcome is pending) | branch 6 S9, S11 | S7: replaced by the permanent hold `battle.outcome-pending` until `FinishBattle` |
-| `battle.abort-unsupported` (the client's abort button) | branch 3 | S2 adds the rules (`AbortMission`); S9 retires the client's refusal |
-| `battle.no-live-aliens` (the briefing with no live alien after the spawns) | branch 3 | S2: the aliens' crash records the outcome |
-| `battle.no-live-soldiers` (the first turn with no live soldier) | branch 3 | S2: the first turn's close records the outcome |
+| `battle.abort-unsupported` (the client's abort button) | branch 3 | Rules: S2 added `AbortMission` and `QueryAbort`. Client: S9 retires the button's refusal |
+| `battle.no-live-aliens` (the briefing with no live alien after the spawns) | branch 3 | Retired by S2: the aliens' crash records the outcome |
+| `battle.no-live-soldiers` (the first turn with no live soldier) | branch 3 | Retired by S2: the first turn's close records the outcome |
 | The client's `OutcomeCode` (`BattlescapeClient`, the pending outcome shown with branch 7's refusal) | branch 6 S26 | S9 |
 | "Crashed UFO battlescape transitions require tactical simulation." (the world's tick) | Phase 6 ([plan](phase-7-plan.md#inherited-refusals)) | S3 |
 | Surrender's effect on the debriefing (captured surrendering units) | branch 6 (its "Out of scope") | S4 (`recoverAlien`), S5a (the units loop) |
@@ -171,18 +171,77 @@ deployment field (events, cutscenes, next stage), item recovery field, unit valu
 The psi requirements are replayed per ruleset file as `loadFile` refreshes them (`CampaignStartRuleCatalog.PsiRequirements`, over the composer's per-file `FacilityHistory`): kept when a later file leaves no psi laboratory. Not tested: the default mission ratings' text and thresholds, which are
 `DebriefingState::init`'s (S6). No refusal retired and none added.
 
+## S2 — Abort and the other ends (2026-12-03)
+
+Reference: `AbortMissionState.cpp` (constructor, `btnOkClick`), `BattlescapeGame.cpp` (`tallyUnits`, `tallySummonedVIPs`,
+`removeSummonedPlayerUnits`), `BattlescapeState.cpp` (`finishBattle` up to the next stage, `allowButtons`), `BriefingState.cpp`
+(`btnOkClick`), `AliensCrashState.cpp`, `NextTurnState.cpp` (`close`), `SavedBattleGame.cpp` (`setAborted`, `addSavedVIP`,
+`addLostVIP`, `addWaitingOutsideVIP`), `TileEngine.cpp` (`itemDrop`), `BattleUnit.cpp` (`isInExitArea`, `removeSpecialWeapons`).
+Decision: [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md) (the crash, and the old save's map script).
+
+What the battle gained:
+- **`BattleTally`** counts `InEntrance`, `InField`, `VipInEntrance`, `VipInExit` and `VipInField` with `tallyUnits`' branches (the
+  entrance by the floor's START_POINT, the exit by END_POINT with a banned unit in the field, a unit on no tile in the field,
+  the summoned player-controlled VIPs by place and nothing else; a summoned unit that is no VIP is skipped).
+- **`RecordOutcome`** (`BattleEnds.cs`, `BattleTurns.cs`) is the one place that records the pending outcome, its event and
+  `BattleState.Aborted` (`setAborted`: the save's flag, set for FORCE_ABORT, FORCE_LOSE and the abort; runtime state like the
+  outcome, never saved). `BattleOutcomePending` gained `Crash`.
+- **`AbortMission(UnitId)`** (`IUnitCommand`, not a background command): refused with `battle.selection-unavailable` before the
+  first turn and off X-COM's turn, `battle.selection-unit-unknown` for a unit that is not a live X-COM unit of the side, and
+  `battle.outcome-unsupported` once any outcome is pending. It records `(true, true, tally.InExit)`; nothing else changes.
+- **`QueryAbort(viewer)`** (`IBattleQuery`, `IBattlePlayerQueries`) returns `BattleAbortView`: the entrance, exit and outside
+  counts with their VIPs, `InCraft` (the last used map script has an `addCraft`, or the mission has no deployment or script),
+  `ExitShown` (a next stage or exit escape and an END_POINT floor on the map, or a unit in the exit) and `LinesShown` (false
+  for `STR_BASE_DEFENSE`). Null for a viewer that is not X-COM's, off its turn, before the first turn and with an outcome pending.
+- **The crash:** `ConfirmBriefing` no longer refuses with no live alien. It spawns, tallies and records the crash outcome
+  (`BriefingConfirmed`, then `BattleOutcomePending { Crash }`); the trial spawn no longer returns `battle.no-live-aliens`
+  and skips the first turn's script check when no alien is left. The battle stays in `Briefing` with the outcome pending.
+- **The first turn's close:** `StartFirstTurn` no longer refuses with no live soldier. After the first turn it runs
+  `NextTurnState::close`'s end check (`CloseFirstTurn`: no live soldier, or no live alien unless the mission needs more),
+  so `BattleFirstTurnStarted` is followed by `BattleOutcomePending`. The first turn's other events stay hidden.
+- **`FinishBattleUnits`** (state-level, called by S7's `FinishBattle`): civilians and summoned units that are up drop the
+  borrowed X-COM items and carried units through `ItemDrop`; `TallySummonedVips` (saved, lost or waiting outside by escape
+  type, the unit rule's `value` as the score); `RemoveSummonedPlayerUnits` (the special weapons, inventories and body items
+  removed with the unit, a recoverable unit resummoned as a bare neutral fake civilian on no tile numbered after the last unit left).
+- **The client** shows `OutcomeCode` on the briefing and inventory screens when the confirmation or the first turn ends in
+  an outcome and stays on that screen; the abort key stays `battle.abort-unsupported` until S9.
+
+Tests (`BattleAbortTests`, 13): the tally's places with banned, summoned, VIP and dead units; the exit line for each escape type, a
+next stage, an unknown mission, a map with no exit and a unit standing in it; the entrance label for `CRAFTED` and a script
+without `addCraft`; the base defense; the window only for X-COM on its turn; the abort's outcome with the exit count and the
+holds after it; the abort's refusals; the first turn's close with no live alien; the dropped equipment; the VIPs by every escape
+type and place; summoned units removed and resummoned; the crash outcome. `BattleFirstTurnTests` (no alien after the spawns,
+a sole alien out, a sole surrendering alien, the soldiers all dead before the first turn), `BattleScreensTests`,
+`BattleInventoryTests`, `BattleTurnEndTests` (`Aborted` per chrono trigger) and the private staged-crash test follow the new
+outcome. Retired: `battle.no-live-aliens` and `battle.no-live-soldiers`. Added: none.
+
+Audit closures (2026-12-03): H1 `QueryAbort` tallies with `Tally(record: false)` (the surrender decisions worked out, not stored;
+test: revision, save and stream unchanged). M1 the briefing decides the crash on a copy first (`CrashComes`), so the wave and first-turn
+script refusals are not asked for it (test with a bound `newTurnUnit` script; ADR 0044 reworded). M2 tests for the out and tileless
+civilian, the carried body, the unconscious body item, the special weapon and the VIP with no unit rule. M3 the old save's script and
+an unknown script, by restoring a changed save. M4 the session test for another player's unit. L1-L5: stale comments, the test summary,
+the S5a wording, `StartPointTile` and `EndPointTile` together in `BattleFirstTurn.cs`, the AI-state comment.
+
+Left for the owning slice: the next stage's branch of `finishBattle` and the cutscene (S7, S8a, S8b), the
+`returnFromMissionUnit` refusal at the briefing, the end of turn and the abort (S5a), the client's abort window and crash screen (S9).
+
 ## Next
 
-1. **S2, abort and the other ends** (`docs/phase-7-plan.md`, slice S2). What S1 leaves to build on: the
-   debriefing's deployment, item, unit and craft fields are in the runtime rules (`RuntimeAlienDeploymentRule.Debriefing`,
-   `RuntimeItemRule.Recovery`, `RuntimeUnitRule.Value` and `CivilianRecoveryType`, `RuntimeCraftRule.KeepCraftAfterFailedMission`,
-   `RuntimeCampaignSettings.Debriefing` and `PsiRequirements`), so S2 needs no rule data; S2's `QueryAbort` reads the deployment's
-   `NextStage` from `RuntimeAlienDeploymentRule.Debriefing` (S1 added it) and the escape type and the map script's commands from the
-   battle's existing projections (`RuntimeDeploymentBattle`). Still missing (S3 on): `tallyUnits`' entrance, field and VIP counts, `Base::cleanupPrisons`,
-   `postMissionProcedures`, `SoldierDiary::updateDiary`, `handlePromotions` and `nextStage`; `oxceAutomaticPromotions` and
-   `fieldPromotions` join `CampaignOptions` in S6. The recovery order of `recoveryTransformations` is by item name (the
-   reference's map is ordered by pointer, so any order is the port's); the draws must follow the order S4 documents.
-2. **S3–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order,
-   which tests drive directly. S7 registers `FinishBattle` over it. S8a needs S7's interim refusal in place, and S8b retires
-   it. S9 and S10b are the client; S10a is the containment decision. S11 is the acceptance and records the timings.
+1. **S3, the debriefing up to the units loop** (`docs/phase-7-plan.md`, slice S3), as the state-level entry `BattleDebriefing`.
+   What S1 and S2 leave to build on: the debriefing's deployment, item, unit and craft fields are in the runtime rules (S1:
+   `RuntimeAlienDeploymentRule.Debriefing`, `RuntimeItemRule.Recovery`, `RuntimeUnitRule.Value` and `CivilianRecoveryType`,
+   `RuntimeCraftRule.KeepCraftAfterFailedMission`, `RuntimeCampaignSettings.Debriefing` and `PsiRequirements`); the battle holds
+   `PendingOutcome` (`BattleOutcome`: `SaveAborted`, `FinishAbort`, `Count`, `Crash`), `Aborted`, the VIP counters filled by
+   `TallySummonedVips`, and `FinishBattleUnits` for the units part of `finishBattle` (the crash outcome skips it, and `FinishBattle`
+   (S7) must call it for every other outcome before the debriefing). The tally has the entrance, field and VIP counts.
+   Still missing (S3 on): `Base::cleanupPrisons`, `postMissionProcedures`, `SoldierDiary::updateDiary`, `handlePromotions` and
+   `nextStage`; `oxceAutomaticPromotions` and `fieldPromotions` join `CampaignOptions` in S6. The recovery order of
+   `recoveryTransformations` is by item name (the reference's map is ordered by pointer, so any order is the port's); the draws
+   must follow the order S4 documents. ADR 0044 still owes S3's records (a landed UFO's `ufoShotDown`, a missing module map block)
+   and ADR 0039's line pointing there.
+2. **S4–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order,
+   which tests drive directly. S7 registers `FinishBattle` over it and replaces `battle.outcome-unsupported` (still the hold for
+   commands and saves with an outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's
+   interim refusal in place, and S8b retires it. S9 and S10b are the client (the abort window from `QueryAbort`, the crash
+   screen); S10a is the containment decision. S11 is the acceptance and records the timings.
 3. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

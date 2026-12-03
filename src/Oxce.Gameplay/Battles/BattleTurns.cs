@@ -11,9 +11,10 @@ namespace Oxce.Gameplay.Battles;
 /// What <c>BattlescapeGame::endTurn</c> hands to the end of the battle: the save's aborted flag (<c>setAborted</c>: set for FORCE_ABORT and FORCE_LOSE),
 /// <c>finishBattle</c>'s <c>abort</c> argument (true only for FORCE_ABORT; FORCE_LOSE finishes with false and no unit in the exit, which picks the lose
 /// cutscene) and the count of units the debriefing treats as in the exit area (or alive). Recorded on the battle
-/// (<see cref="BattleState.PendingOutcome"/>); the debriefing is branch 7's.
+/// (<see cref="BattleState.PendingOutcome"/>); the debriefing is branch 7's. <paramref name="Crash"/> is the briefing's end, where every alien died in the
+/// crash: <c>AliensCrashState</c> goes to the debriefing and <c>finishBattle</c> never runs.
 /// </summary>
-internal readonly record struct BattleOutcome(bool SaveAborted, bool FinishAbort, int Count);
+internal readonly record struct BattleOutcome(bool SaveAborted, bool FinishAbort, int Count, bool Crash = false);
 
 /// <summary>
 /// What the end of a side's turn did (<see cref="BattleState.EndTurn"/>): the side and turn that follow, the units it took out, the tally its end
@@ -44,6 +45,24 @@ internal sealed partial class BattleState
 
     /// <summary>The battle's finish, once the end of a turn found the battle over; null while it goes on (branch 7 consumes it).</summary>
     internal BattleOutcome? PendingOutcome { get; private set; }
+
+    /// <summary>
+    /// The battle's end, recorded where the reference calls <c>finishBattle</c> (or goes to the aliens' crash screen): <c>setAborted</c> as the outcome says, the pending
+    /// outcome and its event. <c>FinishBattle</c> consumes it; nothing else runs in the battle meanwhile (ADR 0044).
+    /// </summary>
+    private void RecordOutcome(BattleOutcome outcome)
+    {
+        PendingOutcome = outcome;
+        Aborted = outcome.SaveAborted;
+        Events.Add(new BattleOutcomePending(outcome.SaveAborted, outcome.FinishAbort, outcome.Count) { Crash = outcome.Crash });
+        MarkChanged();
+    }
+
+    /// <summary>
+    /// SavedBattleGame::isAborted: the mission was aborted (the abort window, or the turn limit's FORCE_ABORT and FORCE_LOSE). Runtime state: the pending outcome that
+    /// carries it is never saved, and the next stage clears it.
+    /// </summary>
+    internal bool Aborted { get; private set; }
 
     /// <summary>The side whose turn follows the current one: X-COM, then the aliens, then the neutral side.</summary>
     internal BattleFaction NextSide => Side switch
@@ -133,9 +152,7 @@ internal sealed partial class BattleState
         }
         if (outcome is { } finished)
         {
-            PendingOutcome = finished;
-            Events.Add(new BattleOutcomePending(finished.SaveAborted, finished.FinishAbort, finished.Count));
-            MarkChanged();
+            RecordOutcome(finished);
             return new BattleTurnEnd(Side, Turn, casualties, tally, BattleComplete(tally), finished);
         }
         return new BattleTurnEnd(Side, Turn, casualties, tally, BattleComplete(tally), null);

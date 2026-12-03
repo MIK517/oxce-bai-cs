@@ -16,6 +16,9 @@ public interface IBattlePlayerQueries
     CampaignReason? Refusal { get; }
 
     BattleOverview? QueryBattle();
+
+    /// <summary>The abort window's numbers for this player's viewer, or null (see <see cref="IBattleQuery.QueryAbort"/>).</summary>
+    BattleAbortView? QueryAbort();
     BattleBriefing? QueryBriefing();
     BattleSelectionView? QuerySelection();
     BattleLevelView? QueryLevel(int level);

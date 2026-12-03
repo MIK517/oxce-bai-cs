@@ -47,6 +47,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleOverview? QueryBattle() => Live is { } viewer ? _host.QueryBattle(viewer) : null;
 
+    public BattleAbortView? QueryAbort() => Live is { } viewer ? _host.QueryAbort(viewer) : null;
+
     public BattleBriefing? QueryBriefing() => Live is null ? null : _host.QueryBriefing();
 
     public BattleSelectionView? QuerySelection() => Live is { } viewer ? _host.QuerySelection(viewer) : null;

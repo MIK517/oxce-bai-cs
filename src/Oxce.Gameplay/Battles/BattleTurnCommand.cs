@@ -157,10 +157,7 @@ internal sealed partial class BattleState
         var tally = Tally();
         var killingAllAliensIsNotEnough = ObjectiveType == MustDestroyObjective || VipSurvivalPercentage > 0 && VipEscapeType != 0;
         if (!(!killingAllAliensIsNotEnough && tally.LiveAliens == 0 || tally.LiveSoldiers == 0)) return false;
-        var outcome = new BattleOutcome(false, false, tally.LiveSoldiers);
-        PendingOutcome = outcome;
-        Events.Add(new BattleOutcomePending(false, false, tally.LiveSoldiers));
-        MarkChanged();
+        RecordOutcome(new BattleOutcome(false, false, tally.LiveSoldiers));
         return true;
     }
 }

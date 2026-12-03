@@ -575,12 +575,12 @@ public sealed class BattleTurnEndTests
     [Fact]
     public void AnAutoSurrenderingAlienSurrendersInTheFirstTallyWithNothingDoneToIt()
     {
-        // The briefing's tally is that of the end of a turn: the only alien surrenders at once, so the battle has none and refuses to start.
+        // The briefing's tally is that of the end of a turn: the only alien surrenders at once, so the battle has none and ends in the aliens' crash.
         var rules = SightRules(0, unitExtra: "    autoSurrender: true\n");
         var (campaign, _) = Requested(rules + "\nsurrenderMode: 1\n", "UFO_SUITED");
         Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-        Assert.Equal("battle.no-live-aliens", Refusal(campaign, new ConfirmBriefing()));
+        Assert.Contains(campaign.Execute(new ConfirmBriefing()).Events, static raised => raised is BattleOutcomePending { Crash: true });
         Assert.True(BattleStartTests.Battle(campaign).Units.Single(static unit => unit.OriginalFaction == BattleFaction.Hostile).IsSurrendering);
     }
 
@@ -674,6 +674,8 @@ public sealed class BattleTurnEndTests
             var end = End(arena);
             Assert.Equal(expected, end.Outcome);
             Assert.Equal(expected, arena.Battle.PendingOutcome);
+            // setAborted: the save's flag follows the outcome.
+            Assert.Equal(expected.SaveAborted, arena.Battle.Aborted);
         }
     }
 

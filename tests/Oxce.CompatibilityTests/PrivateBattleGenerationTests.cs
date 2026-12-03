@@ -135,7 +135,7 @@ public sealed class PrivateBattleGenerationTests
     /// Phase 7 branch 5 S11: none of branch 1's battles is a crashed UFO's, so the farm landing of UFO <c>Begining.sav</c> is staged as one: the landed UFO of the
     /// deployment request is crashed before the battle starts (the same site, the same deployment; the deployment request was made for the landing, so the battle keeps
     /// the landing's mission type, which the reference never pairs with a crashed UFO). The generator explodes the UFO's power sources (<c>explodePowerSources</c>) before the
-    /// briefing. Every seed tried leaves no live alien, so the briefing refuses the battle with <c>battle.no-live-aliens</c> (a ported rule) and nothing is played, fired or
+    /// briefing. Every seed tried leaves no live alien, so the briefing ends in the aliens' crash (the outcome is recorded) and nothing is played, fired or
     /// reloaded; a seed that plays on would run the briefing and the first turn, as the other battles do (with no reload check: no reference save exists before the battlescape's
     /// constructor has finished the units a blast took out).
     /// </summary>
@@ -155,7 +155,7 @@ public sealed class PrivateBattleGenerationTests
                 World = snapshot.World with { Ufos = [.. snapshot.World.Ufos.Select(static ufo => ufo.Status == UfoStatus.Landed ? ufo with { Status = UfoStatus.Crashed } : ufo)] },
             };
             // A blast of 180 to 250 in a radius of 10 takes the aliens beside it out, and a battle with no live alien is refused at the briefing (a ported rule, and the
-            // outcome of every seed tried here for this farm): the briefing either refuses for that or plays on.
+            // outcome of every seed tried here for this farm): the briefing either ends in the crash for that or plays on.
             var generated = 0;
             var played = false;
             for (var seed = 17; seed < 25 && !played; seed++)
@@ -173,7 +173,7 @@ public sealed class PrivateBattleGenerationTests
                 // (No AssertReloads here: a unit a blast took out is the battlescape's to finish, so a reload before the briefing finishes it, as the reference's constructor
                 // does, and the nodes it makes dangerous differ from the generated battle's. The briefing and first turn resolve it before the save.)
                 var refusal = AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle, " (crashed UFO)");
-                Assert.True(refusal is null or "battle.no-live-aliens", $"Seed {seed}: {refusal}");
+                Assert.True(refusal is null or AliensCrash, $"Seed {seed}: {refusal}");
                 played = refusal is null;
             }
             Assert.True(generated > 0, "No seed exploded a power source.");
@@ -321,6 +321,9 @@ public sealed class PrivateBattleGenerationTests
         Assert.Null(reloaded.QuerySaveRefusal());
     }
 
+    /// <summary>What <see cref="AssertPlaysOrIsRefusedAtTheBriefing"/> returns for a battle whose aliens all died in the crash.</summary>
+    private const string AliensCrash = "aliens-crash";
+
     /// <summary>
     /// Phase 7 branch 3 S7 acceptance: the generated battle passes the briefing, the pre-battle inventory and
     /// <c>startFirstTurn</c> through the screens on one stack, is shown in the battlescape for the local player, is saved
@@ -335,6 +338,14 @@ public sealed class PrivateBattleGenerationTests
         Assert.IsType<BattleBriefingScreen>(context.Screens.Top);
         Press(context.Screens, 13);
         // A refusal of a later branch (gravity, scripts) leaves the battle in its briefing with the code on the screen; it still saves and reloads into the briefing.
+        // No live alien after the spawns ends the battle in the aliens' crash (the outcome is recorded; the debriefing is a later slice's): the briefing holds, and the battle is not saved.
+        if (battle.PendingOutcome is { Crash: true })
+        {
+            Assert.Equal(BattlePhase.Briefing, battle.Phase);
+            Assert.Equal(BattlescapeClient.OutcomeCode, ((BattleBriefingScreen)context.Screens.Top).Message);
+            Assert.NotNull(campaign.QuerySaveRefusal());
+            return AliensCrash;
+        }
         if (context.Screens.Top is BattleBriefingScreen refused) return AssertRefusedAtTheBriefing(loaded, campaign, battle, refused);
         Assert.Equal(BattlePhase.Inventory, battle.Phase);
         Press(context.Screens, 27);

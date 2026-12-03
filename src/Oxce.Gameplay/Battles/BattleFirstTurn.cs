@@ -9,9 +9,11 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// BattlescapeGame::tallyUnits' counts: live aliens (units of the aliens' side), live X-COM soldiers, and the soldiers standing in the exit area
-/// that stay in the next stage (<c>inExit</c>, which a forced abort reports).
+/// that stay in the next stage (<c>inExit</c>, which a forced abort reports). The abort window's counts are the rest: X-COM's units in the entrance area, in
+/// the field (outside both areas, or in the exit and banned in the next stage), and the summoned VIPs in each place (<c>vipIn…</c>).
 /// </summary>
-internal readonly record struct BattleTally(int LiveAliens, int LiveSoldiers, int InExit = 0);
+internal readonly record struct BattleTally(int LiveAliens, int LiveSoldiers, int InExit = 0, int InEntrance = 0, int InField = 0, int VipInEntrance = 0,
+    int VipInExit = 0, int VipInField = 0);
 
 /// <summary>
 /// The briefing and the first turn (Phase 7 branch 3 S3): <c>BriefingState</c>'s naming, <c>spawnFromPrimedItems</c>,
@@ -68,13 +70,19 @@ internal sealed partial class BattleState
     /// capturable one that <see cref="IsSurrendering"/> (which keeps its decision for the turn, as the reference does). A summoned X-COM unit counts
     /// for nothing; the others count as soldiers (or as aliens while mind controlled) and, standing on an exit tile, as in the exit
     /// (<see cref="BattleTally.InExit"/>: the units of the end point that stay in the next stage). The entrance, field and VIP counts only feed the
-    /// abort screen's lines (branch 7).
+    /// abort screen's lines: a summoned VIP is counted by place and nothing else, and a unit in the exit that the next stage bans is in the field.
     /// </summary>
-    internal BattleTally Tally()
+    /// <param name="record">False for a read-only query: the surrender decisions are worked out but not stored on the units.</param>
+    internal BattleTally Tally(bool record = true)
     {
         var aliens = 0;
         var soldiers = 0;
         var inExit = 0;
+        var inEntrance = 0;
+        var inField = 0;
+        var vipInEntrance = 0;
+        var vipInExit = 0;
+        var vipInField = 0;
         var surrenderMode = Rules?.Campaign.Combat.SurrenderMode ?? 0;
         foreach (var unit in _units)
         {
@@ -85,7 +93,7 @@ internal sealed partial class BattleState
                 {
                     // don't count psi-captured units
                 }
-                else if (IsSurrenderingNow(unit, surrenderMode) && IsCapturable(unit))
+                else if (IsSurrenderingNow(unit, surrenderMode, record) && IsCapturable(unit))
                 {
                     // don't count surrendered units
                 }
@@ -94,33 +102,51 @@ internal sealed partial class BattleState
                     aliens++;
                 }
             }
-            else if (unit.OriginalFaction == BattleFaction.Player && !unit.SummonedPlayerUnit)
+            else if (unit.OriginalFaction == BattleFaction.Player)
             {
-                if (unit.Position is { } at && Map.FloorSpecialType(Map.TileIndex(at)) == EndPointTileType && !unit.BannedInNextStage) inExit++;
+                var area = unit.Position is { } at ? Map.FloorSpecialType(Map.TileIndex(at)) : -1;
+                if (unit.SummonedPlayerUnit)
+                {
+                    // Used only for the abort window: the player-controlled VIPs, not the civilian ones.
+                    if (!unit.IsVip) continue;
+                    if (area == StartPointTile) vipInEntrance++;
+                    else if (area == EndPointTile && !unit.BannedInNextStage) vipInExit++;
+                    else vipInField++;
+                    continue;
+                }
+                if (area == StartPointTile) inEntrance++;
+                else if (area == EndPointTile && !unit.BannedInNextStage) inExit++;
+                else inField++;
                 if (unit.Faction == BattleFaction.Player) soldiers++;
                 else aliens++;
             }
         }
-        return new(aliens, soldiers, inExit);
+        return new(aliens, soldiers, inExit, inEntrance, inField, vipInEntrance, vipInExit, vipInField);
     }
 
+    /// <summary>SpecialTileType START_POINT: the tiles of the entrance area.</summary>
+    internal const int StartPointTile = 1;
+
     /// <summary>SpecialTileType END_POINT: the tiles of the exit area.</summary>
-    internal const int EndPointTileType = 13;
+    internal const int EndPointTile = 13;
 
     /// <summary>
     /// BattlescapeGame::isSurrendering: a unit that has decided to surrender this turn keeps its decision; under the mod's surrender mode an
     /// auto-surrendering unit does, mode 1 a unit that can surrender and panics or runs berserk, mode 2 one that can and wants to, and mode 3 one
     /// with empty hands that wants to. The decision is kept on the unit (<see cref="BattleUnit.IsSurrendering"/>) until its next turn.
     /// </summary>
-    private bool IsSurrenderingNow(BattleUnit unit, int surrenderMode)
+    private bool IsSurrenderingNow(BattleUnit unit, int surrenderMode, bool record = true)
     {
         if (unit.IsSurrendering) return true;
         var rule = unit.UnitRule;
         // The reference reads the unit rule of a unit that began as an alien, which always has one.
         if (surrenderMode > 0 && rule is { AutoSurrender: true })
         {
-            unit.IsSurrendering = true;
-            MarkChanged();
+            if (record)
+            {
+                unit.IsSurrendering = true;
+                MarkChanged();
+            }
             return true;
         }
         var surrenders = surrenderMode switch
@@ -130,12 +156,12 @@ internal sealed partial class BattleState
             3 => HandWeapon(unit, LeftHand) is null && HandWeapon(unit, RightHand) is null && unit.WantsToSurrender,
             _ => false,
         };
-        if (surrenders)
+        if (surrenders && record)
         {
             unit.IsSurrendering = true;
             MarkChanged();
         }
-        return unit.IsSurrendering;
+        return surrenders || unit.IsSurrendering;
     }
 
     /// <summary>
@@ -212,14 +238,6 @@ internal sealed partial class BattleState
             2 => BattleFaction.Neutral,
             _ => BattleFaction.Hostile,
         };
-
-    /// <summary>Whether a primed item could spawn a live alien (a unit on the aliens' side, drawn with a chance over 0).</summary>
-    internal bool PrimedSpawnsMayAddAliens() =>
-        PrimedSpawnItems().Any(item =>
-        {
-            var rule = item.BattleRule;
-            return rule.SpawnUnit.Length != 0 && rule.SpawnUnitChance > 0 && SpawnFaction(OwnerOf(item), rule) == BattleFaction.Hostile;
-        });
 
     /// <summary>BattlescapeGame::spawnNewUnit(item): the briefing's form, for a primed item lying on its tile (its owner's faction for -1).</summary>
     private bool SpawnNewUnit(BattleItem item, RuntimeBattleItem rule, UnitEquipment equipment, int difficulty,

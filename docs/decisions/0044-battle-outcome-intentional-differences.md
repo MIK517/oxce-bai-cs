@@ -39,9 +39,24 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 `RuntimeDeploymentDebriefing` keeps the name and an unresolved reference, as Phase 6 does for
 `unlockedResearchOnDespawn`; the weights of the events keep their names in order and leave out zero weights.
 
+## The aliens' crash, the abort window and the old save's map script (S2)
+
+- **The crash is an outcome of its own.** `BriefingState::btnOkClick` deletes the battlescape and pushes `AliensCrashState` when
+  the tally after the primed items' spawns has no live alien (`BriefingState.cpp:294-301`); its OK pushes the debriefing directly
+  (`AliensCrashState.cpp:80-84`), so `finishBattle` never runs. The port records it where the briefing is confirmed
+  (`BattleOutcomePending { Crash = true }`: not aborted, no count), with the spawns already made as in the reference, and the
+  battle stays in its briefing with the outcome pending: every battle command is refused with `battle.outcome-unsupported` and
+  saving too, until `FinishBattle` (S7) consumes it. The crash has no first turn and no start wave, so a trial on a copy of the battle
+  decides it first (the casualty check and the spawns leave no live alien) and the wave and first-turn script refusals are not asked
+  for it; a battle that goes on is checked as before.
+- **The abort window's entrance label for a save with no recorded map script.** `AbortMissionState` falls back to
+  `deployment->getRandomMapScript()` when the battle records no last used map script (an old save), which draws from the stream
+  when the deployment lists several scripts. A query must not draw, so the port reads the first listed script (or the single
+  `script`). Every battle the port generates, and every save it writes, records its script, so only a reference save from before
+  the field existed meets this.
+
 ## What is not decided here
 
-The plan names more differences that belong to later slices and are recorded when they are built: the aliens' crash and
-`finishBattle` (S2), a landed UFO's `ufoShotDown` and a facility whose module map block is missing (S3), the hostile unit
+The plan names more differences that belong to later slices and are recorded when they are built: a landed UFO's `ufoShotDown` and a facility whose module map block is missing (S3), the hostile unit
 that recovers nothing (S4), the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),
 the pending containment decision and the hold it puts on time and saves (S10a).

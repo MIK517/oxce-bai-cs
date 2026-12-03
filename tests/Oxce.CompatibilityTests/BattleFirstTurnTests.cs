@@ -382,39 +382,46 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void ABattleWithoutLiveAliensAfterItsSpawnsIsRefusedBeforeAnyChange()
+    public void ABattleWithoutLiveAliensAfterItsSpawnsEndsInTheAliensCrash()
     {
-        // No alien alive and no spawn that could add one: nothing spawns at all, or the spawn is X-COM's, or its chance is 0.
+        // No alien alive and no spawn that could add one: nothing spawns at all, or the spawn is X-COM's, or its chance is 0. BriefingState::btnOkClick spawns,
+        // tallies and pushes AliensCrashState (no battlescape, no first turn, no finishBattle): the outcome is recorded as a crash, not aborted, with no count.
         foreach (var rules in new[] { Rules.Replace("fuseTimers: {GRENADE: [3, 3]}", "fuseTimers: {GRENADE: [0, 0]}", StringComparison.Ordinal),
                      SpawnRules(faction: 0), SpawnRules(faction: 2), SpawnRules(chance: 0) })
         {
             var (campaign, battle) = Begun(rules, "UFO_ARMORY");
             KillTheAliens(battle);
-            var before = (campaign.Random.State, battle.Units.Count, battle.Items.Count);
-            Assert.Equal("battle.no-live-aliens", Refusal(campaign, new ConfirmBriefing()));
-            Assert.Equal(before, (campaign.Random.State, battle.Units.Count, battle.Items.Count));
+            var events = campaign.Execute(new ConfirmBriefing()).Events;
+            Assert.IsType<BriefingConfirmed>(events[0]);
+            Assert.Equal(new BattleOutcomePending(false, false, 0) { Crash = true }, Assert.IsType<BattleOutcomePending>(events[1]));
+            Assert.Equal(2, events.Count);
+            Assert.Equal(new BattleOutcome(false, false, 0, Crash: true), battle.PendingOutcome);
+            Assert.False(battle.Aborted);
             Assert.Equal(BattlePhase.Briefing, battle.Phase);
+            // Nothing runs after the crash: the confirmation is not repeated, and the battle is not saved.
+            Assert.Equal("battle.outcome-unsupported", Refusal(campaign, new ConfirmBriefing()));
+            Assert.Equal(BattleFlowReasons.OutcomeUnsupported.Text, campaign.QuerySaveRefusal());
         }
-        // A spawn that might add an alien but does not (one chance in a hundred): the trial spawn on a copy shows it, the battle is refused
-        // and the stream is as it was; when the draw does succeed the battle is played.
+        // A spawn that might add an alien but does not (one chance in a hundred): the spawn is made, and the briefing ends in the crash; when the draw does succeed
+        // the battle is played.
         var refused = 0;
         for (ulong seed = 1; seed <= 12; seed++)
         {
             var (campaign, battle) = Begun(SpawnRules(chance: 1), "UFO_ARMORY");
             KillTheAliens(battle);
             campaign.Random.Restore(seed);
-            var before = (campaign.Random.State, battle.Units.Count, battle.Items.Count(static item => item.ItemType == "GRENADE" && item.Tile is not null));
             var events = campaign.Execute(new ConfirmBriefing()).Events;
-            if (events.OfType<CampaignActionBlocked>().SingleOrDefault() is { } blocked)
+            if (events.OfType<BattleOutcomePending>().SingleOrDefault() is { } crash)
             {
                 refused++;
-                Assert.Equal("battle.no-live-aliens", blocked.Code);
-                Assert.Equal(before, (campaign.Random.State, battle.Units.Count, battle.Items.Count(static item => item.ItemType == "GRENADE" && item.Tile is not null)));
+                Assert.True(crash.Crash);
                 Assert.Equal(BattlePhase.Briefing, battle.Phase);
+                Assert.Equal(0, battle.Tally().LiveAliens);
             }
             else
             {
                 Assert.True(battle.Tally().LiveAliens > 0);
+                Assert.Null(battle.PendingOutcome);
             }
         }
         Assert.True(refused > 0);
@@ -436,10 +443,10 @@ public sealed class BattleFirstTurnTests
             var alien = battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Hostile);
             make(alien);
             var others = battle.Units.Count(unit => unit != alien && unit.OriginalFaction == BattleFaction.Hostile && !unit.IsOut);
-            var result = campaign.Execute(new ConfirmBriefing()).Events.Single();
-            // A battle whose only alien fell has none left to fight.
-            if (others == 0) Assert.Equal("battle.no-live-aliens", Assert.IsType<CampaignActionBlocked>(result).Code);
-            else Assert.IsType<BriefingConfirmed>(result);
+            var events = campaign.Execute(new ConfirmBriefing()).Events;
+            // A battle whose only alien fell has none left to fight: it ends in the crash.
+            Assert.IsType<BriefingConfirmed>(events[0]);
+            Assert.Equal(others == 0, events.OfType<BattleOutcomePending>().Any(static outcome => outcome.Crash));
             Assert.Equal(status, alien.Status);
             Assert.Null(alien.Position);
         }
@@ -875,13 +882,20 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void ABattleWithoutLiveSoldiersDoesNotStart()
+    public void ABattleWithoutLiveSoldiersEndsAtTheFirstTurnsClose()
     {
+        // startFirstTurn runs, and NextTurnState::close finishes the battle at once: not aborted, no unit in the exit.
         var campaign = ToInventory();
         var battle = Battle(campaign);
         Soldier(battle).Status = BattleUnitStatus.Dead;
-        Assert.Equal("battle.no-live-soldiers", Refusal(campaign, new StartFirstTurn()));
-        Assert.Equal((0, BattlePhase.Inventory), (battle.Turn, battle.Phase));
+        var events = campaign.Execute(new StartFirstTurn()).Events;
+        Assert.IsType<BattleFirstTurnStarted>(events[0]);
+        Assert.Equal(new BattleOutcomePending(false, false, 0), Assert.IsType<BattleOutcomePending>(events[1]));
+        Assert.Equal(2, events.Count);
+        Assert.Equal((1, BattlePhase.InProgress), (battle.Turn, battle.Phase));
+        Assert.Equal(new BattleOutcome(false, false, 0), battle.PendingOutcome);
+        Assert.Equal("battle.outcome-unsupported", Refusal(campaign, new EndTurn(battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Player).Id)));
+        Assert.Equal(BattleFlowReasons.OutcomeUnsupported.Text, campaign.QuerySaveRefusal());
     }
 
     [Fact]
@@ -1052,10 +1066,10 @@ public sealed class BattleFirstTurnTests
         var alien = battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Hostile);
         var spare = battle.Units.Count(unit => unit != alien && unit.OriginalFaction == BattleFaction.Hostile && !unit.IsOut);
         alien.Health = 0;
-        var result = campaign.Execute(new ConfirmBriefing()).Events.Single();
+        var events = campaign.Execute(new ConfirmBriefing()).Events;
         Assert.Equal(BattleUnitStatus.Dead, alien.Status);
-        if (spare == 0) Assert.Equal("battle.no-live-aliens", Assert.IsType<CampaignActionBlocked>(result).Code);
-        else Assert.IsType<BriefingConfirmed>(result);
+        Assert.IsType<BriefingConfirmed>(events[0]);
+        Assert.Equal(spare == 0, events.OfType<BattleOutcomePending>().Any(static outcome => outcome.Crash));
     }
 
     [Fact]
@@ -1109,7 +1123,8 @@ public sealed class BattleFirstTurnTests
         var zombie = new BattleUnit(912, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 0, SpawnUnit = "ALIEN" };
         var gone = new BattleUnit(913, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 0 };
         foreach (var unit in new[] { controlled, summoned, zombie, gone }) battle.AddUnit(unit);
-        Assert.Equal(new BattleTally(tally.LiveAliens + 2, tally.LiveSoldiers), battle.Tally());
+        // (A unit on no tile is in no area, so the mind-controlled soldier is in the field.)
+        Assert.Equal(tally with { LiveAliens = tally.LiveAliens + 2, InField = tally.InField + 1 }, battle.Tally());
         battle.RemoveItem(battle.Items[0]);
         Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
         Assert.Equal(expected, soldier.Energy);

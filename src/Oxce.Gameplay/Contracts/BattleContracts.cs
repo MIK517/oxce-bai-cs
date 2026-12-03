@@ -106,9 +106,15 @@ public sealed record BattleSideChanged(int Turn, BattleFaction Side) : ICampaign
 /// destroyed, or the turn limit. <paramref name="SaveAborted"/> is the save's aborted flag (FORCE_ABORT and FORCE_LOSE set it),
 /// <paramref name="Abort"/> is <c>finishBattle</c>'s <c>abort</c> argument (FORCE_ABORT only; FORCE_LOSE finishes with none in the exit, which is the
 /// lose cutscene) and <paramref name="Count"/> the number of units the debriefing counts as in the exit area (or alive). The debriefing is Phase 7
-/// branch 7's (a later slice's <c>battle.outcome-unsupported</c> stops the commands that would follow).
+/// branch 7's (a later slice's <c>battle.outcome-unsupported</c> stops the commands that would follow). The same event records the other ends: the abort
+/// command (<see cref="AbortMission"/>: both flags true, the count the units in the exit), the first turn's close with no live soldier or alien, and, with
+/// <see cref="Crash"/>, the briefing whose aliens all died in the crash (<c>AliensCrashState</c>: neither flag, no count, and <c>finishBattle</c> never runs).
 /// </summary>
-public sealed record BattleOutcomePending(bool SaveAborted, bool Abort, int Count) : ICampaignEvent;
+public sealed record BattleOutcomePending(bool SaveAborted, bool Abort, int Count) : ICampaignEvent
+{
+    /// <summary>The aliens' crash: the briefing found no live alien, so the debriefing follows with no <c>finishBattle</c>.</summary>
+    public bool Crash { get; init; }
+}
 
 /// <summary>
 /// A reinforcement wave brought units at the start of the aliens' turn <paramref name="Turn"/> (<c>NextTurnState</c>'s "STR_REINFORCEMENTS_ALERT"). It names no unit
@@ -178,4 +184,10 @@ public sealed record BattleOverview(
 public interface IBattleQuery
 {
     BattleOverview? QueryBattle(BattleViewer viewer);
+
+    /// <summary>
+    /// The abort window's numbers (<see cref="BattleAbortView"/>) for X-COM's viewer on its own turn in a battle under way; null otherwise (no battle, before the first
+    /// turn, another side's turn or viewer, or an outcome already pending).
+    /// </summary>
+    BattleAbortView? QueryAbort(BattleViewer viewer);
 }
