@@ -57,7 +57,29 @@ public sealed class CampaignStartRuleCatalog
                 Required(unresolved, "extraGlobeLabels"), diagnostics, typedOptions),
             new RegionRuleLoader().Load(Required(unresolved, "regions"), diagnostics, typedOptions),
             new BaseFacilityRuleLoader().Load(Required(unresolved, "facilities"), diagnostics, typedOptions),
-            CampaignStartSettingsComposer.Compose(documents, compositionOptions));
+            CampaignStartSettingsComposer.Compose(documents, compositionOptions, PsiRequirements(unresolved, documents, typedOptions)));
+    }
+
+    // Mod::loadFile, after each ruleset file: the first facility with psi laboratories gives the requirements (none found: the earlier
+    // ones stay), then a psi unlock research set by then replaces them. Replayed over the files in load order.
+    private static System.Collections.ObjectModel.ReadOnlyCollection<string> PsiRequirements(
+        UnresolvedRuleCatalog unresolved, RulesetDocumentCatalog documents, TypedRuleLoadOptions? typedOptions)
+    {
+        IReadOnlyList<string> requirements = [];
+        var unlock = string.Empty;
+        var history = unresolved.FacilityHistory.ToDictionary(static item => item.DocumentId, static item => item.Facilities);
+        foreach (var document in documents.Documents)
+        {
+            if (document.Root.TryGet("psiUnlockResearch", out var node)) unlock = Oxce.Formats.Yaml.YamlValueReader.ReadString(node!);
+            if (history.TryGetValue(document.DocumentId, out var facilities))
+            {
+                var first = new BaseFacilityRuleLoader().Load(facilities, NullDiagnosticSink.Instance, typedOptions).Rules
+                    .FirstOrDefault(static facility => facility.Value.PsiLaboratories > 0);
+                if (first is not null) requirements = first.Value.Requires.ToArray();
+            }
+            if (unlock.Length != 0) requirements = [unlock];
+        }
+        return Array.AsReadOnly(requirements.ToArray());
     }
 
     public RuleValidation ValidateInternalRelationships(IDiagnosticSink? diagnostics = null)

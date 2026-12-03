@@ -19,13 +19,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 315 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
+| [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 395 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 396 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -855,7 +855,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 103 files.
+`src/Oxce.Mods` - 105 files.
 
 ### `Oxce.Mods`
 
@@ -971,6 +971,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Mods.Rulesets.CampaignStart`
 
 - `CampaignCombatSettings` (record) [CampaignCombatSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignCombatSettings.cs) - Global rules the battle's combat reads (`Mod::loadFile`), with the `Mod::Mod` defaults: the accuracy globals, close quarters combat, the...
+- `CampaignStatStringCondition` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - One condition of a `statStrings` entry (`StatStringCondition`): the stat's name and the inclusive range it must be in.
+- `CampaignStatString` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - One `statStrings` entry (`StatString`): the text added to a soldier's name when every condition holds.
+- `CampaignDebriefingSettings` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - Global rules the debriefing reads (`Mod::loadFile`), with the `Mod::Mod` defaults: `missionRatings` (a map replaced by each mod that has...
 - `CampaignInterceptionSettings` (record) [CampaignInterceptionSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignInterceptionSettings.cs) - Global rules read by interception, landing and base defense (`Mod::loadFile`), with the `Mod::Mod` defaults.
 - `CampaignMonthlySettings` (record) [CampaignMonthlySettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignMonthlySettings.cs) - Global rules read by the month rollover and the monthly report (`Mod::loadFile`), with the `Mod::Mod` defaults.
 - `CampaignMonthlyRating` (record) [CampaignMonthlySettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignMonthlySettings.cs) - One `monthlyRatings` entry: the rating text shown from `Score` upwards.
@@ -1150,6 +1153,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeCraftTemplateWeapon` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
 - `RuntimeCraftTemplateVehicle` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
 - `RuntimeCraftTemplate` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
+- `RuntimeDeploymentDebriefing` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - What `DebriefingState` and `BattlescapeState::finishBattle` read from an alien deployment (`Mod/AlienDeployment.cpp`): the objective line...
+- `RuntimeObjectiveLine` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - An objective line of the debriefing: its text and score (`objectiveComplete` or `objectiveFailed`) and the mission's own text.
+- `RuntimeItemRecovery` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - What the debriefing reads of an item rule (`Mod/RuleItem.cpp`) beyond the strategic and battle projections: the recovery points and divid...
+- `RuntimeRecoveryTransformation` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - RuleItem::getRecoveryTransformations: the item a recovered item may become, and the weights of the outcomes (DebriefingState: outcome i a...
 - `RuntimeEventRule` (record) [RuntimeEventRule.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeEventRule.cs) - Scheduling inputs from RuleEvent and the payload that GeoscapeEventState::eventLogic applies.
 - `RuntimeEventPayload` (record) [RuntimeEventRule.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeEventRule.cs) - What a popped event gives or takes, in the reference's order.
 - `RuntimeGlobeTexture` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs) - Reference: `Mod/Texture.cpp`.
@@ -1263,6 +1270,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `EnviroEffectsRule` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs)
 - `StartingConditionRule` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs)
 - `AlienDeploymentRule` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs)
+- `DeploymentObjectiveText` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs) - The text and score of a deployment's objective line in the debriefing; no line when `Text` is empty.
 
 ## Oxce.Platform.Sdl
 
@@ -1454,7 +1462,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 395 files.
+`tests/Oxce.CompatibilityTests` - 396 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1468,7 +1476,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>386 test classes</summary>
+<details><summary>387 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1545,6 +1553,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CatSoundFixtureTests` ([CatSoundFixtureTests.cs](../tests/Oxce.CompatibilityTests/CatSoundFixtureTests.cs))
 - `CompiledResourceDependencyTests` ([CompiledResourceDependencyTests.cs](../tests/Oxce.CompatibilityTests/CompiledResourceDependencyTests.cs))
 - `ContentOwnershipFixtureTests` ([ContentOwnershipFixtureTests.cs](../tests/Oxce.CompatibilityTests/ContentOwnershipFixtureTests.cs))
+- `DebriefingRuleDataTests` ([DebriefingRuleDataTests.cs](../tests/Oxce.CompatibilityTests/DebriefingRuleDataTests.cs))
 - `EquipmentProductionRulesFixtureTests` ([EquipmentProductionRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/EquipmentProductionRulesFixtureTests.cs))
 - `FixturePipelineTests` ([FixturePipelineTests.cs](../tests/Oxce.CompatibilityTests/FixturePipelineTests.cs))
 - `FlcFixtureTests` ([FlcFixtureTests.cs](../tests/Oxce.CompatibilityTests/FlcFixtureTests.cs))
@@ -2096,7 +2105,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 
 - `StrategicReadinessTestContent` (class)
-- members: `Load`, `Load`
+- members: `Load`, `Load`, `AssertSameContent`
 
 ### [tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs)
 
@@ -2307,6 +2316,7 @@ A test is listed when it names the manifest id or its expected file.
 | --- | --- |
 | `mods/campaign-start-rules` | `CampaignStartRulesFixtureTests` ([CampaignStartRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignStartRulesFixtureTests.cs))<br>`Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs)) |
 | `mods/content-ownership` | `ContentOwnershipFixtureTests` ([ContentOwnershipFixtureTests.cs](../tests/Oxce.CompatibilityTests/ContentOwnershipFixtureTests.cs))<br>`ContentSnapshotTests` ([ContentSnapshotTests.cs](../tests/Oxce.UnitTests/Mods/ContentSnapshotTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs)) |
+| `mods/debriefing-rules` | `DebriefingRuleDataTests` ([DebriefingRuleDataTests.cs](../tests/Oxce.CompatibilityTests/DebriefingRuleDataTests.cs)) |
 | `mods/equipment-production-rules` | `EquipmentProductionRulesFixtureTests` ([EquipmentProductionRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/EquipmentProductionRulesFixtureTests.cs))<br>`StrategicProductionCounterForecastTests` ([StrategicProductionCounterForecastTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionCounterForecastTests.cs)) |
 | `mods/item-rules` | `ItemRulesFixtureTests` ([ItemRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/ItemRulesFixtureTests.cs)) |
 | `mods/load-order` | `ModLoadingFixtureTests` ([ModLoadingFixtureTests.cs](../tests/Oxce.CompatibilityTests/ModLoadingFixtureTests.cs)) |

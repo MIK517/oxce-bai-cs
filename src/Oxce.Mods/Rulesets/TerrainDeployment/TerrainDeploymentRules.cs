@@ -84,7 +84,18 @@ public sealed record AlienDeploymentRule(
     YamlNode? FailureEvents, YamlNode? GenMission,
     IReadOnlyList<KeyValuePair<ulong, IReadOnlyDictionary<string, ulong>>> HuntMissionWeights,
     IReadOnlyList<KeyValuePair<ulong, IReadOnlyDictionary<string, ulong>>> AlienBaseUpgrades,
-    IReadOnlyList<YamlNode> AlienRaceEvolution);
+    IReadOnlyList<YamlNode> AlienRaceEvolution)
+{
+    /// <summary><c>objectiveComplete</c> and <c>objectiveFailed</c>: [text, score] (AlienDeployment::getObjectiveCompleteInfo and getObjectiveFailedInfo).</summary>
+    public DeploymentObjectiveText ObjectiveComplete { get; init; } = DeploymentObjectiveText.None;
+    public DeploymentObjectiveText ObjectiveFailed { get; init; } = DeploymentObjectiveText.None;
+}
+
+/// <summary>The text and score of a deployment's objective line in the debriefing; no line when <see cref="Text"/> is empty.</summary>
+public sealed record DeploymentObjectiveText(string Text, int Score)
+{
+    public static DeploymentObjectiveText None { get; } = new("", 0);
+}
 
 internal static class TerrainReadOnly
 {
@@ -174,6 +185,8 @@ internal sealed class AlienDeploymentBuilder
     public List<KeyValuePair<ulong, IReadOnlyDictionary<string, ulong>>> HuntMissionWeights { get; } = [];
     public List<KeyValuePair<ulong, IReadOnlyDictionary<string, ulong>>> AlienBaseUpgrades { get; } = [];
     public List<YamlNode> AlienRaceEvolution { get; set; } = [];
+    public DeploymentObjectiveText ObjectiveComplete { get; set; } = DeploymentObjectiveText.None;
+    public DeploymentObjectiveText ObjectiveFailed { get; set; } = DeploymentObjectiveText.None;
 }
 
 internal static class DeploymentDefaults

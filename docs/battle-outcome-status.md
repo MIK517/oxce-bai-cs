@@ -4,7 +4,7 @@ Phase 7 branch 7 (`claude/battle-outcome`), from `main` after PR #83 (branch 6 m
 [Phase 7 branch 7](phase-7-plan.md#branch-7--battle-outcome); decisions:
 [ADR 0037](decisions/0037-host-authoritative-session.md), [ADR 0038](decisions/0038-battle-aggregate.md),
 [ADR 0042](decisions/0042-battle-turns-intentional-differences.md) (its pending outcome paragraph, which this branch
-replaces), [ADR 0043](decisions/0043-host-commands-off-the-frame-loop.md), ADR 0044 (battle outcome intentional
+replaces), [ADR 0043](decisions/0043-host-commands-off-the-frame-loop.md), [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md) (battle outcome intentional
 differences; created by S1) and the plan's branch decisions. What branch 6 leaves to build on is in
 [its "Next"](battle-turns-ai-status.md#next).
 
@@ -13,7 +13,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-03); audited, findings closed |
-| S1 debriefing rule data | Not started |
+| S1 debriefing rule data | Built and audited (2026-12-03) ([S1](#s1--debriefing-rule-data-2026-12-03)) |
 | S2 abort and the other ends | Not started |
 | S3 the debriefing up to the units loop | Not started |
 | S4 the recovery routines | Not started |
@@ -129,15 +129,60 @@ Refusals this branch adds (the reasons are in the [plan's decisions](phase-7-pla
 - Phase 8's: `battle.debriefing-sell-unsupported` and `battle.debriefing-transfer-unsupported` (S9),
   `containment.global-unsupported` (S10b).
 
+## S1 — Debriefing rule data (2026-12-03)
+
+Reference: `Mod/AlienDeployment.cpp` (`load`, `getObjectiveCompleteInfo`, `getObjectiveFailedInfo`), `Mod/RuleItem.cpp`,
+`Mod/Unit.cpp`, `Mod/RuleCraft.cpp`, `Mod/Mod.cpp` (`loadFile`, the psi requirements' refresh), `Mod/Mod.h` (`getRule` and the
+`error` flags). Decision: [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md) (the link checks).
+
+What the runtime projections now carry (all linked, in `RuntimeRuleCatalog`, and equal after the compiled cache restores them):
+- **`RuntimeAlienDeploymentRule.Debriefing`** (`RuntimeDeploymentDebriefing`, `RuntimeDebriefingRules.cs`): the objective lines
+  (`RuntimeObjectiveLine`: text, score and the mission's own text; `Present` is `getObjective…Info`'s return), `abortPenalty`, the
+  unlocked research on success and failure, the bounty item and its count, the success and failure events (`RuntimeScriptWeight`
+  in name order, zero weights left out), `counterSuccess` and `decreaseCounterSuccess` (the failure, despawn and all counters were
+  already on the rule), the three cutscenes, `keepCraftAfterFailedMission`, `allowObjectiveRecovery`, `ignoreLivingCivilians` and
+  `nextStage`. The typed `AlienDeploymentRule` gained `ObjectiveComplete` and `ObjectiveFailed` (`[text, score]`, no longer
+  deferred); `successEvents`, `failureEvents` and `despawnEvents` now merge across mods and `refNode` as `WeightedOptions::load`
+  does (they were replaced).
+- **`RuntimeItemRule.Recovery`** (`RuntimeItemRecovery`): `recoveryPoints`, `specialType`, `recoveryDividers` and
+  `recoveryTransformations` (item reference and weights, by name). `recover`, `recoverCorpse`, `liveAlien` (`IsAlien`), `prisonType`
+  and `isAmmoRechargeable` (`Battle.AmmoRechargeable`) were already there; so were the medikit's `heal`, `stimulant` and
+  `painKiller` (`Battle`).
+- **`RuntimeUnitRule`**: `Value` and the written `CivilianRecoveryType` (`LiveAlien` and `CivilianRecoveryItem` were there).
+  **`RuntimeCraftRule`**: `KeepCraftAfterFailedMission` (`Score` was there). **`RuntimeArmorRule`**: nothing new
+  (`CorpseGeoscape` and `Battle.InstantWoundRecovery` were there).
+- **`RuntimeCampaignSettings.Debriefing`** (`CampaignDebriefingSettings`, in the typed settings too): `missionRatings`,
+  `giveScoreAlsoForResearchedArtifacts`, the mana and health `replenishAfterMission` (on), the mana training modes and
+  `statStrings` (appended in load order, with `StatString::load`'s condition order and bounds), and
+  **`PsiRequirements`** (the first psi laboratory facility's requirements, or the psi unlock research alone). The alien fuel
+  (`AlienFuelName`, `AlienFuelQuantity`), `Combat.StatisticalBulletConservation` and the retaliation odds
+  (`Interception.RetaliationTriggerOdds`, `RetaliationBaseRegionOdds`) were already projected.
+
+Link rules: an unknown cutscene or next stage fails the link with the reference's message; an unknown unlocked research, bounty item
+or event is none (`IsResolved` false). The private corpus (vanilla UFO, vanilla TFTD, Rosigma) has no unknown cutscene or next stage,
+so no end is refused at link on it.
+
+Tests (`DebriefingRuleDataTests`, new public fixture `fixtures/public/mods/debriefing-rules`): each field of the deployment, the item,
+the unit, the craft and the globals; the defaults of a deployment and of a mod without the globals; unknown names none; unknown and STR_NULL (`"\0"`) cutscene
+(win, lose, abort) and next stage failing at link; later definitions and `refNode` merging the event weights and keeping an
+objective's omitted score; a null `missionRatings` clearing, unsorted ratings sorted; a later file appending stat strings and replacing the ratings; the psi unlock
+research; the restored cache equal to the fresh build; and on the private corpus (`PrivateProjectedDebriefingFieldsEqualTheTypedRulesOnTheCorpus`, skipped without the staged installation) every projected
+deployment field (events, cutscenes, next stage), item recovery field, unit value and civilian type, craft flag and the debriefing globals equal to the typed rule.
+The psi requirements are replayed per ruleset file as `loadFile` refreshes them (`CampaignStartRuleCatalog.PsiRequirements`, over the composer's per-file `FacilityHistory`): kept when a later file leaves no psi laboratory. Not tested: the default mission ratings' text and thresholds, which are
+`DebriefingState::init`'s (S6). No refusal retired and none added.
+
 ## Next
 
-1. **S1, the debriefing rule data.** Start from `RuntimeAlienDeploymentRule` and `RuntimeDeploymentBattle`
-   (`src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs`): the typed `AlienDeploymentRule`
-   (`TerrainDeploymentRules.cs`, `TerrainDeploymentRuleLoaders.cs`) already reads `nextStage`, `winCutscene`, `successEvents`,
-   `objectiveComplete` and the counters, and `Phase3ContentClosureValidator` already defers `unlockedResearch` and
-   `unlockedResearchOnFailure`. List which item, unit, armor, craft and mod fields the strategic projections already carry
-   before adding any. S1 creates ADR 0044.
-2. **S2–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order,
+1. **S2, abort and the other ends** (`docs/phase-7-plan.md`, slice S2). What S1 leaves to build on: the
+   debriefing's deployment, item, unit and craft fields are in the runtime rules (`RuntimeAlienDeploymentRule.Debriefing`,
+   `RuntimeItemRule.Recovery`, `RuntimeUnitRule.Value` and `CivilianRecoveryType`, `RuntimeCraftRule.KeepCraftAfterFailedMission`,
+   `RuntimeCampaignSettings.Debriefing` and `PsiRequirements`), so S2 needs no rule data; S2's `QueryAbort` reads the deployment's
+   `NextStage` from `RuntimeAlienDeploymentRule.Debriefing` (S1 added it) and the escape type and the map script's commands from the
+   battle's existing projections (`RuntimeDeploymentBattle`). Still missing (S3 on): `tallyUnits`' entrance, field and VIP counts, `Base::cleanupPrisons`,
+   `postMissionProcedures`, `SoldierDiary::updateDiary`, `handlePromotions` and `nextStage`; `oxceAutomaticPromotions` and
+   `fieldPromotions` join `CampaignOptions` in S6. The recovery order of `recoveryTransformations` is by item name (the
+   reference's map is ordered by pointer, so any order is the port's); the draws must follow the order S4 documents.
+2. **S3–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order,
    which tests drive directly. S7 registers `FinishBattle` over it. S8a needs S7's interim refusal in place, and S8b retires
    it. S9 and S10b are the client; S10a is the containment decision. S11 is the acceptance and records the timings.
 3. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

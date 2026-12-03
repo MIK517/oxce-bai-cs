@@ -75,6 +75,7 @@ public static class RuntimeRuleLinker
             generation, content.MissionEvents.UfoTrajectories);
         var deploymentHandles = Handles<AlienDeploymentRuleFamily, AlienDeploymentRule>(
             generation, content.TerrainDeployment.AlienDeployments);
+        var videoIds = content.Presentation.Videos.Rules.Select(static rule => rule.Id).ToHashSet(StringComparer.Ordinal);
         var scriptBuild = BuildScripts(generation, scripts, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -221,6 +222,7 @@ public static class RuntimeRuleLinker
                 ShieldRechargeAtBase = rule.Value.Integers["shieldRechargedAtBase"],
                 MissilePower = rule.Value.Integers["missilePower"],
                 Score = rule.Value.Integers["score"],
+                KeepCraftAfterFailedMission = rule.Value.Booleans["keepCraftAfterFailedMission"],
                 MaximumAltitude = rule.Value.Integers["maxAltitude"],
                 SightRange = rule.Value.Stats.Get("sightRange"),
                 RadarRange = rule.Value.Stats.Get("radarRange"),
@@ -300,6 +302,12 @@ public static class RuntimeRuleLinker
                 VehicleArmor = rule.Value.Values.Boolean("fixedWeapon") && content.PersonnelTactical.Units.TryGet(rule.Id, out var vehicleUnit)
                     ? OptionalRuntime(armorHandles, vehicleUnit!.Value.Strings["armor"]) : null,
                 PrisonType = rule.Value.Values.GetInteger("prisonType"),
+                Recovery = new RuntimeItemRecovery(rule.Value.Values.GetInteger("recoveryPoints"), rule.Value.Values.GetInteger("specialType"),
+                    new ReadOnlyDictionary<string, int>(new SortedDictionary<string, int>(
+                        rule.Value.RecoveryDividers.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal), StringComparer.Ordinal)),
+                    Array.AsReadOnly(rule.Value.RecoveryTransformations.OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+                        .Select(pair => new RuntimeRecoveryTransformation(new(pair.Key, OptionalRuntime(itemHandles, pair.Key)),
+                            Array.AsReadOnly(pair.Value.ToArray()))).ToArray())),
                 MonthlyMaintenance = rule.Value.Values.GetInteger("monthlyMaintenance"),
                 MonthlySalary = rule.Value.Values.GetInteger("monthlySalary"),
                 Battle = RuntimeBattleEquipment.ItemOf(rule, categoryReplacements, content.CampaignStart.Settings.Combat),
@@ -391,6 +399,8 @@ public static class RuntimeRuleLinker
             Interception = content.CampaignStart.Settings.Interception,
             Combat = content.CampaignStart.Settings.Combat,
             Monthly = content.CampaignStart.Settings.Monthly,
+            Debriefing = content.CampaignStart.Settings.Debriefing,
+            PsiRequirements = PsiRequirements(content, researchHandles),
             DefeatScore = content.CampaignStart.Settings.DefeatScore,
             DefeatFunds = content.CampaignStart.Settings.DefeatFunds,
             ExtendedHwpLoadOrder = content.CampaignStart.Settings.ExtendedHwpLoadOrder,
@@ -463,6 +473,8 @@ public static class RuntimeRuleLinker
                 content.PersonnelTactical.Units, rule => new(rule.Id)
                 {
                     Battle = RuntimeBattleEquipment.UnitOf(rule),
+                    Value = rule.Value.Integers["value"],
+                    CivilianRecoveryType = rule.Value.Strings["civilianRecoveryType"],
                     // The typed catalog already rejects missing unit armor.
                     Armor = OptionalRuntime(armorHandles, rule.Value.Strings["armor"]),
                     SpawnUnit = OptionalRequired(unitHandles, rule.Value.Strings["spawnUnit"], "units", rule, "spawnUnit"),
@@ -558,7 +570,7 @@ public static class RuntimeRuleLinker
             BuildFamily<AlienMissionRuleFamily, AlienMissionRule, RuntimeAlienMissionRule>(generation,
                 content.MissionEvents.AlienMissions, rule => BuildAlienMission(rule.Id, rule.Value)),
             BuildFamily<AlienDeploymentRuleFamily, AlienDeploymentRule, RuntimeAlienDeploymentRule>(generation,
-                content.TerrainDeployment.AlienDeployments, rule => BuildAlienDeployment(rule.Id, rule.Value)),
+                content.TerrainDeployment.AlienDeployments, rule => BuildAlienDeployment(rule.Id, rule.Value, rule.LastUpdateSource)),
             BuildFamily<AlienRaceRuleFamily, AlienRaceRule, RuntimeAlienRaceRule>(generation, content.TerrainDeployment.AlienRaces,
                 static rule => new RuntimeAlienRaceRule(rule.Id, rule.Value.RetaliationAggression,
                     Array.AsReadOnly(rule.Value.RetaliationMissionWeights.Select(static entry =>
@@ -793,7 +805,52 @@ public static class RuntimeRuleLinker
                 Timeline(source.RegionWeights));
         }
 
-        RuntimeAlienDeploymentRule BuildAlienDeployment(string id, AlienDeploymentRule source)
+        RuntimeDeploymentDebriefing BuildDeploymentDebriefing(
+            string id, AlienDeploymentRule source, RuleOperationSource? origin)
+        {
+            // Mod::getVideo and getDeployment with the error flag throw "Video <id> not found" and "Alien Deployment <id> not found";
+            // only the empty name is no name here. A STR_NULL ("\0") name passes the reference's lookup (Mod::getRule) and then crashes or
+            // acts on a null rule, so the port refuses it like an unknown name. The reference throws when the battle ends that way, the port
+            // when the rules link (ADR 0044).
+            string Cutscene(string property)
+            {
+                var name = source.Strings[property];
+                if (name.Length != 0 && !videoIds.Contains(name))
+                    Report("alienDeployments", id, property, name, $"Video {name} not found", origin);
+                return name;
+            }
+            var nextStageId = source.Strings["nextStage"];
+            var nextStage = new RuntimeRuleReference<AlienDeploymentRuleFamily>(nextStageId, OptionalRuntime(deploymentHandles, nextStageId));
+            if (nextStageId.Length != 0 && nextStage.Handle is null)
+                Report("alienDeployments", id, "nextStage", nextStageId, $"Alien Deployment {nextStageId} not found", origin);
+            RuntimeRuleReference<TFamily> Optional<TFamily>(Dictionary<string, RuleHandle<TFamily>> handles, string name) =>
+                new(name, OptionalRuntime(handles, name));
+            RuntimeObjectiveLine Line(DeploymentObjectiveText objective, string missionText) =>
+                new(objective.Text, objective.Score, missionText);
+            return new RuntimeDeploymentDebriefing
+            {
+                ObjectiveComplete = Line(source.ObjectiveComplete, source.Strings["missionCompleteText"]),
+                ObjectiveFailed = Line(source.ObjectiveFailed, source.Strings["missionFailedText"]),
+                AbortPenalty = source.Integers["abortPenalty"],
+                UnlockedResearch = Optional(researchHandles, source.Strings["unlockedResearch"]),
+                UnlockedResearchOnFailure = Optional(researchHandles, source.Strings["unlockedResearchOnFailure"]),
+                MissionBountyItem = Optional(itemHandles, source.Strings["missionBountyItem"]),
+                MissionBountyItemCount = source.Integers["missionBountyItemCount"],
+                SuccessEvents = ScriptWeights(eventHandles, Weights(id, "successEvents", source.SuccessEvents)),
+                FailureEvents = ScriptWeights(eventHandles, Weights(id, "failureEvents", source.FailureEvents)),
+                CounterSuccess = source.Strings["counterSuccess"],
+                DecreaseCounterSuccess = source.Strings["decreaseCounterSuccess"],
+                WinCutscene = Cutscene("winCutscene"),
+                LoseCutscene = Cutscene("loseCutscene"),
+                AbortCutscene = Cutscene("abortCutscene"),
+                KeepCraftAfterFailedMission = source.Booleans["keepCraftAfterFailedMission"],
+                AllowObjectiveRecovery = source.Booleans["allowObjectiveRecovery"],
+                IgnoreLivingCivilians = source.Booleans["ignoreLivingCivilians"],
+                NextStage = nextStage,
+            };
+        }
+
+        RuntimeAlienDeploymentRule BuildAlienDeployment(string id, AlienDeploymentRule source, RuleOperationSource? origin)
         {
             var evolution = source.AlienRaceEvolution
                 .Select(node => ReadEvolution(id, node))
@@ -839,6 +896,7 @@ public static class RuntimeRuleLinker
                 StartingCondition = source.Strings["startingCondition"],
                 Race = source.Strings["race"],
                 AlienBaseDiscoveredMessage = source.Strings["alienBaseDiscoveredMessage"],
+                Debriefing = BuildDeploymentDebriefing(id, source, origin),
                 Battle = new RuntimeDeploymentBattle(source.Integers["width"], source.Integers["length"],
                     source.Integers["height"], source.Integers["turnLimit"], source.Integers["chronoTrigger"],
                     source.Integers["cheatTurn"], source.Integers["shade"], source.Integers["minShade"],
@@ -1074,6 +1132,14 @@ public static class RuntimeRuleLinker
 
     private static readonly IReadOnlyDictionary<string, ulong> EmptyWeights =
         new ReadOnlyDictionary<string, ulong>(new Dictionary<string, ulong>(StringComparer.Ordinal));
+
+    /// <summary>
+    /// Mod::getPsiRequirements: <c>Mod::loadFile</c>'s refresh of <c>_psiRequirements</c> after each ruleset file, replayed by
+    /// <c>CampaignStartRuleCatalog</c> into the debriefing settings.
+    /// </summary>
+    private static RuntimeRuleReferenceList<ResearchRuleFamily> PsiRequirements(
+        Phase3ContentCatalog content, Dictionary<string, RuleHandle<ResearchRuleFamily>> research) =>
+        References(research, content.CampaignStart.Settings.Debriefing.PsiRequirements);
 
     private static ReadOnlyCollection<RuntimeScriptTrigger<TFamily>> ScriptTriggers<TFamily>(
         Dictionary<string, RuleHandle<TFamily>> handles, IReadOnlyDictionary<string, bool> source) =>

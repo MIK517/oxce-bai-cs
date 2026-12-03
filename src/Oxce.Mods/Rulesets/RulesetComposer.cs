@@ -67,6 +67,7 @@ public static class RulesetComposer
 
         var states = definitions.Select(definition => new SectionState(definition)).ToArray();
         var operationCount = 0;
+        var facilityHistory = new List<(int DocumentId, UnresolvedRuleSection Facilities)>();
         foreach (var document in documents.Documents)
         {
             options.CancellationToken.ThrowIfCancellationRequested();
@@ -104,10 +105,17 @@ public static class RulesetComposer
                         document.File,
                         diagnostics);
                 }
+
+                // Mod::loadFile refreshes state derived from the facilities after each file (the psi requirements), so the facilities as
+                // each file leaves them are kept for the campaign settings.
+                if (state.Definition.Name == "facilities")
+                {
+                    facilityHistory.Add((document.DocumentId, state.Freeze()));
+                }
             }
         }
 
-        return new UnresolvedRuleCatalog(states.Select(static state => state.Freeze()));
+        return new UnresolvedRuleCatalog(states.Select(static state => state.Freeze())) { FacilityHistory = facilityHistory };
     }
 
     private static void Apply(

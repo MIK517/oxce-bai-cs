@@ -52,7 +52,7 @@ internal static class StrategicReadinessTestContent
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
-    private static void AssertSameContent(RuntimeContent fresh, RuntimeContent restored)
+    internal static void AssertSameContent(RuntimeContent fresh, RuntimeContent restored)
     {
         var expected = ContentStateDump.Of(fresh);
         var actual = ContentStateDump.Of(restored);

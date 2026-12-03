@@ -97,6 +97,7 @@ public sealed class CampaignStartSettings
         Interception = builder.Interception.Build();
         Monthly = builder.Monthly.Build();
         Combat = builder.Combat;
+        Debriefing = builder.Debriefing;
     }
 
     [System.Text.Json.Serialization.JsonConstructor]
@@ -312,6 +313,9 @@ public sealed class CampaignStartSettings
     /// <summary>The combat globals (<c>Mod::loadFile</c>): accuracy, close quarters, hit chances, reaction fire, AI use delays.</summary>
     public CampaignCombatSettings Combat { get; init; } = CampaignCombatSettings.Default;
 
+    /// <summary>The debriefing's globals (<c>Mod::loadFile</c>): the mission ratings, the artifact score, the replenish and mana training switches and the stat strings.</summary>
+    public CampaignDebriefingSettings Debriefing { get; init; } = CampaignDebriefingSettings.Default;
+
     /// <summary>Global rules read by the month rollover and the monthly report.</summary>
     public CampaignMonthlySettings Monthly { get; }
 
@@ -408,6 +412,7 @@ internal sealed class CampaignStartSettingsBuilder
     public Dictionary<string, string> FixedUserOptions { get; } = new(StringComparer.Ordinal);
     public CampaignInterceptionSettingsBuilder Interception { get; } = new();
     public CampaignCombatSettings Combat { get; set; } = CampaignCombatSettings.Default;
+    public CampaignDebriefingSettings Debriefing { get; set; } = CampaignDebriefingSettings.Default;
     public CampaignMonthlySettingsBuilder Monthly { get; } = new();
 }
 
