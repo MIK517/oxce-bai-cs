@@ -1,0 +1,57 @@
+using Oxce.Gameplay.Campaigns;
+
+namespace Oxce.Gameplay.Contracts;
+
+/// <summary>
+/// One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller
+/// slots, so a client never chooses whose view it reads. A player that controls no unit gets nothing (null, an empty answer)
+/// and <see cref="Refusal"/> says why.
+/// </summary>
+public interface IBattlePlayerQueries
+{
+    /// <summary>The viewer the answers are for, or null while the player controls no unit.</summary>
+    BattleViewer? Viewer { get; }
+
+    /// <summary>The session's refusal while a battle exists and the player controls no unit of it; otherwise null.</summary>
+    CampaignReason? Refusal { get; }
+
+    BattleOverview? QueryBattle();
+    BattleBriefing? QueryBriefing();
+    BattleSelectionView? QuerySelection();
+    BattleLevelView? QueryLevel(int level);
+    BattleUnitInfo? QueryUnitInfo(int unitId);
+    BattleLegalActions? QueryLegalActions(int unitId);
+    BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
+    BattleReachableView? QueryReachable(int unitId);
+    BattleAimMenuView? QueryAimMenu(int unitId, int itemId);
+    BattleSkillMenuView? QuerySkillMenu(int unitId);
+    BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "");
+    BattleInventoryView? QueryInventory(int unitId);
+
+    /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
+    string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY);
+
+    /// <summary>True while a background command runs (ADR 0043): every other query answers null, the refusal is <c>session.command-running</c> and the viewer is the one snapshotted at the submit.</summary>
+    bool Busy { get; }
+
+    /// <summary>
+    /// The AI's progress through the turn being run, filtered for the viewer (ADR 0037 rule 4): the side on turn always, the counts only for a side the viewer's faction
+    /// plays. The one battle value readable while <see cref="Busy"/>; null when nothing runs or no progress was published.
+    /// </summary>
+    BattleAiProgress? QueryRunProgress();
+}
+
+/// <summary>
+/// The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them are done
+/// (<c>DontReselect</c> set; a reactivation can lower it). The counts are -1 for a viewer who may not see them.
+/// </summary>
+public sealed record BattleAiProgress(BattleFaction Side, int Total, int Done)
+{
+    public bool HasCounts => Total >= 0;
+}
+
+/// <summary>The published progress of the running AI turn. Its one read takes no lock (the documented exception to "capability queries take the transaction gate").</summary>
+public interface IBattleAiProgressQuery
+{
+    BattleAiProgress? QueryRunProgress();
+}

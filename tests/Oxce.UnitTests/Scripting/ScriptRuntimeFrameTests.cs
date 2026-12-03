@@ -6,6 +6,7 @@ using Oxce.Scripting.Diagnostics;
 using Oxce.Scripting.Events;
 using Oxce.Scripting.Runtime;
 using Oxce.Scripting.Types;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.UnitTests.Scripting;

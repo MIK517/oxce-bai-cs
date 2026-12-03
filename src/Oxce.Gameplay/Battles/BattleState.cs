@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -34,14 +35,16 @@ internal sealed partial class BattleState
         CheatTurn = cheatTurn;
     }
 
-    public string MissionType { get; }
+    /// <summary>The mission's type; tests set it on a battle they build by hand.</summary>
+    public string MissionType { get; internal set; }
+
     public string DeploymentId { get; }
     public BattleMap Map { get; }
     public int Width => Map.Width;
     public int Length => Map.Length;
     public int Height => Map.Height;
-    public int TurnLimit { get; }
-    public int ChronoTrigger { get; }
+    public int TurnLimit { get; internal set; }
+    public int ChronoTrigger { get; internal set; }
     public int CheatTurn { get; }
 
     /// <summary>The terrain the map was generated with (SavedBattleGame's terrain for later stages and scripts).</summary>
@@ -58,7 +61,7 @@ internal sealed partial class BattleState
     public string AlienCustomMission { get; init; } = "";
 
     /// <summary>SavedBattleGame::getDepth: 0 above water, otherwise the underwater depth.</summary>
-    public int Depth { get; init; }
+    public int Depth { get; internal set; }
 
     /// <summary>SavedBattleGame::getGlobalShade (0-15).</summary>
     public int GlobalShade { get; init; }
@@ -102,7 +105,7 @@ internal sealed partial class BattleState
     internal (RuntimeBattleUnitRule Rule, RuntimeArmorRule Armor) UnitRule(string type)
     {
         var rules = RequiredRules;
-        if (!rules.Battle.Equipment.Units.TryGetValue(type, out var unitRule) || !rules.Units.TryGet(type, out var handle))
+        if (!rules.TryGetBattleUnit(type, out var unitRule) || !rules.Units.TryGet(type, out var handle))
             throw new Generation.MapGenerationException($"Unit {type} does not exist.");
         return rules.Units[handle].Value.Armor is { } armor ? (unitRule, TempUnitArmor(rules.Armors[armor].Value))
             : throw new Generation.MapGenerationException($"Unit {type} has no armor.");
@@ -173,6 +176,8 @@ internal sealed partial class BattleState
         set
         {
             _options = value ?? throw new ArgumentNullException(nameof(value));
+            Map.TerrainSquishyness = value.TerrainSquishyness;
+            _aiPathfinder = null;
             foreach (var unit in _units) unit.Options = value;
         }
     }
@@ -277,6 +282,7 @@ internal sealed partial class BattleState
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.Tile is { } position && !Contains(position)) throw new InvalidOperationException($"Item tile {position} is outside the map.");
+        if (Rules is { } itemRules && !item.HasRule) item.BindRule(itemRules);
         _items.Add(item);
         MarkChanged();
     }
@@ -320,6 +326,7 @@ internal sealed partial class BattleState
             // BattleUnit::setTile: every tile under the unit's armor.
             foreach (var covered in BattleMap.Footprint(position, unit.ArmorSize)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
         }
+        if (Rules is { } unitRules && !unit.RulesBound) unit.BindRules(unitRules);
         _units.Add(unit);
         unit.Options = _options;
         // setTile ends with updateTileFloorState (a unit on no tile has floor).

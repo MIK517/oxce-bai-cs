@@ -1,20 +1,8 @@
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
-
-/// <summary>The reasons the priming commands refuse (Phase 7 branch 5 S8).</summary>
-internal static class BattlePrimeReasons
-{
-    internal static readonly CampaignReason NotOffered = new("battle.prime-action-not-offered",
-        "The item does not offer this action to this unit: it has no fuse, no time cost or no action name for it, it is already primed (or not primed for the unprime), or the unit lacks the psi skill or the mana feature the item needs.");
-
-    internal static readonly CampaignReason TurnsInvalid = new("battle.prime-turns-invalid",
-        "An item with a settable fuse is primed for 0 to 23 turns.");
-
-    internal static readonly CampaignReason FuseTypeUnknown = new("battle.prime-fuse-type-unknown",
-        "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with.");
-}
 
 /// <summary>
 /// Throwing and priming (Phase 7 branch 5 S8): the fuse rules of a thrown item (<c>BattleItem::fuseThrowEvent</c>, <c>RuleItem::getFuseTimerDefault</c>), and
@@ -29,6 +17,9 @@ internal sealed partial class BattleState
     private const int SetFuseType = -1;
     private const int MaximumFuseTurns = 24;
 
+    /// <summary>The largest fixed fuse (<c>RuleItem::getFuseTimerDefault</c> of a fuse type below 64): a priming skill primes with any value the action can hold.</summary>
+    private const int MaximumFixedFuseTurns = 63;
+
     /// <summary>RuleItem::getFuseTimerDefault: a fixed fuse is its value, a settable or instant one 0, none -1 (cannot be primed).</summary>
     internal static int FuseTimerDefault(RuntimeBattleItem rule)
     {
@@ -42,7 +33,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal bool FuseThrowEvent(BattleItem item)
     {
-        var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var rule = item.BattleRule;
         var trigger = rule.FuseTrigger;
         if (trigger.ThrowTrigger)
         {
@@ -58,7 +49,7 @@ internal sealed partial class BattleState
         }
 
         if (!item.FuseEnabled || item.FuseTimer != 0) return false;
-        var explodes = trigger.ThrowExplode || trigger.DefaultBehavior && ItemRuleOf(item.ItemType).BattleType == RuntimeBattleItem.GrenadeBattleType && rule.FuseType == InstantFuseType;
+        var explodes = trigger.ThrowExplode || trigger.DefaultBehavior && item.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType && rule.FuseType == InstantFuseType;
         return explodes && RandomPercent(rule.Combat.SpecialChance);
     }
 
@@ -68,7 +59,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal bool WeaponOffersPrime(BattleResearchGate research, BattleUnit unit, BattleItem weapon, bool prime)
     {
-        var rule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var rule = weapon.BattleRule;
         if (!WeaponShoots(research, unit, weapon) || rule.FuseType == NoFuseType) return false;
         if (prime != (weapon.FuseTimer == -1)) return false;
         // ActionMenuState.cpp:110: only the menu asks for the unprime name; the cost's own readers (inventory, itemDropInventory) do not.
@@ -94,7 +85,7 @@ internal sealed partial class BattleState
         var usable = CanUseWeapon(research, weapon, unit, false, type);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
 
-        var rule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var rule = weapon.BattleRule;
         if (prime)
         {
             // Only a settable fuse is bounded by the menu's 24 buttons; any other type primes for its default (a fixed fuse may be up to 63).

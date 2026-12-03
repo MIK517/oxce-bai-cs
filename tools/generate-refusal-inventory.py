@@ -48,8 +48,24 @@ OVERRIDES = {
     'Battle item ID {item.Id} is saved twice.': 'input',
     "Battle item {entry.Id} 'ammoItem' names item {legacy}, which the battle does not have.": 'input',
     'Battle item {item.Id} lies at {position}, outside the map.': 'input',
+    # The classic AI's caller invariant (Phase 7 branch 6 S17): a brutal unit is thought for by the brutal AI.
+    'Unit {unit.Id} uses the brutal AI; the classic decision does not think for it.': 'invariant',
+    # Caller invariants of the brutal AI (S22): the opening is asked only of a brutal unit and a reaction is never a throw.
+    'Unit {unit.Id} does not use the brutal AI.': 'invariant',
+    'A reaction is never a throw.': 'invariant',
+    # A missile's path and step are asked for with a target: caller misuse, no content or save reaches these (S19b).
+    "A missile's path has a target: use PlanMissile.": 'invariant',
+    "A missile's step has a target.": 'invariant',
+    # The same invariant as the sentence above, in the patrol's moves (S18).
+    'Battle unit {unit.Id} has no AI module.': 'invariant',
+    # A loaded or generated battle whose reinforcement wave the reference could not deploy (Phase 7 branch 6 S12): invalid content, not a boundary.
+    "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map.": 'input',
     # The AI's start node is set only on units the generator gives an AI module.
     'Battle unit {Id} has no AI module.': 'invariant',
+    # A port boundary owned by Phase 8 (the player's AI turn), not invalid content (branch 6 audit).
+    "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.": 'phase7',
+    # An item built by hand and never added to a battle with rules (every real item is bound when created or restored).
+    'Item {ItemType} has no bound rule.': 'invariant',
 }
 
 

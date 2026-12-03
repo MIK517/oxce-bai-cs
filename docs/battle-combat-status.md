@@ -98,10 +98,10 @@ Reference studied:
 | The client's `battle.special-unsupported` and `battle.reaction-hand-unsupported` | branch 3 | S10 second part (done: both retired; the special-weapon button opens the action menu of `getSpecialIconWeapon`, the right click on a hand toggles it for reactions); its branch 6 actions refuse as below |
 | The client's `battle.psi-unsupported` and `battle.skills-unsupported`, labelled "Phase 7 branch 5" | branch 3 | S10 (first part) relabelled them to "Phase 7 branch 6"; the menu's psi amp actions refuse with `battle.psi-unsupported` and the medikit, scanner and mind probe with the new `battle.item-use-unsupported` (both branch 6): the menu opens and says so (`BattleAimMenuView.Unsupported`); the real lines are branch 6's |
 
-Kept by their owners: `battle.hostile-reserve-unsupported`, `battle.walk-unit-busy-unsupported`,
+Kept by their owners: `battle.hostile-reserve-unsupported`, `battle.walk-unit-busy-unsupported` (retired by branch 6 S11: it is input validation now, `battle.walk-unit-not-standing`),
 `battle.reinforcements-unsupported` (branch 6; `battle.inventory-danger-zone-unsupported` was retired by the branch audit); `battle.no-live-aliens`,
 `battle.no-live-soldiers` (branch 7); `battle.new-turn-script-unsupported`, `battle.turn-recovery-script-unsupported`,
-`battle.visibility-script-unsupported` (branch 8); `battle.cancel-walk-unsupported` (ADR 0037),
+`battle.visibility-script-unsupported` (branch 8; retired by branch 6 S8); `battle.cancel-walk-unsupported` (ADR 0037),
 `battle.wounded-indicators-unsupported`, `battle.preview-unsupported` (Phase 8). The inventory screen's
 `battle.inventory-layout-screens-unsupported`, `-clear-unsupported`, `-autoequip-unsupported`, `-template-unsupported`
 and `-rename-unsupported` name no owner ("not ported yet", `BattleInventoryContracts.cs`); they are not this branch's.
@@ -650,7 +650,7 @@ Branch 6: the danger flags' clearing at the end of each side's turn (`SavedBattl
 
 ## Next
 
-Branch 5 (`claude/battle-combat`) is complete: S0–S11 are done and audited, and the branch audit's findings are closed (see "Branch audit" above). The next work is branch 6 (`claude/battle-turns-ai`), which starts with its planning slice: the plan has only its delivery row, and "Handed on to branches 6 and 8" above (with the plan's [hand-off](phase-7-plan.md#handed-on-from-branch-5)) is what branch 5 gives it. It is the list to turn into the branch's section: the end of the turn (the danger flags' clearing in `endTurn` and `spreadFireAndSmoke`, `RunTerrainExplosions`, `fuseTimerEvent` with its carrier or previous owner as the attacker, `resetUnitHitStates`), the AI's combat parts, psi and the item uses (`battle.psi-unsupported`, `battle.item-use-unsupported`, `battle.skills-unsupported`) and the per-viewer event filter (B2). Branch 8 gets the script bindings (the battle's script refusals already look at everything a command can create: `ReachableRules`) and the timings on the largest map; Phase 8 the client's missing events and the ground target's screen.
+Branch 5 (`claude/battle-combat`) is complete and merged (PR #82): S0–S11 are done and audited, and the branch audit's findings are closed (see "Branch audit" above). Branch 6 (`claude/battle-turns-ai`) is planned in [its section of the plan](phase-7-plan.md#branch-6--battle-turns-and-ai) and tracked in the [battle turns and AI status](battle-turns-ai-status.md). "Handed on to branches 6 and 8" above (with the plan's [hand-off](phase-7-plan.md#handed-on-from-branch-5)) is what branch 5 gives it: the end of the turn (the danger flags' clearing in `endTurn` and `spreadFireAndSmoke`, `RunTerrainExplosions`, `fuseTimerEvent` with its carrier or previous owner as the attacker, `resetUnitHitStates`), the AI's combat parts, psi and the item uses (`battle.psi-unsupported`, `battle.item-use-unsupported`, `battle.skills-unsupported`) and the per-viewer event filter (B2). Branch 8 gets the script bindings (the battle's script refusals already look at everything a command can create: `ReachableRules`) and the timings on the largest map; Phase 8 the client's missing events and the ground target's screen.
 
 What branch 5 leaves to build on, for the branch 6 worker:
 

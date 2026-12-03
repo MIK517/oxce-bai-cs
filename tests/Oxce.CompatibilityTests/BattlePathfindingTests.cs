@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
@@ -37,6 +38,8 @@ public sealed class BattlePathfindingTests
     private const int FloorFree = 19; // cost 0
     private const int BigWallNwse = 20;
     private const int LadderFree = 21; // a grav lift object, cost 0
+    private const int UfoDoor = 22; // a UFO door, cost 4 closed and 0 open
+    private const int LiftFloorLoft = 23; // a grav lift floor with an opening (line of fire template 1) in it, cost 4
 
     private static byte[] Cost(int walk, int slide, int fly, params (int Offset, byte Value)[] extra) =>
         Record([(39, (byte)walk), (40, (byte)slide), (41, (byte)fly), .. extra]);
@@ -44,7 +47,8 @@ public sealed class BattlePathfindingTests
     private static void Terrain(Dictionary<string, byte[]> files) => files["TERRAIN/TESTSET.MCD"] = Mcd(Record((42, 2)), Record((42, 3)), Record((42, 4), (59, 2)),
         Cost(4, 4, 4), Cost(0, 0, 0, (32, 1)), Cost(255, 255, 255), Cost(12, 12, 12), Cost(6, 6, 6, (34, 1)), Cost(0, 0, 0, (48, 248)),
         Cost(0, 0, 0, (48, 240)), Cost(4, 4, 4, (34, 1)), Cost(10, 10, 10), Cost(4, 4, 4, (35, 1)), Cost(0, 0, 0, (33, 2)), Cost(4, 5, 9),
-        Cost(0, 0, 0, (48, 238)), Cost(0, 0, 0, (48, 244)), Cost(4, 4, 4, (48, 232)), Cost(120, 120, 120), Cost(0, 0, 0), Cost(0, 0, 0, (33, 3)), Cost(0, 0, 0, (34, 1)));
+        Cost(0, 0, 0, (48, 238)), Cost(0, 0, 0, (48, 244)), Cost(4, 4, 4, (48, 232)), Cost(120, 120, 120), Cost(0, 0, 0), Cost(0, 0, 0, (33, 3)), Cost(0, 0, 0, (34, 1)), Cost(4, 4, 4, (30, 1)),
+        Cost(4, 4, 4, (34, 1), (8, 1)));
 
     private sealed record Arena(BattleState Battle, BattleUnit Soldier, RuntimeRuleCatalog Rules)
     {
@@ -648,13 +652,13 @@ public sealed class BattlePathfindingTests
         const string AlienRule = "\n  - type: ALIEN\n";
         Assert.Contains(AlienRule, Rules, StringComparison.Ordinal);
         var arena = Flat();
-        Assert.False(arena.Rules.Battle.Equipment.Units["ALIEN"].IsBrutal);
-        Assert.False(arena.Rules.Battle.Equipment.Units["ALIEN"].IsNotBrutal);
+        Assert.False(arena.Rules.BattleUnit("ALIEN").IsBrutal);
+        Assert.False(arena.Rules.BattleUnit("ALIEN").IsNotBrutal);
         Assert.True(arena.Alien.AvoidsFire(arena.Rules));
         Assert.True(arena.Soldier.AvoidsFire(arena.Rules));
         var brutalRules = Rules.Replace(AlienRule, AlienRule + "    isBrutal: true\n    specab: 2\n", StringComparison.Ordinal);
         var other = Flat(rules: brutalRules);
-        Assert.True(other.Rules.Battle.Equipment.Units["ALIEN"].IsBrutal);
+        Assert.True(other.Rules.BattleUnit("ALIEN").IsBrutal);
         Assert.False(other.Alien.AvoidsFire(other.Rules));
         Assert.True(other.Alien.UsesBrutalAi(other.Rules, new BattlePathingOptions { BrutalAi = false }));
         var notBrutal = Rules.Replace(AlienRule, AlienRule + "    isNotBrutal: true\n    avoidsFire: false\n", StringComparison.Ordinal);
@@ -726,6 +730,22 @@ public sealed class BattlePathfindingTests
         // The cheapest way to a node leads back to its predecessor.
         var far = all.Nodes[^1];
         Assert.NotNull(far.PreviousPosition);
+    }
+
+    [Fact]
+    public void ReachableTilesOfEqualTimeAreOrderedByEnergyAndThenByTheOrderTheSearchVisitedThem()
+    {
+        // At a quarter of the time a straight step and a diagonal one both cost 1 time unit (4 and 6 at 25%, rounded down), but 2 and 3 energy. With 1 time unit the search reaches
+        // the start's eight neighbours, pushed in direction order at one cost; the open set (std::pop_heap's order on a tie) visits them north, east, west, south-west, north-west,
+        // south, north-east, south-east. Sorted by time, then energy, then that visit order: the four straight steps (north, east, west, south) before the four diagonals.
+        var arena = Flat();
+        var soldier = arena.Soldier;
+        soldier.MoveCosts = RuntimeArmorMoveCosts.Default with { Base = (25, 100) };
+        soldier.TimeUnits = 1;
+        var nodes = arena.Finder().FindReachableNodes(soldier, new BattleActionCost(soldier)).Nodes;
+        Assert.Equal([0, 1, 1, 1, 1, 1, 1, 1, 1], nodes.Select(static node => (int)node.Cost.Time));
+        Assert.Equal([0, 2, 2, 2, 2, 3, 3, 3, 3], nodes.Select(static node => (int)node.Cost.Energy));
+        Assert.Equal([At(5, 5), At(5, 4), At(6, 5), At(4, 5), At(5, 6), At(4, 6), At(4, 4), At(6, 4), At(6, 6)], nodes.Select(static node => node.Position));
     }
 
     private static string WithMoveCosts(string costs) => Replaced(Rules, SuitText, SuitText + "\n    moveCost: {" + costs + "}");
@@ -811,7 +831,7 @@ public sealed class BattlePathfindingTests
     {
         var rules = Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    alwaysVisible: true\n");
         var arena = Flat(rules: rules);
-        Assert.True(arena.Rules.Battle.Equipment.Armors["SMALL_VEHICLE_ARMOR"].AlwaysVisible);
+        Assert.True(arena.Rules.BattleArmor("SMALL_VEHICLE_ARMOR").AlwaysVisible);
         var finder = arena.Finder();
         var alien = arena.Alien;
         arena.Stand(alien, 6, 5, 0);
@@ -839,5 +859,233 @@ public sealed class BattlePathfindingTests
         var limited = arena.Finder(capped).FindReachableNodes(soldier, cost, entireMap: true);
         Assert.InRange(limited.Nodes.Count, 216, 899);
         Assert.Equal(900, arena.Finder().FindReachableNodes(soldier, cost, entireMap: true).Nodes.Count);
+    }
+
+    // ---- a guided missile's path (BAM_MISSILE, the AI's blaster waypoints) ----
+
+    /// <summary>The tiles a missile path passes from the unit's tile; every step must be valid for the missile.</summary>
+    private static List<BattlePosition> MissileTiles(BattlePathfinder finder, BattleUnit unit, BattleUnit target, IEnumerable<int> path)
+    {
+        var positions = new List<BattlePosition> { unit.RequiredPosition };
+        foreach (var direction in path)
+        {
+            var step = finder.GetTuCost(positions[^1], direction, unit, BattleActionMove.Missile, target);
+            Assert.True(step.IsValid, $"step {direction} from {positions[^1]}");
+            Assert.Equal((0, 0), TimeAndEnergy(step));
+            Assert.Equal(default, step.Penalty);
+            positions.Add(step.Position);
+        }
+        return positions;
+    }
+
+    /// <summary>The alien shoots from (5, 5) at the soldier, who stands at the given tile; both know of each other.</summary>
+    private static (Arena Arena, BattlePathfinder Finder, BattleUnit Alien) Missile(int x = 10, int y = 5, int z = 0)
+    {
+        var arena = Flat();
+        arena.Stand(arena.Alien, 5, 5, 0);
+        arena.Stand(arena.Soldier, x, y, z);
+        // The hostile unit is a brutal one by default, which skips the straight line (the A* path is then the one that wanders through the equal-cost tiles).
+        return (arena, arena.Finder(new BattlePathingOptions { BrutalAi = false }), arena.Alien);
+    }
+
+    private static BattleUnit Other(Arena arena, int id, BattleFaction faction, int x, int y, byte turnsSinceSpotted)
+    {
+        var other = new BattleUnit(id, faction, BattleController.Ai) { ArmorId = "SUIT", UnitType = "VEHICLE", Stats = arena.Soldier.Stats, Health = 50 };
+        arena.Battle.AddUnit(other);
+        arena.Stand(other, x, y, 0);
+        Array.Fill(other.TurnsSinceSpotted, turnsSinceSpotted);
+        return other;
+    }
+
+    [Fact]
+    public void PlanLeavesTheSamePathInThePathfinderAsCalculateReturnsAndAMissilePlanTheSameAsCalculateMissile()
+    {
+        var (arena, finder, alien) = Missile();
+        var returned = finder.Calculate(alien, At(9, 8), BattleActionMove.Normal).ToArray();
+        finder.Plan(alien, At(9, 8), BattleActionMove.Normal);
+        Assert.NotEmpty(returned);
+        Assert.Equal(returned, finder.Path);
+        Assert.Equal(returned.Length, finder.PathLength);
+        var copy = new List<int> { 99 };
+        finder.CopyPathTo(copy);
+        Assert.Equal(returned.Reverse(), copy);
+        // No path: the pathfinder holds none, as the returned list was empty.
+        finder.Plan(alien, At(400, 8), BattleActionMove.Normal);
+        Assert.Equal(0, finder.PathLength);
+        var missile = finder.CalculateMissile(alien, At(10, 5), arena.Soldier).ToArray();
+        finder.AbortPath();
+        finder.PlanMissile(alien, At(10, 5), arena.Soldier);
+        Assert.Equal(missile, finder.Path);
+        Assert.Throws<ArgumentException>(() => finder.Plan(alien, At(10, 5), BattleActionMove.Missile));
+    }
+
+    [Fact]
+    public void AMissilesPathIsFreeFliesToATileWithNoFloorAndTheTargetsTileEndsIt()
+    {
+        var (arena, finder, alien) = Missile();
+        // A fire on the way: the fire-avoiding alien's walk pays a penalty for it, the missile's step does not (and costs nothing either).
+        arena.Map.SetFire(arena.Map.TileIndex(At(6, 5)), 3);
+        Assert.True(alien.AvoidsFire(arena.Rules));
+        Assert.NotEqual(default, finder.GetTuCost(At(5, 5), 2, alien, BattleActionMove.Normal).Penalty);
+        var path = finder.CalculateMissile(alien, At(10, 5), arena.Soldier);
+        Assert.Equal([2, 2, 2, 2, 2], path);
+        Assert.Equal(0, finder.TotalTimeUnitCost);
+        Assert.Equal(At(10, 5), MissileTiles(finder, alien, arena.Soldier, path)[^1]);
+        // The target has no floor to stand on, a tile above the ground: the missile flies up to it where the walking alien's path is lowered to the ground below.
+        arena.Stand(arena.Soldier, 8, 5, 1);
+        var high = finder.CalculateMissile(alien, At(8, 5, 1), arena.Soldier);
+        Assert.Contains(BattleUnit.DirectionUp, high);
+        Assert.Equal(At(8, 5, 1), MissileTiles(finder, alien, arena.Soldier, high)[^1]);
+        // The map's edge: outside the map there is no path, and the call needs a target.
+        Assert.Empty(finder.CalculateMissile(alien, At(30, 5), arena.Soldier));
+        Assert.Throws<ArgumentNullException>(() => finder.CalculateMissile(alien, At(10, 5), null!));
+        Assert.Throws<ArgumentException>(() => finder.Calculate(alien, At(10, 5), BattleActionMove.Missile));
+        Assert.Throws<ArgumentException>(() => finder.GetTuCost(At(5, 5), 2, alien, BattleActionMove.Missile));
+    }
+
+    [Fact]
+    public void AMissileGoesAroundWallsAndFindsNoWayThroughAWholeLineOfThemAtEveryLevel()
+    {
+        var (arena, finder, alien) = Missile();
+        for (var y = 0; y < 30; y++)
+            for (var z = 0; z < 2; z++)
+                if (y != 20) arena.Put(8, y, z, BattleTilePart.ObjectPart, Impassable);
+        var path = finder.CalculateMissile(alien, At(10, 5), arena.Soldier);
+        var tiles = MissileTiles(finder, alien, arena.Soldier, path);
+        Assert.Equal(At(10, 5), tiles[^1]);
+        Assert.Contains(At(8, 20), tiles);
+        // Closing the gap, on the ground only, leaves the way over the wall at the level above (nothing is a floor or a roof there).
+        arena.Put(8, 20, 0, BattleTilePart.ObjectPart, Impassable);
+        Assert.Contains(BattleUnit.DirectionUp, finder.CalculateMissile(alien, At(10, 5), arena.Soldier));
+        // Closing it at both levels leaves none; a walking unit has none either.
+        arena.Put(8, 20, 1, BattleTilePart.ObjectPart, Impassable);
+        Assert.Empty(finder.CalculateMissile(alien, At(10, 5), arena.Soldier));
+        Assert.Equal(0, finder.PathLength);
+    }
+
+    [Fact]
+    public void AMissileCannotPassAClosedDoorOfAWallOrOfAnObjectButAWalkerCanAndAnOpenUfoDoorPassesIt()
+    {
+        foreach (var (part, id) in new[] { (BattleTilePart.WestWall, Door), (BattleTilePart.NorthWall, Door), (BattleTilePart.ObjectPart, Door), (BattleTilePart.WestWall, UfoDoor) })
+        {
+            var (arena, finder, alien) = Missile();
+            // A line of doors across the way at both levels, the north wall ones on the row beside the line so the missile cannot slip between them.
+            for (var y = 0; y < 30; y++)
+                for (var z = 0; z < 2; z++) arena.Put(8, y, z, part, id);
+            if (part == BattleTilePart.NorthWall)
+                for (var x = 0; x < 30; x++)
+                    for (var z = 0; z < 2; z++) arena.Put(x, 5, z, part, id);
+            var label = $"{part} {id}";
+            if (part == BattleTilePart.NorthWall) arena.Stand(arena.Soldier, 10, 4, 0);
+            // The walker passes a door.
+            Assert.NotEmpty(finder.Calculate(alien, arena.Soldier.RequiredPosition, BattleActionMove.Normal));
+            Assert.True(finder.CalculateMissile(alien, arena.Soldier.RequiredPosition, arena.Soldier).Count == 0, label);
+            if (id != UfoDoor) continue;
+            for (var y = 0; y < 30; y++)
+                for (var z = 0; z < 2; z++) arena.Map.SetDoorFrame(arena.Map.TileIndex(At(8, y, z)), part, true);
+            Assert.NotEmpty(finder.CalculateMissile(alien, arena.Soldier.RequiredPosition, arena.Soldier));
+        }
+    }
+
+    [Fact]
+    public void AMissileKeepsOutOfTilesWithAFriendOrAKnownUnitThatIsNotItsTargetAndPassesTheOthers()
+    {
+        var (arena, finder, alien) = Missile();
+        var inTheWay = At(8, 5);
+        // An unseen enemy (not spotted for more turns than the alien's intelligence) in the way is passed; a friend is not.
+        var unknown = Other(arena, 950, BattleFaction.Player, 8, 5, 255);
+        Assert.Contains(inTheWay, MissileTiles(finder, alien, arena.Soldier, finder.CalculateMissile(alien, At(10, 5), arena.Soldier)));
+        var friend = Other(arena, 951, BattleFaction.Hostile, 8, 5, 255);
+        arena.Stand(unknown, 29, 28, 0);
+        Assert.DoesNotContain(inTheWay, MissileTiles(finder, alien, arena.Soldier, finder.CalculateMissile(alien, At(10, 5), arena.Soldier)));
+        arena.Stand(friend, 29, 27, 0);
+        // A known enemy is not passed.
+        arena.Stand(unknown, 8, 5, 0);
+        unknown.TurnsSinceSpotted[(int)alien.Faction] = 0;
+        Assert.DoesNotContain(inTheWay, MissileTiles(finder, alien, arena.Soldier, finder.CalculateMissile(alien, At(10, 5), arena.Soldier)));
+        // Aimed at, it is the target, and a unit that is out is no obstacle.
+        Assert.Equal(inTheWay, MissileTiles(finder, alien, unknown, finder.CalculateMissile(alien, inTheWay, unknown))[^1]);
+        arena.Stand(arena.Soldier, 10, 5, 0);
+        unknown.Status = BattleUnitStatus.Dead;
+        Assert.Contains(inTheWay, MissileTiles(finder, alien, arena.Soldier, finder.CalculateMissile(alien, At(10, 5), arena.Soldier)));
+    }
+
+    [Fact]
+    public void ASoldierWhoShootsAMissileHasNoUnitRulesSoItPassesAKnownEnemyThatAnAlienWouldNot()
+    {
+        var (arena, finder, alien) = Missile();
+        var shooter = arena.Soldier;
+        Assert.NotNull(shooter.SoldierId);
+        // An enemy of the alien spotted this very turn stands in the way: the alien's missile keeps out of its tile.
+        var inTheWay = Other(arena, 960, BattleFaction.Player, 8, 5, 0);
+        Assert.DoesNotContain(At(8, 5), MissileTiles(finder, alien, shooter, finder.CalculateMissile(alien, At(10, 5), shooter)));
+        // The soldier shoots from the alien's tile at a hostile unit with another one in the way (no unit rules, as the reference's null): its missile flies through.
+        arena.Stand(alien, 29, 5, 0);
+        arena.Stand(inTheWay, 29, 4, 0);
+        arena.Stand(shooter, 5, 5, 0);
+        var target = Other(arena, 961, BattleFaction.Hostile, 10, 5, 0);
+        Other(arena, 962, BattleFaction.Hostile, 8, 5, 0);
+        Assert.Contains(At(8, 5), MissileTiles(finder, shooter, target, finder.CalculateMissile(shooter, At(10, 5), target)));
+    }
+
+    [Fact]
+    public void AFlyingUnitIsStoppedByAKnownUnitPokingIntoItsTileFromBelowButAMissileIsNot()
+    {
+        // Units 30 voxels tall poke 4 voxels into the tile above them: more than one voxel, so a flying unit that knows of them cannot enter the tile.
+        var arena = Flat(rules: Replaced(Rules, SuitText, SuitText + "\n    standHeight: 30"));
+        var finder = arena.Finder(new BattlePathingOptions { BrutalAi = false });
+        var alien = arena.Alien;
+        alien.MovementType = 1;
+        arena.Stand(alien, 7, 6, 1);
+        var poking = new BattleUnit(950, BattleFaction.Player, BattleController.Human(0))
+        {
+            ArmorId = "SUIT",
+            UnitType = "VEHICLE",
+            Stats = arena.Soldier.Stats,
+            Position = At(8, 6),
+        };
+        arena.Battle.AddUnit(poking);
+        Array.Fill(poking.TurnsSinceSpotted, (byte)255);
+        // It is known to the alien by sight this turn, but not by the turns the intelligence remembers: only the overlap check can stop the step.
+        alien.UnitsSpottedThisTurn.Add(poking.Id);
+        Assert.False(finder.GetTuCost(At(7, 6, 1), 2, alien, BattleActionMove.Normal).IsValid);
+        var step = finder.GetTuCost(At(7, 6, 1), 2, alien, BattleActionMove.Missile, arena.Soldier);
+        Assert.True(step.IsValid);
+        Assert.Equal(At(8, 6, 1), step.Position);
+    }
+
+    [Fact]
+    public void AMissileDoesNotPassAGravLiftFloorWithAnOpeningWhenItEntersItGoingUpOrLeavesItGoingDownButAWalkerDoes()
+    {
+        var (arena, finder, alien) = Missile();
+        // Plain grav lift floors on both levels: up and down are free for the missile.
+        arena.Put(16, 12, 0, BattleTilePart.Floor, LiftFloor);
+        arena.Put(16, 12, 1, BattleTilePart.Floor, LiftFloor);
+        Assert.Equal(At(16, 12, 1), finder.GetTuCost(At(16, 12), BattleUnit.DirectionUp, alien, BattleActionMove.Missile, arena.Soldier).Position);
+        Assert.Equal(At(16, 12), finder.GetTuCost(At(16, 12, 1), BattleUnit.DirectionDown, alien, BattleActionMove.Missile, arena.Soldier).Position);
+        // An opening in the upper floor stops it both ways: going up it enters that floor, going down it leaves it.
+        arena.Put(16, 12, 1, BattleTilePart.Floor, LiftFloorLoft);
+        Assert.False(finder.GetTuCost(At(16, 12), BattleUnit.DirectionUp, alien, BattleActionMove.Missile, arena.Soldier).IsValid);
+        Assert.False(finder.GetTuCost(At(16, 12, 1), BattleUnit.DirectionDown, alien, BattleActionMove.Missile, arena.Soldier).IsValid);
+        // An opening in the lower floor stops it neither way (it is neither entered going up nor left going down).
+        arena.Put(16, 12, 1, BattleTilePart.Floor, LiftFloor);
+        arena.Put(16, 12, 0, BattleTilePart.Floor, LiftFloorLoft);
+        Assert.True(finder.GetTuCost(At(16, 12), BattleUnit.DirectionUp, alien, BattleActionMove.Missile, arena.Soldier).IsValid);
+        Assert.True(finder.GetTuCost(At(16, 12, 1), BattleUnit.DirectionDown, alien, BattleActionMove.Missile, arena.Soldier).IsValid);
+        // The walker is not stopped by the openings.
+        arena.Put(16, 12, 1, BattleTilePart.Floor, LiftFloorLoft);
+        Assert.True(finder.GetTuCost(At(16, 12), BattleUnit.DirectionUp, arena.Soldier, BattleActionMove.Normal).IsValid);
+        Assert.True(finder.GetTuCost(At(16, 12, 1), BattleUnit.DirectionDown, arena.Soldier, BattleActionMove.Normal).IsValid);
+    }
+
+    [Fact]
+    public void AWalkingUnitWithAMissileTargetGoesUpToATileWithNoFloorWhateverTheMoveIs()
+    {
+        // The reference's validateUpDown is told of a missile by the missile target, not by BAM_MISSILE (the brutal AI asks with a normal move).
+        var (arena, finder, alien) = Missile();
+        Assert.False(finder.GetTuCost(At(20, 12), BattleUnit.DirectionUp, arena.Soldier, BattleActionMove.Normal).IsValid);
+        var step = finder.GetTuCost(At(20, 12), BattleUnit.DirectionUp, arena.Soldier, BattleActionMove.Normal, alien);
+        Assert.True(step.IsValid);
+        Assert.Equal(At(20, 12, 1), step.Position);
     }
 }

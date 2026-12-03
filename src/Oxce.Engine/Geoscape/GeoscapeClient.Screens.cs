@@ -1,6 +1,8 @@
 using System.Globalization;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
+
 
 namespace Oxce.Engine.Geoscape;
 
@@ -51,7 +53,7 @@ public sealed partial class GeoscapeClient
         _popups.Insert(0, new(popup, chosen, group));
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.Interrupt();
+        InterruptForCover();
     }
 
     /// <summary>MultipleTargetsState::popupTarget without a wing: the screen for one clicked target.</summary>
@@ -165,7 +167,7 @@ public sealed partial class GeoscapeClient
         _selecting = new SelectionState(wing, group);
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.Interrupt();
+        InterruptForCover();
         _globeDirty = true;
     }
 
@@ -242,7 +244,7 @@ public sealed partial class GeoscapeClient
     private void Execute(ICampaignCommand command, int group)
     {
         CampaignCommandResult result;
-        if (command is Oxce.Gameplay.Battles.StartBattle) CaptureBriefingNames();
+        if (command is Oxce.Gameplay.Contracts.StartBattle) CaptureBriefingNames();
         try
         {
             result = _session.Commands.Execute(command);
@@ -264,7 +266,7 @@ public sealed partial class GeoscapeClient
             Push(new GeoscapePopup(RefusalText(blocked, command, world), [],
                 [new(_setup.Localize("STR_OK"), OkKey: true, CancelKey: true)]));
             // A refused start leaves the request holding the clock: offer it again once the refusal is read.
-            if (command is Oxce.Gameplay.Battles.StartBattle) ReopenPendingWindows();
+            if (command is Oxce.Gameplay.Contracts.StartBattle) ReopenPendingWindows();
         }
         else Notify(result.Events, pushed: true);
     }

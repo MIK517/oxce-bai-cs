@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -23,8 +24,8 @@ internal enum BattleVoxelType
 /// (<c>calculateLineTile</c>), <c>canTargetUnit</c>, <c>getSightOriginVoxel</c>, <c>getOriginVoxel</c> for a snap shot, <c>visible</c>, and the
 /// field of view (<c>calculateTilesInFOV</c>, <c>calculateUnitsInFOV</c>, both <c>calculateFOV</c> forms and <c>recalculateFOV</c>). It reads the
 /// battle's map, units and light cache and changes the units' sight lists, spotting fields and the map's visibility and discovery. The user
-/// options it reads (<c>strafe</c>, <c>battleRealisticAccuracy</c>, <c>oxceEnableOffCentreShooting</c>, <c>aiCheatMode</c>) are at their defaults
-/// (off), so the turret-direction, off-centre and cheating branches are not ported. One instance serves one operation, as it keeps the event
+/// options it reads are <c>strafe</c> (a unit with a turret sees by the turret's direction; a mod can fix it on), <c>battleRealisticAccuracy</c> and
+/// <c>oxceEnableOffCentreShooting</c> (off: a mod that fixes either on is refused, <c>battle.fixed-option-unsupported</c>, so the off-centre branches are not ported) and <c>aiCheatMode</c>. One instance serves one operation, as it keeps the event
 /// sector the reference keeps in the engine.
 /// </summary>
 internal sealed partial class BattleSight
@@ -156,9 +157,10 @@ internal sealed partial class BattleSight
 
     /// <summary>
     /// TileEngine::calculateLineTile: the tile line from origin to target against the blockage cache. 256 when something stops it before the
-    /// target (the trajectory then ends with the tile that stopped it), else 0. (The <c>minLightBlock</c> form belongs to the callers that use it.)
+    /// target (the trajectory then ends with the tile that stopped it), else 0. With a <paramref name="minLightBlock"/> above 0 a step does not stop
+    /// at an object that blocks less light than that, at either end of the step (the artificial intelligence's tile sight uses 10).
     /// </summary>
-    public int CalculateLineTile(BattlePosition origin, BattlePosition target, List<BattlePosition> trajectory)
+    public int CalculateLineTile(BattlePosition origin, BattlePosition target, List<BattlePosition> trajectory, int minLightBlock = 0)
     {
         var last = origin;
         var hit = BattleLines.Walk((origin.X, origin.Y, origin.Z), (target.X, target.Y, target.Z), tuple =>
@@ -166,7 +168,13 @@ internal sealed partial class BattleSight
             var point = new BattlePosition(tuple.X, tuple.Y, tuple.Z);
             trajectory.Add(point);
             var direction = BattleGeometry.VectorToDirection(point.X - last.X, point.Y - last.Y);
-            var result = _map.LightCache(_map.TileIndex(last)).BlocksStep(direction, point.Z - last.Z, point == target);
+            var lastTile = _map.TileIndex(last);
+            var result = _map.LightCache(lastTile).BlocksStep(direction, point.Z - last.Z, point == target);
+            if (minLightBlock > 0 && result)
+            {
+                if (_map.MapData(lastTile, BattleTilePart.ObjectPart) is { } lastObject && lastObject.Block(0) < minLightBlock) result = false;
+                else if (_map.MapData(_map.TileIndex(point), BattleTilePart.ObjectPart) is { } object2 && object2.Block(0) < minLightBlock) result = false;
+            }
             last = point;
             return result;
         });
@@ -436,7 +444,7 @@ internal sealed partial class BattleSight
     /// camouflage and its own anti-camouflage; a burning target has none and is never dark), the tile's darkness deciding, and a quarter tile of
     /// buffer.
     /// </summary>
-    internal int VisibleDistanceMaxVoxel(int tile, BattleUnit current, BattleUnit? target)
+    internal (int Voxel, int UnitMaxTile) VisibleDistanceMax(int tile, BattleUnit current, BattleUnit? target)
     {
         var targetIsDark = _map.Shade(tile) > _maxDarknessToSeeUnits;
         BattleUnit? seen = target;
@@ -457,8 +465,9 @@ internal sealed partial class BattleSight
             day = MaxViewDistance(day, targetArmor.CamouflageAtDay, ownArmor.AntiCamouflageAtDay);
         }
         var result = Math.Min(_maxVoxelViewDistance, (targetIsDark ? dark : day) * TileXy);
-        // A small buffer that lets a very short visibility distance work in smoke, and some diagonal directions still be visible.
-        return result + TileXy / 4;
+        // A small buffer that lets a very short visibility distance work in smoke, and some diagonal directions still be visible; the second value
+        // is the unit's own distance in tiles, the better of its dark and day ones under the global maximum, whatever the tile's darkness.
+        return (result + TileXy / 4, Math.Min(_maxViewDistance, Math.Max(dark, day)));
     }
 
     /// <summary>
@@ -497,7 +506,7 @@ internal sealed partial class BattleSight
     /// <summary>
     /// TileEngine::visible: whether the unit sees the unit on a tile. Friends are always seen; nobody sees beyond the maximum view distance;
     /// psi vision senses a unit through anything; otherwise the unit's eye must reach the target (<see cref="CanTargetUnit"/>) with enough
-    /// visibility quality left after the distance, smoke and fire. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>; a battle that binds one is refused until branch 8.)
+    /// visibility quality left after the distance, smoke and fire. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>.)
     /// </summary>
     public bool Visible(BattleUnit current, int tile)
     {
@@ -521,7 +530,7 @@ internal sealed partial class BattleSight
             if (distanceSq <= psiVision * psiVision) return true; // we already sense the unit, no need to check obstacles or smoke
         }
 
-        var maxVoxel = VisibleDistanceMaxVoxel(tile, current, target);
+        var (maxVoxel, unitMaxTile) = VisibleDistanceMax(tile, current, target);
         var origin = SightOriginVoxel(current);
         var seen = CanTargetUnit(origin, tile, out var scan, current);
 
@@ -535,7 +544,8 @@ internal sealed partial class BattleSight
             // 16 the voxel scale; a larger maximum view distance from the ruleset keeps the smoke's effect.
             var quality = unchecked(maxVoxel - distance -
                 ((smoke - smokeNear / 2) * smokeFactor + (fire - fireNear / 2) * fireFactor) * maxVoxel / (3 * 20 * 100 * 16));
-            seen = 0 < _battle.Hooks.VisibilityUnit(current, target, tile, quality);
+            var inputs = new BattleVisibilityInputs(_battle, current, target, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear);
+            seen = 0 < _battle.Hooks.VisibilityUnit(inputs, quality);
         }
         return seen;
     }
@@ -591,8 +601,10 @@ internal sealed partial class BattleSight
     public void CalculateTilesInFov(BattleUnit unit, BattlePosition? eventPosition = null, int eventRadius = 0)
     {
         var eventAt = eventPosition ?? Invalid;
-        var direction = unit.Direction;
-        if (eventRadius == 1 && !unit.CheckViewSector(eventAt)) return; // The event wasn't meant for us and/or visible for us.
+        // Options::strafe with a turret: the view cone follows the turret.
+        var useTurretDirection = _battle.Options.Strafe && unit.TurretType > -1;
+        var direction = useTurretDirection ? unit.DirectionTurret : unit.Direction;
+        if (eventRadius == 1 && !unit.CheckViewSector(eventAt, useTurretDirection)) return; // The event wasn't meant for us and/or visible for us.
         if (unit.IsOut)
         {
             unit.ClearVisibleTiles(_map);
@@ -682,6 +694,8 @@ internal sealed partial class BattleSight
     {
         var eventAt = eventPosition ?? Invalid;
         var oldCount = unit.UnitsSpottedThisTurn.Count;
+        // Options::strafe with a turret: the view cone follows the turret.
+        var useTurretDirection = _battle.Options.Strafe && unit.TurretType > -1;
         if (unit.IsOut) return false;
         var self = unit.RequiredPosition;
         if (SetupEventVisibilitySector(self, eventAt, eventRadius))
@@ -705,7 +719,7 @@ internal sealed partial class BattleSight
                     var toCheck = new BattlePosition(otherPosition.X + x, otherPosition.Y + y, otherPosition.Z);
                     // If we can now find any unit within the arc defined by the event tangent points, its visibility may have been affected.
                     if (!InEventVisibilitySector(toCheck)) continue;
-                    if (!unit.CheckViewSector(toCheck))
+                    if (!unit.CheckViewSector(toCheck, useTurretDirection))
                     {
                         // Unit within the arc but not in the view sector: if it just walked out we need to remove it.
                         notInViewSector++;
@@ -728,8 +742,7 @@ internal sealed partial class BattleSight
                 }
             if (notInViewSector == totalUnitTiles) unit.RemoveFromVisibleUnits(other.Id);
         }
-        // (BattleUnit::checkForReactivation, which the reference runs when the spotted count changed, is the artificial intelligence's state
-        // that branch 6 models.)
+        if (unit.UnitsSpottedThisTurn.Count != oldCount) _battle.CheckForReactivation(unit);
         // We only react when there are more units spotted than before and some are visible.
         return unit.UnitsSpottedThisTurn.Count > oldCount && unit.VisibleUnits.Count != 0;
     }

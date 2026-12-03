@@ -34,7 +34,7 @@ public sealed class RuntimeRuleCatalog
         RuntimeRuleFamily<SoldierBonusRuleFamily, RuntimeSoldierBonusRule> soldierBonuses,
         RuntimeRuleFamily<SoldierTransformationRuleFamily, RuntimeSoldierTransformationRule> soldierTransformations,
         RuntimeRuleFamily<CommendationRuleFamily, RuntimeCommendationRule> commendations,
-        RuntimeRuleFamily<SkillRuleFamily, RuntimeIdentityRule> skills,
+        RuntimeRuleFamily<SkillRuleFamily, RuntimeSkillRule> skills,
         RuntimeRuleFamily<ResearchRuleFamily, RuntimeResearchRule> research,
         RuntimeRuleFamily<ManufactureRuleFamily, RuntimeManufactureRule> manufacture,
         RuntimeRuleFamily<EventRuleFamily, RuntimeEventRule> events,
@@ -101,7 +101,7 @@ public sealed class RuntimeRuleCatalog
     public RuntimeRuleFamily<SoldierBonusRuleFamily, RuntimeSoldierBonusRule> SoldierBonuses { get; }
     public RuntimeRuleFamily<SoldierTransformationRuleFamily, RuntimeSoldierTransformationRule> SoldierTransformations { get; }
     public RuntimeRuleFamily<CommendationRuleFamily, RuntimeCommendationRule> Commendations { get; }
-    public RuntimeRuleFamily<SkillRuleFamily, RuntimeIdentityRule> Skills { get; }
+    public RuntimeRuleFamily<SkillRuleFamily, RuntimeSkillRule> Skills { get; }
     public RuntimeRuleFamily<ResearchRuleFamily, RuntimeResearchRule> Research { get; }
     /// <summary>SavedGame::getAvailableResearchProjects iterates the UTF-8 std::map, independently of listOrder.</summary>
     public IReadOnlyList<RuntimeRule<RuntimeResearchRule>> ResearchInMapOrder { get; }
@@ -119,6 +119,39 @@ public sealed class RuntimeRuleCatalog
     public RuntimeRuleFamily<EventScriptRuleFamily, RuntimeEventScriptRule> EventScripts { get; }
     public RuntimeRuleFamily<RuntimeScriptFamily, RuntimeScriptRule> Scripts { get; }
     public RuntimeCampaignSettings Campaign { get; }
+
+    /// <summary>The battle's fields of an item rule, by item type; throws like <see cref="RuntimeRuleFamily{TFamily, TProjection}.GetRequired"/> when it is missing.</summary>
+    public RuntimeBattleItem BattleItem(string itemType) => Items.GetRequiredValue(itemType).Battle;
+
+    /// <summary>The battle's fields of an item rule, by item type, or false when there is none.</summary>
+    public bool TryGetBattleItem(string itemType, out RuntimeBattleItem item)
+    {
+        var found = Items.TryGet(itemType, out var handle);
+        item = found ? Items[handle].Value.Battle : null!;
+        return found;
+    }
+
+    /// <summary>The battle's fields of an armor rule, by armor type.</summary>
+    public RuntimeBattleArmor BattleArmor(string armorType) => Armors.GetRequiredValue(armorType).Battle;
+
+    /// <summary>The battle's fields of an armor rule, by armor type, or false when there is none.</summary>
+    public bool TryGetBattleArmor(string armorType, out RuntimeBattleArmor armor)
+    {
+        var found = Armors.TryGet(armorType, out var handle);
+        armor = found ? Armors[handle].Value.Battle : null!;
+        return found;
+    }
+
+    /// <summary>The battle's fields of a unit rule, by unit type.</summary>
+    public RuntimeBattleUnitRule BattleUnit(string unitType) => Units.GetRequiredValue(unitType).Battle;
+
+    /// <summary>The battle's fields of a unit rule, by unit type, or false when there is none.</summary>
+    public bool TryGetBattleUnit(string unitType, out RuntimeBattleUnitRule unit)
+    {
+        var found = Units.TryGet(unitType, out var handle);
+        unit = found ? Units[handle].Value.Battle : null!;
+        return found;
+    }
 
     /// <summary>The battlescape-only families (terrains, map scripts, MCD patches).</summary>
     public RuntimeBattleRules Battle { get; init; } = RuntimeBattleRules.Empty;

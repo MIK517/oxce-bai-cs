@@ -1,5 +1,7 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
@@ -698,6 +700,73 @@ public sealed class BattleDamageTests
         arena.Alien.FatalWounds[BattleUnit.BodyPartTorso] = 0;
         arena.Battle.HitUnit(attack, arena.Alien, Front, 0, Plain, true);
         Assert.Equal(arena.Soldier.Id, arena.Alien.MurdererId);
+    }
+
+    [Fact]
+    public void AHarmlessHitDoesNotStealTheCreditFromAVictimWhoseArmorRecoversNegativeHealthAndAScriptedHealthRecoveryIsRefused()
+    {
+        // BattleUnit::hasNegativeHealthRegen (TileEngine::hitUnit): an armor's health recovery below zero keeps the murderer, as burning and wounds do.
+        bool Kept(string recovery)
+        {
+            var arena = Duel(alienExtra: $"    recovery: {{health: {recovery}}}\n");
+            Assert.Null(arena.Battle.ScriptRefusal(arena.Campaign.Content));
+            var (attack, _, _) = Shot(arena);
+            arena.Alien.MurdererId = 77;
+            arena.Battle.HitUnit(attack, arena.Alien, Front, 0, Plain, true);
+            return arena.Alien.MurdererId == 77;
+        }
+        Assert.True(Kept("{flatOne: -2}"));
+        Assert.False(Kept("{flatOne: 0}"));
+        Assert.False(Kept("{flatOne: 2}"));
+        // The soldier bonuses' health recovery is added to the armor's (Soldier::getBonuses, the campaign's soldier the link reads, as updateUnitStats does): a soldier on a
+        // neutral armor whose bonus recovers negative health keeps the murderer; the same bonus rule the soldier does not have counts nothing.
+        bool SoldierKept(string recovery, bool hasBonus)
+        {
+            var arena = Duel(global: $"soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {{health: {recovery}}}\n");
+            if (hasBonus) GiveSoldierBonus(arena, "BONUS_TEST");
+            var (attack, _, _) = Shot(arena, arena.Alien);
+            arena.Soldier.MurdererId = 77;
+            arena.Battle.HitUnit(attack, arena.Soldier, Front, 0, Plain, true);
+            return arena.Soldier.MurdererId == 77;
+        }
+        Assert.True(SoldierKept("{flatOne: -2}", hasBonus: true));
+        Assert.False(SoldierKept("{flatOne: -2}", hasBonus: false));
+        Assert.False(SoldierKept("{flatOne: 2}", hasBonus: true));
+        // A health recovery written as code would run at the hit (the alien's armor, the soldier's, or the global events): the briefing refuses the battle before
+        // it starts (the trial spawn and the first turn ask the same gate, FirstTurnRefusal), as it refuses the other script families, and so would every command
+        // of a battle in progress (ScriptRefusal).
+        const string GlobalScript = "extended:\n  scripts:\n    healthRecoveryBonusStats:\n      - new: global-health\n        offset: 1\n        code: |\n          return;\n";
+        const string Suit = "- type: SUIT\n    movementType: 1", Small = "- type: SMALL_VEHICLE_ARMOR\n    size: 1", Scripted = "\n    recovery: {health: \"return bonus;\"}";
+        foreach (var rules in new[]
+        {
+            BattleStartTests.Rules + "\n" + GlobalScript, Replaced(BattleStartTests.Rules, Suit, Suit + Scripted), Replaced(BattleStartTests.Rules, Small, Small + Scripted),
+            // (the soldier events run for every bonus of a soldier, and the fixture's soldier has its commendation's)
+            BattleStartTests.Rules + "\n" + GlobalScript.Replace("healthRecoveryBonusStats", "healthSoldierRecoveryBonusStats", StringComparison.Ordinal),
+        })
+        {
+            var (campaign, _) = BattleStartTests.Requested(rules, "UFO_SUITED");
+            BattleStartTests.Started(campaign);
+            Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
+            var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+            Assert.Equal(BattleFlowReasons.TurnRecoveryScriptUnsupported.Text, blocked.Reason);
+            var battle = BattleStartTests.Battle(campaign);
+            Assert.Equal(BattlePhase.Briefing, battle.Phase);
+            Assert.Equal("battle.turn-recovery-script-unsupported", battle.ScriptRefusal(campaign.Content)?.Code);
+        }
+    }
+
+    /// <summary>The arena soldier's geoscape soldier gets the soldier bonus (as a transformation's), in the campaign the battle's link reads.</summary>
+    private static void GiveSoldierBonus(Arena arena, string bonus)
+    {
+        var given = false;
+        foreach (var owner in arena.Campaign.BaseStates)
+            for (var index = 0; index < owner.Soldiers.Count; index++)
+                if (owner.Soldiers[index] is { Personal: { } personal } soldier && soldier.Id == arena.Soldier.SoldierId)
+                {
+                    owner.Soldiers[index] = soldier with { Personal = personal with { TransformationBonuses = new Dictionary<string, int> { [bonus] = 1 } } };
+                    given = true;
+                }
+        Assert.True(given);
     }
 
     [Fact]

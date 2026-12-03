@@ -1,10 +1,11 @@
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Input;
 using Oxce.Extensions;
-using Oxce.Core.Diagnostics;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Oxce.UnitTests.Gameplay;
@@ -102,14 +103,14 @@ public sealed class CampaignLogisticsClientTests
         var site = campaign.QueryBaseSites(true).First(site => site.Longitude != 0 || site.Latitude != 0);
         campaign.Execute(new PlaceStartingBase(0, "Alpha", site.Longitude, site.Latitude));
         var host = new Oxce.Gameplay.Sessions.CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        using var local = host.Attach(Oxce.Gameplay.Sessions.PlayerId.Local);
+        using var local = host.Attach(Oxce.Gameplay.Contracts.PlayerId.Local);
         var client = new CampaignLogisticsClient(CampaignUiSession.ForCampaign(campaign, local, local));
         var start = campaign.QueryOverview().Time;
 
-        host.Clock.SetCovered(new Oxce.Gameplay.Sessions.PlayerId(2), true);
+        host.Clock.SetCovered(new Oxce.Gameplay.Contracts.PlayerId(2), true);
         Key(' ');
         Assert.Equal(start, campaign.QueryOverview().Time);
-        host.Clock.SetCovered(new Oxce.Gameplay.Sessions.PlayerId(2), false);
+        host.Clock.SetCovered(new Oxce.Gameplay.Contracts.PlayerId(2), false);
         Key(' ');
         Assert.NotEqual(start, campaign.QueryOverview().Time);
         var advanced = campaign.QueryOverview().Time;
@@ -192,8 +193,13 @@ public sealed class CampaignLogisticsClientTests
         Assert.Null(wrapped.World);
 
         var typed = CampaignUiSession.ForCampaign(campaign, session, session);
-        Assert.Same(campaign, typed.Readiness);
-        Assert.Same(campaign, typed.ResearchProduction);
+        // The provider publishes adapters, never the campaign itself, and they answer as the campaign does.
+        Assert.NotNull(typed.Readiness);
+        Assert.IsNotType<CampaignState>(typed.Readiness);
+        Assert.IsNotType<CampaignState>(typed.ResearchProduction);
+        Assert.Equal(campaign.QueryNewBaseRestriction(), typed.Readiness.QueryNewBaseRestriction());
+        Assert.Equal(campaign.QueryBaseSites(true).Count, typed.Readiness.QueryBaseSites(true).Count);
+        Assert.NotNull(typed.ResearchProduction);
         Assert.NotNull(typed.World);
         Assert.Same(session, typed.Commands);
 

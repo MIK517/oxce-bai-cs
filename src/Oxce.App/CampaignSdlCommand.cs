@@ -6,9 +6,9 @@ using Oxce.Engine;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Extensions;
-using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Loading;
@@ -55,6 +55,7 @@ internal static class CampaignSdlCommand
         var savePath = destination == "-" ? null : Path.GetFullPath(destination);
         CampaignUiSession session;
         SessionHandle? hostSession = null;
+        CampaignSession? hostLoop = null;
         try
         {
             session = loadAtStart ? Load() : Attach();
@@ -83,7 +84,8 @@ internal static class CampaignSdlCommand
         Console.WriteLine("Bases: a new game starts by clicking the starting base's site; N (or N in the base screens) builds");
         Console.WriteLine("a new base: click a site, confirm the cost, type a name and press Enter.");
         Console.WriteLine("Bases: I stores; B/S/T buy/sell/transfer; arrows and +/- quantities; Enter then Y confirm; Esc back.");
-        var host = new SdlIndexedWindowHost(client, new SdlWindowOptions("OXCE .NET geoscape")
+        // The host loop pumps the session's clock and dogfight timer once per frame; the geoscape client only shows the result.
+        var host = new SdlIndexedWindowHost(new HostPumpedLoopClient(() => hostLoop!, client), new SdlWindowOptions("OXCE .NET geoscape")
         {
             Scale = 2,
             ExitOnEscape = false,
@@ -94,13 +96,15 @@ internal static class CampaignSdlCommand
         try
         {
             result = host.Run();
-            if (savePath is not null)
-            {
-                try { Save(savePath); }
-                catch (InvalidOperationException error) { Console.Error.WriteLine(error.Message); }
-            }
+            // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
+            if (HostSaveGuard.Close(hostLoop, savePath is null ? null : () => Save(savePath)) is { } failure) Console.Error.WriteLine(failure);
         }
-        finally { extensionSession.Dispose(); }
+        finally
+        {
+            // The worker holds the extension session's lock: wait for it before disposing.
+            hostLoop?.WaitForRun();
+            extensionSession.Dispose();
+        }
         PrintWarnings(extensionDiagnostics);
         return result;
 
@@ -110,7 +114,8 @@ internal static class CampaignSdlCommand
             if (BattleSavePolicy.PathFor(kind, campaign.Identity.Ironman, campaign.Options.Autosave, path) is { } target) Save(target);
         }
 
-        void Save(string path)
+        // Refused while the AI's turn runs (ADR 0043); the geoscape shows the message as its status.
+        void Save(string path) => HostSaveGuard.Save(hostLoop, () =>
         {
             // D2: a pending acknowledgement with gameplay effects cannot be saved; the geoscape shows why.
             if (campaign.CaptureForSave(out var refusal) is not { } snapshot)
@@ -120,7 +125,7 @@ internal static class CampaignSdlCommand
             var options = new OxceSaveWriteOptions { GlobeView = new(view.Longitude, view.Latitude, view.Zoom) };
             if (source is null) OxceSaveAdapter.WriteNewCampaignAtomic(path, snapshot, options);
             else OxceSaveAdapter.RewriteLoadedCampaignAtomic(path, snapshot, source, options);
-        }
+        });
 
         static void PrintWarnings(DiagnosticCollector diagnostics)
         {
@@ -133,15 +138,22 @@ internal static class CampaignSdlCommand
         CampaignUiSession Attach()
         {
             hostSession?.Dispose();
-            var host = new CampaignSession(extensionSession, extensionSession);
-            var local = host.Attach(PlayerId.Local);
+            // The AI's turn runs on a worker thread, so the window keeps drawing (ADR 0043).
+            var host = new CampaignSession(extensionSession, extensionSession) { Scheduler = new ThreadSessionScheduler() };
+            // The battle screens replay the turns other players end from what the session delivers to this client.
+            var feed = new Oxce.Engine.Battlescape.BattleSessionFeed();
+            var local = host.Attach(PlayerId.Local, feed);
             // Every battle unit is the local player's to command until a second player attaches.
-            host.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+            host.UseCampaign(campaign);
             hostSession = local;
-            return CampaignUiSession.ForCampaign(campaign, local, local);
+            hostLoop = host;
+            return CampaignUiSession.ForSession(local) with { BattleFeed = feed };
         }
 
-        CampaignUiSession Load()
+        // Refused while the AI's turn runs (ADR 0043), as the save is.
+        CampaignUiSession Load() => HostSaveGuard.Load(hostLoop, LoadNow);
+
+        CampaignUiSession LoadNow()
         {
             var saveDiagnostics = new DiagnosticCollector();
             var restored = OxceSaveAdapter.LoadFile(savePath!, content, new SplitMix64RandomSource(0),

@@ -171,6 +171,7 @@ internal static class CampaignStartSettingsComposer
         b.ExtendedRunningCost = Read(constants, "extendedRunningCost", b.ExtendedRunningCost);
         b.ExtendedMovementCostRounding = Read(constants, "extendedMovementCostRounding", b.ExtendedMovementCostRounding);
         b.ExtendedMeleeReactions = Read(constants, "extendedMeleeReactions", b.ExtendedMeleeReactions);
+        b.ExtendedBerserkWithAimed = Read(constants, "extendedBerserkWithAimed", b.ExtendedBerserkWithAimed);
         b.Combat = b.Combat with
         {
             ExtendedExperienceAwardSystem = Read(constants, "extendedExperienceAwardSystem", b.Combat.ExtendedExperienceAwardSystem),
@@ -201,6 +202,12 @@ internal static class CampaignStartSettingsComposer
                 AiUseDelayMedikit = Read(aiSettings, "useDelayMedikit", combat.AiUseDelayMedikit),
                 ReactionFireThreshold = Read(aiSettings, "reactionFireThreshold", combat.ReactionFireThreshold),
                 ReactionFireThresholdCivilians = Read(aiSettings, "reactionFireThresholdCiv", combat.ReactionFireThresholdCivilians),
+                AiTargetWeightThreatThreshold = Read(aiSettings, "targetWeightThreatThreshold", combat.AiTargetWeightThreatThreshold),
+                AiExtendedFireModeChoice = Read(aiSettings, "extendedFireModeChoice", combat.AiExtendedFireModeChoice),
+                AiDestroyBaseFacilities = Read(aiSettings, "destroyBaseFacilities", combat.AiDestroyBaseFacilities),
+                AiRespectMaxRange = Read(aiSettings, "respectMaxRange", combat.AiRespectMaxRange),
+                AiFireChoiceIntelCoeff = Read(aiSettings, "fireChoiceIntelCoeff", combat.AiFireChoiceIntelCoeff),
+                AiFireChoiceAggroCoeff = Read(aiSettings, "fireChoiceAggroCoeff", combat.AiFireChoiceAggroCoeff),
                 AiTargetWeightAsHostile = Read(aiSettings, "targetWeightAsHostile", combat.AiTargetWeightAsHostile),
                 AiTargetWeightAsHostileCivilians = Read(aiSettings, "targetWeightAsHostileCivilians", combat.AiTargetWeightAsHostileCivilians),
                 AiTargetWeightAsFriendly = Read(aiSettings, "targetWeightAsFriendly", combat.AiTargetWeightAsFriendly),
@@ -218,6 +225,7 @@ internal static class CampaignStartSettingsComposer
             CloseQuartersSneakUpGlobal = Read(root, "closeQuartersSneakUpGlobal", combat.CloseQuartersSneakUpGlobal),
             NoLosAccuracyPenaltyGlobal = Read(root, "noLOSAccuracyPenaltyGlobal", combat.NoLosAccuracyPenaltyGlobal),
             ExplodeInventoryGlobal = Read(root, "explodeInventoryGlobal", combat.ExplodeInventoryGlobal),
+            SurrenderMode = Read(root, "surrenderMode", combat.SurrenderMode),
             StunningImprovesMorale = Read(root, "stunningImprovesMorale", combat.StunningImprovesMorale),
             StatisticalBulletConservation = Read(root, "statisticalBulletConservation", combat.StatisticalBulletConservation),
             TuRecoveryWakeUpNewTurn = Read(root, "tuRecoveryWakeUpNewTurn", combat.TuRecoveryWakeUpNewTurn),

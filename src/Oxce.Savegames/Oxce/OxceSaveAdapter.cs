@@ -231,6 +231,7 @@ public static partial class OxceSaveAdapter
                 : CampaignSnapshot.EmptyCraftDeployments,
             DebugMode = body.ReadBoolean("debug", false),
             Warned = body.ReadBoolean("warned", false),
+            TogglePersonalLight = body.ReadBoolean("togglePersonalLight", true),
             MissionStatistics = Array.AsReadOnly(Maps(body, "missionStatistics").Select(ReadMissionStatistic).ToArray()),
             Options = body.TryGet("oxcePortOptions", out var optionsNode)
                 ? ReadOptions(RequireMap(optionsNode!, "oxcePortOptions"))
@@ -587,6 +588,7 @@ public static partial class OxceSaveAdapter
             Pair("debug", snapshot.DebugMode ? Boolean(true) : null),
             // SavedGame::save always writes it.
             Pair("warned", Boolean(snapshot.Warned)),
+            Pair("togglePersonalLight", Boolean(snapshot.TogglePersonalLight)),
             Pair("oxcePortOptions", BuildOptions(snapshot.Options)),
         ]);
     }

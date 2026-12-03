@@ -70,6 +70,7 @@ public sealed class CampaignStartSettings
         ExtendedRunningCost = builder.ExtendedRunningCost;
         ExtendedMovementCostRounding = builder.ExtendedMovementCostRounding;
         ExtendedMeleeReactions = builder.ExtendedMeleeReactions;
+        ExtendedBerserkWithAimed = builder.ExtendedBerserkWithAimed;
         TooMuchSmokeThreshold = builder.TooMuchSmokeThreshold;
         MaximumStaticLightDistance = builder.MaximumStaticLightDistance;
         MaximumDynamicLightDistance = builder.MaximumDynamicLightDistance;
@@ -257,6 +258,9 @@ public sealed class CampaignStartSettings
     /// <summary>Mod::EXTENDED_MELEE_REACTIONS (<c>extendedMeleeReactions</c>): 0 none, 1 melee reactions in reach, 2 also when attacked from any side.</summary>
     public int ExtendedMeleeReactions { get; init; }
 
+    /// <summary>Mod::EXTENDED_BERSERK_WITH_AIMED (<c>extendedBerserkWithAimed</c>): 0 a berserk unit never takes an aimed shot, 1 it may with a weapon that has no waypoints, 2 with any weapon.</summary>
+    public int ExtendedBerserkWithAimed { get; init; }
+
     /// <summary>Mod::getTooMuchSmokeThreshold (<c>tooMuchSmokeThreshold</c>).</summary>
     public int TooMuchSmokeThreshold { get; init; } = 10;
 
@@ -380,6 +384,7 @@ internal sealed class CampaignStartSettingsBuilder
     public bool ExtendedRunningCost { get; set; }
     public int ExtendedMovementCostRounding { get; set; }
     public int ExtendedMeleeReactions { get; set; }
+    public int ExtendedBerserkWithAimed { get; set; }
     public int TooMuchSmokeThreshold { get; set; } = 10;
     public int MaximumStaticLightDistance { get; set; } = 16;
     public int MaximumDynamicLightDistance { get; set; } = 24;

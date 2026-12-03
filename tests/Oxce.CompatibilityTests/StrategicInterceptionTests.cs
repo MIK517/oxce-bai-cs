@@ -45,7 +45,7 @@ public sealed class StrategicInterceptionTests
             tractorBeamPower: 1100
         """;
 
-    private static (RuntimeContent Content, CampaignState Campaign, CampaignWorld World) Create(int ufoDamage = 0, ulong seed = 7,
+    internal static (RuntimeContent Content, CampaignState Campaign, CampaignWorld World) Create(int ufoDamage = 0, ulong seed = 7,
         bool tractor = false, int ufoLandId = 0, string shipRules = "", double longitude = 0.4, double latitude = 0.2, int craftDamage = 0,
         string extraRules = "", bool singlePilot = false)
     {
@@ -105,7 +105,7 @@ public sealed class StrategicInterceptionTests
         return (content, campaign, world);
     }
 
-    private static int Start(CampaignState campaign, CampaignWorld world)
+    internal static int Start(CampaignState campaign, CampaignWorld world)
     {
         var owner = campaign.BaseStates[0];
         var index = owner.Crafts.FindIndex(craft => craft.Logistics?.Status == "STR_OUT");

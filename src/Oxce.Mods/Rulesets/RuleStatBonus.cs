@@ -144,6 +144,15 @@ public sealed record RuleStatBonus(IReadOnlyList<StatBonusTerm> Terms, string? S
     /// <summary>RuleStatBonus::setFlatHundred.</summary>
     public static RuleStatBonus FlatHundred { get; } = Of(("flatHundred", 1f));
 
+    /// <summary>RuleStatBonus::setTimeRecovery: the unit's time units.</summary>
+    public static RuleStatBonus TimeRecovery { get; } = Of(("tu", 1f));
+
+    /// <summary>RuleStatBonus::setEnergyRecovery: the unit's basic energy regeneration.</summary>
+    public static RuleStatBonus EnergyRecovery { get; } = Of(("energyRegen", 1f));
+
+    /// <summary>RuleStatBonus::setStunRecovery: one point of stun a turn.</summary>
+    public static RuleStatBonus StunRecovery { get; } = Of(("flatOne", 1f));
+
     /// <summary>RuleStatBonus::setStrength.</summary>
     public static RuleStatBonus Strength { get; } = Of(("strength", 1f));
 

@@ -1,3 +1,5 @@
+using Oxce.Gameplay.Contracts;
+
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>Tile.h's <c>LightLayers</c>: the four layers of light a tile holds, in the order the engine recomputes them.</summary>

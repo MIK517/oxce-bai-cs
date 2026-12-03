@@ -3,6 +3,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
@@ -522,10 +523,10 @@ public sealed class BattleStartTests
         Assert.Equal([-3, 0, -1, -1, -1], east.Links);
 
         // The geoscape is frozen: time, other commands, a second start and saving are refused.
-        AssertTimeBlocked(campaign, CampaignBattles.BattleInProgress.Text);
+        AssertTimeBlocked(campaign, BattleHostReasons.BattleInProgress.Text);
         var before = campaign.Capture();
-        Assert.Equal(CampaignBattles.BattleInProgress.Text, Refusal(campaign, new RecallCraft(request.BaseId, "SHIP", 1)));
-        Assert.Equal(CampaignBattles.BattleInProgress.Text, Refusal(campaign, new StartBattle()));
+        Assert.Equal(BattleHostReasons.BattleInProgress.Text, Refusal(campaign, new RecallCraft(request.BaseId, "SHIP", 1)));
+        Assert.Equal(BattleHostReasons.BattleInProgress.Text, Refusal(campaign, new StartBattle()));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         // Saving is open from the start: a battle before its first turn is saved as it is and briefed again on loading.
         Assert.Null(campaign.QuerySaveRefusal());
@@ -838,6 +839,30 @@ public sealed class BattleStartTests
     }
 
     [Fact]
+    public void ACrashedUfosPowerSourceExplosionsReadTheModsFixedTerrainSquishyness()
+    {
+        // Mod::loadAll loads fixedUserOptions before BattlescapeGenerator::run, so explodePowerSources reads them: at battleTerrainSquishyness 0 every
+        // part's armor reads 255 (MapData::getArmor) and the sources the blast reaches stay; at the default the blast takes the ones that went off.
+        static BattleState Crashed(string rules)
+        {
+            var (campaign, _) = Requested(rules, "UFO_POWER", adjust: snapshot => snapshot with
+            {
+                World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Crashed }] },
+            });
+            Started(campaign);
+            return Battle(campaign);
+        }
+        static int SourcesLeft(BattleState battle) =>
+            new[] { new BattlePosition(5, 5, 0), new BattlePosition(6, 5, 0) }.Count(tile => battle.Map.MapData(battle.Map.TileIndex(tile), BattleTilePart.ObjectPart) is not null);
+        var plain = Crashed(Rules);
+        Assert.NotEmpty(plain.Events.Of<BattleExploded>());
+        Assert.True(SourcesLeft(plain) < 2);
+        var squished = Crashed(Rules + "\nfixedUserOptions:\n  battleTerrainSquishyness: 0\n");
+        Assert.NotEmpty(squished.Events.Of<BattleExploded>());
+        Assert.Equal(2, SourcesLeft(squished));
+    }
+
+    [Fact]
     public void MapGrenadesPrimedToExplodeAtTheStartGoOffWhenTheBattleIsGenerated()
     {
         var (campaign, _) = Requested(Rules, "UFO_JUNK");
@@ -1053,6 +1078,8 @@ public sealed class BattleStartTests
         Started(campaign);
         var soldier = Assert.Single(Battle(campaign).Units, static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal(("SUIT", "ARMOR", 1), (soldier.ArmorId, soldier.OriginalArmorId, soldier.MovementType));
+        // The handle is the transformed armor's rule object (BattleUnit::_armor), not the soldier's own.
+        Assert.Same(campaign.Content.RuntimeRules.Armors.GetRequiredValue("SUIT"), soldier.Armor);
         var personal = campaign.Capture().Bases[0].Soldiers.Single(state => state.Id == Assert.Single(request.Soldiers)).Personal!;
         Assert.Equal(deployment == "UFO_SUITED" ? ("SUIT", "ARMOR", "") : ("SUIT", "", "ARMOR"),
             (personal.Armor, personal.TransformedArmor, personal.ReplacedArmor));
@@ -1070,6 +1097,7 @@ public sealed class BattleStartTests
         var battle = Battle(campaign);
         var soldier = Assert.Single(battle.Units, static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal((depth, "FLOAT_SUIT", movementType), (battle.Depth, soldier.ArmorId, soldier.MovementType));
+        Assert.Same(campaign.Content.RuntimeRules.Armors.GetRequiredValue("FLOAT_SUIT"), soldier.Armor);
     }
 
     [Fact]
@@ -1231,7 +1259,7 @@ public sealed class BattleStartTests
         var (campaign, _) = Requested(Rules, deployment);
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal((CampaignBattles.GenerationFailedCode, reason), (blocked.Code, blocked.Reason));
+        Assert.Equal((BattleHostReasons.GenerationFailedCode, reason), (blocked.Code, blocked.Reason));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
@@ -1242,7 +1270,7 @@ public sealed class BattleStartTests
         var (campaign, request) = Requested(Rules, "UFO_UNFILLED");
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal((CampaignBattles.GenerationFailedCode, "Map failed to fully generate."), (blocked.Code, blocked.Reason));
+        Assert.Equal((BattleHostReasons.GenerationFailedCode, "Map failed to fully generate."), (blocked.Code, blocked.Reason));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.Equal(request, campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());
         Assert.Null(campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer));
@@ -1256,13 +1284,13 @@ public sealed class BattleStartTests
         Assert.Equal("", request.DeploymentId);
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal((CampaignBattles.NoBattleDeployment.Code, CampaignBattles.NoBattleDeployment.Text), (blocked.Code, blocked.Reason));
+        Assert.Equal((BattleHostReasons.NoBattleDeployment.Code, BattleHostReasons.NoBattleDeployment.Text), (blocked.Code, blocked.Reason));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.Equal(request, campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());
 
         var (withRules, _) = Requested(Rules);
         withRules.BattleTerrainFiles = null;
-        Assert.Equal(CampaignBattles.NoTerrainFiles.Text, Refusal(withRules, new StartBattle()));
+        Assert.Equal(BattleHostReasons.NoTerrainFiles.Text, Refusal(withRules, new StartBattle()));
     }
 
     /// <summary>

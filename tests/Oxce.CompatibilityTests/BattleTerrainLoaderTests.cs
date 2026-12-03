@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleTestTerrain;

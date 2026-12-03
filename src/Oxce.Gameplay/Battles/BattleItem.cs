@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
 
@@ -11,7 +12,39 @@ internal sealed class BattleItem(int id, string itemType)
 {
     public int Id { get; } = id;
     /// <summary>The item rule; only <c>BattleItem::convertToCorpse</c> changes it (a corpse takes the corpse rule of another armor).</summary>
-    public string ItemType { get; set; } = itemType;
+    public string ItemType
+    {
+        get => _itemType;
+        set
+        {
+            if (value == _itemType) return;
+            _itemType = value;
+            _rule = null;
+        }
+    }
+
+    private string _itemType = itemType;
+    private RuntimeItemRule? _rule;
+
+    /// <summary>
+    /// The item rule object (<c>BattleItem::_rules</c>), resolved by <see cref="BindRule"/> when the item is created or restored and
+    /// whenever its type changes; throws an InvalidOperationException when no rule is bound (an item built by hand and never added to a
+    /// battle with rules).
+    /// </summary>
+    internal RuntimeItemRule Rule => _rule ?? throw new InvalidOperationException($"Item {ItemType} has no bound rule.");
+
+    /// <summary>The battle's fields of <see cref="Rule"/>.</summary>
+    internal RuntimeBattleItem BattleRule => Rule.Battle;
+
+    /// <summary>Whether a rule is bound.</summary>
+    internal bool HasRule => _rule is not null;
+
+    /// <summary>Resolves <see cref="ItemType"/> in the catalog; an unknown type leaves the item without a rule.</summary>
+    internal void BindRule(RuntimeRuleCatalog rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        _rule = rules.Items.TryGet(_itemType, out var handle) ? rules.Items[handle].Value : null;
+    }
 
     /// <summary>
     /// The order the item arrived on its tile or in its owner's inventory (Tile::getInventory and BattleUnit::getInventory push to the

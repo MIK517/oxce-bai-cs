@@ -1,7 +1,6 @@
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Sessions;
 
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// Turning a unit towards a tile (<c>BattlescapeGame::secondaryAction</c>, the right click: <c>UnitTurnBState</c>): the unit turns one eighth
@@ -70,6 +69,9 @@ public enum BattleWalkStop
 
     /// <summary>The step drew reaction fire (<c>UnitWalkBState</c>: unit got fired upon, stop walking); the reactions run once the walk ended (Phase 7 branch 5 S9).</summary>
     ReactionFire,
+
+    /// <summary>A brutal AI unit opened a UFO door on its way and dropped the walk to think again (<c>UnitWalkBState</c>).</summary>
+    Reconsidered,
 }
 
 /// <summary>One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or off an edge differs from the neighbour tile).</summary>
@@ -171,8 +173,8 @@ internal static class BattleMovementReasons
     internal static readonly CampaignReason WalkTimeUnitsReserved = new("battle.walk-time-units-reserved",
         "The first step would use the time units reserved for the unit's weapon or for kneeling.");
 
-    internal static readonly CampaignReason WalkUnitBusy = new("battle.walk-unit-busy-unsupported",
-        "The unit is not standing: it is panicking or berserk (a save can hold it so; those walks belong to the panic and the AI, Phase 7 branch 6) or in the middle of another action, which a walk does not resume.");
+    internal static readonly CampaignReason WalkUnitBusy = new("battle.walk-unit-not-standing",
+        "The unit is not standing: it is turning, walking, falling, or in the middle of another action, which a walk does not resume. (A panicking or berserk unit is refused too: the panics run before a command, but a loaded save can hold one the load did not handle, at the first turn or for a unit whose side is not the one on turn.)");
 
     internal static readonly CampaignReason WalkUnitInTheWay = new("battle.walk-unit-in-the-way",
         "Another unit stands where the first step goes.");

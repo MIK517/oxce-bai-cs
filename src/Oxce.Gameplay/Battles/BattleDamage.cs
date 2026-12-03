@@ -1,11 +1,13 @@
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// <c>BattleActionAttack</c>: the kind of action, the unit that attacks, the weapon that causes the damage and the item whose damage it is (the
-/// ammunition of a firearm, or the weapon or grenade itself). The skill rule of the reference belongs to the skills, which branch 6 ports.
+/// ammunition of a firearm, or the weapon or grenade itself). The reference's skill rule is not carried: only the combat and stat bonus scripts read
+/// it from here (<c>HitUnit</c>, <c>DamageUnit</c>, the psi attack scripts; branch 8's, refused until then), and the skills keep their own (<c>BattleSkills.cs</c>).
 /// </summary>
 internal readonly record struct BattleAttack(BattleActionType Type, BattleUnit? Attacker = null, BattleItem? Weapon = null, BattleItem? DamageItem = null);
 
@@ -39,14 +41,14 @@ internal sealed partial class BattleState
     private static int Bound(int value, int low, int high) => Math.Min(Math.Max(value, low), high);
 
     /// <summary>BattleUnit::reduceByResistance: the power times the armor's modifier for the damage type, rounded down.</summary>
-    private static int ReduceByResistance(RuntimeBattleArmor armor, int power, int resistType) =>
+    internal static int ReduceByResistance(RuntimeBattleArmor armor, int power, int resistType) =>
         (int)MathF.Floor(power * ((uint)resistType < (uint)armor.DamageModifiers.Count ? armor.DamageModifiers[resistType] : 1f));
 
     /// <summary>BattleUnit::reduceByBravery.</summary>
-    private static int ReduceByBravery(BattleUnit unit, int change) => (110 - unit.Stats.Bravery) * change / 100;
+    internal static int ReduceByBravery(BattleUnit unit, int change) => (110 - unit.Stats.Bravery) * change / 100;
 
     /// <summary>BattleUnit::isFearable: the armor is not immune to fear.</summary>
-    private static bool IsFearable(RuntimeBattleArmor armor) => !(armor.FearImmune ?? false);
+    internal static bool IsFearable(RuntimeBattleArmor armor) => !(armor.FearImmune ?? false);
 
     /// <summary>BattleUnit::moraleChange.</summary>
     private static void MoraleChange(RuntimeBattleArmor armor, BattleUnit unit, int change)
@@ -55,8 +57,9 @@ internal sealed partial class BattleState
         unit.Morale = Bound(unit.Morale + change, 0, 100);
     }
 
-    /// <summary>BattleUnit::isWoundable: a bleed immune armor does not wound; the default is immune unless the unit is a soldier (aliens bleed only under <c>alienBleeding</c>, off).</summary>
-    private static bool IsWoundable(RuntimeBattleArmor armor, BattleUnit unit) => !(armor.BleedImmune ?? unit.SoldierId is null);
+    /// <summary>BattleUnit::isWoundable: a bleed immune armor does not wound; the default is immune unless the unit is a soldier (aliens that were not X-COM's bleed only under <c>alienBleeding</c>, off by default).</summary>
+    internal static bool IsWoundable(RuntimeBattleArmor armor, BattleUnit unit, bool alienBleeding = false) =>
+        !(armor.BleedImmune ?? !(unit.SoldierId is not null || alienBleeding && unit.OriginalFaction != BattleFaction.Player));
 
     /// <summary>BattleUnit::isOutThresholdExceed: no health, or the stun reaches the health.</summary>
     internal static bool IsOutThresholdExceeded(BattleUnit unit) => unit.Health <= 0 || unit.Health <= unit.StunLevel;
@@ -173,7 +176,7 @@ internal sealed partial class BattleState
         var overKillMinimum = type.IgnoreOverKill ? 0 : -OverkillMultiplier * unit.Stats.Health;
 
         // The ammunition that turns its victims into others, if this victim can be.
-        var damageRule = attack.DamageItem is { } damageItem ? RequiredRules.Battle.Equipment.Items[damageItem.ItemType].Combat : null;
+        var damageRule = attack.DamageItem is { } damageItem ? damageItem.BattleRule.Combat : null;
         var transformUnit = damageRule is null ? "" : ZombieUnitFor(damageRule, unit);
         var transformChance = 0;
         var transforms = damageRule is not null && transformUnit.Length != 0 && !(armor.ZombieImmune ?? false);
@@ -227,7 +230,7 @@ internal sealed partial class BattleState
             unit.Health = Bound(unit.Health - toHealth, Math.Min(overKillMinimum, unit.Health), unit.Stats.Health);
             unit.Mana = Bound(unit.Mana - toMana, 0, unit.Stats.Mana);
             unit.Energy = Bound(unit.Energy - toEnergy, 0, unit.Stats.Stamina);
-            if (IsWoundable(armor, unit))
+            if (IsWoundable(armor, unit, Options.AlienBleeding))
             {
                 unit.FatalWounds[bodyPart] = Bound(unit.FatalWounds[bodyPart] + toWound, 0, BaseStatLimit);
                 MoraleChange(armor, unit, -toWound);
@@ -267,8 +270,8 @@ internal sealed partial class BattleState
         // fire extinguisher
         if (fire > 0)
         {
-            if (attack.Weapon is { } extinguisher && RequiredRules.Battle.Equipment.Items[extinguisher.ItemType].Combat.IsFireExtinguisher) fire = 0;
-            else if (attack.DamageItem is { } ammo && RequiredRules.Battle.Equipment.Items[ammo.ItemType].Combat.IsFireExtinguisher) fire = 0;
+            if (attack.Weapon is { } extinguisher && extinguisher.BattleRule.Combat.IsFireExtinguisher) fire = 0;
+            else if (attack.DamageItem is { } ammo && ammo.BattleRule.Combat.IsFireExtinguisher) fire = 0;
         }
 
         // AI direct hit tracking
@@ -287,7 +290,7 @@ internal sealed partial class BattleState
                 var spotting = RequiredRules.Campaign.Combat.ExtendedSpotOnHitForSniping;
                 // 0 = don't spot, 1 = spot only if the victim doesn't die or pass out, 2 = always spot
                 if (spotting > 0 && (spotting > 1 || !IsOutThresholdExceeded(unit)))
-                    attackerTurnsLeftSpottedForSnipers = Math.Max(attackerTurnsLeftSpottedForSnipers, unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var unitRule) ? unitRule.SpotterDuration : 0);
+                    attackerTurnsLeftSpottedForSnipers = Math.Max(attackerTurnsLeftSpottedForSnipers, unit.SoldierId is null && unit.UnitRule is { } unitRule ? unitRule.SpotterDuration : 0);
             }
         }
 
@@ -342,7 +345,7 @@ internal sealed partial class BattleState
     private bool RandomPercent(int chance) => RandomChance.Percent(Random, chance);
 
     /// <summary>RuleItem::getExplosionRadius(attack) == 0: a damage type of a single target (a radius from the power is 1 or more).</summary>
-    private bool ExplosionRadiusIsZero(BattleItem item) => ItemRuleOf(item.ItemType).Damage.FixedRadius == 0;
+    private static bool ExplosionRadiusIsZero(BattleItem item) => item.Rule.Damage.FixedRadius == 0;
 
     /// <summary>BattleUnit::getSpecialWeapon(const RuleItem*): the unit's built-in item of the type.</summary>
     private BattleItem? SpecialWeaponNamed(BattleUnit unit, string itemType)
@@ -384,8 +387,8 @@ internal sealed partial class BattleState
         if (attack.Attacker is { OriginalFaction: BattleFaction.Player }) AwardExperience(attack, target, rangeAttack);
 
         // Use case: an xcom soldier throwing a smoke grenade on a dying unit should not override the previously remembered murderer.
-        // (Armor recovery bonuses are not ported yet, so a unit never regenerates negatively here: branch 6.)
-        var relevant = !(attack.Attacker is not null && healthDamage <= 0 && target.MurdererId > 0 && (target.Fire > 0 || target.FatalWoundCount > 0));
+        var relevant = !(attack.Attacker is not null && healthDamage <= 0 && target.MurdererId > 0 &&
+            (target.Fire > 0 || target.FatalWoundCount > 0 || HasNegativeHealthRegen(target)));
         if (relevant && attack.Attacker is { } murderer)
         {
             // Record the last unit to hit our victim. If a victim dies without warning, this unit gets the credit.
@@ -408,8 +411,8 @@ internal sealed partial class BattleState
     internal bool AwardExperience(in BattleAttack attack, BattleUnit target, bool rangeAttack)
     {
         if (attack.Attacker is not { } unit || attack.Weapon is not { } weapon) return false;
-        var equipment = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
-        var weaponRule = ItemRuleOf(weapon.ItemType);
+        var equipment = weapon.BattleRule;
+        var weaponRule = weapon.Rule;
         var extended = RequiredRules.Campaign.Combat.ExtendedExperienceAwardSystem;
         AddManaExperience(unit, equipment.Combat.ManaExperience);
 

@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -74,7 +75,7 @@ internal sealed partial class BattleState
                         return $"Map data {set.Name} object {index} refers to line of fire template {set.Objects[index].LoftId(layer)}, which {BattleVoxelData.VirtualPath} lacks.";
         foreach (var unit in _units)
         {
-            if (!rules.Battle.Equipment.Armors.TryGetValue(unit.ArmorId, out var armor)) continue;
+            if (unit.Armor?.Battle is not { } armor) continue;
             foreach (var template in armor.Loftemps)
                 if (!voxels.Has(template))
                     return $"Armor {unit.ArmorId} refers to line of fire template {template}, which {BattleVoxelData.VirtualPath} lacks.";
@@ -88,22 +89,26 @@ internal sealed partial class BattleState
 internal sealed partial class BattleUnit
 {
     /// <summary>Unit::getSpotterDuration: how many turns sniper units can use this unit's sightings (a soldier has no unit rule: 0).</summary>
-    public int SpotterDuration(RuntimeRuleCatalog rules) =>
-        SoldierId is null && rules.Battle.Equipment.Units.TryGetValue(UnitType, out var rule) ? rule.SpotterDuration : 0;
+    public int SpotterDuration(RuntimeRuleCatalog rules)
+    {
+        EnsureBound(rules);
+        return SoldierId is null && UnitRule is { } rule ? rule.SpotterDuration : 0;
+    }
 
     /// <summary>
-    /// BattleUnit::checkViewSector: whether a tile lies in the half-plane quadrant the unit faces from any of its tiles (the body's direction;
-    /// <c>strafe</c> is off, so the turret never decides, and <c>aiCheatMode</c> is off).
+    /// BattleUnit::checkViewSector: whether a tile lies in the half-plane quadrant the unit faces from any of its tiles (the body's direction, or the
+    /// turret's with <paramref name="useTurretDirection"/>, which the field of view sets when <c>strafe</c> is on and the unit has a turret).
     /// </summary>
-    public bool CheckViewSector(BattlePosition position)
+    public bool CheckViewSector(BattlePosition position, bool useTurretDirection = false)
     {
         var self = RequiredPosition;
+        var facing = useTurretDirection ? DirectionTurret : Direction;
         for (var x = 0; x < ArmorSize; ++x)
             for (var y = 0; y < ArmorSize; ++y)
             {
                 var deltaX = position.X - (self.X + x);
                 var deltaY = self.Y + y - position.Y;
-                var inside = Direction switch
+                var inside = facing switch
                 {
                     0 => deltaX + deltaY >= 0 && deltaY - deltaX >= 0,
                     1 => deltaX >= 0 && deltaY >= 0,

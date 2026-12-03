@@ -1,5 +1,6 @@
 using System.Text;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleSightTests;
@@ -53,7 +54,7 @@ public sealed class BattleLineOfFireTests
     private static BattleAimView AimAt(Arena arena, BattleItem weapon, BattleAimKind kind, int x, int y = 10, int z = 0, bool force = false)
     {
         var tile = arena.Tile(x, y, z);
-        arena.Map.SetDiscovered(tile, Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, true, BattleFaction.Player);
+        arena.Map.SetDiscovered(tile, Oxce.Gameplay.Contracts.BattleTilePart.Floor, true, BattleFaction.Player);
         return arena.Battle.AimView(BattleResearchGate.Everything, Player, arena.Soldier.Id, weapon.Id, kind, new BattlePosition(x, y, z), force)!;
     }
 
@@ -93,7 +94,7 @@ public sealed class BattleLineOfFireTests
     {
         var (arena, gun, _) = Armed();
         Assert.True(AimAt(arena, gun, BattleAimKind.AimedShot, 15).HasLineOfFire);
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         arena.See();
         var blocked = AimAt(arena, gun, BattleAimKind.AimedShot, 15);
         Assert.False(blocked.HasLineOfFire);
@@ -108,7 +109,7 @@ public sealed class BattleLineOfFireTests
     {
         var (arena, gun, _) = Armed();
         arena.Soldier.Kneeled = true; // the eye at 14 - 4 = 10 is below the top of the wall (12)
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, LowWall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, LowWall);
         arena.See();
         var sight = arena.Battle.Sight();
         var action = new BattleAimAction(arena.Soldier, BattleActionType.AimedShot, gun, new BattlePosition(15, 10, 0));
@@ -128,7 +129,7 @@ public sealed class BattleLineOfFireTests
     public void AScanThatFindsNothingRemembersTheObstacleOfEachLine()
     {
         var (arena, gun, _) = Armed();
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         arena.See();
         var sight = arena.Battle.Sight();
         var origin = sight.OriginVoxel(new BattleAimAction(arena.Soldier, BattleActionType.AimedShot, gun, new BattlePosition(15, 10, 0)));
@@ -160,7 +161,7 @@ public sealed class BattleLineOfFireTests
         arena.See();
         var floor = arena.Battle.ChooseTargetVoxel(action, origin);
         Assert.Equal(new BattlePosition(corner.X + 8, corner.Y + 8, 2), floor.Voxel);
-        arena.Put(15, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(15, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         var solid = arena.Battle.ChooseTargetVoxel(action, origin);
         Assert.NotEqual(floor.Voxel, solid.Voxel);
         var trajectory = new List<BattlePosition>();
@@ -183,19 +184,19 @@ public sealed class BattleLineOfFireTests
         var origin = arena.Soldier.RequiredPosition;
         var corner = new BattlePosition(15 * 16, 10 * 16, 0);
         // A west wall is scanned along the tile's west edge (x 0), a north wall along its north edge (y 0).
-        arena.Put(15, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.WestWall, Wall);
+        arena.Put(15, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.WestWall, Wall);
         Assert.Equal(corner.X, arena.Battle.ChooseTargetVoxel(action, origin).Voxel!.Value.X);
-        arena.Clear(15, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.WestWall);
-        arena.Put(15, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.NorthWall, Wall);
+        arena.Clear(15, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.WestWall);
+        arena.Put(15, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.NorthWall, Wall);
         Assert.Equal(corner.Y, arena.Battle.ChooseTargetVoxel(action, origin).Voxel!.Value.Y);
         // With an object as well the object is aimed at: its spiral starts in the middle of the tile, so its voxel is not on the wall's edge.
-        arena.Put(15, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(15, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         var voxel = arena.Battle.ChooseTargetVoxel(action, origin).Voxel!.Value;
         Assert.NotEqual(corner.Y, voxel.Y);
         Assert.Equal(15, voxel.X / 16);
         // A tile whose wall the origin cannot reach falls back to the middle of that edge (8, 0, 9).
-        arena.Clear(15, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart);
-        arena.Put(14, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Clear(15, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart);
+        arena.Put(14, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         Assert.Equal(new BattlePosition(corner.X + 8, corner.Y, 9), arena.Battle.ChooseTargetVoxel(action, origin).Voxel);
     }
 
@@ -228,19 +229,19 @@ public sealed class BattleLineOfFireTests
         Assert.True(sight.ValidateThrow(action, origin, aim, 0, out var open, out _, false));
         Assert.True(AimAt(arena, grenade!, BattleAimKind.Throw, 15).HasLineOfFire);
         // Over a low wall the first curve still works.
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, LowWall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, LowWall);
         arena.See();
         Assert.True(sight.ValidateThrow(action, origin, aim, 0, out var low, out _, false));
         Assert.Equal(open, low);
         // Over a wall of the whole level a higher curve is tried, half a step at a time.
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         arena.See();
         Assert.True(sight.ValidateThrow(action, origin, aim, 0, out var high, out _, false));
         Assert.True(high > low);
         Assert.Equal(0.0, (high - low) % 0.5, 9);
         Assert.True(AimAt(arena, grenade!, BattleAimKind.Throw, 15).HasLineOfFire);
         // A floor over the path (the second level) stops every arc that climbs over the wall.
-        for (var x = 10; x <= 15; x++) arena.Put(x, 10, 1, Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, Wall);
+        for (var x = 10; x <= 15; x++) arena.Put(x, 10, 1, Oxce.Gameplay.Contracts.BattleTilePart.Floor, Wall);
         arena.See();
         var obstacles = new List<BattleObstacle>();
         Assert.False(sight.ValidateThrow(action, origin, aim, 0, out _, out _, false, obstacles));
@@ -288,12 +289,12 @@ public sealed class BattleLineOfFireTests
         var aim = new BattlePosition(14 * 16 + 8, 10 * 16 + 8, 1);
         Assert.True(sight.ValidateThrow(action, origin, aim, 0, out _, out _, false));
         // MCD records 2 + index in the set: the first of the two new records.
-        blocked.Put(14, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, records - 2);
+        blocked.Put(14, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, records - 2);
         Assert.False(sight.ValidateThrow(action, origin, aim, 0, out _, out _, false));
         // Forcing does not lift the object block.
         Assert.False(sight.ValidateThrow(action, origin, aim, 0, out _, out _, true));
         // A big wall of a kind other than 1 to 3 does not block the landing.
-        blocked.Put(14, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, records - 1);
+        blocked.Put(14, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, records - 1);
         Assert.True(sight.ValidateThrow(action, origin, aim, 0, out _, out _, false));
     }
 
@@ -301,15 +302,15 @@ public sealed class BattleLineOfFireTests
     public void AnArcingShotFliesLikeAThrowAndAnOrdinaryShotDoesNot()
     {
         var (arena, gun, _) = Armed(gun: "confAimed: {arcing: true}");
-        Assert.True(arena.Battle.ArcingShot(gun, BattleActionType.AimedShot));
-        Assert.False(arena.Battle.ArcingShot(gun, BattleActionType.SnapShot));
+        Assert.True(BattleState.ArcingShot(gun, BattleActionType.AimedShot));
+        Assert.False(BattleState.ArcingShot(gun, BattleActionType.SnapShot));
         // Over a full wall an ordinary shot has no line, an arc finds one by a high curvature.
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         arena.See();
         Assert.True(AimAt(arena, gun, BattleAimKind.AimedShot, 15).HasLineOfFire);
         Assert.False(AimAt(arena, gun, BattleAimKind.SnapShot, 15).HasLineOfFire);
         // Under a ceiling the arc has none either.
-        for (var x = 10; x <= 15; x++) arena.Put(x, 10, 1, Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, Wall);
+        for (var x = 10; x <= 15; x++) arena.Put(x, 10, 1, Oxce.Gameplay.Contracts.BattleTilePart.Floor, Wall);
         arena.See();
         Assert.False(AimAt(arena, gun, BattleAimKind.AimedShot, 15).HasLineOfFire);
         // The projectile's arc ends in a voxel when it has one; a forced arcing shot fakes a hit.
@@ -336,7 +337,7 @@ public sealed class BattleLineOfFireTests
         Assert.Equal(15, trajectory[^1].X / 16);
         Assert.True(trajectory.Select(static voxel => voxel.Z).Max() > origin.Z, "the arc rises above the start");
         // The impact voxel of an arc that stops on a wall is the voxel inside the wall.
-        arena.Put(13, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(13, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         var walled = new List<BattlePosition>();
         Assert.Equal(BattleVoxelType.Object, sight.CalculateParabolaVoxel(origin, target, false, walled, arena.Soldier, 0.5, default));
         Assert.Single(walled);
@@ -419,11 +420,11 @@ public sealed class BattleLineOfFireTests
         Assert.Equal((0, false), (gone.Accuracy, gone.InRange));
         // A range of 1 or 2 reaches one diagonal step.
         var (arena, _, _) = Armed(gun: "maxRange: 1");
-        Assert.False(arena.Battle.IsOutOfRange(GunItem(arena), 3));
-        Assert.True(arena.Battle.IsOutOfRange(GunItem(arena), 4));
+        Assert.False(BattleState.IsOutOfRange(GunItem(arena), 3));
+        Assert.True(BattleState.IsOutOfRange(GunItem(arena), 4));
         var (two, _, _) = Armed(gun: "maxRange: 2");
-        Assert.False(two.Battle.IsOutOfRange(GunItem(two), 6));
-        Assert.True(two.Battle.IsOutOfRange(GunItem(two), 7));
+        Assert.False(BattleState.IsOutOfRange(GunItem(two), 6));
+        Assert.True(BattleState.IsOutOfRange(GunItem(two), 7));
     }
 
     private static BattleItem GunItem(Arena arena) => arena.Battle.InventoryOf(arena.Soldier).Single(static item => item.ItemType == "GUN");
@@ -438,7 +439,7 @@ public sealed class BattleLineOfFireTests
         var seen = AimAt(hidden, gun, BattleAimKind.AimedShot, 15).Accuracy;
         Assert.Equal(Firing(hidden.Soldier), seen);
         // A wall between: the alien is no longer seen, and a tile past the wall has no sight of it either.
-        hidden.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        hidden.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         hidden.See();
         Assert.Equal(seen * 50 / 100, AimAt(hidden, gun, BattleAimKind.AimedShot, 15).Accuracy);
         // A tile the unit sees has no penalty.
@@ -463,6 +464,9 @@ public sealed class BattleLineOfFireTests
         var view = AimAt(arena, gun, BattleAimKind.AimedShot, 15);
         Assert.Equal(Firing(arena.Soldier), view.Accuracy);
         Assert.Equal(50, view.HitChance);
+        // Under a mod's fixed useChanceToHit off the cursor shows the accuracy (Map::drawTerrain).
+        arena.Battle.Options = arena.Battle.Options with { UseChanceToHit = false };
+        Assert.Equal(view.Accuracy, AimAt(arena, gun, BattleAimKind.AimedShot, 15).HitChance);
         // Without a table the chance is the accuracy.
         var (plain, plainGun, _) = Armed(gun: "accuracyAimed: 100");
         var untabled = AimAt(plain, plainGun, BattleAimKind.AimedShot, 15);
@@ -494,6 +498,38 @@ public sealed class BattleLineOfFireTests
     }
 
     [Fact]
+    public void AModsFixedShootingSpreadModeAndAltGrenadesChangeTheShiftTheDispersionAndTheThrowsDeviation()
+    {
+        var (arena, gun, _) = Armed();
+        var action = new BattleAimAction(arena.Soldier, BattleActionType.AimedShot, gun, new BattlePosition(15, 10, 0));
+        var origin = new BattlePosition(100, 100, 18);
+        (BattlePosition Target, (int, int)[] Calls) Apply(BattleAimAction shot, int mode, bool altGrenades, double accuracy, params int[] values)
+        {
+            arena.Battle.Options = BattleOptions.Default with { ShootingSpreadMode = mode, AltGrenades = altGrenades };
+            var draws = new ScriptedDraws(values);
+            arena.Battle.Random = draws;
+            var target = new BattlePosition(180, 160, 18);
+            new BattleProjectile(arena.Battle, arena.Rules, shot, arena.Soldier.RequiredPosition, target).ApplyAccuracy(origin, ref target, accuracy, false, false);
+            return (target, draws.Calls.Select(static call => (call.Minimum, call.Maximum)).ToArray());
+        }
+        // 80 east and 60 south at 50% accuracy (a draw of 80: 80 - 50 + 50 = 80): mode 1's shift is (80 + 60 / 4) * 0.839 = 79, the deviation 79 * 80 / 200 = 31.
+        Assert.Equal((0, 31), Apply(action, 1, false, 0.5, 80, 15, 15, 0).Calls[1]);
+        // Mode 0 (vanilla): 80 / 4 + 60 = 80, the deviation 32, and a square spread: (16, 16) outside the circle is kept, with no redraw.
+        var vanilla = Apply(action, 0, false, 0.5, 80, 32, 32, 0);
+        Assert.Equal(new BattlePosition(196, 176, 14), vanilla.Target);
+        Assert.Equal(new[] { (0, 100), (0, 32), (0, 32), (0, 16) }, vanilla.Calls);
+        // Mode 2 (tightened): (80 + 60) / 2 = 70, the deviation 28, drawn inside the circle: (14, 14) is outside, redrawn at 23.
+        var tightened = Apply(action, 2, false, 0.5, 80, 28, 28, 11, 11, 4);
+        Assert.Equal(new BattlePosition(180, 160, 18), tightened.Target);
+        Assert.Equal(new[] { (0, 100), (0, 28), (0, 28), (0, 23), (0, 23), (0, 11) }, tightened.Calls);
+        // A throw under battleAltGrenades: a hit (a negative deviation, the penalty draw 0 within the distance the accuracy allows) spreads 18, scaled 79 * 18 / 200 = 7;
+        // without it the same draws give the tightest spread.
+        var throwing = new BattleAimAction(arena.Soldier, BattleActionType.Throw, gun, new BattlePosition(15, 10, 0));
+        Assert.Equal(new[] { (0, 100), (0, 0), (0, 7), (0, 7), (0, 3) }, Apply(throwing, 1, true, 1.09, 0, 0, 3, 3, 0).Calls);
+        Assert.Equal(new[] { (0, 100), (0, 1), (0, 1), (0, 0) }, Apply(throwing, 1, false, 1.09, 0, 0, 0, 0).Calls);
+    }
+
+    [Fact]
     public void ABetterAccuracyTightensTheSpreadAndTheLineIsExtendedPastTheTarget()
     {
         var (arena, gun, _) = Armed();
@@ -520,7 +556,7 @@ public sealed class BattleLineOfFireTests
     public void AFirstShotWhoseLineStopsShortOfTheTargetTileGivesNoLineOfFireAndAWallBesideItDoesNot()
     {
         var (arena, gun, _) = Armed();
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         arena.See();
         var action = new BattleAimAction(arena.Soldier, BattleActionType.AimedShot, gun, new BattlePosition(15, 10, 0)) { AutoShotCounter = 1 };
         var origin = arena.Battle.Sight().OriginVoxel(action);
@@ -679,10 +715,10 @@ public sealed class BattleLineOfFireTests
         Assert.Null(queries.QueryAim(Player, arena.Soldier.Id, gun.Id, BattleAimKind.Hit, target));
         Assert.Null(queries.QueryAim(Player, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, new BattlePosition(99, 10, 0)));
         // A tile the viewer has not discovered.
-        arena.Map.SetDiscovered(arena.Tile(15, 10), Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, false, BattleFaction.Player);
+        arena.Map.SetDiscovered(arena.Tile(15, 10), Oxce.Gameplay.Contracts.BattleTilePart.Floor, false, BattleFaction.Player);
         Assert.Null(queries.QueryAim(Player, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, target));
         // Off the side's turn.
-        arena.Map.SetDiscovered(arena.Tile(15, 10), Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, true, BattleFaction.Player);
+        arena.Map.SetDiscovered(arena.Tile(15, 10), Oxce.Gameplay.Contracts.BattleTilePart.Floor, true, BattleFaction.Player);
         Assert.NotNull(queries.QueryAim(Player, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, target));
         arena.Battle.Side = BattleFaction.Hostile;
         Assert.Null(queries.QueryAim(Player, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, target));
@@ -710,7 +746,7 @@ public sealed class BattleLineOfFireTests
     {
         var (arena, gun, grenade) = Armed(gun: "requires: [RES_GUN]\ntuAimed: 30", grenade: "requires: [RES_GUN]\ntuThrow: 25", global: ResearchText.TrimStart('\n'), leftHand: true);
         var nothing = new BattleResearchGate(static _ => false, false);
-        arena.Map.SetDiscovered(arena.Tile(15, 10), Oxce.Gameplay.Battles.Terrain.BattleTilePart.Floor, true, BattleFaction.Player);
+        arena.Map.SetDiscovered(arena.Tile(15, 10), Oxce.Gameplay.Contracts.BattleTilePart.Floor, true, BattleFaction.Player);
         var throwView = arena.Battle.AimView(nothing, Player, arena.Soldier.Id, grenade!.Id, BattleAimKind.Throw, new BattlePosition(15, 10, 0), false)!;
         Assert.True(throwView.Usable);
         var shot = arena.Battle.AimView(nothing, Player, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, new BattlePosition(15, 10, 0), false)!;
@@ -811,7 +847,7 @@ public sealed class BattleLineOfFireTests
         static int Spread(bool wall)
         {
             var (arena, gun, _) = Armed(gun: "noLOSAccuracyPenalty: 25");
-            if (wall) arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+            if (wall) arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
             arena.See();
             var action = new BattleAimAction(arena.Soldier, BattleActionType.AimedShot, gun, new BattlePosition(15, 10, 0));
             var draws = new ScriptedDraws(60, 0, 0, 0);
@@ -828,7 +864,7 @@ public sealed class BattleLineOfFireTests
     {
         var (arena, gun, _) = Armed(gun: "twoHanded: true\naccuracyAimed: 100\noneHandedPenalty: 50\naccuracyCloseQuarters: 50");
         var soldier = arena.Soldier;
-        var combat = arena.Rules.Battle.Equipment.Items["GUN"].Combat;
+        var combat = arena.Rules.BattleItem("GUN").Combat;
         Assert.Equal(combat.StatBonuses.CloseQuarters.Evaluate(soldier) * 50 / 100, arena.Battle.FiringAccuracy(soldier, gun, BattleActionType.CloseQuarters));
         // Alone in a hand it is held with an empty hand: no penalty.
         Assert.Equal(Firing(soldier), arena.Battle.FiringAccuracy(soldier, gun, BattleActionType.AimedShot));
@@ -846,17 +882,17 @@ public sealed class BattleLineOfFireTests
         bool Blocked(BattlePosition voxel) =>
             new BattleProjectile(arena.Battle, arena.Rules, action, arena.Soldier.RequiredPosition, voxel).LineOfFireBlocked(origin);
         // The north wall of the tile south of the target is the target's south edge: allowed (hit tile y - 1 is the target's y).
-        arena.Put(15, 11, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.NorthWall, Wall);
+        arena.Put(15, 11, 0, Oxce.Gameplay.Contracts.BattleTilePart.NorthWall, Wall);
         Assert.False(Blocked(new BattlePosition(15 * 16 + 8, 11 * 16 + 4, 12)));
         // Two tiles south it is not.
-        arena.Clear(15, 11, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.NorthWall);
-        arena.Put(15, 12, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.NorthWall, Wall);
+        arena.Clear(15, 11, 0, Oxce.Gameplay.Contracts.BattleTilePart.NorthWall);
+        arena.Put(15, 12, 0, Oxce.Gameplay.Contracts.BattleTilePart.NorthWall, Wall);
         Assert.True(Blocked(new BattlePosition(15 * 16 + 8, 12 * 16 + 4, 12)));
         // The west wall of the tile east of the target likewise.
-        arena.Put(16, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.WestWall, Wall);
+        arena.Put(16, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.WestWall, Wall);
         Assert.False(Blocked(new BattlePosition(16 * 16 + 4, 10 * 16 + 8, 12)));
-        arena.Clear(16, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.WestWall);
-        arena.Put(17, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.WestWall, Wall);
+        arena.Clear(16, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.WestWall);
+        arena.Put(17, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.WestWall, Wall);
         Assert.True(Blocked(new BattlePosition(17 * 16 + 4, 10 * 16 + 8, 12)));
     }
 
@@ -902,16 +938,16 @@ public sealed class BattleLineOfFireTests
         for (var x = 11; x <= 14; x++) arena.Battle.SetTileSmoke(arena.Tile(x, 10), 0);
         Assert.True(sight.IsTileInLos(plain, tile, false));
         // A wall, a north wall, a west wall or a unit on the way stops a line that does not end on the tile: the forced one at the middle too.
-        arena.Put(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart, Wall);
+        arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);
         Assert.False(sight.IsTileInLos(plain, tile, false));
         Assert.False(sight.IsTileInLos(forced, tile, false));
-        arena.Clear(12, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.ObjectPart);
-        arena.Put(14, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.WestWall, Wall);
+        arena.Clear(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart);
+        arena.Put(14, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.WestWall, Wall);
         Assert.False(sight.IsTileInLos(plain, tile, false));
-        arena.Clear(14, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.WestWall);
-        arena.Put(13, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.NorthWall, Wall);
+        arena.Clear(14, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.WestWall);
+        arena.Put(13, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.NorthWall, Wall);
         Assert.False(sight.IsTileInLos(plain, tile, false));
-        arena.Clear(13, 10, 0, Oxce.Gameplay.Battles.Terrain.BattleTilePart.NorthWall);
+        arena.Clear(13, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.NorthWall);
         arena.Battle.SetTile(arena.Alien, new BattlePosition(13, 10, 0));
         Assert.False(sight.IsTileInLos(plain, tile, false));
         // A unit on the tile itself is the one the line hits.

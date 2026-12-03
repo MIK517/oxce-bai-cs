@@ -7,8 +7,9 @@ using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Sessions;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
@@ -75,7 +76,7 @@ public sealed class PrivateBattleGenerationTests
             Assert.Equal(10, campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer)!.Units.Count);
             // The campaign holds for the battle, which can be saved from the start (Phase 7 branch 3).
             Assert.Null(campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());
-            Assert.Equal(CampaignBattles.BattleInProgress.Text, Blocked(campaign.Execute(new AdvanceCampaignTime(1))));
+            Assert.Equal(BattleHostReasons.BattleInProgress.Text, Blocked(campaign.Execute(new AdvanceCampaignTime(1))));
             Assert.Null(campaign.QuerySaveRefusal());
             AssertReloads(loaded, campaign, battle);
             // Its turret spawners stand on floors, where applyGravity does nothing; the mod binds new-turn scripts, which are branch 8's.
@@ -230,7 +231,7 @@ public sealed class PrivateBattleGenerationTests
                 var events = campaign.Execute(new StartBattle()).Events;
                 Assert.True(events is [CampaignActionBlocked], $"{path} did not refuse the battle ({reason}).");
                 var blocked = (CampaignActionBlocked)events[0];
-                Assert.Equal(CampaignBattles.GenerationFailedCode, blocked.Code);
+                Assert.Equal(BattleHostReasons.GenerationFailedCode, blocked.Code);
                 Assert.StartsWith(reason, blocked.Reason, StringComparison.Ordinal);
                 Assert.Equivalent(before, campaign.Capture(), strict: true);
                 Assert.NotNull(campaign.GetQuery<ICampaignLandingQuery>()!.QueryDeploymentRequest());
@@ -329,7 +330,7 @@ public sealed class PrivateBattleGenerationTests
     private static string? AssertPlaysOrIsRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, string staged = "")
     {
         var label = battle.TerrainId + "/" + battle.MapScriptId + staged;
-        var context = Context(campaign, BattleViewer.LocalPlayer);
+        var context = Context(campaign);
         Assert.True(context.Open("Target", "Craft"));
         Assert.IsType<BattleBriefingScreen>(context.Screens.Top);
         Press(context.Screens, 13);
@@ -373,7 +374,7 @@ public sealed class PrivateBattleGenerationTests
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
         var restored = BattleStartTests.Battle(reloaded);
         Assert.Equal((BattlePhase.InProgress, 1), (restored.Phase, restored.Turn));
-        var again = Context(reloaded, BattleViewer.LocalPlayer);
+        var again = Context(reloaded);
         Assert.True(again.Open());
         var shown = Assert.IsType<BattlescapeClient>(again.Screens.Top);
         Assert.Equal(1, again.Screens.Count);
@@ -392,6 +393,12 @@ public sealed class PrivateBattleGenerationTests
             var kept = restored.Overview(new BattleViewer(faction)).Units;
             Assert.All(battle.Overview(new BattleViewer(faction)).Units, unit => Assert.Contains(unit, kept));
         }
+        // Phase 7 branch 6 S28: the player ends turns (the AI plays the hostile side) until the outcome is pending or for ten turns; each turn validates, filters its events per viewer and
+        // passes to the player; the battle saves and reloads at a player's turn and goes on; the hostile side as a second player slot gets the turn.
+        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 10, reload: live =>
+            OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), Sources.TryGetValue(live, out var from) ? from : throw new InvalidOperationException("The campaign was not loaded by LoadSave.")), "turns.sav", loaded.Content, new SplitMix64RandomSource(17),
+                loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign, secondSlot: true);
+        Assert.True(played.Turns > 0 || played.Stopped is not null, $"{label}: no turn was played and none was refused.");
         return null;
     }
 
@@ -420,7 +427,7 @@ public sealed class PrivateBattleGenerationTests
         var reloaded = OxceSaveAdapter.Load(text, "battle.sav", loaded.Content, new SplitMix64RandomSource(17),
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
         Assert.Equal(BattlePhase.Briefing, BattleStartTests.Battle(reloaded).Phase);
-        var again = Context(reloaded, BattleViewer.LocalPlayer);
+        var again = Context(reloaded);
         Assert.True(again.Open("Target", "Craft"));
         Assert.IsType<BattleBriefingScreen>(again.Screens.Top);
         return code;
@@ -430,13 +437,12 @@ public sealed class PrivateBattleGenerationTests
     /// The screens' context over a session: the commands go through the local player's handle, so unit commands are authorized against the
     /// battle's controllers as in the host (the session lives as long as the campaign it wraps).
     /// </summary>
-    internal static BattleUiContext Context(CampaignState campaign, BattleViewer viewer)
+    internal static BattleUiContext Context(CampaignState campaign)
     {
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        session.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        session.UseCampaign(campaign);
         var local = session.Attach(PlayerId.Local);
-        return new(local, campaign.GetQuery<IBattleQuery>()!, campaign.GetQuery<IBattleViewQuery>()!, campaign.GetQuery<IBattleInventoryQuery>()!,
-            campaign.GetQuery<IBattleBriefingQuery>()!, viewer, new ScreenNavigator());
+        return new(local, local.Battle!, new ScreenNavigator());
     }
 
     private static void Press(ScreenNavigator screens, uint key) =>

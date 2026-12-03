@@ -23,15 +23,25 @@ internal readonly record struct BattleReactionHookValues(int Chance, int Distanc
 internal readonly record struct BattleReactionHookContext(BattleUnit Target, BattleUnit Unit, BattleItem Weapon, BattleActionType Type, int Count, BattleItem? OriginalWeapon,
     BattleActionType OriginalType, BattleUnit? OriginalTarget, int MoveType, int Arc);
 
+/// <summary>
+/// The values <c>ModScript::HealUnit</c> may change: the medikit action (the <see cref="Oxce.Gameplay.Contracts.BattleMedikitAction"/> flags), the body part and what the use gives
+/// back (wounds, health, energy, stun, mana, morale, and the painkillers' strength in percent).
+/// </summary>
+internal record struct BattleHealing(int Action, int BodyPart, int WoundRecovery, int HealthRecovery, int EnergyRecovery, int StunRecovery, int ManaRecovery, int MoraleRecovery,
+    int PainKillerPercent);
+
+/// <summary>The values <c>ModScript::SkillUseUnit</c> may change: whether the action the skill chose goes on, and whether the skill's cost is spent now.</summary>
+internal readonly record struct BattleSkillUseValues(bool ContinueAction, bool SpendCost);
+
 /// <summary>Where a stat bonus is read (<c>RuleItem</c>'s <c>*BonusStats</c> parsers); the scripted form of each is a hook in branch 8.</summary>
-internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge }
+internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge, PsiDefence }
 
 /// <summary>
 /// Where the battle's rules would run a tactical script (<c>ModScript</c>), as one method per script. Each method gets what the script reads and the
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
-/// function calls the hook where the reference calls the script. A battle whose content binds a script is still refused (the combat, stat bonus
-/// and visibility script refusals) until branch 6 and 8 bind the hooks.
+/// function calls the hook where the reference calls the script. A battle whose content binds a combat or stat bonus script is still refused (their
+/// script refusals) until branch 8 binds the hooks; the visibility family runs (<c>BattleVisibilityScripts.cs</c>), refused only for a binding the host lacks.
 /// </summary>
 internal interface IBattleHooks
 {
@@ -64,8 +74,11 @@ internal interface IBattleHooks
     /// <summary><c>ModScript::ReactionUnitReaction</c> (<c>TileEngine::tryReaction</c>, run on the armor of the unit that reacts).</summary>
     BattleReactionHookValues ReactionUnitReaction(in BattleReactionHookContext context, BattleReactionHookValues values) => values;
 
-    /// <summary><c>ModScript::VisibilityUnit</c> (<c>TileEngine::visible</c> and <c>isTileInLOS</c>): the visibility quality; the unit is seen above 0.</summary>
-    int VisibilityUnit(BattleUnit viewer, BattleUnit? target, int tile, int quality) => quality;
+    /// <summary>
+    /// <c>ModScript::VisibilityUnit</c> (<c>TileEngine::visible</c> and <c>isTileInLOS</c>, run on the viewer's armor): the visibility quality the
+    /// <paramref name="inputs"/> were worked out to; the unit is seen above 0.
+    /// </summary>
+    int VisibilityUnit(in BattleVisibilityInputs inputs, int quality) => quality;
 
     /// <summary>
     /// <c>ModScript::TryMeleeAttackItem</c> (<c>TileEngine::meleeAttackCalculate</c>, run on the weapon's rules): the success of a melee attack, which the default script
@@ -76,6 +89,25 @@ internal interface IBattleHooks
 
     /// <summary><c>ModScript::TryMeleeAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
     int TryMeleeAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
+
+    /// <summary>
+    /// <c>ModScript::TryPsiAttackItem</c> (<c>TileEngine::psiAttackCalculate</c>, run on the weapon's rules): the success of a psi attack, which the default script works
+    /// out from the attacker's psi accuracy, the roll (0 to 55 drawn for it), the victim's defence (30 plus its armor's psi defence) and the accuracy lost to the
+    /// distance (<paramref name="distance"/> in voxels, <paramref name="distanceReduction"/> the weapon's psi accuracy range reduction); a result above 0 succeeds.
+    /// </summary>
+    int TryPsiAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result) => result;
+
+    /// <summary><c>ModScript::TryPsiAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
+    int TryPsiAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
+
+    /// <summary><c>ModScript::HealUnit</c> (the target's armor, <c>TileEngine::medikitUse</c>): the values the use applies, as the medikit's rules gave them.</summary>
+    BattleHealing HealUnit(in BattleAttack attack, BattleUnit target, BattleHealing healing) => healing;
+
+    /// <summary>
+    /// <c>ModScript::SkillUseUnit</c> (<c>TileEngine::skillUse</c>, the skill's own script): the actor, the weapon the skill chose (null for none), the skill, the action it targets, and whether the
+    /// actor can pay the skill's cost (<c>haveTU</c>), with the values the script may change.
+    /// </summary>
+    BattleSkillUseValues SkillUseUnit(BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values) => values;
 
     /// <summary>A stat bonus (<c>damageBonusBonusStats</c> and the like): the bonus the unit and item give, as the coefficients computed it.</summary>
     int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value) => value;

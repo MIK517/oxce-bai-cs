@@ -4,6 +4,7 @@ using Oxce.Engine.Battlescape;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Savegames.Oxce;
@@ -42,11 +43,11 @@ public sealed class PrivateBattleSaveTests
                 .Where(static path => path.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".asav", StringComparison.OrdinalIgnoreCase))
                 .Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(count, paths.Length);
-            foreach (var path in paths) Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options);
+            foreach (var path in paths) Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options, family == "modded/rosigma");
         }
     }
 
-    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options)
+    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options, bool scriptedVisibility)
     {
         // The campaign's soldiers, which the soldier units are made from (SavedGame::getSoldier).
         var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
@@ -71,10 +72,16 @@ public sealed class PrivateBattleSaveTests
         // S5: the campaign's load restores the same battle (its deployment from the UFO in the battlescape), which the
         // campaign may save (past its first turn), and its rewrite holds the battle as the module writes it.
         var held = BattleStartTests.Battle(loaded.Campaign);
+        // Phase 7 branch 6 S8: the content's visibility scripts run in the load's sight when none calls a binding the host lacks (else the battle keeps the
+        // default sight and refuses its commands).
+        var runsScripts = BattleVisibilityScripts.For(content) is not null && held.VisibilityScriptRefusal(content) is null;
+        Assert.Equal(runsScripts, held.Hooks is BattleVisibilityScripts);
+        // Rosigma binds visibilityUnit scripts and events, and none of them calls a binding the host lacks, so its battles run them on the load.
+        if (scriptedVisibility) Assert.True(runsScripts, name);
         AssertFreeUnitWalks(path, content, options);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.
-        var context = PrivateBattleGenerationTests.Context(loaded.Campaign, BattleViewer.LocalPlayer);
+        var context = PrivateBattleGenerationTests.Context(loaded.Campaign);
         Assert.True(context.Open());
         Assert.Equal(1, context.Screens.Count);
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
@@ -85,7 +92,15 @@ public sealed class PrivateBattleSaveTests
         Assert.Equal(battle.DeploymentId, held.DeploymentId);
         Assert.Null(loaded.Campaign.QuerySaveRefusal());
         var captured = loaded.Campaign.Capture();
-        Assert.Equal(Emit(OxceBattleSave.Write(battle.Capture(), source)), Emit(OxceBattleSave.Write(captured.Battle!, source)));
+        // Phase 7 branch 6 S11: a save that holds an X-COM unit mid-panic (status 8) at a turn past the first is handled by the campaign's load (BattlescapeGame::init,
+        // handlePanickingPlayer: the flight or the berserk's shots, and the selection), so its battle differs from the plain restore's by what the panic did.
+        var midPanic = battle.Side == BattleFaction.Player && battle.Turn > 1
+            && battle.Units.Any(static unit => unit.Faction == BattleFaction.Player && unit.OriginalFaction == BattleFaction.Player
+                && unit.Status is BattleUnitStatus.Panicking or BattleUnitStatus.Berserk);
+        if (midPanic)
+            Assert.DoesNotContain(held.Units, static unit => unit.Faction == BattleFaction.Player && unit.Status is BattleUnitStatus.Panicking or BattleUnitStatus.Berserk);
+        else
+            Assert.Equal(Emit(OxceBattleSave.Write(battle.Capture(), source)), Emit(OxceBattleSave.Write(captured.Battle!, source)));
         var rewritten = OxceSaveAdapter.EmitLoadedCampaign(captured, loaded.Source);
         Assert.Equal(battle.Turn, BattleSaveConformance.CheckSave(rewritten, name).ReadInt32("turn", 0));
         // The SDL host's save and load (CampaignSdlCommand.Save and Load; Oxce.App has no test project): CaptureForSave,
@@ -130,9 +145,10 @@ public sealed class PrivateBattleSaveTests
     private static void AssertFreeUnitWalks(string path, RuntimeContent content, OxceSaveLoadOptions options)
     {
         var name = Path.GetFileName(path);
-        var campaign = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign;
+        var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
+        var campaign = loadedFile.Campaign;
         var battle = BattleStartTests.Battle(campaign);
-        var context = PrivateBattleGenerationTests.Context(campaign, BattleViewer.LocalPlayer);
+        var context = PrivateBattleGenerationTests.Context(campaign);
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         var view = campaign.GetQuery<IBattleViewQuery>()!;
@@ -154,6 +170,11 @@ public sealed class PrivateBattleSaveTests
         if (fight.Shot is null) BattleAcceptanceDriver.RequireLaterBranch(fight.ShotRefusal!);
         // Placement is the generator's rule; a saved battle keeps its units where they were.
         battle.Validate(placement: false);
+        // Phase 7 branch 6 S28: the loaded battle ends turns (the AI plays the hostile side), or the command is refused for a named reason of a later branch; it saves and reloads at
+        // the player's turn and goes on.
+        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
+            OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
+        Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
     }
 
     // BattleUnit::save writes turnsSinceSpotted, turnsLeftSpottedForSnipers and turnsSinceStunned twice, the first two

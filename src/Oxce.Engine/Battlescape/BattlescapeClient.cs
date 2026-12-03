@@ -1,6 +1,6 @@
 using Oxce.Engine.Input;
-using Oxce.Gameplay.Battles;
-using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Engine.Battlescape;
 
@@ -23,18 +23,28 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     /// <summary>Buttons of the reference's battlescape whose rules arrive later: key, code and owner. Each is refused by that code.</summary>
     public static readonly IReadOnlyList<(char Key, string Code, string Owner)> LaterButtons =
     [
-        ('p', "battle.psi-unsupported", "Phase 7 branch 6"),
-        ('j', "battle.skills-unsupported", "Phase 7 branch 6"),
-        ('z', "battle.zero-time-units-unsupported", "Phase 7 branch 6"),
-        ('e', "battle.end-turn-unsupported", "Phase 7 branch 6"),
         ('a', "battle.abort-unsupported", "Phase 7 branch 7"),
         ('s', "battle.unit-stats-unsupported", "Phase 8 (UnitInfoState)"),
         ('o', "battle.options-unsupported", "Phase 8 (options, pause and save screens)"),
-        ('m', "battle.minimap-unsupported", "Phase 7 branch 8 or Phase 8"),
+        ('m', "battle.minimap-unsupported", "Phase 8"),
     ];
 
-    /// <summary>Reference handlers on other inputs, refused by owner: Esc (<c>keyBattleDeselectUnit</c>), Ctrl-B (the info-only briefing) and the middle button over a unit (<c>AlienInventoryState</c>).</summary>
-    public const string DeselectCode = "battle.deselect-unsupported (Phase 7 branch 6)";
+    /// <summary>
+    /// The end turn, zero time units and deselect keys (<c>keyBattleEndTurn</c> and <c>keyBattleZeroTUs</c>; Backspace and Delete are the reference's, <c>e</c> and <c>z</c> the port's, as for the other
+    /// buttons). The deselect key (<c>keyBattleDeselectUnit</c>, the backslash) is the "next and stop" button's, which <c>k</c> is too.
+    /// </summary>
+    public const char EndTurnKey = 'e', ZeroTimeUnitsKey = 'z', DeselectKey = '\\';
+
+    private const uint KeyBackspace = 8, KeyDelete = 0x7f;
+
+    /// <summary>The panel's end turn and zero time units buttons, as (x, width) at <see cref="TurnButtonsY"/>.</summary>
+    private const int TurnButtonsY = 256, TurnButtonHeight = 12, EndTurnX = MapWidth + 8, EndTurnWidth = 60, ZeroTimeUnitsX = EndTurnX + EndTurnWidth + 4, ZeroTimeUnitsWidth = 72;
+
+    /// <summary>What a pending outcome shows (the battle is over; the debriefing is branch 7's) and Esc, which is the options menu's.</summary>
+    public const string OutcomeCode = "battle.outcome-unsupported (Phase 7 branch 7)";
+    public const string OptionsCode = "battle.options-unsupported (Phase 8 (options, pause and save screens))";
+
+    /// <summary>Reference handlers on other inputs, refused by owner: Ctrl-B (the info-only briefing) and the middle button over a unit (<c>AlienInventoryState</c>).</summary>
     public const string BriefingAgainCode = "battle.briefing-info-unsupported (Phase 8)";
     public const string AlienInventoryCode = "battle.alien-inventory-unsupported (Phase 8, AlienInventoryState)";
 
@@ -46,6 +56,9 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     /// <summary>The hand buttons (<c>btnLeftHandItemClick</c>, <c>btnRightHandItemClick</c>), the launch button, the reserve cycle and the kneel reserve; F1 to F4 reserve none, snap, aimed and auto.</summary>
     public const char LeftHandKey = 'q', RightHandKey = 't', SpecialKey = 'y', LaunchKey = 'n', ReserveKey = 'v', ReserveKneelKey = 'b';
+
+    /// <summary>The psi button (<c>btnPsiClick</c>) and the skills button (<c>btnSkillsClick</c>); the port's keys, as for the other buttons.</summary>
+    public const char PsiKey = 'p', SkillsKey = 'j';
 
     private const uint F1 = 0x4000003a;
 
@@ -60,8 +73,16 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private IReadOnlyList<BattleReplayFrame> _replay = [];
     private int _replayAt;
 
+    // An end turn command's run, cut into steps (BattleTurnPlan): the frames of the step whose next-turn screen is open wait for it to close.
+    private readonly Queue<BattleTurnStep> _turnSteps = new();
+    private IReadOnlyList<BattleReplayFrame> _afterScreen = [];
+    private bool _turnRunning, _opensTurn, _screenOpensTurn, _opened;
+    private BattleMedikitScreen? _medikit;
+
     public BattlescapeClient(BattleUiContext context) : base(context)
     {
+        // What the feed heard before this screen existed (on the geoscape, or in an earlier battle) is not this battle's.
+        Context.Feed?.Take();
         Context.Model.Refresh();
         Opened();
         Changed();
@@ -86,8 +107,96 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     public void Revealed()
     {
         Model.Refresh();
+        // MedikitState::onHealClick and the others: a use that could not be paid closed the screen, and the battlescape shows why.
+        if (_medikit is { ExitRequested: true } closed)
+        {
+            _medikit = null;
+            if (closed.ClosedWith.Length != 0) Message = closed.ClosedWith;
+        }
+        // NextTurnState::close for this viewer's own side: the turn opens with a selected unit and the camera on it (btnCenterClick), before what followed the screen (the panics) is shown.
+        if (_screenOpensTurn)
+        {
+            _screenOpensTurn = false;
+            _opened = true;
+            Opened();
+        }
+        // NextTurnState::close: what followed the screen is shown now.
+        if (_afterScreen.Count != 0)
+        {
+            _replay = _afterScreen;
+            _replayAt = 0;
+            _afterScreen = [];
+        }
         Changed();
     }
+
+    /// <summary>The pending outcome the battle's end check recorded (the battle is over; branch 7's debriefing is not built), or null.</summary>
+    public BattleOutcomePending? Outcome { get; private set; }
+
+    /// <summary>True while a run of side changes is being played back: its frames and next-turn screens are not all shown yet.</summary>
+    public bool TurnPlaying => _turnRunning;
+
+    /// <summary>
+    /// Plays back the events of an end turn run, or of turns another player ended (the session's feed): the end of the side's own turn, then for each side change the
+    /// next-turn screen (<see cref="BattleNextTurnScreen"/>) and what happened in that turn. The autosave the run asked for is the host's to make.
+    /// </summary>
+    private void StartTurn(IReadOnlyList<ICampaignEvent> events, bool own)
+    {
+        // Only the player who ended the turn asks the host to save (the host that owns the save is one for every client); the autosave is requested before the screens, though the
+        // reference makes it when X-COM's screen closes: the saved state is the same, the rules ran the whole run.
+        if (own && events.OfType<CampaignSaveRequested>().Any()) Context.AutosaveRequested?.Invoke();
+        if (events.OfType<BattleOutcomePending>().LastOrDefault() is { } outcome) Outcome = outcome;
+        if (events.OfType<BugHuntModeActive>().Any()) BugHuntMessage = Context.Localize("STR_BUG_HUNT_ACTIVATED");
+        foreach (var step in BattleTurnPlan.From(events, Context.Localize)) _turnSteps.Enqueue(step);
+        // X-COM's turn opens with a selection and the camera (and a command to select): for a run that ends in this viewer's turn, not for any batch another player's command made.
+        _opensTurn = own || events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
+        _turnRunning = true;
+        NextStep();
+    }
+
+    /// <summary>The bug hunt message (<c>BattlescapeState::bugHuntMessage</c>, shown in the top left corner) once X-COM's turn started with the mode on; empty before.</summary>
+    public string BugHuntMessage { get; private set; } = "";
+
+    private void NextStep()
+    {
+        while (_turnSteps.Count != 0)
+        {
+            var step = _turnSteps.Dequeue();
+            if (step.Notice is { } notice)
+            {
+                _afterScreen = step.Frames;
+                _screenOpensTurn = _opensTurn && notice.Side == Model.Viewer.Faction;
+                Context.Screens.Push(new BattleNextTurnScreen(Context, notice));
+                return;
+            }
+            if (step.Frames.Count == 0) continue;
+            _replay = step.Frames;
+            _replayAt = 0;
+            return;
+        }
+        // The run is over: X-COM's turn opens with a selected unit and the camera on it (NextTurnState::close, btnCenterClick).
+        _turnRunning = false;
+        Model.Refresh();
+        if (_opensTurn && !_opened) Opened();
+        _opened = false;
+    }
+
+    private void Ended()
+    {
+        Model.BeginEndTurn();
+        FinishEnded();
+    }
+
+    /// <summary>Takes the end turn run's result once it is complete and plays it; false while the run is still open.</summary>
+    private bool FinishEnded()
+    {
+        if (!Model.TryFinishEndTurn(out var ran)) return false;
+        if (ran) StartTurn(Model.LastEvents, own: true);
+        else Message = Model.Message;
+        return true;
+    }
+
+    private BattleAiProgress? _shownProgress;
 
     protected override bool Poll() => Model.Refresh();
 
@@ -103,14 +212,48 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     public override void Tick(TimeSpan fixedInterval)
     {
+        // The AI's turn runs off the frame loop (ADR 0043): the last view stays, with the hidden movement message and the progress, redrawn when the progress changes.
+        if (Model.EndTurnOpen)
+        {
+            if (FinishEnded())
+            {
+                _shownProgress = null;
+                Changed();
+                return;
+            }
+            var progress = Model.RunProgress;
+            if (progress != _shownProgress)
+            {
+                _shownProgress = progress;
+                Changed();
+            }
+            return;
+        }
         // The battle already holds the result of the command: the replay only shows how it came about, one event a tick.
         if (!Replaying)
         {
+            if (_turnRunning && _afterScreen.Count == 0 && Context.Screens.Top is not BattleNextTurnScreen)
+            {
+                NextStep();
+                Changed();
+                return;
+            }
+            // Turns another player ended: the session's feed holds what this viewer may see of them.
+            if (!_turnRunning && Context.Feed?.Take() is { Count: > 0 } heard)
+            {
+                Model.Refresh();
+                StartTurn(heard, own: false);
+                Changed();
+                return;
+            }
             base.Tick(fixedInterval);
             return;
         }
         Model.Refresh();
-        Message = _replay[_replayAt].Text;
+        var frame = _replay[_replayAt];
+        Message = frame.Text;
+        // handlePanickingUnit centres the camera on the unit before the infobox.
+        if (frame.Center) Model.CenterOnUnit(frame.UnitId);
         _replayAt++;
         Changed();
     }
@@ -136,6 +279,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     protected override bool Handle(in GameInputEvent input)
     {
+        // The game is busy while the AI's turn runs: all input is swallowed, the pointer's too.
+        if (Model.EndTurnOpen) return false;
         // The pointer moving only previews; any other input ends a replay in progress (the battle already holds its result).
         if (input.Kind == GameInputEventKind.PointerMoved) return Hover(input);
         // Releases, text and key repeats do not end it (the release of the click that started the walk follows it at once).
@@ -149,6 +294,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             if (input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 3) Message = CancelWalkCode;
             return true;
         }
+        // allowButtons: the game is busy until the run of side changes has been shown (a gap between two of its steps is no time to act on the turn the rules are already in).
+        if (_turnRunning) return true;
         EndReplay();
         if (input.Kind == GameInputEventKind.PointerPressed) return Click(input) || replayed;
         Model.Refresh();
@@ -156,10 +303,13 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         var key = input.KeyCode;
         var shift = Shift(input);
         if (Model.Menu is { } menu) return MenuKey(menu, key, (input.Modifiers & InputKeyModifiers.Alt) != 0);
+        if (Model.SkillMenu is { } skills) return SkillKey(skills, key);
         switch (key)
         {
             case LeftHandKey or RightHandKey: HandButton(key == RightHandKey, 1); return true;
             case SpecialKey: SpecialButton(false); return true;
+            case PsiKey: PsiButton(); return true;
+            case SkillsKey: SkillsButton(); return true;
             case LaunchKey: Attacked(Model.Launch()); return true;
             case ReserveKey: Report(Model.Reserve(NextReserve(Model.Selection?.TimeUnitReserve ?? BattleReserveKind.None))); return true;
             case 'b' when (input.Modifiers & InputKeyModifiers.Control) != 0: Message = BriefingAgainCode; return true;
@@ -171,7 +321,10 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             case 'r': Report(Model.ReselectSkipped()); return true;
             case 'c' when (input.Modifiers & InputKeyModifiers.Control) != 0: Model.Camera.ToggleShowAllLayers(); return true;
             case 'c' or HomeKey: Report(Model.CenterOnSelection()); return true;
-            case KeyEscape: Message = DeselectCode; return true;
+            case KeyEscape: Message = OptionsCode; return true;
+            case EndTurnKey or KeyBackspace: Ended(); return true;
+            case ZeroTimeUnitsKey or KeyDelete: Report(Model.ClearTimeUnits()); return true;
+            case DeselectKey: Report(Model.Skip()); return true;
             case >= '0' and <= '9': VisibleUnit((int)(key - '1' + VisibleKeys) % VisibleKeys, right: false); return true;
             case KeyPageUp or ']': Report(Model.LevelUp()); return true;
             case KeyPageDown or '[': Report(Model.LevelDown()); return true;
@@ -218,8 +371,32 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         if (line >= menu.Items.Count) return;
         var kind = menu.Items[line].Kind;
         var done = Model.Choose(kind, alt);
-        // A priming line and a hit act at once: their events are replayed or their refusal shown. A launch line the menu's checks refuse shows the refusal.
-        if (kind is BattleAimKind.Prime or BattleAimKind.Unprime or BattleAimKind.Hit or BattleAimKind.Launch) Attacked(done);
+        // A priming line, a hit and a medikit's or scanner's use act at once: their events are replayed (and their screens opened) or their refusal shown. A launch line the menu's checks refuse shows the refusal.
+        if (kind is BattleAimKind.Prime or BattleAimKind.Unprime or BattleAimKind.Hit or BattleAimKind.Launch || kind == BattleAimKind.Use && !menu.UseAims) Attacked(done);
+    }
+
+    /// <summary>A key while the skill menu is open: a number picks its line, Escape closes it; the menu is modal.</summary>
+    private bool SkillKey(BattleSkillMenuView menu, uint key)
+    {
+        if (key is >= '1' and <= '9') ChooseSkillLine(menu, (int)(key - '1'));
+        else if (key == KeyEscape) Model.CloseSkillMenu();
+        return true;
+    }
+
+    private void ChooseSkillLine(BattleSkillMenuView menu, int line)
+    {
+        if (line >= menu.Items.Count) return;
+        Attacked(Model.ChooseSkill(menu.Items[line].SkillId));
+        if (Model.Message.Length != 0) Message = Model.Message;
+    }
+
+    /// <summary>The psi button: the unit's psi amp starts aiming (<c>psiButtonAction</c>).</summary>
+    private void PsiButton() => Report(Model.PsiButton());
+
+    /// <summary>The skills button: the soldier's skill menu opens (<c>btnSkillsClick</c>).</summary>
+    private void SkillsButton()
+    {
+        if (!Model.OpenSkills()) Message = Model.Message;
     }
 
     /// <summary>A hand button: the active hand is set and the menu opens, or the click is refused by name (<paramref name="button"/> 1 left, 2 middle, 3 right).</summary>
@@ -243,8 +420,30 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     /// <summary>After a movement command: its events are replayed, or its refusal shown.</summary>
     private void Moved(bool done)
     {
-        if (done) StartReplay();
+        if (done)
+        {
+            StartReplay();
+            OpenItemScreens();
+        }
         else Message = Model.Message;
+    }
+
+    /// <summary>
+    /// The screens an item's use opens (<c>ActionMenuState::handleAction</c>, <c>BattlescapeGame::primaryAction</c>): the medikit screen on the unit its use line chose, the scanner's view
+    /// and the page of a unit a mind probe was used on, as the last command's events say. They open over the battlescape, which reads the battle again when they close.
+    /// </summary>
+    private void OpenItemScreens()
+    {
+        foreach (var raised in Model.LastEvents)
+            switch (raised)
+            {
+                case MedikitOpened { Screen: { } view } opened:
+                    _medikit = new BattleMedikitScreen(Context, opened.UnitId, opened.ItemId, view);
+                    Context.Screens.Push(_medikit);
+                    break;
+                case ItemScanned scan: Context.Screens.Push(new BattleScannerScreen(Context, scan)); break;
+                case MindProbed probed: Context.Screens.Push(new BattleMindProbeScreen(Context, probed.Probe)); break;
+            }
     }
 
     /// <summary>The map tile under a pointer position, or null outside the map.</summary>
@@ -284,6 +483,20 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             else Model.CancelAim();
             return true;
         }
+        if (Model.SkillMenu is { } skills)
+        {
+            // The skill menu is a popup as well: a click on a line picks it, any other click closes it.
+            if (input.PointerButton == 1 && SkillLineAt(input) is { } skillLine) ChooseSkillLine(skills, skillLine);
+            else Model.CloseSkillMenu();
+            return true;
+        }
+        if (TurnButtonAt(input) is { } turnButton)
+        {
+            // The end turn button answers a left click, the zero time units button a right one (btnZeroTUs's onMouseClick).
+            if (turnButton == 0 && input.PointerButton == 1) Ended();
+            else if (turnButton == 1 && input.PointerButton == 3) Report(Model.ClearTimeUnits());
+            return true;
+        }
         if (input.PointerButton == 1 && ReserveButtonAt(input) is { } reserve)
         {
             Report(reserve == 4 ? Model.ToggleKneelReserve() : Model.Reserve((BattleReserveKind)reserve));
@@ -294,9 +507,14 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             HandButton(rightHand, (int)input.PointerButton, (input.Modifiers & InputKeyModifiers.Control) != 0);
             return true;
         }
-        if (input.PointerButton is 1 or 2 && SpecialButtonAt(input))
+        if (input.PointerButton is 1 or 2 && SpecialButtonAt(input) is { } special)
         {
-            SpecialButton(input.PointerButton == 2);
+            switch (special)
+            {
+                case SpecialButtonKind.Special: SpecialButton(input.PointerButton == 2); break;
+                case SpecialButtonKind.Skills when input.PointerButton == 1: SkillsButton(); break;
+                case SpecialButtonKind.Psi when input.PointerButton == 1: PsiButton(); break;
+            }
             return true;
         }
         if (Model.Aiming is { } aiming && TileAt(input) is var (tx, ty))
@@ -343,6 +561,14 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         return true;
     }
 
+    /// <summary>The panel's turn button under the pointer: 0 for end turn, 1 for zero time units.</summary>
+    private static int? TurnButtonAt(in GameInputEvent input)
+    {
+        if (input.Y < TurnButtonsY || input.Y >= TurnButtonsY + TurnButtonHeight) return null;
+        if (input.X >= EndTurnX && input.X < EndTurnX + EndTurnWidth) return 0;
+        return input.X >= ZeroTimeUnitsX && input.X < ZeroTimeUnitsX + ZeroTimeUnitsWidth ? 1 : null;
+    }
+
     private int? MenuLineAt(in GameInputEvent input)
     {
         if (Model.Menu is not { } menu || input.X < MapWidth + 8 || input.Y < MenuY) return null;
@@ -358,10 +584,40 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         return input.Y >= LeftHandY && input.Y < LeftHandY + 12 ? false : null;
     }
 
-    /// <summary>The special-weapon button, drawn after the reserve buttons: only a unit with a special icon weapon of a usable type (or a soldier with skills, whose button falls back on the skills menu) shows it (<c>BattleUnitInfo.SpecialButtonShown</c>).</summary>
-    private bool SpecialButtonAt(in GameInputEvent input) =>
-        Model.SelectedUnit is { SpecialButtonShown: true } &&
-        input.X >= SpecialX && input.X < SpecialX + ReserveWidth && input.Y >= ReserveY && input.Y < ReserveY + ReserveHeight;
+    /// <summary>The skill menu's line under the pointer (it takes the action menu's place in the panel), or null.</summary>
+    private int? SkillLineAt(in GameInputEvent input)
+    {
+        if (Model.SkillMenu is not { } menu || input.X < MapWidth + 8 || input.Y < MenuY) return null;
+        var line = ((int)input.Y - MenuY) / MenuLineHeight;
+        return line < menu.Items.Count ? line : null;
+    }
+
+    /// <summary>The buttons <c>updateUiButton</c> shows after the reserve buttons: the special weapon's, the skills' and the psi amp's.</summary>
+    public enum SpecialButtonKind
+    {
+        Special,
+        Skills,
+        Psi,
+    }
+
+    /// <summary>The special buttons the selected unit shows, in the order <c>updateUiButton</c> places them (the special weapon's, the skills', the psi amp's).</summary>
+    public static IReadOnlyList<SpecialButtonKind> SpecialButtons(BattleUnitInfo unit)
+    {
+        var shown = new List<SpecialButtonKind>(3);
+        if (unit.SpecialIconItem is not null) shown.Add(SpecialButtonKind.Special);
+        if (unit.HasSkills) shown.Add(SpecialButtonKind.Skills);
+        if (unit.PsiButton is not null) shown.Add(SpecialButtonKind.Psi);
+        return shown;
+    }
+
+    /// <summary>The special button under the pointer (drawn after the reserve buttons), or null.</summary>
+    private SpecialButtonKind? SpecialButtonAt(in GameInputEvent input)
+    {
+        if (Model.SelectedUnit is not { } unit || input.Y < ReserveY || input.Y >= ReserveY + ReserveHeight || input.X < SpecialX) return null;
+        var slot = ((int)input.X - SpecialX) / (ReserveWidth + 2);
+        var shown = SpecialButtons(unit);
+        return slot < shown.Count && ((int)input.X - SpecialX) % (ReserveWidth + 2) < ReserveWidth ? shown[slot] : null;
+    }
 
     /// <summary>The reserve button under the pointer: 0 to 3 for none, snap, aimed and auto, 4 for kneeling.</summary>
     private static int? ReserveButtonAt(in GameInputEvent input)
@@ -399,7 +655,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private bool OpenInventory()
     {
         // Asked of the rules now: the camera's cached actions may be older than the battle.
-        var actions = Model.SelectedUnitId is { } unit ? Context.View.QueryLegalActions(Context.Viewer, unit) : null;
+        var actions = Model.SelectedUnitId is { } unit ? Context.Queries.QueryLegalActions(unit) : null;
         if (actions is null || !actions.Actions.Contains(BattleActionKind.OpenInventory))
         {
             Message = "battle.inventory-unavailable";
@@ -427,6 +683,20 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     {
         DrawMap();
         DrawPanel();
+        if (Model.EndTurnOpen) DrawHiddenMovement();
+    }
+
+    /// <summary>
+    /// <c>Map::draw</c>'s message over the hidden movement background while another side's turn is thought through: STR_HIDDEN_MOVEMENT and STR_THINKING, and the AI's progress for this
+    /// viewer (a presentation addition, ADR 0043: the side on turn, and the counts only for a side the viewer's faction plays).
+    /// </summary>
+    private void DrawHiddenMovement()
+    {
+        Frame.FillRectangle(0, 80, MapWidth, 70, BattleUiContext.Color.Frame);
+        Text(Context.Localize("STR_HIDDEN_MOVEMENT"), 16, 92, BattleUiContext.Color.Orange);
+        Text(Context.Localize("STR_THINKING"), 16, 106, BattleUiContext.Color.White);
+        if (Model.RunProgress is { } progress)
+            Text(progress.HasCounts ? $"{progress.Side}: {progress.Done}/{progress.Total}" : progress.Side.ToString(), 16, 120, BattleUiContext.Color.White);
     }
 
     private void DrawMap()
@@ -570,6 +840,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             y += 16;
         }
         if (Model.Menu is { } menu) DrawMenu(menu, x);
+        else if (Model.SkillMenu is { } skillMenu) DrawSkillMenu(skillMenu, x);
         else if (Model.Actions is { } actions)
             foreach (var action in actions.Actions)
             {
@@ -578,6 +849,10 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             }
         DrawAim(x);
         DrawReserve(x);
+        Frame.FillRectangle(EndTurnX, TurnButtonsY, EndTurnWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
+        Text("End turn", EndTurnX + 4, TurnButtonsY + 2);
+        Frame.FillRectangle(ZeroTimeUnitsX, TurnButtonsY, ZeroTimeUnitsWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
+        Text("Zero TUs (R)", ZeroTimeUnitsX + 4, TurnButtonsY + 2);
         if (Model.Path is { } path)
         {
             Text(path.Steps.Count == 0 ? path.NoPathReason : $"Path {path.Steps.Count} steps  {path.TimeUnitsCost} TU {path.EnergyCost} En", x, 300,
@@ -585,7 +860,10 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         }
         DrawVisibleButtons(x);
         if (Model.SelectedUnit is { } indicated && (indicated.WoundedUnitIds.Count > 0 || indicated.BurningUnitIds.Count > 0)) Text(IndicatorButtonsCode, x, 336, BattleUiContext.Color.Orange);
-        Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
+        // The debug text field of the top left corner (_txtDebug).
+        if (BugHuntMessage.Length != 0) Text(BugHuntMessage, 4, 4, BattleUiContext.Color.Orange);
+        if (Outcome is not null) Text($"Battle over: {OutcomeCode}", x, 348, BattleUiContext.Color.Orange);
+        else Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
         Text("Tab next  K skip  R undo  C center", x, 360);
         Text("X kneel  U/D up/down  G reach  PgUp/PgDn  I inv", x, 372);
         if (Message.Length != 0) Text(Message, x, 388, BattleUiContext.Color.Orange);
@@ -647,10 +925,25 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             Frame.FillRectangle(bx, ReserveY, ReserveWidth, ReserveHeight, on ? BattleUiContext.Color.Xcom : BattleUiContext.Color.Frame);
             Text(labels[index], bx + 7, ReserveY + 2);
         }
-        if (Model.SelectedUnit is { SpecialButtonShown: true })
+        if (Model.SelectedUnit is not { } selected) return;
+        var shown = SpecialButtons(selected);
+        for (var slot = 0; slot < shown.Count; slot++)
         {
-            Frame.FillRectangle(SpecialX, ReserveY, ReserveWidth, ReserveHeight, BattleUiContext.Color.Frame);
-            Text("Y", SpecialX + 7, ReserveY + 2);
+            var bx = SpecialX + slot * (ReserveWidth + 2);
+            Frame.FillRectangle(bx, ReserveY, ReserveWidth, ReserveHeight, BattleUiContext.Color.Frame);
+            Text(shown[slot] switch { SpecialButtonKind.Special => "Y", SpecialButtonKind.Skills => "J", _ => "P" }, bx + 7, ReserveY + 2);
+        }
+    }
+
+    /// <summary>The skill menu (<c>SkillMenuState</c>): a line per skill with the accuracy of its action and the time units (or the mana) it costs, numbered as its key.</summary>
+    private void DrawSkillMenu(BattleSkillMenuView menu, int x)
+    {
+        for (var index = 0; index < menu.Items.Count; index++)
+        {
+            var item = menu.Items[index];
+            var accuracy = item.HasAccuracy ? $" {item.Accuracy}%" : "";
+            var cost = item.TimeUnits > 0 ? $" {item.TimeUnits} TU" : item.Mana > 0 ? $" {item.Mana} Mana" : "";
+            Text($"{index + 1} {Context.Localize(item.SkillId)}{accuracy}{cost}", x, MenuY + index * MenuLineHeight, BattleUiContext.Color.Green);
         }
     }
 

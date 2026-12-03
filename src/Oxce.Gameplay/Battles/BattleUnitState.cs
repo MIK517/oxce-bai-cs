@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
 
@@ -13,6 +14,33 @@ internal sealed partial class BattleUnit
     /// <summary>UnitSide's SIDE_MAX and UnitBodyPart's BODYPART_MAX.</summary>
     public const int ArmorSides = 9;
     public const int BodyParts = 6;
+
+    /// <summary>
+    /// The unit rule object (<c>BattleUnit::_unitRules</c>) by <see cref="UnitType"/>: null for a soldier (the reference sets it only in the unit constructor) or a type the catalog lacks.
+    /// Resolved by <see cref="BindRules"/> at creation and restore.
+    /// </summary>
+    internal RuntimeBattleUnitRule? UnitRule { get; private set; }
+
+    /// <summary>The armor rule object (<c>BattleUnit::_armor</c>) by <see cref="ArmorId"/>, after any transformation; null when the catalog lacks it.</summary>
+    internal RuntimeArmorRule? Armor { get; private set; }
+
+    /// <summary>Whether <see cref="BindRules"/> has run.</summary>
+    internal bool RulesBound { get; private set; }
+
+    /// <summary>Resolves the unit type and the armor in the catalog (the unit and armor IDs stay for saves and queries).</summary>
+    internal void BindRules(RuntimeRuleCatalog rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        UnitRule = SoldierId is null && rules.Units.TryGet(UnitType, out var unitHandle) ? rules.Units[unitHandle].Value.Battle : null;
+        Armor = rules.Armors.TryGet(ArmorId, out var handle) ? rules.Armors[handle].Value : null;
+        RulesBound = true;
+    }
+
+    /// <summary>Binds the rules from <paramref name="rules"/> when the unit has none yet: a unit built by hand and never added to a battle reads through the catalog it is asked with.</summary>
+    internal void EnsureBound(RuntimeRuleCatalog rules)
+    {
+        if (!RulesBound) BindRules(rules);
+    }
 
     /// <summary>BattleUnit::getOriginalFaction: the faction the unit was created for (mind control changes the faction only).</summary>
     public BattleFaction OriginalFaction { get; set; }
@@ -51,6 +79,12 @@ internal sealed partial class BattleUnit
 
     /// <summary>The geoscape soldier's current psi skill (<c>getCurrentStats()->psiSkill</c>, without the armor's bonus), 0 for a unit that is no soldier.</summary>
     public int SoldierPsiSkill { get; set; }
+
+    /// <summary>The soldier bonuses the geoscape soldier has (<c>Soldier::getBonuses</c>: the types), kept when the unit is made from it; not saved. Empty for a unit that is no soldier.</summary>
+    public IReadOnlyList<string> SoldierBonusTypes { get; set; } = [];
+
+    /// <summary><c>BattleUnit::_skillMenuCheck</c>: the soldier has a skill it can use (its bonuses, a cost in time units or mana, the psi skill it needs), set when the unit is made; not saved.</summary>
+    public bool SkillMenuCheck { get; set; }
 
     public int[] FatalWounds { get; } = new int[BodyParts];
     public int Fire { get; set; }
@@ -95,6 +129,9 @@ internal sealed partial class BattleUnit
     public bool DontReselect { get; set; }
     public bool AiMedikitUsed { get; set; }
 
+    /// <summary><c>BattleUnit::isHiding</c> (<c>_hidingForTurn</c>): the AI's escape put the unit out of sight for the turn; <c>handleAI</c> clears it at the unit's first think. Not saved.</summary>
+    public bool IsHiding { get; set; }
+
     /// <summary>The saved <c>isBrutal</c>, <c>isNotBrutal</c> and <c>isCheatOnMovement</c> (load-only, see the snapshot).</summary>
     public bool IsBrutal { get; set; }
     public bool IsNotBrutal { get; set; }
@@ -126,6 +163,13 @@ internal sealed partial class BattleUnit
     public List<BattleRecolor> Recolor { get; } = [];
 
     public int MindControllerId { get; set; }
+
+    /// <summary>
+    /// The controller a mind controlled unit had before it changed sides (a psi attack gives it the attacker's), which <c>prepareNewTurn</c> gives back with its faction; null
+    /// while none is held (a unit that returns then takes its original faction's default). Saved in the port block with the controller.
+    /// </summary>
+    public BattleController? HomeController { get; set; }
+
     public bool ResummonedFakeCivilian { get; set; }
     public bool PickUpWeaponsMoreActively { get; set; }
     public bool DisableIndicators { get; set; }
@@ -148,6 +192,20 @@ internal sealed partial class BattleUnit
     public int EnergyRegeneration { get; set; }
     public int Aggression { get; set; }
     public bool HasPanickedLastTurn { get; set; }
+
+    /// <summary>BattleUnit::getCharging (<c>_charging</c>, never saved): the unit a melee attacker walks to. <c>meleeAction</c> sets it; the walk, the think and the mode evaluation read it (S20).</summary>
+    public BattleUnit? Charging { get; set; }
+
+    /// <summary>
+    /// <c>BattleUnit::getReachablePositions</c> with <c>getPositionOfUpdate</c>, <c>wasMaxTusOfUpdate</c> and <c>getRanOutOfTUs</c> (never saved): the time units left at each tile
+    /// the AI last found this unit could reach, from the position and with the time units it was asked for. <c>AIModule::getReachableBy</c> reuses it when asked again for the same
+    /// start and kind, as the reference does (the time units the unit has now are not part of the key).
+    /// </summary>
+    public SortedDictionary<BattlePosition, int> ReachablePositions { get; set; } = new(BattlePositionOrder.Instance);
+
+    public BattlePosition PositionOfUpdate { get; set; } = new(-1, -1, -1);
+    public bool MaxTimeUnitsOfUpdate { get; set; }
+    public bool RanOutOfTimeUnits { get; set; }
 
     /// <summary>BattleUnit::getAIModule, or null.</summary>
     public BattleAiState? Ai { get; set; }
@@ -175,11 +233,15 @@ internal sealed partial class BattleUnit
 /// </summary>
 internal sealed class BattleAiState
 {
-    /// <summary>AIModule::AIModule: the player as target, the hostile faction for a neutral or player unit.</summary>
-    public BattleAiState(BattleFaction originalFaction, int fromNode = -1)
+    /// <summary>
+    /// AIModule::AIModule: the player as target, the hostile faction for a neutral or player unit, and <c>_tuWhenChecking</c> the unit's time units now
+    /// (<paramref name="timeUnits"/>: the creation's, the load's restored ones, or <c>handleAI</c>'s and reaction fire's at their call).
+    /// </summary>
+    public BattleAiState(BattleFaction originalFaction, int timeUnits, int fromNode = -1)
     {
         FromNode = fromNode;
         TargetFaction = (int)DefaultTargetFaction(originalFaction);
+        TimeUnitsWhenChecking = timeUnits;
     }
 
     /// <summary>AIModule::AIModule's target: the hostile faction for a unit that began on the neutral or player side, the player for the rest.</summary>
@@ -192,13 +254,28 @@ internal sealed class BattleAiState
     public List<int> WasHitBy { get; } = [];
     public bool WeaponPickedUp { get; set; }
     public int TargetFaction { get; set; }
+
+    /// <summary><c>AIModule::_reserve</c>: the shot the unit keeps time units for (<c>getReserveMode</c>); the hostile side's <c>checkReservedTU</c> reads it. Not saved; the decision sets it.</summary>
+    public BattleActionType Reserve { get; set; }
+
+    /// <summary><c>AIModule::_wantToEndTurn</c>: the unit has nothing more to do this turn. Not saved; <c>prepareNewTurn</c> clears it.</summary>
+    public bool WantToEndTurn { get; set; }
+
+    /// <summary>
+    /// <c>AIModule::_tuWhenChecking</c>: the unit's time units when its module was made, until the brutal think records a way out of the enemies' sight and sets it to the time units
+    /// it has then. Not saved (<c>AIModule::load</c> does not read it): a load makes it from the restored time units.
+    /// </summary>
+    public int TimeUnitsWhenChecking { get; set; }
+
+    /// <summary>The classic AI's working state (S17), made by its first think; null for a unit that never thought with it.</summary>
+    public ClassicAiMemory? Classic { get; set; }
 }
 
 internal sealed partial class BattleUnit
 {
     /// <summary>
     /// BattleUnit::updateEnemyKnowledge(index, clue: true, door): the hostile and neutral factions' last spotted tile (and the blind shot
-    /// one) is the tile and their turns since seen restart (<c>updateTurnsSinceSeenByClue</c>, default true); the player's too unless the
+    /// one) is the tile and their turns since seen restart (only with <c>updateTurnsSinceSeenByClue</c>, default true); the player's too unless the
     /// knowledge comes from a door (<paramref name="door"/>), which tells the player's side nothing.
     /// </summary>
     internal void UpdateEnemyKnowledge(int tileIndex, bool door = false)
@@ -208,7 +285,7 @@ internal sealed partial class BattleUnit
             if (door && faction == (int)BattleFaction.Player) continue;
             TileLastSpottedBy[faction] = tileIndex;
             TileLastSpottedForBlindShotBy[faction] = tileIndex;
-            TurnsSinceSeenBy[faction] = 0;
+            if (Options.UpdateTurnsSinceSeenByClue) TurnsSinceSeenBy[faction] = 0;
         }
     }
 }

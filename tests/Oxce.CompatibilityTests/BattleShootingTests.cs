@@ -2,6 +2,7 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleDamageTests;
@@ -124,7 +125,7 @@ public sealed class BattleShootingTests
         var (arena, gun, clip) = Load(gun: Rifle + "\nconfAuto: {shots: 2}", more: static rules => Replaced(rules, "clipSize: 12", "clipSize: -1"));
         Assert.Null(Fire(arena, gun, BattleAimKind.AutoShot));
         Assert.Equal(2, arena.Battle.Events.Drain().OfType<UnitFired>().Count());
-        Assert.Equal(255, arena.Battle.AmmoQuantityOf(clip));
+        Assert.Equal(255, BattleState.AmmoQuantityOf(clip));
         Assert.Same(clip, arena.Battle.Items.First(item => item.Id == clip.Id));
     }
 
@@ -493,6 +494,17 @@ public sealed class BattleShootingTests
         var result = RuntimeOf(arena).Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(13, 10, 0), ForceFire: true));
         var fired = Assert.IsType<UnitFired>(Events(result)[0]);
         Assert.Contains(fired.Trajectory, static voxel => voxel == new BattlePosition(13 * 16 + 8, 10 * 16 + 8, 12));
+        // Under a mod's fixed forceFire off the flag is ignored: the shot flies as one without it.
+        IReadOnlyList<BattlePosition> Path(bool forceFire, bool option)
+        {
+            var (each, eachGun, _) = Load();
+            var runtime = RuntimeOf(each);
+            each.Battle.Options = each.Battle.Options with { ForceFire = option };
+            var shot = runtime.Execute(new Attack(each.Soldier.Id, eachGun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(13, 10, 0), ForceFire: forceFire));
+            return Assert.IsType<UnitFired>(Events(shot)[0]).Trajectory;
+        }
+        Assert.Equal(Path(false, true), Path(true, false));
+        Assert.NotEqual(Path(false, true), Path(true, true));
     }
 
     // ---- the pellets' power and the explosive's centre ----
@@ -653,7 +665,7 @@ public sealed class BattleShootingTests
         arena.Put(10, 10, 1, BattleTilePart.Floor, Floor);
         arena.See();
         Assert.Equal("STR_NO_TRAJECTORY", Fire(arena, gun)!.TextKey);
-        Assert.Equal((100, 12), (arena.Soldier.TimeUnits, arena.Battle.AmmoQuantityOf(arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]))));
+        Assert.Equal((100, 12), (arena.Soldier.TimeUnits, BattleState.AmmoQuantityOf(arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]))));
     }
 
     // ---- the statistics of a hit ----
@@ -793,7 +805,7 @@ public sealed class BattleShootingTests
         Assert.Equal("battle.attack-action-not-offered", Fire(arena, gun)!.Code);
         Assert.Equal("battle.attack-action-not-offered", Fire(arena, gun, BattleAimKind.SnapShot)!.Code);
         Assert.Equal("battle.attack-action-not-offered", Fire(arena, gun, BattleAimKind.AutoShot)!.Code);
-        Assert.Equal((100, 12), (arena.Soldier.TimeUnits, arena.Battle.AmmoQuantityOf(arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]))));
+        Assert.Equal((100, 12), (arena.Soldier.TimeUnits, BattleState.AmmoQuantityOf(arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]))));
     }
 
     [Fact]
@@ -935,7 +947,7 @@ public sealed class BattleShootingTests
             [new BattlePosition(13, 12, 0), new BattlePosition(99, 12, 0)])!.Code);
         var (plain, plainGun, _) = Load(distance: 8);
         Assert.Equal("battle.attack-spray-not-offered", plain.Battle.ShootAction(BattleResearchGate.Everything, plain.Soldier.Id, plainGun.Id, BattleAimKind.AutoShot, default, false, two)!.Code);
-        Assert.Equal((100, 12), (plain.Soldier.TimeUnits, plain.Battle.AmmoQuantityOf(plain.Battle.Items.First(item => item.Id == plainGun.AmmoSlots[0]))));
+        Assert.Equal((100, 12), (plain.Soldier.TimeUnits, BattleState.AmmoQuantityOf(plain.Battle.Items.First(item => item.Id == plainGun.AmmoSlots[0]))));
     }
 
     [Fact]

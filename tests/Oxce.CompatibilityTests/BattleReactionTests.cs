@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
@@ -298,6 +299,9 @@ public sealed class BattleReactionTests
         var tabled = Make(rules => rules + $"\nai:\n  reactionFireThreshold: {accuracy}\n" + rows);
         Arm(tabled, tabled.Alien);
         Assert.Empty(Spotters(tabled, tabled.Soldier));
+        // Under a mod's fixed useChanceToHit off the table is not read: the accuracy itself reaches the threshold.
+        tabled.Battle.Options = tabled.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { ["useChanceToHit"] = "false" });
+        Assert.Single(Spotters(tabled, tabled.Soldier));
         // The same threshold without the table is the accuracy itself, which reaches it.
         var untabled = Make(rules => rules + $"\nai:\n  reactionFireThreshold: {accuracy}\n");
         Arm(untabled, untabled.Alien);
@@ -308,7 +312,7 @@ public sealed class BattleReactionTests
         var nearProbe = Make(Near);
         var nearGun = Arm(nearProbe, nearProbe.Alien);
         var plain = nearProbe.Battle.FiringAccuracy(nearProbe.Alien, nearGun, BattleActionType.SnapShot);
-        Assert.Equal(3, nearProbe.Battle.CalculateLimits(nearGun, BattleActionType.SnapShot, out _, out var lowerLimit));
+        Assert.Equal(3, BattleState.CalculateLimits(nearGun, BattleActionType.SnapShot, out _, out var lowerLimit));
         Assert.Equal(8, lowerLimit);
         Assert.True(plain - 9 > 0);
         var kept = Make(rules => Near(rules) + $"\nai:\n  reactionFireThreshold: {plain - 9}\n");
@@ -425,7 +429,7 @@ public sealed class BattleReactionTests
         var shortProbe = Make(Short);
         var shortGun = Arm(shortProbe, shortProbe.Alien);
         var plain = shortProbe.Battle.FiringAccuracy(shortProbe.Alien, shortGun, BattleActionType.SnapShot);
-        Assert.Equal(3, shortProbe.Battle.CalculateLimits(shortGun, BattleActionType.SnapShot, out var upperLimit, out _));
+        Assert.Equal(3, BattleState.CalculateLimits(shortGun, BattleActionType.SnapShot, out var upperLimit, out _));
         Assert.Equal(3, upperLimit);
         Assert.True(plain - 6 > 0);
         var kept = Make(rules => Short(rules) + Threshold(plain - 6));
@@ -1171,7 +1175,7 @@ public sealed class BattleReactionTests
         // The module's target faction decides which of the hostile weights a target has.
         var arena = Make(rules => rules + "\nai:\n  targetWeightAsHostileCivilians: 400\n");
         Assert.Equal(1, arena.Battle.ExplosiveEfficacy(arena.Soldier.RequiredPosition, arena.Alien, 3, 0));
-        arena.Alien.Ai ??= new BattleAiState(arena.Alien.OriginalFaction);
+        arena.Alien.Ai ??= new BattleAiState(arena.Alien.OriginalFaction, arena.Alien.TimeUnits);
         arena.Alien.Ai.TargetFaction = (int)BattleFaction.Neutral;
         Assert.Equal(4, arena.Battle.ExplosiveEfficacy(arena.Soldier.RequiredPosition, arena.Alien, 3, 0));
 

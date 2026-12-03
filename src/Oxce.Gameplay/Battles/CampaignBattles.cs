@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 
@@ -31,25 +32,16 @@ internal interface ICampaignDeploymentHandOver
 /// The campaign's battle (<c>SavedGame::_battleGame</c>): at most one, generated from the pending deployment
 /// request. While it exists the campaign refuses every strategic command and time.
 /// </summary>
-internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery
+internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries, IBattleAiProgressQuery
 {
-    internal static readonly CampaignReason BattleInProgress = new("battle.in-progress",
-        "A battle is in progress; the campaign continues after its debriefing.");
-
     /// <summary>A save holding a battle restores the battle's map, which loads the installation's terrain files.</summary>
     internal const string RestoreNeedsTerrainFiles =
         "The save holds a battle, whose map needs the installation's terrain files, which the host has not attached.";
 
-    internal static readonly CampaignReason NoBattleDeployment = new("battle.no-deployment",
-        "The deployment request names no alien deployment to generate a battle from.");
-
-    internal static readonly CampaignReason NoTerrainFiles = new("battle.no-terrain-files",
-        "Battle generation needs the installation's terrain files, which the host has not attached.");
-
-    /// <summary>Code of the reasons generation stops with (the reference throws or crashes there).</summary>
-    internal const string GenerationFailedCode = "battle.generation-failed";
-
     private BattleState? _battle;
+
+    /// <summary>No lock: the worker running the AI's turn holds the campaign's gate, and the published progress is an immutable record read by one volatile load.</summary>
+    public BattleAiProgress? QueryRunProgress() => Volatile.Read(ref _battle)?.AiProgress;
     private BattleRuntime? _runtime;
     private readonly BattleLink _link = new(campaign);
     private BattleTerrainLoader? _loader;
@@ -62,8 +54,21 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void SetBattle(BattleState? battle)
     {
         _battle = battle;
-        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link);
+        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, VisibilityHooksOf(battle),
+            // The options at their defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
+            // its victim's psi strength as the labs do.
+            BattleOptions.Default.WithFixedUserOptions(campaign.Content.RuntimeRules.Campaign.FixedUserOptions) with
+            {
+                AllowPsiStrengthImprovement = campaign.Options.AllowPsiStrengthImprovement,
+            });
     }
+
+    /// <summary>
+    /// The visibility hooks a battle runs: the ones a load already installed, or the content's when its scripts pass the gate. A battle whose
+    /// scripts the gate refuses keeps the default sight (a script that meets a binding the host lacks would throw out of a load or a query).
+    /// </summary>
+    private IBattleHooks? VisibilityHooksOf(BattleState battle) =>
+        battle.Hooks as BattleVisibilityScripts ?? (battle.VisibilityScriptRefusal(campaign.Content) is null ? BattleVisibilityScripts.For(campaign.Content) : null);
 
     /// <summary>Hands a battle command to the battle's runtime; with no battle it is refused with <paramref name="unavailable"/>.</summary>
     private CampaignCommandResult Forward(IBattleCommand command, CampaignReason unavailable) =>
@@ -78,6 +83,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Query<IBattleBriefingQuery>(this);
         registry.Query<IBattleInventoryQuery>(this);
         registry.Query<IBattleViewQuery>(this);
+        registry.Query<IBattleHostQueries>(this);
+        registry.Query<IBattleAiProgressQuery>(this);
         registry.Command<StartBattle>(command => Start(command));
         // The pre-battle flow needs the campaign's storage, layouts and trial, so its handlers stay here; they run through the runtime's fault path.
         registry.Command<BeginBriefing>(command => Guarded(() => BeginBriefing(command)));
@@ -95,6 +102,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<KneelUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<SetTimeUnitReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ToggleKneelReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<ClearTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<SetActiveHand>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ToggleHandForReactions>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<WalkUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
@@ -103,22 +111,52 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<PrimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<UnprimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<UseInventoryFeature>(command => Forward(command, BattleInventoryReasons.Unavailable));
-        // A faulted battle is not saved over the last good save (ADR 0038).
-        registry.SaveGate(() => _runtime?.Fault is null ? null : BattleRuntime.Faulted.Text);
+        registry.Command<UseMedikit>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<UseSkill>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<CancelAction>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        // The end of the turn needs the campaign's content and soldiers (the recovery bonuses, the scripts' gates), so it runs here, with the runtime's fault path.
+        registry.Command<EndTurn>(EndTurnCommand);
+        // A faulted battle is not saved over the last good save (ADR 0038); nor is one whose outcome is pending (the reference never saves in that state).
+        registry.SaveGate(() => _runtime?.Fault is not null ? BattleHostReasons.Faulted.Text
+            : _battle?.PendingOutcome is not null ? BattleFlowReasons.OutcomeUnsupported.Text
+            : _battle is { Phase: BattlePhase.InProgress, Side: not BattleFaction.Player } ? BattleFlowReasons.SaveOffTurnUnsupported.Text
+            : _battle is { Phase: BattlePhase.Inventory, StartWavesRan: true } ? BattleFlowReasons.SaveAfterStartWavesUnsupported.Text : null);
         // The geoscape is frozen during a battle: time stops in the preflight, every other command here.
-        registry.Preflight(CampaignPreflightOrder.Battle, "battle", (_, _) => _battle is not null ? BattleInProgress.Text : null);
+        registry.Preflight(CampaignPreflightOrder.Battle, "battle", (_, _) => _battle is not null ? BattleHostReasons.BattleInProgress.Text : null);
         registry.CommandGate(command =>
         {
             if (_battle is null) return null;
-            if (command is not (AdvanceCampaignTime or IBattleCommand)) return Blocked(BattleInProgress);
+            if (command is not (AdvanceCampaignTime or IBattleCommand)) return Blocked(BattleHostReasons.BattleInProgress);
             if (_battle is not { Phase: BattlePhase.InProgress } running) return null;
-            // Sight runs the armors' visibility scripts, which battle scripts (branch 8) will; until then such a battle's commands are refused.
-            // The combat hooks and the stat bonuses written as code are branch 8's too (checked after the visibility scripts).
+            // A battle whose end check found it over takes no more commands until the debriefing (branch 7) retires this.
+            if (command is IBattleCommand && running.PendingOutcome is not null) return Blocked(BattleFlowReasons.OutcomeUnsupported);
+            // A visibility script that calls a binding the script host lacks is refused, as are the combat hooks and the stat bonuses written
+            // as code (branch 8's).
             if (command is IBattleCommand && running.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
+            // A mind control runs the victim's time and energy recovery, whose scripts are branch 8's too.
+            if (command is Attack { Kind: BattleAimKind.MindControl } &&
+                running.MindControlRecoveryRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)) is { } recovery) return Blocked(recovery);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
         registry.Restore(Restore);
+    }
+
+    /// <summary>
+    /// <c>BattlescapeGame::requestEndTurn</c> through <c>NextTurnState</c> and the panics (S11): refused before anything changes when the unit is not the side's,
+    /// or a script gate, a reinforcement wave the reference could not deploy or another check of <see cref="BattleState.EndTurnRefusal"/> would stop a side change the command runs.
+    /// </summary>
+    private CampaignCommandResult EndTurnCommand(EndTurn command)
+    {
+        if (_runtime is not { } runtime) return Blocked(BattleSelectionReasons.Unavailable);
+        return runtime.Guard(() =>
+        {
+            var battle = runtime.State;
+            var link = BattleRestoreCampaign.From(campaign);
+            if (battle.EndTurnRefusal(command.UnitId, campaign.Content, link) is { } refusal) return Blocked(refusal);
+            battle.RunEndTurn(link);
+            return new CampaignCommandResult([]);
+        });
     }
 
     /// <summary>
@@ -132,7 +170,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         var files = campaign.BattleTerrainFiles ?? throw new InvalidDataException(RestoreNeedsTerrainFiles);
         var ufo = campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape;
         SetBattle(BattleState.Restore(saved, campaign.Content, Loader(files), ufo, BattleRestoreCampaign.From(campaign)));
-        if (_battle!.Phase == BattlePhase.InProgress) OpenLoadedBattlescape(_battle);
+        if (_battle!.Phase == BattlePhase.InProgress)
+        {
+            OpenLoadedBattlescape(_battle);
+            RunLoadedPanics();
+        }
         // A battle before its first turn is briefed again: the briefing's craft or base is the one the campaign flags in the battlescape.
         // A save keeps the lines the briefing set (not that it ran): lines present mean the briefing already named the mission, so
         // a client that opens the briefing after the load cannot name it twice or draw a second operation name.
@@ -159,6 +201,25 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     {
         battle.OpenBattlescape();
         battle.ResolveFalls();
+        // BattlescapeGame::init: a battle that opens on a human-played side's turn (X-COM's past turn 1) handles the panics the save holds before the first command.
+        battle.PanicsPending = battle.IsHumanSide(battle.Side) && (battle.Side != BattleFaction.Player || battle.Turn > 1);
+    }
+
+    /// <summary>
+    /// Runs the panics a loaded save holds (<see cref="BattleState.PanicsPending"/>) as a command of the runtime, so a failure faults the battle and the step ends as a
+    /// command's does. Left pending when a refusal (a script the battle cannot run, a line-of-fire data fault) is
+    /// there: every command is refused then, so the battle holds still.
+    /// </summary>
+    private void RunLoadedPanics()
+    {
+        if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
+        if (battle.ScriptRefusal(campaign.Content) is not null || battle.VoxelDataFault() is not null) return;
+        battle.PanicsPending = false;
+        runtime.Guard(() =>
+        {
+            battle.HandlePanics(battle.Side);
+            return new CampaignCommandResult([]);
+        });
     }
 
     private BattleTerrainLoader Loader(IBattleTerrainFiles files)
@@ -176,6 +237,14 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// <summary>The runtime of the held battle, or null for none.</summary>
     internal BattleRuntime? Runtime => _runtime;
 
+    public IReadOnlyList<BattleUnitController> QueryControllers() => campaign.Read(() => _battle is { } battle
+        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction,
+            unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1)).ToArray()
+        : []);
+
+    public IReadOnlyList<ICampaignEvent> FilterEvents(IReadOnlyList<ICampaignEvent> events, Func<BattleViewer?> viewer) =>
+        campaign.Read(() => _battle is { } battle ? battle.Events.ShownTo(events, viewer) : [.. events.Where(static raised => !BattleEventAudience.IsFiltered(raised))]);
+
     public BattleOverview? QueryBattle(BattleViewer viewer) => campaign.Read(() => _battle?.Overview(viewer));
 
     private CampaignCommandResult Start(StartBattle command)
@@ -186,7 +255,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         if (handOver.PendingDeploymentRequest is not { } request)
             return Blocked(WorldCommandReasons.For(WorldCommandReasons.NoDeploymentRequest));
         if (BattleGenerator.Refusal(campaign, request) is { } refusal) return Blocked(refusal);
-        if (campaign.BattleTerrainFiles is not { } files) return Blocked(NoTerrainFiles);
+        if (campaign.BattleTerrainFiles is not { } files) return Blocked(BattleHostReasons.NoTerrainFiles);
         var loader = Loader(files);
         // A failed generation leaves nothing behind: its draws are put back, so the refusal changes nothing.
         var random = campaign.Random.State;
@@ -198,7 +267,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         catch (Generation.MapGenerationException failure)
         {
             campaign.Random.Restore(random);
-            return Blocked(new CampaignReason(GenerationFailedCode, failure.Message));
+            return Blocked(new CampaignReason(BattleHostReasons.GenerationFailedCode, failure.Message));
         }
         battle.Validate();
         battle.BriefingFromCraft = request.CraftTypeId.Length != 0;
@@ -287,21 +356,22 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// <summary>
     /// BriefingState::btnOkClick and NextTurnState's turn-0 work. Everything that can refuse is checked first, so a refusal
     /// changes nothing, except that the battlescape's casualty check (which the reference runs first, and which a second run repeats without
-    /// change) comes before the refusals that read its result (no live aliens, the trial spawn): no live aliens (the aliens' crash screen), a wave that could deploy at the start (branch 6), a script or a revive
+    /// change) comes before the refusals that read its result (no live aliens, the trial spawn): no live aliens (the aliens' crash screen), a wave at the start that the reference could not deploy, a script or a revive
     /// the first turn cannot do yet, before and after the spawn. Then primed spawn items spawn, and bug hunt mode is checked.
     /// </summary>
     private CampaignCommandResult ConfirmBriefing()
     {
         if (_battle is not { Phase: BattlePhase.Briefing } battle) return Blocked(BattleFlowReasons.NotInBriefing);
         var content = campaign.Content;
-        var rules = content.RuntimeRules;
         // What the port refuses for its scripts and waves is asked first, before the battle changes.
-        if (ReinforcementsRefusal(battle, rules) is { } reinforcements) return Blocked(reinforcements);
+        if (battle.ReinforcementsRefusal((int)campaign.Difficulty) is { } reinforcements) return Blocked(reinforcements);
         if (battle.SpawnLacksItemLevels()) return Blocked(BattleFlowReasons.SpawnContentInvalid);
         if (battle.FirstTurnRefusal(content, BattleRestoreCampaign.From(campaign)) is { } later) return Blocked(later);
         // The battlescape's constructor runs checkForCasualties before the spawn. It changes nothing a second time, so the refusals
         // that need its result (no live aliens, the trial spawn) leave the battle as the reference has it.
         battle.OpenBattlescape();
+        // The tally records the decision of a unit that surrenders (the reference's isSurrendering does, and the decision holds for the turn): a unit
+        // that decides now keeps it when this command refuses, as it would have in the reference. That change is idempotent and marks the state changed.
         // The reference spawns first and tallies after: aliens that only the primed items bring count. Without any alien now, a
         // battle is refused here when no spawn could add one, and otherwise once a trial spawn on a copy shows none arriving.
         var noAliensYet = battle.Tally().LiveAliens == 0;
@@ -309,6 +379,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         if (TrialSpawnRefusal(battle, content, noAliensYet) is { } spawned) return Blocked(spawned);
         var (units, items) = battle.SpawnFromPrimedItems(content);
         battle.CheckBugHuntMode();
+        // NextTurnState's constructor at X-COM's turn 0: the waves of the first turn.
+        battle.RunReinforcements((int)campaign.Difficulty);
         battle.EnterInventory();
         return new CampaignCommandResult([new BriefingConfirmed(units, items)]);
     }
@@ -329,39 +401,6 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         });
     }
 
-    /// <summary>
-    /// NextTurnState::determineReinforcements' pre-requisites at turn 0 (the player side's turn before the first): a wave of the
-    /// battle's reinforcements deployment that passes its difficulty range and its trigger (the objectives, the turns or the
-    /// turn range) could deploy, which turn processing does (branch 6); whether its odds then hold is left out, so that no
-    /// draw is spent on a refusal.
-    /// </summary>
-    private CampaignReason? ReinforcementsRefusal(BattleState battle, RuntimeRuleCatalog rules)
-    {
-        if (battle.ReinforcementsDeployment.Length == 0 || !rules.AlienDeployments.TryGet(battle.ReinforcementsDeployment, out var handle)) return null;
-        var difficulty = (int)campaign.Difficulty;
-        foreach (var wave in rules.AlienDeployments[handle].Value.Battle.Reinforcements)
-        {
-            if (difficulty < wave.MinimumDifficulty || difficulty > wave.MaximumDifficulty) continue;
-            if (wave.ObjectiveDestroyed)
-            {
-                if (battle.ObjectiveCount <= 0 || battle.ObjectivesDestroyed != battle.ObjectiveCount) continue;
-            }
-            else if (wave.Turns.Count != 0)
-            {
-                if (!wave.Turns.Contains(battle.Turn)) continue;
-            }
-            else if (battle.Turn < wave.MinimumTurn || wave.MaximumTurn != -1 && battle.Turn > wave.MaximumTurn)
-            {
-                continue;
-            }
-            // The wave's runs so far are 0 before the first turn. The reference draws its odds before it looks at the runs, so only a
-            // wave that spends no draw (odds of 100 or more) is skipped here; otherwise the draw is branch 6's and the battle is refused.
-            if (wave.MaximumRuns != -1 && wave.MaximumRuns <= 0 && wave.ExecutionOdds >= 100) continue;
-            return BattleFlowReasons.ReinforcementsUnsupported;
-        }
-        return null;
-    }
-
     /// <summary>SavedBattleGame::startFirstTurn when the pre-battle inventory closes.</summary>
     private CampaignCommandResult StartFirstTurn()
     {
@@ -372,7 +411,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // btnOkClick saves the layout first, unless the alternate craft equipment management keeps it with the base screens.
         var saved = campaign.Options.AlternateCraftEquipmentManagement ? 0 : SaveEquipmentLayout(battle);
         // (The first turn's falls cannot refuse: a fall that knocks a unit out is a rule, not a refusal.)
-        battle.StartFirstTurn(content);
+        battle.StartFirstTurn(content, BattleRestoreCampaign.From(campaign));
         return new CampaignCommandResult([new BattleFirstTurnStarted(battle.SelectedUnitId ?? -1) { LayoutsSaved = saved }]);
     }
 
@@ -475,8 +514,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public BattleAimMenuView? QueryAimMenu(BattleViewer viewer, int unitId, int itemId) =>
         campaign.Read(() => _battle?.AimMenu(ResearchGate(), viewer, unitId, itemId));
 
-    public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false) =>
-        campaign.Read(() => _battle?.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire));
+    public BattleSkillMenuView? QuerySkillMenu(BattleViewer viewer, int unitId) =>
+        campaign.Read(() => _battle?.SkillMenu(viewer, unitId));
+
+    public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
+        campaign.Read(() => _battle?.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
 
     /// <summary>What the battle asks of the saved game about research (<c>isResearched</c>, true in the debug mode).</summary>
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;
@@ -494,7 +536,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private static CampaignCommandResult Blocked(CampaignReason reason) =>
         new([CampaignActionBlocked.From(reason)]);
 
-    /// <summary>What the battle asks of the campaign (<see cref="IBattleCampaignLink"/>): the mission count, the difficulty, the soldiers' names and the memorial.</summary>
+    /// <summary>What the battle asks of the campaign (<see cref="IBattleCampaignLink"/>): the mission count, the difficulty, the soldiers' names, the memorial and the personal light toggle.</summary>
     private sealed class BattleLink(CampaignState campaign) : IBattleCampaignLink
     {
         private static readonly string[] DefaultRanks = ["STR_ROOKIE", "STR_SQUADDIE", "STR_SERGEANT", "STR_CAPTAIN", "STR_COLONEL", "STR_COMMANDER"];
@@ -509,6 +551,14 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             if (campaign.BattleSoldier(soldierId) is not { } soldier) return null;
             return new(soldier.Personal.Name, RankString(soldier));
+        }
+
+        public BattleSoldier? SoldierOf(int soldierId) => campaign.BattleSoldier(soldierId);
+
+        public bool TogglePersonalLight
+        {
+            get => campaign.TogglePersonalLight;
+            set => campaign.TogglePersonalLight = value;
         }
 
         /// <summary>Soldier::getRankString: the soldier type's own rank names, or the defaults.</summary>

@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -56,13 +57,14 @@ internal sealed partial class BattleUnit
     {
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(options);
+        EnsureBound(rules);
         var brutal = Faction switch
         {
             BattleFaction.Hostile => options.BrutalAi,
             BattleFaction.Neutral => options.BrutalCivilians,
             _ => options.AutoCombat && (!options.AutoCombatControlPerUnit || AllowAutoCombat),
         };
-        if (SoldierId is null && rules.Battle.Equipment.Units.TryGetValue(UnitType, out var rule))
+        if (SoldierId is null && UnitRule is { } rule)
         {
             if (rule.IsBrutal) brutal = true;
             if (rule.IsNotBrutal) brutal = false;
@@ -78,7 +80,8 @@ internal sealed partial class BattleUnit
     public bool AvoidsFire(RuntimeRuleCatalog rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        if (SoldierId is null && rules.Battle.Equipment.Units.TryGetValue(UnitType, out var rule)) return rule.AvoidsFireOrDefault;
+        EnsureBound(rules);
+        if (SoldierId is null && UnitRule is { } rule) return rule.AvoidsFireOrDefault;
         return BattleState.ArmorOf(rules, this).SpecialAbility < 2;
     }
 
@@ -213,7 +216,7 @@ internal sealed partial class BattleUnit
 
     /// <summary>
     /// BattleUnit::getHitState: the unit was hit since a unit of its side was last selected. Runtime state (not saved) that a player unit's
-    /// reaction reads in <c>getSpottingUnits</c>; the damage sets it (branch 5); the reset is the AI think's <c>resetUnitHitStates</c> (<c>BattlescapeGame::think</c>), branch 6's.
+    /// reaction reads in <c>getSpottingUnits</c>; the damage sets it (branch 5); the AI think resets it (<c>resetUnitHitStates</c>, <c>BattlescapeGame::think</c>; <c>BattleAiTurn.cs</c>).
     /// </summary>
     public bool HitState { get; set; }
 
@@ -229,11 +232,12 @@ internal sealed partial class BattleState
     /// <summary>BattleUnit::getStandHeight, getKneelHeight and getFloatHeight: the armor's, else the soldier's or the unit rule's.</summary>
     internal static RuntimeUnitHeights HeightsOf(RuntimeRuleCatalog rules, BattleUnit unit)
     {
+        unit.EnsureBound(rules);
         var armor = ArmorOf(rules, unit);
         var equipment = rules.Battle.Equipment;
         var own = unit.SoldierId is not null
             ? equipment.SoldierHeights.GetValueOrDefault(unit.UnitType)
-            : equipment.Units.TryGetValue(unit.UnitType, out var unitRule) ? unitRule.Heights : null;
+            : unit.UnitRule is { } unitRule ? unitRule.Heights : null;
         if (own is null) throw new InvalidOperationException($"Battle unit {unit.Id} is a {unit.UnitType}, which does not exist.");
         return new RuntimeUnitHeights(armor.StandHeight == -1 ? own.Stand : armor.StandHeight, armor.KneelHeight == -1 ? own.Kneel : armor.KneelHeight,
             armor.FloatHeight == -1 ? own.Floating : armor.FloatHeight);

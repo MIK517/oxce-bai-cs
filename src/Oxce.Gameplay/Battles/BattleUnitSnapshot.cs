@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Battles;
@@ -177,6 +178,10 @@ public sealed record BattleUnitSnapshot(int Id, string UnitType, string ArmorId,
     /// have spotted it. A reference save gives the player's units the local player and the others the AI, and no spotting.
     /// </summary>
     public BattleController Controller { get; init; } = BattleController.Ai;
+
+    /// <summary>Port-only: the controller a mind controlled unit gets back with its faction (<see cref="BattleUnit.HomeController"/>); null while none is held.</summary>
+    public BattleController? HomeController { get; init; }
+
     public bool SpottedByHostile { get; init; }
     public bool SpottedByNeutral { get; init; }
 

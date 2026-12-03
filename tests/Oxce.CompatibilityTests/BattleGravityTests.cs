@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleSightTests;

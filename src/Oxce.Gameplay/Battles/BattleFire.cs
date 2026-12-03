@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -14,6 +15,9 @@ internal static class BattleDamageTypes
     /// <summary>The base <c>DT_IN</c>: <c>FireThreshold</c> 0, <c>ToTile</c> 0, <c>TileDamageMethod</c> 2, damage rolled in the fire damage range.</summary>
     public static RuntimeItemDamageRule Fire { get; } = RuntimeItemDamageRule.Predefined(RuntimeItemDamageRule.DamageIncendiary);
 
+    /// <summary>The base <c>DT_SMOKE</c>: the smoke's damage to a unit in the environment's turn.</summary>
+    public static RuntimeItemDamageRule Smoke { get; } = RuntimeItemDamageRule.Predefined(RuntimeItemDamageRule.DamageSmoke);
+
     /// <summary>getTileFinalDamage(getRandomDamageForTile(power, damage)).</summary>
     public static int TileDamage(RuntimeItemDamageRule type, IRandomSource random, int power, int damage) =>
         type.TileFinalDamage(type.RandomDamageForTile(power, damage, random), random);
@@ -23,7 +27,7 @@ internal static class BattleDamageTypes
 /// Fire, smoke and terrain destruction (Phase 7 branch 4 S9): <c>Tile::ignite</c>, <c>addSmoke</c>, <c>setFire</c>, <c>setSmoke</c>, <c>damage</c> and
 /// <c>destroy</c>, the tile part of <c>TileEngine::hit</c> and <c>hitTile</c> (the code branch 5's explosions call), the burning of floors by a unit,
 /// and <c>SavedBattleGame::prepareNewTurn</c>'s spread of fire and smoke as a routine for branch 6's end of turn. The hit's
-/// <c>hitUnit</c> is <c>BattleDamage.cs</c>'s (S3). The environment's damage to units is branch 6's. A destroyed part that explodes only leaves its explosive on the
+/// <c>hitUnit</c> is <c>BattleDamage.cs</c>'s (S3). The environment's damage to units is the end of turn's (<c>BattleTurns.cs</c>). A destroyed part that explodes only leaves its explosive on the
 /// tile (<c>Tile::setExplosive</c>); the explosion is <see cref="RunTerrainExplosions"/>'s (S5), which an <c>ExplosionBState</c> and the end of a turn run.
 /// The animation offsets the reference draws for the fire and smoke sprites are presentation and draw nothing here.
 /// </summary>
@@ -132,7 +136,7 @@ internal sealed partial class BattleState
 
     /// <summary>Tile::damage: a part whose armor the power reaches is destroyed. Returns whether that destroyed the objective.</summary>
     internal bool DamagePart(int tile, BattleTilePart part, int power, int objectiveType) =>
-        power >= (Map.MapData(tile, part)?.Armor ?? 0) && DestroyPart(tile, part, objectiveType);
+        power >= (Map.MapData(tile, part) is { } struck ? Map.ArmorOf(struck) : 0) && DestroyPart(tile, part, objectiveType);
 
     /// <summary>
     /// SavedBattleGame::addDestroyedObjective: counts one more objective destroyed. When that is the last one the reference tells the player (a
@@ -220,8 +224,8 @@ internal sealed partial class BattleState
             if (!bodyHit)
             {
                 var data = Map.MapData(tile, tilePart)!;
-                terrainChanged = finalDamage >= data.Armor;
-                var module = part == BattleVoxelType.Object && MissionType == BaseDefenseMissionType && finalDamage >= data.Armor && data.IsBaseModule;
+                terrainChanged = finalDamage >= Map.ArmorOf(data);
+                var module = part == BattleVoxelType.Object && MissionType == BaseDefenseMissionType && finalDamage >= Map.ArmorOf(data) && data.IsBaseModule;
                 effect = HitTile(tile, damage, type);
                 if (module) CountModuleLost(tilePosition);
                 if (DamagePart(tile, tilePart, finalDamage, ObjectiveType)) AddDestroyedObjective();
@@ -234,6 +238,7 @@ internal sealed partial class BattleState
 
         if (terrainChanged || effect != 0)
         {
+            ResetVisibilityCache();
             ApplyGravity(tilePosition);
             // A destroyed floor changes the sunlight of the column below it; fire and smoke that can block light change the fire layer.
             var layer = part == BattleVoxelType.Floor && tilePosition.Z > 0 ? BattleLightLayer.Ambient : BattleLightLayer.Fire;
@@ -278,13 +283,13 @@ internal sealed partial class BattleState
     {
         if (Map.MapData(tile, BattleTilePart.ObjectPart) is { } item)
         {
-            if (item.Flammable != 255 && item.Armor != 255)
+            if (item.Flammable != 255 && Map.ArmorOf(item) != 255)
             {
                 yield return BattleTilePart.ObjectPart;
                 yield return BattleTilePart.Floor;
             }
         }
-        else if (Map.MapData(tile, BattleTilePart.Floor) is { } floor && floor.Flammable != 255 && floor.Armor != 255)
+        else if (Map.MapData(tile, BattleTilePart.Floor) is { } floor && floor.Flammable != 255 && Map.ArmorOf(floor) != 255)
         {
             yield return BattleTilePart.Floor;
         }

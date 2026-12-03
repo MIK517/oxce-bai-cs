@@ -27,6 +27,57 @@ public sealed record ArmorMoveCostRule(int TimePercent, int EnergyPercent);
 public sealed record ArmorStatBonusRules(RuleStatBonus PsiDefence, RuleStatBonus MeleeDodge)
 {
     public static ArmorStatBonusRules Default { get; } = new(RuleStatBonus.PsiDefense, RuleStatBonus.Empty);
+
+    /// <summary>The armor's <c>recovery</c> bonuses (time units, energy and stun have defaults).</summary>
+    public RecoveryStatBonuses Recovery { get; init; } = RecoveryStatBonuses.ArmorDefault;
+}
+
+/// <summary>
+/// The six <c>recovery</c> <c>RuleStatBonus</c> fields of an armor or a soldier bonus: <c>time</c>, <c>energy</c>, <c>morale</c>, <c>health</c>, <c>mana</c>
+/// and <c>stun</c>. An armor's time, energy and stun recover the unit's time units, basic energy regeneration and one stun; the rest, and all of a
+/// soldier bonus's, add nothing.
+/// </summary>
+public sealed record RecoveryStatBonuses(
+    RuleStatBonus Time, RuleStatBonus Energy, RuleStatBonus Morale, RuleStatBonus Health, RuleStatBonus Mana, RuleStatBonus Stun)
+{
+    public static RecoveryStatBonuses ArmorDefault { get; } = new(RuleStatBonus.TimeRecovery, RuleStatBonus.EnergyRecovery, RuleStatBonus.Empty,
+        RuleStatBonus.Empty, RuleStatBonus.Empty, RuleStatBonus.StunRecovery);
+
+    public static RecoveryStatBonuses SoldierDefault { get; } = new(RuleStatBonus.Empty, RuleStatBonus.Empty, RuleStatBonus.Empty,
+        RuleStatBonus.Empty, RuleStatBonus.Empty, RuleStatBonus.Empty);
+
+    /// <summary>Whether any of the six is written as script code.</summary>
+    public bool HasScript => Time.IsScript || Energy.IsScript || Morale.IsScript || Health.IsScript || Mana.IsScript || Stun.IsScript;
+}
+
+/// <summary>The load state of a <see cref="RecoveryStatBonuses"/>.</summary>
+internal sealed class RecoveryBonusBuilder(RecoveryStatBonuses defaults)
+{
+    public StatBonusBuilder Time { get; } = new(defaults.Time);
+    public StatBonusBuilder Energy { get; } = new(defaults.Energy);
+    public StatBonusBuilder Morale { get; } = new(defaults.Morale);
+    public StatBonusBuilder Health { get; } = new(defaults.Health);
+    public StatBonusBuilder Mana { get; } = new(defaults.Mana);
+    public StatBonusBuilder Stun { get; } = new(defaults.Stun);
+
+    /// <summary>The <c>recovery</c> node: each bonus reads its own key (<c>time</c>, <c>energy</c>, <c>morale</c>, <c>health</c>, <c>mana</c>, <c>stun</c>).</summary>
+    public void Load(Oxce.Formats.Yaml.YamlNode recovery)
+    {
+        if (recovery is not Oxce.Formats.Yaml.YamlMappingNode mapping) return;
+        Read(mapping, "time", Time);
+        Read(mapping, "energy", Energy);
+        Read(mapping, "morale", Morale);
+        Read(mapping, "health", Health);
+        Read(mapping, "mana", Mana);
+        Read(mapping, "stun", Stun);
+    }
+
+    public RecoveryStatBonuses Freeze() => new(Time.Freeze(), Energy.Freeze(), Morale.Freeze(), Health.Freeze(), Mana.Freeze(), Stun.Freeze());
+
+    private static void Read(Oxce.Formats.Yaml.YamlMappingNode mapping, string key, StatBonusBuilder builder)
+    {
+        if (mapping.TryGet(key, out var node)) builder.Load(node!);
+    }
 }
 
 public sealed record ArmorRule(
@@ -112,7 +163,11 @@ public sealed record UnitRule(
 public sealed record SoldierBonusRule(
     IReadOnlyDictionary<string, int> Integers,
     UnitStatsRule Stats,
-    int ListOrder);
+    int ListOrder)
+{
+    /// <summary>RuleSoldierBonus's <c>recovery</c> bonuses.</summary>
+    public RecoveryStatBonuses Recovery { get; init; } = RecoveryStatBonuses.SoldierDefault;
+}
 
 public sealed record SoldierTransformationRule(
     IReadOnlyDictionary<string, string> Strings,
@@ -279,6 +334,7 @@ internal sealed class ArmorBuilder
     public List<double> DamageModifiers { get; } = [];
     public StatBonusBuilder PsiDefence { get; } = new(RuleStatBonus.PsiDefense);
     public StatBonusBuilder MeleeDodge { get; } = new(RuleStatBonus.Empty);
+    public RecoveryBonusBuilder Recovery { get; } = new(RecoveryStatBonuses.ArmorDefault);
     public UnitStatsBuilder Stats { get; } = new();
     public Dictionary<string, ArmorMoveCostRule> MoveCosts { get; } = CreateMoveCosts();
     public Dictionary<string, RuleIndexReference> ResourceIndexes { get; } = new(StringComparer.Ordinal);
@@ -483,6 +539,7 @@ internal sealed class SoldierBonusBuilder(string id, int listOrder)
         ["underArmor"] = 0,
     };
     public UnitStatsBuilder Stats { get; } = new();
+    public RecoveryBonusBuilder Recovery { get; } = new(RecoveryStatBonuses.SoldierDefault);
     public int ListOrder { get; set; } = listOrder;
 }
 

@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -7,16 +8,15 @@ namespace Oxce.Gameplay.Battles;
 /// the reaction form of <c>brutalScoreFiringMode</c>, <c>explosiveEfficacy</c> and <c>brutalExplosiveEfficacy</c> with the target weights, <c>validateArcingShot</c>,
 /// <c>getSideFacingToPosition</c> and <c>shouldAvoidMeleeRange</c>. The AI's own turn (branch 6) calls the same functions with the rest of their parameters.
 /// The danger zone of a grenade with a live fuse (<c>Tile::getDangerous</c>, a flag of the tile that <c>TileEngine::setDangerZone</c> sets when such a grenade is
-/// dropped where a unit stands; the AI's own throw sets it too, branch 6) is kept on the map; the reference clears it at the end of every side's turn, which
-/// branch 6's turn processing ports.
+/// dropped where a unit stands, and the AI's own throw) is kept on the map until the end of the side's turn clears it (<c>BattleTurns.cs</c>).
 /// </summary>
 internal sealed partial class BattleState
 {
     /// <summary>AIAttackWeight's <c>AIW_SCALE</c>: the base scale of attack weights.</summary>
     private const int AiWeightScale = 100;
 
-    /// <summary><c>Options::battleExplosionHeight</c> (0): the levels above or below an explosion that it still reaches in the AI's estimate.</summary>
-    private const int AiExplosionHeight = 0;
+    /// <summary><c>Options::battleExplosionHeight</c> (0 by default): the levels above or below an explosion that it still reaches in the AI's estimate (the option as it is, not clamped).</summary>
+    private int AiExplosionHeight => Options.ExplosionHeight;
 
     /// <summary>
     /// <c>AIModule::_targetFaction</c> of the unit: the side its AI module aims at (a unit that began on X-COM's or the civilians' side aims at the aliens, an alien
@@ -26,12 +26,12 @@ internal sealed partial class BattleState
         unit.Ai is { } ai ? (BattleFaction)ai.TargetFaction : BattleAiState.DefaultTargetFaction(unit.OriginalFaction);
 
     /// <summary>BattleUnit::getIntelligence: the turns the AI remembers a target (a soldier's is 2).</summary>
-    private int IntelligenceOf(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) ? rule.Intelligence : 2;
+    internal static int IntelligenceOf(BattleUnit unit) =>
+        unit.SoldierId is null && unit.UnitRule is { } rule ? rule.Intelligence : 2;
 
     /// <summary>BattleUnit::isSniper: the unit rule's <c>sniper</c> is above 0 (a soldier has none).</summary>
-    private bool IsSniper(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) && rule.SniperPercentage > 0;
+    private static bool IsSniper(BattleUnit unit) =>
+        unit.SoldierId is null && unit.UnitRule is { } rule && rule.SniperPercentage > 0;
 
     /// <summary>
     /// <c>AIModule::getTargetAttackWeight</c>: how much the unit wants the target: a friend's negative weight (for blasts), nothing for a unit the unit does not
@@ -56,8 +56,8 @@ internal sealed partial class BattleState
         return Hooks.AiCalculateTargetWeight(unit, target, weight);
     }
 
-    /// <summary>AIModule::isEnemy (without the mind control argument): another unit the AI does not ignore, of a side the unit fights.</summary>
-    private bool IsAiEnemy(BattleUnit unit, BattleUnit other)
+    /// <summary>AIModule::isEnemy (without the mind control argument, which changes nothing: a unit that did not change sides has its original one): another unit the AI does not ignore, of a side the unit fights.</summary>
+    internal static bool IsAiEnemy(BattleUnit unit, BattleUnit other)
     {
         if (unit == other || IgnoredByAi(other)) return false;
         // A mind-controlled unit counts as the side it began on.
@@ -71,7 +71,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>AIModule::isAlly: every unit that is not an enemy by side (the unit itself included).</summary>
-    private static bool IsAiAlly(BattleUnit unit, BattleUnit other) => unit.Faction switch
+    internal static bool IsAiAlly(BattleUnit unit, BattleUnit other) => unit.Faction switch
     {
         BattleFaction.Hostile => other.Faction is not (BattleFaction.Player or BattleFaction.Neutral),
         BattleFaction.Neutral or BattleFaction.Player => other.Faction != BattleFaction.Hostile,
@@ -90,14 +90,11 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// AIModule::shouldAvoidMeleeRange: a unit that can only reach one tile with its main weapon never does; else, with close quarters combat on, one avoids an
-    /// enemy whose armor makes a melee threat unless its own armor ignores that. (<c>battleUFOExtenderAccuracy</c> is off: the extended range is the weapon's
-    /// maximum range, a melee weapon's is 1.)
+    /// enemy whose armor makes a melee threat unless its own armor ignores that (<see cref="MaxExtenderRangeWith"/>).
     /// </summary>
     internal bool ShouldAvoidMeleeRange(BattleUnit unit, BattleUnit enemy)
     {
-        var weapon = MainHandWeapon(unit);
-        var maxRange = weapon is null ? 0 : ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType ? 1 : RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.MaxRange;
-        if (maxRange == 1) return false;
+        if (MaxExtenderRangeWith(unit, MaxTimeUnitsOf(unit)) == 1) return false;
         return RequiredRules.Campaign.Combat.EnableCloseQuartersCombat != 0 && !(ArmorOf(unit).IgnoresMeleeThreat ?? false) && (ArmorOf(enemy).CreatesMeleeThreat ?? true);
     }
 
@@ -105,10 +102,10 @@ internal sealed partial class BattleState
     /// AIModule::validateArcingShot: whether an arcing shot (or a throw) of the action reaches its target tile from the unit's tile: the first of the target's
     /// voxels (the unit's middle, bottom and top when it is visible to X-COM, else the object's, wall's or floor's) that a throw arc can reach.
     /// </summary>
-    private bool ValidateArcingShot(BattleAimAction action)
+    internal bool ValidateArcingShot(BattleAimAction action, BattlePosition? originTile = null)
     {
         var projectile = new BattleProjectile(this, RequiredRules, action, action.Actor.RequiredPosition, default);
-        var arc = projectile.FindArc(null, out _, out _, out _, out var forced, visibleUnitsOnly: true);
+        var arc = projectile.FindArc(null, out _, out _, out _, out var forced, visibleUnitsOnly: true, originTile: originTile);
         return forced || arc != BattleVoxelType.OutOfBounds;
     }
 
@@ -144,6 +141,8 @@ internal sealed partial class BattleState
         }
         var sight = Sight();
         var targetFaction = AiTargetFactionOf(attacker);
+        // One list for every unit of the blast (the line clears it).
+        var trajectory = new List<BattlePosition>();
         foreach (var other in _units)
         {
             // don't grenade dead guys, count ourself or the target twice, or count units that probably won't be affected cause they're out of range
@@ -156,7 +155,7 @@ internal sealed partial class BattleState
             // AI do not know anything about this unit
             if (weight == 0) continue;
             // trace a line from the grenade origin to the unit we're checking against
-            var trajectory = new List<BattlePosition>();
+            trajectory.Clear();
             var hit = sight.CalculateLineVoxel(BattleGeometry.TileCentreVoxel(targetPosition), BattleGeometry.TileCentreVoxel(position), false, trajectory, target, other);
             if (hit == BattleVoxelType.Unit && trajectory.Count > 0 && BattleGeometry.TileOfVoxel(trajectory[0]) == position)
             {
@@ -173,11 +172,11 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// <c>AIModule::brutalExplosiveEfficacy</c> (with <c>validOnly</c> off: every enemy counts, seen or not): the enemies an explosion of that radius would hit
-    /// at the position less the allies, each by how near the centre it stands; the unit itself counts as an ally (or, for one that changed sides, an enemy)
-    /// by its share of the blast; nothing for a grenade at a flying target.
+    /// <c>AIModule::brutalExplosiveEfficacy</c>: the enemies an explosion of that radius would hit at the position less the allies, each by how near the centre it
+    /// stands; the unit itself counts as an ally (or, for one that changed sides, an enemy) by its share of the blast; nothing for a grenade at a flying target. With
+    /// <paramref name="validOnly"/> an enemy counts only when <see cref="BrutalValidTarget"/> takes it (the unit sees it, or the AI cheats); else every enemy counts, seen or not.
     /// </summary>
-    internal float BrutalExplosiveEfficacy(BattlePosition targetPosition, BattleUnit attacker, int radius, bool grenade)
+    internal float BrutalExplosiveEfficacy(BattlePosition targetPosition, BattleUnit attacker, int radius, bool grenade, bool validOnly = false)
     {
         var tile = Map.TileIndex(targetPosition);
         if (grenade && Map.Dangerous(tile)) return 0;
@@ -196,10 +195,11 @@ internal sealed partial class BattleState
         var target = UnitOnTile(tile);
         if (target is not null)
         {
-            if (IsAiEnemy(attacker, target)) enemiesAffected++;
+            if (IsAiEnemy(attacker, target) && (!validOnly || BrutalValidTarget(attacker, target))) enemiesAffected++;
             else if (IsAiAlly(attacker, target)) enemiesAffected--;
         }
         var sight = Sight();
+        var trajectory = new List<BattlePosition>();
         foreach (var other in _units)
         {
             if (other.IsOut || other == attacker || other == target || other.Position is not { } position ||
@@ -207,13 +207,13 @@ internal sealed partial class BattleState
                 continue;
             // don't count people who were already grenaded this turn
             if (Map.Dangerous(Map.TileIndex(position))) continue;
-            var trajectory = new List<BattlePosition>();
+            trajectory.Clear();
             var hit = sight.CalculateLineVoxel(BattleGeometry.TileCentreVoxel(targetPosition), BattleGeometry.TileCentreVoxel(position), false, trajectory, target, other);
             var distanceToTarget = Distance2d(targetPosition, position);
             var distanceModifier = (float)(radius - distanceToTarget / 2.0) / radius;
             if (hit == BattleVoxelType.Unit && trajectory.Count > 0 && BattleGeometry.TileOfVoxel(trajectory[0]) == position)
             {
-                if (IsAiEnemy(attacker, other)) enemiesAffected += distanceModifier;
+                if (IsAiEnemy(attacker, other) && (!validOnly || BrutalValidTarget(attacker, other))) enemiesAffected += distanceModifier;
                 else if (IsAiAlly(attacker, other)) enemiesAffected--;
             }
         }

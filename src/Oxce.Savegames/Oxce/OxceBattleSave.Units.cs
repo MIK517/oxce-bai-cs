@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using static Oxce.Savegames.Oxce.OxceSaveAdapter;
 
@@ -51,7 +52,7 @@ public static partial class OxceBattleSave
                 armor = map.TryGet("genUnitArmor", out var armorNode) ? Value(armorNode!, "genUnitArmor", YamlValueReader.ReadString)
                     : throw new InvalidDataException($"Battle save unit {id} 'genUnitArmor' is missing.");
                 // if (!mod->getUnit(type) || !mod->getArmor(armor)) continue;
-                if (!content.RuntimeRules.Units.TryGet(type, out _) || !content.RuntimeRules.Battle.Equipment.Units.ContainsKey(type) ||
+                if (!content.RuntimeRules.Units.TryGet(type, out _) ||
                     !content.RuntimeRules.Armors.TryGet(armor, out _))
                 {
                     Skipped(diagnostics, map, $"Battle save unit {id} of unit '{type}' in armor '{armor}' is not a unit of the mods; it is left out.");
@@ -60,7 +61,7 @@ public static partial class OxceBattleSave
             }
             var unit = ReadUnit(map, new BattleUnitSnapshot(id, type, armor, faction) { OriginalFaction = originalFaction }, content, diagnostics);
             unit = port.TryGetValue(id, out var extra)
-                ? unit with { Controller = extra.Controller ?? BattleUnitSnapshot.DefaultController(faction), SpottedByHostile = extra.Hostile, SpottedByNeutral = extra.Neutral }
+                ? unit with { Controller = extra.Controller ?? BattleUnitSnapshot.DefaultController(faction), HomeController = extra.Home, SpottedByHostile = extra.Hostile, SpottedByNeutral = extra.Neutral }
                 : unit with { Controller = BattleUnitSnapshot.DefaultController(faction) };
             units.Add(unit);
         }
@@ -310,9 +311,9 @@ public static partial class OxceBattleSave
     /// <c>oxcePortBattle</c>'s units by ID: the controller (<c>controller: ai</c> or <c>player</c> with <c>playerSlot</c>)
     /// and the factions other than the player's that have spotted the unit (<c>spottedBy</c>). The reference ignores it.
     /// </summary>
-    private static Dictionary<int, (BattleController? Controller, bool Hostile, bool Neutral)> PortUnits(YamlMappingNode battle)
+    private static Dictionary<int, (BattleController? Controller, BattleController? Home, bool Hostile, bool Neutral)> PortUnits(YamlMappingNode battle)
     {
-        var result = new Dictionary<int, (BattleController?, bool, bool)>();
+        var result = new Dictionary<int, (BattleController?, BattleController?, bool, bool)>();
         if (!battle.TryGet(PortKey, out var port)) return result;
         var map = port as YamlMappingNode ?? throw new InvalidDataException($"Battle save '{PortKey}' must be a mapping.");
         foreach (var node in Children(map, "units"))
@@ -328,10 +329,19 @@ public static partial class OxceBattleSave
                     : throw new InvalidDataException($"Battle save '{PortKey}' unit {id} has a negative 'playerSlot'."),
                 var other => throw new InvalidDataException($"Battle save '{PortKey}' unit {id} has unknown controller '{other}'."),
             };
+            // The controller a mind controlled unit gets back with its faction.
+            BattleController? home = String(unit, "homeController", "") switch
+            {
+                "" => null,
+                "ai" => BattleController.Ai,
+                "player" => Int(unit, "homePlayerSlot", 0) is >= 0 and var homeSlot ? BattleController.Human(homeSlot)
+                    : throw new InvalidDataException($"Battle save '{PortKey}' unit {id} has a negative 'homePlayerSlot'."),
+                var other => throw new InvalidDataException($"Battle save '{PortKey}' unit {id} has unknown homeController '{other}'."),
+            };
             var spotted = Children(unit, "spottedBy").Select(static faction => Value(faction, PortKey, YamlValueReader.ReadInt32)).ToArray();
             if (spotted.Any(static faction => faction is not (1 or 2)))
                 throw new InvalidDataException($"Battle save '{PortKey}' unit {id} 'spottedBy' names a faction other than hostile (1) or neutral (2).");
-            if (!result.TryAdd(id, (controller, spotted.Contains(1), spotted.Contains(2))))
+            if (!result.TryAdd(id, (controller, home, spotted.Contains(1), spotted.Contains(2))))
                 throw new InvalidDataException($"Battle save '{PortKey}' names unit {id} twice.");
         }
         return result;
@@ -347,7 +357,7 @@ public static partial class OxceBattleSave
         foreach (var unit in units)
         {
             var controller = unit.Controller != BattleUnitSnapshot.DefaultController(unit.Faction);
-            if (!controller && !unit.SpottedByHostile && !unit.SpottedByNeutral) continue;
+            if (!controller && unit.HomeController is null && !unit.SpottedByHostile && !unit.SpottedByNeutral) continue;
             var spotted = new List<YamlNode>();
             if (unit.SpottedByHostile) spotted.Add(Integer((int)BattleFaction.Hostile));
             if (unit.SpottedByNeutral) spotted.Add(Integer((int)BattleFaction.Neutral));
@@ -356,6 +366,8 @@ public static partial class OxceBattleSave
                 Pair("id", Integer(unit.Id)),
                 Pair("controller", controller ? Scalar(unit.Controller.Kind == BattleControllerKind.Ai ? "ai" : "player") : null),
                 Pair("playerSlot", controller && unit.Controller.Kind == BattleControllerKind.Player ? Integer(unit.Controller.PlayerSlot) : null),
+                Pair("homeController", unit.HomeController is { } home ? Scalar(home.Kind == BattleControllerKind.Ai ? "ai" : "player") : null),
+                Pair("homePlayerSlot", unit.HomeController is { Kind: BattleControllerKind.Player } homePlayer ? Integer(homePlayer.PlayerSlot) : null),
                 Pair("spottedBy", spotted.Count != 0 ? Sequence(spotted) : null),
             ]));
         }

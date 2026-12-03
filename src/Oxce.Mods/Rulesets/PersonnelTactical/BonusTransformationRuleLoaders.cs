@@ -16,13 +16,22 @@ internal sealed class SoldierBonusRuleLoader : TypedRuleFamilyLoader<SoldierBonu
         if (reader.TryGet("stats", out var stats))
             PersonnelTacticalYaml.ApplyStats(builder.Stats, stats!, nonZeroMerge: true);
         builder.ListOrder = reader.ReadInt32("listOrder", builder.ListOrder);
-        reader.Defer("recovery", "soldier recovery stat-bonus compilation belongs to Phase 4");
+        // The recovery bonuses written as term mappings are evaluated; only the script form (a scalar) is deferred.
+        if (reader.TryGet("recovery", out var recovery))
+        {
+            builder.Recovery.Load(recovery!);
+            if (recovery is YamlMappingNode mapping && mapping.Entries.Any(static entry => entry.Value is YamlScalarNode))
+                reader.Defer("recovery", "soldier recovery stat-bonus script compilation belongs to Phase 4");
+        }
         reader.DeferRemaining("dynamic soldier-bonus script values require Phase 4 registration");
     }
     protected override SoldierBonusRule Freeze(SoldierBonusBuilder builder) => new(
         PersonnelReadOnly.Dictionary(builder.Integers),
         PersonnelTacticalYaml.FreezeStats(builder.Stats),
-        builder.ListOrder);
+        builder.ListOrder)
+    {
+        Recovery = builder.Recovery.Freeze(),
+    };
 }
 
 internal sealed class SoldierTransformationRuleLoader :

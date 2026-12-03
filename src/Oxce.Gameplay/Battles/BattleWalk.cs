@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -45,8 +46,8 @@ internal sealed partial class BattleState
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
         var unit = found!;
         if (unit.Position is null) return BattleSelectionReasons.UnitUnknown;
-        // UnitWalkBState steps a unit that is standing, panicking or berserk; the last two are the AI's and the panic's (branch 6), and a walk that
-        // never reaches its end must not start.
+        // UnitWalkBState steps a unit that is standing, panicking or berserk; a panicking unit's flight goes through RunWalk(panic: true) from the panic
+        // (HandlePanickingUnit), and the command refuses it (and any unit mid-action), since a walk that never reaches its end must not start.
         if (unit.Status != BattleUnitStatus.Standing) return BattleMovementReasons.WalkUnitBusy;
         if (!Contains(target)) return BattleMovementReasons.WalkTargetOutside;
         if (MoveRefusal(ArmorOf(unit), unit, move) is { } notAllowed) return notAllowed;
@@ -108,10 +109,12 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>UnitWalkBState</c> from <c>init</c> to the pop. Returns a refusal when the walk could not take its first step (nothing changed) or when
-    /// it met something unsupported. A kneeling unit first stands up (<c>BattlescapeGame::kneel</c>).
+    /// it met something unsupported. A kneeling unit first stands up (<c>BattlescapeGame::kneel</c>). <paramref name="panic"/> is a panicking unit's
+    /// flight: the time units it keeps for a shot are not asked.
     /// </summary>
     private CampaignReason? RunWalk(BattleUnit unit, BattlePathfinder pathfinder, BattleActionMove bam, bool strafeAction,
-        bool ignoreSpotted, BattleEventSink events, bool kneeled = false, int kneelSpent = 0)
+        bool ignoreSpotted, BattleEventSink events, bool kneeled = false, int kneelSpent = 0, bool panic = false,
+        int finalFacing = -1, bool finalAction = false, bool desperate = false)
     {
         var sight = Sight();
         var armor = ArmorOf(unit);
@@ -145,7 +148,7 @@ internal sealed partial class BattleState
             return true;
         }
 
-        bool Spotted() => !ignoreSpotted && !falling && unit.Status != BattleUnitStatus.Panicking && numUnitsSpotted != unit.UnitsSpottedThisTurn.Count;
+        bool Spotted() => !ignoreSpotted && !falling && !desperate && unit.Status != BattleUnitStatus.Panicking && numUnitsSpotted != unit.UnitsSpottedThisTurn.Count;
 
         // One call of think(); true when the state is popped.
         bool Think()
@@ -221,14 +224,16 @@ internal sealed partial class BattleState
                 // Move our personal lighting with us, and update the unit visibility of everyone who can see the last and the present position.
                 CalculateLighting(change != 0 ? BattleLightLayer.Items : BattleLightLayer.Units, position, 2);
                 sight.CalculateFov(position, 2, updateTiles: false);
+                // If our friends have already passed, wake them up again (before the explosion ends the walk, as the reference's order is).
+                var spottedByStep = Spotted();
+                if (spottedByStep) ReactivateBrutalAllies(unit);
                 if (change > 1)
                 {
                     // popState: the walk is over; the explosion the check pushed runs behind it.
                     stop = BattleWalkStop.ProximityExplosion;
                     return true;
                 }
-                // (The brutal units of the side wake up through checkForReactivation when a unit is spotted: the AI's, branch 6.)
-                if (Spotted()) return Cancel(BattleWalkStop.SpottedUnits);
+                if (spottedByStep) return Cancel(BattleWalkStop.SpottedUnits);
                 if (!falling && !fallingWhenStopped)
                 {
                     // checkReactionFire: the reactors shoot once the walk ended; the unit got fired upon, stop walking.
@@ -243,9 +248,32 @@ internal sealed partial class BattleState
                 if (falling) direction = BattleUnit.DirectionDown;
                 if (direction == -1)
                 {
-                    // postPathProcedures
+                    // postPathProcedures: an AI unit's final facing, and the turn a hiding unit makes to look back (both free: the unit turns whole, with its field of view updated).
+                    if (BattleSight.IsAiControlled(unit))
+                    {
+                        var facing = finalFacing;
+                        if (finalAction) unit.DontReselect = true;
+                        // A charging unit looks at its target (and strikes it when it is in reach); it makes no hiding turn.
+                        if (!ChargeFacing(unit, ref facing) && unit.IsHiding)
+                        {
+                            facing = unit.Direction + 4;
+                            unit.IsHiding = false;
+                            unit.DontReselect = true;
+                        }
+                        if (facing != -1)
+                        {
+                            unit.LookAt(facing & 7, false);
+                            while (unit.Status == BattleUnitStatus.Turning)
+                            {
+                                unit.Turn(false);
+                                sight.CalculateFov(unit);
+                            }
+                        }
+                    }
                     CalculateLighting(BattleLightLayer.Units, unit.Position);
                     sight.CalculateFov(unit);
+                    // If our friends have already passed, wake them up again.
+                    if (Spotted()) ReactivateBrutalAllies(unit);
                     if (!falling)
                     {
                         stop = BattleWalkStop.Arrived;
@@ -260,15 +288,10 @@ internal sealed partial class BattleState
                 if (!step.IsValid) return Cancel(BattleWalkStop.PathBlocked);
                 if (tu > unit.TimeUnits) return Cancel(BattleWalkStop.NotEnoughTimeUnits);
                 if (energy > unit.Energy) return Cancel(BattleWalkStop.NotEnoughEnergy);
-                if (!falling)
+                // A panicking unit's flight keeps no reserve (getPanicHandled is false while the panics run).
+                if (!falling && !panic)
                 {
-                    var reserve = CheckReservedTimeUnits(unit, tu, energy, false);
-                    if (reserve.Unsupported is { } unsupported)
-                    {
-                        refusal = unsupported;
-                        return true;
-                    }
-                    if (!reserve.Allowed) return Cancel(BattleWalkStop.ReservedTimeUnits);
+                    if (!CheckReservedTimeUnits(unit, tu, energy, false).Allowed) return Cancel(BattleWalkStop.ReservedTimeUnits);
                 }
 
                 // we are looking in the wrong way, turn first (unless strafing); turning during walking costs no tu
@@ -293,8 +316,18 @@ internal sealed partial class BattleState
                         timeUnitsSpent += door.TimeUnitsSpent;
                         events.Add(new UnitWalkOpenedDoor(unit.Id, door.Result, door.DoorsOpened, door.Centre, door.TimeUnitsSpent));
                     }
-                    // A UFO door: the reference waits for it to open (the port opens it at once), then thinks again.
-                    if (door.Result == BattleDoorResult.UfoDoorOpened) return false;
+                    // A UFO door: the reference waits for it to open (the port opens it at once), then thinks again; a brutal AI unit that opened one reconsiders, and the walk ends.
+                    if (door.Result == BattleDoorResult.UfoDoorOpened)
+                    {
+                        if (UsesBrutalAi(unit) && BattleSight.IsAiControlled(unit))
+                        {
+                            if (unit.Ai is { } doorAi) doorAi.WantToEndTurn = false;
+                            pathfinder.AbortPath();
+                            stop = BattleWalkStop.Reconsidered;
+                            return true;
+                        }
+                        return false;
+                    }
                 }
                 for (var x = size - 1; x >= 0; x--)
                     for (var y = size - 1; y >= 0; y--)
@@ -348,11 +381,16 @@ internal sealed partial class BattleState
                 events.Add(new UnitWalkTurned(unit.Id, unit.Direction, paid));
                 if (Spotted())
                 {
+                    ReactivateBrutalAllies(unit);
+                    // A unit that charges a target does not stop for the units it sees.
+                    if (unit.Charging is not null) return false;
                     if (beforeFirstStep)
                     {
                         preMovementCost *= unit.TurnCost(RequiredRules);
                         if (unit.SpendTimeUnits(preMovementCost)) timeUnitsSpent += preMovementCost;
                     }
+                    // Not hidden, are we.
+                    unit.IsHiding = false;
                     unit.AbortTurn();
                     return Cancel(BattleWalkStop.SpottedUnits);
                 }

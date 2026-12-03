@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -21,11 +22,24 @@ internal interface IBattleCampaignLink
     /// <summary>A geoscape soldier's name and rank string (<c>Soldier::getName</c>, <c>getRankString</c>), or null for an ID no soldier has.</summary>
     BattleSoldierDescription? DescribeSoldier(int soldierId);
 
+    /// <summary>
+    /// <c>SavedGame::getSoldier</c> for a battle unit's <c>SoldierId</c>, as the script object model reads it (<c>BattleUnit::getGeoscapeSoldier</c>): the soldier's
+    /// type and personal state, or null for an ID no soldier has. A link without soldiers answers null.
+    /// </summary>
+    BattleSoldier? SoldierOf(int soldierId) => null;
+
     /// <summary><c>SavedGame::killSoldier(false, soldier, cause)</c>: the soldier goes to the memorial during the battle.</summary>
     void KillSoldier(int soldierId, BattleUnitKillSnapshot cause);
 
     /// <summary>What the saved game knows that using a weapon asks about (<c>isResearched</c>, the debug mode); a battle without a link has every research done.</summary>
     BattleResearchGate Research => BattleResearchGate.Everything;
+
+    /// <summary><c>SavedGame::getTogglePersonalLight</c> and <c>setTogglePersonalLight</c>: the personal light kept per campaign (<c>oxceTogglePersonalLightType</c> 2); a link without a campaign keeps nothing.</summary>
+    bool TogglePersonalLight
+    {
+        get => true;
+        set { }
+    }
 }
 
 /// <summary>A geoscape soldier's name and rank string, as the kill statistics name it.</summary>
@@ -81,7 +95,7 @@ internal sealed partial class BattleState
         var result = 100;
         var equipment = RequiredRules.Battle.Equipment;
         if (unit.SoldierId is not null) result = equipment.SoldierMoraleLossWhenKilled.GetValueOrDefault(unit.UnitType, 100);
-        else if (equipment.Units.TryGetValue(unit.UnitType, out var rule)) result = rule.MoraleLossWhenKilled;
+        else if (unit.UnitRule is { } rule) result = rule.MoraleLossWhenKilled;
         return Math.Max(0, result);
     }
 
@@ -111,19 +125,19 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::isCosmetic: a unit rule's <c>cosmetic</c>.</summary>
-    private bool IsCosmetic(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) && rule.Cosmetic;
+    private static bool IsCosmetic(BattleUnit unit) =>
+        unit.SoldierId is null && unit.UnitRule is { } rule && rule.Cosmetic;
 
     /// <summary>BattleUnit::getCapturable: a unit rule's <c>capturable</c>; soldiers are.</summary>
-    private bool IsCapturable(BattleUnit unit) =>
-        unit.SoldierId is not null || !RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) || rule.Capturable;
+    private static bool IsCapturable(BattleUnit unit) =>
+        unit.SoldierId is not null || unit.UnitRule is not { } rule || rule.Capturable;
 
     /// <summary>
     /// Whether the unit's <c>spawnUnit</c> names a unit the mod has. The reference dereferences a missing rule when it converts such a unit
     /// (undefined behaviour); the port treats a unit that names a missing one as having none (ADR 0041).
     /// </summary>
     private bool HasSpawnUnit(BattleUnit unit) =>
-        unit.SpawnUnit.Length != 0 && RequiredRules.Units.TryGet(unit.SpawnUnit, out _) && RequiredRules.Battle.Equipment.Units.ContainsKey(unit.SpawnUnit);
+        unit.SpawnUnit.Length != 0 && RequiredRules.Units.TryGet(unit.SpawnUnit, out _);
 
     /// <summary>
     /// <c>UnitDieBState::init</c>: a unit that is no longer on the map (dead already, or carried) is skipped, but for an X-COM unit, unless its notice
@@ -179,6 +193,7 @@ internal sealed partial class BattleState
     {
         if (SelectedUnitId == unit.Id) SelectedUnitId = null;
         if (UndoUnitId == unit.Id) UndoUnitId = null;
+        if (LastSelectedUnitId == unit.Id) LastSelectedUnitId = null;
     }
 
     // ---- BattlescapeGame::checkForCasualties ----
@@ -218,7 +233,7 @@ internal sealed partial class BattleState
             if (attack.DamageItem is { } damageItem)
             {
                 // The secondary melee data is represented by the ammunition "__GUNBUTT"; a melee item's own attack uses the item itself.
-                tempAmmo = attack.Type == BattleActionType.Hit && ItemRuleOf(damageItem.ItemType).BattleType != RuntimeBattleItem.MeleeBattleType
+                tempAmmo = attack.Type == BattleActionType.Hit && damageItem.Rule.BattleType != RuntimeBattleItem.MeleeBattleType
                     ? GunButtAmmo : damageItem.ItemType;
             }
         }
@@ -326,7 +341,7 @@ internal sealed partial class BattleState
         var described = unit.SoldierId is { } soldierId ? CampaignLink?.DescribeSoldier(soldierId) : null;
         if (unit.SoldierId is not null) name = described?.Name ?? "";
         else type = unit.UnitType;
-        var rule = unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var found) ? found : null;
+        var rule = unit.SoldierId is null && unit.UnitRule is { } found ? found : null;
         switch (unit.OriginalFaction)
         {
             case BattleFaction.Player:
@@ -646,17 +661,18 @@ internal sealed partial class BattleState
     /// <summary>Armor::getCorpseBattlescape: the item type of each tile part of the unit's body (null for a part the armor lacks).</summary>
     private IReadOnlyList<string?> CorpseItems(BattleUnit unit)
     {
-        if (!RequiredRules.Armors.TryGet(unit.ArmorId, out var armor)) return [];
-        return [.. RequiredRules.Armors[armor].Value.Script.CorpseBattle.Select(handle => handle is { } item ? RequiredRules.Items.GetExternalId(item) : null)];
+        if (unit.Armor is not { } armor) return [];
+        return [.. armor.Script.CorpseBattle.Select(handle => handle is { } item ? RequiredRules.Items.GetExternalId(item) : null)];
     }
 
     /// <summary>BattleItem::convertToCorpse: a corpse item takes the corpse rule of another armor.</summary>
     private void ConvertItemToCorpse(BattleItem item, string corpseType)
     {
-        if (item.CorpseUnitId is null || ItemRuleOf(item.ItemType).BattleType != RuntimeBattleItem.CorpseBattleType ||
+        if (item.CorpseUnitId is null || item.Rule.BattleType != RuntimeBattleItem.CorpseBattleType ||
             ItemRuleOf(corpseType).BattleType != RuntimeBattleItem.CorpseBattleType)
             return;
         item.ItemType = corpseType;
+        item.BindRule(RequiredRules);
         MarkChanged();
     }
 
@@ -682,7 +698,7 @@ internal sealed partial class BattleState
     {
         foreach (var item in OrderedInventoryOf(unit).ToArray())
         {
-            if (!RequiredRules.Battle.Equipment.Items[item.ItemType].Fixed)
+            if (!item.BattleRule.Fixed)
             {
                 MoveToOwner(item, null);
                 item.Slot = GroundSlot;
@@ -728,11 +744,11 @@ internal sealed partial class BattleState
     internal void ItemDrop(BattlePosition tile, BattleItem item, bool updateLight)
     {
         if (!Contains(tile)) return;
-        if (RequiredRules.Battle.Equipment.Items[item.ItemType].Fixed) return;
+        if (item.BattleRule.Fixed) return;
         var index = Map.TileIndex(tile);
         var dropper = UnitOnTile(index);
         // A primed grenade dropped where a unit stands makes a danger zone (the AI keeps away from it for the turn).
-        var dropRule = ItemRuleOf(item.ItemType);
+        var dropRule = item.Rule;
         if (dropper is not null && dropRule.BattleType == RuntimeBattleItem.GrenadeBattleType && item.FuseEnabled && dropRule.Damage.ResistType != RuntimeItemDamageRule.DamageNone)
             SetDangerZone(tile, ExplosionRadius(item, new BattleAttack(BattleActionType.Throw, dropper, item, item)), dropper);
         if (Side != BattleFaction.Player) item.DroppedOnAlienTurn = true;
@@ -863,10 +879,12 @@ internal sealed partial class BattleState
     /// <summary>
     /// SavedBattleGame::reviveUnconsciousUnits: a small unconscious unit over the out threshold no more wakes up where it lies, or on the nearest free
     /// tile (it stays unconscious when there is none), stands, and loses its time units (<paramref name="noTU"/>) or recovers them as a new turn does,
-    /// cut by <c>tuRecoveryWakeUpNewTurn</c>.
+    /// cut by <c>tuRecoveryWakeUpNewTurn</c>. The recovery is the soldier bonuses' too, so <paramref name="campaign"/> is required unless the time units
+    /// are lost (<paramref name="noTU"/>: nothing recovers, the link has no use).
     /// </summary>
-    internal void ReviveUnconsciousUnits(bool noTU)
+    internal void ReviveUnconsciousUnits(bool noTU, BattleRestoreCampaign? campaign = null)
     {
+        if (!noTU) ArgumentNullException.ThrowIfNull(campaign);
         var equipment = new UnitEquipment(this, RequiredRules, Seedless);
         foreach (var unit in _units)
         {
@@ -891,8 +909,7 @@ internal sealed partial class BattleState
             }
             else
             {
-                PrepareTimeUnits(unit, unit.Stats.TimeUnits, equipment);
-                PrepareEnergy(unit, unit.EnergyRegeneration);
+                UpdateUnitStats(unit, tuAndEnergy: true, rest: false, equipment, campaign);
                 if (RequiredRules.Campaign.Combat.TuRecoveryWakeUpNewTurn < 100)
                     unit.TimeUnits = unit.TimeUnits * RequiredRules.Campaign.Combat.TuRecoveryWakeUpNewTurn / 100;
             }

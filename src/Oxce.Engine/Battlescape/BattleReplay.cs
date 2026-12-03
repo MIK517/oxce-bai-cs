@@ -1,5 +1,5 @@
-using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Engine.Battlescape;
 
@@ -7,7 +7,11 @@ namespace Oxce.Engine.Battlescape;
 /// One beat of a replayed action: the unit it concerns, where a unit that moved now stands (a step or a fall; null for the others) and the line
 /// the screen shows. A command resolves fully in the rules (ADR 0037); the replay is presentation that plays its events back one after another.
 /// </summary>
-public readonly record struct BattleReplayFrame(int UnitId, BattlePosition? Position, string Text, BattlePosition? Marker = null);
+public readonly record struct BattleReplayFrame(int UnitId, BattlePosition? Position, string Text, BattlePosition? Marker = null)
+{
+    /// <summary>The camera centres on the unit when the frame plays (<c>handlePanickingUnit</c>'s <c>centerOnPosition</c>).</summary>
+    public bool Center { get; init; }
+}
 
 /// <summary>
 /// Turns the events of a command into the frames the battlescape replays: the walk's steps and the shots, hits, blasts, deaths and reactions of an attack (a unit that
@@ -16,9 +20,10 @@ public readonly record struct BattleReplayFrame(int UnitId, BattlePosition? Posi
 public static class BattleReplay
 {
     /// <summary>The frames of the events, in order; events that are not part of a movement are skipped.</summary>
-    public static IReadOnlyList<BattleReplayFrame> From(IReadOnlyList<ICampaignEvent> events)
+    public static IReadOnlyList<BattleReplayFrame> From(IReadOnlyList<ICampaignEvent> events, Func<string, string>? localize = null)
     {
         ArgumentNullException.ThrowIfNull(events);
+        localize ??= static key => key;
         var frames = new List<BattleReplayFrame>();
         foreach (var raised in events)
             switch (raised)
@@ -83,11 +88,33 @@ public static class BattleReplay
                 case ItemUnprimed unprimed:
                     frames.Add(new(unprimed.UnitId, null, "Unprimed"));
                     break;
+                case UnitPsiAttacked psi:
+                    frames.Add(new(psi.UnitId, null, $"Unit {psi.UnitId} uses {psi.Kind} on unit {psi.TargetUnitId}: {(psi.Success ? "it works" : "it fails")}"));
+                    break;
+                case UnitMindControlled controlled:
+                    frames.Add(new(controlled.UnitId, null, $"Unit {controlled.UnitId} is under the control of unit {controlled.ControllerUnitId}"));
+                    break;
+                case UnitPanicked panicked:
+                    frames.Add(new(panicked.UnitId, null, PanicText(panicked, localize)) { Center = true });
+                    break;
                 case UnitWalkEnded ended:
                     frames.Add(new(ended.UnitId, null, $"Walk ends: {ended.Stop} after {ended.Steps} steps ({ended.TimeUnitsSpent} TU, {ended.EnergySpent} En)"));
                     break;
             }
         return frames;
+    }
+
+    /// <summary>
+    /// The infobox of <c>handlePanickingUnit</c>: the gendered "has panicked" or "has gone berserk" string with the unit's name at its <c>{0}</c>. An alien is named by its localized
+    /// type; a soldier's name is the campaign's and the battle's view has none (Phase 8's unit info screens bring it), so the line names it by its unit ID.
+    /// </summary>
+    private static string PanicText(UnitPanicked panicked, Func<string, string> localize)
+    {
+        var key = $"{(panicked.Berserk ? "STR_HAS_GONE_BERSERK" : "STR_HAS_PANICKED")}_{(panicked.Gender == 1 ? "FEMALE" : "MALE")}";
+        var name = panicked.UnitType.Length != 0 ? localize(panicked.UnitType) : $"Unit {panicked.UnitId}";
+        var template = localize(key);
+        var text = template.Contains("{0}", StringComparison.Ordinal) ? template.Replace("{0}", name, StringComparison.Ordinal) : $"{name} {template}";
+        return text.Replace("{NEWLINE}", " ", StringComparison.Ordinal);
     }
 
     private static BattlePosition TileOf(BattlePosition voxel) => new(voxel.X / 16, voxel.Y / 16, voxel.Z / 24);

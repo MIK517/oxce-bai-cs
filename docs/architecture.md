@@ -71,6 +71,12 @@ references or move mutable runtime state into a common persistence-shaped model 
 to avoid this dependency direction. See
 [ADR 0008](decisions/0008-gameplay-owned-state-and-save-adapters.md).
 
+Inside `Gameplay`, the commands, events, views, queries and refusal reasons that the session, the battle and the clients
+share live in `Oxce.Gameplay.Contracts`. `NamespaceLayeringTests` enforces, at namespace level over the compiled assemblies:
+the contracts name only themselves and the campaign's base command, event and reason types; `Sessions` and `Battles` do not
+reference each other's implementation; and `Oxce.Engine` names `Contracts`, `Sessions` and, until Phase 8 moves the geoscape
+screens' contracts, `Campaigns` and `Campaigns.World`, but no battle implementation and no `CampaignState`.
+
 `Gameplay` also must not reference `Oxce.Resources`; rule/resource IDs and gameplay
 decisions remain independent of decoded surfaces, audio, caches, and filesystem state.
 `Oxce.Resources` consumes lightweight descriptors resolved by `Oxce.Mods`, as defined

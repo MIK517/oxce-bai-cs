@@ -6,9 +6,11 @@ using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleStartTests;
 
@@ -23,20 +25,23 @@ public sealed class GeoscapeBattleHostTests
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(80);
 
     internal static GeoscapeClient Client(CampaignState campaign, List<CampaignSaveKind> saves, out CampaignSession host, out SessionHandle local,
-        Func<string, string>? localize = null)
+        Func<string, string>? localize = null, BattleSessionFeed? feed = null, PlayerId? player = null, Func<CampaignSession, Action>? save = null,
+        Func<CampaignSession, Func<CampaignUiSession>>? load = null)
     {
         host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        local = host.Attach(PlayerId.Local);
-        host.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        local = host.Attach(player ?? PlayerId.Local, feed);
+        host.UseCampaign(campaign);
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local),
+        return new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local) with { BattleFeed = feed },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
             SaveRequested = saves.Add,
+            Save = save?.Invoke(host),
+            Load = load?.Invoke(host),
         });
     }
 
@@ -89,6 +94,127 @@ public sealed class GeoscapeBattleHostTests
     }
 
     [Fact]
+    public void TheGeoscapeClientKeepsTheBattleContextAndStatusWhileTheAiTurnRunsAndTheBattleScreenStaysUp()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var campaign = Briefing();
+        var client = Client(campaign, saves, out var host, out var local);
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        client.Tick(Step);
+        client.Tick(Step);
+        var screen = Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        var scheduler = new ManualSessionScheduler();
+        host.Scheduler = scheduler;
+        Battle(campaign).Turn = 4;
+        saves.Clear();
+        var context = client.BattleContext;
+        var status = client.Status;
+        Assert.NotNull(context);
+
+        Key(client, 'e');
+
+        // Busy is not "no battle": a poll that read the busy session's null overview would drop the context and write the refusal as the status,
+        // so every tick skips it; the screen stays and no autosave is asked for yet.
+        Assert.True(local.Busy);
+        for (var tick = 0; tick < 3; tick++) client.Tick(Step);
+        Assert.Same(context, client.BattleContext);
+        Assert.Equal(status, client.Status);
+        Assert.Same(screen, client.Screens.Top);
+        Assert.True(screen.Model.EndTurnOpen);
+        Assert.Empty(saves);
+
+        Assert.True(scheduler.RunNext());
+        client.Tick(Step);
+        Assert.False(local.Busy);
+        Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
+        Assert.Equal((BattleFaction.Player, 5), (Battle(campaign).Side, Battle(campaign).Turn));
+    }
+
+    private sealed record Background : IBackgroundCommand;
+
+    /// <summary>
+    /// The app's quick save and quick load go through <see cref="HostSaveGuard"/> (ADR 0043): while a background command runs, F5 and a confirmed F9 are refused before
+    /// they read the campaign and the refusal is the geoscape's status line, as the app shows it; once the run is completed the save goes through.
+    /// </summary>
+    [Fact]
+    public void TheAppsSaveAndLoadWhileARunIsOpenAreRefusedIntoTheGeoscapesStatus()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var (written, loaded) = (0, 0);
+        var client = Client(Briefing(), saves, out var host, out var local,
+            save: session => () => HostSaveGuard.Save(session, () => written++),
+            load: session => () => HostSaveGuard.Load<CampaignUiSession>(session, () => { loaded++; throw new InvalidOperationException("loaded"); }));
+        using var handle = local;
+        var scheduler = new ManualSessionScheduler();
+        host.Scheduler = scheduler;
+        local.Submit(new Background());
+        Assert.True(local.Busy);
+        const string refused = SessionReasons.CommandRunning + ": the AI's turn is running; ";
+
+        Key(client, 0x4000003E);
+        Assert.Equal(refused + "save when it ends.", client.Status);
+        Key(client, 0x40000042);
+        Key(client, 13);
+        Assert.Equal(refused + "load when it ends.", client.Status);
+        Assert.Equal((0, 0), (written, loaded));
+
+        Assert.True(scheduler.RunNext());
+        Assert.True(local.Busy);
+        Key(client, 0x4000003E);
+        Assert.Equal(0, written);
+        host.Pump(TimeSpan.Zero);
+        Assert.False(local.Busy);
+        Key(client, 0x4000003E);
+        Assert.Equal("Campaign saved.", client.Status);
+        Assert.Equal(1, written);
+    }
+
+    [Fact]
+    public void TheHostPointsTheBattlesAutosaveRequestAndFeedAtTheSessionsOwn()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var campaign = Briefing();
+        var feed = new BattleSessionFeed();
+        var client = Client(campaign, saves, out _, out var local, feed: feed);
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        client.Tick(Step);
+        client.Tick(Step);
+        Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
+        // A turn another player ended reaches the screen through the feed the host attached: the next-turn screen of its side change opens.
+        feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new NextTurnScreenPushed(2, BattleFaction.Player)]));
+        client.Tick(Step);
+        Assert.IsType<BattleNextTurnScreen>(client.Screens.Top);
+        Key(client, ' ');
+        client.Tick(Step);
+        Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        // Turn 5 of X-COM asks for the autosave (every fifth turn), which the host answers as it answers turn 1's, and the turn another player ended asked for none.
+        Battle(campaign).Turn = 4;
+        Key(client, 'e');
+        Assert.Equal([CampaignSaveKind.BattleTurnOne, CampaignSaveKind.BattleTurnOne], saves);
+        Assert.Equal((BattleFaction.Player, 5), (Battle(campaign).Side, Battle(campaign).Turn));
+    }
+
+    [Fact]
+    public void APlayerWhoControlsNoUnitOfTheBattleGetsTheSessionsRefusalAsTheStatusAndNoScreen()
+    {
+        var saves = new List<CampaignSaveKind>();
+        var campaign = Briefing();
+        var client = Client(campaign, saves, out _, out var local, player: new PlayerId(5));
+        using var session = local;
+        client.Tick(Step);
+        Assert.Equal(0, client.Screens.Count);
+        Assert.Equal(SessionReasons.PlayerHasNoSlot, client.Status);
+    }
+
+    [Fact]
     public void TheCampaignsBattlePreflightHaltsTheSessionClockAndAnAdvanceIsRefused()
     {
         // No advance during a battle, through the real clock path: the campaign's own `battle.in-progress` preflight (not a client's cover)
@@ -117,7 +243,7 @@ public sealed class GeoscapeBattleHostTests
         campaign.Execute(new ConfirmBriefing());
         campaign.Execute(new StartFirstTurn());
         var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        host.Controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        host.UseCampaign(campaign);
         using var local = host.Attach(PlayerId.Local);
         using var guest = host.Attach(new PlayerId(7));
         var battle = campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer)!;

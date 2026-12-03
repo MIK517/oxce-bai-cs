@@ -302,6 +302,7 @@ public static class RuntimeRuleLinker
                 PrisonType = rule.Value.Values.GetInteger("prisonType"),
                 MonthlyMaintenance = rule.Value.Values.GetInteger("monthlyMaintenance"),
                 MonthlySalary = rule.Value.Values.GetInteger("monthlySalary"),
+                Battle = RuntimeBattleEquipment.ItemOf(rule, categoryReplacements, content.CampaignStart.Settings.Combat),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -331,6 +332,7 @@ public static class RuntimeRuleLinker
                     rule.Value.Integers["personalLightHostile"],
                     rule.Value.Integers["personalLightNeutral"]),
                 Script = ArmorScriptFields(rule.Value, itemHandles, researchHandles),
+                Battle = RuntimeBattleEquipment.ArmorOf(rule),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -398,6 +400,7 @@ public static class RuntimeRuleLinker
             ExtendedRunningCost = content.CampaignStart.Settings.ExtendedRunningCost,
             ExtendedMovementCostRounding = content.CampaignStart.Settings.ExtendedMovementCostRounding,
             ExtendedMeleeReactions = content.CampaignStart.Settings.ExtendedMeleeReactions,
+            ExtendedBerserkWithAimed = content.CampaignStart.Settings.ExtendedBerserkWithAimed,
             TooMuchSmokeThreshold = content.CampaignStart.Settings.TooMuchSmokeThreshold,
             MaximumStaticLightDistance = content.CampaignStart.Settings.MaximumStaticLightDistance,
             MaximumDynamicLightDistance = content.CampaignStart.Settings.MaximumDynamicLightDistance,
@@ -459,6 +462,7 @@ public static class RuntimeRuleLinker
             BuildFamily<UnitRuleFamily, UnitRule, RuntimeUnitRule>(generation,
                 content.PersonnelTactical.Units, rule => new(rule.Id)
                 {
+                    Battle = RuntimeBattleEquipment.UnitOf(rule),
                     // The typed catalog already rejects missing unit armor.
                     Armor = OptionalRuntime(armorHandles, rule.Value.Strings["armor"]),
                     SpawnUnit = OptionalRequired(unitHandles, rule.Value.Strings["spawnUnit"], "units", rule, "spawnUnit"),
@@ -486,6 +490,7 @@ public static class RuntimeRuleLinker
                     PsiVision = rule.Value.Integers["psiVision"],
                     VisibilityThroughSmoke = rule.Value.Integers["heatVision"],
                     VisibilityThroughFire = rule.Value.Integers["visibilityThroughFire"],
+                    Recovery = rule.Value.Recovery,
                 }),
             BuildFamily<SoldierTransformationRuleFamily, SoldierTransformationRule, RuntimeSoldierTransformationRule>(generation,
                 content.PersonnelTactical.Transformations, rule => new(rule.Value.Strings, rule.Value.Integers,
@@ -506,7 +511,9 @@ public static class RuntimeRuleLinker
                     Requires = rule.Value.Requirements,
                     Units = rule.Value.Units,
                 }),
-            IdentityFamily<SkillRuleFamily, SkillRule>(generation, content.PersonnelTactical.Skills),
+            BuildFamily<SkillRuleFamily, SkillRule, RuntimeSkillRule>(generation, content.PersonnelTactical.Skills, rule => new(
+                rule.Id, rule.Value.TargetMode, rule.Value.BattleType, rule.Value.IsPsiRequired, rule.Value.CheckHandsOnly, rule.Value.CheckHandsOnly2,
+                RuntimeBattleEquipment.Coalesce(rule.Value.Cost), RuntimeBattleEquipment.Coalesce(rule.Value.Flat), rule.Value.CompatibleWeapons, rule.Value.RequiredBonuses)),
             BuildFamily<ResearchRuleFamily, ResearchRule, RuntimeResearchRule>(generation,
                 content.EquipmentProduction.Research, rule => new(
                     rule.Value.EffectiveLookup(rule.Id), rule.Value.SpawnedItem, rule.Value.SpawnedItemCount,
@@ -599,7 +606,7 @@ public static class RuntimeRuleLinker
             scriptBuild.Family,
             settings)
         {
-            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content, categoryReplacements)),
+            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content.PersonnelTactical, content.EquipmentProduction)),
         };
         cancellationToken.ThrowIfCancellationRequested();
         return new RuntimeRuleLinkResult(catalog, compatibility, Array.AsReadOnly(issues.ToArray()));

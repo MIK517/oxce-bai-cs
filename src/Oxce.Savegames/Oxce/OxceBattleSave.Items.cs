@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using static Oxce.Savegames.Oxce.OxceSaveAdapter;
@@ -31,7 +32,7 @@ public static partial class OxceBattleSave
             var type = map.TryGet("type", out var typeNode) ? Value(typeNode!, "type", YamlValueReader.ReadString)
                 : throw new InvalidDataException($"Battle save '{key}' item 'type' is missing.");
             // if (!mod->getItem(type)) { Log(LOG_ERROR) << "Failed to load item " << type; continue; }: before the ID is read.
-            if (!rules.Items.TryGet(type, out var handle) || !rules.Battle.Equipment.Items.TryGetValue(type, out var battleRule))
+            if (!rules.Items.TryGet(type, out var handle) || !rules.TryGetBattleItem(type, out var battleRule))
             {
                 Skipped(diagnostics, map, $"Battle save '{key}' item '{type}' is not an item of the mods; it is left out.");
                 continue;

@@ -2,6 +2,7 @@ using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
@@ -45,7 +46,7 @@ public sealed class BattleThrowingTests
 
     private static int Fuse(Arena arena, BattleItem item, int turns)
     {
-        item.SetFuseTimer(turns, arena.Rules.Battle.Equipment.Items[item.ItemType]);
+        item.SetFuseTimer(turns, arena.Rules.BattleItem(item.ItemType));
         return item.FuseTimer;
     }
 
@@ -377,7 +378,7 @@ public sealed class BattleThrowingTests
     public void TheDefaultFuseOfEachFuseType()
     {
         var (arena, _) = Load();
-        var rule = arena.Rules.Battle.Equipment.Items["GRENADE"];
+        var rule = arena.Rules.BattleItem("GRENADE");
         Assert.Equal(0, BattleState.FuseTimerDefault(rule with { FuseType = -1 }));
         Assert.Equal(0, BattleState.FuseTimerDefault(rule with { FuseType = -2 }));
         Assert.Equal(-1, BattleState.FuseTimerDefault(rule with { FuseType = -3 }));
@@ -407,8 +408,8 @@ public sealed class BattleThrowingTests
     {
         var (arena, _) = Load(blast: Blast.Replace("\nunprimeActionName: STR_UNPRIME_GRENADE", "", StringComparison.Ordinal));
         // getCostUnprime has no name check (the inventory's unpriming and the drop of primed items read it as it is).
-        Assert.Equal(5, arena.Rules.Battle.Equipment.Items["GRENADE"].ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
-        Assert.Equal(5, Load().Arena.Rules.Battle.Equipment.Items["GRENADE"].ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
+        Assert.Equal(5, arena.Rules.BattleItem("GRENADE").ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
+        Assert.Equal(5, Load().Arena.Rules.BattleItem("GRENADE").ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time);
     }
 
     [Fact]
@@ -440,7 +441,7 @@ public sealed class BattleThrowingTests
             // The selection commands are X-COM's turn only (the AI's throw is branch 6's), so the hostile unit's throw runs through the projectile action itself.
             var run = typeof(BattleState).GetMethod("RunProjectileAction", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             var action = new BattleAimAction(arena.Soldier, BattleActionType.Throw, item, new BattlePosition(15, 10, 0));
-            Assert.Null(run.Invoke(arena.Battle, [arena.Soldier, item, BattleAimKind.Throw, action]));
+            Assert.Null(run.Invoke(arena.Battle, [arena.Soldier, item, BattleAimKind.Throw, action, null]));
             Assert.Equal(expected, item.FuseTimer);
         }
 

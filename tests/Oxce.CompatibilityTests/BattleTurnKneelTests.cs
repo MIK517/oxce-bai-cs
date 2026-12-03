@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
@@ -401,7 +402,7 @@ public sealed class BattleTurnKneelTests
         // A unit with an AI module remembers who hit it.
         var remembering = Make();
         remembering.Alien.SetDirection(2);
-        remembering.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile);
+        remembering.Alien.Ai ??= new BattleAiState(BattleFaction.Hostile, remembering.Alien.TimeUnits);
         remembering.Forget();
         Spot(remembering);
         Assert.Empty(remembering.Alien.VisibleUnits);

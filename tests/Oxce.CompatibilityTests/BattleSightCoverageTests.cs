@@ -2,6 +2,7 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Xunit;
@@ -106,7 +107,7 @@ public sealed class BattleSightCoverageTests
     public void ASoldiersSightAddsItsBonusesAndIsClamped()
     {
         var arena = Flat();
-        var armor = arena.Rules.Battle.Equipment.Armors["SUIT"];
+        var armor = arena.Rules.BattleArmor("SUIT");
         var stats = new Dictionary<string, short>();
         RuntimeSoldierBonusRule Bonus(int dark, int day, int psi, int smoke, int fire) =>
             new(0, stats) { VisibilityAtDark = dark, VisibilityAtDay = day, PsiVision = psi, VisibilityThroughSmoke = smoke, VisibilityThroughFire = fire };
@@ -149,7 +150,7 @@ public sealed class BattleSightCoverageTests
     }
 
     private static string WithVisibilityScript(string rules) => rules.Replace("  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n",
-        "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    scripts:\n      visibilityUnit: |\n        return;\n");
+        "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    scripts:\n      visibilityUnit: |\n        rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n");
 
     [Fact]
     public void ARunningBattleWithAVisibilityScriptRefusesItsCommandsAndKeepsItsSavedSpottingOnLoad()
@@ -160,7 +161,7 @@ public sealed class BattleSightCoverageTests
         battle.Phase = BattlePhase.InProgress;
         battle.Turn = 1;
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new SelectNextUnit(battle.Units[0].Id, false, false)).Events));
-        Assert.Equal("battle.visibility-script-unsupported", blocked.Code);
+        Assert.Equal("battle.visibility-script-binding-unsupported", blocked.Code);
         var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles());
         Assert.True(Battle(restored).IsBeforeGame is false);
         Assert.All(Battle(restored).Units, static unit => Assert.Empty(unit.VisibleUnits));
@@ -169,10 +170,10 @@ public sealed class BattleSightCoverageTests
     [Fact]
     public void AGlobalVisibilityEventAndMissingTemplatesAreRefused()
     {
-        var events = SightRules(0) + "\nextended:\n  scripts:\n    visibilityUnit:\n      - new: global-sight\n        offset: 1\n        code: |\n          return;\n";
+        var events = SightRules(0) + "\nextended:\n  scripts:\n    visibilityUnit:\n      - new: global-sight\n        offset: 1\n        code: |\n          rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n";
         var (scripted, _) = Requested(events);
         Started(scripted);
-        Assert.Equal("battle.visibility-script-unsupported", Battle(scripted).VisibilityScriptRefusal(scripted.Content)!.Code);
+        Assert.Equal("battle.visibility-script-binding-unsupported", Battle(scripted).VisibilityScriptRefusal(scripted.Content)!.Code);
 
         var (campaign, battle, _, _) = Open(SightRules(0), Terrain);
         battle.VoxelData = new BattleVoxelData(new ushort[16]);

@@ -84,6 +84,10 @@ public sealed record RuntimeItemCombat
     /// <summary>RuleItem::isLOSRequired, isLandOnly (isWaterOnly is the strategic projection's <c>WaterOnly</c>), getSpecialUseEmptyHand and isFireExtinguisher.</summary>
     public bool LosRequired { get; init; }
     public bool LandOnly { get; init; }
+
+    /// <summary>RuleItem::isHiddenOnMinimap (<c>hiddenOnMinimap</c>): the brutal AI's mine check skips a primed item with it.</summary>
+    public bool HiddenOnMinimap { get; init; }
+
     public bool SpecialUseEmptyHand { get; init; }
     public bool SpecialUseEmptyHandShow { get; init; }
 
@@ -101,6 +105,9 @@ public sealed record RuntimeItemCombat
     /// <summary>RuleItem::getAIUseDelay (the item's, or the mod's by battle type where the item has none) and getAIMeleeHitCount.</summary>
     public int AiUseDelay { get; init; } = -1;
     public int AiMeleeHitCount { get; init; } = 25;
+
+    /// <summary>RuleItem::getAttraction: how much the (classic) AI wants the item lying on the ground (<c>attraction</c>, 0 by default).</summary>
+    public int Attraction { get; init; }
 
     /// <summary>RuleItem::getSpecialChance: the chance a self-destruct explosion goes off (<c>specialChance</c>, 100 by default).</summary>
     public int SpecialChance { get; init; } = 100;
@@ -131,6 +138,16 @@ public sealed record RuntimeItemCombat
     {
         rangeInVoxels -= PowerRangeThreshold * 16.0f;
         return PowerRangeReduction * 0.0625f * (rangeInVoxels > 0 ? rangeInVoxels : 0);
+    }
+
+    /// <summary>
+    /// RuleItem::getPsiAccuracyRangeReduction: the psi accuracy a psi attack loses at a range in voxels, the dropoff per tile past the aimed range
+    /// (single precision, as the reference's).
+    /// </summary>
+    public float PsiAccuracyRangeReductionAt(float rangeInVoxels)
+    {
+        rangeInVoxels -= Aimed.Range * 16.0f;
+        return Dropoff * 0.0625f * (rangeInVoxels > 0 ? rangeInVoxels : 0);
     }
 
     private static ReadOnlyCollection<T> Lists<T>(int count, Func<T> create) => Array.AsReadOnly(Enumerable.Range(0, count).Select(_ => create()).ToArray());

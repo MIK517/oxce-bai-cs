@@ -4,6 +4,7 @@ using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;

@@ -1,42 +1,55 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
-/// Phase 7 branch 5 S9: <c>AIModule::brutalScoreFiringMode</c> for the reaction check (<c>checkLOF</c> and <c>reactionCheck</c> on), the score with which the AI
-/// judges a shot or a strike at a target: the damage after the target's armor and damage type, the chance to hit, the shots the time units left allow, and
-/// the blast's worth. A score of 0 or less is a reaction the unit would not make.
+/// <c>AIModule::brutalScoreFiringMode</c>, the score with which the brutal AI judges a shot, a throw or a strike at a target: the damage after the target's armor and
+/// damage type, the chance to hit, the shots the time units left allow, and the blast's worth. A score of 0 or less is an attack the unit would not make. Reaction fire asks
+/// it with the line of fire checked and the reaction form (Phase 7 branch 5 S9); the AI's own turn asks it with all its parameters (branch 6 S22).
 /// </summary>
 internal sealed partial class BattleState
 {
     /// <summary>
-    /// brutalScoreFiringMode(action, target, true, true): the action's actor scores the action at the target. Only the actions a reaction can be (a hit or a shot)
-    /// are scored; a throw (the grenade from the belt and its priming) and the no-sight form (<c>checkLOF</c> off) belong to the AI's turn, branch 6.
+    /// brutalScoreFiringMode(action, target, true, true): the action's actor scores the action at the target. Only the actions a reaction can be (a hit or a shot) are scored; a throw
+    /// is the AI's turn's (<see cref="BrutalScoreFiringMode"/>).
     /// </summary>
     internal float ReactionScore(BattleAimAction action, BattleUnit target)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(target);
-        if (action.Type == BattleActionType.Throw) throw new ArgumentOutOfRangeException(nameof(action), "The throw's score belongs to the AI's turn.");
-        // Sanity check first, if the passed action has no type, return 0.
-        if (action.Type == BattleActionType.None) return 0;
-        var unit = action.Actor;
-        var weapon = action.Weapon;
-        var type = action.Type;
-        var originPosition = unit.RequiredPosition;
-        var targetPosition = target.RequiredPosition;
-        var targetTile = Map.TileIndex(targetPosition);
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        if (action.Type == BattleActionType.Throw) throw new ArgumentOutOfRangeException(nameof(action), "A reaction is never a throw.");
+        return BrutalScoreFiringMode(action.Actor, null, action.Type, action.Weapon, action.Target, target, true, true);
+    }
+
+    /// <summary>
+    /// <c>AIModule::brutalScoreFiringMode(action, target, checkLOF, reactionCheck)</c>: the unit scores the attack of the type with the weapon at the target (<paramref name="actionTarget"/>
+    /// is the action's own target tile, which the arc and the origin read). A type or a weapon that is missing, a mode the weapon has no cost for, an ammunition it lacks, a throw of anything but the
+    /// grenade from the belt (and that only while <paramref name="memory"/> says the unit holds one, at a target not in a danger zone) or fewer than one shot score 0. Without
+    /// <paramref name="checkLineOfFire"/> the target is judged where its side last saw it for a blind shot, and a direct shot needs the clear sight and the quick line of fire from the unit's
+    /// tile; the reference's clear sight there goes to its default position, the tile (0, 0, 0) (the default, zero-initialised position), which is kept. A throw at a target whose blind shot tile is not known
+    /// scores 0 where the reference faults on a tile that does not exist (ADR 0042). A <paramref name="reactionCheck"/> counts a reaction worth at least one point of damage.
+    /// </summary>
+    internal float BrutalScoreFiringMode(BattleUnit unit, ClassicAiMemory? memory, BattleActionType type, BattleItem? weapon, BattlePosition actionTarget, BattleUnit target,
+        bool checkLineOfFire, bool reactionCheck = false)
+    {
+        // Sanity check first, if the passed action has no type or weapon, return 0.
+        if (type == BattleActionType.None || weapon is null) return 0;
+        var combat = weapon.BattleRule.Combat;
         var campaign = RequiredRules.Campaign;
 
         // Get base accuracy for the action
         float accuracy = FiringAccuracy(unit, weapon, type);
-        var distanceSquared = DistanceSquaredBetween(originPosition, targetPosition);
-        var distance = MathF.Sqrt(distanceSquared);
+        var originPosition = unit.RequiredPosition;
+        var targetPosition = target.RequiredPosition;
+        var targetTile = Map.TileIndex(targetPosition);
+        var blindPosition = CoordsOfTile(target.TileLastSpottedForBlindShotBy[(int)unit.Faction]);
+        var distanceSquared = DistanceSquaredBetween(originPosition, checkLineOfFire ? targetPosition : blindPosition);
+        var distance = MathF.Sqrt(DistanceSquaredBetween(originPosition, targetPosition));
         int tuTotal = unit.TimeUnits, energyTotal = unit.Energy;
         float explosionMod = 1;
 
-        // battleUFOExtenderAccuracy is off: the range dropoff is the player's, not the AI's.
+        accuracy = ExtenderDropoff(weapon, type, distance, accuracy);
         if (combat.NoLosAccuracyPenalty != -1)
         {
             // Whether the AI thinks the target is in its sight: within the distance it sees a unit on that tile (by day, or at dark on a dark tile that does not burn), less the smoke.
@@ -50,7 +63,7 @@ internal sealed partial class BattleState
             if (distance > viewDistance) accuracy = (float)(accuracy * (combat.NoLosAccuracyPenalty / 100.0));
         }
 
-        if (IsOutOfRange(weapon, distanceSquared)) accuracy = 0;
+        if (type != BattleActionType.Throw && IsOutOfRange(weapon, distanceSquared)) accuracy = 0;
         if (type == BattleActionType.Hit)
         {
             var attackVoxel = new BattlePosition(originPosition.X * BattleGeometry.VoxelsPerTile + 8 * unit.ArmorSize, originPosition.Y * BattleGeometry.VoxelsPerTile + 8 * unit.ArmorSize,
@@ -62,7 +75,7 @@ internal sealed partial class BattleState
             else accuracy = 0.01f;
             // We can definitely assume we'll be facing the target
             var directionToLook = BattleGeometry.DirectionTo(originPosition, targetPosition);
-            if (!ValidMeleeRange(originPosition, directionToLook, unit, target, out _)) accuracy = 0;
+            if (checkLineOfFire && !ValidMeleeRange(originPosition, directionToLook, unit, target, out _)) accuracy = 0;
         }
         else if (ShouldAvoidMeleeRange(unit, target) && distance < 2) accuracy = 0;
 
@@ -75,43 +88,57 @@ internal sealed partial class BattleState
             _ => 1,
         };
 
-        var cost = BattleActionCost.For(RequiredRules, type, unit, weapon);
+        var cost = unit.ActionCost(weapon.BattleRule.ActionCosts, type);
+        int tuCost = cost.Time, energyCost = cost.Energy;
         // Return a score of zero if this firing mode doesn't exist for this weapon
-        if (cost.Time == 0) return 0;
-        // action->weapon->getAmmoForAction(type): the non-const form, which also needs one use's full spendPerShot.
-        if (ActionIndex(type) is not { } index || AmmoForActionWithMessage(weapon, index, out _, out _) is not { } ammo) return 0;
-        float damage = ItemRuleOf(ammo.ItemType).Power;
-        var radius = ExplosionRadius(ammo, new BattleAttack(type, unit, null, ammo));
-        if (radius > 0) explosionMod *= BrutalExplosiveEfficacy(targetPosition, unit, radius, false);
-        var ammoCombat = RequiredRules.Battle.Equipment.Items[ammo.ItemType].Combat;
-        if (ammoCombat.ShotgunPellets > 0) numberOfShots *= ammoCombat.ShotgunPellets;
-        var damageType = ItemRuleOf(ammo.ItemType).Damage;
+        if (tuCost == 0) return 0;
+        float damage = 0;
+        BattleItem? damageAmmo = null;
+        var damageType = weapon.Rule.Damage;
+        // Need to include TU cost of getting grenade from belt + priming if we're checking throwing
+        if (type == BattleActionType.Throw && weapon == GrenadeFromBelt(unit))
+        {
+            if (memory is not { Grenade: true }) return 0;
+            if (Map.Dangerous(targetTile)) return 0;
+            if (!weapon.FuseEnabled)
+            {
+                tuCost += GrenadeToHandMoveCost(weapon);
+                tuCost += unit.ActionCost(weapon.BattleRule.ActionCosts, BattleActionType.Prime).Time;
+            }
+            // We don't have several shots but we can hit several targets at once
+            var radius = ExplosionRadius(weapon, new BattleAttack(type, unit, weapon));
+            if (!checkLineOfFire && blindPosition == InvalidPosition) return 0;
+            explosionMod = BrutalExplosiveEfficacy(checkLineOfFire ? targetPosition : blindPosition, unit, radius, true);
+            explosionMod *= GrenadeRiddingUrgency(unit, memory);
+        }
+        else
+        {
+            if (type == BattleActionType.Throw) return 0;
+            // action->weapon->getAmmoForAction(type): the non-const form, which also needs one use's full spendPerShot.
+            if (ActionIndex(type) is not { } index || AmmoForActionWithMessage(weapon, index, out _, out _) is not { } ammo) return 0;
+            damageAmmo = ammo;
+            damage = ammo.Rule.Power;
+            var radius = ExplosionRadius(ammo, new BattleAttack(type, unit, memory?.AttackAction.Weapon, ammo));
+            if (radius > 0) explosionMod *= BrutalExplosiveEfficacy(targetPosition, unit, radius, false);
+            var ammoCombat = ammo.BattleRule.Combat;
+            if (ammoCombat.ShotgunPellets > 0) numberOfShots *= ammoCombat.ShotgunPellets;
+            damageType = ammo.Rule.Damage;
+        }
 
         // The power bonus is mutually exclusive with the ammunition's damage, so that a laser's power does not count twice.
-        var powerBonus = PowerBonus(weapon, new BattleAttack(type, unit, weapon, ammo));
+        var powerBonus = PowerBonus(weapon, new BattleAttack(type, unit, weapon, damageAmmo));
         if (powerBonus != 0) damage = powerBonus;
 
         var armor = ArmorOf(target);
         var sides = armor.Sides;
-        float relevantArmor = SideFacingToPosition(target, originPosition) switch
-        {
-            -1 => sides[BattleUnit.SideUnder],
-            1 => (sides[BattleUnit.SideLeft] + sides[BattleUnit.SideFront]) / 2.0f,
-            3 => (sides[BattleUnit.SideLeft] + sides[BattleUnit.SideRear]) / 2.0f,
-            5 => (sides[BattleUnit.SideRight] + sides[BattleUnit.SideRear]) / 2.0f,
-            7 => (sides[BattleUnit.SideRight] + sides[BattleUnit.SideFront]) / 2.0f,
-            // the four sides, as the reference's side order (front, left, rear, right) of the direction
-            0 => sides[BattleUnit.SideFront],
-            2 => sides[BattleUnit.SideLeft],
-            4 => sides[BattleUnit.SideRear],
-            _ => sides[BattleUnit.SideRight],
-        };
+        var relevantArmor = type == BattleActionType.Throw ? sides[BattleUnit.SideUnder] : SideArmor(sides, SideFacingToPosition(target, originPosition));
         var damageRange = (float)(1.0 + campaign.Interception.DamageRange / 100.0);
         damage *= (uint)damageType.ResistType < (uint)armor.DamageModifiers.Count ? armor.DamageModifiers[damageType.ResistType] : 1f;
         float armorPreDamage = damageType.ArmorPreFinalDamage((int)damage, Random);
         damage = (damage * damageRange - relevantArmor) / 2.0f;
         // a reaction is worth at least one point of damage
-        damage = Math.Max(1.0f, damage);
+        damage = reactionCheck ? Math.Max(1.0f, damage) : Math.Max(0.0f, damage);
+        if (damage <= 0 && armorPreDamage <= 0) return 0;
         float damageTypeMod = 0;
         if (damage > 0)
         {
@@ -127,9 +154,10 @@ internal sealed partial class BattleState
             // a target already caught in a grenade's blast this turn is worth half
             if (target.Position is not null && Map.Dangerous(targetTile)) damage /= 2.0f;
         }
+        else damageTypeMod = 1.0f / 3.0f;
 
-        var attacks = (float)tuTotal / cost.Time;
-        if (cost.Energy > 0) attacks = Math.Min(attacks, (float)energyTotal / cost.Energy);
+        var attacks = (float)tuTotal / tuCost;
+        if (energyCost > 0) attacks = Math.Min(attacks, (float)energyTotal / energyCost);
         numberOfShots *= attacks;
         if (numberOfShots < 1) return 0;
 
@@ -144,15 +172,18 @@ internal sealed partial class BattleState
         // Melee-attacks have their own validity check (above).
         if (type != BattleActionType.Hit)
         {
-            if (ArcingShot(weapon, type))
+            var arcing = ArcingShot(weapon, type) || type == BattleActionType.Throw;
+            if (arcing)
             {
-                if (!ValidateArcingShot(new BattleAimAction(unit, type, weapon, targetPosition))) return 0;
+                if (!ValidateArcingShot(new BattleAimAction(unit, type, weapon, actionTarget))) return 0;
             }
-            else
+            else if (checkLineOfFire)
             {
-                var origin = Sight().OriginVoxel(action);
+                var origin = Sight().OriginVoxel(unit, type, actionTarget);
                 if (!Sight().CanTargetUnit(origin, targetTile, out _, unit)) return 0;
             }
+            // The reference's clear sight goes to a position it never set: the tile (0, 0, 0).
+            else if (!ClearSight(unit, originPosition, default) || !QuickLineOfFire(unit, originPosition, target, true, true)) return 0;
         }
         return (damage + armorPreDamage) * accuracy * numberOfShots * explosionMod * damageTypeMod;
     }

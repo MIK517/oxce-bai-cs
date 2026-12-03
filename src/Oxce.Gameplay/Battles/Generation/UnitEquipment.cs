@@ -1,5 +1,6 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles.Generation;
@@ -55,7 +56,7 @@ internal sealed class UnitEquipment
             if (unitRule.Race.Length < 4) throw new MapGenerationException($"Living weapon unit {unit.UnitType} has a race shorter than four characters.");
             var weapon = unitRule.Race[4..] + "_WEAPON";
             if (_rules.Items.TryGet(weapon, out _) && CreateItemForUnit(weapon, unit) is { } item)
-                unit.TurretType = BattleItemRule(item.ItemType).TurretType;
+                unit.TurretType = item.BattleRule.TurretType;
         }
     }
 
@@ -97,7 +98,7 @@ internal sealed class UnitEquipment
         return ammo > 0 && weapon > 0 ? weapon : ammo;
     }
 
-    public RuntimeBattleItem BattleItemRule(string itemType) => _equipment.Items.TryGetValue(itemType, out var rule)
+    public RuntimeBattleItem BattleItemRule(string itemType) => _rules.TryGetBattleItem(itemType, out var rule)
         ? rule : throw new MapGenerationException($"Item {itemType} does not exist.");
 
     /// <summary>The BattleItem constructor with the battle's next item ID (<see cref="BattleState.ConstructItem"/>).</summary>
@@ -177,8 +178,8 @@ internal sealed class UnitEquipment
         var rightHand = Inventory(RightHand);
         var leftHand = Inventory(LeftHand);
         var placed = false;
-        var rule = ItemRule(item.ItemType);
-        var battleRule = BattleItemRule(item.ItemType);
+        var rule = item.Rule;
+        var battleRule = item.BattleRule;
         var armor = Armor(unit.ArmorId);
         var weight = 0;
         var player = unit.Faction == BattleFaction.Player;
@@ -246,10 +247,10 @@ internal sealed class UnitEquipment
             // Aliens' and tanks' weapons get their ammo afterwards.
             var rightWeapon = HandWeapon(unit, RightHand);
             var leftWeapon = HandWeapon(unit, LeftHand);
-            if (rightWeapon is not null && (BattleItemRule(rightWeapon.ItemType).Fixed || !player || allowUnloadedWeapons) &&
+            if (rightWeapon is not null && (rightWeapon.BattleRule.Fixed || !player || allowUnloadedWeapons) &&
                 rightWeapon.IsWeaponWithAmmo && SetAmmoPreMission(rightWeapon, item))
                 placed = true;
-            else if (leftWeapon is not null && (BattleItemRule(leftWeapon.ItemType).Fixed || !player || allowUnloadedWeapons) &&
+            else if (leftWeapon is not null && (leftWeapon.BattleRule.Fixed || !player || allowUnloadedWeapons) &&
                 leftWeapon.IsWeaponWithAmmo && SetAmmoPreMission(leftWeapon, item))
                 placed = true;
             else
@@ -339,7 +340,7 @@ internal sealed class UnitEquipment
     /// <summary>BattleUnit::fitItemToInventory.</summary>
     private bool Fit(RuntimeBattleInventory slot, BattleItem item, BattleUnit unit, bool test = false)
     {
-        var battleRule = BattleItemRule(item.ItemType);
+        var battleRule = item.BattleRule;
         // RuleItem::canBePlacedIntoInventorySection.
         if (battleRule.SupportedInventorySections.Count != 0 && slot.Type != RuntimeBattleInventory.Ground &&
             !battleRule.SupportedInventorySections.Contains(slot.Id))
@@ -370,6 +371,18 @@ internal sealed class UnitEquipment
         return false;
     }
 
+    /// <summary>
+    /// <c>BattleUnit::fitItemToInventory</c> for a battle's pick-up: the item joins the end of the unit's inventory in the section when it fits
+    /// (an item the unit already carries keeps its place in the order).
+    /// </summary>
+    public bool FitItemToInventory(BattleUnit unit, string slotId, BattleItem item)
+    {
+        var owned = item.OwnerUnitId == unit.Id;
+        if (!Fit(Inventory(slotId), item, unit)) return false;
+        if (!owned) item.ArrivalOrder = _battle.NextArrival();
+        return true;
+    }
+
     /// <summary>RuleInventory::fitItemInSlot for a slot section: every cell the item covers is one of the section's.</summary>
     private static bool FitsInSlot(RuntimeBattleInventory slot, RuntimeBattleItem rule, int x, int y)
     {
@@ -386,12 +399,12 @@ internal sealed class UnitEquipment
     /// <summary>Inventory::overlapItems for a section that is not the ground.</summary>
     private bool Overlaps(BattleUnit unit, BattleItem item, RuntimeBattleInventory slot, int x, int y)
     {
-        var rule = BattleItemRule(item.ItemType);
+        var rule = item.BattleRule;
         foreach (var carried in _battle.InventoryOf(unit))
         {
             if (carried.Id == item.Id || carried.Slot != slot.Id) continue;
             if (slot.Type == RuntimeBattleInventory.Hand) return true;
-            var carriedRule = BattleItemRule(carried.ItemType);
+            var carriedRule = carried.BattleRule;
             if (!(x >= carried.SlotX + carriedRule.InventoryWidth || x + rule.InventoryWidth <= carried.SlotX ||
                 y >= carried.SlotY + carriedRule.InventoryHeight || y + rule.InventoryHeight <= carried.SlotY))
                 return true;
@@ -414,7 +427,7 @@ internal sealed class UnitEquipment
         {
             if (carried.Slot != slot.Id) continue;
             if (slot.Type == RuntimeBattleInventory.Hand) return carried;
-            var rule = BattleItemRule(carried.ItemType);
+            var rule = carried.BattleRule;
             if (x >= carried.SlotX && x < carried.SlotX + rule.InventoryWidth && y >= carried.SlotY && y < carried.SlotY + rule.InventoryHeight)
                 return carried;
         }
@@ -441,7 +454,7 @@ internal sealed class UnitEquipment
     }
 
     /// <summary>RuleItem::getSlotForAmmo: the first slot whose compatible ammo lists the item, or -1.</summary>
-    public int SlotForAmmo(BattleItem weapon, string ammoType) => SlotForAmmo(_rules, ItemRule(weapon.ItemType), ammoType);
+    public int SlotForAmmo(BattleItem weapon, string ammoType) => SlotForAmmo(_rules, weapon.Rule, ammoType);
 
     /// <inheritdoc cref="SlotForAmmo(BattleItem, string)"/>
     internal static int SlotForAmmo(RuntimeRuleCatalog rules, RuntimeItemRule weapon, string ammoType)
@@ -457,10 +470,10 @@ internal sealed class UnitEquipment
     /// The item level of an alien or civilian: <c>Mod::getAlienItemLevels().at(alien item level).at(RNG::generate(0, 9))</c>,
     /// where the reference throws for a missing month or a short row.
     /// </summary>
-    public int DrawItemLevel()
+    public int DrawItemLevel(int? monthRow = null)
     {
         var levels = _rules.Campaign.AlienItemLevels;
-        var month = _battle.AlienItemLevel;
+        var month = monthRow ?? _battle.AlienItemLevel;
         if (month < 0 || month >= levels.Count || levels[month].Count < 10)
             throw new MapGenerationException($"The mod has no ten alien item levels for month {month}.");
         return levels[month][_random.NextInclusive(0, 9)];
@@ -470,7 +483,7 @@ internal sealed class UnitEquipment
     public bool HaveAnyAmmo(BattleItem item)
     {
         if (!item.IsWeaponWithAmmo) return true;
-        return ItemRule(item.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType
+        return item.Rule.BattleType == RuntimeBattleItem.MeleeBattleType
             ? AmmoForAction(item, BattleState.MeleeActionIndex) is not null
             : AmmoForAction(item, BattleState.AimedActionIndex) is not null || AmmoForAction(item, BattleState.AutoActionIndex) is not null || AmmoForAction(item, BattleState.SnapActionIndex) is not null;
     }
@@ -481,22 +494,22 @@ internal sealed class UnitEquipment
     /// <summary>BattleItem::getAmmoForAction (const): the item feeding an action, null when unloaded or spent.</summary>
     private BattleItem? AmmoForAction(BattleItem item, int action)
     {
-        var slot = BattleItemRule(item.ItemType).ActionAmmoSlots[action];
+        var slot = item.BattleRule.ActionAmmoSlots[action];
         if (slot == SelfUse) return item;
         if (slot < 0 || slot >= BattleItem.AmmoSlotCount)
             throw new MapGenerationException($"Item {item.ItemType} names ammo slot {slot}.");
         if (item.AmmoSlots[slot] is not { } id) return null;
         var ammo = id == item.Id ? item : Find(id);
         // getAmmoQuantity: an item with no clip size (-1) never runs dry.
-        return ItemRule(ammo.ItemType).ClipSize != -1 && ammo.AmmoQuantity == 0 && !BattleItemRule(ammo.ItemType).AmmoRechargeable ? null : ammo;
+        return ammo.Rule.ClipSize != -1 && ammo.AmmoQuantity == 0 && !ammo.BattleRule.AmmoRechargeable ? null : ammo;
     }
 
     /// <summary>BattleItem::getTotalWeight: the item and the ammo loaded in it.</summary>
     public int TotalWeight(BattleItem item)
     {
-        var weight = ItemRule(item.ItemType).Weight;
+        var weight = item.Rule.Weight;
         foreach (var slot in item.AmmoSlots)
-            if (slot is { } id && id != item.Id) weight += ItemRule(Find(id).ItemType).Weight;
+            if (slot is { } id && id != item.Id) weight += Find(id).Rule.Weight;
         return weight;
     }
 
@@ -511,10 +524,10 @@ internal sealed class UnitEquipment
     public RuntimeItemRule ItemRule(string itemType) => _rules.Items.TryGet(itemType, out var handle)
         ? _rules.Items[handle].Value : throw new MapGenerationException($"Item {itemType} does not exist.");
 
-    private RuntimeBattleArmor Armor(string armorId) => _equipment.Armors.TryGetValue(armorId, out var armor)
+    private RuntimeBattleArmor Armor(string armorId) => _rules.TryGetBattleArmor(armorId, out var armor)
         ? armor : throw new MapGenerationException($"Armor {armorId} does not exist.");
 
-    /// <summary>Mod::getInventory with the required flag.</summary>
+    /// <summary>Mod::getInventory with the required flag (it throws in the reference too: the AI's pick-up reaches it for the belt and the backpack, which a mod must define).</summary>
     private RuntimeBattleInventory Inventory(string id) => _equipment.Inventories.FirstOrDefault(inventory => inventory.Id == id)
         ?? throw new MapGenerationException($"Inventory {id} does not exist.");
 }

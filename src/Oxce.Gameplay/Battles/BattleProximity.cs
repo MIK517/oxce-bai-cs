@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles.Generation;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -22,7 +23,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal bool FuseProximityEvent(BattleItem item)
     {
-        var rule = RequiredRules.Battle.Equipment.Items[item.ItemType];
+        var rule = item.BattleRule;
         var trigger = rule.FuseTrigger;
         if (trigger.ProximityTrigger)
         {
@@ -41,25 +42,26 @@ internal sealed partial class BattleState
     }
 
     /// <summary>The check of <see cref="FuseProximityEvent"/> before its draw: the fuse is lit and the item's trigger says it explodes (<c>proximityExplode</c>, or by default a proximity grenade).</summary>
-    private bool ProximityExplodes(BattleItem item, bool fuseEnabled, int fuseTimer)
+    private static bool ProximityExplodes(BattleItem item, bool fuseEnabled, int fuseTimer)
     {
-        var trigger = RequiredRules.Battle.Equipment.Items[item.ItemType].FuseTrigger;
+        var trigger = item.BattleRule.FuseTrigger;
         return fuseEnabled && fuseTimer >= 0 &&
-            (trigger.ProximityExplode || trigger.DefaultBehavior && ItemRuleOf(item.ItemType).BattleType == RuntimeBattleItem.ProximityGrenadeBattleType);
+            (trigger.ProximityExplode || trigger.DefaultBehavior && item.Rule.BattleType == RuntimeBattleItem.ProximityGrenadeBattleType);
     }
 
     /// <summary>
-    /// <c>GetBeforeShoot(type, nullptr, item)</c>: the attack of a proximity event, the item as the weapon; the attacker (<c>UpdateAttacker</c>) is the item's previous owner (who threw
+    /// <c>GetBeforeShoot(type, owner, item)</c> (the owner is null for a proximity event): the attack of an item's event, the item as the weapon; with no owner the attacker (<c>UpdateAttacker</c>) is the item's previous owner (who threw
     /// or dropped it) for a grenade or proximity grenade, else none; the damage item (<c>UpdateAmmo</c>) is the item itself for a grenade, a proximity grenade or a psi-amp, else the
     /// ammunition the item's action takes.
     /// </summary>
-    private BattleAttack ProximityAttack(BattleActionType type, BattleItem item)
+    private BattleAttack ProximityAttack(BattleActionType type, BattleItem item, BattleUnit? owner = null)
     {
-        var battleType = ItemRuleOf(item.ItemType).BattleType;
+        var battleType = item.Rule.BattleType;
         var damage = battleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.PsiAmpBattleType ? item
             : ActionIndex(type) is { } index ? AmmoForActionWithMessage(item, index, out _, out _) : null;
-        var attacker = battleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType && item.PreviousOwnerUnitId is { } previous
-            ? UnitById(previous) : null;
+        // An attacker given (the carrier of a grenade whose fuse ran out) stays; else a grenade's previous owner is the attacker.
+        var attacker = owner ?? (battleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType && item.PreviousOwnerUnitId is { } previous
+            ? UnitById(previous) : null);
         return new BattleAttack(type, attacker, item, damage);
     }
 
@@ -99,7 +101,7 @@ internal sealed partial class BattleState
         if (DeathTrapTriggered(unit, out var trap, out var name))
         {
             var trapRule = ItemRuleOf(name);
-            var equipment = RequiredRules.Battle.Equipment.Items[name];
+            var equipment = RequiredRules.BattleItem(name);
             var trapItem = ItemsOnTile(trap).FirstOrDefault(item => item.ItemType == name) ??
                 new UnitEquipment(this, RequiredRules, Random).CreateItemForTile(name, trap);
             if (trapRule.BattleType == RuntimeBattleItem.ProximityGrenadeBattleType)
@@ -135,7 +137,7 @@ internal sealed partial class BattleState
                 _proximityRemoval.Clear();
                 foreach (var item in _proximityItems)
                 {
-                    var itemRule = ItemRuleOf(item.ItemType);
+                    var itemRule = item.Rule;
                     var glowing = GlowRange(item) is not null;
                     if (FuseProximityEvent(item))
                     {
@@ -178,7 +180,7 @@ internal sealed partial class BattleState
             tile = covered;
             name = $"STR_DEATH_TRAP_{special}";
             if (!RequiredRules.Items.TryGet(name, out _)) return false;
-            return TargetAllowed(RequiredRules.Battle.Equipment.Items[name].Combat.TargetMatrix, unit.OriginalFaction, BattleFaction.Player) &&
+            return TargetAllowed(RequiredRules.BattleItem(name).Combat.TargetMatrix, unit.OriginalFaction, BattleFaction.Player) &&
                 ItemRuleOf(name).BattleType is RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.MeleeBattleType;
         }
         return false;

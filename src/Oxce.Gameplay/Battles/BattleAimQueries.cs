@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -83,6 +84,14 @@ internal sealed partial class BattleState
         BattleAimKind.Hit => BattleActionType.Hit,
         BattleAimKind.Prime => BattleActionType.Prime,
         BattleAimKind.Unprime => BattleActionType.Unprime,
+        BattleAimKind.MindControl => BattleActionType.MindControl,
+        BattleAimKind.Panic => BattleActionType.Panic,
+        BattleAimKind.Use => BattleActionType.Use,
+        BattleAimKind.Turn => BattleActionType.Turn,
+        BattleAimKind.Walk => BattleActionType.Walk,
+        BattleAimKind.Kneel => BattleActionType.Kneel,
+        BattleAimKind.Rethink => BattleActionType.Rethink,
+        BattleAimKind.CloseQuarters => BattleActionType.CloseQuarters,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -91,7 +100,8 @@ internal sealed partial class BattleState
     {
         var item = ItemById(itemId);
         if (item is null || item.OwnerUnitId != unit.Id) return null;
-        return item.Slot is RightHand or LeftHand || unit.SpecialWeaponIds.Contains(item.Id) ? item : null;
+        // A skill's weapon may be anywhere the unit carries it (chooseWeaponForSkill looks through the inventory).
+        return item.Slot is RightHand or LeftHand || unit.SpecialWeaponIds.Contains(item.Id) || _actionSkill is { } active && active.Unit == unit ? item : null;
     }
 
     /// <summary>
@@ -103,8 +113,8 @@ internal sealed partial class BattleState
     {
         ArgumentNullException.ThrowIfNull(research);
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon) return null;
-        var rule = ItemRuleOf(weapon.ItemType);
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var rule = weapon.Rule;
+        var battleRule = weapon.BattleRule;
         var costs = battleRule.ActionCosts;
         var items = new List<BattleAimMenuItem>();
         void Add(BattleAimKind kind, string name)
@@ -137,25 +147,39 @@ internal sealed partial class BattleState
                 if (name.Length == 0) name = rule.BattleType == RuntimeBattleItem.MeleeBattleType && rule.Damage.ResistType == StunResistType ? "STR_STUN" : "STR_HIT_MELEE";
                 Add(BattleAimKind.Hit, name);
             }
+            // The psi amp's lines show no accuracy (the menu shows it for the aimed actions only).
+            if (rule.BattleType == RuntimeBattleItem.PsiAmpBattleType)
+            {
+                void AddPsi(BattleAimKind kind, string name)
+                {
+                    if (WeaponOffersPsi(research, unit, weapon, AimType(kind))) items.Add(new BattleAimMenuItem(kind, name, 0, unit.ActionCost(costs, AimType(kind)).Time));
+                }
+                AddPsi(BattleAimKind.MindControl, "STR_MIND_CONTROL");
+                AddPsi(BattleAimKind.Panic, "STR_PANIC_UNIT");
+                AddPsi(BattleAimKind.Use, battleRule.PsiAttackName);
+            }
+            // The medikit's, scanner's and mind probe's use lines (no accuracy; the time units show whatever the use action costs).
+            else if (WeaponOffersUse(research, unit, weapon))
+            {
+                var name = rule.BattleType switch
+                {
+                    RuntimeBattleItem.MedikitBattleType => battleRule.MedikitActionName,
+                    RuntimeBattleItem.ScannerBattleType => battleRule.PsiAttackName.Length == 0 ? "STR_USE_SCANNER" : battleRule.PsiAttackName,
+                    _ => battleRule.PsiAttackName.Length == 0 ? "STR_USE_MIND_PROBE" : battleRule.PsiAttackName,
+                };
+                items.Add(new BattleAimMenuItem(BattleAimKind.Use, name, 0, unit.ActionCost(costs, BattleActionType.Use).Time));
+            }
         }
         return new BattleAimMenuView(unit.Id, weapon.Id, items, usable.Usable, usable.Usable ? "" : usable.Message)
         {
-            Unsupported = rule.BattleType switch
-            {
-                RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType or RuntimeBattleItem.MindProbeBattleType => BattleAimReasons.ItemUseUnsupported,
-                RuntimeBattleItem.PsiAmpBattleType => BattleAimReasons.PsiUnsupported,
-                _ => "",
-            },
             Waypoints = CurrentWaypoints(weapon),
             SprayWaypoints = battleRule.Combat.SprayWaypoints,
+            FuseSettable = battleRule.FuseType == SetFuseType,
+            FuseDefault = FuseTimerDefault(battleRule),
+            IsPsiAmp = rule.BattleType == RuntimeBattleItem.PsiAmpBattleType,
+            UseAims = rule.BattleType is RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.MindProbeBattleType,
             LaunchRefusal = items.Any(static item => item.Kind == BattleAimKind.Launch) && LaunchPrecheck(unit, weapon) is { } unready ? unready.Code : "",
         };
-    }
-
-    /// <summary>The refusal codes of the menu lines that belong to branch 6 (the medikit, scanner, mind probe and psi amp actions).</summary>
-    private static class BattleAimReasons
-    {
-        public const string ItemUseUnsupported = "battle.item-use-unsupported", PsiUnsupported = "battle.psi-unsupported";
     }
 
     /// <summary>ItemDamageType DT_STUN.</summary>
@@ -188,16 +212,29 @@ internal sealed partial class BattleState
     /// find, without drawing.
     /// </summary>
     internal BattleAimView? AimView(BattleResearchGate research, BattleViewer viewer, int unitId, int itemId, BattleAimKind kind,
-        BattlePosition target, bool forceFire)
+        BattlePosition target, bool forceFire, string skill = "")
     {
         ArgumentNullException.ThrowIfNull(research);
-        if (kind is BattleAimKind.Launch or BattleAimKind.Hit or BattleAimKind.Prime or BattleAimKind.Unprime) return null;
+        if (kind is BattleAimKind.Launch or BattleAimKind.Hit or BattleAimKind.Prime or BattleAimKind.Unprime or BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use
+            or BattleAimKind.Turn or BattleAimKind.Walk or BattleAimKind.Kneel or BattleAimKind.Rethink or BattleAimKind.CloseQuarters)
+            return null;
+        if (ViewersUnitOnTurn(viewer, unitId) is not { } skillUnit) return null;
+        if (string.IsNullOrEmpty(skill)) return AimViewOf(research, viewer, unitId, itemId, kind, target, forceFire);
+        // A skill's shot (Map::drawTerrain reads the action's skillRules): the weapon is found wherever the soldier carries it and the cost is the skill's.
+        if (OfferedSkill(skillUnit, skill) is not { } skillRule || (int)AimType(kind) != skillRule.TargetMode) return null;
+        return RunSkillAction(skillUnit, skillRule, () => AimViewOf(research, viewer, unitId, itemId, kind, target, forceFire));
+    }
+
+    private BattleAimView? AimViewOf(BattleResearchGate research, BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire)
+    {
+        // (Ctrl force-fires only under Options::forceFire.)
+        forceFire &= Options.ForceFire;
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon || !Contains(target)) return null;
         var targetTile = Map.TileIndex(target);
         if (!ViewerKnowsTile(viewer, targetTile)) return null;
         var type = AimType(kind);
         var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire };
-        var cost = BattleActionCost.For(RequiredRules, type, unit, weapon);
+        var cost = OwnActionCost(type, unit, weapon);
         var shortfall = cost.Shortfall();
         var canPay = shortfall == BattleActionShortfall.None;
         // An item can be thrown whatever canUseWeapon says (ActionMenuState skips it for a throw).
@@ -207,12 +244,12 @@ internal sealed partial class BattleState
         var distanceSquared = BattleSight.DistanceSquared(unit, target);
         var distance = (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
         var accuracy = FiringAccuracy(unit, weapon, type);
-        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit);
+        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
         if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
         else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
         // The penalty for the tile out of the unit's sight (the cursor does not ask for a tile outside the unit's view, the shot does not either).
         var unitOnTile = UnitOnTile(targetTile);
-        var noLosPenalty = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.NoLosAccuracyPenalty;
+        var noLosPenalty = weapon.BattleRule.Combat.NoLosAccuracyPenalty;
         if (noLosPenalty != -1)
         {
             var hasLos = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? sight.Visible(unit, targetTile) : sight.IsTileInLos(action, targetTile, true);
@@ -221,7 +258,8 @@ internal sealed partial class BattleState
         var outOfRange = type == BattleActionType.Throw ? IsOutOfThrowRange(weapon, distanceSquared, Depth) : IsOutOfRange(weapon, distanceSquared);
         if (accuracy <= 0 || outOfRange) accuracy = 0;
         var size = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? unitOnTile.ArmorSize : 1;
-        var hitChance = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size));
+        // (the chance to hit replaces the accuracy only under Options::useChanceToHit, on by default)
+        var hitChance = Options.UseChanceToHit ? HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size)) : accuracy;
 
         bool lineOfFire;
         if (type == BattleActionType.Throw || ArcingShot(weapon, type))

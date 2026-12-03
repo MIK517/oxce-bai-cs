@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
@@ -12,14 +13,17 @@ internal sealed record BattleSoldier(string SoldierType, SoldierPersonalState Pe
 
 /// <summary>
 /// The campaign side of a battle restore: the geoscape soldiers the soldier units are made from (SavedGame::getSoldier,
-/// null for an ID no soldier has) and the difficulty a hostile unit's constructor adjusts its statistics with.
+/// null for an ID no soldier has), the difficulty a hostile unit's constructor adjusts its statistics with, and the campaign's personal light toggle
+/// (<c>SavedGame::getTogglePersonalLight</c>, which the tile engine starts from under <c>oxceTogglePersonalLightType</c> 2).
 /// </summary>
 internal sealed record BattleRestoreCampaign(Func<int, BattleSoldier?> Soldiers, int Difficulty)
 {
+    public bool TogglePersonalLight { get; init; } = true;
+
     public static BattleRestoreCampaign From(CampaignState campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        return new(campaign.BattleSoldier, (int)campaign.Difficulty);
+        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight };
     }
 }
 
@@ -51,10 +55,63 @@ internal sealed partial class BattleState
     /// The ordered events the rules raise where an outcome happens (hits, deaths, blasts, fire, steps and falls). A battle in play has the
     /// <see cref="BattleRuntime"/>'s command empty it; every state, a trial copy included, has a sink of its own.
     /// </summary>
-    internal BattleEventSink Events { get; } = new();
+    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile);
+
+    private BattleEventSink? _events;
+
+    /// <summary>
+    /// The factions that see a unit now, a bit per <see cref="BattleFaction"/>, for the event sink's stamp (S2): its own faction always, the
+    /// player also through an always visible armor, the others once spotted. With <paramref name="ownOnly"/> only the unit's own faction.
+    /// A unit the battle does not hold is seen by nobody.
+    /// </summary>
+    private byte FactionsSeeing(int unitId, bool ownOnly)
+    {
+        var unit = _units.Find(candidate => candidate.Id == unitId);
+        if (unit is null) return 0;
+        if (ownOnly) return (byte)(1 << (int)unit.Faction);
+        byte mask = 0;
+        foreach (var faction in Enum.GetValues<BattleFaction>())
+            if (faction == BattleFaction.Player && Rules is not null ? unit.IsVisibleToPlayer(Rules) : Sees(faction, unit)) mask |= (byte)(1 << (int)faction);
+        return mask;
+    }
+
+    /// <summary>
+    /// The factions that know a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a fire: the side on turn always (it
+    /// draws what happens), the player through a tile whose floor it discovered (<c>Map::draw</c> draws smoke and fire where
+    /// <c>isDiscovered(O_FLOOR)</c>), the others through a tile they have discovered or explored.
+    /// </summary>
+    private byte FactionsKnowing(BattlePosition tile)
+    {
+        var mask = (byte)(1 << (int)Side);
+        if (!Contains(tile)) return mask;
+        var index = Map.TileIndex(tile);
+        foreach (var faction in Enum.GetValues<BattleFaction>())
+            if (faction == BattleFaction.Player ? Map.IsDiscovered(index, BattleTilePart.Floor, faction) : Map.LastExplored(index, faction) > 0 || Map.IsDiscovered(index, BattleTilePart.Floor, faction))
+                mask |= (byte)(1 << (int)faction);
+        return mask;
+    }
+
+    /// <summary>
+    /// The factions that see a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a shot's path (<c>Map::draw</c>'s <c>_projectileInFOV</c>): the side on
+    /// turn always, the player through a visible tile (<c>Tile::getVisible</c>, the count of its units that see it), any other faction through a tile one of its
+    /// units sees (<c>BattleUnit::getVisibleTiles</c>), not one it explored before.
+    /// </summary>
+    private byte FactionsSeeingTile(BattlePosition tile)
+    {
+        var mask = (byte)(1 << (int)Side);
+        if (!Contains(tile)) return mask;
+        var index = Map.TileIndex(tile);
+        if (Map.IsVisible(index)) mask |= (byte)(1 << (int)BattleFaction.Player);
+        foreach (var unit in _units)
+            if (unit.Faction != BattleFaction.Player && unit.HasVisibleTile(index)) mask |= (byte)(1 << (int)unit.Faction);
+        return mask;
+    }
 
     /// <summary>The tactical script hooks the rules call; the default does nothing (see <see cref="IBattleHooks"/>).</summary>
     internal IBattleHooks Hooks { get; set; } = DefaultBattleHooks.Instance;
+
+    /// <summary>The battle's script host (the object model its scripts read), made by the hooks that run a script; null until one runs.</summary>
+    internal BattleScriptHost? ScriptHost { get; set; }
 
     /// <summary>BattleUnit::deriveHostileRank: the alien ranks whose index is a hostile unit's unified rank.</summary>
     private static readonly string[] HostileRanks =
@@ -75,7 +132,7 @@ internal sealed partial class BattleState
         var unit = NewUnit(id, faction, controller, type, rule, armor, difficulty);
         unit.SummonedPlayerUnit = summoned;
         unit.BannedInNextStage = BannedInNextStage(unit.ArmorId);
-        if (faction != BattleFaction.Player) unit.Ai = new BattleAiState(faction);
+        if (faction != BattleFaction.Player) unit.Ai = new BattleAiState(faction, unit.TimeUnits);
         return unit;
     }
 
@@ -106,6 +163,7 @@ internal sealed partial class BattleState
             Health = stats.Health,
             Mana = stats.Mana,
         };
+        unit.BindRules(RequiredRules);
         unit.OriginalFaction = faction;
         unit.KilledBy = (int)faction;
         unit.OriginalMovementType = movement;
@@ -174,6 +232,7 @@ internal sealed partial class BattleState
             Morale = morale,
             Rank = rank,
         };
+        unit.BindRules(RequiredRules);
         unit.OriginalFaction = BattleFaction.Player;
         unit.KilledBy = (int)BattleFaction.Player;
         unit.RankIntUnified = rank;
@@ -193,6 +252,8 @@ internal sealed partial class BattleState
         unit.CurrentArmor.CopyTo(unit.MaxArmor, 0);
         unit.Gender = personal.Gender;
         unit.SoldierPsiSkill = personal.CurrentStats.GetValueOrDefault("psiSkill");
+        unit.SoldierBonusTypes = bonuses.Select(bonus => RequiredRules.SoldierBonuses.GetExternalId(bonus)).Order(StringComparer.Ordinal).ToArray();
+        unit.SkillMenuCheck = SkillMenuCheck(unit);
         var look = personal.Gender + 2 * personal.Look + 8 * personal.LookVariant;
         SetRecolor(unit, battleArmor, look, look, unit.RankIntUnified);
         if (startingCondition) unit.BannedInNextStage = BannedInNextStage(armorId);
@@ -208,7 +269,7 @@ internal sealed partial class BattleState
         RequiredRules.StartingConditions[handle].Value.ForbiddenArmorsInNextStage.Contains(armorId, StringComparer.Ordinal);
 
     private RuntimeBattleArmor BattleArmor(string armorId) =>
-        RequiredRules.Battle.Equipment.Armors.TryGetValue(armorId, out var armor) ? armor
+        RequiredRules.TryGetBattleArmor(armorId, out var armor) ? armor
             : throw new Generation.MapGenerationException($"Armor {armorId} does not exist.");
 
     /// <summary>
@@ -367,6 +428,7 @@ internal sealed partial class BattleState
         PreviousOwnerId = unit.PreviousOwnerId ?? -1,
         ScriptValues = Array.AsReadOnly((unit.ScriptValues?.Capture() ?? []).ToArray()),
         Controller = unit.Controller,
+        HomeController = unit.HomeController,
         SpottedByHostile = unit.IsSpottedBy(BattleFaction.Hostile),
         SpottedByNeutral = unit.IsSpottedBy(BattleFaction.Neutral),
     };
@@ -405,7 +467,7 @@ internal sealed partial class BattleState
             {
                 // AIModule::load: a node ID outside the battle's nodes is none.
                 int Node(int id) => id >= 0 && id < Map.Nodes.Count ? id : -1;
-                unit.Ai = new BattleAiState(unit.OriginalFaction, Node(ai.FromNode))
+                unit.Ai = new BattleAiState(unit.OriginalFaction, unit.TimeUnits, Node(ai.FromNode))
                 {
                     ToNode = Node(ai.ToNode),
                     Mode = ai.Mode,
@@ -415,6 +477,7 @@ internal sealed partial class BattleState
                 if (ai.TargetFaction is { } target) unit.Ai.TargetFaction = target;
             }
             // The units' second pass: findUnitById(previousOwner).
+            unit.HomeController = saved.HomeController;
             unit.PreviousOwnerId = saved.PreviousOwnerId != -1 && ids.Contains(saved.PreviousOwnerId) ? saved.PreviousOwnerId : null;
             // resetUnitTiles: a unit that is not out stands on the tile of its position (none outside the map).
             unit.Position = !unit.IsOut && Contains(unit.SavedPosition) ? unit.SavedPosition : null;
@@ -432,7 +495,7 @@ internal sealed partial class BattleState
         var personal = soldier.Personal;
         // new BattleUnit(mod, savedGame->getSoldier(id), _depth, nullptr): the soldier's armor, which StartBattle set to the
         // battle armor (deployXCOM); genUnitArmor is not read, so a unit saved in other armor takes the soldier's.
-        if (!RequiredRules.Armors.TryGet(personal.Armor, out var handle) || !RequiredRules.Battle.Equipment.Armors.ContainsKey(personal.Armor))
+        if (!RequiredRules.Armors.TryGet(personal.Armor, out var handle))
             throw new InvalidDataException($"Battle save unit {saved.Id}: soldier {saved.Id} wears unknown armor '{personal.Armor}'.");
         var original = personal.TransformedArmor.Length != 0 ? personal.TransformedArmor : personal.ReplacedArmor;
         var unit = SoldierUnit(saved.Id, soldier, personal.Armor, RequiredRules.Armors[handle].Value, original, startingCondition: false);
@@ -443,8 +506,7 @@ internal sealed partial class BattleState
     private BattleUnit RestoreGenerated(BattleUnitSnapshot saved, BattleRestoreCampaign? campaign)
     {
         // OxceBattleSave.Read leaves out a unit whose rule or armor is gone (the load's continue).
-        if (!RequiredRules.Battle.Equipment.Units.TryGetValue(saved.UnitType, out var rule) || !RequiredRules.Armors.TryGet(saved.ArmorId, out var armor) ||
-            !RequiredRules.Battle.Equipment.Armors.ContainsKey(saved.ArmorId))
+        if (!RequiredRules.TryGetBattleUnit(saved.UnitType, out var rule) || !RequiredRules.Armors.TryGet(saved.ArmorId, out var armor))
             throw new InvalidDataException($"Battle save unit {saved.Id} names unknown unit '{saved.UnitType}' or armor '{saved.ArmorId}'.");
         // The BattleUnit(Unit*) constructor with the save's original faction and armor, no enviro effects and the
         // campaign's difficulty; the load creates no AI module unless the save has one.

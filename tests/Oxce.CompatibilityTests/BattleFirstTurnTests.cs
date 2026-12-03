@@ -4,6 +4,7 @@ using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleStartTests;
@@ -130,7 +131,7 @@ public sealed class BattleFirstTurnTests
             catalog.Campaign.BughuntTimeUnitsLeft, catalog.Campaign.BughuntMinTurn));
         Assert.Equal(["A"], catalog.Campaign.OperationNamesFirst);
         Assert.Equal(["B"], catalog.Campaign.OperationNamesLast);
-        Assert.Equal(12, catalog.Battle.Equipment.Units["ALIEN"].EnergyRecovery);
+        Assert.Equal(12, catalog.BattleUnit("ALIEN").EnergyRecovery);
         var deployment = catalog.AlienDeployments[catalog.AlienDeployments.GetRequired("UFO_SCOUT")].Value.Battle;
         Assert.Equal(new RuntimeBriefing(2, 4, "STR_T", "STR_D", "M", "B.SCR", "C", false, false), deployment.Briefing);
         Assert.Equal(2, deployment.Reinforcements.Count);
@@ -147,10 +148,10 @@ public sealed class BattleFirstTurnTests
         Assert.Equal(Soldier(battle).EnergyRegeneration, campaign.Capture().Bases[0].Soldiers.Single(state => state.Id == Soldier(battle).SoldierId).Personal!.InitialStats["tu"] / 3);
         // The item's spawn values: chances default to specialChance.
         var items = SpawnRules(chance: 30);
-        var spawning = Begun(items, "UFO_ARMORY").Campaign.Content.RuntimeRules.Battle.Equipment.Items["GRENADE"];
+        var spawning = Begun(items, "UFO_ARMORY").Campaign.Content.RuntimeRules.BattleItem("GRENADE");
         Assert.Equal(("ALIEN", "CLIP", 1, 30, 30, true), (spawning.SpawnUnit, spawning.SpawnItem, spawning.SpawnUnitFaction, spawning.SpawnUnitChance,
             spawning.SpawnItemChance, spawning.Spawns));
-        var plain = Begun(Rules, "UFO_ARMORY").Campaign.Content.RuntimeRules.Battle.Equipment.Items["GRENADE"];
+        var plain = Begun(Rules, "UFO_ARMORY").Campaign.Content.RuntimeRules.BattleItem("GRENADE");
         Assert.Equal(("", "", -1, 100, 100, false), (plain.SpawnUnit, plain.SpawnItem, plain.SpawnUnitFaction, plain.SpawnUnitChance, plain.SpawnItemChance, plain.Spawns));
     }
 
@@ -479,7 +480,7 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void AReinforcementWaveThatCouldDeployAtTheStartIsRefusedAndOthersAreNot()
+    public void AReinforcementWaveOfTheFirstTurnDeploysAtTheBriefingAndOnlyAWaveTheReferenceCouldNotDeployIsRefused()
     {
         string Waves(string wave) => Rules.Replace("""
               - type: UFO_SCOUT
@@ -501,22 +502,48 @@ public sealed class BattleFirstTurnTests
             var (campaign, _) = Begun(Waves(wave));
             Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
         }
-        // Waves that would pass at turn 0: no limits, a turn list with 0, a range holding 0, whatever their odds or runs.
+        // Waves that pass at turn 0 and bring no unit change nothing but the runs they remember: no limits, a turn list with 0, a range holding 0, a wave that
+        // has run its times (the odds are drawn first).
         foreach (var wave in new[]
         {
             "{type: NOW}", "{type: LIST, turns: [0, 3]}", "{type: RANGE, minTurn: 0, maxTurn: 2, executionOdds: 10}", "{type: ONCE, maxRuns: 1}", "{type: ODDS, maxRuns: 0, executionOdds: 10}",
         })
         {
             var (campaign, battle) = Begun(Waves(wave));
-            var state = campaign.Random.State;
-            Assert.Equal("battle.reinforcements-unsupported", Refusal(campaign, new ConfirmBriefing()));
-            Assert.Equal((state, BattlePhase.Briefing), (campaign.Random.State, battle.Phase));
+            var units = battle.Units.Count;
+            Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+            Assert.Equal(units, battle.Units.Count);
         }
-        // A destroyed objective releases an objective wave.
-        var (objective, goal) = Begun(Waves("{type: OBJECTIVE, objectiveDestroyed: true}"));
+        // A wave with a group brings its unit at the briefing, with no alert, and remembers the run; a destroyed objective releases an objective wave.
+        const string Group = "useSpawnNodes: false, mapBlockFilterType: 0, data: [{customUnitType: ALIEN, lowQty: 1, highQty: 1, itemSets: [[]]}]";
+        var (arriving, arrived) = Begun(Waves("{type: NOW, " + Group + "}"));
+        var count = arrived.Units.Count;
+        var result = arriving.Execute(new ConfirmBriefing());
+        Assert.IsType<BriefingConfirmed>(Assert.Single(result.Events));
+        Assert.Equal((count + 1, 1), (arrived.Units.Count, arrived.ReinforcementsMemory["NOW"]));
+        Assert.Equal(BattleFaction.Hostile, arrived.Units[^1].Faction);
+        var (objective, goal) = Begun(Waves("{type: OBJECTIVE, objectiveDestroyed: true, " + Group + "}"));
         goal.ObjectiveCount = 1;
         goal.ObjectivesDestroyed = 1;
-        Assert.Equal("battle.reinforcements-unsupported", Refusal(objective, new ConfirmBriefing()));
+        count = goal.Units.Count;
+        Assert.IsType<BriefingConfirmed>(Assert.Single(objective.Execute(new ConfirmBriefing()).Events));
+        Assert.Equal(count + 1, goal.Units.Count);
+        // A wave the reference would fail on refuses the briefing before anything changes.
+        var (broken, held) = Begun(Waves("{type: NOW, useSpawnNodes: false, data: [{customUnitType: NO_SUCH_UNIT, lowQty: 1, highQty: 1, itemSets: [[]]}]}"));
+        var state = broken.Random.State;
+        Assert.Equal("battle.reinforcements-invalid", Refusal(broken, new ConfirmBriefing()));
+        Assert.Equal((state, BattlePhase.Briefing), (broken.Random.State, held.Phase));
+        // A wave of the first turn that came to its odds keeps the inventory phase from being saved (a reloaded briefing would run it a second time) until the
+        // first turn starts; a wave of another turn does not.
+        var (saving, _) = Begun(Waves("{type: NOW, " + Group + "}"));
+        Assert.Null(saving.QuerySaveRefusal());
+        Assert.IsType<BriefingConfirmed>(Assert.Single(saving.Execute(new ConfirmBriefing()).Events));
+        Assert.Equal(BattleFlowReasons.SaveAfterStartWavesUnsupported.Text, saving.QuerySaveRefusal());
+        Event<BattleFirstTurnStarted>(saving, new StartFirstTurn());
+        Assert.Null(saving.QuerySaveRefusal());
+        var (waiting, _) = Begun(Waves("{type: LATER, turns: [3], " + Group + "}"));
+        Assert.IsType<BriefingConfirmed>(Assert.Single(waiting.Execute(new ConfirmBriefing()).Events));
+        Assert.Null(waiting.QuerySaveRefusal());
     }
 
     [Fact]
@@ -527,7 +554,7 @@ public sealed class BattleFirstTurnTests
         bool Hunt(Action<BattleState>? adjust = null, string? ruleText = null)
         {
             var (campaign, battle) = Begun(ruleText ?? rules, "UFO_ALIENS");
-            Assert.Equal((false, ruleText is null ? 1 : 999), (battle.BughuntMode, battle.BughuntMinTurn));
+            Assert.Equal((false, ruleText == Rules ? 999 : 1), (battle.BughuntMode, battle.BughuntMinTurn));
             foreach (var alien in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) alien.Rank = 3;
             adjust?.Invoke(battle);
             Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
@@ -544,11 +571,20 @@ public sealed class BattleFirstTurnTests
         Assert.False(Hunt(battle => Aliens(battle).First().TimeUnits = 30));
         Assert.False(Hunt(battle => Aliens(battle).First().SetSpottedBy(BattleFaction.Player, true)));
         Assert.False(Hunt(battle => Aliens(battle).First().Rank = 0));
+        // An unspotted alien X-COM's mind control holds, or one in always visible armor, is seen (BattleUnit::getVisible).
+        Assert.False(Hunt(battle =>
+        {
+            var alien = Aliens(battle).First();
+            alien.HomeController = alien.Controller;
+            alien.Faction = BattleFaction.Player;
+            alien.Controller = battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Player).Controller;
+        }));
+        Assert.False(Hunt(ruleText: rules.Replace("  - type: SMALL_VEHICLE_ARMOR\n", "  - type: SMALL_VEHICLE_ARMOR\n    alwaysVisible: true\n", StringComparison.Ordinal)));
         Assert.False(Hunt(battle =>
         {
             foreach (var alien in Aliens(battle).ToArray())
             {
-                var copy = new BattleUnit(alien.Id + 500, BattleFaction.Hostile, BattleController.Ai) { Stats = alien.Stats, Rank = 3, Health = 10 };
+                var copy = new BattleUnit(alien.Id + 500, BattleFaction.Hostile, BattleController.Ai) { Stats = alien.Stats, Rank = 3, Health = 10, ArmorId = alien.ArmorId };
                 battle.AddUnit(copy);
             }
         }));
@@ -596,6 +632,81 @@ public sealed class BattleFirstTurnTests
         Assert.Equal(1, campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer)!.Turn);
     }
 
+    private static string RecoveryEvent(string parser) => Rules + "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          return;\n"
+        .Replace("PARSER", parser, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("timeRecoveryBonusStats")]
+    [InlineData("energyRecoveryBonusStats")]
+    public void ATimeOrEnergyRecoveryEventRefusesTheConfirmation(string parser)
+    {
+        var (campaign, _) = Begun(RecoveryEvent(parser));
+        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
+    }
+
+    [Theory]
+    [InlineData("timeSoldierRecoveryBonusStats")]
+    [InlineData("energySoldierRecoveryBonusStats")]
+    public void ASoldierRecoveryEventRefusesASoldierWithABonusThatPreparesItsFirstTurnOrWakesAndNoOtherSoldier(string parser)
+    {
+        // The soldiers have no bonus (a soldier bonus is defined and a commendation is cleared), so the event is no concern at the confirmation.
+        var rules = RecoveryEvent(parser) + "soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: 1}}\n";
+        var (campaign, _) = Requested(rules, adjust: static snapshot => snapshot with
+        {
+            Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with
+            {
+                Personal = soldier.Personal! with { TransformationBonuses = new Dictionary<string, int>(), Commendations = [] },
+            })] }, .. snapshot.Bases.Skip(1)],
+        });
+        Started(campaign);
+        Event<BriefingOpened>(campaign, new BeginBriefing("UFO-1", "SHIP"));
+        Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
+        var battle = Battle(campaign);
+        var content = campaign.Content;
+        var plain = BattleRestoreCampaign.From(campaign);
+        var bonus = plain with
+        {
+            Soldiers = id => plain.Soldiers(id) is { } found
+                ? found with { Personal = found.Personal with { TransformationBonuses = new Dictionary<string, int> { ["BONUS_TEST"] = 1 } } }
+                : null,
+        };
+        // The first turn: X-COM's live soldiers prepare it.
+        Assert.Null(battle.FirstTurnRefusal(content, plain));
+        Assert.Equal("battle.turn-recovery-script-unsupported", battle.FirstTurnRefusal(content, bonus)?.Code);
+        // A soldier that only wakes up, while no unit begins its turn (the aliens' turn ends: the neutral side has nobody).
+        Soldier(battle).Status = BattleUnitStatus.Unconscious;
+        battle.Side = BattleFaction.Hostile;
+        Assert.Null(battle.TurnEndRefusal(content, plain));
+        Assert.Equal("battle.turn-recovery-script-unsupported", battle.TurnEndRefusal(content, bonus)?.Code);
+    }
+
+    [Fact]
+    public void ASoldierBonusRecoveryCountsAtTheFirstTurnThroughTheCommand()
+    {
+        var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: -7}}\n";
+        var (campaign, _) = Requested(rules, adjust: static snapshot => snapshot with
+        {
+            Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with
+            {
+                Personal = soldier.Personal! with { TransformationBonuses = new Dictionary<string, int> { ["BONUS_TEST"] = 1 } },
+            })] }, .. snapshot.Bases.Skip(1)],
+        });
+        Started(campaign);
+        Event<BriefingOpened>(campaign, new BeginBriefing("UFO-1", "SHIP"));
+        Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
+        var battle = Battle(campaign);
+        var soldier = Soldier(battle);
+        soldier.TimeUnits = 0;
+        var maximum = soldier.Stats;
+        Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
+        // The default recovery gives every time unit back; the bonus takes 7 off (less encumbrance, as the default's own test).
+        var weight = new UnitEquipment(battle, campaign.Content.RuntimeRules, battle.Seedless).CarriedWeight(soldier);
+        var encumbrance = maximum.Strength / (float)weight;
+        var expected = maximum.TimeUnits - 7;
+        if (encumbrance < 1) expected = (int)(encumbrance * expected);
+        Assert.Equal(expected, soldier.TimeUnits);
+    }
+
     [Fact]
     public void EncumbranceAndLegWoundsCutTheRecoveredTimeUnits()
     {
@@ -639,7 +750,7 @@ public sealed class BattleFirstTurnTests
         var ignored = Extra(902, BattleUnitStatus.IgnoreMe);
         // A mind-controlled soldier returns to its side and recovers nothing.
         var controlled = Extra(903, BattleUnitStatus.Standing, BattleFaction.Hostile);
-        controlled.Ai = new BattleAiState(BattleFaction.Hostile);
+        controlled.Ai = new BattleAiState(BattleFaction.Hostile, controlled.TimeUnits);
         // Unconscious units over the out threshold neither wake nor skip: give it none to wake.
         unconscious.Health = 0;
         Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
@@ -810,7 +921,7 @@ public sealed class BattleFirstTurnTests
     {
         var (_, probed) = Begun();
         var armor = Soldier(probed).ArmorId;
-        var rules = Rules.Replace("\narmors:\n", $"\narmors:\n  - type: {armor}\n    recovery: {{time: {{tu: 0.5}}}}\n", StringComparison.Ordinal);
+        var rules = Rules.Replace("\narmors:\n", $"\narmors:\n  - type: {armor}\n    recovery: {{time: \"return bonus;\"}}\n", StringComparison.Ordinal);
         Assert.NotEqual(Rules, rules);
         var (campaign, battle) = Begun(rules);
         Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
@@ -992,7 +1103,7 @@ public sealed class BattleFirstTurnTests
         var expected = Math.Clamp(10 + soldier.EnergyRegeneration - 10 * 20 / 100, 0, soldier.Stats.Stamina);
         var tally = battle.Tally();
         // A mind-controlled soldier counts as an alien, a summoned one not at all, and a unit over the threshold with a spawn unit still counts.
-        var controlled = new BattleUnit(910, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 10 };
+        var controlled = new BattleUnit(910, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 10, ArmorId = soldier.ArmorId };
         controlled.OriginalFaction = BattleFaction.Player;
         var summoned = new BattleUnit(911, BattleFaction.Player, BattleController.Human(0)) { Stats = soldier.Stats, SummonedPlayerUnit = true, Health = 10, ArmorId = soldier.ArmorId };
         var zombie = new BattleUnit(912, BattleFaction.Hostile, BattleController.Ai) { Stats = soldier.Stats, Health = 0, SpawnUnit = "ALIEN" };
@@ -1111,7 +1222,7 @@ public sealed class BattleFirstTurnTests
     public void SoldierBonusAndGlobalEventRecoveryAndNewTurnScriptsRefuseTheConfirmation()
     {
         // A soldier bonus the soldier has, with a scripted time recovery.
-        var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {tu: 0.5}}\n";
+        var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: \"return bonus;\"}\n";
         var (campaign, battle) = Requested(rules, adjust: static snapshot => snapshot with
         {
             Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with

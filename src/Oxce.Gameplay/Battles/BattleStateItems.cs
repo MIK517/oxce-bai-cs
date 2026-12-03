@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
@@ -39,13 +40,14 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(rules);
         var rule = rules.Items.TryGet(itemType, out var handle) ? rules.Items[handle].Value
             : throw new Generation.MapGenerationException($"Item {itemType} does not exist.");
-        var battleRule = rules.Battle.Equipment.Items.TryGetValue(itemType, out var equipment) ? equipment
+        var battleRule = rules.TryGetBattleItem(itemType, out var equipment) ? equipment
             : throw new Generation.MapGenerationException($"Item {itemType} does not exist.");
         var item = new BattleItem(id, itemType)
         {
             InventoryMoveCostPercent = battleRule.InventoryMoveCostPercent,
             AmmoQuantity = rule.ClipSize,
         };
+        item.BindRule(rules);
         if (rule.BattleType == RuntimeBattleItem.MedikitBattleType)
         {
             item.HealQuantity = battleRule.HealQuantity;
@@ -100,8 +102,8 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::save's values for one item, with the rule values its conditions read.</summary>
     private BattleItemSnapshot CaptureItem(BattleItem item)
     {
-        var battleRule = Rules?.Battle.Equipment.Items.GetValueOrDefault(item.ItemType);
-        var battleType = Rules is not null && Rules.Items.TryGet(item.ItemType, out var handle) ? Rules.Items[handle].Value.BattleType : -1;
+        var battleRule = item.HasRule ? item.BattleRule : null;
+        var battleType = item.HasRule ? item.Rule.BattleType : -1;
         // untilLastIf: the slots up to the last filled one, an empty slot as -1.
         var last = Array.FindLastIndex(item.AmmoSlots, static slot => slot is not null);
         return new BattleItemSnapshot(item.Id, item.ItemType)
@@ -113,7 +115,7 @@ internal sealed partial class BattleState
             // RuleItem's default (100) for a battle built without content.
             RuleInventoryMoveCostPercent = battleRule?.InventoryMoveCostPercent ?? 100,
             Slot = item.Slot,
-            SlotIsGrid = InventoryType(item.Slot) == RuntimeBattleInventory.Slot,
+            SlotIsGrid = SlotIsGrid(item.Slot),
             SlotX = item.SlotX,
             SlotY = item.SlotY,
             Position = item.Tile,
@@ -132,6 +134,9 @@ internal sealed partial class BattleState
             ScriptValues = Array.AsReadOnly((item.ScriptValues?.Capture() ?? []).ToArray()),
         };
     }
+
+    /// <summary>Whether a section is an inventory grid (INV_SLOT), the only kind whose item position is saved (a hand's or the ground's is arranged again).</summary>
+    internal bool SlotIsGrid(string slot) => InventoryType(slot) == RuntimeBattleInventory.Slot;
 
     // RuleInventory::getType of a section, or null for none or an unknown one.
     private int? InventoryType(string slot) =>
@@ -165,7 +170,7 @@ internal sealed partial class BattleState
             foreach (var entry in saved)
             {
                 // OxceBattleSave.Read leaves out an item whose rule is gone (the load's continue).
-                if (!rules.Items.TryGet(entry.ItemType, out _) || !rules.Battle.Equipment.Items.TryGetValue(entry.ItemType, out var battleRule))
+                if (!rules.Items.TryGet(entry.ItemType, out _) || !rules.TryGetBattleItem(entry.ItemType, out var battleRule))
                     throw new InvalidDataException($"Battle save item {entry.Id} names unknown item '{entry.ItemType}'.");
                 var item = ConstructItem(rules, entry.Id, entry.ItemType);
                 LoadItem(item, entry, battleRule, content);
@@ -206,7 +211,7 @@ internal sealed partial class BattleState
         var equipment = new Generation.UnitEquipment(this, rules, Seedless);
         foreach (var unit in _units)
             if (unit.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe))
-                equipment.RestoreSpecialWeapons(unit, unit.SoldierId is null ? rules.Battle.Equipment.Units.GetValueOrDefault(unit.UnitType) : null,
+                equipment.RestoreSpecialWeapons(unit, unit.SoldierId is null && unit.UnitRule is { } unitRule ? unitRule : null,
                     unit.SoldierId is null ? "" : unit.UnitType);
         foreach (var (saved, _) in lists)
             foreach (var entry in saved)

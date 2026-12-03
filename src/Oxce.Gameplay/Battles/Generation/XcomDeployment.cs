@@ -1,7 +1,7 @@
 using Oxce.Core.Random;
-using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles.Generation;
@@ -203,7 +203,7 @@ internal sealed class XcomDeployment
     private bool UsableInBaseDefense(CampaignState campaign, string type)
     {
         var item = _rules.Items.GetRequiredValue(type);
-        if (!_rules.Battle.Equipment.Items.TryGetValue(type, out var battle)) return false;
+        if (!_rules.TryGetBattleItem(type, out var battle)) return false;
         if (battle.IgnoreInBaseDefense || !battle.IsInventoryItem) return false;
         if (item.BattleType is RuntimeBattleItem.NoneBattleType or RuntimeBattleItem.CorpseBattleType && battle.IgnoreInCraftEquip) return false;
         var research = campaign.ArcResearch;
@@ -295,7 +295,7 @@ internal sealed class XcomDeployment
     {
         // RuleItem::getVehicleUnit: the unit of the same name as the fixed-weapon item, wearing its armor.
         if (!_rules.Items.TryGet(itemId, out var item) || _rules.Items[item].Value.VehicleArmor is not { } armor ||
-            !_rules.Battle.Equipment.Units.TryGetValue(itemId, out var unit))
+            !_rules.TryGetBattleUnit(itemId, out var unit))
             throw new MapGenerationException($"Vehicle item {itemId} has no vehicle unit.");
         // createTempUnit: the environment transforms the vehicle unit's armor.
         return new(itemId, _battle.TempUnitArmor(_rules.Armors[armor].Value), unit, ammo);

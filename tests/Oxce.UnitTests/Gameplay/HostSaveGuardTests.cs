@@ -1,0 +1,109 @@
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
+using Oxce.TestSupport;
+using Xunit;
+
+namespace Oxce.UnitTests.Gameplay;
+
+/// <summary>Phase 7 branch 6 S29 (ADR 0043): the app's save, load and exit around a session whose background command may be running (<see cref="HostSaveGuard"/>).</summary>
+public sealed class HostSaveGuardTests
+{
+    private sealed record Background : IBackgroundCommand;
+
+    private sealed class Target(Func<CampaignCommandResult> execute) : IActorCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command) => execute();
+
+        public CampaignCommandResult Execute(PlayerId actor, ICampaignCommand command) => execute();
+    }
+
+    private sealed class NoQueries : ICampaignQuery
+    {
+        public CampaignOverview QueryOverview() => throw new InvalidOperationException("read");
+
+        public CampaignStores QueryStores(int baseId) => throw new InvalidOperationException("read");
+    }
+
+    private static CampaignCommandResult Contact() => new([new UfoContactLost(7)]);
+
+    [Fact]
+    public void ASaveOrLoadWhileTheSessionIsBusyIsRefusedWithoutRunningAndRunsOnceTheRunIsCompleted()
+    {
+        var session = new CampaignSession(new Target(Contact), new NoQueries());
+        var scheduler = new ManualSessionScheduler();
+        session.Scheduler = scheduler;
+        using var one = session.Attach(new PlayerId(1));
+        var (saved, loaded) = (0, 0);
+        one.Submit(new Background());
+
+        var save = Assert.Throws<InvalidOperationException>(() => HostSaveGuard.Save(session, () => saved++));
+        var load = Assert.Throws<InvalidOperationException>(() => HostSaveGuard.Load(session, () => ++loaded));
+        Assert.Equal($"{SessionReasons.CommandRunning}: the AI's turn is running; save when it ends.", save.Message);
+        Assert.Equal($"{SessionReasons.CommandRunning}: the AI's turn is running; load when it ends.", load.Message);
+        // Finished is not completed: still refused.
+        scheduler.RunNext();
+        Assert.Throws<InvalidOperationException>(() => HostSaveGuard.Save(session, () => saved++));
+        Assert.Equal((0, 0), (saved, loaded));
+
+        session.Pump(TimeSpan.FromMilliseconds(16));
+        HostSaveGuard.Save(session, () => saved++);
+        Assert.Equal(1, HostSaveGuard.Load(session, () => ++loaded));
+        // No session attached yet (the app's load at start): never busy.
+        HostSaveGuard.Save(null, () => saved++);
+        Assert.Equal((2, 1), (saved, loaded));
+    }
+
+    [Fact]
+    public async Task TheCloseWaitsForTheRunOnItsWorkerAndCompletesItBeforeTheSave()
+    {
+        using var started = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var finished = false;
+        var target = new Target(() =>
+        {
+            started.Set();
+            if (!release.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("the test never released the worker");
+            finished = true;
+            return Contact();
+        });
+        var session = new CampaignSession(target, new NoQueries()) { Scheduler = new ThreadSessionScheduler() };
+        using var one = session.Attach(new PlayerId(1));
+        var seen = new List<(bool Finished, bool Busy)>();
+        one.Submit(new Background());
+        Assert.True(started.Wait(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
+
+        // The exit runs on another thread while the worker still holds the command; the save sees the run done and completed.
+        var close = Task.Run(() => HostSaveGuard.Close(session, () => seen.Add((Volatile.Read(ref finished), session.Busy))), TestContext.Current.CancellationToken);
+        // The close blocks on the held worker: it cannot end before the release.
+        Assert.NotSame(close, await Task.WhenAny(close, Task.Delay(200, TestContext.Current.CancellationToken)));
+        release.Set();
+        var failure = await close.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Null(failure);
+        Assert.Equal([(true, false)], seen);
+        Assert.False(session.Busy);
+    }
+
+    [Fact]
+    public void NoSaveFollowsAnExceptionThatEscapedTheRunAndARefusedSaveIsReported()
+    {
+        var session = new CampaignSession(new Target(static () => throw new InvalidOperationException("escaped")), new NoQueries());
+        var scheduler = new ManualSessionScheduler();
+        session.Scheduler = scheduler;
+        using var one = session.Attach(new PlayerId(1));
+        var saved = 0;
+        one.Submit(new Background());
+        scheduler.RunNext();
+
+        Assert.Equal("The running command failed and no save was written: InvalidOperationException: escaped", HostSaveGuard.Close(session, () => saved++));
+        Assert.Equal(0, saved);
+        Assert.False(session.Busy);
+
+        // With no run, the save runs; a save the campaign refuses (a pending acknowledgement) is the line to report.
+        Assert.Null(HostSaveGuard.Close(session, () => saved++));
+        Assert.Equal(1, saved);
+        Assert.Equal("The campaign was not saved", HostSaveGuard.Close(session, static () => throw new InvalidOperationException("The campaign was not saved")));
+        Assert.Null(HostSaveGuard.Close(null, null));
+    }
+}

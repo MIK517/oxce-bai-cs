@@ -1,11 +1,12 @@
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using static Oxce.Gameplay.Battles.BattleBigWalls;
 
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// The kind of power <c>TileEngine::blockage</c> measures: <c>DT_NONE</c> (light and sight, the map data's vision block), <c>DT_SMOKE</c>
-/// and any other damage type (<c>DT_IN</c> and the rest, the high explosive block at the default <c>battleTerrainSquishyness</c> of 1).
+/// and any other damage type (<c>DT_IN</c> and the rest, the high explosive block under <c>battleTerrainSquishyness</c>).
 /// </summary>
 internal enum BattleBlockType
 {
@@ -28,12 +29,12 @@ internal static class BattleBlockage
     private const BattleTilePart North = BattleTilePart.NorthWall;
     private const BattleTilePart Obj = BattleTilePart.ObjectPart;
 
-    /// <summary>MapData::getBlock(type) at the default terrain squishyness.</summary>
-    private static int BlockOf(BattleMapData data, BattleBlockType type) => type switch
+    /// <summary>MapData::getBlock(type), the damage block under the battle's terrain squishyness.</summary>
+    private static int BlockOf(BattleMap map, BattleMapData data, BattleBlockType type) => type switch
     {
         BattleBlockType.None => data.Block(1),
         BattleBlockType.Smoke => data.Block(3),
-        _ => data.Block(2),
+        _ => map.DamageBlockOf(data),
     };
 
     /// <summary>
@@ -84,16 +85,16 @@ internal static class BattleBlockage
                         break;
                 }
             }
-            else if (part == BattleTilePart.Floor && BlockOf(data, type) == 0)
+            else if (part == BattleTilePart.Floor && BlockOf(map, data, type) == 0)
             {
-                if (type != BattleBlockType.None) blockage += data.Armor;
+                if (type != BattleBlockType.None) blockage += map.ArmorOf(data);
                 else if (!data.HasNoFloor) return 256;
             }
             if (check)
             {
                 // -1 is a regular wall, anything over 0 a big wall.
                 if (type == BattleBlockType.Smoke && wall != 0 && !map.IsUfoDoorOpen(tile, part)) return 256;
-                blockage += BlockOf(data, type);
+                blockage += BlockOf(map, data, type);
             }
         }
         // An open UFO door is still closed behind the scenes, so it is told apart here.

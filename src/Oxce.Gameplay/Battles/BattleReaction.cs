@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -25,13 +26,13 @@ internal sealed partial class BattleState
 {
     /// <summary>BattleUnit::getSpecialWeapon(type): the first special weapon of the unit of that battle type.</summary>
     private BattleItem? SpecialWeapon(BattleUnit unit, int battleType) =>
-        SpecialWeapons(unit).FirstOrDefault(special => ItemRuleOf(special.ItemType).BattleType == battleType);
+        SpecialWeapons(unit).FirstOrDefault(special => special.Rule.BattleType == battleType);
 
     /// <summary>BattleUnit::getUtilityWeapon(type): the weapon of that battle type in the right hand, else the left, else a special weapon.</summary>
     private BattleItem? UtilityWeapon(BattleUnit unit, int battleType)
     {
-        if (HandWeapon(unit, RightHand) is { } right && ItemRuleOf(right.ItemType).BattleType == battleType) return right;
-        if (HandWeapon(unit, LeftHand) is { } left && ItemRuleOf(left.ItemType).BattleType == battleType) return left;
+        if (HandWeapon(unit, RightHand) is { } right && right.Rule.BattleType == battleType) return right;
+        if (HandWeapon(unit, LeftHand) is { } left && left.Rule.BattleType == battleType) return left;
         return SpecialWeapon(unit, battleType);
     }
 
@@ -49,7 +50,7 @@ internal sealed partial class BattleState
     private BattleItem? FirstEmptyHandSpecialWeapon(BattleUnit unit, int[] types, bool shown)
     {
         foreach (var type in types)
-            if (SpecialWeapon(unit, type) is { } special && RequiredRules.Battle.Equipment.Items[special.ItemType].Combat is var combat && combat.SpecialUseEmptyHand &&
+            if (SpecialWeapon(unit, type) is { } special && special.BattleRule.Combat is var combat && combat.SpecialUseEmptyHand &&
                 (!shown || combat.SpecialUseEmptyHandShow)) return special;
         return null;
     }
@@ -66,13 +67,13 @@ internal sealed partial class BattleState
         {
             weapon = EmptyHandWeapon(unit);
             // Only a melee weapon or a firearm: a psi amp has neither a hit nor a snap shot.
-            if (weapon is not null && ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.PsiAmpBattleType) weapon = null;
+            if (weapon is not null && weapon.Rule.BattleType == RuntimeBattleItem.PsiAmpBattleType) weapon = null;
         }
         if (weapon is null) return null;
-        if (ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.MeleeBattleType) return weapon;
+        if (weapon.Rule.BattleType == RuntimeBattleItem.MeleeBattleType) return weapon;
         // ignore weapons without ammo (rules out grenades)
         if (!HaveAnyAmmo(weapon)) return null;
-        return unit.ActionCost(RequiredRules.Battle.Equipment.Items[weapon.ItemType].ActionCosts, BattleActionType.SnapShot).Time > 0 ? weapon : null;
+        return unit.ActionCost(weapon.BattleRule.ActionCosts, BattleActionType.SnapShot).Time > 0 ? weapon : null;
     }
 
     /// <summary>
@@ -135,7 +136,7 @@ internal sealed partial class BattleState
 
             if (CanUseWeapon(ResearchGate, weapon, unit, false, BattleActionType.SnapShot).Usable &&
                 // has a gun capable of snap shot with ammo
-                ItemRuleOf(weapon.ItemType).BattleType == RuntimeBattleItem.FirearmBattleType &&
+                weapon.Rule.BattleType == RuntimeBattleItem.FirearmBattleType &&
                 !IsOutOfRange(weapon, DistanceSquaredBetween(unit.RequiredPosition, target.RequiredPosition)) &&
                 AmmoForActionWithMessage(weapon, SnapActionIndex, out _, out _) is not null &&
                 BattleActionCost.For(RequiredRules, BattleActionType.SnapShot, unit, weapon).HaveTimeUnits())

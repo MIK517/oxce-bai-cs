@@ -48,6 +48,20 @@ public sealed record CampaignCombatSettings
     public int AiTargetWeightAsFriendly { get; init; } = -200;
     public int AiTargetWeightAsNeutral { get; init; } = -100;
 
+    /// <summary>Mod::getAITargetWeightThreatThreshold (<c>ai.targetWeightThreatThreshold</c>): a target weighs more than this to count as a threat (spotters of a position).</summary>
+    public int AiTargetWeightThreatThreshold { get; init; } = 50;
+
+    /// <summary>Mod::getAIExtendedFireModeChoice and getAIDestroyBaseFacilities (<c>ai.extendedFireModeChoice</c>, <c>ai.destroyBaseFacilities</c>).</summary>
+    public bool AiExtendedFireModeChoice { get; init; }
+    public bool AiDestroyBaseFacilities { get; init; }
+
+    /// <summary>Mod::getAIRespectMaxRange (<c>ai.respectMaxRange</c>): the classic AI does not shoot a target past its weapon's range.</summary>
+    public bool AiRespectMaxRange { get; init; }
+
+    /// <summary>Mod::getAIFireChoiceIntelCoeff and getAIFireChoiceAggroCoeff (<c>ai.fireChoiceIntelCoeff</c>, <c>fireChoiceAggroCoeff</c>): the random spread of a firing mode's score per point of missing intelligence, and the auto shot's bonus per point of aggression above 1 (percent).</summary>
+    public int AiFireChoiceIntelCoeff { get; init; } = 5;
+    public int AiFireChoiceAggroCoeff { get; init; } = 5;
+
     /// <summary>
     /// Mod::getAIUseDelayBlaster, Firearm, Grenade, Proxy, Melee, Psionic and Medikit (<c>ai.useDelay*</c>, the legacy <c>turnAIUseBlaster</c> and
     /// <c>turnAIUseGrenade</c>, and <c>ai.aiUseDelayProxy</c> as the reference spells it).
@@ -62,6 +76,9 @@ public sealed record CampaignCombatSettings
 
     /// <summary>Mod::getTuRecoveryWakeUpNewTurn (<c>tuRecoveryWakeUpNewTurn</c>): the percentage of time units a unit that wakes up at the new turn recovers.</summary>
     public int TuRecoveryWakeUpNewTurn { get; init; } = 100;
+
+    /// <summary>Mod::getSurrenderMode (<c>surrenderMode</c>, 0 off): 1 a panicking or berserk unit that can surrender does, 2 one that wants to, 3 one with empty hands that wants to.</summary>
+    public int SurrenderMode { get; init; }
 
     /// <summary>Mod::getStunningImprovesMorale and getStatisticalBulletConservation.</summary>
     public bool StunningImprovesMorale { get; init; }

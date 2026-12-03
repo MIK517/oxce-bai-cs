@@ -2,6 +2,7 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
@@ -511,6 +512,12 @@ public sealed class BattleMeleeTests
         var diagonal = Wall1();
         diagonal.Soldier.SetDirection(3);
         Assert.False(diagonal.Battle.ValidTerrainMeleeRange(diagonal.Soldier, null, false, out _, out _));
+        Assert.False(diagonal.Battle.ValidTerrainMeleeRange(diagonal.Soldier, null, true, out _, out _));
+        // Under a mod's fixed diagTerrainMelee it does: facing south-east, the wall object east of the unit is beside the diagonal, which Alt's helper tries last.
+        diagonal.Battle.Options = diagonal.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { ["diagTerrainMelee"] = "true" });
+        Assert.False(diagonal.Battle.ValidTerrainMeleeRange(diagonal.Soldier, null, false, out _, out _));
+        Assert.True(diagonal.Battle.ValidTerrainMeleeRange(diagonal.Soldier, null, true, out var target, out var part));
+        Assert.Equal((new BattlePosition(11, 10, 0), (int)BattleTilePart.ObjectPart), (target, part));
     }
 
     [Fact]
@@ -619,6 +626,116 @@ public sealed class BattleMeleeTests
                 Assert.Equal(directions.Contains(direction), strikes);
                 if (strikes) Assert.Equal((new BattlePosition(10, 10, 0), (int)BattleTilePart.ObjectPart), (target, part));
             }
+        }
+    }
+
+    private static Arena Diagonal1(int direction, bool diagonal = true)
+    {
+        var arena = Open1(direction);
+        arena.Battle.Options = arena.Battle.Options with { DiagTerrainMelee = diagonal };
+        return arena;
+    }
+
+    [Fact]
+    public void UnderDiagTerrainMeleeEachDiagonalLooksForItsWallsInTheReferencesOrder()
+    {
+        // TileEngine::validTerrainMeleeRange's four wall checks of each diagonal (TileEngine.cpp:6095-6127) for a small unit at (10, 10), in their order: each
+        // wall alone is struck, and of two walls on different tiles the earlier check's is struck. (The test walls fill their tiles for lines of fire, so a wall
+        // on the unit's own tile, a second wall of the same tile, or a wall on the side tile the line to a part of the diagonal tile crosses (south-east: the
+        // west wall behind (10, 11), the north wall behind (11, 10)) hides the other from the line check: those pairs say nothing about the order.)
+        (int Direction, (int X, int Y, BattleTilePart Part)[] Walls, (int X, int Y, BattleTilePart Part) Missed, (int Earlier, int Later)[] Pairs)[] rows =
+        [
+            (1, [(11, 9, BattleTilePart.WestWall), (11, 10, BattleTilePart.NorthWall), (10, 10, BattleTilePart.NorthWall), (11, 10, BattleTilePart.WestWall)], (11, 9, BattleTilePart.NorthWall),
+                [(0, 1), (0, 3)]),
+            (3, [(11, 11, BattleTilePart.WestWall), (11, 11, BattleTilePart.NorthWall), (10, 11, BattleTilePart.NorthWall), (11, 10, BattleTilePart.WestWall)], (11, 10, BattleTilePart.NorthWall),
+                [(0, 3), (1, 2), (2, 3)]),
+            (5, [(9, 11, BattleTilePart.NorthWall), (10, 11, BattleTilePart.NorthWall), (10, 11, BattleTilePart.WestWall), (10, 10, BattleTilePart.WestWall)], (9, 11, BattleTilePart.WestWall),
+                [(0, 1), (0, 2)]),
+            (7, [(10, 9, BattleTilePart.WestWall), (9, 10, BattleTilePart.NorthWall), (10, 10, BattleTilePart.NorthWall), (10, 10, BattleTilePart.WestWall)], (9, 9, BattleTilePart.NorthWall),
+                [(0, 1)]),
+        ];
+        foreach (var (direction, walls, missed, pairs) in rows)
+        {
+            foreach (var (x, y, part) in walls)
+            {
+                var alone = Diagonal1(direction);
+                alone.Put(x, y, 0, part, SolidWall);
+                Assert.True(Strike(alone, out var target, out var tilePart), $"direction {direction} {part} at {x},{y}");
+                Assert.Equal((new BattlePosition(x, y, 0), (int)part), (target, tilePart));
+                // Without the option no diagonal strikes.
+                var off = Diagonal1(direction, diagonal: false);
+                off.Put(x, y, 0, part, SolidWall);
+                Assert.False(Strike(off, alt: true), $"direction {direction} off");
+            }
+            var other = Diagonal1(direction);
+            other.Put(missed.X, missed.Y, 0, missed.Part, SolidWall);
+            Assert.False(Strike(other), $"direction {direction} {missed.Part} at {missed.X},{missed.Y}");
+            foreach (var (earlier, later) in pairs)
+            {
+                var (first, second) = (walls[earlier], walls[later]);
+                var pair = Diagonal1(direction);
+                pair.Put(first.X, first.Y, 0, first.Part, SolidWall);
+                pair.Put(second.X, second.Y, 0, second.Part, SolidWall);
+                Assert.True(Strike(pair, out var target, out var tilePart), $"direction {direction} checks {earlier} and {later}");
+                Assert.Equal((new BattlePosition(first.X, first.Y, 0), (int)first.Part), (target, tilePart));
+            }
+        }
+    }
+
+    [Fact]
+    public void UnderDiagTerrainMeleeAnObjectOnTheOwnTileIsStruckByItsDiagonalBigWallAndAltLiftsTheCheck()
+    {
+        // The big wall table of the own tile's object (TileEngine.cpp:6048-6058): 1 and 5 strike a north-west to south-east wall, 3 a north-east to south-west
+        // or an east and south one, 7 a north-east to south-west or a west and north one. With the option, Alt lifts the check for every direction.
+        (int Record, int[] Directions)[] objects =
+        [
+            (BigNwse, [1, 5]),
+            (BigNesw, [3, 7]),
+            (BigEastSouth, [2, 3, 4]),
+            (BigWestNorth, [0, 6, 7]),
+            (BigNorth, [0]),
+        ];
+        foreach (var (record, directions) in objects)
+            for (var direction = 0; direction < 8; direction++)
+            {
+                var arena = Diagonal1(direction);
+                arena.Put(10, 10, 0, BattleTilePart.ObjectPart, record);
+                Assert.Equal(directions.Contains(direction), Strike(arena));
+                Assert.True(Strike(arena, out var target, out var part, alt: true), $"record {record} direction {direction} with Alt");
+                Assert.Equal((new BattlePosition(10, 10, 0), (int)BattleTilePart.ObjectPart), (target, part));
+                // Without the option Alt lifts nothing (and no diagonal strikes).
+                var off = Diagonal1(direction, diagonal: false);
+                off.Put(10, 10, 0, BattleTilePart.ObjectPart, record);
+                Assert.Equal(direction % 2 == 0 && directions.Contains(direction), Strike(off, alt: true));
+            }
+    }
+
+    [Fact]
+    public void UnderDiagTerrainMeleeAltsHelperStrikesTheObjectsBesideEachDiagonal()
+    {
+        // The diagonal helper (TileEngine.cpp:6138-6145): with Alt, the objects on the two tiles beside the diagonal, the second neighbouring tile's first.
+        (int Direction, (int X, int Y) Second, (int X, int Y) Third)[] rows =
+        [
+            (1, (10, 9), (11, 10)),
+            (3, (11, 10), (10, 11)),
+            (5, (10, 11), (9, 10)),
+            (7, (9, 10), (10, 9)),
+        ];
+        foreach (var (direction, second, third) in rows)
+        {
+            foreach (var (x, y) in new[] { second, third })
+            {
+                var arena = Diagonal1(direction);
+                arena.Put(x, y, 0, BattleTilePart.ObjectPart, Wall);
+                Assert.False(Strike(arena), $"direction {direction} without Alt");
+                Assert.True(Strike(arena, out var target, out var part, alt: true), $"direction {direction} at {x},{y}");
+                Assert.Equal((new BattlePosition(x, y, 0), (int)BattleTilePart.ObjectPart), (target, part));
+            }
+            var both = Diagonal1(direction);
+            both.Put(second.X, second.Y, 0, BattleTilePart.ObjectPart, Wall);
+            both.Put(third.X, third.Y, 0, BattleTilePart.ObjectPart, Wall);
+            Assert.True(Strike(both, out var first, out _, alt: true));
+            Assert.Equal(new BattlePosition(second.X, second.Y, 0), first);
         }
     }
 

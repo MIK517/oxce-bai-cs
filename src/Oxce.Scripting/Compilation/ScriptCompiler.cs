@@ -14,6 +14,27 @@ public sealed class ScriptCompiler
     private static readonly ScriptTypeDefinition ScalarType =
         new(ScriptPrimitiveTypes.Scalar, "int", sizeof(int), sizeof(int));
 
+    /// <summary>
+    /// Catalog bindings whose native declaration has a <c>UnitFaction</c> parameter. The metadata leaves that enum out, and the reference's overload
+    /// resolution (<c>overloadCustomProc</c>) can never match it, so a script that calls one does not compile there: here it is an unknown operation.
+    /// </summary>
+    public static IReadOnlySet<string> ReferenceUncallableBindings { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "BattleUnit.getTurnsSinceSpottedByFaction",
+        "BattleUnit.getTurnsLeftSpottedForSnipersByFaction",
+        "BattleUnit.setTurnsSinceSpottedByFaction",
+        "BattleUnit.setTTurnsLeftSpottedForSnipersByFaction",
+    };
+
+    private ScriptTypeId? _positionType;
+
+    /// <summary>A <c>Position</c> local or argument: three registers that move, clear and swap together.</summary>
+    private bool IsPositionValue(ScriptTypeRef type)
+    {
+        _positionType ??= _definition.ApiCatalog.TryGetType("Position", out var position) ? position!.Id : default(ScriptTypeId);
+        return type.Id == _positionType && !type.IsReference;
+    }
+
     private readonly ScriptParserDefinition _definition;
     private readonly ScriptCompilerOptions _options;
     private readonly List<DiagnosticEvent> _diagnostics = [];
@@ -233,7 +254,9 @@ public sealed class ScriptCompiler
         }
         if (statement.Arguments.Count == typeTokenCount + 1)
         {
-            Emit(CoreScriptOperation.Clear, statement.Span, [ScriptOperand.Register(offset)]);
+            // A Position is three registers.
+            for (var part = 0; part < (IsPositionValue(type) ? 3 : 1); part++)
+                Emit(CoreScriptOperation.Clear, statement.Span, [ScriptOperand.Register(offset + part * sizeof(int))]);
             return;
         }
 
@@ -252,6 +275,14 @@ public sealed class ScriptCompiler
         {
             Error(ScriptDiagnosticCodes.InvalidDeclaration,
                 $"Initializer for variable '{name}' is incompatible with its declared type.", initializerToken.Span);
+            return;
+        }
+        if (IsPositionValue(type) && initializer.Operand.Kind == ScriptOperandKind.Register)
+        {
+            // set Position Position copies the whole value (BindSet<Position>).
+            for (var part = 0; part < 3; part++)
+                Emit(CoreScriptOperation.Set, statement.Span,
+                    [ScriptOperand.Register(offset + part * sizeof(int)), ScriptOperand.Register(initializer.Operand.Scalar + part * sizeof(int))]);
             return;
         }
         Emit(CoreScriptOperation.Set, statement.Span, [ScriptOperand.Register(offset), initializer.Operand]);
@@ -652,6 +683,16 @@ public sealed class ScriptCompiler
             Emit(CoreScriptOperation.Set, statement.Span, [arguments[0], ScriptOperand.TextValue("")]);
             return;
         }
+        if (operation is CoreScriptOperation.Clear or CoreScriptOperation.Swap && typedArguments.Length == expected &&
+            typedArguments.All(argument => IsPositionValue(argument.Type)) &&
+            arguments.All(static argument => argument.Kind == ScriptOperandKind.Register) &&
+            typedArguments.All(static argument => argument.Type.IsWritable))
+        {
+            // clear and swap of a Position act on its three registers.
+            for (var part = 0; part < 3; part++)
+                Emit(operation, statement.Span, arguments.Select(argument => ScriptOperand.Register(argument.Scalar + part * sizeof(int))));
+            return;
+        }
         var coreCompatible = arguments.Length == expected &&
             (expected == 0 || arguments[0].Kind == ScriptOperandKind.Register) &&
             (operation != CoreScriptOperation.Swap || arguments[1].Kind == ScriptOperandKind.Register) &&
@@ -723,7 +764,7 @@ public sealed class ScriptCompiler
             arguments.Add(new TypedOperand(ScriptOperand.Register(receiverOffset), receiver.Type));
         }
         var candidates = _definition.ApiCatalog.GetBindings(operationName, _definition.ParserGroups);
-        if (candidates.Count == 0)
+        if (candidates.Count == 0 || ReferenceUncallableBindings.Contains(operationName))
         {
             Error(ScriptDiagnosticCodes.UnknownOperation,
                 $"Invalid operation '{statement.Operation.Lexeme}'.",
@@ -861,8 +902,16 @@ public sealed class ScriptCompiler
                 return [];
             }
             result.Add(ScriptOperand.IntegerValue((int)condition));
-            result.Add(ReadValue(arguments[index + 1]));
-            result.Add(ReadValue(arguments[index + 2]));
+            var left = ReadTypedValue(arguments[index + 1]);
+            var right = ReadTypedValue(arguments[index + 2]);
+            if (!HasErrors && (IsPositionValue(left.Type) || IsPositionValue(right.Type)))
+            {
+                // The reference compares Positions (test_eq); a condition here compares scalars and references only.
+                Error(ScriptDiagnosticCodes.InvalidArguments, $"Condition '{arguments[index].Lexeme}' cannot compare Position values yet.", arguments[index].Span);
+                return [];
+            }
+            result.Add(left.Operand);
+            result.Add(right.Operand);
         }
         return result.ToArray();
     }

@@ -4,10 +4,19 @@ using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.EquipmentProduction;
+using Oxce.Mods.Rulesets.PersonnelTactical;
 
 namespace Oxce.Mods.Rulesets.Runtime;
 
 public sealed record RuntimeIdentityRule(string Id);
+
+/// <summary>
+/// <c>RuleSkill</c> as the battle reads it: the action the skill targets (<c>BattleActionType</c>), the item battle type it looks for, whether it needs psi skill, whether the weapon search
+/// stops at the hands (<c>checkHandsOnly</c> for the named items, <c>checkHandsOnly2</c> for the battle type), its cost and flat flags (<c>RuleItemUseCost</c> <c>Use</c>), and the item types and soldier
+/// bonuses it needs. The skill's script and script values are not here (a script is a tactical script binding, branch 8).
+/// </summary>
+public sealed record RuntimeSkillRule(string Id, int TargetMode, int BattleType, bool IsPsiRequired, bool CheckHandsOnly, bool CheckHandsOnly2, RuntimeUseCost Cost, RuntimeUseFlat Flat,
+    IReadOnlyList<string> CompatibleWeapons, IReadOnlyList<string> RequiredBonuses);
 
 /// <summary>Immutable inventory metadata for read-only rule scripts.</summary>
 public sealed record RuntimeInventoryRule(string Id, int Type, int Hand)
@@ -22,6 +31,18 @@ public sealed record RuntimeUnitRule(string Type)
     public RuleHandle<UnitRuleFamily>? SpawnUnit { get; init; }
     public RuleHandle<ItemRuleFamily>? LiveAlien { get; init; }
     public RuleHandle<ItemRuleFamily>? CivilianRecoveryItem { get; init; }
+
+    private readonly RuntimeBattleUnitRule? _battle;
+
+    /// <summary>The battle's fields of the unit rule, projected with the family (see <see cref="RuntimeBattleUnitRule"/>).</summary>
+    public RuntimeBattleUnitRule Battle
+    {
+        get => _battle ?? throw new InvalidOperationException($"Unit rule {Type} has no battle projection.");
+        init => _battle = value;
+    }
+
+    /// <summary>Prints the type only: the record's own printing would read <see cref="Battle"/>, which throws on a projection built by hand.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Type = ").Append(Type); return true; }
 }
 
 public sealed record RuntimeResearchRule(
@@ -369,6 +390,18 @@ public sealed record RuntimeItemRule(
     public int PrisonType { get; init; }
     public int MonthlyMaintenance { get; init; }
     public int MonthlySalary { get; init; }
+
+    private readonly RuntimeBattleItem? _battle;
+
+    /// <summary>The battle's fields of the item rule, projected with the family (see <see cref="RuntimeBattleItem"/>).</summary>
+    public RuntimeBattleItem Battle
+    {
+        get => _battle ?? throw new InvalidOperationException($"Item rule {Type} has no battle projection.");
+        init => _battle = value;
+    }
+
+    /// <summary>Prints the type only: the record's own printing would read <see cref="Battle"/>, which throws on a projection built by hand.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Type = ").Append(Type); return true; }
 }
 
 public sealed record RuntimeArmorRule(
@@ -387,6 +420,18 @@ public sealed record RuntimeArmorRule(
     public int Group { get; init; }
     public IReadOnlyDictionary<string, short> Stats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public RuntimeArmorScriptFields Script { get; init; } = RuntimeArmorScriptFields.Default;
+
+    private readonly RuntimeBattleArmor? _battle;
+
+    /// <summary>The battle's fields of the armor rule, projected with the family (see <see cref="RuntimeBattleArmor"/>).</summary>
+    public RuntimeBattleArmor Battle
+    {
+        get => _battle ?? throw new InvalidOperationException($"Armor rule {Type} has no battle projection.");
+        init => _battle = value;
+    }
+
+    /// <summary>Prints the type only: the record's own printing would read <see cref="Battle"/>, which throws on a projection built by hand.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Type = ").Append(Type); return true; }
 }
 
 /// <summary>
@@ -467,6 +512,9 @@ public sealed record RuntimeSoldierBonusRule(int ListOrder, IReadOnlyDictionary<
     public int PsiVision { get; init; }
     public int VisibilityThroughSmoke { get; init; }
     public int VisibilityThroughFire { get; init; }
+
+    /// <summary>RuleSoldierBonus's <c>recovery</c> bonuses (time units, energy, morale, health, mana and stun).</summary>
+    public RecoveryStatBonuses Recovery { get; init; } = RecoveryStatBonuses.SoldierDefault;
 }
 public sealed record RuntimeSoldierTransformationRule(
     IReadOnlyDictionary<string, string> Strings,
@@ -573,6 +621,9 @@ public sealed record RuntimeCampaignSettings(
 
     /// <summary>Mod::EXTENDED_MELEE_REACTIONS (<c>extendedMeleeReactions</c>): 0 none, 1 melee reactions in reach, 2 also when attacked from any side.</summary>
     public int ExtendedMeleeReactions { get; init; }
+
+    /// <summary>Mod::EXTENDED_BERSERK_WITH_AIMED (<c>extendedBerserkWithAimed</c>): 0 never an aimed shot for a berserk unit, 1 with a weapon without waypoints, 2 any weapon.</summary>
+    public int ExtendedBerserkWithAimed { get; init; }
 
     /// <summary>Mod::getTooMuchSmokeThreshold, getMaxStaticLightDistance, getMaxDynamicLightDistance and getEnhancedLighting.</summary>
     public int TooMuchSmokeThreshold { get; init; } = 10;

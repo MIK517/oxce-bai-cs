@@ -2,7 +2,9 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Savegames.Oxce;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
 using static Oxce.CompatibilityTests.BattleStartTests;
@@ -94,7 +96,7 @@ public sealed class BattleLightingTests
         var corner = 29;
         foreach (var unit in battle.Units.Where(unit => unit != soldier)) battle.SetTile(unit, new BattlePosition(corner--, 29, 0));
         battle.SetTile(soldier, new BattlePosition(25, 25, 0));
-        battle.TogglePersonalLight = personalLight;
+        (battle.TogglePersonalLight, battle.PersonalLighting) = (personalLight, personalLight);
         arena.Relight();
         return arena;
     }
@@ -120,6 +122,14 @@ public sealed class BattleLightingTests
         arena.Put(9, 5, 0, BattleTilePart.WestWall, Pane);
         Assert.Equal(0, BattleBlockage.HorizontalBlockage(arena.Map, arena.Tile(8, 5), arena.Tile(9, 5), BattleBlockType.None));
         Assert.Equal(50, BattleBlockage.HorizontalBlockage(arena.Map, arena.Tile(8, 5), arena.Tile(9, 5), BattleBlockType.Damage));
+        // Options::battleTerrainSquishyness (MapData::getBlock and getArmor): 3 caps the block and the armor at 25, 0 makes both 255; sight is not touched.
+        var pane = arena.Map.MapData(arena.Tile(9, 5), BattleTilePart.WestWall)!;
+        arena.Map.TerrainSquishyness = 3;
+        Assert.Equal((25, 0, Math.Min(pane.Armor, 25)), (BattleBlockage.HorizontalBlockage(arena.Map, arena.Tile(8, 5), arena.Tile(9, 5), BattleBlockType.Damage),
+            BattleBlockage.HorizontalBlockage(arena.Map, arena.Tile(8, 5), arena.Tile(9, 5), BattleBlockType.None), arena.Map.ArmorOf(pane)));
+        arena.Map.TerrainSquishyness = 0;
+        Assert.Equal((255, 255), (BattleBlockage.HorizontalBlockage(arena.Map, arena.Tile(8, 5), arena.Tile(9, 5), BattleBlockType.Damage), arena.Map.ArmorOf(pane)));
+        arena.Map.TerrainSquishyness = 1;
         // Outside the map is a solid stop; a tile that is not a neighbour on the level above has none; the same tile blocks nothing.
         Assert.Equal(255, BattleBlockage.HorizontalBlockage(arena.Map, arena.Tile(0, 0), -1, BattleBlockType.None));
         Assert.Equal(255, BattleBlockage.Blockage(arena.Map, -1, BattleTilePart.Floor, BattleBlockType.None));
@@ -374,7 +384,7 @@ public sealed class BattleLightingTests
         var fused = arena.Drop("FLARE_FUSED", 15, 15);
         arena.Relight();
         Assert.Equal(15, arena.Shade(15, 15));
-        fused.SetFuseTimer(2, arena.Rules.Battle.Equipment.Items["FLARE_FUSED"]);
+        fused.SetFuseTimer(2, arena.Rules.BattleItem("FLARE_FUSED"));
         arena.Battle.CalculateLighting(BattleLightLayer.Items, fused.Tile);
         Assert.Equal(9, arena.Shade(15, 15));
         // Anything else lying there does not glow.
@@ -659,8 +669,8 @@ public sealed class BattleLightingTests
         // flat hundred at 5 percent adds 5. A flare nobody carried (no unit to read) keeps its power.
         var strength = Flat(flares: false, edit: static rules => Replaced(WithFlares(rules), "power: 8", "power: 8\n    strengthApplied: true"));
         strength.Soldier.Stats = strength.Soldier.Stats with { Strength = 4 };
-        Assert.True(strength.Rules.Battle.Equipment.Items["FLARE"].StrengthApplied);
-        Assert.Equal([("strength", 1f)], strength.Rules.Battle.Equipment.Items["FLARE"].Combat.StatBonuses.Damage.Terms.Select(static term => (term.Stat, term.Coefficients.Single())));
+        Assert.True(strength.Rules.BattleItem("FLARE").StrengthApplied);
+        Assert.Equal([("strength", 1f)], strength.Rules.BattleItem("FLARE").Combat.StatBonuses.Damage.Terms.Select(static term => (term.Stat, term.Coefficients.Single())));
         var carried = strength.Drop("FLARE", 5, 5);
         carried.PreviousOwnerUnitId = strength.Soldier.Id;
         strength.Drop("FLARE", 15, 15);
@@ -754,6 +764,51 @@ public sealed class BattleLightingTests
         Assert.Equal(Shades(battle), Shades(again));
         for (var tile = 0; tile < battle.Map.TileCount; tile++)
             Assert.Equal(battle.Map.LightCache(tile), again.Map.LightCache(tile));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void AModsFixedToggleTypeKeepsThePersonalLightWithTheBattleWithTheCampaignOrNowhere(int type)
+    {
+        // oxceTogglePersonalLightType is a HIDDEN option, which Mod::loadAll still fixes: TileEngine::TileEngine starts the personal light from the battle's
+        // saved toggle at 1, from the campaign's (SavedGame::getTogglePersonalLight) at 2 and on at any other value, and togglePersonalLighting writes it
+        // back to the same place.
+        var rules = WithShade(Rules, 12) + $"\nfixedUserOptions:\n  oxceTogglePersonalLightType: {type}\n";
+        var (battleKeeps, campaignKeeps) = (type == 1, type == 2);
+        var (campaign, battle, soldier, _) = Open(rules, Terrain);
+        Assert.Equal(type, battle.Options.TogglePersonalLightType);
+        var at = soldier.Position!.Value;
+        Assert.True(battle.PersonalLighting);
+        Assert.Equal(0, battle.TileShade(at));
+        battle.TogglePersonalLighting();
+        Assert.False(battle.PersonalLighting);
+        Assert.Equal(12, battle.TileShade(at));
+        Assert.Equal((!battleKeeps, !campaignKeeps), (battle.TogglePersonalLight, campaign.TogglePersonalLight));
+
+        // SavedGame::save writes the campaign's toggle beside the battle's: the load's tile engine starts dark only where the type keeps the toggle.
+        var text = OxceSaveAdapter.EmitNewCampaign(campaign.Capture());
+        var loaded = OxceSaveAdapter.Load(text, "light.sav", campaign.Content, new SplitMix64RandomSource(5),
+            new(campaign.Identity.MasterId, campaign.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = TerrainFiles(Terrain) }).Campaign;
+        Assert.Equal(!campaignKeeps, loaded.TogglePersonalLight);
+        var again = Battle(loaded);
+        Assert.Equal(!battleKeeps, again.TogglePersonalLight);
+        Assert.Equal(!(battleKeeps || campaignKeeps), again.PersonalLighting);
+        Assert.Equal(battleKeeps || campaignKeeps ? 12 : 0, again.TileShade(again.UnitById(soldier.Id)!.Position!.Value));
+        // A toggle of the loaded battle writes the light back where the type keeps it.
+        again.TogglePersonalLighting();
+        Assert.Equal((battleKeeps || campaignKeeps, true, true), (again.PersonalLighting, again.TogglePersonalLight, loaded.TogglePersonalLight));
+
+        // A new battle of a campaign whose toggle is off starts dark only at 2.
+        var (fresh, _) = Requested(rules, "UFO_SUITED");
+        fresh.BattleTerrainFiles = TerrainFiles(Terrain);
+        fresh.TogglePersonalLight = false;
+        Started(fresh);
+        var generated = Battle(fresh);
+        Assert.Equal(!campaignKeeps, generated.PersonalLighting);
+        Assert.True(generated.TogglePersonalLight);
     }
 
     [Fact]

@@ -1,27 +1,8 @@
-using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
-
-/// <summary>What a unit's try at a door did (the result of <c>TileEngine::unitOpensDoor</c>).</summary>
-public enum BattleDoorResult
-{
-    /// <summary>-1: no door to open (or one the unit cannot open: a big unit at a swinging door, a unit standing in the doorway).</summary>
-    None,
-
-    /// <summary>0: a swinging door opened.</summary>
-    Opened,
-
-    /// <summary>1: a UFO door (and the UFO doors next to it) opened. The reference animates this over frames; the port opens it at once.</summary>
-    UfoDoorOpened,
-
-    /// <summary>4: the unit has not enough time units (or energy) for the door; nothing changed.</summary>
-    NotEnoughTimeUnits,
-
-    /// <summary>5: opening it would break the time units reserved for the unit's weapon or kneeling; the door is open but nothing was paid.</summary>
-    ReservedTimeUnits,
-}
 
 /// <summary>What <see cref="BattleState.UnitOpensDoor"/> did.</summary>
 internal readonly record struct BattleDoorAttempt(BattleDoorResult Result, int DoorsOpened, BattlePosition? Centre, int TimeUnitsSpent, bool Changed)
@@ -41,8 +22,8 @@ internal sealed partial class BattleState
     /// <c>TileEngine::unitOpensDoor(unit, rClick, dir)</c> (<paramref name="direction"/> -1 is the unit's own): looks for the first door part
     /// in front of the unit it could open, from the tile above when it stands on stairs, opens it, pays and updates light and sight through the
     /// doorway. Like the reference, the door is opened before the reserved time units are checked, so a result of
-    /// <see cref="BattleDoorResult.ReservedTimeUnits"/> leaves it open and unpaid. Returns a refusal, before any change, for the hostile
-    /// side's reserve (branch 6). The AI's reactivation after the right click is branch 6's.
+    /// <see cref="BattleDoorResult.ReservedTimeUnits"/> leaves it open and unpaid. Returns no refusal now (S16 retired the one for the hostile
+    /// side's reserve). The AI's reactivation after the right click is the AI's turn's (<see cref="AiTurn"/>).
     /// </summary>
     internal CampaignReason? UnitOpensDoor(BattleUnit unit, bool rightClick, int direction, out BattleDoorAttempt attempt)
     {
@@ -66,9 +47,6 @@ internal sealed partial class BattleState
                     if (tile < 0) continue;
                     var code = OpenDoor(tile, part, unit, rightClick, apply: false);
                     if (code == DoorNone) continue;
-                    // The hostile side's reserve is not ported: refuse before the door opens.
-                    if (code is DoorOpened or DoorUfoOpening && Side == BattleFaction.Hostile && unit.Faction == BattleFaction.Hostile)
-                        return HostileReserveUnsupportedReason;
                     attempt = FinishDoor(unit, tile, at, part, code, rightClick);
                     return null;
                 }
@@ -116,6 +94,7 @@ internal sealed partial class BattleState
         CalculateLighting(BattleLightLayer.Fire, centre, doorsOpened, true);
         // Update the field of view through the doorway.
         Sight().CalculateFov(centre, doorsOpened, true, true);
+        ResetVisibilityCache();
         unit.UpdateEnemyKnowledge(Map.TileIndex(unit.Position!.Value), door: true);
         return new(code == DoorOpened ? BattleDoorResult.Opened : BattleDoorResult.UfoDoorOpened, doorsOpened, centre, cost, true);
     }
@@ -196,7 +175,7 @@ internal sealed partial class BattleState
     /// <c>TileEngine::closeUfoDoors</c>: closes every open UFO door, except those a big unit stands in the doorway of (a big unit's tile whose
     /// open north wall has the unit's own tile north of it, or whose open west wall has it to the west, keeps that tile's doors). Returns the
     /// number of tiles' doors closed, as the reference does (a tile counts once whatever its doors). Branch 6's end of turn calls it, and
-    /// recomputes the light and sight the closed doors change; the reference's visibility cache has no counterpart.
+    /// recomputes the light and sight the closed doors change; the AI's tile sight cache is reset when a door closed.
     /// </summary>
     internal int CloseUfoDoors()
     {
@@ -222,6 +201,7 @@ internal sealed partial class BattleState
                 }
             if (any) closed++;
         }
+        if (closed > 0) ResetVisibilityCache();
         return closed;
     }
 

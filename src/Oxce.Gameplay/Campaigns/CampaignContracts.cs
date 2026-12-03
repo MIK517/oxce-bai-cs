@@ -80,7 +80,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
 
     // OptionInfo::load's `ss >> std::dec >> i`: leading whitespace, an optional sign and decimal digits; a failed
     // extraction stores 0 and an out-of-range value the nearest limit.
-    private static int ReadFixedInteger(string value)
+    internal static int ReadFixedInteger(string value)
     {
         var text = value.AsSpan();
         var index = 0;
@@ -96,7 +96,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
         return (int)Math.Clamp(signed, int.MinValue, int.MaxValue);
     }
 
-    private static bool ReadFixedBoolean(string value)
+    internal static bool ReadFixedBoolean(string value)
     {
         var text = value.AsSpan();
         var start = 0;
@@ -288,6 +288,8 @@ public sealed record CampaignSnapshot(
     public bool DebugMode { get; init; }
     /// <summary>SavedGame::_warned: the monthly report has warned about funds at or below defeatFunds.</summary>
     public bool Warned { get; init; }
+    /// <summary>SavedGame::_togglePersonalLight (on): the personal light a battle keeps per campaign under <c>oxceTogglePersonalLightType</c> 2.</summary>
+    public bool TogglePersonalLight { get; init; } = true;
     /// <summary>SavedGame::_missionStatistics, in save order.</summary>
     public IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; init; } = [];
     public CampaignOptions Options { get; init; } = new();

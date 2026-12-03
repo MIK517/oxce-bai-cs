@@ -3,6 +3,8 @@ using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
@@ -19,7 +21,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleClientCombatTests
 {
-    private sealed class RuntimeTarget(BattleRuntime runtime, List<ICampaignCommand>? sent) : ICampaignCommandTarget
+    internal sealed class RuntimeTarget(BattleRuntime runtime, List<ICampaignCommand>? sent) : ICampaignCommandTarget
     {
         public CampaignCommandResult Execute(ICampaignCommand command)
         {
@@ -32,12 +34,11 @@ public sealed class BattleClientCombatTests
 
     private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
-    private static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) ClientOf(Arena arena, List<ICampaignCommand>? sent = null)
+    internal static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) ClientOf(Arena arena, List<ICampaignCommand>? sent = null)
     {
         var campaign = arena.Campaign;
         var runtime = new BattleRuntime(arena.Battle, arena.Rules, new ScriptedDraws(0), null);
-        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), campaign.GetQuery<IBattleQuery>()!, campaign.GetQuery<IBattleViewQuery>()!,
-            campaign.GetQuery<IBattleInventoryQuery>()!, campaign.GetQuery<IBattleBriefingQuery>()!, BattleViewer.LocalPlayer, new ScreenNavigator());
+        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
@@ -46,12 +47,12 @@ public sealed class BattleClientCombatTests
         return (context, screen, screen.Model);
     }
 
-    private static string[] Lines(BattlescapeClient screen) => [.. screen.Replay.Select(static frame => frame.Text)];
+    internal static string[] Lines(BattlescapeClient screen) => [.. screen.Replay.Select(static frame => frame.Text)];
 
-    private static void Press(BattleUiContext context, char key, InputKeyModifiers modifiers = InputKeyModifiers.None) => context.Screens.HandleInput(Key(key, modifiers));
+    internal static void Press(BattleUiContext context, char key, InputKeyModifiers modifiers = InputKeyModifiers.None) => context.Screens.HandleInput(Key(key, modifiers));
 
     /// <summary>Opens the right hand's menu and picks the line of the action by its number.</summary>
-    private static void Pick(BattleUiContext context, BattleViewModel model, BattleAimKind kind)
+    internal static void Pick(BattleUiContext context, BattleViewModel model, BattleAimKind kind)
     {
         Press(context, BattlescapeClient.RightHandKey);
         var menu = Assert.IsType<BattleAimMenuView>(model.Menu);
@@ -191,14 +192,15 @@ public sealed class BattleClientCombatTests
     }
 
     [Fact]
-    public void ASoldierWhoseRulesListASkillShowsTheButtonThatFallsBackOnTheSkillsMenuRefusedByName()
+    public void ASoldierWhoseRulesListASkillShowsTheButtonThatFallsBackOnTheSkillsMenu()
     {
-        // The reference's skills button shares the key; the port's fallback is refused by name (branch 6) for a soldier whose rules list a skill, and only for one.
-        var (arena, _) = WithFist(icon: false, skills: "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_TEST]\nskills:\n  - type: SKILL_TEST\n");
+        // The reference's skills button shares the key; the fallback opens the skills menu for a soldier who has a skill to use (skillMenuCheck: one that costs time units), and only for one.
+        var (arena, _) = WithFist(icon: false, skills: "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_TEST]\nskills:\n  - type: SKILL_TEST\n    costUse: {time: 10}\n");
         var (context, screen, model) = ClientOf(arena);
         Assert.Equal((true, true, true), (model.SelectedUnit!.HasSkills, model.SelectedUnit.SpecialButtonShown, model.SelectedUnit.SpecialIconItem is null));
         Press(context, BattlescapeClient.SpecialKey);
-        Assert.Equal((BattleViewModel.SkillsCode, true), (screen.Message, model.Menu is null));
+        Assert.Equal(("", true), (screen.Message, model.Menu is null));
+        Assert.Equal(["SKILL_TEST"], model.SkillMenu!.Items.Select(static item => item.SkillId));
     }
 
     [Theory]
@@ -354,15 +356,39 @@ public sealed class BattleClientCombatTests
     }
 
     [Fact]
-    public void AMedikitAndAPsiAmpOpenTheirMenuWithTheNamesOfTheRefusalsThatBelongToBranch6()
+    public void AMedikitAScannerAndAMindProbeOpenTheirMenuWithTheirUseLineAndTheAimingOneIsTheProbesOnly()
     {
-        foreach (var (type, code) in new[] { (6, "battle.item-use-unsupported"), (7, "battle.item-use-unsupported"), (8, "battle.item-use-unsupported"), (9, "battle.psi-unsupported") })
+        foreach (var (type, name) in new[] { (6, "STR_USE_MEDI_KIT"), (7, "STR_USE_SCANNER"), (8, "STR_USE_MIND_PROBE") })
         {
-            var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, $"- type: GRENADE{Nl}    battleType: {type}{Nl}"));
+            var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl,
+                $"- type: GRENADE{Nl}    battleType: {type}{Nl}    costUse: {{time: 10}}{Nl}"));
             var (context, screen, model) = ClientOf(arena);
             Press(context, BattlescapeClient.RightHandKey);
-            Assert.Equal(code, model.Menu?.Unsupported);
-            Assert.Equal(code, screen.Message);
+            Assert.Equal("", screen.Message);
+            Assert.Contains((BattleAimKind.Use, name), model.Menu!.Items.Select(static item => (item.Kind, item.Name)));
+            // Only the mind probe's line takes a target (the aim), the medikit's and the scanner's act at once (BattleClientItemUseTests).
+            Assert.Equal(type == 8, model.Menu.UseAims);
+        }
+    }
+
+    [Fact]
+    public void APsiAmpOpensItsLinesAndTheyAllAimAtAUnit()
+    {
+        const string Amp = "- type: GRENADE\n    battleType: 9\n    costMindControl: {time: 25}\n    costPanic: {time: 20}\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n";
+        var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, Amp.Replace("\n", Nl, StringComparison.Ordinal)));
+        arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 50 };
+        var (context, _, model) = ClientOf(arena);
+        Press(context, BattlescapeClient.RightHandKey);
+        Assert.Contains(BattleAimKind.MindControl, model.Menu!.Items.Select(static item => item.Kind));
+        foreach (var kind in new[] { BattleAimKind.MindControl, BattleAimKind.Panic, BattleAimKind.Use })
+        {
+            Press(context, BattlescapeClient.RightHandKey);
+            Assert.NotNull(model.Menu);
+            var revision = arena.Battle.Revision;
+            Assert.True(model.Choose(kind));
+            Assert.Equal(kind, model.Aiming!.Value.Kind);
+            Assert.Equal(revision, arena.Battle.Revision);
+            Press(context, '\u001b');
         }
     }
 
@@ -446,7 +472,7 @@ public sealed class BattleClientCombatTests
         Press(context, '\u001b');
         Assert.Null(model.Aiming);
         Press(context, '\u001b');
-        Assert.Equal(BattlescapeClient.DeselectCode, screen.Message);
+        Assert.Equal(BattlescapeClient.OptionsCode, screen.Message);
     }
 
     // ---- throwing, priming, melee, launching ----

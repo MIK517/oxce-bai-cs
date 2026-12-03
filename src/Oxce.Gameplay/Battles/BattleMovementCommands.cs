@@ -1,5 +1,5 @@
-using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -72,7 +72,8 @@ internal sealed partial class BattleState
             sight.CalculateFov(unit);
             if (unit.UnitsSpottedThisTurn.Count > spotted)
             {
-                // (The brutal units of the side learn of it through checkForReactivation, the AI's state of branch 6.)
+                // The brutal units of the side learn of it.
+                ReactivateBrutalAllies(unit);
                 unit.AbortTurn();
                 stop = BattleTurnStop.SpottedUnits;
                 break;
@@ -159,8 +160,8 @@ internal sealed partial class BattleState
     private static double Threshold(BattleUnit mover) => double.IsFinite(mover.ReactionScore) ? Math.Truncate(mover.ReactionScore) : mover.ReactionScore;
 
     /// <summary>BattleUnit::isIgnoredByAI: the unit rule's (a soldier has none).</summary>
-    private bool IgnoredByAi(BattleUnit unit) =>
-        unit.SoldierId is null && RequiredRules.Battle.Equipment.Units.TryGetValue(unit.UnitType, out var rule) && rule.IgnoredByAi;
+    private static bool IgnoredByAi(BattleUnit unit) =>
+        unit.SoldierId is null && unit.UnitRule is { } rule && rule.IgnoredByAi;
 
     /// <summary>
     /// <c>TileEngine::getSpottingUnits</c> whole (what <c>checkReactionFire</c> runs first): for every opposing unit that passes the state filters, faces the mover (or was hit
@@ -192,12 +193,12 @@ internal sealed partial class BattleState
                 var accuracy = FiringAccuracy(other, weapon, reaction.AttackType);
                 var distanceSquared = DistanceSquaredBetween(mover.RequiredPosition, other.RequiredPosition);
                 var distance = (int)MathF.Ceiling(MathF.Sqrt(distanceSquared));
-                var dropoff = CalculateLimits(weapon, reaction.AttackType, out var upperLimit, out var lowerLimit);
+                var dropoff = CalculateLimits(weapon, reaction.AttackType, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
                 if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
                 else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
                 var outOfRange = IsOutOfRange(weapon, distanceSquared);
-                // Options::useChanceToHit is on, battleRealisticAccuracy off.
-                accuracy = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
+                // (battleRealisticAccuracy is refused; Options::useChanceToHit off compares the accuracy itself with the threshold.)
+                if (Options.UseChanceToHit) accuracy = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
                 if (!(accuracy >= threshold && !outOfRange)) continue;
             }
             spotters.Add(reaction);

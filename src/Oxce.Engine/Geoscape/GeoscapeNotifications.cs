@@ -1,6 +1,7 @@
 using System.Globalization;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Engine.Geoscape;
@@ -258,7 +259,7 @@ public static class GeoscapeNotifications
             case DeploymentRequested deployment:
                 // The host starts the battle on the request (CampaignBattles' StartBattle); a refusal shows in its own window.
                 return new("Start the battle", [tr(deployment.Request.MissionType)],
-                    [new(tr("STR_OK"), OkKey: true) { Command = new Oxce.Gameplay.Battles.StartBattle() }]);
+                    [new(tr("STR_OK"), OkKey: true) { Command = new Oxce.Gameplay.Contracts.StartBattle() }]);
             case CampaignActionBlocked blocked:
                 return new("Time cannot advance", [blocked.Reason], [Ok()]);
             default:

@@ -1,40 +1,17 @@
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using static Oxce.Gameplay.Battles.BattleBigWalls;
 
 namespace Oxce.Gameplay.Battles;
 
-/// <summary>The reasons the melee attack command refuses (Phase 7 branch 5 S6).</summary>
-internal static class BattleAttackReasons
-{
-    internal static readonly CampaignReason WeaponUnavailable = new("battle.attack-weapon-unavailable",
-        "The weapon is not in the hand of the unit, or in its special weapons.");
-
-    internal static readonly CampaignReason ActionNotOffered = new("battle.attack-action-not-offered",
-        "The weapon does not offer this action to this unit (a hit costs no time units, or the weapon needs a psi skill or the mana feature the unit lacks).");
-
-    internal static readonly CampaignReason KindUnknown = new("battle.attack-kind-unknown",
-        "The attack kind is not one the battle knows (the hit, the throw, the shots and the launch are attacks; priming has its own commands).");
-
-    internal static readonly CampaignReason PrimeIsItsOwnCommand = new("battle.attack-kind-is-prime-command",
-        "Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.");
-
-    internal static readonly CampaignReason NotPerformed = new("battle.attack-not-performed",
-        "The attack could not start: the unit cannot act, or the target tile is not on the map.");
-
-    /// <summary>A refusal the reference words as a message key (<c>STR_THERE_IS_NO_ONE_THERE</c>, <c>STR_NOT_ENOUGH_TIME_UNITS</c>, ...): the key is the reason's text key.</summary>
-    internal static CampaignReason ForMessage(string key) => new("battle.attack-refused", $"The attack is refused: {key}.") { TextKey = key };
-
-    internal const string NoOneThere = "STR_THERE_IS_NO_ONE_THERE";
-}
-
 /// <summary>
 /// Melee (Phase 7 branch 5 S6): <c>MeleeAttackBState</c> (the player's hit in the unit's facing direction, no targeting turn), the melee part of
 /// <c>ExplosionBState</c> (in <c>BattleExplosions.cs</c>), <c>TileEngine::meleeAttack</c> and <c>meleeAttackCalculate</c> with the melee dodge and its
-/// penalty from behind, <c>validMeleeRange</c> and <c>validTerrainMeleeRange</c>, and the command behind the action menu's hit. The reaction to the attack
-/// (S9), the melee reaction of a hostile unit (S9) and the AI's chosen target (branch 6) are not ported. The hit log (<c>appendToHitLog</c>) is runtime
-/// text and draws nothing. User options at their defaults: <c>diagTerrainMelee</c> is off, so terrain melee never faces a diagonal.
+/// penalty from behind, <c>validMeleeRange</c> and <c>validTerrainMeleeRange</c>, and the command behind the action menu's hit; an AI unit's hit on its own side's
+/// turn takes the AI's chosen target (branch 6). The hit log (<c>appendToHitLog</c>) is runtime
+/// text and draws nothing. Terrain melee faces a diagonal only under <c>diagTerrainMelee</c> (off by default).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -44,8 +21,8 @@ internal sealed partial class BattleState
     /// <summary>RuleItem::getMeleeBonus(attack): the item's melee power with the bonus of the attacker (a bonus written as code is refused at the briefing).</summary>
     private int MeleeBonus(BattleItem item, in BattleAttack attack)
     {
-        var rule = ItemRuleOf(item.ItemType);
-        var bonus = RequiredRules.Battle.Equipment.Items[item.ItemType].Combat.StatBonuses.Melee;
+        var rule = item.Rule;
+        var bonus = item.BattleRule.Combat.StatBonuses.Melee;
         var power = bonus.IsScript ? rule.MeleePower : bonus.Evaluate(attack.Attacker, rule.MeleePower);
         return Hooks.StatBonus(BattleStatBonusKind.MeleeBonus, attack.Attacker, item, power);
     }
@@ -160,10 +137,11 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// TileEngine::validTerrainMeleeRange: with the mod's <c>extendedTerrainMelee</c> above 0, the part of the terrain a weapon strikes when the unit has no
-    /// one to hit: the weapon's damage type must hurt tiles, the direction is a compass one (a diagonal needs the <c>diagTerrainMelee</c> option, off), and
-    /// the first part found in the reference's order that the unit can target, that is solid enough (a loft layer from the mod's value up) and, for a wall,
-    /// that nobody can walk through, becomes the target. On the high part of stairs the target is one level up unless Alt is held. Returns the tile and
-    /// the tile part (a <see cref="BattleTilePart"/> value above 0).
+    /// one to hit: the weapon's damage type must hurt tiles, the direction is a horizontal one (a diagonal needs the <c>diagTerrainMelee</c> option, off by
+    /// default), and the first part found in the reference's order that the unit can target, that is solid enough (a loft layer from the mod's value up) and,
+    /// for a wall, that nobody can walk through, becomes the target. An object on the unit's own tile must be a big wall facing the direction, unless Alt is
+    /// held under <c>diagTerrainMelee</c>; on a diagonal with Alt held the objects beside the diagonal are tried last. On the high part of stairs the target
+    /// is one level up unless Alt is held. Returns the tile and the tile part (a <see cref="BattleTilePart"/> value above 0).
     /// </summary>
     internal bool ValidTerrainMeleeRange(BattleUnit actor, BattleItem? weapon, bool altPressed, out BattlePosition target, out int tilePart)
     {
@@ -174,13 +152,14 @@ internal sealed partial class BattleState
         if (weapon is not null)
         {
             // is the melee weapon able to hit terrain?
-            var rule = ItemRuleOf(weapon.ItemType);
+            var rule = weapon.Rule;
             if (rule.BattleType == RuntimeBattleItem.MeleeBattleType ? rule.Damage.Conversions.Tile == 0 : rule.MeleeDamage.Conversions.Tile == 0) return false;
         }
 
         var direction = actor.Direction;
-        // only horizontal compass directions, and no diagonal ones without diagTerrainMelee
-        if (direction < 0 || direction > 7 || direction % 2 != 0) return false;
+        // only horizontal directions, and no diagonal ones without diagTerrainMelee
+        var diagonal = Options.DiagTerrainMelee;
+        if (direction < 0 || direction > 7 || !diagonal && direction % 2 != 0) return false;
 
         var position = actor.RequiredPosition;
         var (stepX, stepY) = BattleGeometry.DirectionVector(direction);
@@ -198,6 +177,7 @@ internal sealed partial class BattleState
         var originTile2 = originTile;
         var neighbouringTile = At(0, 0, true);
         var neighbouringTile2 = -1;
+        var neighbouringTile3 = -1;
         switch (direction)
         {
             case 0:
@@ -216,9 +196,31 @@ internal sealed partial class BattleState
                 neighbouringTile = At(0, size, true);
                 neighbouringTile2 = At(size, size, true);
                 break;
-            default:
+            case 6:
                 originTile2 = At(0, size);
                 neighbouringTile2 = At(0, size, true);
+                break;
+            case 1:
+                originTile = At(size, 0);
+                neighbouringTile = At(size, 0, true);
+                neighbouringTile2 = At(size, -1);
+                neighbouringTile3 = At(size + 1, 0);
+                break;
+            case 3:
+                originTile = At(size, size);
+                neighbouringTile = At(size, size, true);
+                neighbouringTile2 = At(size, size - 1, true);
+                neighbouringTile3 = At(size - 1, size, true);
+                break;
+            case 5:
+                originTile = At(0, size);
+                neighbouringTile = At(0, size, true);
+                neighbouringTile2 = At(0, size + 1);
+                neighbouringTile3 = At(-1, size);
+                break;
+            default:
+                neighbouringTile2 = At(-1, 0);
+                neighbouringTile3 = At(0, -1);
                 break;
         }
         if (originTile < 0 || neighbouringTile < 0) return false;
@@ -234,13 +236,17 @@ internal sealed partial class BattleState
             // is the tile reachable (a more predictable targeting queue at diagonals)
             if (!sight.CanTargetTile(origin, tile, (int)part, out _, actor)) return false;
             if (Map.MapData(tile, part) is not { } data) return false;
-            if (dir > -1 && part == BattleTilePart.ObjectPart)
+            if (dir > -1 && part == BattleTilePart.ObjectPart && !(diagonal && altPressed))
             {
                 var bigWall = data.BigWall;
                 if (dir == 0 && bigWall != BigWallNorth && bigWall != BigWallWestAndNorth) return false;
                 if (dir == 2 && bigWall != BigWallEast && bigWall != BigWallEastAndSouth) return false;
                 if (dir == 4 && bigWall != BigWallSouth && bigWall != BigWallEastAndSouth) return false;
                 if (dir == 6 && bigWall != BigWallWest && bigWall != BigWallWestAndNorth) return false;
+                if (dir == 1 && bigWall != BigWallNwse) return false;
+                if (dir == 3 && bigWall != BigWallNesw && bigWall != BigWallEastAndSouth) return false;
+                if (dir == 5 && bigWall != BigWallNwse) return false;
+                if (dir == 7 && bigWall != BigWallNesw && bigWall != BigWallWestAndNorth) return false;
             }
             // it is possible to walk through this (rubble) wall... no need to attack it
             if (part != BattleTilePart.ObjectPart && !data.IsDoor && !data.IsUfoDoor && Map.TimeUnitCost(tile, part, 0) != InvalidMoveCost) return false;
@@ -263,11 +269,22 @@ internal sealed partial class BattleState
                 0 => Set(originTile, BattleTilePart.NorthWall) || Set(originTile2, BattleTilePart.NorthWall) || Set(neighbouringTile2, BattleTilePart.WestWall) && size != 0,
                 2 => Set(neighbouringTile, BattleTilePart.WestWall) || Set(neighbouringTile2, BattleTilePart.WestWall) || Set(neighbouringTile2, BattleTilePart.NorthWall) && size != 0,
                 4 => Set(neighbouringTile, BattleTilePart.NorthWall) || Set(neighbouringTile2, BattleTilePart.NorthWall) || Set(neighbouringTile2, BattleTilePart.WestWall) && size != 0,
-                _ => Set(originTile, BattleTilePart.WestWall) || Set(originTile2, BattleTilePart.WestWall) || Set(neighbouringTile2, BattleTilePart.NorthWall) && size != 0,
+                6 => Set(originTile, BattleTilePart.WestWall) || Set(originTile2, BattleTilePart.WestWall) || Set(neighbouringTile2, BattleTilePart.NorthWall) && size != 0,
+                1 => Set(neighbouringTile, BattleTilePart.WestWall) || Set(neighbouringTile3, BattleTilePart.NorthWall) || Set(originTile, BattleTilePart.NorthWall) ||
+                    Set(neighbouringTile3, BattleTilePart.WestWall),
+                3 => Set(neighbouringTile, BattleTilePart.WestWall) || Set(neighbouringTile, BattleTilePart.NorthWall) || Set(neighbouringTile3, BattleTilePart.NorthWall) ||
+                    Set(neighbouringTile2, BattleTilePart.WestWall),
+                5 => Set(neighbouringTile, BattleTilePart.NorthWall) || Set(neighbouringTile2, BattleTilePart.NorthWall) || Set(neighbouringTile2, BattleTilePart.WestWall) ||
+                    Set(originTile, BattleTilePart.WestWall),
+                _ => Set(neighbouringTile3, BattleTilePart.WestWall) || Set(neighbouringTile2, BattleTilePart.NorthWall) || Set(originTile, BattleTilePart.NorthWall) ||
+                    Set(originTile, BattleTilePart.WestWall),
             };
         }
         // All directions: the object on the neighbouring tile, and a big unit's second part at a non-diagonal direction.
-        if (!found) found = Set(neighbouringTile, BattleTilePart.ObjectPart) || Set(neighbouringTile2, BattleTilePart.ObjectPart) && size != 0;
+        if (!found) found = Set(neighbouringTile, BattleTilePart.ObjectPart) || Set(neighbouringTile2, BattleTilePart.ObjectPart) && size != 0 && direction % 2 == 0;
+        // The diagonal terrain object targeting helper (big walls and terrain stuff on the adjacent tiles), with Alt held.
+        if (!found && altPressed && direction % 2 != 0)
+            found = Set(neighbouringTile2, BattleTilePart.ObjectPart) || Set(neighbouringTile3, BattleTilePart.ObjectPart);
         if (!found) return false;
         target = Map.PositionOf(chosenTile);
         tilePart = chosenPart;
@@ -288,14 +305,14 @@ internal sealed partial class BattleState
     private void SpendAmmoForHit(BattleItem weapon) => SpendAmmoForAction(weapon, MeleeActionIndex);
 
     /// <summary>The config of an action by its index (0 aimed or launch, 1 auto, 2 snap, 3 melee): <c>getActionConf</c>.</summary>
-    internal RuntimeItemAction ActionConfig(BattleItem weapon, int action)
+    internal static RuntimeItemAction ActionConfig(BattleItem weapon, int action)
     {
-        var combat = RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat;
+        var combat = weapon.BattleRule.Combat;
         return action switch { AimedActionIndex => combat.Aimed, AutoActionIndex => combat.Auto, SnapActionIndex => combat.Snap, MeleeActionIndex => combat.Melee, _ => throw new ArgumentOutOfRangeException(nameof(action)) };
     }
 
     /// <summary>BattleItem::getAmmoQuantity: an item with no clip size (-1) never runs dry (255).</summary>
-    internal int AmmoQuantityOf(BattleItem item) => ItemRuleOf(item.ItemType).ClipSize == -1 ? 255 : item.AmmoQuantity;
+    internal static int AmmoQuantityOf(BattleItem item) => item.Rule.ClipSize == -1 ? 255 : item.AmmoQuantity;
 
     /// <summary>
     /// BattleItem::getAmmoForAction(action, &amp;message, &amp;spendPerShot) by the action's index: the item the action feeds on (the weapon itself for a self-use slot), or null
@@ -304,7 +321,7 @@ internal sealed partial class BattleState
     internal BattleItem? AmmoForActionWithMessage(BattleItem weapon, int action, out string message, out int spendPerShot)
     {
         message = "";
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var battleRule = weapon.BattleRule;
         spendPerShot = ActionConfig(weapon, action).SpendPerShot;
         var slot = battleRule.ActionAmmoSlots[action];
         if (slot == -1) return weapon;
@@ -327,13 +344,13 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::spendAmmoForAction: a round (or the action's share of the battery) leaves the ammunition, and a spent clip leaves the battle and the weapon.</summary>
     internal void SpendAmmoForAction(BattleItem weapon, int action)
     {
-        if (RequiredRules.Battle.Equipment.Items[weapon.ItemType].ActionAmmoSlots[action] == -1) return;
+        if (weapon.BattleRule.ActionAmmoSlots[action] == -1) return;
         if (AmmoForActionWithMessage(weapon, action, out _, out var spendPerShot) is not { } ammo) return;
-        var rule = ItemRuleOf(ammo.ItemType);
+        var rule = ammo.Rule;
         if (rule.ClipSize <= 0) return;
         // BattleItem::spendBullet: false when nothing is left.
         if (ammo.AmmoQuantity >= spendPerShot) ammo.AmmoQuantity -= spendPerShot;
-        if (ammo.AmmoQuantity != 0 || RequiredRules.Battle.Equipment.Items[ammo.ItemType].AmmoRechargeable) return;
+        if (ammo.AmmoQuantity != 0 || ammo.BattleRule.AmmoRechargeable) return;
         RemoveItem(ammo);
         ammo.IsAmmo = false;
         if (ammo == weapon) return;
@@ -402,13 +419,16 @@ internal sealed partial class BattleState
                 battle.PopState();
                 return;
             }
-            // The reference throws when no unit stands on the target tile (after it spent the time units) and when the target voxel lies above the map
+            // The reference throws when the hit has no target (after it spent the time units) and when the target voxel lies above the map
             // (ADR 0041): here nothing is struck and nothing is spent in the first case, and the voxel is cut to the map's top in the second.
             if (part == 0)
             {
                 var tile = battle.Map.TileIndex(target);
-                // (The AI's chosen target is branch 6's; the unit on the tile is the target a player's hit has.)
-                if (battle.UnitOnTile(tile) is not { } victim)
+                // A unit of a side other than the player's, the AI's to play (the reference's _debugPlay off), striking on its own side's turn takes the AI's target (AIModule::getTarget,
+                // the aggro target its last think chose) when it has one; anyone else the unit on the tile. The voxel's height and the further hits follow that unit.
+                var aiTarget = unit.Faction == battle.Side && unit.Faction != BattleFaction.Player && unit.Controller.Kind == BattleControllerKind.Ai
+                    ? unit.Ai?.Classic?.AggroTarget : null;
+                if ((aiTarget ?? battle.UnitOnTile(tile)) is not { } victim)
                 {
                     battle.PopState();
                     return;
@@ -435,7 +455,7 @@ internal sealed partial class BattleState
             }
 
             if (unit.Faction == BattleFaction.Hostile)
-                _hitNumber = battle.RequiredRules.Battle.Equipment.Items[weapon.ItemType].Combat.AiMeleeHitCount - 1;
+                _hitNumber = weapon.BattleRule.Combat.AiMeleeHitCount - 1;
             PerformMeleeAttack(0);
         }
 
@@ -500,12 +520,12 @@ internal sealed partial class BattleState
         var unit = found!;
         if (unit.Position is not { } position) return BattleSelectionReasons.UnitUnknown;
         if (WeaponOf(unit, itemId) is not { } weapon) return BattleAttackReasons.WeaponUnavailable;
-        if (!WeaponOffersHit(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
+        if (!SkillRuns(unit) && !WeaponOffersHit(research, unit, weapon)) return BattleAttackReasons.ActionNotOffered;
         var usable = CanUseWeapon(research, weapon, unit, false, BattleActionType.Hit);
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
 
         // check beforehand if we have enough time units
-        var cost = BattleActionCost.For(RequiredRules, BattleActionType.Hit, unit, weapon);
+        var cost = OwnActionCost(BattleActionType.Hit, unit, weapon);
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
@@ -535,12 +555,12 @@ internal sealed partial class BattleState
 
     /// <summary>ActionMenuState's constructor: the hit is listed for a weapon the unit can shoot with (no psi weapon without the skill, no mana weapon without the feature) that has a melee cost.</summary>
     private bool WeaponOffersHit(BattleResearchGate research, BattleUnit unit, BattleItem weapon) =>
-        WeaponShoots(research, unit, weapon) && RequiredRules.Battle.Equipment.Items[weapon.ItemType].ActionCosts.Of(RuntimeItemActionCosts.Melee).Cost.Time > 0;
+        WeaponShoots(research, unit, weapon) && weapon.BattleRule.ActionCosts.Of(RuntimeItemActionCosts.Melee).Cost.Time > 0;
 
     /// <summary>A psi weapon needs psi skill, a mana weapon the unlocked feature: without them the action menu lists the throw only.</summary>
     private bool WeaponShoots(BattleResearchGate research, BattleUnit unit, BattleItem weapon)
     {
-        var battleRule = RequiredRules.Battle.Equipment.Items[weapon.ItemType];
+        var battleRule = weapon.BattleRule;
         return !(battleRule.PsiRequired && unit.Stats.PsiSkill <= 0) && !(battleRule.ManaRequired && unit.OriginalFaction == BattleFaction.Player &&
             !(RequiredRules.Campaign.Combat.ManaEnabled && ManaUnlocked(research)));
     }

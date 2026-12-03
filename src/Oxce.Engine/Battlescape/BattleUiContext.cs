@@ -1,6 +1,6 @@
 using Oxce.Core.Graphics;
-using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;
@@ -11,29 +11,25 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 public sealed class BattleUiContext
 {
-    public BattleUiContext(ICampaignCommandTarget commands, IBattleQuery battle, IBattleViewQuery view, IBattleInventoryQuery inventory,
-        IBattleBriefingQuery briefing, BattleViewer viewer, ScreenNavigator screens, IndexedSpriteFont? font = null,
-        Func<string, string>? localize = null, Func<string, int, IndexedSurface?>? sprites = null)
+    public BattleUiContext(ICampaignCommandTarget commands, IBattlePlayerQueries queries, ScreenNavigator screens,
+        IndexedSpriteFont? font = null, Func<string, string>? localize = null, Func<string, int, IndexedSurface?>? sprites = null)
     {
         Commands = commands ?? throw new ArgumentNullException(nameof(commands));
-        Battle = battle ?? throw new ArgumentNullException(nameof(battle));
-        View = view ?? throw new ArgumentNullException(nameof(view));
-        Inventory = inventory ?? throw new ArgumentNullException(nameof(inventory));
-        Briefing = briefing ?? throw new ArgumentNullException(nameof(briefing));
+        Queries = queries ?? throw new ArgumentNullException(nameof(queries));
         Screens = screens ?? throw new ArgumentNullException(nameof(screens));
-        Viewer = viewer;
         Font = font ?? IndexedInterfaceFont.Create();
         Localize = localize ?? (static key => key);
         Sprites = sprites;
-        Model = new BattleViewModel(commands, battle, view, viewer);
+        Model = new BattleViewModel(commands, queries);
     }
 
     public ICampaignCommandTarget Commands { get; }
-    public IBattleQuery Battle { get; }
-    public IBattleViewQuery View { get; }
-    public IBattleInventoryQuery Inventory { get; }
-    public IBattleBriefingQuery Briefing { get; }
-    public BattleViewer Viewer { get; }
+
+    /// <summary>The player's battle queries; the session fixes the viewer, so no screen chooses one.</summary>
+    public IBattlePlayerQueries Queries { get; }
+
+    /// <summary>Whose view the queries answer for.</summary>
+    public BattleViewer Viewer => Model.Viewer;
     public ScreenNavigator Screens { get; }
     public IndexedSpriteFont Font { get; }
     public Func<string, string> Localize { get; }
@@ -47,6 +43,15 @@ public sealed class BattleUiContext
     /// </summary>
     public Action? FirstTurnStarted { get; set; }
 
+    /// <summary>
+    /// Called by the battlescape when a command's events ask for the turn's autosave (<c>CampaignSaveRequested</c>: <c>autosaveFrequency</c> turns at X-COM's start, which the end
+    /// turn command reports); the host that owns the save hooks it, as it does <see cref="FirstTurnStarted"/>.
+    /// </summary>
+    public Action? AutosaveRequested { get; set; }
+
+    /// <summary>The events other players' commands caused (the session's client of this one), replayed when the battlescape is idle; null for a host that attached none.</summary>
+    public BattleSessionFeed? Feed { get; set; }
+
     /// <summary>The client's own selection and camera; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
 
@@ -56,7 +61,7 @@ public sealed class BattleUiContext
     /// <summary>The screen for the battle's phase: the briefing, the pre-battle inventory or the battlescape (a loaded battle opens it directly).</summary>
     public IIndexedLoopClient? CreateScreen(string targetName = "", string craftOrBaseName = "")
     {
-        var overview = Battle.QueryBattle(Viewer);
+        var overview = Queries.QueryBattle();
         if (overview is null) return null;
         return overview.Phase switch
         {

@@ -23,9 +23,6 @@ a missing tile as a throw that cannot land (for a shot as well, which the refere
 and the infection and self-destruct percents from it; the side rolls use the game generator. The port draws everything from the battle's generator in the same order, without the extra draw;
 exact streams are out of scope.
 
-**Recovery bonuses in the murderer rule (S3).** `hasNegativeHealthRegen` reads the armor's and the soldier bonuses' `recovery: health`, which the port does not read yet (branch 6). It counts as false, so a
-mod with a negative health recovery records a different murderer for a harmless hit on a burning or wounded victim. `Options::alienBleeding` is fixed off.
-
 **A unit it cannot turn into (S3).** An infecting hit looks the unit it would spawn up with `Mod::getUnit`, whose result `damage` dereferences, and refuses (logs) one with a bigger armor than the
 victim's. The port converts nothing for both a missing unit and a bigger armor.
 
@@ -62,15 +59,12 @@ it resets a side of 5 or more to the front. The two differ only for a script tha
 **The order of detonation (S5).** `explode` keeps the tiles it reached in a `std::map` keyed by tile pointer, so the detonation order is the allocation order of the tiles. The port detonates in tile index order. The animation's draws
 (`RNG::generate` for each explosion sprite and the camera) are presentation and draw nothing.
 
-**Tile links and the danger zone (S4).** A dropped primed grenade's danger zone (`setDangerZone`) was omitted by `ItemDrop`; it is now kept (S9, second part: a tile flag on the map, which the AI's reaction score reads) and only its clearing at the end of a side's turn, and the AI's own throw, wait for branch 6.
+**Tile links and the danger zone (S4).** A dropped primed grenade's danger zone (`setDangerZone`) was omitted by `ItemDrop`; it is now kept (S9, second part: a tile flag on the map, which the AI's reaction score reads) and branch 6 ports both its clearing at the end of a side's turn (S9) and the AI's own throw that sets it (S19).
 
-**The Alt key of a terrain strike, and no diagonal terrain strike (S6).** `validTerrainMeleeRange` asks `SavedBattleGame::isAltPressed(true)`, a keyboard state of the battlescape. The port takes it as the attack command's `AltPressed` flag (the client sets it, as it sets Ctrl for force fire), which only
-decides whether a unit on the high part of stairs aims one level up. With `diagTerrainMelee` off (its default, the plan's option list) a diagonal facing never reaches terrain, so the diagonal cases of the reference's switch and the big wall check for a diagonal are not ported; a client that makes the option available ports them.
+**The Alt key of a terrain strike, and a tile off the map (S6).** `validTerrainMeleeRange` asks `SavedBattleGame::isAltPressed(true)`, a keyboard state of the battlescape. The port takes it as the attack command's `AltPressed` flag (the client sets it, as it sets Ctrl for force fire): it
+decides whether a unit on the high part of stairs aims one level up and, under a mod's fixed `diagTerrainMelee` (branch 6's second audit ported the diagonal cases), lifts the big wall check on the unit's own tile and tries the objects beside a diagonal. The reference checks only the origin and the first neighbouring tile for null and passes the other tiles of a big unit or a diagonal to `setTarget`, which dereferences a null one at the map's edge; the port finds no target on such a tile.
 
-**Deferred to branch 6, not a difference: the AI's chosen target (S6).** `MeleeAttackBState::init` takes `AIModule::getTarget()` as the victim for a non-player unit on its own turn and the unit on the target tile for everyone else. Until the AI exists
-nothing calls `StrikeMelee` for a hostile unit, so the port takes the unit on the tile in both cases; branch 6 adds the AI's target where the module exists and this entry goes.
-
-**Two crashes of `MeleeAttackBState::init` (S6).** The reference throws an `Exception` when no unit stands on the target tile (after it paid the time units) and when the victim's voxel lies outside the map ("Melee attack animation overflow"; reachable for a victim on the top level standing on
+**Two crashes of `MeleeAttackBState::init` (S6).** The reference throws an `Exception` when the hit has no target (no unit stands on the target tile and, for an AI unit on its own side's turn, its module has no target; after it paid the time units) and when the victim's voxel lies outside the map ("Melee attack animation overflow"; reachable for a victim on the top level standing on
 a high stair part, whose voxel height is half its height plus 16). The port picks a deterministic behaviour: with no unit nothing is struck and nothing is spent (the state ends, the command reports `battle.attack-not-performed`), and the voxel's height is cut to the map's top voxel so the strike goes on.
 
 **A hit log and a melee attacker's reaction (S6).** `meleeAttack` appends `HITLOG_NEW_SHOT` to the hit log (runtime text, not ported). `MeleeAttackBState::think` calls `checkReactionFire` after the hit, and S9 ported it: the reactions run within the command. Only the hit log is left out.

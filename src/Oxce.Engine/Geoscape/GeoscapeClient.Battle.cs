@@ -1,7 +1,7 @@
 using Oxce.Engine.Battlescape;
-using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+
 
 namespace Oxce.Engine.Geoscape;
 
@@ -22,7 +22,7 @@ public sealed partial class GeoscapeClient
     /// <summary>The battle screens' shared context while a battle is open, for tests and the host.</summary>
     public BattleUiContext? BattleContext => _battle;
 
-    private bool CanHostBattle => _session is { Battle: not null, BattleView: not null, BattleInventory: not null, BattleBriefing: not null };
+    private bool CanHostBattle => _session.Battle is not null;
 
     /// <summary>
     /// Watches the session's battle and opens its screens once when the stack is free. The turn-1 save is requested by the
@@ -32,12 +32,15 @@ public sealed partial class GeoscapeClient
     /// </summary>
     private void PollBattle()
     {
-        if (!CanHostBattle) return;
-        var overview = _session.Battle!.QueryBattle(BattleViewer.LocalPlayer);
+        // A busy session is not "no battle": the battle's client keeps its last view until the run is completed.
+        if (!CanHostBattle || SessionBusy) return;
+        var overview = _session.Battle!.QueryBattle();
         if (overview is null)
         {
             _battleShown = false;
             _battle = null;
+            // A battle exists but this player controls none of its units (no slot): the session's refusal is the status, as no screen opens.
+            if (_session.Battle!.Refusal is { } refusal) _status = refusal.Code;
             return;
         }
         SyncScreens();
@@ -48,16 +51,18 @@ public sealed partial class GeoscapeClient
     /// <summary>Pushes the screen of the battle's phase. The briefing names are the client's; this client has none yet.</summary>
     private void OpenBattle()
     {
-        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _session.BattleView!, _session.BattleInventory!,
-            _session.BattleBriefing!, BattleViewer.LocalPlayer, _screens, _setup.Font, _setup.Localize);
+        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _screens, _setup.Font, _setup.Localize);
         _battle.FirstTurnStarted = RequestTurnOneSave;
+        // The end turn command's autosave request (every autosaveFrequency turns) is made the same way, and other players' turns are replayed from the feed.
+        _battle.AutosaveRequested = RequestTurnOneSave;
+        _battle.Feed = _session.BattleFeed;
         if (!_battle.Open(_briefingNames.Target, _briefingNames.CraftOrBase)) return;
         // The lines are the briefing's of this battle only: a battle loaded later is named by its save, not by these.
         _briefingNames = ("", "");
         _battleShown = true;
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.SetCovered(_session.Player, true);
+        ReportCover(true);
         _revision++;
     }
 

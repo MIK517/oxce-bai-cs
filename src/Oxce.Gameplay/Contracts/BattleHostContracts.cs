@@ -1,0 +1,34 @@
+namespace Oxce.Gameplay.Contracts;
+
+/// <summary>A unit and the player slot that controls it (ADR 0038); <see cref="ControllerSlot"/> is -1 for the AI.</summary>
+public sealed record BattleUnitController(int UnitId, BattleFaction Faction, int ControllerSlot);
+
+/// <summary>
+/// The battle's controller table, for every faction. It is host-side data for the session's ownership and viewer
+/// decisions and is not viewer-scoped; clients read the battle through their player's queries.
+/// </summary>
+public interface IBattleControllerQuery
+{
+    /// <summary>Every unit of the battle with its controller, in unit order; empty while there is no battle.</summary>
+    IReadOnlyList<BattleUnitController> QueryControllers();
+}
+
+/// <summary>
+/// The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events the last battle command returned.
+/// Host-side, like the controller table: the session applies it to every client's batch and to the sender's own result.
+/// </summary>
+public interface IBattleEventAudience
+{
+    /// <summary>
+    /// The events as the viewer may see them: an event about a unit the viewer has not spotted is dropped, an unseen shooter, killer or attacker
+    /// is blanked to -1 (a shot keeps its trajectory), and an event about a unit's own state reaches its own faction only. Events that name no
+    /// unit and events that are not the battle's pass. <paramref name="viewer"/> is read only when a unit-naming event is in the batch; null
+    /// means the player has no side and sees no unit. The events must be those the last command returned.
+    /// </summary>
+    IReadOnlyList<Campaigns.ICampaignEvent> FilterEvents(IReadOnlyList<Campaigns.ICampaignEvent> events, Func<BattleViewer?> viewer);
+}
+
+/// <summary>The battle's host-side queries: the viewer-taking ones, the controller table and the event filter. The session wraps them per player.</summary>
+public interface IBattleHostQueries : IBattleQuery, IBattleViewQuery, IBattleInventoryQuery, IBattleBriefingQuery, IBattleControllerQuery, IBattleEventAudience
+{
+}

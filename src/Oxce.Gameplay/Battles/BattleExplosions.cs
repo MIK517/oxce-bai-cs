@@ -1,6 +1,7 @@
-using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -173,14 +174,11 @@ internal sealed partial class BattleState
             var rangeAttack = true;
             if (_attack.DamageItem is { } damageItem)
             {
-                var itemRule = _battle.ItemRuleOf(damageItem.ItemType);
+                var itemRule = damageItem.Rule;
                 var type = itemRule.BattleType;
                 var hit = _attack.Type == BattleActionType.Hit;
                 _hit = hit;
-                // A psi attack is branch 6's (a hit with a psi amplifier is a melee hit; a psi amplifier's self-destruct is a plain hit).
-                if (type == RuntimeBattleItem.PsiAmpBattleType && !hit && _attack.Type != BattleActionType.SelfDestruct)
-                    throw new NotSupportedException("A psi attack is not an explosion of Phase 7 branch 5 (branch 6).");
-
+                // (A hit with a psi amplifier is a melee hit; a psi amplifier's self-destruct is a plain hit.)
                 _power = 0;
                 if (hit && type != RuntimeBattleItem.MeleeBattleType)
                 {
@@ -191,29 +189,39 @@ internal sealed partial class BattleState
                 }
                 else
                 {
-                    if (_attack.Weapon is { } weapon && _rules.Battle.Equipment.Items[weapon.ItemType].Combat.IgnoreAmmoPower)
+                    if (_attack.Weapon is { } weapon && weapon.BattleRule.Combat.IgnoreAmmoPower)
                     {
                         _power += _battle.PowerBonus(weapon, _attack);
-                        _power = (int)(_power - _rules.Battle.Equipment.Items[weapon.ItemType].Combat.PowerRangeReductionAt(_range));
+                        _power = (int)(_power - weapon.BattleRule.Combat.PowerRangeReductionAt(_range));
                     }
                     else
                     {
                         _power += _battle.PowerBonus(damageItem, _attack);
-                        _power = (int)(_power - _rules.Battle.Equipment.Items[damageItem.ItemType].Combat.PowerRangeReductionAt(_range));
+                        _power = (int)(_power - damageItem.BattleRule.Combat.PowerRangeReductionAt(_range));
                     }
                     _radius = _battle.ExplosionRadius(damageItem, _attack);
                     _damageType = itemRule.Damage;
                 }
 
-                // The unit a hit lands on: the one overlapping the tile of the hit voxel.
+                // The unit a hit or a psi attack lands on: the one overlapping the tile of the voxel.
                 BattleUnit? struck = null;
-                if (hit && _battle.Contains(BattleGeometry.TileOfVoxel(_center)))
+                if ((hit || type == RuntimeBattleItem.PsiAmpBattleType) && _battle.Contains(BattleGeometry.TileOfVoxel(_center)))
                     struck = _battle.OverlappingUnit(_battle.Map.TileIndex(BattleGeometry.TileOfVoxel(_center)));
 
                 var miss = false;
                 if (_attack.Type == BattleActionType.SelfDestruct)
                 {
-                    if (!RandomChance.Percent(_battle.Random, _rules.Battle.Equipment.Items[damageItem.ItemType].Combat.SpecialChance)) _power = 0;
+                    if (!RandomChance.Percent(_battle.Random, damageItem.BattleRule.Combat.SpecialChance)) _power = 0;
+                }
+                else if (type == RuntimeBattleItem.PsiAmpBattleType && !hit)
+                {
+                    // Only a psi attack that is the item's own use keeps its power (and its blast, below); the others do no damage.
+                    if (_attack.Type != BattleActionType.Use) _power = 0;
+                    if (!_battle.PsiAttack(_attack, struck))
+                    {
+                        _power = 0;
+                        miss = true;
+                    }
                 }
                 else if (type == RuntimeBattleItem.MeleeBattleType || hit)
                 {
@@ -231,8 +239,9 @@ internal sealed partial class BattleState
                     miss = true;
                 }
                 // (A psi amplifier's self-destruct is a plain hit: its area test fails, and no psi attack runs for BA_SELF_DESTRUCT.)
-                _areaOfEffect = type != RuntimeBattleItem.MeleeBattleType && type != RuntimeBattleItem.PsiAmpBattleType && _radius != 0 && !hit && !miss;
-                rangeAttack = !(hit || _attack.Weapon is { } held && _battle.ItemRuleOf(held.ItemType).BattleType == RuntimeBattleItem.PsiAmpBattleType);
+                _areaOfEffect = type != RuntimeBattleItem.MeleeBattleType && _radius != 0 &&
+                    (type != RuntimeBattleItem.PsiAmpBattleType || _attack.Type == BattleActionType.Use) && !hit && !miss;
+                rangeAttack = !(hit || _attack.Weapon is { } held && held.Rule.BattleType == RuntimeBattleItem.PsiAmpBattleType);
             }
             else if (_tile is { } tile)
             {
@@ -304,7 +313,7 @@ internal sealed partial class BattleState
             // if this explosion was caused by a unit shooting, now it's the time to put the gun down
             if (_attack.Attacker is { IsOut: false } attacker && _lowerWeapon) attacker.Status = BattleUnitStatus.Standing;
 
-            if (_attack.DamageItem is { } item && _battle.ItemRuleOf(item.ItemType).BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
+            if (_attack.DamageItem is { } item && item.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
                 _battle.RemoveItem(item);
 
             _battle.PopState();
@@ -331,8 +340,8 @@ internal sealed partial class BattleState
     /// <summary>RuleItem::getPowerBonus(attack): the item's damage bonus over its power, for the unit that attacks (a bonus written as code is refused at the briefing).</summary>
     private int PowerBonus(BattleItem item, in BattleAttack attack)
     {
-        var rule = ItemRuleOf(item.ItemType);
-        var bonus = RequiredRules.Battle.Equipment.Items[item.ItemType].Combat.StatBonuses.Damage;
+        var rule = item.Rule;
+        var bonus = item.BattleRule.Combat.StatBonuses.Damage;
         var power = bonus.IsScript ? rule.Power : bonus.Evaluate(attack.Attacker, rule.Power);
         return Hooks.StatBonus(BattleStatBonusKind.Damage, attack.Attacker, item, power);
     }
@@ -343,7 +352,7 @@ internal sealed partial class BattleState
     /// </summary>
     private int ExplosionRadius(BattleItem item, in BattleAttack attack)
     {
-        var type = ItemRuleOf(item.ItemType).Damage;
+        var type = item.Rule.Damage;
         if (type.FixedRadius != -1) return type.FixedRadius;
         var radius = (int)(PowerBonus(item, attack) * type.RadiusEffectiveness);
         if (type.FireBlastCalc) radius += 1;
@@ -398,7 +407,7 @@ internal sealed partial class BattleState
     private BattleUnit? SpawnOwner(in BattleAttack attack) => attack.Attacker ?? OwnerOf(attack.DamageItem!);
 
     /// <summary>The chance of a spawn: the item's, or the ammunition override of the weapon's action configuration.</summary>
-    private int SpawnChance(in BattleAttack attack, int chance, Func<RuntimeItemAction, int> overrideOf)
+    private static int SpawnChance(in BattleAttack attack, int chance, Func<RuntimeItemAction, int> overrideOf)
     {
         if (attack.Weapon is { } weapon && ActionIndex(attack.Type) is { } index)
         {
@@ -416,7 +425,7 @@ internal sealed partial class BattleState
     internal bool SpawnNewUnit(in BattleAttack attack, BattlePosition position)
     {
         if (attack.DamageItem is not { } damageItem) return false;
-        var rule = RequiredRules.Battle.Equipment.Items[damageItem.ItemType];
+        var rule = damageItem.BattleRule;
         if (rule.SpawnUnit.Length == 0) return false;
         var chance = SpawnChance(attack, rule.SpawnUnitChance, static action => action.AmmoSpawnUnitChanceOverride);
         if (!RandomChance.Percent(Random, chance)) return false;
@@ -439,7 +448,7 @@ internal sealed partial class BattleState
     internal bool SpawnNewItem(in BattleAttack attack, BattlePosition position)
     {
         if (attack.DamageItem is not { } damageItem) return false;
-        var rule = RequiredRules.Battle.Equipment.Items[damageItem.ItemType];
+        var rule = damageItem.BattleRule;
         if (rule.SpawnItem.Length == 0) return false;
         var chance = SpawnChance(attack, rule.SpawnItemChance, static action => action.AmmoSpawnItemChanceOverride);
         if (!RandomChance.Percent(Random, chance)) return false;
@@ -493,6 +502,14 @@ internal sealed partial class BattleState
             _ => BattleBlockType.Damage,
         };
 
+        // Options::battleExplosionHeight, clamped to 3: a ray that changes level loses the flat decrement, or a share of the radius reduction under 1 to 3.
+        var verticalDecrement = Math.Clamp(Options.ExplosionHeight, 0, 3) switch
+        {
+            1 => (int)(3.0f * type.RadiusReduction),
+            2 => (int)(1.0f * type.RadiusReduction),
+            3 => (int)(0.5f * type.RadiusReduction),
+            _ => FlatExplosionDecrement,
+        };
         for (var fi = -90; fi <= 90; fi += 5)
         {
             // raytrace every 3 degrees makes sure we cover all tiles in a circle.
@@ -526,7 +543,7 @@ internal sealed partial class BattleState
                     // blockage by terrain is deducted from the explosion power
                     rayPower = (int)(rayPower - type.RadiusReduction); // explosive damage decreases by 10 per tile
                     var originPosition = Map.PositionOf(origin);
-                    if (originPosition.Z != tileZ) rayPower -= FlatExplosionDecrement; // 3d explosion factor
+                    if (originPosition.Z != tileZ) rayPower -= verticalDecrement; // 3d explosion factor
 
                     if (type.FireBlastCalc)
                     {
@@ -624,7 +641,7 @@ internal sealed partial class BattleState
                 {
                     var hit = HitUnit(attack, item.CorpseUnitId is { } body ? UnitById(body) : null, new BattlePosition(0, 0, 0), itemDamage, type,
                         rangeAttack);
-                    if (!hit && type.ItemFinalDamage(itemDamage, Random) > ItemRuleOf(item.ItemType).ArmorValue) toRemove.Add(item);
+                    if (!hit && type.ItemFinalDamage(itemDamage, Random) > item.Rule.ArmorValue) toRemove.Add(item);
                 }
             }
         }
@@ -632,7 +649,7 @@ internal sealed partial class BattleState
         foreach (var item in ItemsOnTile(position).ToArray())
         {
             var hit = HitUnit(attack, item.CorpseUnitId is { } body ? UnitById(body) : null, new BattlePosition(0, 0, 0), damage, type, true);
-            if (!hit && type.ItemFinalDamage(damage, Random) > ItemRuleOf(item.ItemType).ArmorValue) toRemove.Add(item);
+            if (!hit && type.ItemFinalDamage(damage, Random) > item.Rule.ArmorValue) toRemove.Add(item);
         }
         foreach (var item in toRemove) RemoveItem(item);
 
@@ -689,14 +706,14 @@ internal sealed partial class BattleState
             // get the volume of the object by checking it's loftemps objects.
             for (var layer = 0; layer < BattleMapData.LoftLayers; layer++)
                 if (first.LoftId(layer) != 0) ++volume;
-            if (i == 6 && (bigwall == 2 || bigwall == 3) && first.Armor > remainingPower) bigwallDestroyed = false; // not enough to destroy
+            if (i == 6 && (bigwall == 2 || bigwall == 3) && Map.ArmorOf(first) > remainingPower) bigwallDestroyed = false; // not enough to destroy
 
             // iterate through tile armor and destroy if can
-            while (Map.MapData(tiles[i], currentPart) is { } data && data.Armor <= remainingPower && data.Armor != 255)
+            while (Map.MapData(tiles[i], currentPart) is { } data && Map.ArmorOf(data) <= remainingPower && Map.ArmorOf(data) != 255)
             {
                 if (i == 6 && (bigwall == 2 || bigwall == 3)) bigwallDestroyed = true; // diagonals for the current tile
                 if (i == 6 && bigwall is 6 or 7 or 8) skipNorthWest = false; // n/w/nw
-                remainingPower -= data.Armor;
+                remainingPower -= Map.ArmorOf(data);
                 destroyed = true;
                 if (MissionType == BaseDefenseMissionType && data.IsBaseModule) CountModuleLost(pos);
                 // this trick is to follow transformed object parts (object can become a ground)
@@ -808,14 +825,14 @@ internal sealed partial class BattleState
         foreach (var item in _items)
         {
             if (item.Tile is not { } tile || item.XcomProperty || item.IsSpecialWeapon) continue;
-            if (RequiredRules.Battle.Equipment.Items[item.ItemType].Spawns) continue;
+            if (item.BattleRule.Spawns) continue;
             // fuseTimer == 0 cannot be used, because it is already used for "explode after the first player turn"; -1 is an unprimed grenade
-            if (ItemRuleOf(item.ItemType).BattleType == RuntimeBattleItem.GrenadeBattleType && item.FuseTimer == -2) goBoom.Add((tile, item));
+            if (item.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType && item.FuseTimer == -2) goBoom.Add((tile, item));
         }
         foreach (var (_, item) in goBoom) RemoveItem(item);
         foreach (var (tile, item) in goBoom)
         {
-            var rule = ItemRuleOf(item.ItemType);
+            var rule = item.Rule;
             var voxel = BattleGeometry.TileCentreVoxel(tile, -Map.TerrainLevel(Map.TileIndex(tile)));
             var radius = ExplosionRadius(item, default);
             Events.Add(new BattleExploded(voxel, rule.Power, radius, false));

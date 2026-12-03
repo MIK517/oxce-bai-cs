@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -46,7 +47,13 @@ internal sealed partial class BattleSight
     public BattlePosition OriginVoxel(BattleAimAction action, BattlePosition? tilePosition = null)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var actor = action.Actor;
+        return OriginVoxel(action.Actor, action.Type, action.Target, action.RelativeOrigin, tilePosition);
+    }
+
+    /// <summary>The origin of a projectile of an action of the type from the actor towards the target (the weapon does not enter it, as the reference's origin reads it only for the realistic accuracy option).</summary>
+    public BattlePosition OriginVoxel(BattleUnit actor, BattleActionType type, BattlePosition target, BattleActionOrigin relativeOrigin = BattleActionOrigin.Centre,
+        BattlePosition? tilePosition = null)
+    {
         var unitSize = actor.ArmorSize;
         const int weaponShift = 4; // the original weapon position shift from the top of the unit's head
         var origin = tilePosition ?? actor.RequiredPosition;
@@ -55,7 +62,7 @@ internal sealed partial class BattleSight
         var x = origin.X * TileXy;
         var y = origin.Y * TileXy;
         var z = origin.Z * TileZ;
-        if (actor.RequiredPosition != origin && action.Type == BattleActionType.Launch)
+        if (actor.RequiredPosition != origin && type == BattleActionType.Launch)
         {
             // Not launched from a soldier (from a waypoint): the soldier's height and the terrain level are not taken into account.
             return new BattlePosition(x + 8, y + 8, z + 16);
@@ -63,7 +70,7 @@ internal sealed partial class BattleSight
         // Take the unit's height and the terrain level into account.
         z += -_map.TerrainLevel(tile);
         z += actor.HeightOf(_rules) + actor.FloatHeightOf(_rules);
-        z -= action.Type == BattleActionType.Throw ? 3 : weaponShift;
+        z -= type == BattleActionType.Throw ? 3 : weaponShift;
         if (z >= (origin.Z + 1) * TileZ)
         {
             if (tileAbove >= 0 && _map.HasNoFloorOnly(tileAbove)) origin = origin with { Z = origin.Z + 1 };
@@ -73,8 +80,8 @@ internal sealed partial class BattleSight
                 z -= weaponShift;
             }
         }
-        var direction = BattleGeometry.DirectionTo(origin, action.Target);
-        switch (action.RelativeOrigin)
+        var direction = BattleGeometry.DirectionTo(origin, target);
+        switch (relativeOrigin)
         {
             case BattleActionOrigin.Centre:
                 // Standard offset.
@@ -331,7 +338,7 @@ internal sealed partial class BattleSight
         var xDifference = action.Target.X - position.X;
         var yDifference = action.Target.Y - position.Y;
         var realDistanceSq = xDifference * xDifference + yDifference * yDifference;
-        if (_battle.IsOutOfThrowRange(action.Weapon, DistanceSquared(actor, action.Target), depth)) return false; // no need to check weight and strength
+        if (BattleState.IsOutOfThrowRange(action.Weapon, DistanceSquared(actor, action.Target), depth)) return false; // no need to check weight and strength
         var realDistance = Math.Sqrt(realDistanceSq);
         const int offset = 2;
         var zd = originVoxel.Z - (action.Target.Z * TileZ + offset - _map.TerrainLevel(targetTile));
@@ -432,7 +439,7 @@ internal sealed partial class BattleSight
     /// TileEngine::isTileInLOS: whether the actor sees the tile, a tile that may hold no unit (the no line of sight accuracy penalty asks): its line
     /// of fire reaches a voxel of the tile (the first of the object, walls and floor, or the tile's middle), with a hit that is not on the tile
     /// itself checked as <c>Projectile::calculateTrajectory</c> does, and the sight origin sees it through the smoke and fire within the actor's
-    /// view distance. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>; a battle that binds one is refused until branch 8.) <paramref name="drawing"/> asks as the cursor does: the tile's
+    /// view distance. (The armor's <c>visibilityUnit</c> script runs through <see cref="IBattleHooks"/>.) <paramref name="drawing"/> asks as the cursor does: the tile's
     /// own unit, not the one overlapping it.
     /// </summary>
     public bool IsTileInLos(BattleAimAction action, int tile, bool drawing)
@@ -442,7 +449,7 @@ internal sealed partial class BattleSight
         var tilePosition = _map.PositionOf(tile);
         // If beyond the global max. range, nobody can see anything.
         if (BattleGeometry.HorizontalDistanceSquared(actor.RequiredPosition, tilePosition) > _maxViewDistanceSq) return false;
-        var maxVoxel = VisibleDistanceMaxVoxel(tile, actor, null);
+        var (maxVoxel, unitMaxTile) = VisibleDistanceMax(tile, actor, null);
 
         // A temporary action, because the current action does not have its target yet (when only aiming).
         var temp = new BattleAimAction(actor, action.Type, action.Weapon, tilePosition);
@@ -508,7 +515,8 @@ internal sealed partial class BattleSight
             var (distance, smoke, fire, smokeNear, fireNear) = TrajectoryData(actor, originVoxel, scan);
             var quality = unchecked(maxVoxel - distance -
                 ((smoke - smokeNear / 2) * smokeFactor + (fire - fireNear / 2) * fireFactor) * maxVoxel / (3 * 20 * 100 * 16));
-            seen = 0 < _battle.Hooks.VisibilityUnit(actor, null, tile, quality);
+            var inputs = new BattleVisibilityInputs(_battle, actor, null, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear);
+            seen = 0 < _battle.Hooks.VisibilityUnit(inputs, quality);
         }
         return seen;
     }

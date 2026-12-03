@@ -1,4 +1,4 @@
-using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -75,8 +75,7 @@ internal sealed partial class BattleState
             timeUnits -= step.Cost.Time;
             total += step.Cost.Time;
             var check = CheckReservedTimeUnits(unit, total, unit.Energy - energy, true, reserved);
-            var reserveKept = check.Allowed || check.Unsupported is not null;
-            var marker = timeUnits >= 0 && energy >= 0 ? reserveKept ? BattlePathMarker.Affordable : BattlePathMarker.ReservedTimeUnits : BattlePathMarker.Unaffordable;
+            var marker = timeUnits >= 0 && energy >= 0 ? check.Allowed ? BattlePathMarker.Affordable : BattlePathMarker.ReservedTimeUnits : BattlePathMarker.Unaffordable;
             steps.Add(new BattlePathStepView(position, direction, Math.Max(0, timeUnits), Math.Max(0, energy), marker));
         }
         // A route through tiles the viewer has not discovered would show how passable they are: no preview then.

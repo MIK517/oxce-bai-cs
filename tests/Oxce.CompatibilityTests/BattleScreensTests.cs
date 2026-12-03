@@ -3,6 +3,8 @@ using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleStartTests;
 
@@ -24,8 +26,7 @@ public sealed class BattleScreensTests
         var battle = Battle(campaign);
         if (phase >= BattlePhase.Inventory) campaign.Execute(new ConfirmBriefing());
         if (phase == BattlePhase.InProgress) campaign.Execute(new StartFirstTurn());
-        var context = new BattleUiContext(campaign, campaign.GetQuery<IBattleQuery>()!, campaign.GetQuery<IBattleViewQuery>()!,
-            campaign.GetQuery<IBattleInventoryQuery>()!, campaign.GetQuery<IBattleBriefingQuery>()!, BattleViewer.LocalPlayer, new ScreenNavigator());
+        var context = new BattleUiContext(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
         return (campaign, battle, context);
     }
 
@@ -89,7 +90,7 @@ public sealed class BattleScreensTests
             StringComparison.Ordinal);
         Assert.NotEqual(Rules, vehicles);
         var (_, battle, context) = Open(BattlePhase.Briefing, vehicles);
-        Assert.All(battle.Units.Where(static unit => unit.Faction == BattleFaction.Player), unit => Assert.False(battle.Rules!.Battle.Equipment.Armors[unit.ArmorId].HasInventory, unit.ArmorId));
+        Assert.All(battle.Units.Where(static unit => unit.Faction == BattleFaction.Player), unit => Assert.False(battle.Rules!.BattleArmor(unit.ArmorId).HasInventory, unit.ArmorId));
         Assert.True(context.Open());
         Press(context.Screens, Enter);
         Assert.Equal(BattlePhase.InProgress, battle.Phase);
@@ -104,7 +105,7 @@ public sealed class BattleScreensTests
         var (_, _, context) = Open(BattlePhase.InProgress);
         Assert.True(context.Open());
         Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var none = new BattleUiContext(new NoCommands(), new NoBattle(), context.View, context.Inventory, context.Briefing, BattleViewer.LocalPlayer, new ScreenNavigator());
+        var none = new BattleUiContext(new NoCommands(), BattlePlayerQueries.ForViewer(Requested(Rules, "UFO_CRAFTED", [new("VEHICLE", 0)]).Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
         Assert.False(none.Open());
         Assert.Null(none.CreateScreen());
     }
@@ -307,8 +308,6 @@ public sealed class BattleScreensTests
         // The level buttons and the center button are silent no-ops when they cannot act.
         model.Camera.SetViewLevel(0);
         model.Refresh();
-        Press(context.Screens, 'e');
-        Assert.StartsWith("battle.end-turn", screen.Message);
         Press(context.Screens, '[');
         Assert.Equal("", screen.Message);
         Press(context.Screens, ']');
@@ -327,7 +326,7 @@ public sealed class BattleScreensTests
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         var revision = battle.Revision;
         Press(context.Screens, Escape);
-        Assert.Equal(BattlescapeClient.DeselectCode, screen.Message);
+        Assert.Equal(BattlescapeClient.OptionsCode, screen.Message);
         Press(context.Screens, 'b', InputKeyModifiers.LeftControl);
         Assert.Equal(BattlescapeClient.BriefingAgainCode, screen.Message);
         // The middle button over a unit is the alien inventory of Phase 8.
@@ -380,7 +379,7 @@ public sealed class BattleScreensTests
         Assert.NotEmpty(all);
         var known = all[0]["missing sprite ".Length..];
         var sprites = new Oxce.Rendering.IndexedSurface(2, 2);
-        var context = new BattleUiContext(campaign, plain.Battle, plain.View, plain.Inventory, plain.Briefing, BattleViewer.LocalPlayer,
+        var context = new BattleUiContext(campaign, plain.Queries,
             new ScreenNavigator(), sprites: (set, index) => $"{set}#{index}" == known ? sprites : null);
         context.Open();
         Assert.DoesNotContain(all[0], context.Diagnostics);
@@ -414,7 +413,7 @@ public sealed class BattleScreensTests
     {
         var (campaign, _, plain) = Open(BattlePhase.Inventory);
         var sent = new List<ICampaignCommand>();
-        var context = new BattleUiContext(new Recording(campaign, sent), plain.Battle, plain.View, plain.Inventory, plain.Briefing, BattleViewer.LocalPlayer, new ScreenNavigator());
+        var context = new BattleUiContext(new Recording(campaign, sent), plain.Queries, new ScreenNavigator());
         context.Open();
         var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         // The unload button is a plain click or a Shift click (the quick unload); the prime button sends the chosen turns, 0 to 23.
@@ -441,7 +440,7 @@ public sealed class BattleScreensTests
         // A plain drop carries no flag (on a fresh screen, since the drops above moved the items).
         var (plainCampaign, _, plainFixture) = Open(BattlePhase.Inventory);
         sent.Clear();
-        var plainContext = new BattleUiContext(new Recording(plainCampaign, sent), plainFixture.Battle, plainFixture.View, plainFixture.Inventory, plainFixture.Briefing, BattleViewer.LocalPlayer, new ScreenNavigator());
+        var plainContext = new BattleUiContext(new Recording(plainCampaign, sent), plainFixture.Queries, new ScreenNavigator());
         plainContext.Open();
         screen = Assert.IsType<BattleInventoryScreen>(plainContext.Screens.Top);
         for (var slot = 0; slot < screen.Inventory!.Slots.Count; slot++)
@@ -451,11 +450,6 @@ public sealed class BattleScreensTests
         }
         Assert.NotEmpty(sent.OfType<MoveInventoryItem>());
         Assert.All(sent.OfType<MoveInventoryItem>(), static command => Assert.False(command.Shift));
-    }
-
-    private sealed class NoBattle : IBattleQuery
-    {
-        public BattleOverview? QueryBattle(BattleViewer viewer) => null;
     }
 
     private sealed class NoCommands : ICampaignCommandTarget

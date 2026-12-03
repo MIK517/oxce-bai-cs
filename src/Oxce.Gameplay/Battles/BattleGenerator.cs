@@ -3,6 +3,7 @@ using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -17,7 +18,7 @@ internal static class BattleGenerator
 
     /// <summary>Why no battle can be generated from the request, or null.</summary>
     public static CampaignReason? Refusal(CampaignState campaign, CampaignDeploymentRequest request) =>
-        Deployment(campaign, request) is null ? CampaignBattles.NoBattleDeployment : null;
+        Deployment(campaign, request) is null ? BattleHostReasons.NoBattleDeployment : null;
 
     public static BattleState Generate(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader)
     {
@@ -59,11 +60,16 @@ internal static class BattleGenerator
         else if (terrain.Music.Count != 0) state.Music = terrain.Music[random.NextInclusive(0, terrain.Music.Count - 1)];
         // The line of fire templates sight reads: a template past the file's end is where the reference's vector::at throws.
         if (state.VoxelDataFault() is { } voxelFault) throw new MapGenerationException(voxelFault);
-        // The lighting of the finished map, with its units and items.
+        // The options the explosions read (the terrain's squishyness, the explosion height) are the mods' fixed ones there too; the runtime sets the whole set again.
+        var options = BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions);
+        // The lighting of the finished map, with its units and items, and the personal light the new battle's tile engine starts with (the campaign's under
+        // oxceTogglePersonalLightType 2).
+        state.StartPersonalLighting(options.TogglePersonalLightType, campaign.TogglePersonalLight);
         state.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
         // run's last steps: a crashed UFO's power sources explode, then the grenades the map primed. The units they take out are the battlescape's
         // opening casualty check (OpenBattlescape).
         state.Random = random;
+        state.Options = options;
         if (inputs.UfoCrashed) state.ExplodePowerSources();
         state.ExplodeOtherJunk();
         return state;
@@ -252,7 +258,7 @@ internal static class BattleGenerator
         foreach (var placement in items)
         {
             var item = equipment.CreateItemForTile(placement.ItemType, placement.Tile);
-            if (placement.FuseTimer is { } fuse) item.SetFuseTimer(fuse, equipment.BattleItemRule(item.ItemType));
+            if (placement.FuseTimer is { } fuse) item.SetFuseTimer(fuse, item.BattleRule);
             if (placement.AmmoQuantity is { } quantity) item.AmmoQuantity = quantity;
             if (placement.LoadInto >= 0)
             {

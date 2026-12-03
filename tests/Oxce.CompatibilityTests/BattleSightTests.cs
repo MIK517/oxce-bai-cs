@@ -1,9 +1,10 @@
-using Oxce.Savegames.Oxce;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Savegames.Oxce;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
 using static Oxce.CompatibilityTests.BattleStartTests;
@@ -91,6 +92,9 @@ public sealed class BattleSightTests
     internal const int BigSouth = 44;
     internal const int BigWest = 45;
     internal const int BigWestNorth = 46;
+    internal const int BigNesw = 47; // an object on a diagonal big wall, north-east to south-west
+    internal const int BigNwse = 48; // north-west to south-east
+    internal const int BigEastSouth = 49;
 
     private static byte[] Filled(params (int Offset, byte Value)[] more) => Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), .. more]);
 
@@ -103,6 +107,9 @@ public sealed class BattleSightTests
         Filled((33, 7)),
         Filled((33, 4)),
         Filled((33, 9)),
+        Filled((33, 2)),
+        Filled((33, 3)),
+        Filled((33, 8)),
     ];
 
     private static readonly byte[][] FireRecords =
@@ -231,12 +238,33 @@ public sealed class BattleSightTests
         battle.SetTile(alien, new BattlePosition(27, 0, 0)); // out of the way while the soldier moves
         arena.Stand(soldier, from, 10, 2);
         arena.Stand(alien, from + distance, 10, 6);
-        battle.TogglePersonalLight = personalLight;
+        (battle.TogglePersonalLight, battle.PersonalLighting) = (personalLight, personalLight);
         arena.See();
         return arena;
     }
 
     // ---- seeing ----
+
+    [Fact]
+    public void UnderTheStrafeOptionAUnitWithATurretSeesByTheTurretsDirection()
+    {
+        // calculateUnitsInFOV and calculateTilesInFOV: with Options::strafe a unit with a turret has the view cone of its turret, not its body (facing east, the alien five tiles east).
+        foreach (var (strafe, turretDirection, sees) in new[] { (false, 6, true), (true, 6, false), (true, 2, true) })
+        {
+            var arena = Flat();
+            arena.Battle.Options = arena.Battle.Options with { Strafe = strafe };
+            arena.Soldier.TurretType = 0;
+            arena.Soldier.DirectionTurret = turretDirection;
+            arena.See();
+            Assert.Equal((sees, true), (Arena.Sees(arena.Soldier, arena.Alien), arena.Soldier.Direction == 2));
+        }
+        // A unit with no turret keeps its body's cone whatever the option says.
+        var bodyOnly = Flat();
+        bodyOnly.Battle.Options = bodyOnly.Battle.Options with { Strafe = true };
+        bodyOnly.Soldier.DirectionTurret = 6;
+        bodyOnly.See();
+        Assert.True(Arena.Sees(bodyOnly.Soldier, bodyOnly.Alien));
+    }
 
     [Fact]
     public void AUnitInTheOpenIsSeenAndTheSeeingFactionsSpottingFieldsAreSet()
@@ -883,19 +911,19 @@ public sealed class BattleSightTests
     [Fact]
     public void ABoundVisibilityScriptRefusesTheBriefingsConfirmationAndATerrainWithoutLineOfFireDataStops()
     {
-        var rules = Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    scripts:\n      visibilityUnit: |\n        return;\n");
+        var rules = Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    scripts:\n      visibilityUnit: |\n        rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n");
         var (campaign, _) = Requested(rules, "UFO_ALIENS");
         Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-        Assert.Equal("battle.visibility-script-unsupported", blocked.Code);
+        Assert.Equal("battle.visibility-script-binding-unsupported", blocked.Code);
         Assert.Equal(BattlePhase.Briefing, Battle(campaign).Phase);
 
         // An armor that points past the end of LOFTEMPS.DAT is where the reference's sight would throw.
         var (broken, _) = Requested(Replaced(Rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]",
             "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [9]"));
         var failed = Assert.IsType<CampaignActionBlocked>(Assert.Single(broken.Execute(new StartBattle()).Events));
-        Assert.Equal(CampaignBattles.GenerationFailedCode, failed.Code);
+        Assert.Equal(BattleHostReasons.GenerationFailedCode, failed.Code);
         Assert.Contains("template 9", failed.Reason, StringComparison.Ordinal);
     }
 
@@ -905,7 +933,7 @@ public sealed class BattleSightTests
         var (campaign, _) = Requested(Rules);
         campaign.BattleTerrainFiles = TerrainFiles(static files => files.Remove("GEODATA/LOFTEMPS.DAT"));
         var failed = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
-        Assert.Equal(CampaignBattles.GenerationFailedCode, failed.Code);
+        Assert.Equal(BattleHostReasons.GenerationFailedCode, failed.Code);
         Assert.Contains("LOFTEMPS", failed.Reason, StringComparison.Ordinal);
     }
 }

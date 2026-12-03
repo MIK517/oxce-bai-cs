@@ -1,6 +1,6 @@
 using Oxce.Gameplay.Campaigns;
 
-namespace Oxce.Gameplay.Battles;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>UnitFaction: the side a battle unit fights for. The values are the reference's.</summary>
 public enum BattleFaction
@@ -95,6 +95,27 @@ public sealed record BattleFirstTurnStarted(int SelectedUnitId) : ICampaignEvent
     /// <summary>The soldiers whose equipment layout the closing inventory saved (<c>InventoryState::saveEquipmentLayout</c>).</summary>
     public int LayoutsSaved { get; init; }
 }
+
+/// <summary>
+/// A side's turn ended and the next side's began (<c>SavedBattleGame::endTurn</c>): the turn counts up when the neutral side hands over to X-COM.
+/// </summary>
+public sealed record BattleSideChanged(int Turn, BattleFaction Side) : ICampaignEvent;
+
+/// <summary>
+/// The end of a side's turn found the battle over (<c>BattlescapeGame::endTurn</c> calling <c>finishBattle</c>): a destroyed objective that must be
+/// destroyed, or the turn limit. <paramref name="SaveAborted"/> is the save's aborted flag (FORCE_ABORT and FORCE_LOSE set it),
+/// <paramref name="Abort"/> is <c>finishBattle</c>'s <c>abort</c> argument (FORCE_ABORT only; FORCE_LOSE finishes with none in the exit, which is the
+/// lose cutscene) and <paramref name="Count"/> the number of units the debriefing counts as in the exit area (or alive). The debriefing is Phase 7
+/// branch 7's (a later slice's <c>battle.outcome-unsupported</c> stops the commands that would follow).
+/// </summary>
+public sealed record BattleOutcomePending(bool SaveAborted, bool Abort, int Count) : ICampaignEvent;
+
+/// <summary>
+/// A reinforcement wave brought units at the start of the aliens' turn <paramref name="Turn"/> (<c>NextTurnState</c>'s "STR_REINFORCEMENTS_ALERT"). It names no unit
+/// and no place: where the units stand is for the sides that see them to find out (the first turn's waves come with no alert). <paramref name="HasBriefing"/> says a wave that
+/// deployed has a custom briefing (the screen's "STR_TELL_ME_MORE" button opens it).
+/// </summary>
+public sealed record ReinforcementsArrived(int Turn, bool HasBriefing = false) : ICampaignEvent;
 
 /// <summary>
 /// What the briefing screen shows (<c>BriefingState</c>): title and description keys, music, background and cutscene, the

@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleStartTests;
@@ -469,6 +470,17 @@ public sealed class BattleInventoryTests
     }
 
     [Fact]
+    public void TheBattleReadsTheCampaignsPsiStrengthImprovementOptionAndItsUnitsDo()
+    {
+        var (_, off, offSoldier) = Open();
+        Assert.False(off.Options.AllowPsiStrengthImprovement);
+        var (_, on, onSoldier) = Open(adjust: static snapshot => snapshot with { Options = snapshot.Options! with { AllowPsiStrengthImprovement = true } });
+        Assert.True(on.Options.AllowPsiStrengthImprovement);
+        Assert.True(onSoldier.Options.AllowPsiStrengthImprovement);
+        Assert.False(offSoldier.Options.AllowPsiStrengthImprovement);
+    }
+
+    [Fact]
     public void ARefusedFirstTurnSavesNoLayout()
     {
         // A battle whose rules bind a new-turn script refuses to start (S3); the layout is saved only when it starts.
@@ -486,11 +498,11 @@ public sealed class BattleInventoryTests
     public void TheSessionMapsAHumanControlledUnitToItsPlayerAndAiUnitsToNobody()
     {
         var (campaign, _, soldier) = Open();
-        var controllers = new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!);
+        var controllers = new BattleUnitControllers(campaign.GetQuery<IBattleHostQueries>()!);
         Assert.Equal(PlayerId.Local, controllers.ControllerOf(soldier.Id));
         Assert.Null(controllers.ControllerOf(1000000));
         Assert.Null(controllers.ControllerOf(12345));
-        Assert.Equal(new PlayerId(3), new BattleUnitControllers(campaign.GetQuery<IBattleQuery>()!, static _ => new PlayerId(3)).ControllerOf(soldier.Id));
+        Assert.Equal(new PlayerId(3), new BattleUnitControllers(campaign.GetQuery<IBattleHostQueries>()!, static _ => new PlayerId(3)).ControllerOf(soldier.Id));
         Assert.True(new MoveInventoryItem(soldier.Id, Grenade, "STR_BELT", 0, 0) is IUnitCommand { UnitId: var id } && id == soldier.Id);
     }
 

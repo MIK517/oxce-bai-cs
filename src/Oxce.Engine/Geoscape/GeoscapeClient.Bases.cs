@@ -53,7 +53,7 @@ public sealed partial class GeoscapeClient
         _placing = new PlacementState(first, 0);
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.Interrupt();
+        InterruptForCover();
         _globeDirty = true;
     }
 
@@ -186,7 +186,7 @@ public sealed partial class GeoscapeClient
         _suppressText = _keyText;
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        _time.Interrupt();
+        InterruptForCover();
     }
 
     /// <summary>BaseNameState: typed text, Backspace, and Enter or Esc to accept a non-empty name.</summary>

@@ -29,8 +29,8 @@ internal enum BattleActionType
 }
 
 /// <summary>
-/// The user options the battle rules read, at their defaults (Phase 7 plan, "User options are at their defaults"); they
-/// become settings with Phase 8's options screen. The battle runtime holds the set and gives it to the state, so a rule reads
+/// The user options the battle rules read: their defaults (Phase 7 plan, "User options at their defaults") with the ones a mod fixes laid over them
+/// (<see cref="WithFixedUserOptions"/>); the player's own choice becomes a setting with Phase 8's options screen. The battle runtime holds the set and gives it to the state, so a rule reads
 /// <see cref="BattleState.Options"/> and a test chooses another set without a process-wide switch.
 /// </summary>
 internal sealed record BattleOptions
@@ -44,13 +44,149 @@ internal sealed record BattleOptions
     /// <summary><c>Options::oxceReactionFireThreshold</c>: the hit chance X-COM's reactors must reach to react (0, off).</summary>
     public int ReactionFireThreshold { get; init; }
 
+    /// <summary><c>Options::allowPsionicCapture</c>: a hostile unit that X-COM mind controls is not counted among the live aliens (off).</summary>
+    public bool AllowPsionicCapture { get; init; }
+
+    /// <summary><c>Options::allowPsiStrengthImprovement</c>: a psi attack trains its victim's psi strength (off).</summary>
+    public bool AllowPsiStrengthImprovement { get; init; }
+
+    /// <summary><c>Options::aiCheatMode</c> (0): above 0 the hostile side's units know where their enemies are (<c>BattleUnit::isCheatOnMovement</c>).</summary>
+    public int AiCheatMode { get; init; }
+
+    /// <summary><c>Options::avoidMines</c> (on): a brutal unit that has not changed sides keeps off the dangerous tiles (X-COM's own units always do).</summary>
+    public bool AvoidMines { get; init; } = true;
+
+    /// <summary><c>Options::ignoreDelay</c> (on): the brutal blaster launches at a target on a start point too (off, it keeps its missiles from the craft's landing tiles).</summary>
+    public bool IgnoreDelay { get; init; } = true;
+
+    /// <summary><c>Options::allowPreprime</c> (on): the brutal AI primes a grenade it holds when its time units allow, before it acts.</summary>
+    public bool AllowPreprime { get; init; } = true;
+
+    /// <summary><c>Options::strafe</c> (off): a brutal unit that has the energy for it runs (<c>AIModule::wantToRun</c>).</summary>
+    public bool Strafe { get; init; }
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
+
+    /// <summary><c>Options::battleUFOExtenderAccuracy</c> (off): the accuracy of a shot holds up to the range of its own firing mode (<c>RuleItem::calculateLimits</c>) and the AI scores, ranges and limits by it.</summary>
+    public bool ExtenderAccuracy { get; init; }
+
+    /// <summary><c>Options::battleExplosionHeight</c> (0, a flat explosion; 1 to 3 let it reach levels above and below: <c>TileEngine::explode</c> clamps it to 3 and the AI's estimate reads it as it is).</summary>
+    public int ExplosionHeight { get; init; }
+
+    /// <summary><c>Options::alienBleeding</c> (off): an alien that was not X-COM's bleeds from fatal wounds where its armor does not say (<c>BattleUnit::isWoundable</c>).</summary>
+    public bool AlienBleeding { get; init; }
+
+    /// <summary><c>Options::diagTerrainMelee</c> (off): terrain melee faces a diagonal too, and Alt lifts the big wall check on the unit's own tile (<c>TileEngine::validTerrainMeleeRange</c>).</summary>
+    public bool DiagTerrainMelee { get; init; }
+
+    /// <summary><c>Options::shootingSpreadMode</c> (1, the uniform spread; 2 the tightened uniform one; any other value the vanilla one, square for 0; <c>Projectile::applyAccuracy</c>).</summary>
+    public int ShootingSpreadMode { get; init; } = 1;
+
+    /// <summary><c>Options::useChanceToHit</c> (on): a reactor's accuracy goes through the hit chance table before the reaction fire threshold (<c>TileEngine::getSpottingUnits</c>).</summary>
+    public bool UseChanceToHit { get; init; } = true;
+
+    /// <summary><c>Options::battleAltGrenades</c> (off): a throw's deviation grows past a distance the accuracy allows and spreads by tiles (<c>Projectile::applyAccuracy</c>).</summary>
+    public bool AltGrenades { get; init; }
+
+    /// <summary><c>Options::battleTerrainSquishyness</c> (1): the map data's armor and high explosive block as they are; 0 makes them 255, 2 to 5 cap them (<c>MapData::getArmor</c>, <c>getBlock</c>).</summary>
+    public int TerrainSquishyness { get; init; } = 1;
+
+    /// <summary><c>Options::updateTurnsSinceSeenByClue</c> (on): a clue to a unit's place (a shot, a hit, a dropped item, a door) restarts the factions' turns since seen it (<c>BattleUnit::updateEnemyKnowledge</c>).</summary>
+    public bool UpdateTurnsSinceSeenByClue { get; init; } = true;
+
+    /// <summary><c>Options::autosaveFrequency</c> (5): a new X-COM turn that is a multiple of it asks the host to save (<c>NextTurnState::close</c>; 0 asks never, ADR 0042).</summary>
+    public int AutosaveFrequency { get; init; } = 5;
+
+    /// <summary><c>Options::forceFire</c> (on): Ctrl force-fires (the shot aims at the tile and skips the line of fire check); off, the command's flag is ignored.</summary>
+    public bool ForceFire { get; init; } = true;
+
+    /// <summary>
+    /// <c>Options::oxceTogglePersonalLightType</c> (1, a HIDDEN option a mod can still fix): where the personal light toggle is kept, 1 with the battle, 2 with the campaign
+    /// (<c>SavedGame::getTogglePersonalLight</c>), any other value nowhere, so every battle and every load starts with the light on (<c>TileEngine::TileEngine</c>,
+    /// <c>togglePersonalLighting</c>).
+    /// </summary>
+    public int TogglePersonalLightType { get; init; } = 1;
+
+    /// <summary>
+    /// The options with the ones a mod fixes (<c>Mod::loadAll</c> loads <c>fixedUserOptions</c> into every <c>OptionInfo</c>, over the player's choice) laid over them: the keys of the options
+    /// the battle rules read, with the value <c>OptionInfo::load</c> reads (the campaign's own readers: a bool is a case-sensitive <c>true</c> prefix, anything else false; an int its leading
+    /// digits, 0 without any); a key the rules do not read is left. <c>autoCombat</c> is not applied (the rules of the player's AI-controlled units are not ported, <see cref="AutoCombatFixed"/>),
+    /// nor are the other battle options that are only modelled at their defaults (<see cref="UnportedFixed"/>).
+    /// </summary>
+    public BattleOptions WithFixedUserOptions(IReadOnlyDictionary<string, string> fixedOptions)
+    {
+        ArgumentNullException.ThrowIfNull(fixedOptions);
+        var options = this;
+        foreach (var (key, text) in fixedOptions)
+        {
+            options = key switch
+            {
+                "allowPsionicCapture" => options with { AllowPsionicCapture = Flag(text) },
+                "allowPsiStrengthImprovement" => options with { AllowPsiStrengthImprovement = Flag(text) },
+                "strafe" => options with { Strafe = Flag(text) },
+                "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
+                "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
+                "aiCheatMode" => options with { AiCheatMode = Number(text) },
+                "avoidMines" => options with { AvoidMines = Flag(text) },
+                "ignoreDelay" => options with { IgnoreDelay = Flag(text) },
+                "allowPreprime" => options with { AllowPreprime = Flag(text) },
+                "battleUFOExtenderAccuracy" => options with { ExtenderAccuracy = Flag(text) },
+                "battleExplosionHeight" => options with { ExplosionHeight = Number(text) },
+                "alienBleeding" => options with { AlienBleeding = Flag(text) },
+                "diagTerrainMelee" => options with { DiagTerrainMelee = Flag(text) },
+                "shootingSpreadMode" => options with { ShootingSpreadMode = Number(text) },
+                "useChanceToHit" => options with { UseChanceToHit = Flag(text) },
+                "battleAltGrenades" => options with { AltGrenades = Flag(text) },
+                "battleTerrainSquishyness" => options with { TerrainSquishyness = Number(text) },
+                "updateTurnsSinceSeenByClue" => options with { UpdateTurnsSinceSeenByClue = Flag(text) },
+                "autosaveFrequency" => options with { AutosaveFrequency = Number(text) },
+                "forceFire" => options with { ForceFire = Flag(text) },
+                "oxceTogglePersonalLightType" => options with { TogglePersonalLightType = Number(text) },
+                "strictBlockedChecking" => options with { Pathing = options.Pathing with { StrictBlockedChecking = Flag(text) } },
+                "sneakyAI" => options with { Pathing = options.Pathing with { SneakyAi = Flag(text) } },
+                // (brutalAI and brutalCivilians are ints: 2 makes every unit of the side a Leeroy Jenkins, BattleUnit::isLeeroyJenkins)
+                "brutalAI" => options with { Pathing = options.Pathing with { BrutalAi = Number(text) != 0, BrutalAiValue = Number(text) } },
+                "brutalCivilians" => options with { Pathing = options.Pathing with { BrutalCivilians = Number(text) != 0, BrutalCiviliansValue = Number(text) } },
+                // (the option's key is "aiPeformance")
+                "aiPeformance" => options with { Pathing = options.Pathing with { AiPerformanceOptimization = Flag(text) } },
+                _ => options,
+            };
+        }
+        return options;
+    }
+
+    private static bool Flag(string text) => Campaigns.CampaignOptions.ReadFixedBoolean(text);
+
+    private static int Number(string text) => Campaigns.CampaignOptions.ReadFixedInteger(text);
+
+    /// <summary>Whether a mod fixes <c>autoCombat</c> on: the player's units would be AI-controlled, which the battle does not run (Phase 8's, <c>battle.auto-combat-unsupported</c>).</summary>
+    public static bool AutoCombatFixed(IReadOnlyDictionary<string, string> fixedOptions) =>
+        fixedOptions.TryGetValue("autoCombat", out var text) && Flag(text);
+
+    /// <summary>
+    /// The battle options the rules model only at one value, with that value (a bool as 0 or 1) and whether the option is an int, which a mod can fix to another
+    /// (<c>battle.fixed-option-unsupported</c>; Phase 8's options). The realistic accuracy's own options (<c>battleRealisticImprovedAimed</c> and the others) and
+    /// <c>autoCombat</c>'s are read only under those options, so they need no entry.
+    /// </summary>
+    private static readonly (string Key, bool Integer, int Modelled)[] Unported =
+    [
+        ("battleRealisticAccuracy", false, 0), ("oxceEnableOffCentreShooting", false, 0), ("battleAutoEnd", false, 0), ("battleInstantGrenade", false, 0),
+        ("weaponSelfDestruction", false, 0), ("instantPrime", false, 0),
+    ];
+
+    /// <summary>The first battle option a mod fixes to a value other than the one the rules model (<see cref="Unported"/>, read as <c>OptionInfo::load</c> reads its type), or null.</summary>
+    public static string? UnportedFixed(IReadOnlyDictionary<string, string> fixedOptions)
+    {
+        foreach (var (key, integer, modelled) in Unported)
+            if (fixedOptions.TryGetValue(key, out var text) && (integer ? Number(text) : Flag(text) ? 1 : 0) != modelled) return key;
+        return null;
+    }
 }
 
 /// <summary>
 /// The user options pathfinding reads (<c>Options::strictBlockedChecking</c>, <c>sneakyAI</c>, <c>brutalAI</c>, <c>brutalCivilians</c>,
-/// <c>autoCombat</c>, <c>autoCombatControlPerUnit</c>, <c>aiPerformanceOptimization</c>), at their defaults. A pathfinder takes them as a
+/// <c>autoCombat</c>, <c>autoCombatControlPerUnit</c>, <c>aiPerformanceOptimization</c>), at their defaults with a mod's fixed values laid over them. A pathfinder takes them as a
 /// value, so a test chooses another set without a process-wide switch.
 /// </summary>
 internal sealed record BattlePathingOptions
@@ -59,6 +195,14 @@ internal sealed record BattlePathingOptions
     public bool SneakyAi { get; init; }
     public bool BrutalAi { get; init; } = true;
     public bool BrutalCivilians { get; init; }
+
+    /// <summary>The ints of <c>Options::brutalAI</c> (1) and <c>brutalCivilians</c> (0): a 2 makes the side's units Leeroy Jenkins (<c>BattleUnit::isLeeroyJenkins</c>); any other non-zero value is brutal only.</summary>
+    public int BrutalAiValue { get; init; } = 1;
+
+    public int BrutalCiviliansValue { get; init; }
+
+    /// <summary>Whether the hostile faction's units are Leeroy Jenkins by the options (<c>brutalAI</c> or <c>brutalCivilians</c> at 2).</summary>
+    public bool HostileLeeroyJenkins => BrutalAiValue == 2 || BrutalCiviliansValue == 2;
     public bool AutoCombat { get; init; }
     public bool AutoCombatControlPerUnit { get; init; } = true;
     public bool AiPerformanceOptimization { get; init; }
@@ -81,13 +225,16 @@ internal enum BattleActionShortfall
 
 /// <summary>
 /// BattleActionCost: the cost of an action by a unit with a weapon (<c>updateTU</c>), and whether the unit can pay it
-/// (<c>haveTU</c>). The skill form (<c>skillRules</c>) belongs to the skill actions of Phase 7 branch 6.
+/// (<c>haveTU</c>). A skill action (<c>skillRules</c>, Phase 7 branch 6 S15) pays the skill's cost, and <c>haveTU</c> does not stop at a skill that costs no time units.
 /// </summary>
 internal sealed class BattleActionCost(BattleUnit? actor = null)
 {
     public BattleActionType Type { get; set; }
     public BattleUnit? Actor { get; set; } = actor;
     public BattleItem? Weapon { get; set; }
+
+    /// <summary>BattleActionCost::skillRules: set for a skill action, whose cost is the skill's and not the weapon's.</summary>
+    public RuntimeSkillRule? Skill { get; set; }
 
     /// <summary>RuleItemUseCost: the resources the action costs.</summary>
     public int Time { get; set; }
@@ -98,9 +245,9 @@ internal sealed class BattleActionCost(BattleUnit? actor = null)
     public int Mana { get; set; }
 
     /// <summary>BattleActionCost(type, unit, item): the cost with <see cref="UpdateTimeUnits"/> applied.</summary>
-    public static BattleActionCost For(RuntimeRuleCatalog rules, BattleActionType type, BattleUnit actor, BattleItem? weapon)
+    public static BattleActionCost For(RuntimeRuleCatalog rules, BattleActionType type, BattleUnit actor, BattleItem? weapon, RuntimeSkillRule? skill = null)
     {
-        var cost = new BattleActionCost(actor) { Type = type, Weapon = weapon };
+        var cost = new BattleActionCost(actor) { Type = type, Weapon = weapon, Skill = skill };
         cost.UpdateTimeUnits(rules);
         return cost;
     }
@@ -109,9 +256,14 @@ internal sealed class BattleActionCost(BattleUnit? actor = null)
     public void UpdateTimeUnits(RuntimeRuleCatalog rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        if (Actor is not null && Weapon is not null)
+        if (Actor is not null && Skill is not null)
         {
-            var cost = Actor.ActionCost(rules.Battle.Equipment.Items[Weapon.ItemType].ActionCosts, Type);
+            var cost = Actor.SkillActionCost(Skill);
+            (Time, Energy, Morale, Health, Stun, Mana) = (cost.Time, cost.Energy, cost.Morale, cost.Health, cost.Stun, cost.Mana);
+        }
+        else if (Actor is not null && Weapon is not null)
+        {
+            var cost = Actor.ActionCost(Weapon.BattleRule.ActionCosts, Type);
             (Time, Energy, Morale, Health, Stun, Mana) = (cost.Time, cost.Energy, cost.Morale, cost.Health, cost.Stun, cost.Mana);
         }
         else ClearTimeUnits();
@@ -124,7 +276,7 @@ internal sealed class BattleActionCost(BattleUnit? actor = null)
     public BattleActionShortfall Shortfall()
     {
         var actor = Actor ?? throw new InvalidOperationException("The action has no actor.");
-        if (Time <= 0) return BattleActionShortfall.NoAction;
+        if (Skill is null && Time <= 0) return BattleActionShortfall.NoAction;
         if (actor.TimeUnits < Time) return BattleActionShortfall.TimeUnits;
         if (actor.Energy < Energy) return BattleActionShortfall.Energy;
         if (actor.Morale < Morale) return BattleActionShortfall.Morale;
@@ -168,6 +320,13 @@ internal sealed partial class BattleUnit
         // Any other action pays nothing, with the use flags as the default.
         var (cost, flat) = key is null ? (RuntimeUseCost.Zero, costs.Of(RuntimeItemActionCosts.Use).Flat) : costs.Of(key);
         return ApplyPercentages(cost, flat);
+    }
+
+    /// <summary>BattleUnit::getActionTUs(type, skill rules): the skill's cost with the percentages applied to this unit's statistics.</summary>
+    public RuntimeUseCost SkillActionCost(RuntimeSkillRule skill)
+    {
+        ArgumentNullException.ThrowIfNull(skill);
+        return ApplyPercentages(skill.Cost, skill.Flat);
     }
 
     /// <summary>BattleUnit::applyPercentages: a percentage cost becomes a share of the unit's statistic (at least 1), unless it is flat.</summary>

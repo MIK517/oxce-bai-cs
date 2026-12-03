@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
@@ -24,6 +25,18 @@ internal sealed partial class BattleState
 
     /// <summary>SavedBattleGame::getUndoUnit's ID, or null.</summary>
     public int? UndoUnitId { get; internal set; }
+
+    /// <summary>
+    /// SavedBattleGame's <c>_lastSelectedUnit</c>'s ID, or null: the X-COM unit selected when its side's turn ended, selected again when the next
+    /// turn starts. Runtime state (the reference does not save it).
+    /// </summary>
+    public int? LastSelectedUnitId { get; internal set; }
+
+    /// <summary>
+    /// SavedBattleGame's <c>_cheating</c>: from the turn the aliens have been given up on (a turn past <see cref="BattleState.CheatTurn"/>, or past
+    /// half of it with at most two aliens left) the AI knows where X-COM's units are. Runtime state (not saved; a load starts at false).
+    /// </summary>
+    public bool IsCheating { get; internal set; }
 
     private readonly SortedDictionary<string, int> _reinforcementsMemory = new(StringComparer.Ordinal);
 
@@ -318,14 +331,21 @@ internal sealed partial class BattleState
             battle.VoxelData = voxels;
             if (battle.VoxelDataFault() is { } voxelFault) throw new InvalidDataException($"Battle save: {voxelFault}");
             // load's resetUnitTiles has put the units on their tiles. A save from before the first turn (which the reference cannot make)
-            // waits for the first turn's sight, and a battle whose armors bind a visibility script keeps its saved spotting: the script
-            // is branch 8's, and commands on it are refused.
+            // waits for the first turn's sight, and a battle whose visibility script calls a binding the host lacks keeps its saved spotting
+            // (its commands are refused); otherwise the scripts run in the recomputation, so the hooks are installed before it.
             var sees = snapshot.Turn >= 1;
             battle.IsBeforeGame = !sees;
             // loadMapResources: the lighting of the restored map, then every unit's field of view. The saved spotting and discovery stay:
-            // the recomputation only adds to them.
+            // the recomputation only adds to them. The tile engine the load makes first takes the personal light from where the mods' fixed
+            // oxceTogglePersonalLightType keeps it.
+            battle.StartPersonalLighting(BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions).TogglePersonalLightType,
+                campaign?.TogglePersonalLight);
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
-            if (sees && battle.VisibilityScriptRefusal(content) is null) battle.RecalculateFov();
+            if (sees && battle.VisibilityScriptRefusal(content) is null)
+            {
+                if (BattleVisibilityScripts.For(content) is { } scripts) battle.Hooks = scripts;
+                battle.RecalculateFov();
+            }
         }
         catch (Exception failure) when (failure is InvalidOperationException or MapGenerationException)
         {

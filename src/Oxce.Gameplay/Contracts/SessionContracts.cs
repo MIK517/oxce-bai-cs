@@ -1,6 +1,6 @@
 using Oxce.Gameplay.Campaigns;
 
-namespace Oxce.Gameplay.Sessions;
+namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// A player of the host's session (ADR 0037). Single-player has one: <see cref="Local"/>. The value is data, so it
@@ -41,6 +41,12 @@ public interface IUnitCommand : ICampaignCommand
     int UnitId { get; }
 }
 
+/// <summary>
+/// Marks a command the session may run on a worker (<c>SessionHandle.Submit</c>, ADR 0043): it keeps the session busy until the frame thread completes it.
+/// <c>EndTurn</c> alone, since the AI's whole turn runs inside it.
+/// </summary>
+public interface IBackgroundCommand : ICampaignCommand;
+
 /// <summary>Which player controls a unit. The battle supplies it; the session only asks.</summary>
 public interface IUnitControllers
 {
@@ -49,16 +55,20 @@ public interface IUnitControllers
 }
 
 /// <summary>
-/// Receives every event the session commits, whoever caused it (ADR 0037 rule 3). Calls come in commit order, on
-/// the thread that executed the command, and must not submit commands.
+/// Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with
+/// nothing left to see is not delivered. Calls come in commit order, on the thread that executed the command, and must not submit commands.
 /// </summary>
 public interface ISessionClient
 {
     void OnEvents(SessionEvents batch);
 }
 
-/// <summary>The events of one committed command and the player who sent it.</summary>
-public sealed record SessionEvents(PlayerId Actor, ICampaignCommand Command, IReadOnlyList<ICampaignEvent> Events);
+/// <summary>
+/// The events of one committed command, as the receiving client may see them, and the player who sent it. <see cref="Command"/> is the
+/// sender's own command: the sender and every client hearing a host command get it, other players get null (they get the events,
+/// not what another player asked for).
+/// </summary>
+public sealed record SessionEvents(PlayerId Actor, ICampaignCommand? Command, IReadOnlyList<ICampaignEvent> Events);
 
 /// <summary>Classified refusals the session itself produces.</summary>
 public static class SessionReasons
@@ -68,7 +78,16 @@ public static class SessionReasons
     public const string ClockHalted = "session.clock-halted";
     public const string UnitNotControlled = "session.unit-not-controlled";
     public const string UnitUnknown = "session.unit-unknown";
+    public const string PlayerHasNoSlot = "session.player-has-no-slot";
     public const string UnitCommandsUnavailable = "session.unit-commands-unavailable";
+    public const string ClockSpeedInvalid = "session.clock-speed-invalid";
+    public const string ClockCommandFromHost = "session.clock-command-from-host";
+    public const string ClockRequestUnknownCode = "session.clock-request-unknown";
+    public const string CommandRunning = "session.command-running";
+
+    /// <summary>A transient refusal: a background command is running, so nothing else is accepted until its run is completed.</summary>
+    public static CampaignReason Running() =>
+        new(CommandRunning, "A command is still running; wait for it to finish.");
 
     public static CampaignReason NotAttached(PlayerId player) =>
         new(PlayerNotAttached, $"{player} is not attached to the session.");
@@ -82,8 +101,21 @@ public static class SessionReasons
     public static CampaignReason NotControlled(PlayerId player, int unitId) =>
         new(UnitNotControlled, $"{player} does not control unit {unitId}.");
 
-    public static CampaignReason Unknown(int unitId) => new(UnitUnknown, $"Unit {unitId} does not exist.");
+    public static CampaignReason NoSlot() =>
+        new(PlayerHasNoSlot, "The player controls no unit of the battle, so it has no view of it.");
+
+    /// <summary>A unit no human slot controls: an AI unit or none at all, which the refusal does not tell apart (a hidden unit stays hidden).</summary>
+    public static CampaignReason Unknown(int unitId) => new(UnitUnknown, $"No unit {unitId} is available to command.");
 
     public static CampaignReason NoUnits() =>
         new(UnitCommandsUnavailable, "The session has no battle whose units can be commanded.");
+
+    public static CampaignReason SpeedInvalid(CampaignTimeSpeed speed) =>
+        new(ClockSpeedInvalid, $"{(int)speed} is not a clock speed.");
+
+    public static CampaignReason ClockRequestUnknown(ICampaignCommand command) =>
+        new(ClockRequestUnknownCode, $"{command.GetType().Name} is not a known clock request.");
+
+    public static CampaignReason ClockFromHost() =>
+        new(ClockCommandFromHost, "A clock request comes from a player; the host runs its own clock.");
 }

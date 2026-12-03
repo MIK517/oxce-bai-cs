@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
@@ -7,7 +8,7 @@ using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
 
-public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampaignQuery
+public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICampaignQuery
 {
     public const int BaseGridSize = 6;
     public const int MaximumCommandTicks = 1_000_000;
@@ -35,6 +36,12 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
 
     /// <summary>SavedGame::getWarned/setWarned, read and changed by the monthly report.</summary>
     internal bool Warned { get; set; }
+
+    /// <summary>
+    /// SavedGame::_togglePersonalLight (on): the soldiers' personal light as the player last left it, which a battle starts with and its toggle writes when a mod fixes
+    /// <c>oxceTogglePersonalLightType</c> at 2 (kept per campaign, <see cref="Battles.BattleOptions.TogglePersonalLightType"/>).
+    /// </summary>
+    internal bool TogglePersonalLight { get; set; } = true;
 
     /// <summary>SavedGame::_missionStatistics, which commendations read; unchanged until Phase 7 adds battles.</summary>
     internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private init; } = [];
@@ -122,10 +129,10 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
     public int MonthsPassed { get; private set; }
     public int DaysPassed { get; private set; }
 
-    public CampaignCommandResult Execute(ICampaignCommand command) => Execute(Sessions.PlayerId.Local, command);
+    public CampaignCommandResult Execute(ICampaignCommand command) => Execute(Contracts.PlayerId.Local, command);
 
     /// <summary>Runs <paramref name="command"/> for <paramref name="actor"/>, whose per-player state (quotes) it may use.</summary>
-    public CampaignCommandResult Execute(Sessions.PlayerId actor, ICampaignCommand command)
+    public CampaignCommandResult Execute(Contracts.PlayerId actor, ICampaignCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
         lock (_transactionGate)
@@ -137,7 +144,7 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
         }
     }
 
-    private Sessions.PlayerId _actor = Sessions.PlayerId.Local;
+    private Contracts.PlayerId _actor = Contracts.PlayerId.Local;
 
     private CampaignCommandResult ExecuteCore(ICampaignCommand command)
     {
@@ -148,8 +155,8 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
         if (!_handlers.TryGetCommand(command.GetType(), out var handler))
         {
             // A battle command no handler takes is a refusal, as the battle's own registry answers it (ADR 0037 rule 2, ADR 0038).
-            if (command is Battles.IBattleCommand)
-                return new CampaignCommandResult([CampaignActionBlocked.From(Battles.BattleRuntime.UnknownCommand)]);
+            if (command is Contracts.IBattleCommand)
+                return new CampaignCommandResult([CampaignActionBlocked.From(Contracts.BattleHostReasons.UnknownCommand)]);
             throw new ArgumentException($"Unsupported campaign command '{command.GetType().Name}'.",
                 nameof(command));
         }
@@ -293,6 +300,7 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
         DeadSoldiers = CampaignSnapshot.ReadOnly(_deadSoldiers),
         DebugMode = _debugMode,
         Warned = Warned,
+        TogglePersonalLight = TogglePersonalLight,
         MissionStatistics = MissionStatistics,
         Options = Options,
     });
@@ -422,6 +430,7 @@ public sealed partial class CampaignState : Sessions.IActorCommandTarget, ICampa
                 _restrictions = CampaignSnapshot.ReadOnly(snapshot.Restrictions),
                 _debugMode = snapshot.DebugMode,
                 Warned = snapshot.Warned,
+                TogglePersonalLight = snapshot.TogglePersonalLight,
                 MissionStatistics = CampaignSnapshot.ReadOnly(snapshot.MissionStatistics),
                 // Mods that fix user options override the options a save was made with.
                 Options = snapshot.Options.WithFixedUserOptions(content.RuntimeRules.Campaign.FixedUserOptions),

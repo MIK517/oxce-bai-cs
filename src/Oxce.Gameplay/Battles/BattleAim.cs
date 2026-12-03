@@ -1,3 +1,5 @@
+using Oxce.Gameplay.Contracts;
+
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>BattleActionOrigin: where along the shooter's tile the weapon's barrel is taken from (the centre, or a third to the left or right).</summary>

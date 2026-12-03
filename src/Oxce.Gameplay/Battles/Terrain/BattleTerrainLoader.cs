@@ -1,5 +1,6 @@
 using Oxce.Formats.Binary;
 using Oxce.Formats.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles.Terrain;

@@ -2,6 +2,7 @@ using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Savegames.Oxce;
 using Xunit;
@@ -531,6 +532,31 @@ public sealed class BattleSaveUnitTests
     }
 
     [Fact]
+    public void AMindControlledUnitsHomeControllerGoesInThePortNodeAndComesBackOnALoad()
+    {
+        var battle = Restore("units:\n  - " + Alien + "}\n");
+        var unit = Unit(battle, 1000000);
+        // Held by the player's slot 0 for a hostile side that a second slot plays.
+        unit.Faction = BattleFaction.Player;
+        unit.Controller = BattleController.Human(0);
+        unit.HomeController = BattleController.Human(3);
+        var written = OxceBattleSave.Write(battle.Capture());
+        var port = (YamlMappingNode)Value(written, OxceBattleSave.PortKey);
+        Assert.Equal(Normalized(Parse("units: [{id: 1000000, homeController: player, homePlayerSlot: 3}]\n")),
+            Normalized(new YamlMappingNode(written.Span, [port.Entries.Single(static entry => entry.ScalarKey == "units")], null, null)));
+        var reread = BattleState.Restore(OxceBattleSave.Read(Parse(Emit(written)), Content), Content, Terrain(), campaign: Campaign);
+        Assert.Equal((BattleController.Human(0), BattleController.Human(3)), (reread.Units[0].Controller, reread.Units[0].HomeController));
+        // An AI home is kept too (the default for a player unit would be the local player).
+        unit.HomeController = BattleController.Ai;
+        reread = BattleState.Restore(OxceBattleSave.Read(Parse(Emit(OxceBattleSave.Write(battle.Capture()))), Content), Content, Terrain(), campaign: Campaign);
+        Assert.Equal(BattleController.Ai, reread.Units[0].HomeController);
+        Assert.Contains("homeController", Failure(() => Read("units:\n  - " + Alien + "}\noxcePortBattle: {units: [{id: 1000000, homeController: robot}]}\n")),
+            StringComparison.Ordinal);
+        Assert.Contains("homePlayerSlot", Failure(() => Read("units:\n  - " + Alien + "}\noxcePortBattle: {units: [{id: 1000000, homeController: player, homePlayerSlot: -1}]}\n")),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ControllersAndSpottingGoInThePortNodeOnlyWhenTheyDifferFromTheDefaults()
     {
         var battle = Restore("units:\n  - " + Alien + "}\n");
@@ -671,7 +697,7 @@ public sealed class BattleSaveUnitTests
         var painted = rules.Armors[rules.Armors.GetRequired("PAINTED_ARMOR")].Value;
         Assert.True(battle.SoldierUnit(id, soldier, "PAINTED_ARMOR", painted, "").BannedInNextStage);
         Assert.False(battle.SoldierUnit(id, soldier, "PAINTED_ARMOR", painted, "", startingCondition: false).BannedInNextStage);
-        Assert.False(battle.TempUnit(1000006, BattleFaction.Neutral, BattleController.Ai, "PAINTED", rules.Battle.Equipment.Units["PAINTED"],
+        Assert.False(battle.TempUnit(1000006, BattleFaction.Neutral, BattleController.Ai, "PAINTED", rules.BattleUnit("PAINTED"),
             rules.Armors[rules.Armors.GetRequired("ARMOR")].Value).BannedInNextStage);
         // The load passes no starting condition: only the save's flag counts.
         var loaded = BattleState.Restore(OxceBattleSave.Read(Parse(Root + "startingConditionType: SC_BAN\nunits:\n  - " + Alien + "}\n  - " +

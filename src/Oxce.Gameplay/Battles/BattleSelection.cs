@@ -1,5 +1,5 @@
-using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -23,11 +23,11 @@ internal sealed partial class BattleState
     internal BattleUnit? UnitOnTile(int tile) => Map.UnitAt(tile) is { } id ? UnitById(id) : null;
 
     /// <summary>BattleUnit::hasInventory: the unit's armor has an inventory.</summary>
-    private bool HasInventory(BattleUnit unit) =>
-        RequiredRules.Battle.Equipment.Armors.TryGetValue(unit.ArmorId, out var armor) && armor.HasInventory;
+    private static bool HasInventory(BattleUnit unit) =>
+        unit.Armor?.Battle is { } armor && armor.HasInventory;
 
     /// <summary>BattleUnit::isSelectable.</summary>
-    private bool IsSelectable(BattleUnit unit, BattleFaction side, bool checkReselect, bool checkInventory) =>
+    private static bool IsSelectable(BattleUnit unit, BattleFaction side, bool checkReselect, bool checkInventory) =>
         unit.Faction == side && !unit.IsOut && (!checkReselect || !unit.DontReselect) && (!checkInventory || HasInventory(unit));
 
     /// <summary>
@@ -77,7 +77,7 @@ internal sealed partial class BattleState
             }
             if (selected is null && index == begin) return null;
         }
-        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory));
+        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory) || !AiThinksFor(_units[index]));
         return _units[index];
     }
 
@@ -281,7 +281,19 @@ internal sealed partial class BattleState
             EmptyHandSpecialWeapon(unit) is { } empty ? new BattleTileItemView(empty.Id, empty.ItemType) : null,
             SpecialWeapons(unit).Select(static special => special.Id).ToArray(),
             unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand,
-            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit));
+            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit));
+    }
+
+    /// <summary>
+    /// <c>updateUiButton</c>'s psi button: the unit's psi amp special weapon unless it is the special button's one, when its rule has a panic or a use cost; <c>psiButtonAction</c> aims the panic
+    /// when the panic costs time units, else the use.
+    /// </summary>
+    private BattlePsiButtonView? PsiButton(BattleUnit unit)
+    {
+        if (SpecialWeapon(unit, RuntimeBattleItem.PsiAmpBattleType) is not { } amp || amp == SpecialIconWeapon(unit)) return null;
+        var costs = amp.BattleRule.ActionCosts;
+        if (costs.Of(RuntimeItemActionCosts.Panic).Cost.Time > 0) return new BattlePsiButtonView(amp.Id, BattleAimKind.Panic);
+        return costs.Of(RuntimeItemActionCosts.Use).Cost.Time > 0 ? new BattlePsiButtonView(amp.Id, BattleAimKind.Use) : null;
     }
 
     /// <summary>

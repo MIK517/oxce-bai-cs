@@ -48,6 +48,10 @@ public sealed class RuntimeBattleRules
     public IReadOnlyDictionary<string, RuntimeEnviroChances> EnviroGlobalChances { get; private init; } =
         new ReadOnlyDictionary<string, RuntimeEnviroChances>(new Dictionary<string, RuntimeEnviroChances>(StringComparer.Ordinal));
 
+    /// <summary>RuleEnviroEffects::getEnvironmetalCondition for STR_FRIENDLY, STR_HOSTILE and STR_NEUTRAL (a faction without one has no chance per turn), by enviro effects ID.</summary>
+    public IReadOnlyDictionary<string, RuntimeEnviroConditions> EnviroConditions { get; private init; } =
+        new ReadOnlyDictionary<string, RuntimeEnviroConditions>(new Dictionary<string, RuntimeEnviroConditions>(StringComparer.Ordinal));
+
     /// <summary>The rules the battle reads when it equips units.</summary>
     public RuntimeBattleEquipment Equipment { get; private init; } = RuntimeBattleEquipment.Empty;
 
@@ -73,9 +77,17 @@ public sealed class RuntimeBattleRules
             EnviroGlobalChances = new ReadOnlyDictionary<string, RuntimeEnviroChances>(content.EnviroEffects.Rules.ToDictionary(
                 static rule => rule.Id, static rule => new RuntimeEnviroChances(Chance(rule.Value, "STR_FRIENDLY"),
                     Chance(rule.Value, "STR_HOSTILE"), Chance(rule.Value, "STR_NEUTRAL")), StringComparer.Ordinal)),
+            EnviroConditions = new ReadOnlyDictionary<string, RuntimeEnviroConditions>(content.EnviroEffects.Rules.ToDictionary(
+                static rule => rule.Id, static rule => new RuntimeEnviroConditions(Condition(rule.Value, "STR_FRIENDLY"),
+                    Condition(rule.Value, "STR_HOSTILE"), Condition(rule.Value, "STR_NEUTRAL")), StringComparer.Ordinal)),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
         };
     }
+
+    private static RuntimeEnviroCondition Condition(EnviroEffectsRule rule, string faction) =>
+        rule.EnvironmentalConditions.TryGetValue(faction, out var condition)
+            ? new(condition.ChancePerTurn, condition.FirstTurn, condition.LastTurn, condition.WeaponOrAmmo, condition.Side, condition.BodyPart) { Message = condition.Message, Color = condition.Color }
+            : RuntimeEnviroCondition.None;
 
     private static int Chance(EnviroEffectsRule rule, string faction) =>
         rule.EnvironmentalConditions.TryGetValue(faction, out var condition) ? condition.GlobalChance : 100;
@@ -144,6 +156,21 @@ public sealed record RuntimeTerrain(
 
 /// <summary>The environmental conditions' global chances per faction (EnvironmentalCondition::globalChance).</summary>
 public readonly record struct RuntimeEnviroChances(int Friendly, int Hostile, int Neutral);
+
+/// <summary>An environmental condition's per-turn damage (EnvironmentalCondition: chance, turn range, the weapon or ammunition whose damage it deals, the side and body part, -1 for random).</summary>
+public sealed record RuntimeEnviroCondition(int ChancePerTurn, int FirstTurn, int LastTurn, string WeaponOrAmmo, int Side, int BodyPart)
+{
+    /// <summary>The next-turn screen's message key and its colour (the rule's <c>message</c> and <c>color</c>, default 29).</summary>
+    public string Message { get; init; } = "";
+
+    public int Color { get; init; } = 29;
+
+    /// <summary>EnvironmentalCondition's defaults: no chance per turn.</summary>
+    public static RuntimeEnviroCondition None { get; } = new(0, 1, 1000, "", -1, -1);
+}
+
+/// <summary>The friendly, hostile and neutral environmental conditions of an enviro effects rule.</summary>
+public sealed record RuntimeEnviroConditions(RuntimeEnviroCondition Friendly, RuntimeEnviroCondition Hostile, RuntimeEnviroCondition Neutral);
 
 /// <summary>MapBlock: size (the MAP header's height replaces <see cref="Height"/> when loaded), groups and revealed floors.</summary>
 public sealed record RuntimeMapBlock(

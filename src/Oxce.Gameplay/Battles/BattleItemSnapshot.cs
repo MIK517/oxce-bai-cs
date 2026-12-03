@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Battles;

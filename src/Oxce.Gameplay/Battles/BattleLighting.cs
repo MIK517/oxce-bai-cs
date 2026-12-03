@@ -1,4 +1,4 @@
-using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -100,13 +100,36 @@ internal sealed partial class BattleState
         Map.Contains(position) ? Map.Shade(Map.TileIndex(position)) : throw new ArgumentOutOfRangeException(nameof(position));
 
     /// <summary>
-    /// TileEngine::togglePersonalLighting: the soldiers' personal light goes on or off (kept with the battle, as the default
-    /// <c>oxceTogglePersonalLightType</c> 1 does), and the units' light is recomputed, then every unit's field of view (a unit sees
-    /// others by their tiles' light).
+    /// TileEngine's <c>_personalLighting</c> (and SavedBattleGame's <c>_togglePersonalLightTemp</c>): whether X-COM's units carry their personal light now. Not saved:
+    /// <see cref="StartPersonalLighting"/> sets it where the reference makes the tile engine, before the map's first lighting.
+    /// </summary>
+    internal bool PersonalLighting { get; set; } = true;
+
+    /// <summary>
+    /// TileEngine::TileEngine's personal light: the battle's saved toggle under <c>oxceTogglePersonalLightType</c> 1, the campaign's under 2
+    /// (<paramref name="campaignToggle"/>, null for a battle without a campaign, which keeps the light on), on under any other value.
+    /// </summary>
+    internal void StartPersonalLighting(int toggleType, bool? campaignToggle) =>
+        PersonalLighting = toggleType switch
+        {
+            2 => campaignToggle ?? true,
+            1 => TogglePersonalLight,
+            _ => true,
+        };
+
+    /// <summary>
+    /// TileEngine::togglePersonalLighting: the soldiers' personal light goes on or off, kept with the battle under <c>oxceTogglePersonalLightType</c> 1 (the default), with the
+    /// campaign under 2 (through the link) and nowhere under any other value; the units' light is recomputed, then every unit's field of view (a unit sees others by their
+    /// tiles' light).
     /// </summary>
     internal void TogglePersonalLighting()
     {
-        TogglePersonalLight = !TogglePersonalLight;
+        PersonalLighting = !PersonalLighting;
+        if (Options.TogglePersonalLightType == 2)
+        {
+            if (CampaignLink is { } link) link.TogglePersonalLight = PersonalLighting;
+        }
+        else if (Options.TogglePersonalLightType == 1) TogglePersonalLight = PersonalLighting;
         CalculateLighting(BattleLightLayer.Units);
         Sight().RecalculateFov();
         MarkChanged();
@@ -246,14 +269,14 @@ internal sealed partial class BattleState
     /// last, would get it. A damage bonus written as code is not run (the briefing refuses such a battle, Phase 7 branch 8): the power stands.
     /// Null when the item does not glow.
     /// </summary>
-    private int? GlowRange(BattleItem item)
+    internal int? GlowRange(BattleItem item) => Glows(item) ? FlareRange(item, item.Rule, item.BattleRule) : null;
+
+    /// <summary>BattleItem::getGlow alone: the predicate, without the range (which evaluates the damage bonus).</summary>
+    internal static bool Glows(BattleItem item)
     {
-        if (!RequiredRules.Items.TryGet(item.ItemType, out var handle)) return null;
-        var rule = RequiredRules.Items[handle].Value;
-        if (rule.BattleType != RuntimeBattleItem.FlareBattleType) return null;
-        var equipment = RequiredRules.Battle.Equipment.Items[item.ItemType];
-        var glows = equipment.FuseTrigger.DefaultBehavior && equipment.FuseType == NoFuseType || item.FuseEnabled && item.FuseTimer >= 0;
-        return glows ? FlareRange(item, rule, equipment) : null;
+        if (!item.HasRule || item.Rule.BattleType != RuntimeBattleItem.FlareBattleType) return false;
+        var equipment = item.BattleRule;
+        return equipment.FuseTrigger.DefaultBehavior && equipment.FuseType == NoFuseType || item.FuseEnabled && item.FuseTimer >= 0;
     }
 
     private int FlareRange(BattleItem item, RuntimeItemRule rule, RuntimeBattleItem equipment)
@@ -267,9 +290,9 @@ internal sealed partial class BattleState
     /// <summary>BattleItem::getVisibilityUpdateRange: a flare's glow range (whether or not it glows now), else 1.</summary>
     private int VisibilityUpdateRange(BattleItem item)
     {
-        if (!RequiredRules.Items.TryGet(item.ItemType, out var handle)) return 1;
-        var rule = RequiredRules.Items[handle].Value;
-        return rule.BattleType == RuntimeBattleItem.FlareBattleType ? FlareRange(item, rule, RequiredRules.Battle.Equipment.Items[item.ItemType]) : 1;
+        if (!item.HasRule) return 1;
+        var rule = item.Rule;
+        return rule.BattleType == RuntimeBattleItem.FlareBattleType ? FlareRange(item, rule, item.BattleRule) : 1;
     }
 
     /// <summary>The item is the body of a unit that burns (a stunned unit lying as an item).</summary>
@@ -283,12 +306,12 @@ internal sealed partial class BattleState
         {
             if (unit.IsOut || unit.Position is not { } position || !Map.Contains(position)) continue;
             var light = 0;
-            if (RequiredRules.Armors.TryGet(unit.ArmorId, out var armorHandle))
+            if (unit.Armor is { } armorRule)
             {
-                var vision = RequiredRules.Armors[armorHandle].Value.Vision;
+                var vision = armorRule.Vision;
                 light = Math.Max(light, unit.Faction switch
                 {
-                    BattleFaction.Player => TogglePersonalLight ? vision.PersonalLight : 0,
+                    BattleFaction.Player => PersonalLighting ? vision.PersonalLight : 0,
                     BattleFaction.Hostile => vision.PersonalLightHostile,
                     _ => vision.PersonalLightNeutral,
                 });

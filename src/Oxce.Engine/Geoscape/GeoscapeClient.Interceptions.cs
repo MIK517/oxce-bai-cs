@@ -2,6 +2,8 @@ using System.Globalization;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Sessions;
+
 
 namespace Oxce.Engine.Geoscape;
 
@@ -15,18 +17,15 @@ namespace Oxce.Engine.Geoscape;
 public sealed partial class GeoscapeClient
 {
     /// <summary>Options::dogfightSpeed default.</summary>
-    public static readonly TimeSpan DogfightClock = TimeSpan.FromMilliseconds(30);
+    public static readonly TimeSpan DogfightClock = CampaignSession.DogfightClock;
     private const int DogfightWidth = 248;
     private const int DogfightHeight = 190;
     private const int DogfightButtonHeight = 14;
     private const int MinimizedWidth = 72;
-    private TimeSpan _dogfightElapsed;
     private IReadOnlyList<CampaignInterception> _interceptions = [];
 
     /// <summary>The open interceptions, minimized or not, in window-number order.</summary>
     public IReadOnlyList<CampaignInterception> Interceptions => _interceptions;
-
-    private bool InterceptionWindowsOpen => _interceptions.Any(static window => !window.Minimized);
 
     // SelectDestinationState, BuildNewBaseState, base naming, popups and the base screens cover the geoscape: its
     // think, and with it the dogfight timer and windows, wait beneath them.
@@ -36,26 +35,30 @@ public sealed partial class GeoscapeClient
         _interceptions = [.. (_session.Interceptions?.QueryInterceptions() ?? []).OrderBy(static window => window.Number)];
 
     /// <summary>
-    /// GeoscapeState::think's dogfight branch: one <see cref="AdvanceInterceptions"/> per dogfight clock
-    /// while interceptions exist and nothing covers the geoscape. A slow host does not bank more than one
-    /// extra step.
+    /// What the host's pump left: its clock and dogfight steps (GeoscapeState::think), shown as the geoscape shows them. The host decides
+    /// when they run and what a failure means; this only refreshes, opens the popups the events describe and shows the fault.
     /// </summary>
-    private bool TickInterceptions(TimeSpan elapsed)
+    private bool ApplyHostNotices()
     {
-        if (_interceptions.Count == 0 || GeoscapeCovered)
+        var any = false;
+        foreach (var notice in _session.Handle!.TakeHostNotices())
         {
-            _dogfightElapsed = TimeSpan.Zero;
-            return false;
+            any = true;
+            Refresh();
+            if (notice.Fault is { } fault)
+            {
+                // A halted clock shows its reason itself; a refused dogfight step shows in the status line.
+                if (notice.Command is AdvanceInterceptions) _status = fault;
+            }
+            else if (notice.Command is AdvanceInterceptions && notice.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
+            {
+                // A refused step stops the dogfight timer behind its message, as a popup does.
+                Push(new GeoscapePopup(RefusalText(blocked, notice.Command, _world), [],
+                    [new(_setup.Localize("STR_OK"), OkKey: true, CancelKey: true)]));
+            }
+            else Notify(notice.Events);
         }
-        _dogfightElapsed = TimeSpan.FromTicks(Math.Min((_dogfightElapsed + elapsed).Ticks, DogfightClock.Ticks * 2));
-        var stepped = false;
-        while (_dogfightElapsed >= DogfightClock && _interceptions.Count != 0 && !PopupShown)
-        {
-            _dogfightElapsed -= DogfightClock;
-            ExecuteInterception(new AdvanceInterceptions());
-            stepped = true;
-        }
-        return stepped;
+        return any;
     }
 
     private void ExecuteInterception(ICampaignCommand command)
@@ -73,7 +76,6 @@ public sealed partial class GeoscapeClient
         Refresh();
         if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
-            // A refused step stops the dogfight timer behind its message, as a popup does.
             Push(new GeoscapePopup(RefusalText(blocked, command, _world), [],
                 [new(_setup.Localize("STR_OK"), OkKey: true, CancelKey: true)]));
             return;

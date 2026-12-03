@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
@@ -299,8 +300,8 @@ public sealed class BattleWalkTests
     }
 
     /// <summary>
-    /// Phase 7 branch 4 S11: a save can hold a unit mid-panic (status 8); the port's walk steps standing units only (the panic and berserk
-    /// walks are branch 6's), so the command is refused before it starts instead of looping, and nothing changes.
+    /// Phase 7 branch 4 S11: a save can hold a unit mid-panic (status 8); the port's walk command steps standing units only (a panic's own walk is
+    /// the panic's: branch 6 S11), so the command is refused before it starts instead of looping, and nothing changes.
     /// </summary>
     [Fact]
     public void AUnitThatIsNotStandingIsRefusedTheWalkAndTheUpAndDownMove()
@@ -310,8 +311,8 @@ public sealed class BattleWalkTests
             var arena = Make();
             arena.Soldier.Status = status;
             var state = State(arena);
-            Assert.Equal("battle.walk-unit-busy-unsupported", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(12, 10)))));
-            Assert.Equal("battle.walk-unit-busy-unsupported", Refusal(arena.Campaign.Execute(new MoveUnitUpDown(arena.Soldier.Id, true))));
+            Assert.Equal("battle.walk-unit-not-standing", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(12, 10)))));
+            Assert.Equal("battle.walk-unit-not-standing", Refusal(arena.Campaign.Execute(new MoveUnitUpDown(arena.Soldier.Id, true))));
             Assert.Equal(state, State(arena));
         }
     }
@@ -612,10 +613,9 @@ public sealed class BattleWalkTests
     }
 
     [Fact]
-    public void AUnitOfTheHostileSideCannotWalkYetSoTheHostileReserveRefusalIsNotReachable()
+    public void AUnitOfTheHostileSideCannotBeCommandedWhileTheHostileSideIsOnTurn()
     {
-        // The selection rules refuse every command while the hostile side is on turn (turn processing is branch 6's), so
-        // CheckReservedTimeUnits' hostile answer (battle.hostile-reserve-unsupported) cannot reach the walk through the command or the method.
+        // The selection rules refuse every command while the hostile side is on turn: its units act through the AI's turn (S16) or a human's panics.
         var arena = Make();
         arena.Battle.Side = BattleFaction.Hostile;
         Assert.Equal("battle.selection-unavailable", arena.Battle.Walk(arena.Alien.Id, At(17, 10), BattleMoveType.Normal, false)?.Code);
