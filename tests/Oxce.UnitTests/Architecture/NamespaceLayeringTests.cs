@@ -157,6 +157,8 @@ public sealed class NamespaceLayeringTests
                 var target = referenced.IsGenericType && !referenced.IsGenericTypeDefinition ? referenced.GetGenericTypeDefinition() : referenced;
                 if (target.Assembly != gameplay) continue;
                 var ns = NamespaceOf(target);
+                // A coverage run instruments the assembly with a hit tracker of its own that every instrumented method names; it is not the code's.
+                if (InNamespace(ns, CoverageTracker)) continue;
                 var name = Outermost(target).FullName;
                 var forbidden = rule.Forbidden.Any(prefix => InNamespace(ns, prefix)) || rule.ForbiddenTypes.Contains(name)
                     || (rule.Allowed is { } allowed && !allowed.Any(prefix => InNamespace(ns, prefix)) && rule.AllowedTypes?.Contains(name) != true);
@@ -178,6 +180,8 @@ public sealed class NamespaceLayeringTests
 
     private static bool InNamespace(string ns, string prefix) =>
         ns == prefix || ns.StartsWith(prefix + ".", StringComparison.Ordinal);
+
+    private const string CoverageTracker = "Coverlet.Core.Instrumentation.Tracker";
 
     private const BindingFlags AllMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
