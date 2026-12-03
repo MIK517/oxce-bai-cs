@@ -1,0 +1,143 @@
+# Battle outcome status
+
+Phase 7 branch 7 (`claude/battle-outcome`), from `main` after PR #83 (branch 6 merged, `ad77f1e3`). Plan:
+[Phase 7 branch 7](phase-7-plan.md#branch-7--battle-outcome); decisions:
+[ADR 0037](decisions/0037-host-authoritative-session.md), [ADR 0038](decisions/0038-battle-aggregate.md),
+[ADR 0042](decisions/0042-battle-turns-intentional-differences.md) (its pending outcome paragraph, which this branch
+replaces), [ADR 0043](decisions/0043-host-commands-off-the-frame-loop.md), ADR 0044 (battle outcome intentional
+differences; created by S1) and the plan's branch decisions. What branch 6 leaves to build on is in
+[its "Next"](battle-turns-ai-status.md#next).
+
+## Progress
+
+| Slice | State |
+|---|---|
+| S0 planning | Done (2026-12-03); audited, findings closed |
+| S1 debriefing rule data | Not started |
+| S2 abort and the other ends | Not started |
+| S3 the debriefing up to the units loop | Not started |
+| S4 the recovery routines | Not started |
+| S5a the units loop | Not started |
+| S5b the debriefing after the units loop | Not started |
+| S6 statistics, diaries and promotions | Not started |
+| S7 `FinishBattle` | Not started |
+| S8a multi-stage missions, the battle's part | Not started |
+| S8b multi-stage missions, the new stage | Not started |
+| S9 battlescape client, the end | Not started |
+| S10a after the debriefing, the rules (containment) | Not started |
+| S10b after the debriefing, the client's windows | Not started |
+| S11 acceptance | Not started |
+| Branch audit | Not started |
+
+## S0 — Planning (2026-12-03)
+
+Reference studied:
+- `BattlescapeState::finishBattle` and `btnAbortClick`, `AbortMissionState`, `BriefingState::btnOkClick`, `AliensCrashState`,
+  `NextTurnState::close`, `ConfirmEndMissionState` and `BattlescapeGame::requestEndTurn`'s confirmation (both `battleAutoEnd`
+  only), `BattlescapeGame::tallyUnits`, `tallySummonedVIPs` and `removeSummonedPlayerUnits`.
+- `DebriefingState`: `prepareDebriefing` whole, `init`, `btnOkClick`, `btnSellClick`, `btnTransferClick`, `addStat`,
+  `recoverItems`, `recoverAlien`, `addItemsToBaseStores`, and the extents of `recoverCivilian` and `reequipCraft`.
+- `CutsceneState::init`, `BattleUnit::postMissionProcedures` and `improveStat`, `SavedGame::handlePromotions` and
+  `inspectSoldiers`, the extent and function list of `SoldierDiary`, `BattlescapeGenerator::nextStage`,
+  `ManageAlienContainmentState` (`init`'s buttons, `updateStrings`, `dealWithSelectedAliens`, Transfer and Cleanup),
+  `Base::cleanupPrisons`, `AlienMission::ufoShotDown` and `ufoLifting`, `GeoscapeState::time1Hour`'s storage and containment
+  checks, `SellState`'s overfull buttons, the `Mod` lookups' `error` defaults, the option defaults (`Options.cpp`) and the
+  script families of `ModScript.h`.
+- In the port: `BattleTurns.cs` and `BattleTurnCommand.cs` (the pending outcome), `CampaignBattles` (the commands, the save gate,
+  the briefing's and first turn's refusals), `BattleFirstTurn.cs` (`Tally`), `BattlescapeClient` (`LaterButtons`, `OutcomeCode`),
+  `HostSaveGuard`, `BattleAiMoves` (the module map read), the campaign's diary, commendation, ending, event-window,
+  mission-research, custom-counter and facility-damage code, the world's hand-over (`CampaignWorldLandings`), the interception
+  outcomes' retaliation and `UfoShotDown`, the projection of alien deployments (`RuntimeAlienDeploymentRule`,
+  `RuntimeDeploymentBattle`) and the optional references of the content validator and linker.
+
+The [plan](phase-7-plan.md#branch-7--battle-outcome) splits the branch into S1–S11 and a branch audit:
+- the rule data (S1);
+- the ends of a battle: abort, the aliens' crash, the first turn (S2);
+- the debriefing as a state-level entry in `prepareDebriefing`'s order (S3 up to the units loop, S4 the recovery routines,
+  S5a the units loop, S5b the rest) and `init`'s statistics and diaries (S6);
+- the `FinishBattle` command (S7) and multi-stage missions (S8a, S8b);
+- the client (S9, S10b), the containment decision (S10a) and the acceptance (S11).
+
+The reference facts behind the plan are recorded once, with the decisions they support, in the
+[plan's branch decisions](phase-7-plan.md#branch-decisions-5): the aliens' crash skipping `finishBattle`, the lookups that
+throw and those that do not, a landed UFO's `ufoShotDown`, the module map's missing block, the draws' order, an ending
+skipping the debriefing, the windows' order and the containment hold, `nextStage`'s two parts and its throws, the one script
+family reached, and the acceptance scenario's move to branch 8. Two facts are not in the plan:
+- **`finishBattle` and the debriefing run without the player.** The only player input between `finishBattle` and the
+  debriefing's OK is the optional sell and transfer of recovered items, which touch only those items. This is why one
+  command can run all of it.
+- **What the campaign side still lacks.** Phase 6 built what the plan reuses (its "What the campaign gains"). Still missing:
+  `handlePromotions`, `postMissionProcedures`, `SoldierDiary::updateDiary`, the writing of new mission statistics, the
+  debriefing's deployment, item, unit and mod fields in the runtime projections (the typed rules read their keys),
+  `tallyUnits`' entrance, field and VIP counts, `Base::cleanupPrisons` and `nextStage`.
+
+Not checked against the reference yet, left to the owning slice: `recoverCivilian`'s soldier template and staff forms (S4),
+`reequipCraft` with `CannotReequipState` (S4), `SoldierDiary::updateDiary`'s counters (S6), `nextStage`'s unit and item
+details (S8a, S8b), which deployment, item and mod fields the strategic projections already carry (S1), and whether the
+corpus names an unknown cutscene or next stage (S1).
+
+### Audit (2026-12-03)
+
+An independent audit of the S0 text found 4 High, 7 Medium and 6 Low findings, each checked against the reference. All
+are closed in the plan's branch decisions and slices, and in this record:
+
+| Finding | Closed by |
+|---|---|
+| H1 the aliens' crash sent through `finishBattle` | The crash is recorded as its own outcome and `FinishBattle` runs only the debriefing for it (`BriefingState.cpp:294-301`, `AliensCrashState.cpp:80-84`); S7 tests a crash on a deployment with a `nextStage` and on one with a `winGame` cutscene |
+| H2 a landed UFO's `ufoShotDown` | It changes nothing (`AlienMission.cpp:1028-1046` asserts on `LANDED`; the release build is followed); Phase 6's `UfoShotDown` is not called; S3 tests the stream and the spawn countdown; ADR 0044 |
+| H3 unknown bounty, research and event names failing at link | They are optional references, none when unknown and skipped (`Mod.h` `error = false`); S1's test changed |
+| H4 ADR 0039's module map refusal | A missing block counts as not demolished (ADR 0044, consistent with ADR 0039's fallback and ADR 0041); ADR 0039's line is pointed there in S3; S3 tests a restored base defense lacking a block. The audit also showed that branch 6's AI reads a missing block as no module left without a recorded decision; ADR 0044 records it |
+| M1 S3 and S4 reading S5's values | The debriefing slices follow `prepareDebriefing`'s order (S3, S4, S5a, S5b), and the plan says which slice owns `aborted`, `success`, `playersSurvived` and `_destroyBase` |
+| M2 the draws' order | Listed in `prepareDebriefing`'s order with line ranges, the wound recovery, region odds, mission weights, soldier generation and failure event included |
+| M3 the autosave before the containment command | The client takes the save after every window has closed (S10b), and a pending containment decision refuses it; S10b tests a kill held by the autosave |
+| M4 the windows' order and `_destroyBase` | The display order is listed (the reverse of the pushes), with the `!_destroyBase` condition in S7's rules and S10b |
+| M5 the containment screen skippable | A pending containment decision with an ID holds time and saves (`containment.pending`) until it fits, answered by `ManageContainment`, `CleanupPrisons` and Phase 6's transfers (S10a); the stores keep Phase 6's handling, which the geoscape's hourly check raises again |
+| M6 S5 too large | S5 split into S5a (the units loop) and S5b (after it); S8 split into S8a (the battle's part and the map) and S8b (placement, deployment, adoption); S10 split into S10a (rules) and S10b (client) |
+| M7 the exit with `FinishBattle` refused | `HostSaveGuard.Close` writes no save, reports the refusal and keeps the last save (its existing refused-save path); S7 and S10a test it |
+| L1 the retaliation and damage for any UFO | S3 says a landed UFO |
+| L2 `QueryAbort`'s exit line | The craft or entrance label and the exit line are separate, with the override for units in the exit; S2 tests both |
+| L3 the cutscene and next-stage throws | Listed (`BattlescapeState.cpp:3674`, `CutsceneState.cpp:55`, `BattlescapeGenerator.cpp:538`) and tested at link in S1 |
+| L4 which part of `nextStage` can fail after a change | The plan names the two parts and the throws; the port runs both on a copy of the battle and refuses with `battle.generation-failed` |
+| L5 this record repeating the plan | The reference facts and the refusals' reasons are left to the plan; this record links to them |
+| L6 S0 marked done with its audit open | This section and the Progress row |
+
+### Refusals this branch inherits, and the slice that retires each
+
+| Refusal | From | Retired by |
+|---|---|---|
+| `battle.outcome-unsupported` (commands and saves after the outcome is pending) | branch 6 S9, S11 | S7: replaced by the permanent hold `battle.outcome-pending` until `FinishBattle` |
+| `battle.abort-unsupported` (the client's abort button) | branch 3 | S2 adds the rules (`AbortMission`); S9 retires the client's refusal |
+| `battle.no-live-aliens` (the briefing with no live alien after the spawns) | branch 3 | S2: the aliens' crash records the outcome |
+| `battle.no-live-soldiers` (the first turn with no live soldier) | branch 3 | S2: the first turn's close records the outcome |
+| The client's `OutcomeCode` (`BattlescapeClient`, the pending outcome shown with branch 7's refusal) | branch 6 S26 | S9 |
+| "Crashed UFO battlescape transitions require tactical simulation." (the world's tick) | Phase 6 ([plan](phase-7-plan.md#inherited-refusals)) | S3 |
+| Surrender's effect on the debriefing (captured surrendering units) | branch 6 (its "Out of scope") | S4 (`recoverAlien`), S5a (the units loop) |
+| `oxceAutomaticPromotions` (with `fieldPromotions`) | branch 6 (its "Out of scope") | S6 |
+| `oxceAutoSell` | branch 6 (its "Out of scope", as branch 7's) | Phase 8, with the debriefing's sell screen (plan change) |
+
+Kept by their owners: "A battle is in progress; the campaign continues after its debriefing." (a hold while a battle
+exists, unchanged); every refusal branch 6's [Next](battle-turns-ai-status.md#next) leaves to branch 8, Phase 8 or as
+permanent.
+
+Refusals this branch adds (the reasons are in the [plan's decisions](phase-7-plan.md#branch-decisions-5)):
+- permanent holds: `battle.outcome-pending` (S7) and `containment.pending` (S10a), both in ADR 0044;
+- input validation: `battle.no-outcome` (S7), `AbortMission`'s refusals (S2), `ManageContainment`'s and
+  `CleanupPrisons`' (S10a);
+- a failed next stage: the existing `battle.generation-failed` (S8b);
+- interim: `battle.next-stage-unsupported` (S7, retired by S8b);
+- branch 8's: `battle.return-from-mission-script-unsupported` (S5a);
+- Phase 8's: `battle.debriefing-sell-unsupported` and `battle.debriefing-transfer-unsupported` (S9),
+  `containment.global-unsupported` (S10b).
+
+## Next
+
+1. **S1, the debriefing rule data.** Start from `RuntimeAlienDeploymentRule` and `RuntimeDeploymentBattle`
+   (`src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs`): the typed `AlienDeploymentRule`
+   (`TerrainDeploymentRules.cs`, `TerrainDeploymentRuleLoaders.cs`) already reads `nextStage`, `winCutscene`, `successEvents`,
+   `objectiveComplete` and the counters, and `Phase3ContentClosureValidator` already defers `unlockedResearch` and
+   `unlockedResearchOnFailure`. List which item, unit, armor, craft and mod fields the strategic projections already carry
+   before adding any. S1 creates ADR 0044.
+2. **S2–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order,
+   which tests drive directly. S7 registers `FinishBattle` over it. S8a needs S7's interim refusal in place, and S8b retires
+   it. S9 and S10b are the client; S10a is the containment decision. S11 is the acceptance and records the timings.
+3. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

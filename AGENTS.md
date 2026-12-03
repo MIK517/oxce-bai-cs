@@ -151,7 +151,7 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   evidence belong in its status record (`docs/battle-generation-status.md` for branch 1,
   `docs/battle-save-status.md` for branch 2, `docs/battle-session-ui-status.md` for branch 3,
   `docs/battle-movement-status.md` for branch 4, `docs/battle-combat-status.md` for branch 5,
-  `docs/battle-turns-ai-status.md` for branch 6).
+  `docs/battle-turns-ai-status.md` for branch 6, `docs/battle-outcome-status.md` for branch 7).
 
 ## Completion standard
 
