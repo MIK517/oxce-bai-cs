@@ -541,7 +541,10 @@ public sealed partial class CampaignState
             : t.Craft?.Logistics is { } craft ? CraftLogistics.StoredSize(craft, _content.RuntimeRules) : 0);
     private int AvailableContainment(BaseState state, int prisonType) => state.Facilities.Where(f => f.BuildTime == 0).Select(f => _content.RuntimeRules.Facilities[f.Rule].Value).Where(f => f.PrisonType == prisonType).Sum(f => f.Aliens);
     private int UsedContainment(BaseState state, int prisonType) => state.Items.Where(p => _content.RuntimeRules.Items[p.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(p => p.Value) +
-        state.Transfers.Where(t => !t.Delivered && t.Kind == CampaignTransferKind.Item && _content.RuntimeRules.Items.GetRequiredValue(t.RuleId) is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(t => t.Quantity);
+        state.Transfers.Where(t => !t.Delivered && t.Kind == CampaignTransferKind.Item && _content.RuntimeRules.Items.GetRequiredValue(t.RuleId) is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(t => t.Quantity) +
+        // Base::getUsedContainment: a research project that holds its needed live alien still occupies a cell.
+        state.Research.Count(project => _content.RuntimeRules.Research[project.Rule].Value is { } research && HoldsResearchItem(research) && research.NeededItem is { } needed &&
+            _content.RuntimeRules.Items.TryGet(needed, out var item) && _content.RuntimeRules.Items[item].Value is { IsAlien: true } rule && rule.PrisonType == prisonType);
 
     private int StorageLimit(BaseState state, RuntimeItemRule rule, int maximum, LogisticsOperation operation)
     {

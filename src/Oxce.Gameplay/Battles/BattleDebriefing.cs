@@ -152,9 +152,30 @@ internal sealed partial class BattleDebriefing
 
     /// <summary>The reason the debriefing cannot be run now, or null; nothing has changed when it is not null.</summary>
     public static CampaignReason? Refusal(CampaignState campaign, BattleState battle) =>
+        SoldierRecoveryReason(campaign, battle) ??
         // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
-        campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint)) is { } reason
-            ? new CampaignReason(DebriefingRefusalCode, reason) : null;
+        (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint)) is { } reason
+            ? new CampaignReason(DebriefingRefusalCode, reason) : null);
+
+    /// <summary>A unit of the battle that is recovered as a soldier the port cannot generate (the recruit rules' restrictions): <c>genSoldier</c> would run in the middle of the debriefing.</summary>
+    private static CampaignReason? SoldierRecoveryReason(CampaignState campaign, BattleState battle)
+    {
+        var rules = campaign.Content.RuntimeRules;
+        foreach (var type in battle.Units.Select(static unit => unit.UnitType).Distinct(StringComparer.Ordinal))
+        {
+            if (!rules.Units.TryGet(type, out var handle) || !rules.Soldiers.TryGet(rules.Units[handle].Value.CivilianRecoveryType, out var soldier)) continue;
+            var restriction = SoldierGeneration.GenerationRestriction(rules.Soldiers[soldier].Value);
+            if (rules.Units[handle].Value.SpawnedTemplate is { } template)
+            {
+                if (template.UnsupportedFields.Count != 0) restriction ??= $"The unit's soldier template requires state for {string.Join(", ", template.UnsupportedFields)}.";
+                if (template is { TransformationBonusesCount: > 0, RandomTransformationBonuses: { } weights } &&
+                    weights.Any(pair => pair.Value > 0 && pair.Key.Length != 0 && pair.Key != " " && template.TransformationBonuses?.GetValueOrDefault(pair.Key) == int.MaxValue))
+                    restriction ??= "A possible bonus of the unit's soldier template exceeds the counter range.";
+            }
+            if (restriction is not null) return new CampaignReason(DebriefingRefusalCode, $"Unit {type} is recovered as a soldier that cannot be generated: {restriction}");
+        }
+        return null;
+    }
 
     /// <summary>The code of the refusal of <see cref="Refusal"/>: the world cannot take the debriefing's changes.</summary>
     public const string DebriefingRefusalCode = "battle.debriefing-unsupported";

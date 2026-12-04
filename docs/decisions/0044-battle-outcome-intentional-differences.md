@@ -83,8 +83,29 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 - **`Base::cleanupDefenses(false)` changes nothing the port keeps.** It empties the base's defense and vehicle lists, which the port derives from the facilities
   and the stores each time; the vehicles taken from the stores are the debriefing's recovery (S4).
 
+## The recovery routines (S4)
+
+- **A hostile unit with no live alien item that is not recoverable as a civilian recovers nothing.** `recoverAlien` throws for it
+  (`DebriefingState.cpp:2770-2790`, after the debriefing has begun to change the campaign); the port returns with no stat, no store, no
+  transfer and no draw.
+- **A civilian recovered as a soldier whose rule the port cannot generate refuses the debriefing.** `BattleDebriefing.Refusal` asks, for every
+  unit type in the battle, whether its civilian recovery type names a soldier rule with a generation restriction (`SoldierGeneration.GenerationRestriction`,
+  the same limits as recruiting and manufacturing a soldier), so `genSoldier` never fails after the first change. It is asked of every unit in the battle, not only of
+  those that end up recovered.
+- **A soldier template the port cannot apply refuses the debriefing too.** A unit with `spawnedSoldier` holding a field the template loader marks unsupported (`diary`,
+  `equipmentLayout`, `personalEquipmentLayout`, `death`, `scriptValues`, `dailyDogfightExperienceCache`), or a possible random transformation bonus already at the counter limit,
+  is refused with the recruiting and manufacturing limits, as it would fail after the first change.
+- **The order of the maps the reference keeps by pointer is the port's.** The recovery transformations of an item, the rounds of the clips and
+  the items of a craft are `std::map`s keyed by rule pointer, so their order (which fixes the order of the weighted draws and of the missing items) is the
+  allocation's. The port goes by name for the transformations, and by `listOrder` then name for the craft's items and vehicles; the draws follow that order.
+- **A weighted transformation whose weights total less than one draws nothing and adds nothing.** The reference's `RNG::generate(1, total)` divides by zero for a total of 0 and
+  gives a deterministic value for a negative one; the port skips the item.
+- **A transformation or a count of zero or less changes nothing.** `ItemContainer::addItem` with 0 leaves an empty entry that the reference saves, and a negative quantity
+  subtracts from the entry (which may go negative); the port's stores hold no empty or negative entry. A stores total past `int` saturates where the reference wraps.
+- **A vehicle that loads no clips is limited by the stores of vehicles only.** `reequipCraft` divides by `getVehicleClipsLoaded()`, which is the ammunition's clip size
+  when either clip size is not positive (a division by zero for a size of 0 in the reference); the port skips the division. A negative size is the reference's own result: no vehicle is added.
+
 ## What is not decided here
 
-The plan names more differences that belong to later slices and are recorded when they are built: the hostile unit
-that recovers nothing (S4), the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),
+The plan names more differences that belong to later slices and are recorded when they are built: the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),
 the pending containment decision and the hold it puts on time and saves (S10a).

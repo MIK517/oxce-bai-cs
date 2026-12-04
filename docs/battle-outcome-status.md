@@ -16,7 +16,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | S1 debriefing rule data | Built and audited (2026-12-03) ([S1](#s1--debriefing-rule-data-2026-12-03)) |
 | S2 abort and the other ends | Built and audited (2026-12-03) ([S2](#s2--abort-and-the-other-ends-2026-12-03)) |
 | S3 the debriefing up to the units loop | Built and audited (2026-12-04) ([S3](#s3--the-debriefing-up-to-the-units-loop-2026-12-04)) |
-| S4 the recovery routines | Not started |
+| S4 the recovery routines | Built and audited (2026-12-04), findings closed ([S4](#s4--the-recovery-routines-2026-12-04)) |
 | S5a the units loop | Not started |
 | S5b the debriefing after the units loop | Not started |
 | S6 statistics, diaries and promotions | Not started |
@@ -125,7 +125,8 @@ Refusals this branch adds (the reasons are in the [plan's decisions](phase-7-pla
   `CleanupPrisons`' (S10a);
 - a failed next stage: the existing `battle.generation-failed` (S8b);
 - interim: `battle.next-stage-unsupported` (S7, retired by S8b);
-- `battle.debriefing-unsupported` (S3, `BattleDebriefing.Refusal`, checked once before any change; S7 refuses `FinishBattle` with it). Its
+- `battle.debriefing-unsupported` (S3, `BattleDebriefing.Refusal`, checked once before any change; S7 refuses `FinishBattle` with it; S4 adds a unit recovered as a soldier the port cannot
+  generate and a `spawnedSoldier` template it cannot apply). Its
   reasons are permanent where the reference crashes (an iron man game with no base or craft in the battle, a hunter with no original
   waypoint after a base defense, a UFO whose mission has no live count to lower: ADR 0044) and the port's own limits where Phase 6's
   same reasons are (a craft's speed out of range, a retaliation or interrupt roll the forecast refuses: permanent with them);
@@ -310,26 +311,59 @@ The auditor's findings (High 2, Medium 9, Low 6) and how each was closed:
 - **L1, L2, L4, L5, L6** documented (the deployment fallback, the tick note, ADR 0044's wording, S2's row, `DebriefingSite.Target`'s
   comment). **L3** `WorldGeometry.AreSame` replaces the copy; the region and country lookups share `WithPlace`.
 
+## S4 — The recovery routines (2026-12-04)
+
+Reference: `DebriefingState.cpp` (`recoverItems` `:2462-2653`, `recoverCivilian` `:2660-2750`, `recoverAlien` `:2757-2854`, `addItemsToBaseStores` `:2384-2453`,
+`reequipCraft` `:2291-2375`), `RuleItem.cpp` (`getVehicleClipAmmo`, `getVehicleClipSize`, `getVehicleClipsLoaded`), `Unit.h` (the civilian recovery), `Craft.cpp` (`reuseItem`),
+`Base.cpp` (`getAvailableContainment`, `getUsedContainment`), `SavedGame.cpp` (`isResearched`). Decision: [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md)
+("The recovery routines (S4)").
+
+What the branch gained:
+- **`BattleDebriefing` (partial, `BattleDebriefingRecovery.cs`)** has the routines as methods on the instance S3 returns; the base and craft are passed in (`Site` tells which):
+  - `AddItemsToBaseStores(item, base, quantity, considerTransformations)`: the transformations by item name, a weighted one rolling each item (`NextInclusive(1, total)`, outcome i
+    adds i items), an unweighted one adding weight times quantity;
+  - `RecoverItems(items, base, craft)`: the alien fuel stat; corpses by their unit's status (a dead one's corpse item, an unconscious or ignored-and-stunned hostile one to
+    `RecoverAlien`); artifacts scored by research and `giveScoreAlsoForResearchedArtifacts`; a dead soldier's body marking the soldier's corpse recovered; loaded ammunition left to its weapon;
+    medikits (consumable ones by their three quantities), clips and built-in ammunition by rounds, other items whole; `reuseItem` for an item with no battle type; the ammunition of
+    the fixed weapons of soldiers and vehicles (the vehicle's own fixed slot left out);
+  - `RecoverAlien(unit, base, craft)`, `RecoverCivilian(unit, base, craft)` and `ReequipCraft(base, craftIndex)` (its `vehicleItemsCanBeDestroyed` argument has no meaning in
+    the port, which keeps no vehicle objects);
+  - the state S5a and S5b read: `Rounds`, `RoundsPainKiller`, `RoundsStimulant`, `RoundsHeal` (by item handle, for S5b's clip and medikit conversion, which walks them in the mod's list order),
+    `ContainmentStates` (prison type to 1 not available in any base, or 2 overfull; S7's report and S10a's decision read it) and `MissingItems` (item, quantity, the craft's type and ID).
+- **`CampaignState` (`CampaignDebriefingRecovery.cs`)** holds the campaign changes the routines make: `AddToStores`, the containment queries, `MarkCorpseRecovered`, `RecoverStaff` and
+  `RecoverSoldier` (the nationality by the craft's place or the base's, `genSoldier`, the template, the name, and a transfer of 24 hours, through the manufacture's `SpawnSoldier` and `QueueTransfer`)
+  and `ReuseItem`.
+- **Rule data:** `RuntimeUnitRule.SpawnedPersonName` and `SpawnedTemplate` (the civilian recovered as a soldier). `BattleState.ForceWinSurrender` is internal.
+- **Added to `battle.debriefing-unsupported`:** a unit in the battle whose civilian recovery type names a soldier rule the port cannot generate, or whose `spawnedSoldier` template holds an unsupported field or a bonus at the counter limit (permanent reasons with Phase 6's recruiting).
+- **Containment:** `UsedContainment` (shared with Phase 6's logistics) now counts, as `Base::getUsedContainment` does, the research projects that hold their needed live alien, so the recovery's overfull check and the transfer limits see an interrogation in progress.
+- **Audit closure (S4):** the dead soldier's corpse flag is also set in the memorial, the alien fuel is matched by the item's `name`, a negative clip size drops the vehicle, and weights totalling less than one add nothing (ADR 0044). The soldier recovery's nationality is tested to follow the craft's place, not the base's (a base moved into a second country with no name pool, the draws replayed).
+- Not in the routines (S5a, S5b call them): which items and units are passed, the sweep over the tiles, the conversion of the rounds, the base defense's vehicles.
+
+Tests (`BattleDebriefingRecoveryTests`, 29, with the audit's): a weighted transformation under the stream (six draws, an unweighted one with none, the option off); a dead alien's corpse, a corpse that is not
+recoverable, a dead soldier's body marking the soldier; an artifact by research, an X-COM item, researched with and without the score option, the alien fuel; clips, rechargeable clips,
+a clip with no size, a loaded clip left to its weapon and built-in ammunition; consumable and plain medikits and a primed consumable; a soldier's fixed weapon and a vehicle's fixed ammunition; the
+refuel item sending a ready craft to refuelling; a stunned alien live with its score by research, the containment state with the limits off and on, and a previous stage's ignored alien; a
+surrendered alien, an alien out, the battle won by surrender; no containment anywhere and another base's prison; a transforming live alien, one with no live item (nothing), one recovered as a
+scientist; a civilian as engineer, item, live alien kept and killed, and none; a civilian as a soldier with the unit's name and template; a craft's items and tanks from short stores with its missing list, a
+missing tank; and the refusal for a soldier rule that cannot be generated.
+
+Left for the owning slice: calling the routines from the units loop and the sweep (S5a, S5b), converting the rounds (S5b), `Base::cleanupPrisons` and the containment decision (S10a), the report's
+use of `ContainmentStates` and `MissingItems` (S7, S10b).
+
 ## Next
 
-1. **S4, the recovery routines** (`docs/phase-7-plan.md`, slice S4): `recoverItems`, `recoverAlien`, `recoverCivilian` and the
-   recovery transformations, as methods on the same `BattleDebriefing` instance. What S3 leaves to build on: `PrepareToUnits`
-   returns the instance with `Stats` and `RecoveryStats` (the recovery rows exist and are empty), `Deployment`, `Success`,
-   `Aborted`, `Site` (the base the recovered things go to is `Site.BaseId`; -1 for none), `RecoveryHeading`, the survivor counts
-   (`PlayersSurvived` is for S5a to lower for the missing), `IgnoredUfo` (for S5b's `ufoLifting` or destruction) and `Mission`
-   (the entry S6 writes). `AddStat` is the shared row update. The world's `ICampaignDebriefingWorld` has nothing for S4; the base's
-   stores are `CampaignState`'s. The recovery order of `recoveryTransformations` is by item name (the reference's map is ordered by
-   pointer, so any order is the port's); the draws must follow the order S4 documents.
-2. **S5a–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order, which tests
-   drive directly. S7 registers `FinishBattle` over it, calls `BattleDebriefing.Refusal` before it changes anything (the exit
-   writes no save when it is refused), and replaces `battle.outcome-unsupported` (still the hold for commands and saves with an
-   outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b
-   retires it. S9 and S10b are the client (the abort window from `QueryAbort`, the crash screen); S10a is the containment decision.
-   S11 is the acceptance and records the timings.
-3. **Open refusals this branch carries on:** `battle.outcome-unsupported` (S7), the client's `OutcomeCode` (S9), surrender's effect
-   on the debriefing (S4, S5a), `oxceAutomaticPromotions` (S6; it and `fieldPromotions` join `CampaignOptions` there),
-   `oxceAutoSell` (Phase 8), `battle.debriefing-unsupported` (kept as what the debriefing's later slices add to; it is checked once,
-   before any change) and the branch's own list in "Refusals this branch adds". Still missing from S3 on: `Base::cleanupPrisons`,
-   `postMissionProcedures`, `SoldierDiary::updateDiary`, `handlePromotions` and `nextStage`. S7's `FinishBattle` calls
-   `FinishBattleUnits` for every outcome but the crash before the debriefing (S2's record).
+1. **S5a, the units loop** (`docs/phase-7-plan.md`, slice S5a): `prepareDebriefing`'s `:1564-1782` on the instance S3 and S4 leave. What S4 leaves to build on:
+   `RecoverItems(items, base, craft)`, `RecoverAlien`, `RecoverCivilian`, `AddItemsToBaseStores` (a handle) and `ReequipCraft(base, craftIndex)`, which the loop calls with the base
+   and craft from `Site` (find the craft by its type and ID: IDs repeat across types); the loop's `addItemsToBaseStores(..., false)` for the replaced armor, the vehicles' fixed ammunition and the tanks
+   takes the handle too (`CampaignState.AddToStores` is the plain add). `PlayersSurvived` is for the loop to lower for the missing. The state the later slices read: `Rounds` and the three medikit counts
+   (S5b), `ContainmentStates` and `MissingItems` (S7's report, S10a, S10b). The draws are the loop's: each survivor's `postMissionProcedures`, then the recovery's (transformations, a civilian recovered as
+   a soldier).
+2. **S5b to S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order, which tests drive directly. S7 registers `FinishBattle` over it, calls
+   `BattleDebriefing.Refusal` before it changes anything (the exit writes no save when it is refused), and replaces `battle.outcome-unsupported` (still the hold for commands and saves with an
+   outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b retires it. S9 and S10b are the client (the abort window from
+   `QueryAbort`, the crash screen); S10a is the containment decision. S11 is the acceptance and records the timings.
+3. **Open refusals this branch carries on:** `battle.outcome-unsupported` (S7), the client's `OutcomeCode` (S9), surrender's effect on the units loop (S5a; `recoverAlien`'s surrendered score is done),
+   `oxceAutomaticPromotions` (S6; it and `fieldPromotions` join `CampaignOptions` there), `oxceAutoSell` (Phase 8), `battle.debriefing-unsupported` (kept as what the debriefing's later slices add to; it is
+   checked once, before any change) and the branch's own list in "Refusals this branch adds". Still missing from S4 on: `Base::cleanupPrisons`, `postMissionProcedures`, `SoldierDiary::updateDiary`,
+   `handlePromotions` and `nextStage`. S7's `FinishBattle` calls `FinishBattleUnits` for every outcome but the crash before the debriefing (S2's record).
 4. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

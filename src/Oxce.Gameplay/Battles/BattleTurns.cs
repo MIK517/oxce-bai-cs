@@ -41,7 +41,7 @@ internal sealed partial class BattleState
     /// <summary>ChronoTrigger FORCE_ABORT, FORCE_WIN and FORCE_WIN_SURRENDER (FORCE_LOSE is 0, and the default).</summary>
     private const int ForceAbort = 1;
     private const int ForceWin = 2;
-    private const int ForceWinSurrender = 3;
+    internal const int ForceWinSurrender = 3;
 
     /// <summary>The battle's finish, once the end of a turn found the battle over; null while it goes on (branch 7 consumes it).</summary>
     internal BattleOutcome? PendingOutcome { get; private set; }

@@ -475,6 +475,8 @@ public static class RuntimeRuleLinker
                     Battle = RuntimeBattleEquipment.UnitOf(rule),
                     Value = rule.Value.Integers["value"],
                     CivilianRecoveryType = rule.Value.Strings["civilianRecoveryType"],
+                    SpawnedPersonName = rule.Value.Strings["spawnedPersonName"],
+                    SpawnedTemplate = RuntimeSoldierTemplateLoader.Read(rule.Value.SpawnedSoldierTemplate),
                     // The typed catalog already rejects missing unit armor.
                     Armor = OptionalRuntime(armorHandles, rule.Value.Strings["armor"]),
                     SpawnUnit = OptionalRequired(unitHandles, rule.Value.Strings["spawnUnit"], "units", rule, "spawnUnit"),

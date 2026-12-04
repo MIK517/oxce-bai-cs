@@ -38,6 +38,12 @@ public sealed record RuntimeUnitRule(string Type)
     /// <summary>Unit::getCivilianRecoveryType as written (Unit.h isRecoverableAsCivilian is true for any non-empty name, STR_NONE and a YAML null included, which then recover nothing): "", STR_ENGINEER, STR_SCIENTIST, a soldier type or an item (<see cref="CivilianRecoveryItem"/>).</summary>
     public string CivilianRecoveryType { get; init; } = "";
 
+    /// <summary>Unit::getSpawnedPersonName (<c>spawnedPersonName</c>): the name of a civilian recovered as a soldier, "" for a generated one (a YAML null reads as the reference's NUL name).</summary>
+    public string SpawnedPersonName { get; init; } = "";
+
+    /// <summary>Unit::getSpawnedSoldierTemplate (<c>spawnedSoldier</c>): what a civilian recovered as a soldier is loaded from, or null.</summary>
+    public RuntimeSoldierTemplate? SpawnedTemplate { get; init; }
+
     private readonly RuntimeBattleUnitRule? _battle;
 
     /// <summary>The battle's fields of the unit rule, projected with the family (see <see cref="RuntimeBattleUnitRule"/>).</summary>
