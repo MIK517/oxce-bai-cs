@@ -135,6 +135,19 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 - **A defended base's retaliation mission is the region's first mission with the retaliation objective** when the base names none (`findAlienMission` with no race), of the region the craft's or base's place named
   (none outside every region); `RemoveLostBase` leaves a campaign before its first month with the base, as the reference does.
 
+## The statistics, diaries and promotions (S6)
+
+- **A mod's soldiers per rank of zero refuses the debriefing.** `handlePromotions` divides the soldier count by `soldiersPerSergeant`, `soldiersPerCaptain` and `soldiersPerColonel`; a zero ends the reference (a division by zero).
+  `BattleDebriefing.Refusal` refuses it (`battle.debriefing-unsupported`) before any change, while `oxceAutomaticPromotions` is on. A negative value divides as the reference does.
+- **The mission statistics entry is added once, before the diaries, with its injury list worked out first.** The reference pushes the entry and fills `injuryList` later in the soldiers' loop; nothing reads the list in between, so the
+  port works the days out in a pass before the entry is added. The days are the soldier's recovery rounded up after `postMissionProcedures`, as `getWoundRecovery(0, 0)`.
+- **The saved diary and statistics only grow.** The save writer keeps the entries and kills the save already has and writes the new ones in `MissionStatistics::save`'s and `SoldierDiary::save`'s form; an imported entry
+  is never rewritten. The reference conformance reader is not available to this port, so the written form is pinned by a round trip through the port's own reader.
+- **The unit statistics the diary reads that the port does not save** (`KIA`, `MIA`, `daysWounded` and the stat `delta`) come from the debriefing's own records (`KilledInAction`, `MissingInAction`, the wound days and the soldier's
+  current and initial statistics). The reference saves `KIA`, `MIA` and `daysWounded` with the battle (only `delta` is unsaved) but sets them in the debriefing before it reads them, so the port, which does not save them, behaves the same.
+- **Quirks kept:** the best-of award compares every dead soldier's score and gives the winning ID to the dead unit being looked at; a dead unit with ID 0 matches a rank with no best soldier; the post-mortem kills and the best-of
+  counters are assigned, not added.
+
 ## What is not decided here
 
 The plan names more differences that belong to later slices and are recorded when they are built: the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),

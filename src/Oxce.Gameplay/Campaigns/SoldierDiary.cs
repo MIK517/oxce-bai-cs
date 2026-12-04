@@ -103,12 +103,26 @@ public sealed record SoldierDiaryState
 }
 
 /// <summary>
-/// MissionStatistics: one finished battle in the save's <c>missionStatistics</c>, as commendations read it. Phase 7
-/// adds entries; until then they come from the imported save and are written back unchanged.
+/// MissionStatistics: one finished battle in the save's <c>missionStatistics</c>. The debriefing adds entries (Phase 7 branch 7 S6); the entries of an
+/// imported save are written back unchanged. <see cref="MarkerId"/> is written only with a marker name, <see cref="InjuryList"/> (soldier ID to days
+/// wounded) only when it is not empty.
 /// </summary>
 public sealed record MissionStatisticSnapshot(int Id, string MarkerName, string Region, string Country, string Type, string Ufo,
     bool Success, int Score, int Daylight, bool ValiantCrux, int LootValue)
 {
+    public int MarkerId { get; init; }
+
+    public CampaignTime Time { get; init; } = new(0, 0, 0, 0, 0, 0, 0);
+
+    public string Rating { get; init; } = string.Empty;
+
+    public string AlienRace { get; init; } = "STR_UNKNOWN";
+
+    public IReadOnlyDictionary<int, int> InjuryList { get; init; } = NoInjuryList;
+
+    /// <summary>The shared empty injury list.</summary>
+    public static IReadOnlyDictionary<int, int> NoInjuryList { get; } = new ReadOnlyDictionary<int, int>(new Dictionary<int, int>());
+
     public bool IsAlienBase => Type.Contains("STR_ALIEN_BASE", StringComparison.Ordinal) ||
         Type.Contains("STR_ALIEN_COLONY", StringComparison.Ordinal);
 

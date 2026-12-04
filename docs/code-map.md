@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 325 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 328 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 401 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 402 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -363,7 +363,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 325 files.
+`src/Oxce.Gameplay` - 328 files.
 
 ### `Oxce.Gameplay`
 
@@ -444,6 +444,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignState` (class) [CampaignCrafts.cs](../src/Oxce.Gameplay/Campaigns/CampaignCrafts.cs)
 - `CampaignState` (class) [CampaignCustomCounters.cs](../src/Oxce.Gameplay/Campaigns/CampaignCustomCounters.cs)
 - `CampaignState` (class) [CampaignDebriefingRecovery.cs](../src/Oxce.Gameplay/Campaigns/CampaignDebriefingRecovery.cs) - What `DebriefingState`'s recovery routines change in the campaign (Phase 7 branch 7 S4): the base's stores, the people that arrive in 24...
+- `CampaignState` (class) [CampaignDebriefingStatistics.cs](../src/Oxce.Gameplay/Campaigns/CampaignDebriefingStatistics.cs) - What the debriefing's statistics part changes on the campaign (Phase 7 branch 7 S6, `DebriefingState::init`): the activity score of the r...
 - `CampaignState` (class) [CampaignDebriefingUnits.cs](../src/Oxce.Gameplay/Campaigns/CampaignDebriefingUnits.cs) - What the debriefing's units loop changes on the geoscape soldiers (Phase 7 branch 7 S5a): `SavedGame::getSoldier` finds a soldier at a ba...
 - `CampaignCutscenePlayed` (record) [CampaignEndings.cs](../src/Oxce.Gameplay/Campaigns/CampaignEndings.cs) - CutsceneState for a video the campaign plays in a tick (research discoveries); its window is presentation.
 - `CampaignState` (class) [CampaignEndings.cs](../src/Oxce.Gameplay/Campaigns/CampaignEndings.cs)
@@ -590,7 +591,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ResearchItemLifecycle` (class) [ResearchItemLifecycle.cs](../src/Oxce.Gameplay/Campaigns/ResearchItemLifecycle.cs) - Needed-item return at Base::removeResearch, before corpse recovery.
 - `SoldierKill` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - BattleUnitKills: one entry of a soldier's kill list.
 - `SoldierDiaryState` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - SoldierDiary's counters, kill list and mission IDs, which commendations read.
-- `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`, as commendations read it.
+- `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`.
 - `SoldierCommendation` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
 - `SoldierLayoutItem` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - EquipmentLayoutItem: an item the soldier wants in a section at a position, the ammunition for each of its four ammo slots ("" for none),...
 - `SoldierPersonalState` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
@@ -1466,7 +1467,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 401 files.
+`tests/Oxce.CompatibilityTests` - 402 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1480,7 +1481,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>392 test classes</summary>
+<details><summary>393 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1507,6 +1508,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleDamageTests` ([BattleDamageTests.cs](../tests/Oxce.CompatibilityTests/BattleDamageTests.cs))
 - `BattleDebriefingFinishTests` ([BattleDebriefingFinishTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingFinishTests.cs))
 - `BattleDebriefingRecoveryTests` ([BattleDebriefingRecoveryTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingRecoveryTests.cs))
+- `BattleDebriefingStatisticsTests` ([BattleDebriefingStatisticsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingStatisticsTests.cs))
 - `BattleDebriefingTests` ([BattleDebriefingTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingTests.cs))
 - `BattleDebriefingUnitsTests` ([BattleDebriefingUnitsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingUnitsTests.cs))
 - `BattleDoorTests` ([BattleDoorTests.cs](../tests/Oxce.CompatibilityTests/BattleDoorTests.cs))

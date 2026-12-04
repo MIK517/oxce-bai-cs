@@ -94,8 +94,16 @@ public sealed class PrivateStrategicWorldTests
         var snapshot = imported.Campaign.Capture();
 
         var statistic = Assert.Single(snapshot.MissionStatistics);
+        // MissionStatistics::load also reads the marker ID, time, rating, alien race and injury list (empty here).
+        Assert.Empty(statistic.InjuryList);
         Assert.Equal(new MissionStatisticSnapshot(0, "STR_LANDING_SITE_", "STR_EUROPE", "STR_UK", "STR_UFO_GROUND_ASSAULT", "STR_MEDIUM_SCOUT",
-            false, -330, 15, false, 1), statistic);
+            false, -330, 15, false, 1)
+        {
+            MarkerId = 1,
+            Time = new CampaignTime(7, 9, 1, 1999, 1, 13, 25),
+            Rating = "STR_RATING_TERRIBLE",
+            AlienRace = "STR_SECTOID",
+        }, statistic with { InjuryList = MissionStatisticSnapshot.NoInjuryList });
         var diaries = snapshot.Bases.SelectMany(static b => b.Soldiers).Concat(snapshot.DeadSoldiers.Select(static d => d.Soldier))
             .Select(static s => s.Personal!.Diary).ToArray();
         var killer = Assert.Single(diaries, static d => d.Kills.Any(static k => k.Id == 1_000_000));

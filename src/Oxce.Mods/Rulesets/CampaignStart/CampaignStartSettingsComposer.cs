@@ -254,6 +254,10 @@ internal static class CampaignStartSettingsComposer
         var debriefing = current with
         {
             GiveScoreAlsoForResearchedArtifacts = Read(root, "giveScoreAlsoForResearchedArtifacts", current.GiveScoreAlsoForResearchedArtifacts),
+            SoldiersPerSergeant = Read(root, "soldiersPerSergeant", current.SoldiersPerSergeant),
+            SoldiersPerCaptain = Read(root, "soldiersPerCaptain", current.SoldiersPerCaptain),
+            SoldiersPerColonel = Read(root, "soldiersPerColonel", current.SoldiersPerColonel),
+            SoldiersPerCommander = Read(root, "soldiersPerCommander", current.SoldiersPerCommander),
         };
         if (root.TryGet("mana", out var mana) && mana is YamlMappingNode manaSettings)
             debriefing = debriefing with

@@ -43,8 +43,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// </summary>
     internal bool TogglePersonalLight { get; set; } = true;
 
-    /// <summary>SavedGame::_missionStatistics, which commendations read; unchanged until Phase 7 adds battles.</summary>
-    internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private init; } = [];
+    /// <summary>SavedGame::_missionStatistics, which commendations read; the debriefing adds an entry for each battle.</summary>
+    internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private set; } = [];
     private readonly List<DeadSoldierSnapshot> _deadSoldiers = [];
     private CampaignTimeProfile? _timeProfile;
 

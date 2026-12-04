@@ -19,7 +19,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | S4 the recovery routines | Built and audited (2026-12-04), findings closed ([S4](#s4--the-recovery-routines-2026-12-04)) |
 | S5a the units loop | Built (2026-12-04), audit pending ([S5a](#s5a--the-units-loop-2026-12-04)) |
 | S5b the debriefing after the units loop | Built (2026-12-04), audit pending ([S5b](#s5b--the-debriefing-after-the-units-loop-2026-12-04)) |
-| S6 statistics, diaries and promotions | Not started |
+| S6 statistics, diaries and promotions | Built (2026-12-04), audited, findings closed ([S6](#s6--statistics-diaries-and-promotions-2026-12-04)) |
 | S7 `FinishBattle` | Not started |
 | S8a multi-stage missions, the battle's part | Not started |
 | S8b multi-stage missions, the new stage | Not started |
@@ -112,7 +112,7 @@ are closed in the plan's branch decisions and slices, and in this record:
 | The client's `OutcomeCode` (`BattlescapeClient`, the pending outcome shown with branch 7's refusal) | branch 6 S26 | S9 |
 | "Crashed UFO battlescape transitions require tactical simulation." (the world's tick) | Phase 6 ([plan](phase-7-plan.md#inherited-refusals)) | Retired by S3: the reference's tick ignores `inBattlescape` for a crashed UFO (`GeoscapeState.cpp:1129-1136`, `:1930-1939`), so the tick no longer refuses one; the debriefing (reachable from S7) removes it. A landed UFO in the battlescape still refuses the tick |
 | Surrender's effect on the debriefing (captured surrendering units) | branch 6 (its "Out of scope") | S4 (`recoverAlien`), S5a (the units loop) |
-| `oxceAutomaticPromotions` (with `fieldPromotions`) | branch 6 (its "Out of scope") | S6 |
+| `oxceAutomaticPromotions` (with `fieldPromotions`) | branch 6 (its "Out of scope") | Retired by S6: both are campaign options (`oxceAutomaticPromotions` on, `fieldPromotions` off) and the debriefing promotes |
 | `oxceAutoSell` | branch 6 (its "Out of scope", as branch 7's) | Phase 8, with the debriefing's sell screen (plan change) |
 
 Kept by their owners: "A battle is in progress; the campaign continues after its debriefing." (a hold while a battle
@@ -429,18 +429,51 @@ when the base names none.
 Left for the owning slice: the statistics, diaries and promotions (S6), `FinishBattle` and the exit (S7). Not tested: the waiting-UFO lift guard (above), a soldier of another base assigned to the lost craft (the save
 refuses it, so the loop over every base has one base to look at), the conditional items, which a test fills by reflection on `BattleState`'s private list (no public path fills it yet).
 
+## S6 — Statistics, diaries and promotions (2026-12-04)
+
+Reference: `DebriefingState.cpp` (`init`, `:517-815`), `SoldierDiary.cpp` (`updateDiary`, `awardBestOfRank`, `awardBestOverall`, `awardPostMortemKill`, `getScoreTotal`, the `getUFOTotal`, `getTypeTotal` and `getCountryTotal` maps), `SavedGame.cpp`
+(`handlePromotions`, `inspectSoldiers`, `getSoldierScore`, `getAllActiveSoldiers`), `RankCount.cpp`, `Soldier.cpp` (`getWoundRecovery`, `promoteRank`, `addStunCount`), `BattleUnit.cpp` (`hasGainedAnyExperience`), `MissionStatistics.h`,
+`BattleUnitStatistics.h`, `Mod.cpp` (`soldiersPer...`). Decision: [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md) ("The statistics, diaries and promotions (S6)").
+
+What the branch gained:
+- **`BattleDebriefing.ProcessStatistics()`** (`BattleDebriefingStatistics.cs`), run once after `ProcessAfterUnits()`:
+  - the totals over `Stats` (the civilians saved and dead, the aliens killed and stunned), the valiant crux, `AddActivityXcom` for the region and the country of the site, the rating (the defaults' five texts, or the mod's `missionRatings`
+    with the highest score the total reaches, "" for none), `Total`, `Rating`, `PositiveScore`;
+  - the new **mission statistics entry** (`MissionEntry`, added to the campaign: ID is the entry count, time, type, region, country, marker, UFO, race, success, score, rating, `daylight` from the battle's global shade, the injury list,
+    valiant crux, loot value); the **best-of awards** among the dead (post-mortem kills, the best of each rank and overall, as the reference's loop gives them); each soldier's **stun count**, **Nike and Mercy crosses**, **days wounded**,
+    **martyr medal** (up to ten) and **stat delta**, then `SoldierDiaryUpdates.Update` (`updateDiary`: the kills with their turns made unique, the mission ID, every counter, the `allUFOs`, `allMissionTypes` and `globeTrotter` flags) and
+    `ManageCommendations` (Phase 6's `SoldierCommendations.Manage`): `SoldiersCommended` (the living soldiers' awards) and `DeadSoldiersCommended` (the IDs of the killed or missing, handled whether or not they earned a medal);
+  - the **promotions** with `oxceAutomaticPromotions` (`CampaignState.HandlePromotions`, `inspectSoldiers`, `getSoldierScore`: one colonel becomes the commander, then sergeants, captains and colonels by the mod's soldiers per rank; with
+    `fieldPromotions` only soldiers who gained experience): `Promotions`, and `Promoted` also holds the soldiers promoted above squaddie here.
+- **Rules and options:** `soldiersPerSergeant`, `soldiersPerCaptain`, `soldiersPerColonel` and `soldiersPerCommander` (`CampaignDebriefingSettings`, defaults 5, 11, 23, 30); `CampaignOptions.FieldPromotions` (off) and
+  `AutomaticPromotions` (`oxceAutomaticPromotions`, on), both in `Fields` so a mod's `fixedUserOptions` can set them. `MissionStatisticSnapshot` now holds `MarkerId`, `Time`, `Rating`, `AlienRace` and `InjuryList`.
+- **Saves:** the new mission statistics entries are written after the ones the save has (`MissionStatistics::save`'s form), the diary's kill list and mission IDs grow from the state (`SoldierDiary::save`'s form), and the entries are
+  read with all their fields. The reference conformance reader is not available; a round trip through the port's reader pins the form.
+- **`battle.debriefing-unsupported` grew** by one reason in `BattleDebriefing.Refusal`: a mod's soldiers per sergeant, captain or colonel of zero with the automatic promotions on (the reference divides by it).
+- **Left to S7:** `setBattleGame(0)` (the battle deleted) and the music; the instance does not delete the battle.
+
+Tests (`BattleDebriefingStatisticsTests`, 64, and `StrategicInterceptionTests`' save round trip): the rating at every default threshold and with the mod's ratings; the entry's place, score and rating with the activity of the region and the
+country; the valiant crux; a diary's counters, kill and turn made unique; the Nike and Mercy crosses and the stun count (and none for an aborted mission); the martyr medal up to ten; the injury list and wound counters; the stat
+delta; the dead and missing counters and the commendation lists; a survivor's commendation announced; the best-of awards for a sergeant and none for a rookie; post-mortem kills; promotions (a squaddie to sergeant, the
+commander, field promotions with and without experience, the option off); the refusal for a zero per rank; the statistics running once; `updateDiary`'s UFO, type and country flags; `getScoreTotal`; and the save round trip of the entries
+and the diary; and, from the audit, the promotion choice among two soldiers (every weight of `getSoldierScore`, missions, kills, the psi branch and the first of equal scores), a soldier whose rule forbids promotion (not counted, but
+still chosen, and left at his rank while the promotion is counted), the rank-strings cap, each of the three zero divisors named in the refusal, the best-of quirk with an earlier dead soldier and two dead units of two ranks, field
+promotions by throwing (with and without the extended award system) and mana, the entry's type, marker and loot, the Nike cross's stun conjunct, the Mercy cross's no-kill conjunct and the martyr's own-death guard.
+
+Not tested: `fieldPromotions` for a soldier on a transfer, the all-ranks colonel branch's counts beyond the single soldier cases, `promoteRank`'s own rank cap (the same condition as the inspection's, so it cannot be told apart), and the
+written form against the reference reader. The unit keeps its kills with their battle turns after the diary takes them (the reference clears them); nothing may read `unit.Statistics.Kills` after `ProcessStatistics`.
+
 ## Next
 
-1. **S6, statistics, diaries and promotions** (`docs/phase-7-plan.md`, slice S6): `DebriefingState::init`'s rule part from the totals on (the activity score, the rating, the mission statistics entry from `Mission`, the awards, the diaries from
-   `KilledInAction` and `MissingInAction`, the commendations, the promotions from `Promoted`, and the battle deleted). `BattleDebriefing` now holds all of `prepareDebriefing`'s results: `Stats` (rows after the divisions), `Success`,
-   `Mission.Success`, `Title`, `SavedEnoughVips`, `LostCraft`, `BaseLost`, `DestroyBase`, `EventToSpawn` (an event ID or "", for S7's `btnOkClick`), `SoldierStats`, `ContainmentStates`, `MissingItems` and `Site`. Run it as
-   `Refusal`, `PrepareToUnits`, `ProcessUnits`, `ProcessAfterUnits`. `oxceAutomaticPromotions` and `fieldPromotions` join `CampaignOptions` in S6.
-2. **S6 to S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order, which tests drive directly (`PrepareToUnits`, then `ProcessUnits`). S7 registers
-   `FinishBattle` over it, calls `BattleDebriefing.Refusal` before it changes anything (the exit writes no save when it is refused), and replaces `battle.outcome-unsupported` (still the hold for
-   commands and saves with an outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b retires it. S9 and S10b are the client
-   (the abort window from `QueryAbort`, the crash screen); S10a is the containment decision. S11 is the acceptance and records the timings.
-3. **Open refusals this branch carries on:** `battle.outcome-unsupported` (S7), the client's `OutcomeCode` (S9), `oxceAutomaticPromotions` (S6; it and `fieldPromotions` join `CampaignOptions` there),
-   `oxceAutoSell` (Phase 8), `battle.return-from-mission-script-unsupported` (branch 8's, built by S5a), `battle.debriefing-unsupported` (kept as what the debriefing's later slices add to; it is checked
-   once, before any change) and the branch's own list in "Refusals this branch adds". Still missing: `Base::cleanupPrisons`, `SoldierDiary::updateDiary`, `handlePromotions` and `nextStage`. S7's
-   `FinishBattle` calls `FinishBattleUnits` for every outcome but the crash before the debriefing (S2's record).
+1. **S7, `FinishBattle`** (`docs/phase-7-plan.md`, slice S7): register the command over `BattleDebriefing`. The instance now holds all of `prepareDebriefing` and `init`'s rule part; run it as `Refusal`, `PrepareToUnits`, `ProcessUnits`,
+   `ProcessAfterUnits`, `ProcessStatistics`. Results for `btnOkClick` and the report: `Stats`, `Total`, `Rating`, `Title`, `Success`, `Mission.Success`, `MissionEntry`, `SoldiersCommended`, `DeadSoldiersCommended`, `Promotions`,
+   `Promoted`, `SoldierStats`, `EventToSpawn` (an event ID or "", for `btnOkClick`), `LostCraft`, `BaseLost`, `DestroyBase`, `ContainmentStates`, `MissingItems` and `Site`. S7 also deletes the battle (`setBattleGame(0)`,
+   which `ProcessStatistics` does not do), calls `FinishBattleUnits` for every outcome but the crash before the debriefing (S2's record), and registers the cutscene and ending rules, the event window, the wounded leaving
+   their craft and the autosave.
+2. **S8a to S11 in the plan's order.** S7 registers `FinishBattle` over `BattleDebriefing`, calls `BattleDebriefing.Refusal` before it changes anything (the exit writes no save when it is refused), and replaces
+   `battle.outcome-unsupported` (still the hold for commands and saves with an outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b retires it.
+   S9 and S10b are the client (the abort window from `QueryAbort`, the crash screen); S10a is the containment decision. S11 is the acceptance and records the timings.
+3. **Open refusals this branch carries on:** `battle.outcome-unsupported` (S7), the client's `OutcomeCode` (S9), `oxceAutoSell` (Phase 8), `battle.return-from-mission-script-unsupported` (branch 8's, built by S5a),
+   `battle.debriefing-unsupported` (kept as what the debriefing's later slices add to; it is checked once, before any change) and the branch's own list in "Refusals this branch adds". Still missing: `Base::cleanupPrisons` and
+   `nextStage`. `oxceAutomaticPromotions` and `fieldPromotions` are options now (S6).
 4. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

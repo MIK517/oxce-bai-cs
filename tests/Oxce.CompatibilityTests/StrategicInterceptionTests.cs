@@ -292,6 +292,47 @@ public sealed class StrategicInterceptionTests
     }
 
     [Fact]
+    public void TheMissionStatisticsAndTheDiaryGrowthOfADebriefingAreWrittenInTheReferencesFormAndReloaded()
+    {
+        // MissionStatistics::save and SoldierDiary::save: an entry the save already has is kept as it is, a new one is written in full, and the diary's kill list and mission IDs grow.
+        var (content, campaign, _) = Create();
+        var first = new MissionStatisticSnapshot(0, "", "STR_REGION_X", "STR_COUNTRY_X", "STR_TERROR_MISSION", "STR_SCOUT", true, 150, 3, false, 0)
+        {
+            Time = new CampaignTime(3, 14, 5, 2000, 12, 30, 15),
+            Rating = "STR_RATING_OK",
+            AlienRace = "STR_SECTOID",
+        };
+        var loaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(campaign.Capture() with { MissionStatistics = [first] }), content, 7, "stats.sav");
+        Assert.Equivalent(first, Assert.Single(loaded.Campaign.Capture().MissionStatistics), strict: true);
+
+        var second = new MissionStatisticSnapshot(1, "STR_MISSION_SITE", "STR_REGION_Y", "STR_COUNTRY_Y", "STR_ALIEN_BASE_ASSAULT", "NO_UFO", false, -40, 12, true, 25)
+        {
+            MarkerId = 6,
+            Time = new CampaignTime(5, 2, 6, 2000, 1, 2, 3),
+            Rating = "STR_RATING_POOR",
+            AlienRace = "STR_MUTON",
+            InjuryList = new Dictionary<int, int> { [9] = 4, [2] = 11 },
+        };
+        loaded.Campaign.AddMissionStatistics(second);
+        var soldierId = loaded.Campaign.Capture().Bases[0].Soldiers[0].Id;
+        var kill = new SoldierKill("STR_ROOKIE", "STR_SECTOID", "STR_RIFLE", "STR_CLIP", 6, 1, 1, 301, 2, 1) { Type = "STR_SECTOID_SOLDIER", Id = 12 };
+        loaded.Campaign.ChangeSoldier(soldierId, personal => personal with
+        {
+            Diary = (personal.Diary with { Kills = [.. personal.Diary.Kills, kill], MissionIds = [.. personal.Diary.MissionIds, 1] }).WithCounter("martyrKillsTotal", 3),
+        });
+        var snapshot = loaded.Campaign.Capture();
+        var text = OxceSaveAdapter.EmitLoadedCampaign(snapshot, loaded.Source);
+        Assert.Contains("injuryList", text, StringComparison.Ordinal);
+        var again = TestFixtures.LoadLogisticsSave(text, content, 7, "stats-again.sav").Campaign.Capture();
+        Assert.Equivalent(snapshot.MissionStatistics, again.MissionStatistics, strict: true);
+        Assert.Equal(snapshot.Bases[0].Soldiers[0].Personal!.Diary.Kills, again.Bases[0].Soldiers[0].Personal!.Diary.Kills);
+        Assert.Equal([1], again.Bases[0].Soldiers[0].Personal!.Diary.MissionIds);
+        Assert.Equal(3, again.Bases[0].Soldiers[0].Personal!.Diary.Counter("martyrKillsTotal"));
+        // A new campaign's save (no source) writes the same entries.
+        Assert.Equivalent(snapshot.MissionStatistics, TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot), content, 7, "stats-new.sav").Campaign.Capture().MissionStatistics, strict: true);
+    }
+
+    [Fact]
     public void CrewWhoFailTheEvacuationRollDieWithTheCraftAndJoinTheMemorial()
     {
         // Craft::evacuateCrew with a 0% survival chance, then SavedGame::killSoldier for the crew left aboard.

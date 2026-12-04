@@ -32,6 +32,15 @@ public sealed record CampaignDebriefingSettings
 
     public bool ManaTrainingSecondary { get; init; }
 
+    /// <summary>Mod::getSoldiersPerRank for the sergeant, captain, colonel and commander ranks (<c>soldiersPerSergeant</c> and the others): how many soldiers one promotion needs.</summary>
+    public int SoldiersPerSergeant { get; init; } = 5;
+
+    public int SoldiersPerCaptain { get; init; } = 11;
+
+    public int SoldiersPerColonel { get; init; } = 23;
+
+    public int SoldiersPerCommander { get; init; } = 30;
+
     /// <summary>
     /// Mod::getPsiRequirements: refreshed by <c>Mod::loadFile</c> after each ruleset file, from the first facility with psi laboratories in
     /// the facilities as that file leaves them (kept when a later file has none), or the psi unlock research alone while one is set.

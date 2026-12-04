@@ -58,7 +58,7 @@ public sealed class BattleDebriefingTests
 
         """;
 
-    private static Arena Landed(string mission = "ABORT_PLAIN", string extra = "", Func<string, string>? rules = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null) =>
+    internal static Arena Landed(string mission = "ABORT_PLAIN", string extra = "", Func<string, string>? rules = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null) =>
         Areas(mission, extraDeployments: extra, rules: rules, adjust: adjust);
 
     private static BattleDebriefing Debrief(Arena arena, bool abort = false)

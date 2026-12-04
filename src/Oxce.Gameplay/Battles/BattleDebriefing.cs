@@ -171,6 +171,7 @@ internal sealed partial class BattleDebriefing
         battle.ReturnFromMissionScriptRefusal(campaign.Content) ??
         SoldierRecoveryReason(campaign, battle) ??
         OutcomeRulesReason(campaign, battle) ??
+        PromotionRulesReason(campaign) ??
         // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
         (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint)) is { } reason
             ? new CampaignReason(DebriefingRefusalCode, reason) : null);
