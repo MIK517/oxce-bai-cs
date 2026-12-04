@@ -22,16 +22,16 @@ public sealed class BattleAbortTests
 {
     private const string TerrainKey = "TERRAIN/TESTSET.MCD";
 
-    private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
+    internal static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
 
     /// <summary>The terrain with two more floor records: a START_POINT (special type 1, the entrance) and an END_POINT (13, the exit).</summary>
-    private static void WithAreas(Dictionary<string, byte[]> files)
+    internal static void WithAreas(Dictionary<string, byte[]> files)
     {
         Terrain(files);
         files[TerrainKey] = [.. files[TerrainKey], .. Record((39, 4), (40, 4), (41, 4), (59, 1)), .. Record((39, 4), (40, 4), (41, 4), (59, 13))];
     }
 
-    private static (int Entrance, int Exit) AreaFloors()
+    internal static (int Entrance, int Exit) AreaFloors()
     {
         var files = new Dictionary<string, byte[]>();
         Terrain(files);
@@ -40,7 +40,7 @@ public sealed class BattleAbortTests
     }
 
     /// <summary>A deployment named by the battle's mission type, with the escape type and the next stage the tests choose.</summary>
-    private static string WithDeployments(string rules, string extra = "") => Replaced(rules, "alienDeployments:\n",
+    internal static string WithDeployments(string rules, string extra = "") => Replaced(rules, "alienDeployments:\n",
         "alienDeployments:\n" + string.Concat(new[] { ("ABORT_PLAIN", ""), ("ABORT_EXIT", "    escapeType: 1\n"), ("ABORT_ENTRY", "    escapeType: 2\n"),
             ("ABORT_EITHER", "    escapeType: 3\n"), ("ABORT_STAGE", "    nextStage: UFO_ALIENS\n") }.Select(static entry =>
             $"  - type: {entry.Item1}\n    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n{entry.Item2}" +
@@ -50,9 +50,11 @@ public sealed class BattleAbortTests
     /// The arena with the soldier at (10, 10) standing on an entrance tile, more entrance tiles at (14, 14) and (15, 14), four exit tiles at (12..13, 12..13) and the mission
     /// named <paramref name="mission"/>.
     /// </summary>
-    private static Arena Areas(string mission = "ABORT_PLAIN", string unitExtra = "")
+    internal static Arena Areas(string mission = "ABORT_PLAIN", string unitExtra = "", string extraDeployments = "", Func<string, string>? rules = null,
+        Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
     {
-        var arena = Duel(terrain: WithAreas, unitExtra: unitExtra, more: static rules => WithDeployments(rules));
+        var arena = Duel(terrain: WithAreas, unitExtra: unitExtra, adjust: adjust,
+            more: text => rules is null ? WithDeployments(text, extraDeployments) : rules(WithDeployments(text, extraDeployments)));
         var (entrance, exit) = AreaFloors();
         foreach (var (x, y) in new[] { (10, 10), (14, 14), (15, 14) }) arena.Put(x, y, 0, BattleTilePart.Floor, entrance);
         foreach (var (x, y) in new[] { (12, 12), (13, 12), (12, 13), (13, 13) }) arena.Put(x, y, 0, BattleTilePart.Floor, exit);
@@ -60,7 +62,7 @@ public sealed class BattleAbortTests
         return arena;
     }
 
-    private static BattleUnit Xcom(Arena arena, int id, int x, int y, bool summoned = false, bool vip = false, string? unitType = null)
+    internal static BattleUnit Xcom(Arena arena, int id, int x, int y, bool summoned = false, bool vip = false, string? unitType = null)
     {
         var unit = new BattleUnit(id, BattleFaction.Player, BattleController.Human(0))
         {

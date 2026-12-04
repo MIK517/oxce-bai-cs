@@ -1,0 +1,332 @@
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
+
+namespace Oxce.Gameplay.Battles;
+
+/// <summary>A row of the debriefing's lists (<c>DebriefingStat</c>): a name, how many and the score they earned; recovery rows are the lists' second half.</summary>
+internal sealed class DebriefingStat(string item, bool recovery)
+{
+    public string Item { get; } = item;
+    public bool Recovery { get; } = recovery;
+    public int Quantity { get; set; }
+    public int Score { get; set; }
+}
+
+/// <summary>
+/// What <c>prepareDebriefing</c>'s pass over the bases and crafts found: the base or craft whose people fought (empty and -1 for none), the target's kind
+/// (<c>Target</c> is the reference's local <c>target</c>, later compared with <c>STR_BASE</c>, <c>STR_UFO</c> and <c>STR_ALIEN_BASE</c> by S4 and S5b) and
+/// marker, the region and country at the place (index into the campaign's lists, -1 for none), and for a base defense the UFO above the base.
+/// </summary>
+internal sealed record DebriefingSite(int BaseId, string CraftType, int CraftId, string Target, string MarkerName, int MarkerId, string Region, int RegionIndex,
+    string Country, int CountryIndex, string Ufo, string AlienRace, bool BaseDefense = false)
+{
+    public static DebriefingSite None { get; } = new(-1, "", 0, "", "", 0, "", -1, "", -1, "", "");
+
+    public bool HasBase => BaseId >= 0;
+
+    public bool HasCraft => CraftType.Length != 0;
+}
+
+/// <summary>The UFO that was in the battlescape, as the mission statistics record it (<see cref="AlienRace"/> only outside the quick battle).</summary>
+internal sealed record DebriefingUfo(string RuleId, string? AlienRace);
+
+/// <summary>
+/// What the debriefing asks of the campaign's world (Phase 7 branch 7 S3), in <c>prepareDebriefing</c>'s order. A world change that can fail
+/// is asked about first (<see cref="Refusal"/>), so that nothing refuses after the first change.
+/// </summary>
+internal interface ICampaignDebriefingWorld
+{
+    /// <summary>
+    /// The reason a later step of the debriefing cannot be run on this world, or null: an iron man game with no base in the battle, a craft that goes home
+    /// and whose speed the port cannot work out, a hunter whose original waypoint is lost, a UFO whose mission has no live count to lower, a retaliation the
+    /// port cannot apply (looked at only when the battle was not aborted and a unit survives).
+    /// </summary>
+    string? Refusal(bool aborted, bool anySurvivor);
+
+    /// <summary>
+    /// The pass over the bases and crafts: the craft in the battlescape goes home (its followers with it), crafts bound for the UFO or the mission site in the
+    /// battlescape go home, and a base in the battlescape is left with its defenses cleaned up, its hunters stopped and the facilities that the module map shows
+    /// demolished damaged (<paramref name="demolished"/> tells by the facility's grid place), with the parts cut off from the lift destroyed.
+    /// </summary>
+    DebriefingSite PassBases(Func<int, int, bool> demolished);
+
+    /// <summary>The mission site in the battlescape is removed (it goes even when aborted): the UFO that waited on it, and the site's race.</summary>
+    (int? IgnoredUfo, string Race)? RemoveMissionSite();
+
+    /// <summary>
+    /// The UFO in the battlescape: it ends its stay (a landed one takes off in five seconds after an abort or with no survivor, otherwise it is removed after the
+    /// aliens' retaliation and its damage), and the mission statistics name it. Null for none.
+    /// </summary>
+    DebriefingUfo? ResolveUfo(bool aborted, bool anySurvivor, int craftBaseId);
+
+    /// <summary>The race of the alien base in the battlescape, or null for none.</summary>
+    string? AlienBaseInBattlescape();
+
+    /// <summary>The alien base in the battlescape is destroyed (its links cleared, its followers sent home) or stays, out of the battlescape.</summary>
+    void FinishAlienBase(bool destroy);
+}
+
+/// <summary>
+/// <c>DebriefingState::prepareDebriefing</c>, as the state-level entry that tests drive and <c>FinishBattle</c> registers (Phase 7 branch 7). It is built in the
+/// reference's order: S3 (to the units loop), S4 (the recovery routines), S5a (the units loop), S5b (after it) and S6 (<c>init</c>'s statistics). The instance
+/// holds what the later parts read.
+/// </summary>
+internal sealed partial class BattleDebriefing
+{
+    private const int StartPoint = 1;
+    private const int EndPoint = 13;
+    private const int DeathTraps = 200;
+    private const int EscapeNone = 0;
+    private const int EscapeExit = 1;
+    private const int EscapeEntry = 2;
+
+    private readonly CampaignState _campaign;
+    private readonly BattleState _battle;
+    private readonly ICampaignDebriefingWorld _world;
+    private readonly RuntimeRuleCatalog _rules;
+    private readonly List<DebriefingStat> _stats = [];
+    private readonly SortedDictionary<int, (string Name, int Value)> _recoveryStats = [];
+
+    private BattleDebriefing(CampaignState campaign, BattleState battle)
+    {
+        _campaign = campaign;
+        _battle = battle;
+        _rules = campaign.Content.RuntimeRules;
+        _world = campaign.Handlers.Operation<ICampaignDebriefingWorld>();
+    }
+
+    /// <summary>The lists' rows in the reference's order: the mission's, the objective lines, the VIPs, the people, the recovery rows and the alien fuel.</summary>
+    public IReadOnlyList<DebriefingStat> Stats => _stats;
+
+    /// <summary>The recovery rows by special tile type (<c>_recoveryStats</c>): the item that names the row and its recovery points.</summary>
+    public IReadOnlyDictionary<int, (string Name, int Value)> RecoveryStats => _recoveryStats;
+
+    /// <summary>The deployment of the mission (the mission type's, the custom mission's or the UFO's), or null.</summary>
+    public RuntimeAlienDeploymentRule? Deployment { get; private set; }
+
+    /// <summary>The objective lines' texts and scores, kept by their names (<c>prepareDebriefing</c>'s locals).</summary>
+    public string ObjectiveCompleteText { get; private set; } = "";
+
+    public int ObjectiveCompleteScore { get; private set; }
+
+    public string ObjectiveFailedText { get; private set; } = "";
+
+    public int ObjectiveFailedScore { get; private set; }
+
+    public string MissionCompleteText { get; private set; } = "";
+
+    public string MissionFailedText { get; private set; } = "";
+
+    /// <summary>The mission was aborted; <see cref="Success"/> is true unless it was and the objectives were not all destroyed (later parts lower it).</summary>
+    public bool Aborted { get; private set; }
+
+    public bool Success { get; private set; }
+
+    /// <summary>An aborted base defense loses the base (<c>_destroyBase</c>); S5b adds the lost battle's.</summary>
+    public bool DestroyBase { get; private set; }
+
+    public DebriefingSite Site { get; private set; } = DebriefingSite.None;
+
+    /// <summary>The UFO that waited on the mission site, for S5b's <c>ufoLifting</c> or destruction.</summary>
+    public int? IgnoredUfo { get; private set; }
+
+    /// <summary>The heading of the recovery list when the target set one (<c>STR_UFO_RECOVERY</c>, <c>STR_ALIEN_BASE_RECOVERY</c>), else "".</summary>
+    public string RecoveryHeading { get; private set; } = "";
+
+    /// <summary>The counts of the survivors (<c>playersSurvived</c> and the others); S5a lowers the survivors for the missing.</summary>
+    public int PlayersSurvived { get; set; }
+
+    public int PlayersUnconscious { get; private set; }
+
+    public int PlayersInExitArea { get; private set; }
+
+    public int PlayersInEntryArea { get; private set; }
+
+    public int PlayersMissing { get; private set; }
+
+    public int DeadSoldiers { get; private set; }
+
+    /// <summary>The fields <c>prepareDebriefing</c> sets on the new mission statistics entry, which S6 writes.</summary>
+    public DebriefingMission Mission { get; } = new();
+
+    /// <summary>The reason the debriefing cannot be run now, or null; nothing has changed when it is not null.</summary>
+    public static CampaignReason? Refusal(CampaignState campaign, BattleState battle) =>
+        // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
+        campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint)) is { } reason
+            ? new CampaignReason(DebriefingRefusalCode, reason) : null;
+
+    /// <summary>The code of the refusal of <see cref="Refusal"/>: the world cannot take the debriefing's changes.</summary>
+    public const string DebriefingRefusalCode = "battle.debriefing-unsupported";
+
+    /// <summary>
+    /// <c>prepareDebriefing</c> up to the units loop (<c>DebriefingState.cpp:1002-1563</c>), on a battle whose outcome is recorded. The caller has asked
+    /// <see cref="Refusal"/> first.
+    /// </summary>
+    public static BattleDebriefing PrepareToUnits(CampaignState campaign, BattleState battle)
+    {
+        var debriefing = new BattleDebriefing(campaign, battle);
+        debriefing.RunToUnits();
+        return debriefing;
+    }
+
+    private void RunToUnits()
+    {
+        CollectRecoveryStats();
+        Deployment = FindDeployment();
+        Aborted = _battle.Aborted;
+        Success = !Aborted || _battle.AllObjectivesDestroyed;
+        BuildRows();
+        Mission.Time = _campaign.Time;
+        Mission.Type = _battle.MissionType;
+        _stats.Add(new DebriefingStat(_rules.Campaign.AlienFuelName, true));
+
+        Site = _world.PassBases(Demolished);
+        // A place outside every region or country leaves the entry's "unknown" names (the reference assigns them only when it finds one).
+        if (Site.Region.Length != 0) Mission.Region = Site.Region;
+        if (Site.Country.Length != 0) Mission.Country = Site.Country;
+        Mission.MarkerName = Site.MarkerName;
+        Mission.MarkerId = Site.MarkerId;
+        if (Site.Ufo.Length != 0) (Mission.Ufo, Mission.AlienRace) = (Site.Ufo, Site.AlienRace);
+        // An aborted base defense is lost.
+        DestroyBase = Site.BaseDefense && Aborted;
+
+        if (_world.RemoveMissionSite() is { } site)
+        {
+            IgnoredUfo = site.IgnoredUfo;
+            Mission.AlienRace = site.Race;
+        }
+
+        // The units that passed the out threshold are resolved before they are counted.
+        _battle.ResolveOutThresholdUnits();
+        var counts = _battle.CountSurvivors(Aborted, StartPoint, EndPoint);
+        (PlayersSurvived, PlayersUnconscious, PlayersInExitArea, PlayersInEntryArea, PlayersMissing, DeadSoldiers) =
+            (counts.Survived, counts.Unconscious, counts.InExit, counts.InEntry, counts.Missing, counts.DeadSoldiers);
+
+        if (_world.ResolveUfo(Aborted, PlayersSurvived != 0, Site.HasCraft ? Site.BaseId : -1) is { } ufo)
+        {
+            Mission.Ufo = ufo.RuleId;
+            if (ufo.AlienRace is not null) Mission.AlienRace = ufo.AlienRace;
+            RecoveryHeading = "STR_UFO_RECOVERY";
+        }
+
+        // The escape type decides a won mission by where X-COM's units stand.
+        if (Deployment is { Battle.EscapeType: not EscapeNone } escape)
+        {
+            if (escape.Battle.EscapeType != EscapeExit) Success = PlayersInEntryArea > 0;
+            if (escape.Battle.EscapeType != EscapeEntry) Success = Success || PlayersInExitArea > 0;
+        }
+
+        _battle.MarkLoneSurvivor(PlayersSurvived, DeadSoldiers);
+        FinishAlienBase();
+        _battle.TransformSpawningUnits();
+    }
+
+    /// <summary>The module map's demolished facilities: a facility whose block the saved map lacks (or never counted) is not demolished (ADR 0044).</summary>
+    private bool Demolished(int x, int y) =>
+        (uint)x < (uint)_battle.BaseModules.Length && (uint)y < (uint)_battle.BaseModules[x].Length && _battle.BaseModules[x][y].Remaining == 0;
+
+    /// <summary>The alien base in the battlescape disappears unless the battle was aborted or lost with its objectives standing, or a next stage follows.</summary>
+    private void FinishAlienBase()
+    {
+        if (_world.AlienBaseInBattlescape() is not { } race) return;
+        RecoveryHeading = "STR_ALIEN_BASE_RECOVERY";
+        var destroy = true;
+        if ((Aborted || PlayersSurvived == 0) && !_battle.AllObjectivesDestroyed) destroy = false;
+        if (Deployment is { } deployment && deployment.Debriefing.NextStage.Id.Length != 0)
+        {
+            Mission.AlienRace = race;
+            destroy = false;
+        }
+        Success = destroy;
+        if (destroy && ObjectiveCompleteText.Length != 0) AddStat(ObjectiveCompleteText, 1, ObjectiveCompleteScore);
+        _world.FinishAlienBase(destroy);
+    }
+
+    /// <summary>The recovery rows: one per special tile type from 2 up to the death traps, named by the last item of that type (<c>getItemsList</c>'s order).</summary>
+    private void CollectRecoveryStats()
+    {
+        // Mod::getItemsList is sorted by listOrder (sortLists), the ids in order within a tie.
+        foreach (var item in _rules.Items.Rules.OrderBy(static rule => rule.Value.ListOrder).ThenBy(static rule => rule.Id, StringComparer.Ordinal))
+        {
+            var recovery = item.Value.Recovery;
+            if (recovery.SpecialType <= 1 || recovery.SpecialType >= DeathTraps) continue;
+            _recoveryStats[recovery.SpecialType] = (item.Id, recovery.RecoveryPoints);
+            Mission.LootValue = recovery.RecoveryPoints;
+        }
+    }
+
+    /// <summary><c>getDeployment(getMissionType())</c>, overridden by the custom mission, else the deployment of the UFO in the battlescape.</summary>
+    private RuntimeAlienDeploymentRule? FindDeployment()
+    {
+        RuntimeAlienDeploymentRule? Find(string id) => id.Length != 0 && _rules.AlienDeployments.TryGet(id, out var handle) ? _rules.AlienDeployments[handle].Value : null;
+        var deployment = Find(_battle.MissionType);
+        if (Find(_battle.AlienCustomMission) is { } custom) deployment = custom;
+        if (deployment is null) deployment = Find(_campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape);
+        return deployment;
+    }
+
+    /// <summary>The rows in <c>prepareDebriefing</c>'s order, with the abort's penalty added at once.</summary>
+    private void BuildRows()
+    {
+        foreach (var name in new[] { "STR_ALIENS_KILLED", "STR_ALIEN_CORPSES_RECOVERED", "STR_LIVE_ALIENS_RECOVERED", "STR_LIVE_ALIENS_SURRENDERED", "STR_ALIEN_ARTIFACTS_RECOVERED" })
+            _stats.Add(new DebriefingStat(name, false));
+        if (Deployment is { } deployment)
+        {
+            var info = deployment.Debriefing;
+            if (info.ObjectiveComplete.Present)
+            {
+                (ObjectiveCompleteText, ObjectiveCompleteScore, MissionCompleteText) = (info.ObjectiveComplete.Text, info.ObjectiveComplete.Score, info.ObjectiveComplete.MissionText);
+                _stats.Add(new DebriefingStat(ObjectiveCompleteText, false));
+            }
+            if (info.ObjectiveFailed.Present)
+            {
+                (ObjectiveFailedText, ObjectiveFailedScore, MissionFailedText) = (info.ObjectiveFailed.Text, info.ObjectiveFailed.Score, info.ObjectiveFailed.MissionText);
+                _stats.Add(new DebriefingStat(ObjectiveFailedText, false));
+            }
+            if (Aborted && info.AbortPenalty != 0)
+            {
+                _stats.Add(new DebriefingStat("STR_MISSION_ABORTED", false));
+                AddStat("STR_MISSION_ABORTED", 1, -info.AbortPenalty);
+            }
+        }
+        if (_battle.VipSurvivalPercentage > 0)
+        {
+            _stats.Add(new DebriefingStat("STR_VIPS_LOST", false));
+            _stats.Add(new DebriefingStat("STR_VIPS_SAVED", false));
+        }
+        foreach (var name in new[]
+        {
+            "STR_CIVILIANS_KILLED_BY_ALIENS", "STR_CIVILIANS_KILLED_BY_XCOM_OPERATIVES", "STR_CIVILIANS_SAVED", "STR_XCOM_OPERATIVES_KILLED",
+            "STR_XCOM_OPERATIVES_MISSING_IN_ACTION", "STR_TANKS_DESTROYED", "STR_XCOM_CRAFT_LOST",
+        })
+            _stats.Add(new DebriefingStat(name, false));
+        foreach (var pair in _recoveryStats) _stats.Add(new DebriefingStat(pair.Value.Name, true));
+    }
+
+    /// <summary><c>DebriefingState::addStat</c>: the first row of the name takes the quantity and the score; no row, no change.</summary>
+    internal void AddStat(string name, int quantity, int score)
+    {
+        foreach (var stat in _stats)
+        {
+            if (stat.Item != name) continue;
+            stat.Quantity += quantity;
+            stat.Score += score;
+            break;
+        }
+    }
+}
+
+/// <summary>The fields of the new <c>MissionStatistics</c> entry that <c>prepareDebriefing</c> sets (S6 writes the entry), with the entry's defaults for what is not found.</summary>
+internal sealed class DebriefingMission
+{
+    public CampaignTime Time { get; set; }
+    public string Type { get; set; } = "";
+    public string Region { get; set; } = "STR_REGION_UNKNOWN";
+    public string Country { get; set; } = "STR_UNKNOWN";
+    public string MarkerName { get; set; } = "";
+    public int MarkerId { get; set; }
+    public string Ufo { get; set; } = "NO_UFO";
+    public string AlienRace { get; set; } = "STR_UNKNOWN";
+    public int LootValue { get; set; }
+}

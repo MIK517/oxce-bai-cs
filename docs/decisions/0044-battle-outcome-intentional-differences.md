@@ -55,8 +55,36 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
   `script`). Every battle the port generates, and every save it writes, records its script, so only a reference save from before
   the field existed meets this.
 
+## The debriefing up to the units loop (S3)
+
+- **A landed UFO's `ufoShotDown` changes nothing.** `prepareDebriefing` calls `mission->ufoShotDown(*ufo)` on a landed UFO before the retaliation odds
+  (`DebriefingState.cpp:1367`). `AlienMission::ufoShotDown` asserts on `LANDED` and only delays the next wave for a crashed or destroyed UFO
+  (`AlienMission.cpp:1028-1046`); a debug build stops there. The port follows a release build: no draw, and the mission's spawn countdown and wave stay as they were
+  (a test pins both). Phase 6's `UfoShotDown`, the crashed path that draws and delays, is not called. The retaliation's odds, the beginner delay, the region
+  choice and the new mission's `start` follow, then `Ufo::setDamage(damageMax)`'s interrupt roll, then the UFO is deleted (its mission's live count drops).
+- **A facility whose block the saved module map lacks is not demolished.** The loop over a base defense's facilities reads `getModuleMap()[x][y].second == 0`
+  without a check (`DebriefingState.cpp:1209-1223`), which indexes past the grid of a restored save that lacks the block. The port counts a missing block (an
+  absent row, a position past the row, or a block that never counted: (-1, -1)) as not demolished, so the facility stays. This replaces ADR 0039's request that
+  branch 7 refuse such a block, as ADR 0041 did for the destruction; the AI (branch 6) keeps that rule.
+- **A zombie conversion that spawns nothing is skipped.** The units that turn into their spawn unit run `convertUnit` and then set the new unit's faction
+  (`DebriefingState.cpp:1518-1555`); `convertUnit` returns null when the old unit stands on no tile, another unit stands on its place, or the spawn unit's footprint
+  is taken, and the reference dereferences it. The port leaves the new unit out, as ADR 0041 does for the other callers of `convertUnit`; the old unit is dead all the
+  same and is marked as killed by the aliens (no kill is counted).
+- **A hunter with no original waypoint refuses the debriefing.** `SavedGame::stopHuntingXcomCrafts` runs for every craft of the defended base and throws when any UFO that
+  follows one has no original waypoint, hunter or not (`SavedGame.cpp:3140-3149`, `Ufo.cpp:853-880`), after the battle has changed. `BattleDebriefing.Refusal` finds the UFO
+  first and refuses with `battle.debriefing-unsupported`, so nothing has changed when it does. The port's other reasons for the same refusal: an iron man game with no base
+  or craft in the battlescape (the reference throws there too), a craft that the debriefing sends home whose speed the port cannot work out, a deleted UFO whose mission has
+  no live count left (the reference's `Ufo::~Ufo` lowers it unguarded, and the port's tick takes the same state as corrupt), and a retaliation or interrupt roll the world
+  cannot apply, found by running it on an overlay with the stream put back. The forecast runs only where the reference reaches the retaliation: the battle was not aborted
+  and a unit survives (`AnySurvivorAfterDebriefing` predicts the survivors without changing the battle), so an aborted or lost mission over a landed UFO is finished with
+  no retaliation as in the reference. The case needs a mod with a bad retaliation or wave rule.
+- **A body item for a part the armor lists no corpse for is skipped** when a unit past its out threshold falls before the units are counted
+  (`DebriefingState.cpp:1253-1273` reads `getCorpseBattlescape()[part]`): ADR 0041's rule for the same read, with the same defensive guard.
+- **`Base::cleanupDefenses(false)` changes nothing the port keeps.** It empties the base's defense and vehicle lists, which the port derives from the facilities
+  and the stores each time; the vehicles taken from the stores are the debriefing's recovery (S4).
+
 ## What is not decided here
 
-The plan names more differences that belong to later slices and are recorded when they are built: a landed UFO's `ufoShotDown` and a facility whose module map block is missing (S3), the hostile unit
+The plan names more differences that belong to later slices and are recorded when they are built: the hostile unit
 that recovers nothing (S4), the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),
 the pending containment decision and the hold it puts on time and saves (S10a).

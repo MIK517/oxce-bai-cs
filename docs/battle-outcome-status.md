@@ -14,8 +14,8 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 |---|---|
 | S0 planning | Done (2026-12-03); audited, findings closed |
 | S1 debriefing rule data | Built and audited (2026-12-03) ([S1](#s1--debriefing-rule-data-2026-12-03)) |
-| S2 abort and the other ends | Built (2026-12-03) ([S2](#s2--abort-and-the-other-ends-2026-12-03)) |
-| S3 the debriefing up to the units loop | Not started |
+| S2 abort and the other ends | Built and audited (2026-12-03) ([S2](#s2--abort-and-the-other-ends-2026-12-03)) |
+| S3 the debriefing up to the units loop | Built and audited (2026-12-04) ([S3](#s3--the-debriefing-up-to-the-units-loop-2026-12-04)) |
 | S4 the recovery routines | Not started |
 | S5a the units loop | Not started |
 | S5b the debriefing after the units loop | Not started |
@@ -110,7 +110,7 @@ are closed in the plan's branch decisions and slices, and in this record:
 | `battle.no-live-aliens` (the briefing with no live alien after the spawns) | branch 3 | Retired by S2: the aliens' crash records the outcome |
 | `battle.no-live-soldiers` (the first turn with no live soldier) | branch 3 | Retired by S2: the first turn's close records the outcome |
 | The client's `OutcomeCode` (`BattlescapeClient`, the pending outcome shown with branch 7's refusal) | branch 6 S26 | S9 |
-| "Crashed UFO battlescape transitions require tactical simulation." (the world's tick) | Phase 6 ([plan](phase-7-plan.md#inherited-refusals)) | S3 |
+| "Crashed UFO battlescape transitions require tactical simulation." (the world's tick) | Phase 6 ([plan](phase-7-plan.md#inherited-refusals)) | Retired by S3: the reference's tick ignores `inBattlescape` for a crashed UFO (`GeoscapeState.cpp:1129-1136`, `:1930-1939`), so the tick no longer refuses one; the debriefing (reachable from S7) removes it. A landed UFO in the battlescape still refuses the tick |
 | Surrender's effect on the debriefing (captured surrendering units) | branch 6 (its "Out of scope") | S4 (`recoverAlien`), S5a (the units loop) |
 | `oxceAutomaticPromotions` (with `fieldPromotions`) | branch 6 (its "Out of scope") | S6 |
 | `oxceAutoSell` | branch 6 (its "Out of scope", as branch 7's) | Phase 8, with the debriefing's sell screen (plan change) |
@@ -125,6 +125,10 @@ Refusals this branch adds (the reasons are in the [plan's decisions](phase-7-pla
   `CleanupPrisons`' (S10a);
 - a failed next stage: the existing `battle.generation-failed` (S8b);
 - interim: `battle.next-stage-unsupported` (S7, retired by S8b);
+- `battle.debriefing-unsupported` (S3, `BattleDebriefing.Refusal`, checked once before any change; S7 refuses `FinishBattle` with it). Its
+  reasons are permanent where the reference crashes (an iron man game with no base or craft in the battle, a hunter with no original
+  waypoint after a base defense, a UFO whose mission has no live count to lower: ADR 0044) and the port's own limits where Phase 6's
+  same reasons are (a craft's speed out of range, a retaliation or interrupt roll the forecast refuses: permanent with them);
 - branch 8's: `battle.return-from-mission-script-unsupported` (S5a);
 - Phase 8's: `battle.debriefing-sell-unsupported` and `battle.debriefing-transfer-unsupported` (S9),
   `containment.global-unsupported` (S10b).
@@ -199,7 +203,7 @@ What the battle gained:
 - **The first turn's close:** `StartFirstTurn` no longer refuses with no live soldier. After the first turn it runs
   `NextTurnState::close`'s end check (`CloseFirstTurn`: no live soldier, or no live alien unless the mission needs more),
   so `BattleFirstTurnStarted` is followed by `BattleOutcomePending`. The first turn's other events stay hidden.
-- **`FinishBattleUnits`** (state-level, called by S7's `FinishBattle`): civilians and summoned units that are up drop the
+- **`FinishBattleUnits`** (state-level, called by S7's `FinishBattle` for every outcome but the crash, before the debriefing): civilians and summoned units that are up drop the
   borrowed X-COM items and carried units through `ItemDrop`; `TallySummonedVips` (saved, lost or waiting outside by escape
   type, the unit rule's `value` as the score); `RemoveSummonedPlayerUnits` (the special weapons, inventories and body items
   removed with the unit, a recoverable unit resummoned as a bare neutral fake civilian on no tile numbered after the last unit left).
@@ -225,23 +229,107 @@ the S5a wording, `StartPointTile` and `EndPointTile` together in `BattleFirstTur
 Left for the owning slice: the next stage's branch of `finishBattle` and the cutscene (S7, S8a, S8b), the
 `returnFromMissionUnit` refusal at the briefing, the end of turn and the abort (S5a), the client's abort window and crash screen (S9).
 
+## S3 — The debriefing up to the units loop (2026-12-04)
+
+Reference: `DebriefingState.cpp` (`prepareDebriefing`, `:1002-1563`), `Base.cpp` (`damageFacility`, `destroyDisconnectedFacilities`,
+`cleanupDefenses`), `AlienMission.cpp` (`ufoShotDown`, `start`), `SavedGame.cpp` (`stopHuntingXcomCrafts`, `findAlienMission`),
+`BattleUnit.cpp` (`instaKill`, `instaFalling`, `isInExitArea`), `SavedBattleGame.cpp` (`convertUnit`, `createTempUnit`).
+Decision: [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md) ("The debriefing up to the units loop (S3)"); ADR 0039's
+and 0041's lines about the module map point there.
+
+What the branch gained:
+- **`BattleDebriefing`** (`Battles/BattleDebriefing.cs`, state-level, internal): `Refusal(campaign, battle)` and `PrepareToUnits(campaign, battle)`.
+  The caller asks `Refusal` first (a refused debriefing changes nothing); `PrepareToUnits` then runs `prepareDebriefing` to the units loop
+  and returns the instance S4 to S6 continue on. The instance holds `Stats` (the rows in the reference's order: the five base rows, the
+  deployment's objective lines, the abort penalty scored at once, the VIP rows, the seven people rows, one recovery row per special tile
+  type named by the last item of that type, then the alien fuel), `RecoveryStats`, `Deployment` (the mission type's, the custom
+  mission's overriding it, else the first UFO in the battlescape's, of any status), `Aborted`, `Success`, `DestroyBase`, `Site` (the base and craft whose people fought,
+  the target kind, marker name and id, region and country), `IgnoredUfo`, `RecoveryHeading`, the survivor counts and `Mission` (the
+  fields `prepareDebriefing` sets on the new statistics entry, which S6 writes).
+- **The world's part** (`ICampaignDebriefingWorld`, `CampaignWorldDebriefing.cs`, registered like the other world operations):
+  the pass over bases and crafts (the craft in the battle goes home with `MissionComplete` set and its followers with it; crafts bound
+  for the battle's UFO or site go home; a base in the battle is left, its hunters stopped, the facilities the module map shows demolished
+  damaged by `CampaignState.DamageDemolishedFacilities`, then the parts cut off from the lift destroyed), the mission site removed with
+  its UFO kept as `IgnoredUfo`, the UFO of the battle, the alien base. A landed UFO takes off in five seconds after an abort or with no
+  survivor; otherwise the aliens' retaliation (`aggressiveRetaliation`: the odds, the beginner delay, the region choice, the mission
+  weights and the new mission's `start`, run through Phase 6's `InterceptionWorld`) and the UFO's damage (its wave's interrupt roll)
+  come first, then the UFO is removed and its mission's live count drops. A crashed UFO is only removed.
+- **The battle's part** (`BattleDebriefingUnits.cs`): the units past their out threshold fall at once with their inventory and a body item
+  per tile part on the ground, the survivor counts (unconscious, exit, entry, missing, dead soldiers) with a squad all unconscious
+  or missing taken by the aliens (`instaKill`), the lone survivor and iron man flags, and the zombie transformations (the new unit takes
+  the faction the old one had by then; the old unit counts as no kill).
+- The escape type decides `Success` by where X-COM's units stand; an alien base is destroyed (and the deployment's complete objective
+  scored once) unless the battle was aborted or lost with the objectives standing, or a next stage follows.
+- **Retired:** the world's tick no longer refuses a crashed UFO in the battlescape (`CampaignWorldUfos`).
+- **Added refusal:** `battle.debriefing-unsupported` (`BattleDebriefing.Refusal`), for what the port cannot run without changing
+  something first and then failing: an iron man game with no base or craft in the battle, a craft that the debriefing sends home
+  (the battle's, or bound for the battle's UFO, mission site, alien base or craft) whose speed the port cannot work out (the world's
+  existing `SpeedRangeReason`), a hunter with no original waypoint after a base defense, a deleted UFO whose mission has no live
+  count left to lower (the port's tick takes that as corrupt too), and a retaliation or interrupt roll the world cannot apply
+  (found by running it on an overlay with the stream put back; looked at only when the battle was not aborted and a unit survives,
+  as the reference reaches it).
+
+Tests (`BattleDebriefingTests`, 41 cases; the audit's additions are listed under "Audit" below): the rows with the objective lines, abort penalty, VIP rows and recovery items; the
+deployment's resolution (mission type, custom mission, unknown names, the UFO's); the craft's pass (followers, other crafts bound for the UFO,
+region, country, marker and id); a crashed UFO (no draw, no retaliation); a landed UFO after an abort or with no survivor (takes off,
+no draw); a lost landed UFO's retaliation against the craft's base, the spawn countdown untouched, and no retaliation without
+`aggressiveRetaliation` or inside a beginner's delay; the interrupt roll against the stream over ten seeds; a mission site (kept UFO,
+`IgnoredUfo`, race); an alien base won, aborted, with a next stage and with no survivor; the survivors by place (aborted and not);
+a squad all unconscious (and the missing keeping the unconscious from dying); the lone survivor, a friendly shooter and the iron man;
+the escape type's success by place for each type; a unit past its threshold falling with its body item; a zombie converted and one
+that spawns nothing; the refusals (iron man, hunter); a base defense losing demolished and cut-off facilities and one aborted with
+a module map that lacks a block. `StrategicWorldCrashedUfoTests` replaced the crashed-UFO refusal with a test that the tick runs.
+The shared arenas gained parameters (`adjust` on `Open`, `Flat` and `Duel`; `Areas`, `Xcom` and the deployments of `BattleAbortTests`
+and `BaseDefenseDeploymentTests`' rules are internal).
+
+Left for the owning slice: the recovery routines and the items' and units' recovery (S4), the units loop (S5a), the parts after it (S5b),
+the statistics (S6), the calls `FinishBattle` makes (S7). Nothing the plan's S3 row lists is deferred.
+
+### Audit (2026-12-04)
+
+The auditor's findings (High 2, Medium 9, Low 6) and how each was closed:
+- **H1** recovery rows followed the typed section's load order; now `listOrder` then id (`Mod::sortLists`). Test: the recovery items
+  with `listOrder` reversing the load order (names and loot value).
+- **H2** the mission entry's fields start as `MissionStatistics`' defaults (`STR_REGION_UNKNOWN`, `STR_UNKNOWN`, `NO_UFO`,
+  `STR_UNKNOWN`), and the region and country are assigned only when the place is inside one. Test: a craft outside every region at an
+  alien base with no UFO.
+- **M1** the forecast runs only when the battle was not aborted and a unit survives (`BattleState.AnySurvivorAfterDebriefing`, the
+  survivor tally without the changes). Tests: abort and defeat skip the refusal; so does a campaign before its first month and a
+  crashed UFO. ADR 0044 records the narrowing.
+- **M2** the speed check covers only the crafts the debriefing sends home (the battle's, or bound for the battle's UFO, mission site or
+  alien base, or for a craft of the battle or of a defended base). Test with `SPEED_EXCESS` weapons: refused for the battle craft and
+  one bound for the UFO, not for one bound for a craft outside the battle or docked.
+- **M3, M4** tests: a forecast reason (a wave the mission lacks) refuses and puts the stream back; the retaliation's region follows the
+  second draw after the odds draw over twelve seeds with two regions; no draw without `aggressiveRetaliation`, one inside the delay.
+- **M5** tests: an ignored unit stunned past its health, a unit past its threshold with health left, a unit on no tile, a big unit with
+  too few corpses, a zombie of a previous stage.
+- **M6** a deleted UFO whose mission has no live count refuses (as the tick does) instead of clamping. Test.
+- **M7, M8** the refusal is in "Refusals this branch adds" with its classification; the hand-over facts are back in S2 and "Next".
+- **M9** tests: a lost base defense, the mission site's and the alien base's region, country and marker, and the world's tick after a
+  crashed UFO's debriefing.
+- **L1, L2, L4, L5, L6** documented (the deployment fallback, the tick note, ADR 0044's wording, S2's row, `DebriefingSite.Target`'s
+  comment). **L3** `WorldGeometry.AreSame` replaces the copy; the region and country lookups share `WithPlace`.
+
 ## Next
 
-1. **S3, the debriefing up to the units loop** (`docs/phase-7-plan.md`, slice S3), as the state-level entry `BattleDebriefing`.
-   What S1 and S2 leave to build on: the debriefing's deployment, item, unit and craft fields are in the runtime rules (S1:
-   `RuntimeAlienDeploymentRule.Debriefing`, `RuntimeItemRule.Recovery`, `RuntimeUnitRule.Value` and `CivilianRecoveryType`,
-   `RuntimeCraftRule.KeepCraftAfterFailedMission`, `RuntimeCampaignSettings.Debriefing` and `PsiRequirements`); the battle holds
-   `PendingOutcome` (`BattleOutcome`: `SaveAborted`, `FinishAbort`, `Count`, `Crash`), `Aborted`, the VIP counters filled by
-   `TallySummonedVips`, and `FinishBattleUnits` for the units part of `finishBattle` (the crash outcome skips it, and `FinishBattle`
-   (S7) must call it for every other outcome before the debriefing). The tally has the entrance, field and VIP counts.
-   Still missing (S3 on): `Base::cleanupPrisons`, `postMissionProcedures`, `SoldierDiary::updateDiary`, `handlePromotions` and
-   `nextStage`; `oxceAutomaticPromotions` and `fieldPromotions` join `CampaignOptions` in S6. The recovery order of
-   `recoveryTransformations` is by item name (the reference's map is ordered by pointer, so any order is the port's); the draws
-   must follow the order S4 documents. ADR 0044 still owes S3's records (a landed UFO's `ufoShotDown`, a missing module map block)
-   and ADR 0039's line pointing there.
-2. **S4–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order,
-   which tests drive directly. S7 registers `FinishBattle` over it and replaces `battle.outcome-unsupported` (still the hold for
-   commands and saves with an outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's
-   interim refusal in place, and S8b retires it. S9 and S10b are the client (the abort window from `QueryAbort`, the crash
-   screen); S10a is the containment decision. S11 is the acceptance and records the timings.
-3. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.
+1. **S4, the recovery routines** (`docs/phase-7-plan.md`, slice S4): `recoverItems`, `recoverAlien`, `recoverCivilian` and the
+   recovery transformations, as methods on the same `BattleDebriefing` instance. What S3 leaves to build on: `PrepareToUnits`
+   returns the instance with `Stats` and `RecoveryStats` (the recovery rows exist and are empty), `Deployment`, `Success`,
+   `Aborted`, `Site` (the base the recovered things go to is `Site.BaseId`; -1 for none), `RecoveryHeading`, the survivor counts
+   (`PlayersSurvived` is for S5a to lower for the missing), `IgnoredUfo` (for S5b's `ufoLifting` or destruction) and `Mission`
+   (the entry S6 writes). `AddStat` is the shared row update. The world's `ICampaignDebriefingWorld` has nothing for S4; the base's
+   stores are `CampaignState`'s. The recovery order of `recoveryTransformations` is by item name (the reference's map is ordered by
+   pointer, so any order is the port's); the draws must follow the order S4 documents.
+2. **S5a–S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order, which tests
+   drive directly. S7 registers `FinishBattle` over it, calls `BattleDebriefing.Refusal` before it changes anything (the exit
+   writes no save when it is refused), and replaces `battle.outcome-unsupported` (still the hold for commands and saves with an
+   outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b
+   retires it. S9 and S10b are the client (the abort window from `QueryAbort`, the crash screen); S10a is the containment decision.
+   S11 is the acceptance and records the timings.
+3. **Open refusals this branch carries on:** `battle.outcome-unsupported` (S7), the client's `OutcomeCode` (S9), surrender's effect
+   on the debriefing (S4, S5a), `oxceAutomaticPromotions` (S6; it and `fieldPromotions` join `CampaignOptions` there),
+   `oxceAutoSell` (Phase 8), `battle.debriefing-unsupported` (kept as what the debriefing's later slices add to; it is checked once,
+   before any change) and the branch's own list in "Refusals this branch adds". Still missing from S3 on: `Base::cleanupPrisons`,
+   `postMissionProcedures`, `SoldierDiary::updateDiary`, `handlePromotions` and `nextStage`. S7's `FinishBattle` calls
+   `FinishBattleUnits` for every outcome but the crash before the debriefing (S2's record).
+4. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

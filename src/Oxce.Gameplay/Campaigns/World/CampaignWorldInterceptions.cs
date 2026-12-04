@@ -298,6 +298,14 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery
             Refresh(existing, snapshot);
             return existing;
         }
+        var ufo = CreateInterceptionUfo(snapshot);
+        _interceptionUfos.Add(snapshot.UniqueId, ufo);
+        return ufo;
+    }
+
+    /// <summary>The dogfight's view of a UFO, not kept: the debriefing's retaliation reads the UFO through it.</summary>
+    private DogfightUfo CreateInterceptionUfo(UfoSnapshot snapshot)
+    {
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Ufos.GetRequiredValue(snapshot.RuleId);
         var stats = rule.StatsForRace(FindMission(snapshot.MissionId)?.Race ?? "");
@@ -310,7 +318,6 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery
                 stats.PowerBonus, stats.Armor, stats.ShieldCapacity, stats.ShieldRecharge, stats.ShieldBleedThrough),
         };
         Refresh(ufo, snapshot);
-        _interceptionUfos.Add(snapshot.UniqueId, ufo);
         return ufo;
     }
 

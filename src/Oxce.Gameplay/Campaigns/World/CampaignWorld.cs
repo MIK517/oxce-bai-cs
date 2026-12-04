@@ -43,6 +43,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         RegisterAlienBaseMonthly(registry);
         RegisterCraftOperations(registry);
         RegisterCraftRemoval(registry);
+        RegisterDebriefing(registry);
         RegisterEventScheduling(registry);
         RegisterEventScripts(registry);
         RegisterMissionScripts(registry);

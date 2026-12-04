@@ -31,9 +31,9 @@ public sealed class BattleMovementGroundworkTests
     private static string WithSuit(string extra) => Replaced(Rules, SuitText, SuitText + "\n    " + extra);
 
     internal static (CampaignState Campaign, BattleState Battle, BattleUnit Soldier, RuntimeRuleCatalog Rules) Open(string? rules = null,
-        Action<Dictionary<string, byte[]>>? terrain = null, string ufo = "UFO_SUITED")
+        Action<Dictionary<string, byte[]>>? terrain = null, string ufo = "UFO_SUITED", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
     {
-        var (campaign, _) = Requested(rules ?? Rules, ufo);
+        var (campaign, _) = Requested(rules ?? Rules, ufo, adjust: adjust);
         if (terrain is not null) campaign.BattleTerrainFiles = TerrainFiles(terrain);
         Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));

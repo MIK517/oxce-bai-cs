@@ -48,6 +48,21 @@ public sealed partial class CampaignState
     }
 
     /// <summary>
+    /// The base defense's loss in <c>prepareDebriefing</c>: <c>Base::damageFacility</c> for each facility the module map shows demolished, then
+    /// <c>Base::destroyDisconnectedFacilities</c>, which runs whether or not the mod has a destroyed facility. A facility is damaged only while the base still holds it.
+    /// </summary>
+    internal void DamageDemolishedFacilities(BaseState owner, IReadOnlyList<FacilityState> demolished, Action<CraftState> craftDestroyed)
+    {
+        var hangars = HangarCrafts(owner);
+        var destroyed = new Dictionary<RuleHandle<FacilityRuleFamily>, int>();
+        foreach (var facility in demolished)
+            if (owner.Facilities.Any(held => ReferenceEquals(held, facility))) DamageFacility(owner, facility, hangars, destroyed, craftDestroyed);
+        var disconnected = DisconnectedFacilities(owner);
+        for (var index = disconnected.Count - 1; index >= 0; index--)
+            DestroyFacility(owner, disconnected[index], hangars, destroyed, craftDestroyed);
+    }
+
+    /// <summary>
     /// The crafts BaseView::draw places in each built hangar, in facility order: crafts not out, in craft
     /// order, of the hangar's type, one per distinct craft slot. The reference keeps these only from the
     /// last base view drawing; the port places them as that drawing would now (ADR 0034).

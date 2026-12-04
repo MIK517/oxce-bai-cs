@@ -45,7 +45,7 @@ The `KIA` flag of the victim's statistics is not saved by the reference and not 
 
 **A module destroyed in a block the saved module map lacks (S5).** `TileEngine::hit` and `detonate` decrement `getModuleMap()[x / 10][y / 10].second` of a base defense without a check, which indexes past
 the vector when a restored save's map lacks the block (undefined behaviour). The port destroys the part and skips the count (`CountModuleLost`). ADR 0039 asked branches 5 to 7 to refuse such a block; for the destruction this
-replaces that (AGENTS.md allows it for undefined behaviour), while the AI (branch 6) and the debriefing (branch 7) keep ADR 0039's rule.
+replaces that (AGENTS.md allows it for undefined behaviour), while the AI (branch 6) keeps ADR 0039's rule and the debriefing (branch 7) counts a missing block as not demolished (ADR 0044).
 
 **Explosions before the battlescape exists (S5, corrected in S5b).** `explodePowerSources` and `explodeOtherJunk` run in the generator, before `BriefingState` creates the battlescape and calls `setBattleState`. `BattleUnit::damage` wraps its special effects
 (morale loss, the burn roll, zombie conversion, self-destruct, the attacker's spotting and the `DamageSpecialUnit*` scripts) in `if (save->getBattleState())`, so none of them happens in those explosions: a unit does not blow itself up, lose morale or catch fire from a power source or
