@@ -38,7 +38,7 @@ internal sealed partial class BattleState
     /// <summary>The mission's type; tests set it on a battle they build by hand.</summary>
     public string MissionType { get; internal set; }
 
-    public string DeploymentId { get; }
+    public string DeploymentId { get; internal set; }
     public BattleMap Map { get; private set; }
     public int Width => Map.Width;
     public int Length => Map.Length;

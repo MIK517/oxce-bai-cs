@@ -21,7 +21,7 @@ public sealed class BattleNextStageStageTests
     private const string Chances = "    environmentalConditions: {STR_FRIENDLY: {globalChance: 50}, STR_HOSTILE: {globalChance: 50}, STR_NEUTRAL: {globalChance: 50}}\n";
 
     private static string Deployment(string id, string extra = "", string terrains = "[TEST_TERRAIN]", string script = "BASIC") =>
-        $"  - type: {id}\n    width: 20\n    length: 20\n    height: 2\n    terrains: {terrains}\n    script: {script}\n    race: RACE_TEST\n{extra}";
+        $"  - type: {id}\n    width: 20\n    length: 20\n    height: 2\n    terrains: {terrains}\n    script: {script}\n    race: RACE_TEST\n    data: [{{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}}]\n{extra}";
 
     /// <summary>Environments ENV_STAGE (<paramref name="effects"/>) and ENV_TERRAIN (always hostile only), the latter and a depth of 3 on the test terrain.</summary>
     private static Func<string, string> Environments(string effects, string terrain = "") => rules =>
@@ -107,7 +107,7 @@ public sealed class BattleNextStageStageTests
     {
         var arena = Areas(rules: rules => Replaced(rules, "mapScripts:\n", "mapScripts:\n  - type: EMPTY\n    commands:\n      - {type: resize, size: [0, 0, 0]}\n"),
             extraDeployments: Deployment("STAGE_SCRIPTLESS", script: "NO_SUCH_SCRIPT") + Deployment("STAGE_EMPTY", script: "EMPTY") + Deployment("STAGE_NO_TERRAIN_FILE", terrains: "[NO_SUCH_TERRAIN]") +
-                "  - type: STAGE_HUGE\n    width: 100000\n    length: 100000\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n");
+                "  - type: STAGE_HUGE\n    width: 100000\n    length: 100000\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n");
 
         Assert.Contains("NO_SUCH_STAGE not found", Assert.Throws<MapGenerationException>(() => Run(arena, stage: "NO_SUCH_STAGE")).Message);
         Assert.Contains("outside the supported size", Assert.Throws<MapGenerationException>(() => Run(arena, stage: "STAGE_HUGE")).Message);
@@ -152,7 +152,7 @@ public sealed class BattleNextStageStageTests
         Assert.Equal(2, loaded.SpecialAbilityOf(loaded.UnitById(tank.Id)!));
     }
 
-    private const string EnviroStage = "  - type: STAGE_ENV\n    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    enviroEffects: ENV_STAGE\n";
+    private const string EnviroStage = "  - type: STAGE_ENV\n    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n    enviroEffects: ENV_STAGE\n";
 
     [Fact]
     public void ASoldierWithNoRecordedOriginalArmorRemembersTheOneHeWoreBeforeTheChange()
@@ -223,7 +223,7 @@ public sealed class BattleNextStageStageTests
         try
         {
             var refusal = BattleNextStage.Trial(campaign, arena.Battle, Stage);
-            Assert.Equal("battle.next-stage-unsupported", refusal.Code);
+            Assert.Equal("battle.generation-failed", refusal!.Code);
             Assert.Contains("broken", refusal.Text, StringComparison.Ordinal);
         }
         finally

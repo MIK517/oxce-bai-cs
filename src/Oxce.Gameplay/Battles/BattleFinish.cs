@@ -27,15 +27,19 @@ internal static class BattleFinish
     private static string CutsceneOf(RuntimeAlienDeploymentRule? deployment, BattleOutcome outcome) =>
         deployment is null ? "" : outcome.FinishAbort ? deployment.Debriefing.AbortCutscene : outcome.Count == 0 ? deployment.Debriefing.LoseCutscene : deployment.Debriefing.WinCutscene;
 
+    /// <summary>The next stage <c>finishBattle</c> enters: the deployment names one and a unit counts as in the exit (or every alien is dead); null for the debriefing.</summary>
+    private static string? NextStageOf(RuntimeAlienDeploymentRule? deployment, BattleOutcome outcome) =>
+        deployment is not null && deployment.Debriefing.NextStage.Id.Length != 0 && outcome.Count != 0 ? deployment.Debriefing.NextStage.Id : null;
+
     /// <summary>
-    /// What stops <see cref="Run"/> before it changes anything: the next stage the mission enters (until S8b), and, unless a cutscene ends the campaign instead, what the debriefing cannot run
-    /// (<see cref="BattleDebriefing.Refusal"/>). Null when it can run.
+    /// What stops <see cref="Run"/> before it changes anything: the next stage the mission enters (<see cref="BattleNextStage.Trial"/>: what the reference throws on), and, unless a cutscene ends
+    /// the campaign instead, what the debriefing cannot run (<see cref="BattleDebriefing.Refusal"/>). Null when it can run.
     /// </summary>
     internal static CampaignReason? Refusal(CampaignState campaign, BattleState battle, BattleOutcome outcome)
     {
         if (outcome.Crash) return BattleDebriefing.Refusal(campaign, battle);
         var deployment = FinishDeployment(campaign, battle);
-        if (deployment is not null && deployment.Debriefing.NextStage.Id.Length != 0 && outcome.Count != 0) return BattleNextStage.Trial(campaign, battle, deployment.Debriefing.NextStage.Id);
+        if (NextStageOf(deployment, outcome) is { } next) return BattleNextStage.Trial(campaign, battle, next);
         return EndingVideo(campaign, deployment, outcome) is not null ? null : BattleDebriefing.Refusal(campaign, battle, summonedRemoved: true);  // finishBattle removes the summoned X-COM units before the debriefing counts the survivors.
     }
 
@@ -47,15 +51,22 @@ internal static class BattleFinish
     }
 
     /// <summary>
-    /// Runs the end of the battle on the campaign, after <see cref="Refusal"/> found nothing: nothing in it refuses. The events are the report, or the ending.
+    /// Runs the end of the battle on the campaign, after <see cref="Refusal"/> found nothing: nothing in it refuses. The events are the report, or the ending, or the start of the next stage,
+    /// which is <paramref name="next"/> (the battle that goes on in the briefing, with the soldiers' new armor applied to the campaign); null when the battle is over.
     /// </summary>
-    internal static List<ICampaignEvent> Run(CampaignState campaign, BattleState battle, BattleOutcome outcome)
+    internal static List<ICampaignEvent> Run(CampaignState campaign, BattleState battle, BattleOutcome outcome, out BattleState? next)
     {
         List<ICampaignEvent> events = [];
         var cutscene = "";
+        next = null;
         if (!outcome.Crash)
         {
             var deployment = FinishDeployment(campaign, battle);
+            if (NextStageOf(deployment, outcome) is { } stage)
+            {
+                next = StartNextStage(campaign, battle, stage);
+                return [new BattleStarted(next.MissionType, next.DeploymentId)];
+            }
             cutscene = CutsceneOf(deployment, outcome);
             if (EndingVideo(campaign, deployment, outcome) is { } ending)
             {
@@ -76,6 +87,30 @@ internal static class BattleFinish
         // The event window opens after the report (it is pushed above the debriefing).
         events.AddRange(opened);
         return events;
+    }
+
+    /// <summary>
+    /// <c>finishBattle</c>'s next stage: the stage made on a copy, whose soldiers' armor changes are applied to the campaign (the soldier wears it, remembering the armor it wore as
+    /// <c>transformedArmor</c> only if none is remembered yet), and the copy waiting in the briefing (<c>BriefingState(0, 0)</c>: no craft or base, so the lines the first briefing set stay).
+    /// </summary>
+    private static BattleState StartNextStage(CampaignState campaign, BattleState battle, string nextStage)
+    {
+        var stage = BattleNextStage.Adopt(campaign, battle, nextStage);
+        foreach (var (soldierId, change) in stage.SoldierArmors)
+            campaign.ChangeSoldier(soldierId, personal => personal with
+            {
+                Armor = change.Armor,
+                TransformedArmor = personal.TransformedArmor.Length != 0 ? personal.TransformedArmor : personal.Armor,
+            });
+        stage.Phase = BattlePhase.Briefing;
+        stage.BriefingFromCraft = battle.BriefingFromCraft;
+        stage.BriefingBaseId = battle.BriefingBaseId;
+        stage.TargetName = battle.TargetName;
+        stage.CraftOrBaseName = battle.CraftOrBaseName;
+        stage.BriefingOpened = true;
+        // What the units raised along the way (the dropped equipment) is not for the screens.
+        stage.Events.Clear();
+        return stage;
     }
 
     /// <summary>

@@ -97,21 +97,6 @@ public sealed class BattleFinishTests
     }
 
     [Fact]
-    public void AMissionWithANextStageAndUnitsInItsExitIsRefusedBeforeAnyChangeUntilTheNextStagesArrive()
-    {
-        var arena = Open(mission: "ABORT_STAGE");
-        Win(arena);
-        var before = arena.Campaign.Capture();
-        var stream = arena.Campaign.Random.State;
-        Assert.Equal("battle.next-stage-unsupported", Refusal(arena.Campaign, new FinishBattle()));
-        Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
-        Assert.Equal(stream, arena.Campaign.Random.State);
-        // The outcome stays pending: the battle is still there, and so are the holds.
-        Assert.NotNull(arena.Battle.PendingOutcome);
-        Assert.Equal("battle.outcome-pending", Refusal(arena.Campaign, new EndTurn(arena.Soldier.Id)));
-    }
-
-    [Fact]
     public void AnAbortWithNobodyInTheExitOfAMissionWithANextStageGoesStraightToTheDebriefing()
     {
         var arena = Open(mission: "ABORT_STAGE");

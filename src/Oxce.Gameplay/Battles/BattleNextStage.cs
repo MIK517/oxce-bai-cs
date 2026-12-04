@@ -40,6 +40,7 @@ internal static class BattleNextStage
             ? (name, rules.AlienDeployments[handle].Value)
             : throw new MapGenerationException($"Alien Deployment {name} not found.");
         var stage = deployment.Battle;
+        battle.DeploymentId = id;
         battle.TurnLimit = stage.TurnLimit;
         battle.ChronoTrigger = stage.ChronoTrigger;
         battle.CheatTurn = stage.CheatTurn;
@@ -66,7 +67,40 @@ internal static class BattleNextStage
         battle.SetAmbience(terrain, battle.Seedless);
         BattleGenerator.CreateMapItems(battle, rules, random, generated.Items);
         BattleGenerator.SetupObjectives(battle, stage, rules);
-        return new BattleNextStageResult(id, deployment, terrain, stage.Shade, takeToNextStage, generated);
+        var result = new BattleNextStageResult(id, deployment, terrain, stage.Shade, takeToNextStage, generated);
+        PlaceUnits(campaign, battle, result);
+        return result;
+    }
+
+    /// <summary>
+    /// <c>nextStage</c> after the objectives (<c>BattlescapeGenerator.cpp:624-769</c>): the X-COM units placed with their new turn, the items that came along on the craft tile, the race, the
+    /// civilians before the aliens (a positive civilian spawn node rank) or after them, the aliens, <c>setAborted(false)</c>, the music, the shade and the light. Throws where the reference throws.
+    /// </summary>
+    private static void PlaceUnits(CampaignState campaign, BattleState battle, BattleNextStageResult result)
+    {
+        var rules = campaign.Content.RuntimeRules;
+        var random = campaign.Random;
+        var stage = result.Deployment.Battle;
+        battle.PlaceNextStageUnits(BattleRestoreCampaign.From(campaign), new UnitEquipment(battle, rules, random), random);
+        battle.PlaceTakenItems(result.TakeToNextStage);
+        var unitSequence = battle.Units[^1].Id + 1;
+        // Let's figure out what race we're up against: the deployment's, else the mission site's in the battlescape, else the alien base's.
+        var race = result.Deployment.Race.Length != 0 ? result.Deployment.Race : campaign.Handlers.Operation<ICampaignDeploymentHandOver>().TargetRaceInBattlescape;
+        if (stage.CivilianSpawnNodeRank > 0) unitSequence = CivilianDeployment.Deploy(battle, rules, random, stage, result.Terrain, unitSequence);
+        // The alien custom deployment when it has data, else the stage's deployment.
+        var (alienId, alienDeployment) = battle.AlienCustomDeploy.Length != 0 && rules.AlienDeployments.TryGet(battle.AlienCustomDeploy, out var custom) &&
+            rules.AlienDeployments[custom].Value.Battle.Data.Count != 0 ? (battle.AlienCustomDeploy, rules.AlienDeployments[custom].Value) : (result.DeploymentId, result.Deployment);
+        unitSequence = AlienDeployment.Deploy(campaign, race, ufo: false, ufoDamagePercentage: 0, battle, alienId, alienDeployment, unitSequence);
+        if (stage.CivilianSpawnNodeRank == 0) CivilianDeployment.Deploy(battle, rules, random, stage, result.Terrain, unitSequence);
+        battle.Aborted = false;
+        // setMusic's next-stage form: the deployment's track, else the terrain's, else none.
+        battle.Music = stage.Music.Count != 0 ? stage.Music[random.NextInclusive(0, stage.Music.Count - 1)]
+            : result.Terrain.Music.Count != 0 ? result.Terrain.Music[random.NextInclusive(0, result.Terrain.Music.Count - 1)] : "";
+        battle.GlobalShade = result.WorldShade;
+        // The new map's tile engine: its personal light as at the first stage, then the lighting of the whole map with the units on it.
+        battle.StartPersonalLighting(battle.Options.TogglePersonalLightType, campaign.TogglePersonalLight);
+        battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
+        battle.Validate();
     }
 
     /// <summary>The stage that follows a custom deployment or mission ("" when it has none or the mod lacks it: <c>getDeployment</c> without the required flag).</summary>
@@ -101,15 +135,35 @@ internal static class BattleNextStage
     }
 
     /// <summary>
-    /// What stops the next stage before anything changes: the battle's part runs on a copy of the battle with the stream put back afterwards. A map the reference cannot generate refuses with
-    /// <c>battle.generation-failed</c>; a stage that generates is still <c>battle.next-stage-unsupported</c> (S8b adopts it). Without the terrain
-    /// files there is no copy.
+    /// What stops the next stage before anything changes: the whole stage runs on a copy of the battle with the stream put back afterwards. What the reference throws on (a missing script, no
+    /// terrain, a failed map, no X-COM unit or alien placed) refuses with <c>battle.generation-failed</c>; null when the stage generates (<see cref="Adopt"/> then makes it again, with the same draws).
     /// </summary>
-    internal static CampaignReason Trial(CampaignState campaign, BattleState battle, string nextStage)
+    internal static CampaignReason? Trial(CampaignState campaign, BattleState battle, string nextStage)
     {
-        if (campaign.BattleTerrainFiles is not { } files) return BattleFlowReasons.NextStageUnsupported;
-        var loader = new BattleTerrainLoader(campaign.Content.RuntimeRules.Battle, files);
+        if (campaign.BattleTerrainFiles is null) return BattleHostReasons.NoTerrainFiles;
         var random = campaign.Random.State;
+        try
+        {
+            return Make(campaign, battle, nextStage, out _);
+        }
+        finally
+        {
+            campaign.Random.Restore(random);
+        }
+    }
+
+    /// <summary>The stage on a copy of the battle, with the draws kept; the copy is the battle that goes on. Run only after <see cref="Trial"/> found no refusal.</summary>
+    internal static BattleState Adopt(CampaignState campaign, BattleState battle, string nextStage)
+    {
+        if (Make(campaign, battle, nextStage, out var stage) is { } refusal)
+            throw new InvalidOperationException($"The next stage was checked and refuses now: {refusal.Text}");
+        return stage!;
+    }
+
+    private static CampaignReason? Make(CampaignState campaign, BattleState battle, string nextStage, out BattleState? stage)
+    {
+        stage = null;
+        var loader = new BattleTerrainLoader(campaign.Content.RuntimeRules.Battle, campaign.BattleTerrainFiles!);
         try
         {
             var copy = BattleState.Restore(battle.Capture(), campaign.Content, loader, campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape, BattleRestoreCampaign.From(campaign));
@@ -117,7 +171,8 @@ internal static class BattleNextStage
             copy.Random = campaign.Random;
             copy.Options = battle.Options;
             Run(campaign, copy, nextStage, loader);
-            return BattleFlowReasons.NextStageUnsupported;
+            stage = copy;
+            return null;
         }
         catch (MapGenerationException failure)
         {
@@ -126,11 +181,7 @@ internal static class BattleNextStage
         catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or KeyNotFoundException or InvalidDataException or IndexOutOfRangeException)
         {
             // A state or a mod the port cannot carry through the stage (the reference would throw or crash): a named refusal, never an escape from the finish command.
-            return BattleFlowReasons.NextStageUnsupported with { Text = $"{BattleFlowReasons.NextStageUnsupported.Text} ({failure.Message})" };
-        }
-        finally
-        {
-            campaign.Random.Restore(random);
+            return new CampaignReason(BattleHostReasons.GenerationFailedCode, $"The next stage cannot be generated: {failure.Message}");
         }
     }
 }

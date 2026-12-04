@@ -26,9 +26,6 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason NoOutcome = new(FinishBattle.NoOutcomeCode,
         "The battle has no recorded outcome to finish.");
 
-    internal static readonly CampaignReason NextStageUnsupported = new("battle.next-stage-unsupported",
-        "The mission has a next stage and units are in its exit (or every alien is dead), so the battle goes on in a new map; multi-stage missions arrive with Phase 7 branch 7 S8a and S8b.");
-
     internal static readonly CampaignReason SaveOffTurnUnsupported = new("battle.save-off-turn-unsupported",
         "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved.");
 

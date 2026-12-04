@@ -33,7 +33,7 @@ public sealed class BattleNextStageTests
     /// <summary>The soldier's armor carries the melee RAM as its special weapon (the psi amp needs psi skill, which the soldier lacks).</summary>
     private static string Ram(string rules) => rules.Replace("specialWeapon: AMP", "specialWeapon: RAM", StringComparison.Ordinal);
 
-    private const string EnviroStage = "  - type: STAGE_ENV\n    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    enviroEffects: ENV_STAGE\n";
+    private const string EnviroStage = "  - type: STAGE_ENV\n    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n    enviroEffects: ENV_STAGE\n";
 
     /// <summary>A stage whose environment transforms the armors in <paramref name="transformations"/>; FLOAT_SUIT gains time units and front armor to show the new armor's numbers.</summary>
     internal static Func<string, string> Transforming(string transformations) => rules => Ram(rules)
@@ -69,7 +69,9 @@ public sealed class BattleNextStageTests
         Assert.Equal((0, BattleFaction.Player, true), (copy.Turn, copy.Side, copy.IsBeforeGame));
         Assert.NotEqual(before, arena.Campaign.Random.State);
         Assert.NotSame(arena.Battle.Map, copy.Map);
-        Assert.All(copy.Units, static unit => Assert.Null(unit.Position));
+        // The soldier is placed on the new map and the dead alien is not; the new stage's aliens stand on it.
+        Assert.NotNull(copy.UnitById(arena.Soldier.Id)!.Position);
+        Assert.Null(copy.UnitById(arena.Alien.Id)!.Position);
         Assert.Equal(BattleUnitStatus.Dead, copy.UnitById(arena.Alien.Id)!.Status);
         Assert.NotEqual(BattleUnitStatus.IgnoreMe, copy.UnitById(arena.Soldier.Id)!.Status);
         // With no alien left, a researched recoverable item goes on, a body goes home, a primed grenade is lost, and what the soldier carries stays with him.
@@ -77,8 +79,9 @@ public sealed class BattleNextStageTests
         Assert.Equal([5, 6, onTheFloor.Id], result.TakeToNextStage.Select(static item => item.Id));
         Assert.Equal([body.Id], copy.GuaranteedRecoveredItems.Select(static item => item.Id));
         Assert.Empty(copy.ConditionalRecoveredItems);
-        Assert.DoesNotContain(copy.Items, item => item.Id == primed.Id || item.Id == onTheFloor.Id);
-        Assert.Equal(carried.Order(), copy.Items.Where(static item => item.OwnerUnitId is not null).Select(static item => item.Id).Order());
+        Assert.DoesNotContain(copy.Items, item => item.Id == primed.Id);
+        Assert.Equal(copy.CraftInventoryTile, copy.FindItem(onTheFloor.Id)!.Tile);
+        Assert.Equal(carried.Order(), copy.Items.Where(item => item.OwnerUnitId is { } owner && arena.Battle.UnitById(owner) is not null).Select(static item => item.Id).Order());
     }
 
     [Fact]
@@ -124,11 +127,13 @@ public sealed class BattleNextStageTests
         clip.Slot = "";
         clip.IsAmmo = true;
 
-        var (_, result) = Run(arena);
+        var (copy, result) = Run(arena);
 
-        // The ammunition goes where its weapon goes, ahead of it.
+        // The ammunition goes where its weapon goes, ahead of it; the weapon lies on the new stage's craft tile and the ammunition is loaded in it.
         Assert.Equal([clip.Id, gun.Id], result.TakeToNextStage.Select(static item => item.Id).TakeLast(2));
-        Assert.All(result.TakeToNextStage, static item => Assert.Null(item.Tile));
+        Assert.Equal(copy.CraftInventoryTile, copy.FindItem(gun.Id)!.Tile);
+        Assert.Null(copy.FindItem(clip.Id)!.Tile);
+        Assert.Equal(clip.Id, copy.FindItem(gun.Id)!.AmmoSlots[0]);
     }
 
     [Fact]
@@ -183,11 +188,13 @@ public sealed class BattleNextStageTests
         (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
         var carried = arena.Battle.InventoryOf(arena.Soldier).Select(static item => item.Id).Order().ToArray();
         arena.Soldier.StunLevel = arena.Soldier.Health;
+        // Another soldier is left to be placed on the new map.
+        Xcom(arena, Soldier + 50, 12, 12);
 
         var (copy, result) = Run(arena);
 
         Assert.Equal(BattleUnitStatus.Unconscious, copy.UnitById(arena.Soldier.Id)!.Status);
-        Assert.DoesNotContain(copy.Items, static item => item.OwnerUnitId is not null);
+        Assert.DoesNotContain(copy.Items, item => item.OwnerUnitId is { } owner && arena.Battle.UnitById(owner) is not null);
         // His gun's loaded clip (2) goes with it, and the supplies lying on the craft pile (5, 6) go on as with any won stage.
         Assert.Equal(carried.Concat([2, 5, 6, 7]).Order().ToArray(), result.TakeToNextStage.Select(static item => item.Id).Order().ToArray());
         // The fallen soldier's body (7) was made for the fall, and goes on with the soldiers.
@@ -255,7 +262,7 @@ public sealed class BattleNextStageTests
     [Fact]
     public void TheStagesRulesSetTheTurnLimitTheTerrainTheScriptAndTheObjectives()
     {
-        var arena = Areas(extraDeployments: "  - type: STAGE_RULES\n    width: 30\n    length: 40\n    height: 2\n    turnLimit: 15\n    chronoTrigger: 2\n    cheatTurn: 12\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    objectiveType: 2\n    objectivesRequired: 1\n    vipSurvivalPercentage: 60\n    escapeType: 2\n    bughuntMinTurn: 7\n    shade: 5\n");
+        var arena = Areas(extraDeployments: "  - type: STAGE_RULES\n    width: 30\n    length: 40\n    height: 2\n    turnLimit: 15\n    chronoTrigger: 2\n    cheatTurn: 12\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n    objectiveType: 2\n    objectivesRequired: 1\n    vipSurvivalPercentage: 60\n    escapeType: 2\n    bughuntMinTurn: 7\n    shade: 5\n");
 
         var (copy, result) = Run(arena, stage: "STAGE_RULES");
 
@@ -287,7 +294,7 @@ public sealed class BattleNextStageTests
     [Fact]
     public void TheTrialRefusesAStageTheReferenceCannotGenerateWithTheStreamAndTheBattleUnchanged()
     {
-        var arena = Areas(extraDeployments: "  - type: STAGE_NONE\n    width: 20\n    length: 20\n    height: 2\n    script: BASIC\n    race: RACE_TEST\n");
+        var arena = Areas(extraDeployments: "  - type: STAGE_NONE\n    width: 20\n    length: 20\n    height: 2\n    script: BASIC\n    race: RACE_TEST\n    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n");
         var stream = arena.Campaign.Random.State;
         var units = arena.Battle.Units.Select(static unit => (unit.Id, unit.Status, unit.Position)).ToArray();
         var items = arena.Battle.Items.Select(static item => (item.Id, item.Tile, item.OwnerUnitId)).ToArray();
@@ -295,14 +302,14 @@ public sealed class BattleNextStageTests
 
         var failed = BattleNextStage.Trial(arena.Campaign, arena.Battle, "STAGE_NONE");
 
-        Assert.Equal("battle.generation-failed", failed.Code);
+        Assert.Equal("battle.generation-failed", failed!.Code);
         Assert.Equal(stream, arena.Campaign.Random.State);
         Assert.Same(map, arena.Battle.Map);
         Assert.Equal(units, arena.Battle.Units.Select(static unit => (unit.Id, unit.Status, unit.Position)).ToArray());
         Assert.Equal(items, arena.Battle.Items.Select(static item => (item.Id, item.Tile, item.OwnerUnitId)).ToArray());
 
-        // A stage that generates is still refused until the new stage is adopted (S8b), and still changes nothing.
-        Assert.Equal("battle.next-stage-unsupported", BattleNextStage.Trial(arena.Campaign, arena.Battle, Stage).Code);
+        // A stage that generates is not refused, and the trial still changes nothing.
+        Assert.Null(BattleNextStage.Trial(arena.Campaign, arena.Battle, Stage));
         Assert.Equal(stream, arena.Campaign.Random.State);
         Assert.Same(map, arena.Battle.Map);
         Assert.Equal(units, arena.Battle.Units.Select(static unit => (unit.Id, unit.Status, unit.Position)).ToArray());
@@ -390,7 +397,7 @@ public sealed class BattleNextStageTests
         Assert.Equal("SUIT", copy.UnitById(arena.Soldier.Id)!.ArmorId);
         Assert.Equal("SMALL_VEHICLE_ARMOR", copy.UnitById(arena.Alien.Id)!.ArmorId);
         Assert.Equal(items.Where(id => arena.Battle.FindItem(id)!.OwnerUnitId is not null).Order(),
-            copy.Items.Where(static item => item.OwnerUnitId is not null).Select(static item => item.Id).Order());
+            copy.Items.Where(item => item.OwnerUnitId is not null && items.Contains(item.Id)).Select(static item => item.Id).Order());
     }
 
     [Fact]
@@ -403,10 +410,10 @@ public sealed class BattleNextStageTests
         var weapons = arena.Soldier.SpecialWeaponIds.ToArray();
         var items = arena.Battle.Items.Select(static item => item.Id).ToArray();
 
-        // The stage generates, so it stays refused until S8b adopts it, with the stream, the soldier's armor, his weapons and the items as they were.
+        // The stage generates, so the trial finds no refusal, and leaves the stream, the soldier's armor, his weapons and the items as they were.
         var refusal = BattleNextStage.Trial(arena.Campaign, arena.Battle, "STAGE_ENV");
 
-        Assert.Equal("battle.next-stage-unsupported", refusal.Code);
+        Assert.Null(refusal);
         Assert.Equal(stream, arena.Campaign.Random.State);
         Assert.Equal(armor, arena.Soldier.ArmorId);
         Assert.Equal(weapons, arena.Soldier.SpecialWeaponIds);
@@ -487,6 +494,8 @@ public sealed class BattleNextStageTests
         Assert.Equal([weapon], active.UnitById(arena.Soldier.Id)!.SpecialWeaponIds);
 
         (arena.Soldier.Status, arena.Soldier.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Hostile);
+        // Another soldier is left to be placed on the new map.
+        Xcom(arena, Soldier + 50, 12, 12);
         var (dead, _) = Run(arena);
         Assert.Null(dead.FindItem(weapon));
         Assert.Empty(dead.UnitById(arena.Soldier.Id)!.SpecialWeaponIds);

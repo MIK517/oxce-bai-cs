@@ -122,9 +122,9 @@ public sealed class HostSaveGuardTests
         var line = HostSaveGuard.Close(null, () => order.Add("save"), () =>
         {
             order.Add("finish");
-            return "battle.next-stage-unsupported";
+            return "battle.generation-failed";
         });
-        Assert.Equal("The battle could not be finished and no save was written: battle.next-stage-unsupported", line);
+        Assert.Equal("The battle could not be finished and no save was written: battle.generation-failed", line);
         Assert.Equal(["finish"], order);
 
         // With no save to write there is nothing to finish for.

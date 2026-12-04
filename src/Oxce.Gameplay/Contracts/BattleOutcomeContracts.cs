@@ -20,9 +20,10 @@ public sealed record BattleAbortView(int InEntrance, int InExit, int Outside, bo
 
 /// <summary>
 /// Finishes the battle whose outcome is recorded (<see cref="BattleOutcomePending"/>): <c>BattlescapeState::finishBattle</c>'s end (the borrowed equipment dropped, the summoned VIPs counted, the cutscene)
-/// and the debriefing whole (<c>prepareDebriefing</c>, <c>init</c>'s statistics and <c>btnOkClick</c>'s rules), then the battle is deleted and the geoscape runs again. It decides nothing, so any player may
+/// and the debriefing whole (<c>prepareDebriefing</c>, <c>init</c>'s statistics and <c>btnOkClick</c>'s rules), then the battle is deleted and the geoscape runs again (unless a next stage replaces it). It decides nothing, so any player may
 /// send it and the first wins; with no outcome it is refused (<c>battle.no-outcome</c>). It is refused before any change when the debriefing cannot be run
-/// (<c>battle.debriefing-unsupported</c>) or the mission has a next stage to enter (<c>battle.next-stage-unsupported</c>, until Phase 7 branch 7 S8b). The aliens' crash (the briefing's end) runs only the
+/// (<c>battle.debriefing-unsupported</c>) or the mission has a next stage to enter that the reference could not generate (<c>battle.generation-failed</c>); a next stage that generates replaces the battle with the stage in its briefing
+/// (<see cref="BattleStarted"/>), with no debriefing. The aliens' crash (the briefing's end) runs only the
 /// debriefing, and a cutscene that wins or loses the game ends the campaign with no debriefing.
 /// </summary>
 public sealed record FinishBattle : IBattleCommand

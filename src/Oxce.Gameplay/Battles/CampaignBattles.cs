@@ -26,6 +26,9 @@ internal interface ICampaignDeploymentHandOver
 
     /// <summary>The rule of the campaign's UFO in the battlescape, or "".</summary>
     string UfoInBattlescape { get; }
+
+    /// <summary>The race of the mission site in the battlescape, else of the alien base in it (<c>nextStage</c>'s race search), or "".</summary>
+    string TargetRaceInBattlescape { get; }
 }
 
 /// <summary>
@@ -170,21 +173,22 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// <see cref="FinishBattle"/>: the recorded outcome is consumed by <see cref="BattleFinish"/>, which is asked what stops it before it changes anything. A battle that ran it is deleted
-    /// (<c>setBattleGame(0)</c>) and the geoscape runs again; a refusal leaves the outcome pending (the app's exit then writes no save).
+    /// (<c>setBattleGame(0)</c>) and the geoscape runs again, unless it entered its next stage, which replaces it in the briefing; a refusal leaves the outcome pending (the app's exit then writes no save).
     /// </summary>
     private CampaignCommandResult FinishBattleCommand()
     {
         if (_runtime is not { } runtime || runtime.State.PendingOutcome is not { } outcome) return Blocked(BattleFlowReasons.NoOutcome);
+        BattleState? next = null;
         var result = runtime.Guard(() =>
         {
             var battle = runtime.State;
             if (BattleFinish.Refusal(campaign, battle, outcome) is { } refusal) return Blocked(refusal);
-            var events = BattleFinish.Run(campaign, battle, outcome);
+            var events = BattleFinish.Run(campaign, battle, outcome, out next);
             // The battle is over: what its units raised along the way (the dropped equipment) is not for the screens.
             battle.Events.Clear();
             return new CampaignCommandResult(events);
         });
-        if (runtime.Fault is null && !result.Events.Any(static raised => raised is CampaignActionBlocked)) SetBattle(null);
+        if (runtime.Fault is null && !result.Events.Any(static raised => raised is CampaignActionBlocked)) SetBattle(next);
         return result;
     }
 

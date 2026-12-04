@@ -208,6 +208,16 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
         }
     }
 
+    /// <summary><c>nextStage</c>'s race search: the mission site in the battlescape (the first one, whatever its race), and only when that gives none, the alien base in it.</summary>
+    string Battles.ICampaignDeploymentHandOver.TargetRaceInBattlescape
+    {
+        get
+        {
+            var race = _sites.Find(static site => site.InBattlescape)?.Race ?? "";
+            return race.Length != 0 ? race : _alienBases.Find(static alienBase => alienBase.InBattlescape)?.Race ?? "";
+        }
+    }
+
     public IReadOnlyList<CampaignLandingConfirmation> QueryLandingConfirmations() => campaign.Read(() =>
         (IReadOnlyList<CampaignLandingConfirmation>)[.. _landings.SkipWhile(IsStaleLanding)]);
 
