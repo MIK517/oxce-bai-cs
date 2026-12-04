@@ -601,13 +601,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private string? _faulted;
 
     /// <summary>A copy for staged preflights: the save-neutral state, this random source and transient state.</summary>
-    internal CampaignState CreateShadow()
+    internal CampaignState CreateShadow(bool withoutBattle = false)
     {
         var previous = TestCapabilities.Value;
         TestCapabilities.Value = _testCapabilities;
         try
         {
-            var shadow = Restore(Capture(), _content, _random, _battleTerrainFiles);
+            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles);
             _handlers.CopyTransientTo(shadow._handlers);
             return shadow;
         }

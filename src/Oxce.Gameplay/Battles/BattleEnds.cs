@@ -23,7 +23,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal CampaignReason? AbortRefusal(int unitId)
     {
-        if (PendingOutcome is not null) return BattleFlowReasons.OutcomeUnsupported;
+        if (PendingOutcome is not null) return BattleFlowReasons.OutcomePending;
         if (SelectionAvailable() is { } closed) return closed;
         return UnitById(unitId) is { OriginalFaction: BattleFaction.Player, IsOut: false } unit && unit.Faction == Side ? null : BattleSelectionReasons.UnitUnknown;
     }

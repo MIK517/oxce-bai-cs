@@ -399,8 +399,8 @@ public sealed class BattleFirstTurnTests
             Assert.False(battle.Aborted);
             Assert.Equal(BattlePhase.Briefing, battle.Phase);
             // Nothing runs after the crash: the confirmation is not repeated, and the battle is not saved.
-            Assert.Equal("battle.outcome-unsupported", Refusal(campaign, new ConfirmBriefing()));
-            Assert.Equal(BattleFlowReasons.OutcomeUnsupported.Text, campaign.QuerySaveRefusal());
+            Assert.Equal("battle.outcome-pending", Refusal(campaign, new ConfirmBriefing()));
+            Assert.Equal(BattleFlowReasons.OutcomePending.Text, campaign.QuerySaveRefusal());
         }
         // A spawn that might add an alien but does not (one chance in a hundred): the spawn is made, and the briefing ends in the crash; when the draw does succeed
         // the battle is played.
@@ -894,8 +894,8 @@ public sealed class BattleFirstTurnTests
         Assert.Equal(2, events.Count);
         Assert.Equal((1, BattlePhase.InProgress), (battle.Turn, battle.Phase));
         Assert.Equal(new BattleOutcome(false, false, 0), battle.PendingOutcome);
-        Assert.Equal("battle.outcome-unsupported", Refusal(campaign, new EndTurn(battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Player).Id)));
-        Assert.Equal(BattleFlowReasons.OutcomeUnsupported.Text, campaign.QuerySaveRefusal());
+        Assert.Equal("battle.outcome-pending", Refusal(campaign, new EndTurn(battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Player).Id)));
+        Assert.Equal(BattleFlowReasons.OutcomePending.Text, campaign.QuerySaveRefusal());
     }
 
     [Fact]

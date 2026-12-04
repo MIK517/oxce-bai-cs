@@ -362,9 +362,9 @@ public sealed class BattleEndTurnTests
             new EndTurn(arena.Soldier.Id), new SelectUnit(arena.Soldier.Id), new TurnUnit(arena.Soldier.Id, At(5, 10)), new WalkUnit(arena.Soldier.Id, At(9, 10)),
         })
         {
-            Assert.Equal("battle.outcome-unsupported", Refusal(arena.Campaign.Execute(command)));
+            Assert.Equal("battle.outcome-pending", Refusal(arena.Campaign.Execute(command)));
         }
-        Assert.Equal(BattleFlowReasons.OutcomeUnsupported.Text, arena.Campaign.QuerySaveRefusal());
+        Assert.Equal(BattleFlowReasons.OutcomePending.Text, arena.Campaign.QuerySaveRefusal());
         Assert.Equal(before, Frozen(arena));
     }
 

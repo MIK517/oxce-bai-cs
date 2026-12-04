@@ -41,7 +41,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private const int TurnButtonsY = 256, TurnButtonHeight = 12, EndTurnX = MapWidth + 8, EndTurnWidth = 60, ZeroTimeUnitsX = EndTurnX + EndTurnWidth + 4, ZeroTimeUnitsWidth = 72;
 
     /// <summary>What a pending outcome shows (the battle is over; the debriefing is branch 7's) and Esc, which is the options menu's.</summary>
-    public const string OutcomeCode = "battle.outcome-unsupported (Phase 7 branch 7)";
+    public const string OutcomeCode = "battle.outcome-pending (until the debriefing screens, Phase 7 branch 7 S9)";
     public const string OptionsCode = "battle.options-unsupported (Phase 8 (options, pause and save screens))";
 
     /// <summary>Reference handlers on other inputs, refused by owner: Ctrl-B (the info-only briefing) and the middle button over a unit (<c>AlienInventoryState</c>).</summary>

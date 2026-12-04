@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Engine.Battlescape;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;

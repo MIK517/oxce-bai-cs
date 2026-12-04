@@ -15,6 +15,32 @@ internal sealed partial class BattleDebriefing
     private const int AlienAlloys = 10;
     private bool _afterUnitsProcessed;
 
+    /// <summary>
+    /// The recovered-items page of <c>DebriefingState::init</c> (<c>DebriefingState.cpp:429-476</c>), in the items' list order: what the base's stores hold beyond what the battle found there,
+    /// for a base whose sell button shows (a craft that came home, or a base defense that was not lost). Vehicles and the ammunition they hold are skipped, as the reference does (it adds the ammunition
+    /// to the original count only when the vehicle comes up, so an ammunition listed before its vehicle still shows); live aliens show only with <c>canSellLiveAliens</c>.
+    /// </summary>
+    public IReadOnlyList<ReportRecoveredItem> RecoveredStorageItems()
+    {
+        if (!_afterUnitsProcessed || _campaign.BaseById(Site.BaseId) is not { } owner) return [];
+        if (CraftIndex(owner) < 0 && !(Site.Target == WorldTargetReference.BaseType && !DestroyBase)) return [];
+        var original = _battle.BaseStorageItems.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
+        List<ReportRecoveredItem> recovered = [];
+        foreach (var item in _rules.Items.Rules.OrderBy(static rule => rule.Value.ListOrder).ThenBy(static rule => rule.Id, StringComparer.Ordinal))
+        {
+            var quantity = owner.Items.GetValueOrDefault(_rules.Items.GetRequired(item.Id));
+            if (quantity <= 0 || !_campaign.Options.CanSellLiveAliens && item.Value.IsAlien) continue;
+            if (item.Value.VehicleArmor is not null)
+            {
+                if (VehicleClipAmmo(item.Value) is { } ammo) original[_rules.Items.GetExternalId(ammo)] = original.GetValueOrDefault(_rules.Items.GetExternalId(ammo)) + 1000000;
+                continue;
+            }
+            quantity -= original.GetValueOrDefault(item.Id);
+            if (quantity > 0) recovered.Add(new ReportRecoveredItem(item.Id, quantity));
+        }
+        return recovered;
+    }
+
     /// <summary>The craft whose people fought was erased (<c>lostCraft</c>).</summary>
     public bool LostCraft { get; private set; }
 

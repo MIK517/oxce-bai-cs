@@ -184,9 +184,9 @@ public sealed class BattleAbortTests
         Assert.True(arena.Battle.Aborted);
         // Nothing of the battle changed but the record: the battle is over for the other commands and the save.
         Assert.Equal(BattleFaction.Player, arena.Battle.Side);
-        Assert.Equal("battle.outcome-unsupported", Refusal(arena.Campaign, new AbortMission(arena.Soldier.Id)));
-        Assert.Equal("battle.outcome-unsupported", Refusal(arena.Campaign, new EndTurn(arena.Soldier.Id)));
-        Assert.Equal(BattleFlowReasons.OutcomeUnsupported.Text, arena.Campaign.QuerySaveRefusal());
+        Assert.Equal("battle.outcome-pending", Refusal(arena.Campaign, new AbortMission(arena.Soldier.Id)));
+        Assert.Equal("battle.outcome-pending", Refusal(arena.Campaign, new EndTurn(arena.Soldier.Id)));
+        Assert.Equal(BattleFlowReasons.OutcomePending.Text, arena.Campaign.QuerySaveRefusal());
         Assert.Null(arena.Campaign.GetQuery<IBattleQuery>()!.QueryAbort(BattleViewer.LocalPlayer));
     }
 
@@ -356,9 +356,9 @@ public sealed class BattleAbortTests
         Assert.Equal(new BattleOutcomePending(false, false, 0) { Crash = true }, events.OfType<BattleOutcomePending>().Single());
         Assert.Equal((BattlePhase.Briefing, false), (battle.Phase, battle.Aborted));
         // The battlescape never opened: no first turn, no abort, nothing in the battle runs.
-        Assert.Equal("battle.outcome-unsupported", Refusal(campaign, new StartFirstTurn()));
-        Assert.Equal("battle.outcome-unsupported", Refusal(campaign, new AbortMission(0)));
-        Assert.Equal(BattleFlowReasons.OutcomeUnsupported.Text, campaign.QuerySaveRefusal());
+        Assert.Equal("battle.outcome-pending", Refusal(campaign, new StartFirstTurn()));
+        Assert.Equal("battle.outcome-pending", Refusal(campaign, new AbortMission(0)));
+        Assert.Equal(BattleFlowReasons.OutcomePending.Text, campaign.QuerySaveRefusal());
     }
 
     // ---- the audit's closures ----

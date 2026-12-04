@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Gameplay.Sessions;
@@ -28,14 +29,16 @@ public static class HostSaveGuard
 
     /// <summary>
     /// The exit after the frame loop ended: waits for the run in flight and completes it, then runs <paramref name="save"/> (none when null) unless an exception escaped
-    /// the run. Returns the line to report, or null: the escaped exception (no save was written), or the message of a save refused with
+    /// the run. <paramref name="finishBattle"/> (none when null) then finishes a battle whose outcome is recorded, so that the save holds the campaign after its debriefing (the reference never saves
+    /// a battle that is over): it returns the refusal's line, or null when there was nothing to finish or it ran, and a refusal writes no save and leaves the last one on disk. Returns the line to report, or null: the escaped exception (no save was written), or the message of a save refused with
     /// <see cref="InvalidOperationException"/>.
     /// </summary>
-    public static string? Close(CampaignSession? session, Action? save)
+    public static string? Close(CampaignSession? session, Action? save, Func<string?>? finishBattle = null)
     {
         if (session?.WaitForRun() is { } escaped)
             return $"The running command failed and no save was written: {escaped.GetType().Name}: {escaped.Message}";
         if (save is null) return null;
+        if (finishBattle?.Invoke() is { } refused) return $"The battle could not be finished and no save was written: {refused}";
         try
         {
             save();
@@ -45,6 +48,17 @@ public static class HostSaveGuard
         {
             return error.Message;
         }
+    }
+
+    /// <summary>
+    /// The exit's finish: sends <see cref="FinishBattle"/> only when a battle with a recorded outcome exists, so that an ended campaign, a pending request or window, or a campaign with no battle
+    /// is saved as before. Returns the refusal's text, or null when there was nothing to finish or it ran.
+    /// </summary>
+    public static string? FinishPendingBattle(CampaignState campaign)
+    {
+        ArgumentNullException.ThrowIfNull(campaign);
+        if (campaign.GetQuery<IBattleOutcomeQuery>() is not { } query || !query.OutcomePending()) return null;
+        return campaign.Execute(new FinishBattle()).Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
     }
 
     private static void ThrowIfRunning(CampaignSession? session, string action)

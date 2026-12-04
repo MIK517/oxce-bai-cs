@@ -32,7 +32,7 @@ internal interface ICampaignDeploymentHandOver
 /// The campaign's battle (<c>SavedGame::_battleGame</c>): at most one, generated from the pending deployment
 /// request. While it exists the campaign refuses every strategic command and time.
 /// </summary>
-internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries, IBattleAiProgressQuery
+internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries, IBattleAiProgressQuery, IBattleOutcomeQuery
 {
     /// <summary>A save holding a battle restores the battle's map, which loads the installation's terrain files.</summary>
     internal const string RestoreNeedsTerrainFiles =
@@ -85,6 +85,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Query<IBattleViewQuery>(this);
         registry.Query<IBattleHostQueries>(this);
         registry.Query<IBattleAiProgressQuery>(this);
+        registry.Query<IBattleOutcomeQuery>(this);
         registry.Command<StartBattle>(command => Start(command));
         // The pre-battle flow needs the campaign's storage, layouts and trial, so its handlers stay here; they run through the runtime's fault path.
         registry.Command<BeginBriefing>(command => Guarded(() => BeginBriefing(command)));
@@ -115,11 +116,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<UseSkill>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<CancelAction>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<AbortMission>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        // The debriefing changes the campaign (the stores, the soldiers, the world), so it runs here, with the runtime's fault path, and deletes the battle.
+        registry.Command<FinishBattle>(_ => FinishBattleCommand());
         // The end of the turn needs the campaign's content and soldiers (the recovery bonuses, the scripts' gates), so it runs here, with the runtime's fault path.
         registry.Command<EndTurn>(EndTurnCommand);
         // A faulted battle is not saved over the last good save (ADR 0038); nor is one whose outcome is pending (the reference never saves in that state).
         registry.SaveGate(() => _runtime?.Fault is not null ? BattleHostReasons.Faulted.Text
-            : _battle?.PendingOutcome is not null ? BattleFlowReasons.OutcomeUnsupported.Text
+            : _battle?.PendingOutcome is not null ? BattleFlowReasons.OutcomePending.Text
             : _battle is { Phase: BattlePhase.InProgress, Side: not BattleFaction.Player } ? BattleFlowReasons.SaveOffTurnUnsupported.Text
             : _battle is { Phase: BattlePhase.Inventory, StartWavesRan: true } ? BattleFlowReasons.SaveAfterStartWavesUnsupported.Text : null);
         // The geoscape is frozen during a battle: time stops in the preflight, every other command here.
@@ -129,8 +132,10 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             if (_battle is null) return null;
             if (command is not (AdvanceCampaignTime or IBattleCommand)) return Blocked(BattleHostReasons.BattleInProgress);
             // A battle whose end was recorded (an end check, an abort, the first turn's close or the aliens' crash in the briefing) takes no more commands until the
-            // debriefing (a later slice) retires this.
-            if (command is IBattleCommand && _battle.PendingOutcome is not null) return Blocked(BattleFlowReasons.OutcomeUnsupported);
+            // debriefing (FinishBattle) retires this.
+            if (command is IBattleCommand && _battle.PendingOutcome is not null && command is not FinishBattle) return Blocked(BattleFlowReasons.OutcomePending);
+            // FinishBattle consumes the outcome: the battle's script gates below are for a battle that goes on.
+            if (command is FinishBattle) return null;
             if (_battle is not { Phase: BattlePhase.InProgress } running) return null;
             // A visibility script that calls a binding the script host lacks is refused, as are the combat hooks and the stat bonuses written
             // as code (branch 8's).
@@ -161,6 +166,26 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             battle.RunEndTurn(link);
             return new CampaignCommandResult([]);
         });
+    }
+
+    /// <summary>
+    /// <see cref="FinishBattle"/>: the recorded outcome is consumed by <see cref="BattleFinish"/>, which is asked what stops it before it changes anything. A battle that ran it is deleted
+    /// (<c>setBattleGame(0)</c>) and the geoscape runs again; a refusal leaves the outcome pending (the app's exit then writes no save).
+    /// </summary>
+    private CampaignCommandResult FinishBattleCommand()
+    {
+        if (_runtime is not { } runtime || runtime.State.PendingOutcome is not { } outcome) return Blocked(BattleFlowReasons.NoOutcome);
+        var result = runtime.Guard(() =>
+        {
+            var battle = runtime.State;
+            if (BattleFinish.Refusal(campaign, battle, outcome) is { } refusal) return Blocked(refusal);
+            var events = BattleFinish.Run(campaign, battle, outcome);
+            // The battle is over: what its units raised along the way (the dropped equipment) is not for the screens.
+            battle.Events.Clear();
+            return new CampaignCommandResult(events);
+        });
+        if (runtime.Fault is null && !result.Events.Any(static raised => raised is CampaignActionBlocked)) SetBattle(null);
+        return result;
     }
 
     /// <summary>
@@ -240,6 +265,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>The runtime of the held battle, or null for none.</summary>
     internal BattleRuntime? Runtime => _runtime;
+
+    public bool OutcomePending() => campaign.Read(() => _battle?.PendingOutcome is not null);
 
     public IReadOnlyList<BattleUnitController> QueryControllers() => campaign.Read(() => _battle is { } battle
         ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction,

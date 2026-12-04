@@ -226,7 +226,7 @@ public sealed partial class CampaignState
     }
 
     // Base::storesOverfull: compared in hundredths of a store unit, the used space truncated.
-    private bool StoresOverfull(BaseState owner, double offset) =>
+    internal bool StoresOverfull(BaseState owner, double offset) =>
         (long)((UsedStores(owner) + offset) * 100) > AvailableStores(owner) * 100L;
 
     private int AvailablePsiLabs(BaseState owner) => owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).PsiLaboratories);

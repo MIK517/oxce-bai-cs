@@ -166,14 +166,16 @@ internal sealed partial class BattleDebriefing
     public DebriefingMission Mission { get; } = new();
 
     /// <summary>The reason the debriefing cannot be run now, or null; nothing has changed when it is not null.</summary>
-    public static CampaignReason? Refusal(CampaignState campaign, BattleState battle) =>
+    public static CampaignReason? Refusal(CampaignState campaign, BattleState battle, bool summonedRemoved = false) =>
         // The units loop runs each returning soldier's returnFromMissionUnit script (S5a); a battle that reached its end without a gate (a restored save) is refused here.
         battle.ReturnFromMissionScriptRefusal(campaign.Content) ??
         SoldierRecoveryReason(campaign, battle) ??
         OutcomeRulesReason(campaign, battle) ??
+        LostBaseEventReason(campaign, battle, summonedRemoved) ??
         PromotionRulesReason(campaign) ??
+        ReservedEquipmentReason(campaign) ??
         // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
-        (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint)) is { } reason
+        (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint, summonedRemoved)) is { } reason
             ? new CampaignReason(DebriefingRefusalCode, reason) : null);
 
     /// <summary>A unit of the battle that is recovered as a soldier the port cannot generate (the recruit rules' restrictions): <c>genSoldier</c> would run in the middle of the debriefing.</summary>
@@ -194,6 +196,33 @@ internal sealed partial class BattleDebriefing
             if (restriction is not null) return new CampaignReason(DebriefingRefusalCode, $"Unit {type} is recovered as a soldier that cannot be generated: {restriction}");
         }
         return null;
+    }
+
+    /// <summary>
+    /// <c>btnOkClick</c> takes a wounded soldier off his craft with <c>setCraftAndMoveEquipment</c>, which with <c>oxceAlternateCraftEquipmentManagement</c> moves the equipment reserved for him from the craft to the
+    /// stores. The port keeps no reserved craft equipment (Phase 8's craft equipment screens), so the debriefing stops while the option is on and a soldier of the mission's base has a craft and
+    /// an equipment layout (<c>DebriefingState.cpp:912-929</c>: only that base, only after the first month, and the soldier's move takes the items of his layout; wounds are only known after the units
+    /// loop, so every such soldier counts). The mission's base is the one in the battlescape or with the craft in it.
+    /// </summary>
+    private static CampaignReason? ReservedEquipmentReason(CampaignState campaign) =>
+        campaign.Options.AlternateCraftEquipmentManagement && campaign.MonthsPassed != -1 &&
+        campaign.BaseStates.Any(static owner => (owner.InBattlescape || owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true })) &&
+            owner.Soldiers.Any(static soldier => soldier.Personal is { CraftType.Length: > 0, EquipmentLayout.Count: > 0 }))
+            ? new CampaignReason(DebriefingRefusalCode, "A wounded soldier leaving his craft would move the equipment reserved for him (oxceAlternateCraftEquipmentManagement), which arrives with Phase 8's craft equipment screens.")
+            : null;
+
+    /// <summary>
+    /// A failure event after a lost defense of the first base: <c>DebriefingState</c> pushes the event after <c>prepareDebriefing</c> removed the base, and <c>eventLogic</c> reads
+    /// <c>getBases()->front()</c>, which is the next base (the trial ran on the first one) or, with no base left, undefined behaviour in the reference. The defense is lost when the mission
+    /// is aborted or no X-COM unit survives (the removal of the summoned units counted when <paramref name="summonedRemoved"/>).
+    /// </summary>
+    private static CampaignReason? LostBaseEventReason(CampaignState campaign, BattleState battle, bool summonedRemoved)
+    {
+        if (campaign.MonthsPassed == -1 || campaign.BaseStates.Count == 0 || !campaign.BaseStates[0].InBattlescape) return null;
+        if (ResolveDeployment(campaign, battle).Rule is not { } deployment || !deployment.Debriefing.FailureEvents.Any(static weight => weight.Weight > 0 && weight.Rule.IsResolved)) return null;
+        if (!battle.Aborted && battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint, summonedRemoved)) return null;
+        return new CampaignReason(DebriefingRefusalCode,
+            "The mission's failure event would run after the defense of the first base was lost, with the base removed: the reference's event reads the first base of the list, which may be none.");
     }
 
     /// <summary>The code of the refusal of <see cref="Refusal"/>: the world cannot take the debriefing's changes.</summary>
@@ -338,6 +367,15 @@ internal sealed partial class BattleDebriefing
         // WeightedOptions::choose of the events: the total must fit the roll.
         if (reason is null && (info.SuccessEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue || info.FailureEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue))
             reason = "The deployment's event weights exceed the supported range.";
+        // The event the mission spawns opens its window at the end (btnOkClick): each event it may choose is run on a copy of the campaign first, so that it cannot fail after the debriefing changed anything.
+        // btnOkClick spawns none before the first month, and WeightedOptions::choose never picks a weight of zero.
+        if (reason is null && campaign.MonthsPassed != -1)
+            foreach (var weight in info.SuccessEvents.Concat(info.FailureEvents).Where(static weight => weight.Weight > 0).DistinctBy(static weight => weight.Rule.Id))
+                if (weight.Rule.IsResolved && campaign.InstantEventReason(weight.Rule.Id) is { } eventReason)
+                {
+                    reason = $"The event {weight.Rule.Id} that the mission may spawn cannot be run: {eventReason}";
+                    break;
+                }
         return reason is null ? null : new CampaignReason(DebriefingRefusalCode, reason);
     }
 

@@ -474,11 +474,11 @@ public sealed class BattleClientTurnTests
         while (context.Screens.Top is BattleNextTurnScreen) context.Screens.HandleInput(Key(' '));
         Tick(screen);
         // Every later command is refused by branch 7's name, which the client shows with the outcome.
-        Assert.Equal("battle.outcome-unsupported", Blocked(handle.Execute(new ClearTimeUnits(arena.Soldier.Id))));
+        Assert.Equal("battle.outcome-pending", Blocked(handle.Execute(new ClearTimeUnits(arena.Soldier.Id))));
         // The client's own keys show the same refusal with the outcome, and the panel names branch 7 where the later buttons were.
         var sideAtTheEnd = (arena.Battle.Side, arena.Battle.Turn);
         context.Screens.HandleInput(Key('e'));
-        Assert.Equal("battle.outcome-unsupported", screen.Message);
+        Assert.Equal("battle.outcome-pending", screen.Message);
         Assert.StartsWith(screen.Message, BattlescapeClient.OutcomeCode);
         Assert.Equal(sideAtTheEnd, (arena.Battle.Side, arena.Battle.Turn));
         Assert.Same(screen, context.Screens.Top);

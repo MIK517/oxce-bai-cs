@@ -45,7 +45,7 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
   the tally after the primed items' spawns has no live alien (`BriefingState.cpp:294-301`); its OK pushes the debriefing directly
   (`AliensCrashState.cpp:80-84`), so `finishBattle` never runs. The port records it where the briefing is confirmed
   (`BattleOutcomePending { Crash = true }`: not aborted, no count), with the spawns already made as in the reference, and the
-  battle stays in its briefing with the outcome pending: every battle command is refused with `battle.outcome-unsupported` and
+  battle stays in its briefing with the outcome pending: every battle command is refused with `battle.outcome-pending` and
   saving too, until `FinishBattle` (S7) consumes it. The crash has no first turn and no start wave, so a trial on a copy of the battle
   decides it first (the casualty check and the spawns leave no live alien) and the wave and first-turn script refusals are not asked
   for it; a battle that goes on is checked as before.
@@ -148,7 +148,33 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 - **Quirks kept:** the best-of award compares every dead soldier's score and gives the winning ID to the dead unit being looked at; a dead unit with ID 0 matches a rank with no best soldier; the post-mortem kills and the best-of
   counters are assigned, not added.
 
+## FinishBattle (S7)
+
+- **`battle.outcome-pending` is a permanent hold.** The reference never acts or saves while a battle is over but not finished (`finishBattle` runs in the same step that finds the end), so the port's recorded outcome has no
+  counterpart. Every other battle command, the save and time are refused with `battle.outcome-pending` until `FinishBattle` runs; the command is exempt from the battle's script gates, which are for a battle that goes on.
+  A battle with no recorded outcome is refused with `battle.no-outcome`.
+- **An ending skips the debriefing and the battle is dropped.** A cutscene that wins or loses the game ends the campaign, requests the ironman save as an event and deletes the battle
+  with no `prepareDebriefing`: no row, no mission statistics entry, no promotion and no craft sent home. The battle's rule is its own (`BattlescapeState.cpp:3675-3682`: `if (getWinGame()) END_WIN; else if (getLoseGame()) END_LOSE`),
+  so a video with both flags wins here, unlike D4's rule for the research, bonus and event sites (two plain `if`s: both lose). The reference's ironman save still holds the battle, but an ended campaign takes no command, so nothing can
+  read it; the port's ended campaign keeps the crafts, base and UFO flagged in the battlescape with no battle for the same reason. The port emits `CampaignEnded` before `CampaignSaveRequested`; the reference's save runs before the
+  cutscene plays, which is presentation only. `finishBattle`'s part on the units (the borrowed equipment, the summoned VIPs) is skipped with it, as nothing reads the battle afterwards.
+- **The next stage is refused until S8b.** A deployment with a next stage and units counted in the exit (or every alien dead) enters a new map in the reference; until the next stage is built `FinishBattle` refuses it with
+  `battle.next-stage-unsupported` before any change. An abort with nobody in the exit, a lost battle and the aliens' crash go on to the debriefing, as the reference's `inExitArea` test does.
+- **The event is tried on a copy first.** The success or failure event is chosen by a draw inside the debriefing and its payload runs last (`btnOkClick`), where a payload the port cannot run (an ad hoc script it
+  refuses, a city-specific event with no region, a full history, a soldier count past the range) would fail after the debriefing changed the campaign. `BattleDebriefing.Refusal` therefore runs each event the
+  deployment may choose on a copy of the campaign (no battle, the stream put back) and refuses the debriefing with `battle.debriefing-unsupported`. The copy is the campaign before the debriefing, so a failure that only
+  the debriefing's own changes cause (an arithmetic overflow at the limit of funds or score) is not found; the payload's overflow guards are those of Phase 6's events. The trial skips what `btnOkClick` never runs (before the first month,
+  and an event of weight 0, which `WeightedOptions::choose` never picks). Whether research interrupts an event is judged on the campaign before the debriefing's own research grant, so an event that only the grant would interrupt is still tried (an over-refusal the port accepts).
+- **A wounded soldier leaving his craft with `oxceAlternateCraftEquipmentManagement` on is refused.** `setCraftAndMoveEquipment` then moves the items of the soldier's equipment layout from the craft to the stores; the port
+  keeps no reserved equipment (Phase 8's craft equipment screens). `BattleDebriefing.Refusal` stops the debriefing while the option is on, the first month has passed (`monthsPassed != -1`), and a soldier of the mission's base (the base or
+  craft in the battlescape) has a craft and a non-empty layout (wounds are only known after the units loop, so each such soldier counts). It comes at `FinishBattle`, after the battle was played; a check at the briefing is Phase 8's with the option's screens.
+  With the option off the soldier only leaves the craft.
+- **A failure event after the lost defense of the first base is refused.** `DebriefingState` pushes the event after `prepareDebriefing` removed the lost base, and `eventLogic` reads `getBases()->front()`: undefined behaviour with no base
+  left (a crash), another base from the one the trial met otherwise. `BattleDebriefing.Refusal` stops a defense of `_bases[0]` that is aborted or has no survivor (the summoned units removed by `finishBattle` do not count) when the deployment
+  has a failure event of positive weight and the first month has passed. A permanent reason: the reference crashes in the single-base case.
+- **`btnOkClick`'s rules are skipped before the first month**, as the reference goes back to the main menu there: no event, no wounded leaving, no containment refresh and no autosave request.
+- **The app's exit finishes the battle before its save.** `HostSaveGuard.Close` runs the finish after waiting for the run in flight and before the save; a refusal writes no save and leaves the last one on disk.
+
 ## What is not decided here
 
-The plan names more differences that belong to later slices and are recorded when they are built: the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),
-the pending containment decision and the hold it puts on time and saves (S10a).
+The plan names more differences that belong to later slices and are recorded when they are built: the pending containment decision and the hold it puts on time and saves (S10a).

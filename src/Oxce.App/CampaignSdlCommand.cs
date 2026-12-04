@@ -97,7 +97,7 @@ internal static class CampaignSdlCommand
         {
             result = host.Run();
             // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
-            if (HostSaveGuard.Close(hostLoop, savePath is null ? null : () => Save(savePath)) is { } failure) Console.Error.WriteLine(failure);
+            if (HostSaveGuard.Close(hostLoop, savePath is null ? null : () => Save(savePath), FinishBattleOnExit) is { } failure) Console.Error.WriteLine(failure);
         }
         finally
         {
@@ -113,6 +113,9 @@ internal static class CampaignSdlCommand
         {
             if (BattleSavePolicy.PathFor(kind, campaign.Identity.Ironman, campaign.Options.Autosave, path) is { } target) Save(target);
         }
+
+        // The exit with a battle whose outcome is recorded: the debriefing runs before the save (a refusal writes none). Nothing to finish is no refusal.
+        string? FinishBattleOnExit() => HostSaveGuard.FinishPendingBattle(campaign);
 
         // Refused while the AI's turn runs (ADR 0043); the geoscape shows the message as its status.
         void Save(string path) => HostSaveGuard.Save(hostLoop, () =>

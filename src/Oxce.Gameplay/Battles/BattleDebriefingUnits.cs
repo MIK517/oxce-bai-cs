@@ -54,18 +54,19 @@ internal sealed partial class BattleState
     /// Whether any survivor is left as <see cref="ResolveOutThresholdUnits"/> and <see cref="CountSurvivors"/> will leave it, worked out without changing the battle
     /// (the debriefing's refusal needs it before the debriefing runs).
     /// </summary>
-    internal bool AnySurvivorAfterDebriefing(bool aborted, int entrance, int exit)
+    internal bool AnySurvivorAfterDebriefing(bool aborted, int entrance, int exit, bool summonedRemoved = false)
     {
-        var counts = Tally(aborted, entrance, exit, static unit => !unit.IsOut && unit.IsOutThresholdExceeded ? unit.Health <= 0 ? BattleUnitStatus.Dead : BattleUnitStatus.Unconscious : unit.Status);
+        var counts = Tally(aborted, entrance, exit, static unit => !unit.IsOut && unit.IsOutThresholdExceeded ? unit.Health <= 0 ? BattleUnitStatus.Dead : BattleUnitStatus.Unconscious : unit.Status, summonedRemoved);
         return (counts.Unconscious + counts.Missing == counts.Survived ? counts.Missing : counts.Survived) != 0;
     }
 
-    private DebriefingCounts Tally(bool aborted, int entrance, int exit, Func<BattleUnit, BattleUnitStatus> statusOf)
+    private DebriefingCounts Tally(bool aborted, int entrance, int exit, Func<BattleUnit, BattleUnitStatus> statusOf, bool skipSummoned = false)
     {
         int survived = 0, unconscious = 0, inExit = 0, inEntry = 0, missing = 0, dead = 0;
         foreach (var unit in _units)
         {
-            if (unit.OriginalFaction != BattleFaction.Player) continue;
+            // finishBattle removes the summoned X-COM units before the count, which the refusal (asked before the removal) leaves out.
+            if (unit.OriginalFaction != BattleFaction.Player || skipSummoned && unit.SummonedPlayerUnit) continue;
             var status = statusOf(unit);
             if (status == BattleUnitStatus.Dead)
             {
