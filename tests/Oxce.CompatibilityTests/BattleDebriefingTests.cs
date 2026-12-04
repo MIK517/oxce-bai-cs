@@ -17,7 +17,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleDebriefingTests
 {
-    private const string Objectives = """
+    internal const string Objectives = """
           - type: DEBRIEF_ROWS
             width: 30
             length: 30
@@ -354,7 +354,7 @@ public sealed class BattleDebriefingTests
         Assert.Equal(("REGION", "COUNTRY"), (debriefing.Mission.Region, debriefing.Mission.Country));
     }
 
-    private static Arena AtAlienBase(string mission, bool nextStage = false) => Landed(mission, Objectives, adjust: static snapshot =>
+    internal static Arena AtAlienBase(string mission, Func<string, string>? rules = null) => Landed(mission, Objectives, rules, static snapshot =>
     {
         var ufo = snapshot.World.Ufos[0];
         return snapshot.WithCraft("SHIP", craft => craft with
@@ -842,6 +842,9 @@ public sealed class BattleDebriefingTests
             World = snapshot.World with { Ufos = [ufo, hunter] },
         };
         var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
+        // A base that holds is never lost, so its hunters need no waypoint; an aborted defense loses the base and every craft with it.
+        Assert.Null(BattleDebriefing.Refusal(restored, arena.Battle));
+        arena.Battle.AbortMission();
         var reason = BattleDebriefing.Refusal(restored, arena.Battle);
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, reason!.Code);
         Assert.NotEmpty(reason.Text);
@@ -860,7 +863,7 @@ public sealed class BattleDebriefingTests
         return (campaign, BattleStartTests.Battle(campaign));
     }
 
-    private static readonly FacilitySnapshot[] DefendedBase =
+    internal static readonly FacilitySnapshot[] DefendedBase =
     [
         BaseDefenseMapTests.Facility("XB_LIFT", 1, 1), BaseDefenseMapTests.Facility("XB_STORES", 2, 1), BaseDefenseMapTests.Facility("XB_ROOM", 3, 1),
         BaseDefenseMapTests.Facility("XB_SHELF", 1, 2),

@@ -569,6 +569,7 @@ public static partial class OxceSaveAdapter
             Pair("generatedEvents", IntMapping(snapshot.World.GeneratedEvents)),
             Pair("craftLostDogfight", Integer(snapshot.World.CraftLostDogfight)),
             Pair("vehiclesLost", Integer(snapshot.World.VehiclesLost)),
+            Pair("craftLostMission", Integer(snapshot.World.CraftLostMission)),
             Pair("oxcePortDeploymentRequest", BuildDeploymentRequest(snapshot.World.DeploymentRequest)),
             Pair("oxcePortAlienBaseBirthSequence", snapshot.World.AlienBaseBirthSequence == 0
                 ? null : ULong(snapshot.World.AlienBaseBirthSequence)),

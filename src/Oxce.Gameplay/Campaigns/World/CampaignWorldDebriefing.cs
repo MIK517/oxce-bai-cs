@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns.World.Interception;
+using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
@@ -31,17 +32,23 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         }
         // The reference throws on an iron man game that has neither a base nor a craft in the battlescape.
         if (!anyBattleBase && campaign.Identity.Ironman) return "The save is corrupted: no base or craft is in the battlescape.";
-        foreach (var owner in campaign.BaseStates)
+        // Only a craft or base that may be lost needs its hunters' waypoints: an aborted mission or one with no survivor (a won one keeps both).
+        foreach (var owner in aborted || !anySurvivor ? campaign.BaseStates : [])
         {
-            if (!owner.InBattlescape) continue;
-            // SavedGame::stopHuntingXcomCrafts throws for a hunter with no original waypoint.
+            // SavedGame::stopHuntingXcomCrafts (a defended base) and stopHuntingXcomCraft (a craft lost on the ground) throw for a hunter with no original waypoint.
             foreach (var craft in owner.Crafts)
             {
+                if (!owner.InBattlescape && craft.Logistics is not { InBattlescape: true }) continue;
                 var type = rules.Crafts.GetExternalId(craft.Rule);
                 foreach (var ufo in _ufos)
                     if (FollowsCraft(ufo.Destination, type, craft.Id) && ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
             }
         }
+        // The UFO that waited on the mission site takes off again after a failed or aborted mission: the lift needs its destination and a speed the port can work out.
+        if (_sites.Find(static site => site.InBattlescape) is { UfoUniqueId: not 0 } waiting && UfoIndex(waiting.UfoUniqueId) is var waitingIndex and >= 0 &&
+            _ufos[waitingIndex] is { Status: UfoStatus.Landed or UfoStatus.IgnoreMe } waitingUfo &&
+            (waitingUfo.Destination is null || !TryLiftUfo(waitingUfo, fromSite: true, out _, out _)))
+            return "The UFO waiting on the mission site cannot take off again.";
         if (_ufos.Find(static ufo => ufo.InBattlescape) is not { } battleUfo) return null;
         // ~Ufo lowers its mission's live count without a guard; the port's tick takes a count past zero as corrupt, and so does the debriefing (a landed UFO that takes off stays).
         var removed = battleUfo.Status != UfoStatus.Landed || !aborted && anySurvivor;
@@ -161,6 +168,72 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
     }
 
     void ICampaignDebriefingWorld.IncreaseVehiclesLost() => _vehiclesLost = unchecked(_vehiclesLost + 1);
+
+    /// <summary>
+    /// The craft lost on the ground (<c>DebriefingState.cpp:1800-1805</c>): the UFOs hunting it are stopped, its soldiers are unassigned (in every base), it is erased from its base (its
+    /// followers go home) and <c>craftLostMission</c> counts it.
+    /// </summary>
+    void ICampaignDebriefingWorld.LoseCraft(int baseId, string craftType, int craftId)
+    {
+        var rules = campaign.Content.RuntimeRules;
+        var owner = campaign.BaseStates.Single(candidate => candidate.Id == baseId);
+        var index = owner.Crafts.FindIndex(craft => craft.Id == craftId && rules.Crafts.GetExternalId(craft.Rule) == craftType);
+        for (var ufoIndex = 0; ufoIndex < _ufos.Count; ufoIndex++)
+            if (FollowsCraft(_ufos[ufoIndex].Destination, craftType, craftId)) _ufos[ufoIndex] = WorldHunting.RestoreAndAim(_ufos[ufoIndex]);
+        foreach (var other in campaign.BaseStates)
+            for (var soldier = 0; soldier < other.Soldiers.Count; soldier++)
+                if (other.Soldiers[soldier].Personal is { } personal && personal.CraftType == craftType && personal.CraftId == craftId)
+                    other.Soldiers[soldier] = other.Soldiers[soldier] with { Personal = personal with { CraftType = "", CraftId = 0 } };
+        owner.Crafts.RemoveAt(index);
+        ((ICampaignCraftRemoval)this).Removed(craftType, craftId, null);
+        _craftLostMission = unchecked(_craftLostMission + 1);
+    }
+
+    /// <summary>
+    /// The end of a base defense's retaliation (<c>DebriefingState.cpp:2151-2168</c>): the base's mission, else the first retaliation mission of the region, stays in progress when it may
+    /// bring more UFOs and the base stands, else it and its UFOs are deleted.
+    /// </summary>
+    void ICampaignDebriefingWorld.FinishRetaliation(int baseId, string region, bool destroyBase)
+    {
+        var owner = campaign.BaseStates.Single(candidate => candidate.Id == baseId);
+        var mission = owner.RetaliationMissionId is { } id ? FindMission(id) : null;
+        if (mission is null && region.Length != 0)
+            mission = _missions.FirstOrDefault(candidate => candidate.RegionId == region && MissionRule(candidate).Objective == RuntimeMissionObjective.Retaliation);
+        if (!destroyBase && mission is not null && MissionRule(mission).MultiUfoRetaliation)
+        {
+            var index = _missions.FindIndex(candidate => candidate.Id == mission.Id);
+            _missions[index] = _missions[index] with { MultiUfoRetaliationInProgress = true };
+            return;
+        }
+        DeleteRetaliationMission(mission, owner);
+    }
+
+    /// <summary>The lost base is removed with its crafts' hunters stopped (<c>DebriefingState.cpp:2179-2192</c>); a campaign before its first month keeps it.</summary>
+    void ICampaignDebriefingWorld.RemoveLostBase(int baseId)
+    {
+        if (campaign.MonthsPassed == -1) return;
+        var rules = campaign.Content.RuntimeRules;
+        var owner = campaign.BaseStates.Single(candidate => candidate.Id == baseId);
+        StopHuntingBaseCrafts(owner);
+        _interceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
+        _pendingInterceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
+        campaign.RemoveBase(owner);
+        foreach (var craft in owner.Crafts) ((ICampaignCraftRemoval)this).Removed(rules.Crafts.GetExternalId(craft.Rule), craft.Id, null);
+    }
+
+    /// <summary>
+    /// The UFO that waited on the mission site (<c>DebriefingState.cpp:2267-2279</c>): <c>ufoLifting</c> takes it off again (a crashed one is gone), or it is destroyed; the reference's
+    /// <c>ufoLifting</c> asserts on a flying or destroyed UFO and does nothing.
+    /// </summary>
+    void ICampaignDebriefingWorld.FinishIgnoredUfo(int uniqueId, bool destroy)
+    {
+        var index = UfoIndex(uniqueId);
+        if (index < 0) return;
+        var ufo = _ufos[index];
+        if (destroy) _ufos[index] = ufo with { Status = UfoStatus.Destroyed };
+        else if (ufo.Status is UfoStatus.Landed or UfoStatus.IgnoreMe) _ufos[index] = LiftUfo(ufo, fromSite: true);
+        else if (ufo.Status == UfoStatus.Crashed) _ufos[index] = ufo with { Detected = false, Status = UfoStatus.Destroyed };
+    }
 
     string? ICampaignDebriefingWorld.AlienBaseInBattlescape() => _alienBases.Find(static alienBase => alienBase.InBattlescape)?.Race;
 

@@ -29,6 +29,20 @@ public sealed partial class CampaignState
     }
 
     /// <summary>
+    /// The debriefing's clean-up of the armor backups (<c>DebriefingState.cpp:2196-2214</c>): each soldier of the base wears again the armor a starting condition replaced, else the one the
+    /// environment transformed, and keeps no backup.
+    /// </summary>
+    internal static void RestoreBackupArmors(BaseState owner)
+    {
+        for (var index = 0; index < owner.Soldiers.Count; index++)
+        {
+            if (owner.Soldiers[index] is not { Personal: { } personal } soldier) continue;
+            var armor = personal.ReplacedArmor.Length != 0 ? personal.ReplacedArmor : personal.TransformedArmor.Length != 0 ? personal.TransformedArmor : personal.Armor;
+            owner.Soldiers[index] = soldier with { Personal = personal with { Armor = armor, ReplacedArmor = "", TransformedArmor = "" } };
+        }
+    }
+
+    /// <summary>
     /// <c>SavedGame::killSoldier(true, soldier)</c> in the debriefing: a soldier at a base goes to the memorial in his rule's default armor (no cause: the debriefing's
     /// kill is for the soldier whose death the battle missed, or who was left behind); one in the memorial already (killed in the battle) is only put back in that armor, with
     /// no replaced or transformed armor, as the reference's call does before it finds no base for him.

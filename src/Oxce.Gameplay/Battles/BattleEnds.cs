@@ -149,17 +149,36 @@ internal sealed partial class BattleState
     }
 
     /// <summary>SavedBattleGame::addSavedVIP.</summary>
-    private void AddSavedVip(int score)
+    internal void AddSavedVip(int score)
     {
         VipsSaved++;
         VipsSavedScore += score;
     }
 
     /// <summary>SavedBattleGame::addLostVIP: the lost score counts down.</summary>
-    private void AddLostVip(int score)
+    internal void AddLostVip(int score)
     {
         VipsLost++;
         VipsLostScore -= score;
+    }
+
+    /// <summary>
+    /// SavedBattleGame::correctVIPStats (the debriefing's): a won mission saves the VIPs that waited outside; a lost one loses them, and the saved ones too unless the squad retreated with
+    /// some survivor (nobody back from X-COM loses everyone).
+    /// </summary>
+    internal void CorrectVipStats(bool success, bool retreated)
+    {
+        if (success)
+        {
+            (VipsSaved, VipsSavedScore) = (VipsSaved + VipsWaitingOutside, VipsSavedScore + VipsWaitingOutsideScore);
+        }
+        else
+        {
+            (VipsLost, VipsLostScore) = (VipsLost + VipsWaitingOutside, VipsLostScore - VipsWaitingOutsideScore);
+            if (!retreated) (VipsLost, VipsSaved, VipsLostScore, VipsSavedScore) = (VipsLost + VipsSaved, 0, VipsLostScore - VipsSavedScore, 0);
+        }
+        (VipsWaitingOutside, VipsWaitingOutsideScore) = (0, 0);
+        MarkChanged();
     }
 
     /// <summary>Unit::getValue of the unit's rule: what a VIP is worth, 0 for a unit whose rule the mod lacks.</summary>

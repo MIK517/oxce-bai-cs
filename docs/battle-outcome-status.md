@@ -18,7 +18,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | S3 the debriefing up to the units loop | Built and audited (2026-12-04) ([S3](#s3--the-debriefing-up-to-the-units-loop-2026-12-04)) |
 | S4 the recovery routines | Built and audited (2026-12-04), findings closed ([S4](#s4--the-recovery-routines-2026-12-04)) |
 | S5a the units loop | Built (2026-12-04), audit pending ([S5a](#s5a--the-units-loop-2026-12-04)) |
-| S5b the debriefing after the units loop | Not started |
+| S5b the debriefing after the units loop | Built (2026-12-04), audit pending ([S5b](#s5b--the-debriefing-after-the-units-loop-2026-12-04)) |
 | S6 statistics, diaries and promotions | Not started |
 | S7 `FinishBattle` | Not started |
 | S8a multi-stage missions, the battle's part | Not started |
@@ -389,13 +389,52 @@ diaries and promotions (S6), the calls `FinishBattle` makes (S7).
 
 - **Audit closure (S5a, M6):** `ALostBaseDefenseCapturesNoAlienAsItsBaseIsDestroyed` runs the same X-COM controlled alien standing in the entrance of an aborted battle, which a plain mission brings back and a base defense (`_destroyBase`, base in the battle, no craft) does not; removing `&& !DestroyBase` from the units loop's first capture branch fails it. The `_destroyBase` on the surrender branch is implied by `!Aborted` (the destruction needs an abort). The non-recoverable corpse, no-survivor and carried-off-the-map cases are covered by the other alien tests.
 
+## S5b — The debriefing after the units loop (2026-12-04)
+
+Reference: `DebriefingState.cpp` (`prepareDebriefing`'s `:1783-2283`), `SavedGame.cpp` (`stopHuntingXcomCraft`, `removeAllSoldiersFromXcomCraft`, `deleteRetaliationMission`, `findAlienMission`,
+`increaseCustomCounter`), `SavedBattleGame.cpp` (`correctVIPStats`), `AlienMission.cpp` (`ufoLifting`), `AlienDeployment.h` (`chooseSuccessEvent`). Decision: [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md)
+("The debriefing after the units loop (S5b)").
+
+What the branch gained:
+- **`BattleDebriefing.ProcessAfterUnits()`** (`BattleDebriefingFinish.cs`), run once after `ProcessUnits()`, in the reference's order:
+  - the **lost craft** (nobody came back from an abort, or nobody survived; not for a craft or deployment with `keepCraftAfterFailedMission`): `STR_XCOM_CRAFT_LOST` at minus the craft's score, the craft erased
+    (`ICampaignDebriefingWorld.LoseCraft`: its hunters stopped, its soldiers unassigned in every base, its followers sent home, the world's saved `craftLostMission` raised); survivors zero and the mission lost either way;
+    a lost or aborted **base defense** loses every craft of the base in the stats too;
+  - the **VIPs** (`SavedBattleGame::correctVIPStats` as `BattleState.CorrectVipStats`, the neutral VIPs counted with no score, the percentage test, the two rows) setting `SavedEnoughVips`;
+  - the **sweep** and the title (`Title`, the string the window shows): a won or surviving mission recovers the conditional items, the special tiles (but the objective's type unless the deployment allows it) and every floor item,
+    an aborted one only the craft's floor, a lost one (when somebody survives and the base stands) the craft's floor; a lost base defense sets `DestroyBase`;
+  - the **recovered goods**: the alien alloys' divider (10 at a UFO, 150 elsewhere), the items' `recoveryDividers` (deployment, target, `STR_OTHER`; a divider below -1 multiplies), the recovery rows into the stores, the
+    guaranteed items; then the **clips** and **medikits** from the rounds (`Rounds`, `RoundsPainKiller`...) in the mod's list order, with the statistical bullet conservation draws;
+  - the craft **reequipped**, and for a defended base `ICampaignDebriefingWorld.FinishRetaliation` (the mission stays in progress when it may bring more UFOs and the base stands, else it and its UFOs are deleted), the
+    base's crafts that are home reequipped, or a lost base removed (`RemoveLostBase`, `BaseLost`; not before the first month); the soldiers' armor backups restored (`CampaignState.RestoreBackupArmors`);
+  - the **outcome of the deployment** (`Mission.Success`): a won mission with a base grants its research (`ICampaignMissionResearch.Grant`), the bounty item (scored as its tile type's row) and its counters and chooses
+    its event (`EventToSpawn`, spawned by S7); a lost one its failure research, counters and event; the **UFO that waited on a mission site** is destroyed by a win or lifted again (`FinishIgnoredUfo`).
+- **`battle.debriefing-unsupported` grew** (`BattleDebriefing.Refusal`), all of it before any change: research the port cannot grant for the state the grant will meet (every item a free research needs counts as
+  possibly present or missing in the first base's stores, and a defended first base with another base behind it refuses, as a lost base hands the grant over), a custom counter at its limit and event weights past
+  the range, for either outcome's rules; a hunter of the craft or base that may be lost (an aborted mission or no survivor) with no original waypoint; a waiting mission-site UFO whose lift cannot be worked out,
+  whatever the outcome (this last guard has no test: a restorable save cannot make it fail, as a null destination does not restore).
+- **Saves:** `WorldSnapshot.CraftLostMission` is saved and read as `craftLostMission`. `BattleState.AddSavedVip`/`AddLostVip` are internal.
+
+Tests (`BattleDebriefingFinishTests`, 60, `StrategicInterceptionTests`' save round trip, and `BattleDebriefingTests`' hunter refusal, which now needs an aborted base defense): the craft lost by an abort with its hunter's waypoint
+restored and the counter, kept by the craft's rule and by the deployment, unassigning its soldiers, and the hunter refusal (aborted: refused with the state unchanged; won: runs); the VIP percentage (won, too few saved), a
+retreat keeping its saved VIPs and nobody back losing all, the neutral VIPs (alive in a win saved, dead or in a failed mission lost, a fake civilian skipped, no rows when enough were saved) and a VIP mission with no VIP;
+the titles (a won site, an aborted site, too few VIPs, the mission's own texts, an alien base destroyed or intact) with the objective lines and the escape types' victory counts; the sweep of a won and an aborted mission
+(special tile, floor items, the craft's floor), the objective's tile type (kept out unless allowed), the guaranteed and conditional items; the dividers (alloys at a UFO and at an alien base, STR_UFO, STR_OTHER, negative,
+deployment first); the clips and medikits with and without the conservation (the draw order replayed, the totals bounded); the reequipped craft, the armor backups (a replaced armor over a transformed one) and a won
+defense reequipping the crafts at home; the won and lost deployment's research, bounty, counters and event; the refusals (a counter at its limit, research that overflows the score for either outcome, research that only
+overflows once the bounty is in the stores, event weights past the range, a defended first base with a second base) each leaving the state equal; the mission site's UFO destroyed, lifted, or crashed and destroyed; a lost base
+defense (crafts lost with their scores, base removed, mission and UFOs gone), an aborted one, `RemoveLostBase` before and after the first month, and a won one with and without a multi-UFO retaliation, the mission found by region
+when the base names none.
+
+Left for the owning slice: the statistics, diaries and promotions (S6), `FinishBattle` and the exit (S7). Not tested: the waiting-UFO lift guard (above), a soldier of another base assigned to the lost craft (the save
+refuses it, so the loop over every base has one base to look at), the conditional items, which a test fills by reflection on `BattleState`'s private list (no public path fills it yet).
+
 ## Next
 
-1. **S5b, the debriefing after the units loop** (`docs/phase-7-plan.md`, slice S5b): `prepareDebriefing`'s `:1783-2283` on the instance S3, S4 and S5a leave. What S5a leaves to build on:
-   `ProcessUnits()` has run, so `PlayersSurvived` is lowered for the missing and `PlayersInExitArea2` counts those who came back (the lost craft test reads it: no one back after an abort, or no
-   survivor); `RecoverItems`, `RecoverAlien`, `RecoverCivilian`, `AddItemsToBaseStores` (a handle) and `ReequipCraft(base, craftIndex)` take the base and craft from `Site` (find the craft by its type
-   and ID: IDs repeat across types; `ProcessUnits` shows the lookup). `DestroyBase` is S3's (the aborted base defense); S5b adds the lost battle's. The state the later slices read: `Rounds` and the
-   three medikit counts (S5b converts them), `ContainmentStates` and `MissingItems` (S7's report, S10a, S10b), `SoldierStats`, `KilledInAction`, `MissingInAction` (soldier IDs) and `Promoted` (S6).
+1. **S6, statistics, diaries and promotions** (`docs/phase-7-plan.md`, slice S6): `DebriefingState::init`'s rule part from the totals on (the activity score, the rating, the mission statistics entry from `Mission`, the awards, the diaries from
+   `KilledInAction` and `MissingInAction`, the commendations, the promotions from `Promoted`, and the battle deleted). `BattleDebriefing` now holds all of `prepareDebriefing`'s results: `Stats` (rows after the divisions), `Success`,
+   `Mission.Success`, `Title`, `SavedEnoughVips`, `LostCraft`, `BaseLost`, `DestroyBase`, `EventToSpawn` (an event ID or "", for S7's `btnOkClick`), `SoldierStats`, `ContainmentStates`, `MissingItems` and `Site`. Run it as
+   `Refusal`, `PrepareToUnits`, `ProcessUnits`, `ProcessAfterUnits`. `oxceAutomaticPromotions` and `fieldPromotions` join `CampaignOptions` in S6.
 2. **S6 to S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order, which tests drive directly (`PrepareToUnits`, then `ProcessUnits`). S7 registers
    `FinishBattle` over it, calls `BattleDebriefing.Refusal` before it changes anything (the exit writes no save when it is refused), and replaces `battle.outcome-unsupported` (still the hold for
    commands and saves with an outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b retires it. S9 and S10b are the client

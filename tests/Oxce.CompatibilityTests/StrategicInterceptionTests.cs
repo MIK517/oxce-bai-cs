@@ -280,6 +280,18 @@ public sealed class StrategicInterceptionTests
     }
 
     [Fact]
+    public void TheCraftLostMissionCounterIsSavedWithTheWorldAndReloaded()
+    {
+        // SavedGame::_craftLostMission (the debriefing's lost craft) is read from the save and written back, as vehiclesLost is.
+        var (content, campaign, _) = Create();
+        var snapshot = campaign.Capture();
+        Assert.Equal(0, snapshot.World.CraftLostMission);
+        var loaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot with { World = snapshot.World with { CraftLostMission = 2 } }), content, 7, "mission-lost.sav").Campaign;
+        Assert.Equal(2, loaded.Capture().World.CraftLostMission);
+        Assert.Equal(2, Reload(content, loaded, 7, "mission-lost-again.sav").Capture().World.CraftLostMission);
+    }
+
+    [Fact]
     public void CrewWhoFailTheEvacuationRollDieWithTheCraftAndJoinTheMemorial()
     {
         // Craft::evacuateCrew with a 0% survival chance, then SavedGame::killSoldier for the crew left aboard.

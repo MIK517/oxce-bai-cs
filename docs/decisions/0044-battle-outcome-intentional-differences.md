@@ -116,6 +116,25 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 - **A debriefing with no base recovers nothing.** The reference dereferences the null base for the first item it recovers; every battle the campaign starts has a base, so the loop's recoveries are skipped
   instead (and the iron man game with neither is already refused by S3).
 
+## The debriefing after the units loop (S5b)
+
+- **The clips and medikits are made in the mod's list order.** The reference keeps `_rounds`, `_roundsPainKiller` and the others in maps ordered by item pointer, and `statisticalBulletConservation`
+  draws once per clip type (once per non-zero quantity for a medikit); the port draws in `listOrder`, then item ID order, as S4 does for the recovery transformations. A consumable medikit with no
+  painkiller, stimulant or healing quantity makes `INT_MAX` medikits in the reference; the port ports it (the stores saturate).
+- **The deployment's research, counters and events are checked before any change.** The outcome is not known at `BattleDebriefing.Refusal`, so research the port cannot grant (`GrantReason`), a
+  custom counter at its limit and event weights past the roll's range refuse the debriefing for either outcome's rules. The research is forecast for the state the grant will meet, not the one at
+  the refusal: `handleResearchUnlockedByMissions` works on the first base, whose stores the debriefing changes first (the recoveries, the bounty and the craft's reequipment), so every item that a
+  free research needs counts as possibly present or missing, and a defended first base with another base behind it refuses at once (a lost base hands the grant to the next one; the forecast cannot
+  look at a campaign without it). Nothing throws after a change for a research the forecast let through.
+- **A craft or base that may be lost needs its hunters' original waypoints.** `stopHuntingXcomCraft` and `stopHuntingXcomCrafts` throw for a hunter without one; the port refuses it first, for an
+  aborted mission or one with no survivor (a won mission keeps its craft and base, and the reference never stops their hunters). The refusal also covers a craft that a keep flag will save, as the
+  outcome of the flags is the debriefing's own.
+- **The UFO that waited on the mission site takes off again only if the port can lift it.** `ufoLifting` asserts on a flying or destroyed UFO and does nothing; the port does nothing too, a crashed one is
+  destroyed, and a landed or ignored UFO whose lift cannot be worked out refuses the debriefing, whatever the outcome: a mission that fails its VIP test or objective lifts the UFO with survivors, so the
+  lift cannot be told from a destruction before the debriefing runs.
+- **A defended base's retaliation mission is the region's first mission with the retaliation objective** when the base names none (`findAlienMission` with no race), of the region the craft's or base's place named
+  (none outside every region); `RemoveLostBase` leaves a campaign before its first month with the base, as the reference does.
+
 ## What is not decided here
 
 The plan names more differences that belong to later slices and are recorded when they are built: the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),

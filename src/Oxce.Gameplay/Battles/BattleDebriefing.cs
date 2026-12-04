@@ -63,6 +63,18 @@ internal interface ICampaignDebriefingWorld
     /// <summary><c>SavedGame::increaseVehiclesLost</c>: a tank was destroyed (saved with the world).</summary>
     void IncreaseVehiclesLost();
 
+    /// <summary>The craft whose people fought is lost on the ground: erased from its base, its hunters stopped and its soldiers unassigned, and counted.</summary>
+    void LoseCraft(int baseId, string craftType, int craftId);
+
+    /// <summary>A defended base's retaliation mission stays in progress (when it may bring more UFOs and the base stands) or is deleted with its UFOs; <paramref name="region"/> is "" for none.</summary>
+    void FinishRetaliation(int baseId, string region, bool destroyBase);
+
+    /// <summary>A lost base is removed from the campaign (nothing in a campaign before its first month).</summary>
+    void RemoveLostBase(int baseId);
+
+    /// <summary>The UFO that waited on the mission site takes off again, or is destroyed.</summary>
+    void FinishIgnoredUfo(int uniqueId, bool destroy);
+
     /// <summary>The race of the alien base in the battlescape, or null for none.</summary>
     string? AlienBaseInBattlescape();
 
@@ -158,6 +170,7 @@ internal sealed partial class BattleDebriefing
         // The units loop runs each returning soldier's returnFromMissionUnit script (S5a); a battle that reached its end without a gate (a restored save) is refused here.
         battle.ReturnFromMissionScriptRefusal(campaign.Content) ??
         SoldierRecoveryReason(campaign, battle) ??
+        OutcomeRulesReason(campaign, battle) ??
         // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
         (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint)) is { } reason
             ? new CampaignReason(DebriefingRefusalCode, reason) : null);
@@ -285,11 +298,66 @@ internal sealed partial class BattleDebriefing
     /// <summary><c>getDeployment(getMissionType())</c>, overridden by the custom mission, else the deployment of the UFO in the battlescape.</summary>
     private RuntimeAlienDeploymentRule? FindDeployment()
     {
-        RuntimeAlienDeploymentRule? Find(string id) => id.Length != 0 && _rules.AlienDeployments.TryGet(id, out var handle) ? _rules.AlienDeployments[handle].Value : null;
-        var deployment = Find(_battle.MissionType);
-        if (Find(_battle.AlienCustomMission) is { } custom) deployment = custom;
-        if (deployment is null) deployment = Find(_campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape);
+        (DeploymentId, var deployment) = ResolveDeployment(_campaign, _battle);
         return deployment;
+    }
+
+    private static (string Id, RuntimeAlienDeploymentRule? Rule) ResolveDeployment(CampaignState campaign, BattleState battle)
+    {
+        var rules = campaign.Content.RuntimeRules;
+        (string Id, RuntimeAlienDeploymentRule? Rule) Find(string id) =>
+            id.Length != 0 && rules.AlienDeployments.TryGet(id, out var handle) ? (id, rules.AlienDeployments[handle].Value) : ("", null);
+        var found = Find(battle.MissionType);
+        if (Find(battle.AlienCustomMission) is { Rule: not null } custom) found = custom;
+        if (found.Rule is null) found = Find(campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape);
+        return found;
+    }
+
+    /// <summary>The ID of <see cref="Deployment"/> (<c>ruleDeploy->getType()</c>), "" for none.</summary>
+    public string DeploymentId { get; private set; } = "";
+
+    /// <summary>
+    /// What the deployment's research, counters and events could not apply (looked at for both outcomes, as the outcome is not known yet): research the port cannot grant now, a
+    /// custom counter at its limit and event weights past the supported range.
+    /// </summary>
+    private static CampaignReason? OutcomeRulesReason(CampaignState campaign, BattleState battle)
+    {
+        if (ResolveDeployment(campaign, battle).Rule is not { } deployment) return null;
+        var info = deployment.Debriefing;
+        string? reason = null;
+        foreach (var research in new[] { info.UnlockedResearch.Id, info.UnlockedResearchOnFailure.Id })
+            if (research.Length != 0 && reason is null) reason = ResearchReason(campaign, research);
+        if (reason is null)
+            foreach (var changes in new[]
+            {
+                new CustomCounterChange[] { new(info.CounterSuccess, true), new(deployment.CounterAll, true), new(info.DecreaseCounterSuccess, false), new(deployment.DecreaseCounterAll, false) },
+                [new(deployment.CounterFailure, true), new(deployment.CounterAll, true), new(deployment.DecreaseCounterFailure, false), new(deployment.DecreaseCounterAll, false)],
+            })
+                reason ??= campaign.CustomCounters.CapacityReason(changes, CampaignTimeTrigger.FiveSeconds);
+        // WeightedOptions::choose of the events: the total must fit the roll.
+        if (reason is null && (info.SuccessEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue || info.FailureEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue))
+            reason = "The deployment's event weights exceed the supported range.";
+        return reason is null ? null : new CampaignReason(DebriefingRefusalCode, reason);
+    }
+
+    /// <summary>
+    /// Whether the research can be granted whatever the debriefing does to the first base before the grant (<c>handleResearchUnlockedByMissions</c> works on <c>_bases.front()</c>):
+    /// the stores of that base change (the recoveries, the bounty and the craft's reequipment), so every item that a free research needs counts as uncertain, and a first base that
+    /// is defended may be lost, which hands the grant to the next base.
+    /// </summary>
+    private static string? ResearchReason(CampaignState campaign, string research)
+    {
+        var rules = campaign.Content.RuntimeRules;
+        if (campaign.BaseStates.Count > 1 && campaign.BaseStates[0].InBattlescape)
+            return "The deployment's research would be granted to another base if the defended first base is lost.";
+        List<RuleHandle<ItemRuleFamily>> uncertain = [];
+        foreach (var entry in rules.Research.Rules)
+            if (entry.Value.Cost == 0 && entry.Value.NeedItem && entry.Value.NeededItem is { } needed && rules.Items.TryGet(needed, out var item) && !uncertain.Contains(item)) uncertain.Add(item);
+        if (uncertain.Count == 0) return campaign.MissionResearch.GrantReason(research);
+        if (campaign.BaseStates.Count == 0 || !rules.Research.TryGet(research, out _)) return null;
+        // Each such item may or may not be in the first base's stores by then: the stock as it stands plus one is the most it can hold, and all of it may be missing.
+        var stocks = uncertain.ToDictionary(static item => item, item => campaign.BaseStates[0].Items.GetValueOrDefault(item) is var stock && stock < int.MaxValue ? stock + 1 : stock);
+        return campaign.MissionResearch.CreateForecast(firstBaseItems: stocks, uncertainFirstBaseItems: uncertain, firstBaseItemUncertainty: stocks).Advance(research);
     }
 
     /// <summary>The rows in <c>prepareDebriefing</c>'s order, with the abort's penalty added at once.</summary>
@@ -355,4 +423,7 @@ internal sealed class DebriefingMission
     public string Ufo { get; set; } = "NO_UFO";
     public string AlienRace { get; set; } = "STR_UNKNOWN";
     public int LootValue { get; set; }
+
+    /// <summary><c>MissionStatistics::success</c>, set by <c>prepareDebriefing</c>'s end.</summary>
+    public bool Success { get; set; }
 }
