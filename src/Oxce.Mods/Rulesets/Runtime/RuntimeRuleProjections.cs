@@ -510,6 +510,8 @@ public sealed record RuntimeSoldierRule(
     public IReadOnlyDictionary<string, short> MinimumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public IReadOnlyDictionary<string, short> MaximumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public int FemaleFrequency { get; init; } = 50;
+    /// <summary>RuleSoldier::getValue (<c>value</c>, 20): what a soldier is worth in the debriefing's scores, before his missions and rank are added.</summary>
+    public int Value { get; init; } = 20;
     public IReadOnlyList<RuntimeSoldierNamePool> NamePools { get; init; } = [];
     public RuntimeSoldierTemplate? SpawnedTemplate { get; init; }
     public IReadOnlyList<int> Salaries { get; init; } = [];

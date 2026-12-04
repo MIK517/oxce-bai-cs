@@ -115,7 +115,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::isInExitArea: the tile the unit stands on has this floor special type (a unit on no tile is in none).</summary>
-    private bool InExitArea(BattleUnit unit, int type) => unit.Position is { } at && Map.FloorSpecialType(Map.TileIndex(at)) == type;
+    internal bool InExitArea(BattleUnit unit, int type) => unit.Position is { } at && Map.FloorSpecialType(Map.TileIndex(at)) == type;
 
     /// <summary>
     /// BattlescapeGame::tallySummonedVIPs: each player-controlled VIP is lost when dead, else saved or lost by the escape type and where it stands. With no escape type a

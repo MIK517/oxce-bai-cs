@@ -135,6 +135,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // A visibility script that calls a binding the script host lacks is refused, as are the combat hooks and the stat bonuses written
             // as code (branch 8's).
             if (command is IBattleCommand && running.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
+            // The abort ends the battle, and the debriefing runs the soldiers' returnFromMissionUnit scripts.
+            if (command is AbortMission && running.ReturnFromMissionScriptRefusal(campaign.Content) is { } returning) return Blocked(returning);
             // A mind control runs the victim's time and energy recovery, whose scripts are branch 8's too.
             if (command is Attack { Kind: BattleAimKind.MindControl } &&
                 running.MindControlRecoveryRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)) is { } recovery) return Blocked(recovery);

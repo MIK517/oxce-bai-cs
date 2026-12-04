@@ -125,7 +125,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::isCosmetic: a unit rule's <c>cosmetic</c>.</summary>
-    private static bool IsCosmetic(BattleUnit unit) =>
+    internal static bool IsCosmetic(BattleUnit unit) =>
         unit.SoldierId is null && unit.UnitRule is { } rule && rule.Cosmetic;
 
     /// <summary>BattleUnit::getCapturable: a unit rule's <c>capturable</c>; soldiers are.</summary>

@@ -160,6 +160,8 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         return result;
     }
 
+    void ICampaignDebriefingWorld.IncreaseVehiclesLost() => _vehiclesLost = unchecked(_vehiclesLost + 1);
+
     string? ICampaignDebriefingWorld.AlienBaseInBattlescape() => _alienBases.Find(static alienBase => alienBase.InBattlescape)?.Race;
 
     void ICampaignDebriefingWorld.FinishAlienBase(bool destroy)

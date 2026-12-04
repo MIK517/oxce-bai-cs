@@ -53,6 +53,9 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
         "A unit's time, energy, health, mana, morale or stun recovery is scripted (the armor's or a soldier bonus's, or a global event); recovery scripts arrive with Phase 7 branch 8.");
 
+    internal static readonly CampaignReason ReturnFromMissionScriptUnsupported = new("battle.return-from-mission-script-unsupported",
+        "A soldier's armor, or a global event of the rules, binds a returnFromMissionUnit script, which the debriefing runs for each soldier who comes back; script bindings in battle arrive with Phase 7 branch 8.");
+
     internal static readonly CampaignReason AutoCombatUnsupported = new("battle.auto-combat-unsupported",
         "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");
 

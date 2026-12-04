@@ -60,6 +60,9 @@ internal interface ICampaignDebriefingWorld
     /// </summary>
     DebriefingUfo? ResolveUfo(bool aborted, bool anySurvivor, int craftBaseId);
 
+    /// <summary><c>SavedGame::increaseVehiclesLost</c>: a tank was destroyed (saved with the world).</summary>
+    void IncreaseVehiclesLost();
+
     /// <summary>The race of the alien base in the battlescape, or null for none.</summary>
     string? AlienBaseInBattlescape();
 
@@ -152,6 +155,8 @@ internal sealed partial class BattleDebriefing
 
     /// <summary>The reason the debriefing cannot be run now, or null; nothing has changed when it is not null.</summary>
     public static CampaignReason? Refusal(CampaignState campaign, BattleState battle) =>
+        // The units loop runs each returning soldier's returnFromMissionUnit script (S5a); a battle that reached its end without a gate (a restored save) is refused here.
+        battle.ReturnFromMissionScriptRefusal(campaign.Content) ??
         SoldierRecoveryReason(campaign, battle) ??
         // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
         (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint)) is { } reason

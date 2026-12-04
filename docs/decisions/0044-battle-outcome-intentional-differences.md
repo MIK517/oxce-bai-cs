@@ -105,6 +105,17 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 - **A vehicle that loads no clips is limited by the stores of vehicles only.** `reequipCraft` divides by `getVehicleClipsLoaded()`, which is the ammunition's clip size
   when either clip size is not positive (a division by zero for a size of 0 in the reference); the port skips the division. A negative size is the reference's own result: no vehicle is added.
 
+## The units loop (S5a)
+
+- **The stat string is not worked out.** `Soldier::calcStatString` sets a string the reference does not save and only the soldier screens show; Phase 8 computes it from the statistics
+  when it shows it (the mod's stat strings and the psi requirements are already projected for it).
+- **`returnFromMissionUnit` has its no-op default, and a battle that binds one is refused.** A soldier's armor with such a script, or a global event of that name, refuses the briefing
+  (`FirstTurnRefusal`), every end of turn (`TurnEndRefusal`), the abort and the debriefing with `battle.return-from-mission-script-unsupported`; script bindings in battle are branch 8's.
+- **A clip with no size does not divide a tank's fixed ammunition.** `unloadWeapon` divides the rounds by the ammunition's clip size when the weapon has one; for a clip size of 0 the
+  reference divides by zero and the port returns no clips.
+- **A debriefing with no base recovers nothing.** The reference dereferences the null base for the first item it recovers; every battle the campaign starts has a base, so the loop's recoveries are skipped
+  instead (and the iron man game with neither is already refused by S3).
+
 ## What is not decided here
 
 The plan names more differences that belong to later slices and are recorded when they are built: the ending that skips the debriefing and the permanent `battle.outcome-pending` hold (S7),

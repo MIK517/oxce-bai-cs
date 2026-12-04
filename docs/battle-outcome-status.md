@@ -17,7 +17,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | S2 abort and the other ends | Built and audited (2026-12-03) ([S2](#s2--abort-and-the-other-ends-2026-12-03)) |
 | S3 the debriefing up to the units loop | Built and audited (2026-12-04) ([S3](#s3--the-debriefing-up-to-the-units-loop-2026-12-04)) |
 | S4 the recovery routines | Built and audited (2026-12-04), findings closed ([S4](#s4--the-recovery-routines-2026-12-04)) |
-| S5a the units loop | Not started |
+| S5a the units loop | Built (2026-12-04), audit pending ([S5a](#s5a--the-units-loop-2026-12-04)) |
 | S5b the debriefing after the units loop | Not started |
 | S6 statistics, diaries and promotions | Not started |
 | S7 `FinishBattle` | Not started |
@@ -350,20 +350,58 @@ missing tank; and the refusal for a soldier rule that cannot be generated.
 Left for the owning slice: calling the routines from the units loop and the sweep (S5a, S5b), converting the rounds (S5b), `Base::cleanupPrisons` and the containment decision (S10a), the report's
 use of `ContainmentStates` and `MissingItems` (S7, S10b).
 
+## S5a — The units loop (2026-12-04)
+
+Reference: `DebriefingState.cpp` (`prepareDebriefing`'s units loop, `:1564-1782`), `BattleUnit.cpp` (`postMissionProcedures`, `improveStat`, `updateGeoscapeStats`,
+`hasGainedAnyExperience`, the soldier's `_value`), `Soldier.cpp` (`promoteRank`, `isWounded`, `setWoundRecovery`), `SavedGame.cpp` (`getSoldier`, `killSoldier`),
+`RNG.cpp` (the real-valued `generate`), `ModScript.h` (`returnFromMissionUnit`). Decision: [ADR 0044](decisions/0044-battle-outcome-intentional-differences.md) ("The units loop (S5a)").
+
+What the branch gained:
+- **`BattleDebriefing.ProcessUnits()`** (`BattleDebriefingLoop.cs`), called on the instance `PrepareToUnits` returns, runs the loop over `battle.Units` in list order with the base and craft
+  from `Site`:
+  - a dead unit: an alien killed by X-COM (the unit rule's value), a dead soldier (`STR_XCOM_OPERATIVES_KILLED` at minus his value, his mission and kill counts, the starting condition's armor
+    backup to the stores, the replaced and transformed armor cleared, `killSoldier(true)`), a tank (`STR_TANKS_DESTROYED`), a civilian (by who killed it; a cosmetic one costs nothing);
+  - a survivor of X-COM who stands in the entrance or is ignored (both, for a base defense, only when it was won), or whose battle is not aborted, or who stands in the exit of an aborted one:
+    `postMissionProcedures` for a soldier, his inventory recovered (`RecoverItems`), a tank back in the stores with the clips of its fixed weapons (`unloadWeapon`); any other survivor is
+    missing (`STR_XCOM_OPERATIVES_MISSING_IN_ACTION`, `PlayersSurvived` lowered, the soldier counted and buried as missing);
+  - a hostile unit that X-COM controls, or that surrendered (or a `FORCE_WIN_SURRENDER` battle that is not aborted and has a survivor), drops what it carries and goes to `RecoverAlien`;
+  - a neutral unit (unless the deployment ignores living civilians): killed when an aborted battle failed or nobody survived, else saved (`STR_CIVILIANS_SAVED`, `RecoverCivilian`); resummoned fake
+    and cosmetic civilians score nothing.
+- **`postMissionProcedures`**: the wound recovery is drawn first (a real between half and one and a half of the health lost, truncated), then the experience becomes statistics in the
+  reference's order (bravery by a draw against the experience, then reactions, firing, melee, throwing, psi skill, psi strength, mana if the mod trains it first) up to the soldier rule's caps; any
+  experience (throwing only with the extended award system) promotes a rookie when the rule allows and grows time units, health, mana (if secondary), strength and stamina by a draw; an armor with
+  `instantWoundRecovery` zeroes the recovery after its draw; the recovery, the missing mana and health (the mod's replenish switches) are set and a wounded soldier leaves training. The instance keeps
+  `SoldierStats` (name and growth of each statistic), `KilledInAction`, `MissingInAction` and `Promoted` (above squaddie) for S6, `PlayersInExitArea2` for S5b's lost craft. A destroyed tank raises the world's saved `vehiclesLost` (`ICampaignDebriefingWorld.IncreaseVehiclesLost`, written and read like `craftLostDogfight`). The loop runs once (a second call throws).
+- **The campaign** (`CampaignDebriefingUnits.cs`): `ChangeSoldier` (a soldier at a base or in the memorial, as `getSoldier` finds him) and `KillSoldierInDebriefing` (`killSoldier(true)`: a soldier
+  at a base is buried in the default armor; one in the memorial already is put back in it, with no replaced or transformed armor). `RuntimeSoldierRule.Value` (the rule's `value`, 20) is projected.
+- **The returnFromMissionUnit refusal** (`BattleState.ReturnFromMissionScriptRefusal`, `battle.return-from-mission-script-unsupported`): at the briefing, every end of turn, the abort and
+  `BattleDebriefing.Refusal`.
+- Not ported (ADR 0044): the soldier's stat string (presentation). The returnFromMissionUnit refusal is deliberately wider than the call site (every soldier unit, dead and missing too).
+
+Tests (`BattleDebriefingUnitsTests`, 15): the survivor's statistics under the replayed stream (the draws' order after the wound draw, the caps, the promotion, the growth report); instant wound
+recovery with one draw and a statistic at its cap; a wounded soldier leaving training and the replenish switch; promotion of a rookie only; a dead soldier at the base and one dead in the battle
+(memorial, armor, backup armor to the stores, counts); a missing soldier and one in the exit after an abort; a tank back with its clips and one destroyed; an alien controlled, surrendered and
+forced to surrender, and the abort's cases; civilians saved (with a scientist recovered), killed by a failed abort, ignored by a deployment, killed by X-COM or the aliens and cosmetic; and the
+refusal at the briefing, end of turn, abort and debriefing for an armor script and for a global event.
+
+Left for the owning slice: the lost craft, the failed VIP count, the lost base, the sweep over the tiles, the conversion of the rounds and the rest of `prepareDebriefing` (S5b), the soldiers'
+diaries and promotions (S6), the calls `FinishBattle` makes (S7).
+
+- **Audit closure (S5a, M6):** `ALostBaseDefenseCapturesNoAlienAsItsBaseIsDestroyed` runs the same X-COM controlled alien standing in the entrance of an aborted battle, which a plain mission brings back and a base defense (`_destroyBase`, base in the battle, no craft) does not; removing `&& !DestroyBase` from the units loop's first capture branch fails it. The `_destroyBase` on the surrender branch is implied by `!Aborted` (the destruction needs an abort). The non-recoverable corpse, no-survivor and carried-off-the-map cases are covered by the other alien tests.
+
 ## Next
 
-1. **S5a, the units loop** (`docs/phase-7-plan.md`, slice S5a): `prepareDebriefing`'s `:1564-1782` on the instance S3 and S4 leave. What S4 leaves to build on:
-   `RecoverItems(items, base, craft)`, `RecoverAlien`, `RecoverCivilian`, `AddItemsToBaseStores` (a handle) and `ReequipCraft(base, craftIndex)`, which the loop calls with the base
-   and craft from `Site` (find the craft by its type and ID: IDs repeat across types); the loop's `addItemsToBaseStores(..., false)` for the replaced armor, the vehicles' fixed ammunition and the tanks
-   takes the handle too (`CampaignState.AddToStores` is the plain add). `PlayersSurvived` is for the loop to lower for the missing. The state the later slices read: `Rounds` and the three medikit counts
-   (S5b), `ContainmentStates` and `MissingItems` (S7's report, S10a, S10b). The draws are the loop's: each survivor's `postMissionProcedures`, then the recovery's (transformations, a civilian recovered as
-   a soldier).
-2. **S5b to S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order, which tests drive directly. S7 registers `FinishBattle` over it, calls
-   `BattleDebriefing.Refusal` before it changes anything (the exit writes no save when it is refused), and replaces `battle.outcome-unsupported` (still the hold for commands and saves with an
-   outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b retires it. S9 and S10b are the client (the abort window from
-   `QueryAbort`, the crash screen); S10a is the containment decision. S11 is the acceptance and records the timings.
-3. **Open refusals this branch carries on:** `battle.outcome-unsupported` (S7), the client's `OutcomeCode` (S9), surrender's effect on the units loop (S5a; `recoverAlien`'s surrendered score is done),
-   `oxceAutomaticPromotions` (S6; it and `fieldPromotions` join `CampaignOptions` there), `oxceAutoSell` (Phase 8), `battle.debriefing-unsupported` (kept as what the debriefing's later slices add to; it is
-   checked once, before any change) and the branch's own list in "Refusals this branch adds". Still missing from S4 on: `Base::cleanupPrisons`, `postMissionProcedures`, `SoldierDiary::updateDiary`,
-   `handlePromotions` and `nextStage`. S7's `FinishBattle` calls `FinishBattleUnits` for every outcome but the crash before the debriefing (S2's record).
+1. **S5b, the debriefing after the units loop** (`docs/phase-7-plan.md`, slice S5b): `prepareDebriefing`'s `:1783-2283` on the instance S3, S4 and S5a leave. What S5a leaves to build on:
+   `ProcessUnits()` has run, so `PlayersSurvived` is lowered for the missing and `PlayersInExitArea2` counts those who came back (the lost craft test reads it: no one back after an abort, or no
+   survivor); `RecoverItems`, `RecoverAlien`, `RecoverCivilian`, `AddItemsToBaseStores` (a handle) and `ReequipCraft(base, craftIndex)` take the base and craft from `Site` (find the craft by its type
+   and ID: IDs repeat across types; `ProcessUnits` shows the lookup). `DestroyBase` is S3's (the aborted base defense); S5b adds the lost battle's. The state the later slices read: `Rounds` and the
+   three medikit counts (S5b converts them), `ContainmentStates` and `MissingItems` (S7's report, S10a, S10b), `SoldierStats`, `KilledInAction`, `MissingInAction` (soldier IDs) and `Promoted` (S6).
+2. **S6 to S11 in the plan's order.** S3–S6 build the state-level entry `BattleDebriefing` in `prepareDebriefing`'s order, which tests drive directly (`PrepareToUnits`, then `ProcessUnits`). S7 registers
+   `FinishBattle` over it, calls `BattleDebriefing.Refusal` before it changes anything (the exit writes no save when it is refused), and replaces `battle.outcome-unsupported` (still the hold for
+   commands and saves with an outcome pending, and the client's `OutcomeCode`) with `battle.outcome-pending`. S8a needs S7's interim refusal in place, and S8b retires it. S9 and S10b are the client
+   (the abort window from `QueryAbort`, the crash screen); S10a is the containment decision. S11 is the acceptance and records the timings.
+3. **Open refusals this branch carries on:** `battle.outcome-unsupported` (S7), the client's `OutcomeCode` (S9), `oxceAutomaticPromotions` (S6; it and `fieldPromotions` join `CampaignOptions` there),
+   `oxceAutoSell` (Phase 8), `battle.return-from-mission-script-unsupported` (branch 8's, built by S5a), `battle.debriefing-unsupported` (kept as what the debriefing's later slices add to; it is checked
+   once, before any change) and the branch's own list in "Refusals this branch adds". Still missing: `Base::cleanupPrisons`, `SoldierDiary::updateDiary`, `handlePromotions` and `nextStage`. S7's
+   `FinishBattle` calls `FinishBattleUnits` for every outcome but the crash before the debriefing (S2's record).
 4. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

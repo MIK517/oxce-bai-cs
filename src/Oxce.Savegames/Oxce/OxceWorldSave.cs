@@ -48,6 +48,7 @@ public static partial class OxceSaveAdapter
             Strategy = ReadAlienStrategy(body),
             GeneratedEvents = ReadIntMap(body, "generatedEvents"),
             CraftLostDogfight = body.ReadInt32("craftLostDogfight", 0),
+            VehiclesLost = body.ReadInt32("vehiclesLost", 0),
             DeploymentRequest = body.TryGet("oxcePortDeploymentRequest", out var request) && request is YamlMappingNode requestMap
                 ? ReadDeploymentRequest(requestMap, markers) : null,
         };

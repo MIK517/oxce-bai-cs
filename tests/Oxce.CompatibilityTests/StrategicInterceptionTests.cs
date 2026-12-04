@@ -268,6 +268,18 @@ public sealed class StrategicInterceptionTests
     }
 
     [Fact]
+    public void TheVehiclesLostCounterIsSavedWithTheWorldAndReloaded()
+    {
+        // SavedGame::_vehiclesLost (the debriefing's destroyed tanks) is read from the save and written back, as craftLostDogfight is.
+        var (content, campaign, _) = Create();
+        var snapshot = campaign.Capture();
+        Assert.Equal(0, snapshot.World.VehiclesLost);
+        var loaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot with { World = snapshot.World with { VehiclesLost = 3 } }), content, 7, "vehicles.sav").Campaign;
+        Assert.Equal(3, loaded.Capture().World.VehiclesLost);
+        Assert.Equal(3, Reload(content, loaded, 7, "vehicles-again.sav").Capture().World.VehiclesLost);
+    }
+
+    [Fact]
     public void CrewWhoFailTheEvacuationRollDieWithTheCraftAndJoinTheMemorial()
     {
         // Craft::evacuateCrew with a 0% survival chance, then SavedGame::killSoldier for the crew left aboard.

@@ -348,6 +348,7 @@ internal sealed partial class BattleState
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
+        if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
@@ -453,6 +454,20 @@ internal sealed partial class BattleState
             if (owner?.Status == BattleUnitStatus.IgnoreMe) continue;
             if (HasRuleScript(content, "items", item.ItemType, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// <c>BattleUnit::postMissionProcedures</c> runs the armor's <c>returnFromMissionUnit</c> script (and the global events of that name) for each soldier who comes back from the battle,
+    /// which ends in any outcome the battle reaches; script bindings in battle are branch 8's. The port ports the procedure with the script's no-op default, so a battle whose soldiers
+    /// wear an armor with such a script, or whose rules bind such an event, is refused where the battle begins, at every end of turn and at an abort, and again by the debriefing.
+    /// The check is deliberately wider than the call site (the reference runs the script only for a soldier who returns): it covers every soldier unit, the dead and missing too, because a refusal must come before the battle's end.
+    /// </summary>
+    internal CampaignReason? ReturnFromMissionScriptRefusal(RuntimeContent content)
+    {
+        if (HasEventPlan(content, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
+        foreach (var unit in _units)
+            if (unit.SoldierId is not null && HasRuleScript(content, "armors", unit.ArmorId, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
         return null;
     }
 

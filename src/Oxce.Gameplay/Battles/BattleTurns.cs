@@ -80,6 +80,7 @@ internal sealed partial class BattleState
     internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
+        if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         if (VisibilityScriptRefusal(content) is { } visibility) return visibility;

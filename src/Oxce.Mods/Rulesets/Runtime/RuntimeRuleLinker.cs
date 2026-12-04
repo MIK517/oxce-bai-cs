@@ -366,6 +366,7 @@ public static class RuntimeRuleLinker
                 TrainingStatCaps = rule.Value.TrainingStatCaps.Values,
                 DogfightExperience = rule.Value.DogfightExperience.Values,
                 FemaleFrequency = rule.Value.Integers["femaleFrequency"],
+                Value = rule.Value.Integers["value"],
                 NamePools = options.SoldierNamePools.GetValueOrDefault(rule.Id) ?? [],
                 SpawnedTemplate = RuntimeSoldierTemplateLoader.Read(rule.Value.SpawnedSoldierTemplate),
                 RankCount = rule.Value.RankStrings.Count,
