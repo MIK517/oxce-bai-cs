@@ -62,7 +62,7 @@ internal sealed partial class BattleState
     /// SavedBattleGame::isAborted: the mission was aborted (the abort window, or the turn limit's FORCE_ABORT and FORCE_LOSE). Runtime state: the pending outcome that
     /// carries it is never saved, and the next stage clears it.
     /// </summary>
-    internal bool Aborted { get; private set; }
+    internal bool Aborted { get; set; }
 
     /// <summary>The side whose turn follows the current one: X-COM, then the aliens, then the neutral side.</summary>
     internal BattleFaction NextSide => Side switch

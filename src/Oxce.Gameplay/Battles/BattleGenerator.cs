@@ -95,20 +95,7 @@ internal static class BattleGenerator
             : battle.MinShade != -1 && request.Shade < battle.MinShade ? battle.MinShade
             : battle.MaxShade != -1 && request.Shade > battle.MaxShade ? battle.MaxShade
             : request.Shade;
-        var terrainScript = PickOne(terrain.MapScripts, terrain.MapScript, random);
-        var script = rules.Battle.MapScripts.GetValueOrDefault(terrainScript);
-        var scriptId = terrainScript;
-        var deployScript = PickOne(battle.MapScripts, battle.MapScript, random);
-        if (rules.Battle.MapScripts.TryGetValue(deployScript, out var deploymentScript))
-        {
-            script = deploymentScript;
-            scriptId = deployScript;
-        }
-        else if (deployScript.Length != 0)
-        {
-            throw new MapGenerationException($"Map generator encountered an error: {deployScript} script not found.");
-        }
-        if (script is null) throw new MapGenerationException($"Map generator encountered an error: {terrainScript} script not found.");
+        var (script, scriptId) = ResolveScript(rules, terrain, battle, random);
         var globeTerrain = GlobeTerrain(rules, request, terrain, random);
         var inputs = Inputs(campaign, request, deployment);
         IRandomSource mapRandom = random;
@@ -143,6 +130,28 @@ internal static class BattleGenerator
         if (loader.TryLoadVoxelData(out var voxels) is { } voxelReason) throw new MapGenerationException(voxelReason);
         state.VoxelData = voxels;
         return new(state, generated, inputs, terrain, id, deployment);
+    }
+
+    /// <summary>
+    /// The map script of a stage: the terrain's pick, replaced by the deployment's pick when it names a script (the reference draws both picks, the terrain's first); a
+    /// deployment script or a terrain script the mod lacks is a failed generation.
+    /// </summary>
+    internal static (RuntimeMapScript Script, string Id) ResolveScript(RuntimeRuleCatalog rules, RuntimeTerrain terrain, RuntimeDeploymentBattle battle, IRandomSource random)
+    {
+        var terrainScript = PickOne(terrain.MapScripts, terrain.MapScript, random);
+        var script = rules.Battle.MapScripts.GetValueOrDefault(terrainScript);
+        var scriptId = terrainScript;
+        var deployScript = PickOne(battle.MapScripts, battle.MapScript, random);
+        if (rules.Battle.MapScripts.TryGetValue(deployScript, out var deploymentScript))
+        {
+            script = deploymentScript;
+            scriptId = deployScript;
+        }
+        else if (deployScript.Length != 0)
+        {
+            throw new MapGenerationException($"Map generator encountered an error: {deployScript} script not found.");
+        }
+        return script is null ? throw new MapGenerationException($"Map generator encountered an error: {terrainScript} script not found.") : (script, scriptId);
     }
 
     private const string BaseDefenseMissionType = "STR_BASE_DEFENSE";
@@ -200,7 +209,7 @@ internal static class BattleGenerator
     /// and the objective type and count when the map has map parts of that special type (all of them, or the required
     /// number when fewer).
     /// </summary>
-    private static void SetupObjectives(BattleState state, RuntimeDeploymentBattle battle, RuntimeRuleCatalog rules)
+    internal static void SetupObjectives(BattleState state, RuntimeDeploymentBattle battle, RuntimeRuleCatalog rules)
     {
         state.BughuntMode = false;
         state.BughuntMinTurn = battle.BughuntMinTurn > 0 ? battle.BughuntMinTurn : rules.Campaign.BughuntMinTurn;
@@ -251,7 +260,7 @@ internal static class BattleGenerator
     }
 
     /// <summary>The map blocks' items, created in loadMAP's order (their fuse timers, ammo quantities and loaded ammo).</summary>
-    private static void CreateMapItems(BattleState state, RuntimeRuleCatalog rules, IRandomSource random, IReadOnlyList<BattleMapItem> items)
+    internal static void CreateMapItems(BattleState state, RuntimeRuleCatalog rules, IRandomSource random, IReadOnlyList<BattleMapItem> items)
     {
         var equipment = new UnitEquipment(state, rules, random);
         var created = new List<BattleItem>(items.Count);
@@ -336,13 +345,13 @@ internal static class BattleGenerator
     }
 
     /// <summary>BattlescapeGenerator::setDepth: the deployment's depth range wins over the terrain's.</summary>
-    private static int PickDepth(RuntimeDeploymentBattle battle, RuntimeTerrain terrain, IRandomSource random) =>
+    internal static int PickDepth(RuntimeDeploymentBattle battle, RuntimeTerrain terrain, IRandomSource random) =>
         battle.MaximumDepth > 0 ? MonthlyCycle.Generate(random, battle.MinimumDepth, battle.MaximumDepth)
         : terrain.MaximumDepth > 0 ? MonthlyCycle.Generate(random, terrain.MinimumDepth, terrain.MaximumDepth)
         : 0;
 
     /// <summary>getRandomMapScript: one of the list when it is not empty, else the single script.</summary>
-    private static string PickOne(IReadOnlyList<string> choices, string single, IRandomSource random) =>
+    internal static string PickOne(IReadOnlyList<string> choices, string single, IRandomSource random) =>
         choices.Count != 0 ? choices[random.NextInclusive(0, choices.Count - 1)] : single;
 
     /// <summary>generateMap's globe terrain: with a craft, the globe texture's pick at the craft, if that terrain exists.</summary>

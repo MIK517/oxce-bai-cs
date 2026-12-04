@@ -239,9 +239,13 @@ internal sealed partial class BattleState
         return null;
     }
 
-    /// <summary>BattleUnit's <c>_specab</c>: the armor's, or when it has none the unit rule's (a soldier has no unit rule).</summary>
-    private int SpecialAbilityOf(BattleUnit unit)
+    /// <summary>
+    /// BattleUnit's <c>_specab</c>: the armor's, or when it has none the unit rule's (a soldier has no unit rule); after a next-stage armor change only the new armor's
+    /// (<c>updateArmorFromNonSoldier</c> has no fallback, which the constructor restores at the next load).
+    /// </summary>
+    internal int SpecialAbilityOf(BattleUnit unit)
     {
+        if (unit.SpecialAbilityAfterArmorChange is { } changed) return changed;
         var armor = ArmorOf(unit).SpecialAbility;
         if (armor != 0 || unit.SoldierId is not null) return armor;
         return unit.UnitRule is { } rule ? rule.SpecialAbility : 0;

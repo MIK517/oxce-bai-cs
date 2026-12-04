@@ -39,32 +39,32 @@ internal sealed partial class BattleState
     public string MissionType { get; internal set; }
 
     public string DeploymentId { get; }
-    public BattleMap Map { get; }
+    public BattleMap Map { get; private set; }
     public int Width => Map.Width;
     public int Length => Map.Length;
     public int Height => Map.Height;
     public int TurnLimit { get; internal set; }
     public int ChronoTrigger { get; internal set; }
-    public int CheatTurn { get; }
+    public int CheatTurn { get; internal set; }
 
     /// <summary>The terrain the map was generated with (SavedBattleGame's terrain for later stages and scripts).</summary>
-    public string TerrainId { get; init; } = "";
+    public string TerrainId { get; internal set; } = "";
 
     /// <summary>SavedBattleGame::getLastUsedMapScript.</summary>
-    public string MapScriptId { get; init; } = "";
+    public string MapScriptId { get; internal set; } = "";
 
     /// <summary>
     /// SavedBattleGame::getAlienCustomDeploy and getAlienCustomMission (setAlienCustom in run): the request's alien custom
     /// deployment and mission, empty when there is none. Briefing, debriefing and nextStage read them.
     /// </summary>
-    public string AlienCustomDeploy { get; init; } = "";
-    public string AlienCustomMission { get; init; } = "";
+    public string AlienCustomDeploy { get; internal set; } = "";
+    public string AlienCustomMission { get; internal set; } = "";
 
     /// <summary>SavedBattleGame::getDepth: 0 above water, otherwise the underwater depth.</summary>
     public int Depth { get; internal set; }
 
     /// <summary>SavedBattleGame::getGlobalShade (0-15).</summary>
-    public int GlobalShade { get; init; }
+    public int GlobalShade { get; internal set; }
 
     /// <summary>SavedBattleGame::getSelectedUnit: the first X-COM unit placed, or null.</summary>
     public int? SelectedUnitId { get; internal set; }
@@ -501,11 +501,11 @@ internal sealed partial class BattleUnit
     public int? SoldierId { get; init; }
 
     /// <summary>The armor the unit fights in (after transformations and replacements) and its size and movement type.</summary>
-    public string ArmorId { get; init; } = "";
+    public string ArmorId { get; internal set; } = "";
 
     /// <summary>The geoscape soldier's own armor when the battle armor differs (transformed or replaced), else "".</summary>
-    public string OriginalArmorId { get; init; } = "";
-    public int ArmorSize { get; init; } = 1;
+    public string OriginalArmorId { get; internal set; } = "";
+    public int ArmorSize { get; internal set; } = 1;
     public int MovementType { get; set; }
 
     /// <summary>BattleUnit::getDirection (0-7).</summary>

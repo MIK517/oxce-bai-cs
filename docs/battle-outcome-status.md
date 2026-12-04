@@ -21,7 +21,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | S5b the debriefing after the units loop | Built (2026-12-04), audit pending ([S5b](#s5b--the-debriefing-after-the-units-loop-2026-12-04)) |
 | S6 statistics, diaries and promotions | Built (2026-12-04), audited, findings closed ([S6](#s6--statistics-diaries-and-promotions-2026-12-04)) |
 | S7 `FinishBattle` | Built (2026-12-04), audit findings closed ([S7](#s7--finishbattle-2026-12-04)) |
-| S8a multi-stage missions, the battle's part | Not started |
+| S8a multi-stage missions, the battle's part | Built (2026-12-04), audit findings closed ([S8a](#s8a--multi-stage-missions-the-battles-part-2026-12-04)) |
 | S8b multi-stage missions, the new stage | Not started |
 | S9 battlescape client, the end | Not started |
 | S10a after the debriefing, the rules (containment) | Not started |
@@ -499,13 +499,61 @@ rules; the containment refresh (`RefreshContainment`: room, limits enforced and 
 Not tested: the containment refresh as the reference needs it (a sale from the debriefing between the recovery and the OK click; the port runs it at once, so only `RefreshContainment` itself is tested), a `regionList` or `randomMultiSoldiers` event drawing in the
 trial (the stream is put back; only the failing event's draw is checked), `CampaignSdlCommand`'s closure beyond its one call (the helper it calls is tested), a save before the battle's end reloaded and finished, and the next stage. The recovered-items page reproduces the reference's order quirk (a vehicle's ammunition listed before the vehicle still shows), untested.
 
+## S8a — Multi-stage missions, the battle's part (2026-12-04)
+
+Reference: `BattlescapeGenerator.cpp` (`nextStage`, `:237-622`; `setDepth`, `setupObjectives`), `BattlescapeState.cpp` (`finishBattle`, `:3537-3616`), `BattleUnit.cpp` (`goToTimeOut`, `removeSpecialWeapons`, `isInExitArea`),
+`SavedBattleGame.cpp` (`resetTurnCounter`, `applyEnviroEffects`, `removeItem`). Status: built, audit findings closed.
+
+What the branch gained:
+- **`BattleNextStage.Run`** (`BattleNextStage.cs`), the whole of what `finishBattle` and `nextStage` do before the new units are placed, on a battle the caller owns (a copy; nothing adopts it until S8b): `FinishBattleUnits`, the mission type becomes
+  the next stage, `NextStageUnits`, `NextStageItems`, the custom deployment's and mission's next stages (`NextOf`: "" when there is none or the mod lacks it), the stage deployment (`getDeployment(missionType, true)`, or the custom mission's), the turn limit,
+  chrono trigger and cheat turn, the terrain pick (the first draw; a deployment with no terrain refuses), `setDepth`'s next-stage form (the terrain's range always draws), the enviro effects (the three condition draws, reset to none without effects), the map script
+  (`BattleGenerator.ResolveScript`, the terrain's pick then the deployment's), the map (`BattleMapGenerator.Generate` with no craft, no UFO and no starting condition, the deployment's custom UFO) swapped in with `BattleState.ReplaceMap`, the ambience, the map
+  block items (`BattleGenerator.CreateMapItems`) and the objectives (`SetupObjectives`). It returns `BattleNextStageResult`: the deployment, the terrain, the deployment's shade (the global shade is set by S8b after the units are placed, `:767`), the items that
+  go to the next stage's craft tile (`takeToNextStage`, in the reference's order) and the generated map.
+- **`BattleState.NextStageUnits`** (`BattleNextStageUnits.cs`): living X-COM units drop the units they carry; a unit past its out threshold falls (`InstaFalling`), drops its inventory and leaves one body item per tile it covers; every alien, civilian and, after an
+  abort, X-COM unit outside the exit area (standing or lying) goes to timeout (`GoToTimeOut`: the status, and an X-COM unit's stun of at least its health) with its AI and visible lists cleared; a live hostile unit under its own control is counted (`aliensAlive`) and one
+  mind-controlled or surrendering drops its inventory; every unit leaves the map. The banned armors: all banned X-COM units but the first go to timeout, the first too unless every X-COM unit left is banned, when it is stunned instead (three times its health).
+  **`NextStageItems`**: the sort of `nextStage` (recoverable or soldier-body items nobody holds and not primed: all of it when no alien is left or the chrono trigger wins, else by tile; special weapons follow an active owner; items of a unit in timeout or of a player-faction
+  owner stay; loaded ammo goes with its weapon, before it; the rest is removed), the special weapons of units out of the game dropped, `resetTurnCounter` (turn 0, X-COM's side, before the game, no cheating).
+- **`BattleNextStage.Trial`**: `BattleFinish.Refusal` now calls it for a next stage with a count other than zero. It restores a copy of the battle, runs `Run` on it with the stream put back afterwards and returns `battle.generation-failed` for what the reference throws on
+  (a missing script, no terrain, a failed map), and the plain `battle.next-stage-unsupported` for a stage that generates (S8b adopts it). Without the terrain files the refusal is the plain one.
+- **Changes to the battle state:** `Map` is replaced through `ReplaceMap` only; `TerrainId`, `MapScriptId`, `AlienCustomDeploy`, `AlienCustomMission`, `GlobalShade` (S8b) and `CheatTurn` are settable, and `Aborted` too (the copy carries the live battle's).
+  `BattleGenerator.ResolveScript`, `CreateMapItems`, `SetupObjectives`, `PickOne` and `PickDepth` are internal for the stage.
+- **Left to S8b:** `setAborted(false)`, the shade, the X-COM units placed (a spawn node or near a friend), the carried items on the craft tile (`TakeToNextStage`), the race, the civilians and aliens, the music, the light, the copy adopted, the soldiers' armor and the briefing.
+  The stage's `Phase` and the new-stage lighting are S8b's too.
+- **The armor transformation** (`BattleNextStageArmor.cs`, `:556-592`): `BattleState.TransformNextStageArmors` runs in `ApplyEnviroEffects` after the three condition draws, over every unit that began on X-COM's side and wears an armor the stage's environment names (it
+  draws nothing from the game stream; the recolor uses the battle's own `Seedless`, as the reference's `RNG::seedless`). A soldier: `ChangeSoldierArmor(id, target, transformed: true)` (the campaign is changed only when S8b adopts the stage) and the unit takes the constructor's numbers for the
+  new armor through `BattleUnit.UpdateArmorFrom` (`ArmorId`, `ArmorSize` and `OriginalArmorId` have an internal setter now; armor, size, movement, move costs, vision, statistics, sides, recolor and banned flag, time units and energy full, health and mana only capped, morale, stun and the rest kept),
+  then `UnitEquipment.ReplaceSpecialWeapons` (`removeSpecialWeapons`, `setSpecialWeapon`: the old items leave with their ammunition, new ones get new IDs). Any other X-COM unit (a tank): the same without the soldier and the weapons. A target armor the mod lacks cannot reach here
+  (the rule load refuses it); the code still refuses it as a generation failure.
+- **Carried unit and the exit test (settled):** the reference's `isInExit` reads `getTile(u->getPosition())`, and picking a unit up sets its position to `invalid` (`TileEngine.cpp:5782`, set again to the tile when it is dropped, `:5773`), so a carried unit is in no exit area; the port's
+  `RestingPosition` (null while carried) is the same. A soldier carrying one is dropped at his feet first (the reference's first loop), so it lies where he stands. Tested.
+
+Tests (`BattleNextStageTests`, 19, on the `Areas` arena with `BattleNextStage.Run` on a restored copy): a won stage (the living and their things stay, recoverable items go on, a body goes home, a primed grenade is lost, units off the map, turn reset, a new map and
+the stream used); an alien left (timeout, its AI gone, and its things staying; the entrance item home, the exit item on, other tiles conditional, none on no tile); a loaded weapon and its ammo together; an abort (the soldier outside the exit and an outside soldier in timeout and
+knocked out, the one in the exit and everyone without an abort going on); banned armors (one among free, all banned, none in the condition's list); a unit past its threshold falling with its things sorted and a body made; a carried body dropped; the chrono trigger's auto win; the
+custom deployment and mission moving to their next stages and to none; the stage's turn limit, size, terrain, script and objectives; the same stream making the same stage; the trial refusing a stage with no terrain with the stream, the map, the units and the items unchanged, and
+refusing a stage that generates with the stream unchanged; the armor transformation (a soldier's new armor with health and mana capped, full time units and energy, new sides and statistics, morale and stun kept, the old special weapon gone and the soldier's change recorded; the same armor
+still making the special weapons again with new IDs; a tank's armor without the soldier record or new items; the live battle, the stream and the units unchanged by the trial); a carried unconscious unit outside the exit against a lying one inside and one a soldier puts down in the exit; a surrendering
+and a mind-controlled alien dropping its weapon and not counting as fighting; a special weapon going on with an active owner and removed with a fallen one.
+
+The audit's findings are closed (`BattleNextStageStageTests`, 11 more tests): a transformed unit's special ability is the new armor's alone (`BattleUnit.SpecialAbilityAfterArmorChange`, not saved, so a load brings the unit rule's back as the reference's constructor does); the stage's draws
+(terrain, the terrain's depth range even at 0, the three conditions) replayed against the reference's order on 24 streams; the deployment's environment over the terrain's and the terrain's when none is named, and the reset to none; the deployment's depth range over the terrain's;
+the refusals for a missing deployment, an unsupported size, a missing terrain, a missing script and a map that fails to generate, and for a missing soldier or target armor; the unresearched item going home in a won stage; an END_POINT body going on or staying conditional; a soldier with no recorded
+original armor remembering the one he wore; the trial answering any exception of the port's own (`InvalidOperationException`, `ArgumentException`, `KeyNotFoundException`, `InvalidDataException`, `IndexOutOfRangeException`, from the restore too) with `battle.next-stage-unsupported` and its text instead of leaving the finish command.
+`ReplaceMap` clears `CraftInventoryTile` (S8b recomputes it). A mod whose armor lists too few corpses leaves no body for a fallen unit, as the casualties and the debriefing do (ADR 0041).
+
+Not tested: the map items created for the stage (the fixture's blocks have none), the stage's map-script pick order against the deployment's (the fixture's scripts are single, so they draw nothing), a falling unit's loaded ammunition, a next stage the mod lacks (the rule load refuses it, so `NextOf`'s guard is unreachable),
+a transformation for a unit with no unit rule (the restore refuses it first) and Cydonia's first stage (the tests use the synthetic `Areas` arena). The armor test fixture gives the soldier's armor the melee RAM, because the psi amp of the base rules needs psi skill.
+
 ## Next
 
-1. **S8a, multi-stage missions, the battle's part** (`docs/phase-7-plan.md`, slice S8a): `finishBattle`'s next-stage branch and `BattlescapeGenerator::nextStage` up to the objectives, as a state-level entry on a copy of the battle. S7 left the hook:
-   `BattleFinish.Refusal` returns `battle.next-stage-unsupported` for a deployment with a next stage and a count other than zero (not for the crash); S8a keeps that refusal, S8b retires it. `FinishDeployment` in `BattleFinish.cs` already finds the
-   deployment of `finishBattle`.
-2. **S8b to S11 in the plan's order.** S9 and S10b are the client (the abort window from `QueryAbort`, the crash screen, the debriefing's windows from `MissionDebriefed`; S9 also retires the client's `OutcomeCode`); S10a is the containment decision (the
+1. **S8b** (`docs/phase-7-plan.md`, slice S8b): everything under "Left to S8b" in the S8a section, the adoption (the copy replaces the live battle; the soldiers' armor from `SoldierArmors` is applied to the campaign soldiers, remembering the armor each wore as `transformedArmor` only
+   if none is remembered yet, unlike the first stage's `CampaignBattles.ChangeArmor`, which overwrites; the stage's briefing) and retiring `battle.next-stage-unsupported` (`BattleFinish.Refusal` calls `BattleNextStage.Trial`, whose last line is the refusal to replace). The stage's units part
+   continues `BattleNextStage.Run` after `SetupObjectives` (`BattlescapeGenerator.cpp:623-769`); `BattleNextStageResult` holds what it needs (the deployment, the terrain, the shade, `TakeToNextStage`). The units of a transformed armor already stand in the copy with the new armor (a non-soldier's special ability is `SpecialAbilityAfterArmorChange`, which a capture does not keep: adopting the copy must carry it over or accept the reference's load quirk); `ReplaceMap` left `CraftInventoryTile` empty for S8b to set.
+2. **S9 to S11 in the plan's order.** S9 and S10b are the client (the abort window from `QueryAbort`, the crash screen, the debriefing's windows from `MissionDebriefed`; S9 also retires the client's `OutcomeCode`); S10a is the containment decision (the
    report's `ContainmentStates` holds the refreshed states, `RecoveredItems` the third page and `StoresOverfull` the stores' window; a state of 2 becomes the pending decision, and `CleanupPrisons` is still missing); S11 is the acceptance and records the timings.
 3. **Open refusals this branch carries on:** `battle.next-stage-unsupported` (S8b), the client's `OutcomeCode` (S9), `oxceAutoSell` (Phase 8), `battle.return-from-mission-script-unsupported` (branch 8's), `battle.debriefing-unsupported` (checked once, before any change,
-   and now also for an event that cannot run and for the equipment option) and the branch's own list in "Refusals this branch adds". Still missing: `Base::cleanupPrisons` and `nextStage`.
+   and now also for an event that cannot run and for the equipment option) and the branch's own list in "Refusals this branch adds". Still missing: `Base::cleanupPrisons` and the new stage's units (S8b).
 4. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

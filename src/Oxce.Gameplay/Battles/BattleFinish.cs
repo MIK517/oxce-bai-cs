@@ -35,7 +35,7 @@ internal static class BattleFinish
     {
         if (outcome.Crash) return BattleDebriefing.Refusal(campaign, battle);
         var deployment = FinishDeployment(campaign, battle);
-        if (deployment is not null && deployment.Debriefing.NextStage.Id.Length != 0 && outcome.Count != 0) return BattleFlowReasons.NextStageUnsupported;
+        if (deployment is not null && deployment.Debriefing.NextStage.Id.Length != 0 && outcome.Count != 0) return BattleNextStage.Trial(campaign, battle, deployment.Debriefing.NextStage.Id);
         return EndingVideo(campaign, deployment, outcome) is not null ? null : BattleDebriefing.Refusal(campaign, battle, summonedRemoved: true);  // finishBattle removes the summoned X-COM units before the debriefing counts the survivors.
     }
 
