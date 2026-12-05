@@ -323,7 +323,7 @@ public sealed class BattleDebriefingUnitsTests
     [InlineData(true)]
     public void ADeadSoldierIsScoredCountedAndBuriedInHisDefaultArmorWithHisBackupArmorReturnedToTheStores(bool diedInBattle)
     {
-        var arena = Open(adjust: Stats(Plain(), static personal => personal with { ReplacedArmor = "SUIT", TransformedArmor = "SUIT", Kills = 2 }), edit: WithAlienValue(7));
+        var arena = Open(adjust: Stats(Plain(), static personal => personal with { ReplacedArmor = "SUIT", TransformedArmor = "SUIT", Kills = 2, EquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 0, 0, [], 0, false)] }), edit: WithAlienValue(7));
         var soldier = arena.Soldier;
         var supply = Stored(arena, "SUPPLY");
         soldier.Kills = 3;
@@ -342,6 +342,8 @@ public sealed class BattleDebriefingUnitsTests
         var buried = Assert.Single(snapshot.DeadSoldiers, candidate => candidate.Soldier.Id == soldier.SoldierId).Soldier;
         var dead = buried.Personal!;
         Assert.Equal((1, 5, "", ""), (dead.Missions, dead.Kills, dead.ReplacedArmor, dead.TransformedArmor));
+        // Soldier::die clears his equipment layout, as the save writes him.
+        Assert.Empty(dead.EquipmentLayout);
         // Buried in the default armor of his rule, whichever armor the battle had him in.
         Assert.Equal(arena.Rules.Armors.GetExternalId(arena.Rules.Soldiers.GetRequiredValue(buried.RuleId).Armor), dead.Armor);
     }

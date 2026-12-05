@@ -175,6 +175,9 @@ public sealed class PrivateBattleSaveTests
         var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
             OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
         Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
+        // Phase 7 branch 7 S11: the battle is aborted when it has no outcome and finished; the debriefing's state is checked and its save reads back.
+        BattleAcceptanceFinish.Finish(label, campaign, battle, live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source),
+            text => OxceSaveAdapter.Load(text, name, content, new SplitMix64RandomSource(1), options).Campaign);
     }
 
     // BattleUnit::save writes turnsSinceSpotted, turnsLeftSpottedForSnipers and turnsSinceStunned twice, the first two
@@ -235,7 +238,7 @@ public sealed class PrivateBattleSaveTests
     private static string Normalized(YamlMappingNode node) =>
         YamlSemanticNormalizer.NormalizeToJson(new YamlDocumentSet("battle.yaml", [new YamlDocument(node, node.Span)]));
 
-    private static (RuntimeContent Content, IBattleTerrainFiles Files, OxceSaveLoadOptions Options) Load(string installation, string master, string addOn)
+    internal static (RuntimeContent Content, IBattleTerrainFiles Files, OxceSaveLoadOptions Options) Load(string installation, string master, string addOn)
     {
         var cacheDirectory = Directory.CreateTempSubdirectory("oxce-private-battle-save-cache-");
         try

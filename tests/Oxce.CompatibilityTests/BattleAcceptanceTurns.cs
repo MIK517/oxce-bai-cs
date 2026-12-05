@@ -37,7 +37,7 @@ internal static class BattleAcceptanceTurns
         true;
 #endif
 
-    private static readonly object Gate = new();
+    internal static readonly object Gate = new();
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions Compact = new() { IncludeFields = true };
 
@@ -350,7 +350,7 @@ internal static class BattleAcceptanceTurns
     }
 
     /// <summary>Reads the artifact at <paramref name="path"/> (an unreadable or missing one starts empty), changes it with <paramref name="change"/> and writes the result back.</summary>
-    private static void Merge<T>(string path, Func<T> empty, Func<T, T> change)
+    internal static void Merge<T>(string path, Func<T> empty, Func<T, T> change)
     {
         T held;
         try { held = File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path)) ?? empty() : empty(); }

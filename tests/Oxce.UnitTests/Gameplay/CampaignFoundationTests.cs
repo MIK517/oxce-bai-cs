@@ -138,18 +138,26 @@ public sealed class CampaignFoundationTests
         var populated = CampaignFactory.Create(
             content, Request(), new SplitMix64RandomSource(7), new FixedClock());
         var snapshot = populated.Capture();
-        var campaign = CampaignState.Restore(snapshot with
+        // GC.GetAllocatedBytesForCurrentThread counts whole allocation contexts, so one run can read up to a context
+        // (8 KiB) above what the ticks allocate, depending on where the thread's context stood. The smallest of a few
+        // identical runs is the ticks' own allocation; a per-tick allocation would raise every run.
+        var allocated = long.MaxValue;
+        CampaignState campaign = null!;
+        CampaignCommandResult result = null!;
+        int ticks = 0;
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            Bases = snapshot.Bases.Select(state => state with { Crafts = [], Soldiers = [], Transfers = [] }).ToArray()
-        }, content, new SplitMix64RandomSource(7));
-        campaign.Execute(new AdvanceCampaignTime(1));
-        // Up to the month boundary: the month tick is staged and opens the monthly report (branch 6 S3).
-        var ticks = TicksBeforeMonth(campaign.Time);
-        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-
-        var result = campaign.Execute(new AdvanceCampaignTime(ticks));
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            campaign = CampaignState.Restore(snapshot with
+            {
+                Bases = snapshot.Bases.Select(state => state with { Crafts = [], Soldiers = [], Transfers = [] }).ToArray()
+            }, content, new SplitMix64RandomSource(7));
+            campaign.Execute(new AdvanceCampaignTime(1));
+            // Up to the month boundary: the month tick is staged and opens the monthly report (branch 6 S3).
+            ticks = TicksBeforeMonth(campaign.Time);
+            var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            result = campaign.Execute(new AdvanceCampaignTime(ticks));
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - allocatedBefore);
+        }
         var advanced = Assert.Single(result.Events.OfType<CampaignTimeAdvanced>());
         Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
         Assert.InRange(allocated, 0, 16_384);

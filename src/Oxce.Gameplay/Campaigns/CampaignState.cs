@@ -309,7 +309,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     /// <summary>
     /// SavedGame::killSoldier with resetArmor and Soldier::die: the soldier leaves its base for the memorial in
-    /// its rule's default armor, without craft, training, wounds or recovery, dated now.
+    /// its rule's default armor, without craft, training, wounds, recovery or equipment layout (the save writes none for him), dated now.
     /// </summary>
     internal void KillSoldier(BaseState owner, SoldierState soldier, bool resetArmor = true, Battles.BattleUnitKillSnapshot? cause = null)
     {
@@ -330,6 +330,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             ManaMissing = 0,
             HealthMissing = 0,
             Recovery = 0,
+            EquipmentLayout = [],
         };
         _deadSoldiers.Add(new DeadSoldierSnapshot(
             new SoldierSnapshot(rules.Soldiers.GetExternalId(soldier.Rule), soldier.Id) { PreservationKey = soldier.PreservationKey, Personal = personal },

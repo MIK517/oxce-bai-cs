@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 410 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 413 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -1495,12 +1495,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 410 files.
+`tests/Oxce.CompatibilityTests` - 413 files.
 
 ### `Oxce.CompatibilityTests`
 
 - `BattleAcceptanceCombat` (internal class) [BattleAcceptanceCombat.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceCombat.cs) - Phase 7 branch 5 S11: the scripted combat of the acceptance battles.
 - `BattleAcceptanceDriver` (internal class) [BattleAcceptanceDriver.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs) - Phase 7 branch 4 S11: the scripted soldier of the acceptance battles.
+- `BattleAcceptanceFinish` (internal class) [BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs) - Phase 7 branch 7 S11: the end of the acceptance battles.
 - `BattleAcceptanceTurns` (internal class) [BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
@@ -1509,7 +1510,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>401 test classes</summary>
+<details><summary>403 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1559,6 +1560,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleLineOfFireTests` ([BattleLineOfFireTests.cs](../tests/Oxce.CompatibilityTests/BattleLineOfFireTests.cs))
 - `BattleMeleeTests` ([BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs))
 - `BattleMovementGroundworkTests` ([BattleMovementGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleMovementGroundworkTests.cs))
+- `BattleMultiStageAcceptanceTests` ([BattleMultiStageAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/BattleMultiStageAcceptanceTests.cs))
 - `BattleNextStageAdoptionTests` ([BattleNextStageAdoptionTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageAdoptionTests.cs))
 - `BattleNextStageDeploymentTests` ([BattleNextStageDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageDeploymentTests.cs))
 - `BattleNextStageStageTests` ([BattleNextStageStageTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageStageTests.cs))
@@ -1624,6 +1626,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))
 - `PresentationRulesFixtureTests` ([PresentationRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PresentationRulesFixtureTests.cs))
 - `PrivateBattleGenerationTests` ([PrivateBattleGenerationTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationTests.cs))
+- `PrivateBattleOutcomeAcceptanceTests` ([PrivateBattleOutcomeAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceTests.cs))
 - `PrivateBattleSaveTests` ([PrivateBattleSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSaveTests.cs))
 - `PrivateCampaignSaveTests` ([PrivateCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateCampaignSaveTests.cs))
 - `PrivateCatCorpusTests` ([PrivateCatCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateCatCorpusTests.cs))
@@ -2120,12 +2123,20 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceDriver.Timing` (record) - The cost of the queries and the field of view on one battle, in microseconds (medians) of a Debug build.
 - members: `Walk`, `Record`, `Measure`, `AssertSameSight`, `RequireLaterBranch`, `OpenDoor`
 
+### [tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs)
+
+- `BattleAcceptanceFinish` (class) - Phase 7 branch 7 S11: the end of the acceptance battles.
+- `BattleAcceptanceFinish.Outcome` (record) - What finishing the battle did: `Ended` is "debriefed", "next stage", "ending", "refused: code" or "not finishable: code".
+- `BattleAcceptanceFinish.Timing` (record) - The cost of `FinishBattle` in microseconds in the build that ran (`Build`), for a battle of `Tiles` tiles and `Units` units.
+- `BattleAcceptanceFinish.StageTiming` (record) - The cost of generating a next stage: as the trial the command makes first and as the whole command (which makes it again for real).
+- members: `Finish`, `AnswerContainment`, `RecordStage`
+
 ### [tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs)
 
 - `BattleAcceptanceTurns` (class) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
 - `BattleAcceptanceTurns.Outcome` (record) - What the turns did, counted from the events the rules raised (not as one viewer saw them) and from the units' state.
 - `BattleAcceptanceTurns.Timing` (record) - The cost of the end turn command, with the AI's turn in it, in microseconds in the build that ran (`Build`): the first turn, the median a...
-- members: `Play`, `ForgetWhatTheSaveDrops`
+- members: `Gate`, `Play`, `ForgetWhatTheSaveDrops`
 
 ### [tests/Oxce.CompatibilityTests/BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs)
 
