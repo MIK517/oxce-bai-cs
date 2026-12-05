@@ -85,6 +85,8 @@ internal static class CampaignPreflightOrder
     public const int MonthlyReport = 110;
     // This tick's event windows follow the report and precede the windows its five-second level opens.
     public const int EventWindows = 112;
+    // A pending containment decision holds time like a window of the debriefing does (ADR 0044).
+    public const int ContainmentDecision = 113;
     public const int Interceptions = 120;
     public const int Battle = 121;
     public const int Landings = 122;

@@ -50,7 +50,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         registry.Command<AcknowledgeCampaignEvent>(_ => AcknowledgeEvent());
         // time1Month queues the monthly report before this tick's events, so the report is answered first.
         registry.CommandGate(command => _eventWindows.Count != 0 &&
-            command is not (AcknowledgeCampaignEvent or AcknowledgeMonthlyReport or AdvanceCampaignTime)
+            command is not (AcknowledgeCampaignEvent or AcknowledgeMonthlyReport or AdvanceCampaignTime or Contracts.ManageContainment or Contracts.CleanupPrisons)
             ? new CampaignCommandResult([new CampaignActionBlocked(EventWindowOpen)]) : null);
         registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", (next, _) =>
             _eventWindows.Count != 0 && next != _eventWindowTick ? EventWindowOpen : null);

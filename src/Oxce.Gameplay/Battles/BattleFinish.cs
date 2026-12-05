@@ -152,6 +152,8 @@ internal static class BattleFinish
             {
                 campaign.RemoveWoundedFromCrafts(owner);
                 RefreshContainment(campaign, owner, containment);
+                // A prison type still overfull is the decision that holds time and saves until the aliens fit (S10a).
+                campaign.RaiseContainmentDecisions(owner, containment);
                 // The stores' window: the event may have added items.
                 storesOverfull = campaign.Options.StorageLimitsEnforced && campaign.StoresOverfull(owner, 0);
             }

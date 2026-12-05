@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 334 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 336 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 408 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 409 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -367,7 +367,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 334 files.
+`src/Oxce.Gameplay` - 336 files.
 
 ### `Oxce.Gameplay`
 
@@ -425,6 +425,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignTimeAdvanced` (record) [CampaignCommands.cs](../src/Oxce.Gameplay/Campaigns/CampaignCommands.cs)
 - `StartingBasePlaced` (record) [CampaignCommands.cs](../src/Oxce.Gameplay/Campaigns/CampaignCommands.cs)
 - `CampaignCommandResult` (record) [CampaignCommands.cs](../src/Oxce.Gameplay/Campaigns/CampaignCommands.cs)
+- `CampaignState` (class) [CampaignContainment.cs](../src/Oxce.Gameplay/Campaigns/CampaignContainment.cs) - The pending containment decision (Phase 7 branch 7 S10a, ADR 0044): after the debriefing's `btnOkClick` refresh, each prison type still o...
 - `CampaignDifficulty` (enum) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `CampaignOptions` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `CampaignOptionField` (class) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs) - One `CampaignOptions` field: its external key, whether it is a number or a flag, and whether it is a reference user option (fixed by mods...
@@ -848,6 +849,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `AdvanceClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - A manual advance under the host's pause policy: refused while a player covers the geoscape or the clock is halted.
 - `ClockChanged` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - The clock's speed or running state changed: another client may show it.
 - `HostNotice` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - What one host pump left for a player: the events of a clock step or a dogfight step the host ran (with the command that ran), and the fai...
+- `ContainmentSelection` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - One alien item (`Item`, its string ID) and how many of it a containment decision's command takes.
+- `ManageContainment` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - The containment screen's OK and Sell buttons (`ManageAlienContainmentState::dealWithSelectedAliens`) for a pending containment decision (...
+- `CleanupPrisons` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - The containment screen's cleanup button (`Base::cleanupPrisons`): the prison type's interrogations are cancelled (the scientists freed, t...
+- `ContainmentAlienRow` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A row of the containment screen's list: the alien item (or the research that holds one with none in the stores), how many are stored and...
+- `ContainmentDecisionView` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A pending containment decision as the containment screen shows it (`ManageAlienContainmentState::resetListAndTotals`): the space the pris...
+- `IContainmentQuery` (interface) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - The campaign's pending containment decisions, by ID.
+- `ContainmentManaged` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A containment decision answered by `ManageContainment`: what was sold (`Proceeds`, the funds gained) and whether the decision closed.
+- `PrisonsCleaned` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A prison type cleaned up by `CleanupPrisons`, and whether the decision closed.
+- `ContainmentDecisionClosed` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A containment decision closed by a command other than the screen's own two (Phase 6's transfer that made the prison type fit): the client...
 - `PlayerId` (record struct) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A player of the host's session (ADR 0037).
 - `IActorCommandTarget` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A command target that also learns who sent the command.
 - `IHostRoutedCommands` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A layer under the session that originates commands of its own (extensions).
@@ -1481,7 +1491,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 408 files.
+`tests/Oxce.CompatibilityTests` - 409 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1495,7 +1505,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>399 test classes</summary>
+<details><summary>400 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1519,6 +1529,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleClientMovementTests` ([BattleClientMovementTests.cs](../tests/Oxce.CompatibilityTests/BattleClientMovementTests.cs))
 - `BattleClientTurnTests` ([BattleClientTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleClientTurnTests.cs))
 - `BattleCombatGroundworkTests` ([BattleCombatGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatGroundworkTests.cs))
+- `BattleContainmentTests` ([BattleContainmentTests.cs](../tests/Oxce.CompatibilityTests/BattleContainmentTests.cs))
 - `BattleDamageTests` ([BattleDamageTests.cs](../tests/Oxce.CompatibilityTests/BattleDamageTests.cs))
 - `BattleDebriefingFinishTests` ([BattleDebriefingFinishTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingFinishTests.cs))
 - `BattleDebriefingRecoveryTests` ([BattleDebriefingRecoveryTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingRecoveryTests.cs))

@@ -160,7 +160,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             throw new ArgumentException($"Unsupported campaign command '{command.GetType().Name}'.",
                 nameof(command));
         }
-        return _handlers.CommandGate(command) ?? handler(command);
+        var result = _handlers.CommandGate(command) ?? handler(command);
+        // A command that makes the prison type fit (the containment screen's Transfer) closes its decision.
+        return _containmentDecisions.Count != 0 ? CloseContainmentAfter(result) : result;
     }
 
     /// <summary>
