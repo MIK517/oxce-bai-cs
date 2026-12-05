@@ -9,7 +9,7 @@ namespace Oxce.Engine.Battlescape;
 /// What the windows after the debriefing need beyond the battle's queries (Phase 7 branch 7 S10b): the pending containment decisions, the open event windows, a base's name, the base screens (the stores' sell
 /// screen and the containment's transfer screen are Phase 6's, opened on a base) and the rules the event window reads.
 /// </summary>
-public sealed record BattleAfterHooks(IContainmentQuery Containment, ICampaignEventWindowQuery EventWindows, Func<int, string> BaseName, Action<int> OpenBase, Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog? Rules);
+public sealed record BattleAfterHooks(IContainmentQuery Containment, ICampaignEventWindowQuery EventWindows, Func<int, string> BaseName, Action<int> OpenBase, Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog? Rules, Func<int?> FirstBaseId);
 
 /// <summary>
 /// What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and

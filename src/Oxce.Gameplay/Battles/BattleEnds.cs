@@ -7,7 +7,7 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The ends of a battle (Phase 7 branch 7 S2): the abort window's numbers and command (<c>AbortMissionState</c>), and the part of <c>BattlescapeState::finishBattle</c>
 /// that changes the battle before the debriefing (the borrowed equipment dropped, <c>tallySummonedVIPs</c>, <c>removeSummonedPlayerUnits</c>). The outcome itself is
-/// recorded by <see cref="RecordOutcome"/>; <c>FinishBattle</c> (a later slice) consumes it.
+/// recorded by <see cref="RecordOutcome"/>; <c>FinishBattle</c> consumes it (the abort, the aliens' crash and the end of a turn all record one).
 /// </summary>
 internal sealed partial class BattleState
 {

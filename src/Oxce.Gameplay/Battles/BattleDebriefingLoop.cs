@@ -38,8 +38,6 @@ internal sealed partial class BattleDebriefing
 
     private bool _unitsProcessed;
 
-    private const int RankSquaddie = 1;
-
     /// <summary>
     /// The units loop, on the instance <see cref="PrepareToUnits"/> returns. The base and craft are the ones whose people fought; a debriefing with no base (which no battle the
     /// campaign starts has) recovers nothing.
@@ -54,8 +52,9 @@ internal sealed partial class BattleDebriefing
         var ignoreLivingCivilians = Deployment?.Debriefing.IgnoreLivingCivilians == true;
         foreach (var unit in _battle.Units.ToArray())
         {
-            var personal = unit.SoldierId is { } id ? _campaign.BattleSoldier(id)?.Personal : null;
-            var value = UnitValue(unit, personal);
+            var geoscape = unit.SoldierId is { } id ? _campaign.BattleSoldier(id) : null;
+            var personal = geoscape?.Personal;
+            var value = UnitValue(unit, geoscape);
             if (unit.Status == BattleUnitStatus.Dead) DeadUnit(unit, personal, owner, value);
             else if (unit.OriginalFaction == BattleFaction.Player) XcomSurvivor(unit, personal, owner, craft, value);
             else if (unit.OriginalFaction == BattleFaction.Hostile && (!Aborted || _battle.InExitArea(unit, StartPoint)) && !DestroyBase &&
@@ -71,12 +70,12 @@ internal sealed partial class BattleDebriefing
     }
 
     /// <summary>The unit's score (<c>BattleUnit::getValue</c>): a soldier's rule value, his missions and a rank bonus; any other unit's rule value.</summary>
-    private int UnitValue(BattleUnit unit, SoldierPersonalState? personal)
+    private int UnitValue(BattleUnit unit, BattleSoldier? soldier)
     {
         if (unit.SoldierId is null) return StrategicUnit(unit)?.Value ?? 0;
-        if (personal is null || !_rules.Soldiers.TryGet(unit.UnitType, out var handle)) return 0;
-        var bonus = personal.Rank switch { 2 => 1, 3 => 3, 4 => 6, 5 => 10, _ => 0 };
-        return unchecked(_rules.Soldiers[handle].Value.Value + personal.Missions + bonus);
+        if (soldier is null || !_rules.Soldiers.TryGet(soldier.SoldierType, out var handle)) return 0;
+        var bonus = soldier.Personal.Rank switch { 2 => 1, 3 => 3, 4 => 6, 5 => 10, _ => 0 };
+        return unchecked(_rules.Soldiers[handle].Value.Value + soldier.Personal.Missions + bonus);
     }
 
     private void DeadUnit(BattleUnit unit, SoldierPersonalState? personal, CampaignState.BaseState? owner, int value)
@@ -253,14 +252,13 @@ internal sealed partial class BattleDebriefing
 
         var extended = _rules.Campaign.Combat.ExtendedExperienceAwardSystem;
         var rank = soldier.Personal.Rank;
-        var promotedAbove = false;
         if (experience.Bravery != 0 || experience.Reactions != 0 || experience.Firing != 0 || experience.PsiSkill != 0 || experience.PsiStrength != 0 || experience.Melee != 0 ||
             extended && experience.Throwing != 0 || experience.Mana != 0)
         {
             if (rank == 0 && rule.AllowPromotion && (rule.RankStrings.Count == 0 || rank < rule.RankStrings.Count - 1))
             {
+                // Soldier::promoteRank records only a promotion above squaddie, and a rookie becomes a squaddie: nothing is added to _promoted here.
                 rank++;
-                promotedAbove = rank > RankSquaddie;
             }
             void Grow(string key, int divisor)
             {
@@ -291,7 +289,6 @@ internal sealed partial class BattleDebriefing
                 changed = changed with { ReturnToTrainingWhenHealed = changed.Training || changed.ReturnToTrainingWhenHealed, Training = false };
             return changed;
         });
-        if (promotedAbove) _promoted.Add(id);
         _soldierStats.Add(new DebriefingStatGrowth(soldier.Personal.Name,
             BattleUnitStats.Keys.ToDictionary(static key => key, key => Get(key) - old.GetValueOrDefault(key), StringComparer.Ordinal)));
     }

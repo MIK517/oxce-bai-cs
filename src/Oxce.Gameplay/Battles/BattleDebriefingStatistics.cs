@@ -186,7 +186,7 @@ internal sealed partial class BattleDebriefing
             if (dead.Id == bestId.GetValueOrDefault(rank))
                 _campaign.ChangeSoldier(dead.SoldierId.Value, personal => personal with { Diary = personal.Diary.WithCounter("bestOfRank", bestScore.GetValueOrDefault(rank)) });
             if (dead.Id == overallId)
-                _campaign.ChangeSoldier(dead.SoldierId.Value, personal => personal with { Diary = personal.Diary.WithCounter("bestSoldier", overall != 0 ? 1 : 0) });
+                _campaign.ChangeSoldier(dead.SoldierId.Value, personal => personal with { Diary = personal.Diary.WithCounter("bestSoldier", overall) });
         }
     }
 

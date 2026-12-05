@@ -16,15 +16,15 @@ namespace Oxce.Engine.Battlescape;
 public sealed class BattleAfterScreen : BattleScreenBase
 {
     public const string GlobalCode = "containment.global-unsupported (Phase 8, GlobalAlienContainmentState)";
-    public const string FollowUpCode = "event.follow-ups-unsupported (Phase 8, the event's cutscene and Ufopaedia articles; Phase 6's sell screen for the storage-exceeded warning)";
-    public const char CancelKey = '', SellKey = 'v', TransferKey = 't', CleanupKey = 'c', GlobalKey = 'g', KillKey = 'k';
+    public const string FollowUpCode = "event.follow-ups-unsupported (Phase 8, the event's cutscene and Ufopaedia articles)";
+    public const char CancelKey = '\u001b', SellKey = 'v', TransferKey = 't', CleanupKey = 'c', GlobalKey = 'g', KillKey = 'k';
 
     private const int WindowX = 160, WindowY = 100, ButtonsY = 180, ButtonHeight = 12, FirstRow = 56;
 
     /// <summary>A window of the sequence.</summary>
     public enum Window { Notice, Stores, Containment, MissingItems, Promotions, Event }
 
-    private sealed record Step(Window Kind, string Text = "", int DecisionId = 0);
+    private sealed record Step(Window Kind, string Text = "", int DecisionId = 0, int BaseId = 0);
 
     private readonly MissionDebriefReport _report;
     private readonly List<Step> _steps = [];
@@ -39,7 +39,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
         var hooks = context.After!;
         if (!report.DestroyBase)
         {
-            if (report.StoresOverfull) _steps.Add(new(Window.Stores, Format(Context.Localize("STR_STORAGE_EXCEEDED"), hooks.BaseName(report.BaseId))));
+            if (report.StoresOverfull) _steps.Add(new(Window.Stores, Format(Context.Localize("STR_STORAGE_EXCEEDED"), hooks.BaseName(report.BaseId)), BaseId: report.BaseId));
             var decisions = hooks.Containment.QueryContainmentDecisions();
             foreach (var (type, state) in report.ContainmentStates.OrderByDescending(static pair => pair.Key).Select(static pair => (pair.Key, pair.Value)))
             {
@@ -175,7 +175,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
                 buttons.Add((tr("STR_OK"), 8, 40, (char)0, () =>
                 {
                     // The sell screen is Phase 6's base screen on this base; it returns here when closed.
-                    Context.After!.OpenBase(_report.BaseId);
+                    Context.After!.OpenBase(step.BaseId);
                     _waitingForBase = true;
                 }
                 ));
@@ -229,9 +229,11 @@ public sealed class BattleAfterScreen : BattleScreenBase
         {
             List<string> left = [];
             if (acknowledged.Cutscene is not null) left.Add("cutscene " + acknowledged.Cutscene);
-            if (acknowledged.StorageExceeded) left.Add("storage exceeded");
             if (acknowledged.BonusResearchName.Length != 0 || acknowledged.ResearchName.Length != 0) left.Add("Ufopaedia articles");
             if (left.Count != 0) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": " + string.Join(", ", left)));
+            // GeoscapeEventState::btnOkClick's sell screen with its warning, for the first base: the stores window again, ahead of the articles' notice.
+            if (acknowledged.StorageExceeded && Context.After!.FirstBaseId() is { } first)
+                _steps.Insert(_index + 1, new(Window.Stores, Format(Context.Localize("STR_STORAGE_EXCEEDED"), Context.After.BaseName(first)), BaseId: first));
         }
         Advance();
     }

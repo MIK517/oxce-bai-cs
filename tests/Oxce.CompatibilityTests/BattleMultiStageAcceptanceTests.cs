@@ -133,6 +133,18 @@ public sealed class BattleMultiStageAcceptanceTests
         StrategicWorldTestSupport.AssertContinuesLike(arena.Campaign, restored, 1);
     }
 
+    /// <summary>
+    /// <c>Assert.Equivalent</c> ignores list order, which the reference defines on both sides: a save writes the live order and the load sorts each item list by ID (<c>SavedBattleGame.cpp:386-397</c>).
+    /// The reloaded lists hold the live lists' items sorted by ID, in that order.
+    /// </summary>
+    internal static void AssertItemListsAreTheLiveOnesSortedById(BattleSnapshot live, BattleSnapshot reloaded)
+    {
+        static int[] Ids(IEnumerable<BattleItemSnapshot> items) => [.. items.Select(static item => item.Id)];
+        Assert.Equal(Ids(live.Items).Order(), Ids(reloaded.Items));
+        Assert.Equal(Ids(live.RecoverConditional).Order(), Ids(reloaded.RecoverConditional));
+        Assert.Equal(Ids(live.RecoverGuaranteed).Order(), Ids(reloaded.RecoverGuaranteed));
+    }
+
     [Fact]
     public void TheSecondStageSavedInItsFirstTurnReloadsAndPlaysTheNextTurnAlike()
     {
@@ -146,6 +158,7 @@ public sealed class BattleMultiStageAcceptanceTests
         var live = Live(arena);
         var reloaded = (CampaignBattles)restored.GetQuery<IBattleQuery>()!;
         Assert.Equivalent(BattleSaveUnitTests.SightFree(BattleSaveUnitTests.Loaded(snapshot.Battle!)), BattleSaveUnitTests.SightFree(restored.Capture().Battle!), strict: true);
+        AssertItemListsAreTheLiveOnesSortedById(snapshot.Battle!, restored.Capture().Battle!);
         Assert.Equal((live.Phase, live.Turn, live.Side), (reloaded.Battle!.Phase, reloaded.Battle.Turn, reloaded.Battle.Side));
 
         // Both play the same turn: the soldier ends it, the aliens play, and the same events follow.

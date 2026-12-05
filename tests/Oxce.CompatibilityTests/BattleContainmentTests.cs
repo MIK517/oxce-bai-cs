@@ -216,6 +216,10 @@ public sealed class BattleContainmentTests
         var before = arena.Campaign.Capture();
         Assert.Equal("containment.price-unavailable", Refusal(arena.Campaign, Take(1, true, ("ALIEN", 2))));
         Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
+        // The kill is refused when live aliens sell and no corpses are kept, so the decision stays until a transfer or a cleanup answers it, holding the saves meanwhile.
+        Assert.Equal("containment.kill-unavailable", Refusal(arena.Campaign, Take(1, false, ("ALIEN", 2))));
+        Assert.NotNull(arena.Campaign.QuerySaveRefusal());
+        Assert.Single(Pending(arena.Campaign));
     }
 
     [Fact]

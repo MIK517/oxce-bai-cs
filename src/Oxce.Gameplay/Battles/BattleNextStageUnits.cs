@@ -194,7 +194,7 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// The new stage's map takes the battle's place: the aggregate (units, items, counters, recovery lists) stays and the tiles, nodes and map data sets are the new ones.
-    /// A trial copy's only; the units stand on no tile when it runs.
+    /// Runs on the stage's copy of the battle (the trial's, then the one adopted); the units stand on no tile when it runs.
     /// </summary>
     internal void ReplaceMap(BattleMap map)
     {

@@ -111,6 +111,7 @@ public sealed class BattleFinishTests
     {
         // oxceAlternateCraftEquipmentManagement would move a wounded soldier's reserved equipment off his craft, which the port does not keep.
         var arena = Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithLayout(OnTheCraft())));
+        arena.Soldier.Health -= 1;
         Win(arena);
         var before = arena.Campaign.Capture();
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, Refusal(arena.Campaign, new FinishBattle()));
@@ -372,6 +373,7 @@ public sealed class BattleFinishTests
         Assert.Null(pending.Campaign.Capture().Battle);
 
         var refused = Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithLayout(OnTheCraft())));
+        refused.Soldier.Health -= 1;
         Win(refused);
         Assert.Contains("equipment", Oxce.Gameplay.Sessions.HostSaveGuard.FinishPendingBattle(refused.Campaign), StringComparison.Ordinal);
         Assert.NotNull(refused.Battle.PendingOutcome);
@@ -420,7 +422,13 @@ public sealed class BattleFinishTests
     {
         var option = WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithLayout(OnTheCraft()));
         var withLayout = Open(adjust: option);
+        // A soldier who fought unhurt is not wounded when the debriefing ends: nothing moves off his craft.
+        Assert.Null(BattleDebriefing.Refusal(withLayout.Campaign, withLayout.Battle));
+        withLayout.Soldier.Health -= 1;
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(withLayout.Campaign, withLayout.Battle)!.Code);
+        // One who was wounded before the battle leaves the craft too, whether or not he fought.
+        var wounded = Open(adjust: snapshot => option(snapshot) with { Bases = [.. option(snapshot).Bases.Select(static owner => owner with { Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { Recovery = 5 } })] })] });
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(wounded.Campaign, wounded.Battle)!.Code);
         // No layout: the move takes nothing.
         var bare = Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, OnTheCraft()));
         Assert.Null(BattleDebriefing.Refusal(bare.Campaign, bare.Battle));

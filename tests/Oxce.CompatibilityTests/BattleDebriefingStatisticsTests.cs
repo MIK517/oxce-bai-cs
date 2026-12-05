@@ -332,7 +332,7 @@ public sealed class BattleDebriefingStatisticsTests
         var dead = Assert.Single(arena.Campaign.Capture().DeadSoldiers).Soldier.Personal!;
         // His diary has not got this mission yet: its score is added to his total, which is the mission's own (the alien's 40, less 21 for the soldier: 20 and a sergeant's 1).
         Assert.Equal(rank == 0 ? 20 : 19, debriefing.Total);
-        Assert.Equal(awarded ? (19, 1) : (0, 0), (dead.Diary.Counter("bestOfRank"), dead.Diary.Counter("bestSoldier")));
+        Assert.Equal(awarded ? (19, 19) : (0, 0), (dead.Diary.Counter("bestOfRank"), dead.Diary.Counter("bestSoldier")));
     }
 
     [Fact]
@@ -635,8 +635,8 @@ public sealed class BattleDebriefingStatisticsTests
         }
         Done(arena);
         var dead = arena.Campaign.Capture().DeadSoldiers.ToDictionary(static entry => entry.Soldier.Id, static entry => entry.Soldier.Personal!.Diary);
-        // The sergeant is the unit the best sergeant and the best soldier are given to; the squaddie gets the best of his rank (the earlier sergeant's score counts for every rank) but not the overall.
-        Assert.Equal((100, 1), (dead[arena.Soldier.SoldierId!.Value].Counter("bestOfRank"), dead[arena.Soldier.SoldierId.Value].Counter("bestSoldier")));
+        // The sergeant is the unit the best sergeant and the best soldier are given to (the best overall score itself, an integer in the reference); the squaddie gets the best of his rank (the earlier sergeant's score counts for every rank) but not the overall.
+        Assert.Equal((100, 100), (dead[arena.Soldier.SoldierId!.Value].Counter("bestOfRank"), dead[arena.Soldier.SoldierId.Value].Counter("bestSoldier")));
         Assert.Equal((100, 0), (dead[70].Counter("bestOfRank"), dead[70].Counter("bestSoldier")));
         Assert.Equal((0, 0), (dead[900].Counter("bestOfRank"), dead[900].Counter("bestSoldier")));
     }

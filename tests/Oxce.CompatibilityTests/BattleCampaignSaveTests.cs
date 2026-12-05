@@ -179,6 +179,32 @@ public sealed class BattleCampaignSaveTests
     }
 
     [Fact]
+    public void TheDiaryKeepsTheBestSoldierScoreAsAnIntegerAndTheGlobeTrotterAsAFlag()
+    {
+        // SoldierDiary's _bestSoldier is an int (awardBestOverall(score)), _globeTrotter a bool.
+        var (campaign, battle) = Started();
+        var soldierId = Assert.Single(battle.Units, static unit => unit.Faction == BattleFaction.Player).SoldierId!.Value;
+        var snapshot = AtFirstTurn(campaign);
+        snapshot = snapshot with
+        {
+            Bases = [snapshot.Bases[0] with
+            {
+                Soldiers = [.. snapshot.Bases[0].Soldiers.Select(soldier => soldier.Id != soldierId ? soldier : soldier with
+                {
+                    Personal = soldier.Personal! with { Diary = soldier.Personal.Diary.WithCounter("bestSoldier", 100).WithCounter("globeTrotter", 1) },
+                })],
+            }, .. snapshot.Bases.Skip(1)],
+        };
+        var text = OxceSaveAdapter.EmitNewCampaign(snapshot);
+        var node = Mappings(Mappings(Document(text, 1), "bases")[0], "soldiers").Single(soldier => soldier.ReadInt32("id", 0) == soldierId);
+        Assert.True(node.TryGet("diary", out var diaryNode));
+        var diary = Assert.IsType<YamlMappingNode>(diaryNode);
+        Assert.Equal((100, true), (diary.ReadInt32("bestSoldier", 0), diary.ReadBoolean("globeTrotter", false)));
+        var restored = Load(text, campaign).Campaign.Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == soldierId).Personal!.Diary;
+        Assert.Equal((100, 1), (restored.Counter("bestSoldier"), restored.Counter("globeTrotter")));
+    }
+
+    [Fact]
     public void AFailedStartLeavesTheCampaignsFlagsAndArmorAlone()
     {
         // The suited deployment's aliens have no item set, so generation fails in deployAliens, after deployXCOM's armor

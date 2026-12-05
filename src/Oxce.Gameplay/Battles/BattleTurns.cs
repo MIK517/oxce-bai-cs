@@ -11,7 +11,7 @@ namespace Oxce.Gameplay.Battles;
 /// What <c>BattlescapeGame::endTurn</c> hands to the end of the battle: the save's aborted flag (<c>setAborted</c>: set for FORCE_ABORT and FORCE_LOSE),
 /// <c>finishBattle</c>'s <c>abort</c> argument (true only for FORCE_ABORT; FORCE_LOSE finishes with false and no unit in the exit, which picks the lose
 /// cutscene) and the count of units the debriefing treats as in the exit area (or alive). Recorded on the battle
-/// (<see cref="BattleState.PendingOutcome"/>); the debriefing is branch 7's. <paramref name="Crash"/> is the briefing's end, where every alien died in the
+/// (<see cref="BattleState.PendingOutcome"/>); <c>FinishBattle</c> runs the debriefing. <paramref name="Crash"/> is the briefing's end, where every alien died in the
 /// crash: <c>AliensCrashState</c> goes to the debriefing and <c>finishBattle</c> never runs.
 /// </summary>
 internal readonly record struct BattleOutcome(bool SaveAborted, bool FinishAbort, int Count, bool Crash = false);
@@ -43,7 +43,7 @@ internal sealed partial class BattleState
     private const int ForceWin = 2;
     internal const int ForceWinSurrender = 3;
 
-    /// <summary>The battle's finish, once the end of a turn found the battle over; null while it goes on (branch 7 consumes it).</summary>
+    /// <summary>The battle's finish, once the end of a turn found the battle over; null while it goes on (<c>FinishBattle</c> consumes it; the abort, the aliens' crash and the first turn's close record one too).</summary>
     internal BattleOutcome? PendingOutcome { get; private set; }
 
     /// <summary>

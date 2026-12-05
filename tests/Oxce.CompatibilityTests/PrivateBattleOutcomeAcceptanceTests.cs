@@ -267,6 +267,7 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
         var expected = BattleSaveUnitTests.SightFree(WithoutUnsavedSlotPositions(BattleSaveUnitTests.Loaded(campaign.Capture().Battle!)));
         var actual = BattleSaveUnitTests.SightFree(reloaded.Capture().Battle!);
         Assert.Equivalent(expected, actual, strict: true);
+        BattleMultiStageAcceptanceTests.AssertItemListsAreTheLiveOnesSortedById(campaign.Capture().Battle!, reloaded.Capture().Battle!);
         Assert.Null(reloaded.QuerySaveRefusal());
     }
 }

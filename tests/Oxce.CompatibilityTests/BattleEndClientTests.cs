@@ -248,6 +248,7 @@ public sealed class BattleEndClientTests
         // oxceAlternateCraftEquipmentManagement would move a wounded soldier's reserved equipment off his craft, which the port does not keep.
         var arena = BattleFinishTests.Open(adjust: BattleFinishTests.WithOptions(static options => options with { AlternateCraftEquipmentManagement = true },
             BattleFinishTests.WithLayout(BattleFinishTests.OnTheCraft())));
+        arena.Soldier.Health -= 1;
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
         (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);

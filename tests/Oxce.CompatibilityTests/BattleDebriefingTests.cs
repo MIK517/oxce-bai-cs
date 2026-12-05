@@ -354,10 +354,10 @@ public sealed class BattleDebriefingTests
         Assert.Equal(("REGION", "COUNTRY"), (debriefing.Mission.Region, debriefing.Mission.Country));
     }
 
-    internal static Arena AtAlienBase(string mission, Func<string, string>? rules = null) => Landed(mission, Objectives, rules, static snapshot =>
+    internal static Arena AtAlienBase(string mission, Func<string, string>? rules = null, Func<CampaignSnapshot, CampaignSnapshot>? more = null) => Landed(mission, Objectives, rules, snapshot =>
     {
         var ufo = snapshot.World.Ufos[0];
-        return snapshot.WithCraft("SHIP", craft => craft with
+        var placed = snapshot.WithCraft("SHIP", craft => craft with
         {
             Logistics = craft.Logistics! with { Destination = new WorldTargetReference(WorldTargetKind.AlienBase, "STR_ALIEN_BASE", 5, ufo.Longitude, ufo.Latitude) },
         }) with
@@ -368,7 +368,64 @@ public sealed class BattleDebriefingTests
                 AlienBases = [new AlienBaseSnapshot(5, "ALIEN_BASE_DEPLOY", "RACE_A", ufo.Longitude, ufo.Latitude) { Discovered = true, InBattlescape = true }],
             },
         };
+        return more is null ? placed : more(placed);
     });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADestroyedAlienBaseSendsTheCraftsBoundForItHomeAndCutsItsMissionsLinkOnlyWhenItIsDestroyed(bool abort)
+    {
+        var arena = AtAlienBase("DEBRIEF_ROWS", static rules => rules + "\nalienMissions:\n  - type: MISSION_LANDING\n    operationType: 4\n", static snapshot =>
+        {
+            var link = new WorldTargetReference(WorldTargetKind.AlienBase, "STR_ALIEN_BASE", 5, snapshot.World.AlienBases[0].Longitude, snapshot.World.AlienBases[0].Latitude);
+            return snapshot.WithCraft("INTERCEPTOR", craft => craft with { Logistics = craft.Logistics! with { Status = "STR_OUT", Destination = link } }) with
+            {
+                World = snapshot.World with { Missions = [.. snapshot.World.Missions.Select(mission => mission with { AlienBase = link })] },
+            };
+        });
+        Assert.Equal(WorldTargetKind.AlienBase, Craft(arena.Campaign.Capture(), "INTERCEPTOR").Destination!.Kind);
+        Debrief(arena, abort);
+        var after = arena.Campaign.Capture();
+        // SavedGame::clearLinksForAlienBase interrupts the Earth mission that operated from the base and Target::~Target sends the crafts bound for it home.
+        Assert.Equal(abort ? WorldTargetKind.AlienBase : WorldTargetKind.Base, Craft(after, "INTERCEPTOR").Destination!.Kind);
+        var mission = Assert.Single(after.World.Missions);
+        Assert.Equal((abort, abort), (mission.AlienBase is not null, !mission.Interrupted));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnEscortFollowingTheDeletedUfoReturnsToItsWaypointOnlyWhenTheUfoIsDeleted(bool abort)
+    {
+        var waypoint = new WorldPosition(0.5, 0.25);
+        var arena = Landed(adjust: snapshot =>
+        {
+            var ufo = snapshot.World.Ufos[0];
+            var escort = ufo with
+            {
+                UniqueId = 12,
+                Id = 12,
+                InBattlescape = false,
+                Status = UfoStatus.Flying,
+                Altitude = WorldAltitudes.High,
+                Escorting = true,
+                Destination = UfoTarget(ufo),
+                OriginalWaypoint = waypoint,
+            };
+            return snapshot with { World = snapshot.World with { Ufos = [ufo, escort] } };
+        });
+        Debrief(arena, abort);
+        var follower = arena.Campaign.Capture().World.Ufos.Single(candidate => candidate.UniqueId == 12);
+        // A landed UFO that is not lost takes off again and keeps its followers; a destroyed one's followers go back to their own waypoints (Target::~Target).
+        if (abort) Assert.Equal((WorldTargetKind.Ufo, true), (follower.Destination!.Kind, follower.Escorting));
+        else
+        {
+            Assert.Equal((WorldTargetKind.Waypoint, false, false), (follower.Destination!.Kind, follower.Escorting, follower.Hunting));
+            Assert.Null(follower.OriginalWaypoint);
+            Assert.Equal((waypoint.Longitude, waypoint.Latitude), (follower.Destination.Longitude, follower.Destination.Latitude));
+        }
+    }
 
     [Theory]
     [InlineData("DEBRIEF_ROWS", false, true)]
@@ -842,12 +899,12 @@ public sealed class BattleDebriefingTests
             World = snapshot.World with { Ufos = [ufo, hunter] },
         };
         var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
-        // A base that holds is never lost, so its hunters need no waypoint; an aborted defense loses the base and every craft with it.
-        Assert.Null(BattleDebriefing.Refusal(restored, arena.Battle));
-        arena.Battle.AbortMission();
+        // stopHuntingXcomCrafts runs for every defended base, so the reference throws on a base that holds as well as on one that is lost.
         var reason = BattleDebriefing.Refusal(restored, arena.Battle);
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, reason!.Code);
         Assert.NotEmpty(reason.Text);
+        arena.Battle.AbortMission();
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(restored, arena.Battle)!.Code);
     }
 
     // ---- a base defense ----

@@ -618,6 +618,16 @@ public sealed class BattleDebriefingUnitsTests
         Assert.Equal(Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new AbortMission(soldier.Id)).Events)).Code);
         Assert.Null(battle.PendingOutcome);
 
+        // The aliens' crash is decided before the other refusals, but ends in the same debriefing: it is refused at the briefing too, with no outcome recorded.
+        var (crashing, _) = Requested(scripted, "UFO_SUITED");
+        Started(crashing);
+        crashing.Execute(new BeginBriefing("T", "C"));
+        var crashed = Battle(crashing);
+        foreach (var unit in crashed.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+        Assert.Equal(Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(crashing.Execute(new ConfirmBriefing()).Events)).Code);
+        Assert.Null(crashed.PendingOutcome);
+        Assert.Equal(BattlePhase.Briefing, crashed.Phase);
+
         // The same mod with the event in the rules instead of the armor.
         var events = SightRules(0) + "\nextended:\n  scripts:\n    returnFromMissionUnit:\n      - new: global-return\n        offset: 1\n        code: |\n          return;\n";
         var (eventful, _) = Requested(events, "UFO_SUITED");

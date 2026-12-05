@@ -252,6 +252,70 @@ public sealed class BattleNextStageAdoptionTests
         Assert.Equal(("FLOAT_SUIT", "SUIT"), (first.Armor, first.TransformedArmor));
     }
 
+    [Fact]
+    public void TheStageKeepsTheOrderOfTheLiveItemListsAndOfASoldiersInventoryWhereALoadWouldSortThemById()
+    {
+        var arena = Stages();
+        // The live item list holds the clip (the higher ID) before the rifle, and the soldier's inventory vector the rifle (picked up first, in the reference's order) before the clip: a load sorts both by ID.
+        var rifle = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "GUN");
+        var clip = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "CLIP");
+        Assert.True(rifle.Id < clip.Id);
+        foreach (var (item, slotX) in new[] { (clip, 0), (rifle, 1) })
+        {
+            arena.Battle.AddItem(item);
+            (item.OwnerUnitId, item.Slot, item.SlotX) = (arena.Soldier.Id, "STR_BACK_PACK", slotX);
+        }
+        (rifle.ArrivalOrder, clip.ArrivalOrder) = (arena.Battle.NextArrival(), arena.Battle.NextArrival());
+        var liveOrder = arena.Battle.Items.Select(static item => item.Id).ToArray();
+        Assert.True(Array.IndexOf(liveOrder, clip.Id) < Array.IndexOf(liveOrder, rifle.Id));
+        Win(arena);
+
+        Assert.IsType<BattleStarted>(Assert.Single(arena.Campaign.Execute(new FinishBattle()).Events));
+
+        var next = Live(arena);
+        var carried = next.OrderedInventoryOf(next.UnitById(arena.Soldier.Id)!).Select(static item => item.Id).Where(id => id == rifle.Id || id == clip.Id).ToArray();
+        Assert.Equal([rifle.Id, clip.Id], carried);
+        var nextOrder = next.Items.Select(static item => item.Id).ToArray();
+        Assert.True(Array.IndexOf(nextOrder, clip.Id) < Array.IndexOf(nextOrder, rifle.Id));
+    }
+
+    [Fact]
+    public void TheStageForgetsWhatTheUnitsSawAndBurnedAndWhatTheFactionsSpottedAndTheCheat()
+    {
+        var arena = Stages();
+        var soldier = arena.Soldier;
+        var alien = arena.Alien;
+
+        var (copy, _) = Run(arena, prepare: copy =>
+        {
+            copy.IsCheating = true;
+            foreach (var unit in copy.Units)
+            {
+                unit.Fire = 4;
+                unit.AddToVisibleUnits(unit == copy.UnitById(soldier.Id) ? alien.Id : soldier.Id);
+                unit.AddVisibleTile(3);
+                unit.AddLofTile(4);
+                Array.Fill(unit.TurnsSinceSpotted, (byte)3);
+                Array.Fill(unit.TurnsLeftSpottedForSnipers, (byte)2);
+                Array.Fill(unit.TileLastSpottedForBlindShotBy, 9);
+            }
+        });
+
+        Assert.False(copy.IsCheating);
+        var placed = copy.UnitById(soldier.Id)!;
+        foreach (var unit in new[] { placed, copy.UnitById(alien.Id)! })
+        {
+            Assert.Equal(0, unit.Fire);
+            Assert.Empty(unit.VisibleUnits);
+            Assert.Empty(unit.VisibleTiles);
+            Assert.Empty(unit.LofTiles);
+        }
+        // The soldier placed on the new map starts it unspotted: nobody has seen him and no sniper waits for him.
+        Assert.All(placed.TurnsSinceSpotted, static since => Assert.Equal(255, since));
+        Assert.All(placed.TurnsLeftSpottedForSnipers, static left => Assert.Equal(0, left));
+        Assert.All(placed.TileLastSpottedForBlindShotBy, static tile => Assert.Equal(-1, tile));
+    }
+
     private static SoldierPersonalState Personal(Arena arena) =>
         arena.Campaign.Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == arena.Soldier.Id).Personal!;
 }

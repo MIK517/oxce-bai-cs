@@ -32,13 +32,13 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         }
         // The reference throws on an iron man game that has neither a base nor a craft in the battlescape.
         if (!anyBattleBase && campaign.Identity.Ironman) return "The save is corrupted: no base or craft is in the battlescape.";
-        // Only a craft or base that may be lost needs its hunters' waypoints: an aborted mission or one with no survivor (a won one keeps both).
-        foreach (var owner in aborted || !anySurvivor ? campaign.BaseStates : [])
+        // SavedGame::stopHuntingXcomCrafts runs for every defended base whatever the outcome (DebriefingState.cpp:1206), while stopHuntingXcomCraft needs a craft
+        // that may be lost on the ground: an aborted mission or one with no survivor (a won one keeps it). Both throw for a hunter with no original waypoint.
+        foreach (var owner in campaign.BaseStates)
         {
-            // SavedGame::stopHuntingXcomCrafts (a defended base) and stopHuntingXcomCraft (a craft lost on the ground) throw for a hunter with no original waypoint.
             foreach (var craft in owner.Crafts)
             {
-                if (!owner.InBattlescape && craft.Logistics is not { InBattlescape: true }) continue;
+                if (!owner.InBattlescape && (craft.Logistics is not { InBattlescape: true } || !aborted && anySurvivor)) continue;
                 var type = rules.Crafts.GetExternalId(craft.Rule);
                 foreach (var ufo in _ufos)
                     if (FollowsCraft(ufo.Destination, type, craft.Id) && ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;

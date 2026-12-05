@@ -17,17 +17,17 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | S2 abort and the other ends | Built and audited (2026-12-03) ([S2](#s2--abort-and-the-other-ends-2026-12-03)) |
 | S3 the debriefing up to the units loop | Built and audited (2026-12-04) ([S3](#s3--the-debriefing-up-to-the-units-loop-2026-12-04)) |
 | S4 the recovery routines | Built and audited (2026-12-04), findings closed ([S4](#s4--the-recovery-routines-2026-12-04)) |
-| S5a the units loop | Built (2026-12-04), audit pending ([S5a](#s5a--the-units-loop-2026-12-04)) |
-| S5b the debriefing after the units loop | Built (2026-12-04), audit pending ([S5b](#s5b--the-debriefing-after-the-units-loop-2026-12-04)) |
+| S5a the units loop | Built (2026-12-04), audited, findings closed ([S5a](#s5a--the-units-loop-2026-12-04)) |
+| S5b the debriefing after the units loop | Built (2026-12-04), audited, findings closed ([S5b](#s5b--the-debriefing-after-the-units-loop-2026-12-04)) |
 | S6 statistics, diaries and promotions | Built (2026-12-04), audited, findings closed ([S6](#s6--statistics-diaries-and-promotions-2026-12-04)) |
 | S7 `FinishBattle` | Built (2026-12-04), audit findings closed ([S7](#s7--finishbattle-2026-12-04)) |
 | S8a multi-stage missions, the battle's part | Built (2026-12-04), audit findings closed ([S8a](#s8a--multi-stage-missions-the-battles-part-2026-12-04)) |
-| S8b multi-stage missions, the new stage | Built (2026-12-04), audit pending ([S8b](#s8b--multi-stage-missions-the-new-stage-2026-12-04)) |
+| S8b multi-stage missions, the new stage | Built (2026-12-04), audit findings closed ([S8b](#s8b--multi-stage-missions-the-new-stage-2026-12-04)) |
 | S9 battlescape client, the end | Built (2026-12-04), audit closed (2026-12-05) ([S9](#s9--battlescape-client-the-end-2026-12-04)) |
 | S10a after the debriefing, the rules (containment) | Built (2026-12-05), audit findings closed ([S10a](#s10a--the-containment-decision-2026-12-05)) |
 | S10b after the debriefing, the client's windows | Built (2026-12-05), audit closed ([S10b](#s10b--the-clients-windows-after-the-debriefing-2026-12-05)) |
 | S11 acceptance | Built (2026-12-05), audit findings closed ([S11](#s11--acceptance-2026-12-05)) |
-| Branch audit | Not started |
+| Branch audit | Done (2026-12-05): findings A and B ([closures](#branch-audit-closures-findings-a-and-b)), C and X ([closures](#branch-audit-closures-findings-c-and-x)) closed; the driver verifies |
 
 ## S0 — Planning (2026-12-03)
 
@@ -119,19 +119,30 @@ Kept by their owners: "A battle is in progress; the campaign continues after its
 exists, unchanged); every refusal branch 6's [Next](battle-turns-ai-status.md#next) leaves to branch 8, Phase 8 or as
 permanent.
 
-Refusals this branch adds (the reasons are in the [plan's decisions](phase-7-plan.md#branch-decisions-5)):
+Refusals this branch adds (the reasons are in ADR 0044 and below; the [plan's decisions](phase-7-plan.md#branch-decisions-5) give the branch's rule for refusals, and name no code of this list but the holds):
 - permanent holds: `battle.outcome-pending` (S7) and `containment.pending` (S10a), both in ADR 0044;
 - input validation: `battle.no-outcome` (S7), `AbortMission`'s refusals (S2), `ManageContainment`'s and
   `CleanupPrisons`' (S10a);
 - the client's own names (S9): `battle.abort-unavailable` (input validation: the abort window opens on X-COM's turn with no outcome recorded; the reference's click does nothing otherwise) and `battle.finish-unexpected` (a
   finish whose answer holds no report, next stage or ending, which the rules' contract excludes; permanent);
 - a failed next stage: the existing `battle.generation-failed` (S8b);
+- `event.follow-ups-unsupported` (S10b, the client's window after an event's OK: the cutscene and the Ufopaedia articles, Phase 8; the storage warning is ported, branch audit);
+- `containment.price-unavailable` (S10a, `ContainmentReasons.PriceUnavailable`: a sale whose price script exceeds Phase 6's work bound; with live aliens sellable and corpses kept off OK only sells, so the decision then waits for a transfer or a cleanup and `containment.pending` holds time and saves: ADR 0044, S10a; permanent with Phase 6's bound);
 - `battle.next-stage-unsupported` was the interim hold of S7 and S8a; S8b retires it (a stage the reference cannot generate is `battle.generation-failed`);
-- `battle.debriefing-unsupported` (S3, `BattleDebriefing.Refusal`, checked once before any change; S7 refuses `FinishBattle` with it and adds three reasons: an event the deployment may choose that cannot run on a copy of the campaign (the event's own bound or permanent reason), a failure event after the lost defense of the first base (permanent: the reference crashes) and `oxceAlternateCraftEquipmentManagement` with a soldier of the mission's base that has a craft and a layout (Phase 8's craft equipment screens); S4 adds a unit recovered as a soldier the port cannot
+- `battle.debriefing-unsupported` (S3, `BattleDebriefing.Refusal`, checked once before any change; S7 refuses `FinishBattle` with it and adds three reasons: an event the deployment may choose that cannot run on a copy of the campaign (the event's own bound or permanent reason), a failure event after the lost defense of the first base (permanent: the reference crashes) and `oxceAlternateCraftEquipmentManagement` with a soldier of the mission's base that has a craft and a layout and is wounded or lost health or mana in the battle (the move of a wounded soldier's reserved equipment; Phase 8's craft equipment screens); S4 adds a unit recovered as a soldier the port cannot
   generate and a `spawnedSoldier` template it cannot apply). Its
   reasons are permanent where the reference crashes (an iron man game with no base or craft in the battle, a hunter with no original
-  waypoint after a base defense, a UFO whose mission has no live count to lower: ADR 0044) and the port's own limits where Phase 6's
-  same reasons are (a craft's speed out of range, a retaliation or interrupt roll the forecast refuses: permanent with them);
+  waypoint (a defended base's whatever the outcome, a craft lost on the ground's), a UFO whose mission has no live count to lower: ADR 0044) and the port's own limits where Phase 6's
+  same reasons are (a craft's speed out of range, a retaliation or interrupt roll the forecast refuses: permanent with them). The reasons of S5b and S6, with their owners:
+  - research the port cannot grant for the state the grant will meet (every item a free research needs counts as possibly present or missing in the first base's stores): the port's own limit,
+    owned by Phase 6's mission research forecast;
+  - research on either outcome with a defended first base and another base behind it: an over-refusal (the reference runs it), permanent for this branch because the forecast is built on the first
+    base (ADR 0044, S5b);
+  - a custom counter at its limit: the port's counter range, owned by Phase 6's custom counters (permanent with them);
+  - event weights whose total passes the roll's range: the port's integer roll, permanent;
+  - a waiting mission-site UFO that cannot take off again (no destination, or a speed that cannot be worked out): the port's own limit, owned by Phase 6's world (the same lift as the daily tick);
+  - a zero `soldiersPerSergeant`, `soldiersPerCaptain` or `soldiersPerColonel` while `oxceAutomaticPromotions` is on (S6): permanent, the reference divides by zero;
+  - an event, a counter or a failure event the reference crashes on (S7, listed above): permanent.
 - branch 8's: `battle.return-from-mission-script-unsupported` (S5a);
 - Phase 8's: `battle.debriefing-sell-unsupported` and `battle.debriefing-transfer-unsupported` (S9),
   `containment.global-unsupported` (S10b).
@@ -195,7 +206,7 @@ What the battle gained:
   outcome, never saved). `BattleOutcomePending` gained `Crash`.
 - **`AbortMission(UnitId)`** (`IUnitCommand`, not a background command): refused with `battle.selection-unavailable` before the
   first turn and off X-COM's turn, `battle.selection-unit-unknown` for a unit that is not a live X-COM unit of the side, and
-  `battle.outcome-unsupported` once any outcome is pending. It records `(true, true, tally.InExit)`; nothing else changes.
+  `battle.outcome-unsupported` once any outcome is pending (now `battle.outcome-pending`, S7). It records `(true, true, tally.InExit)`; nothing else changes.
 - **`QueryAbort(viewer)`** (`IBattleQuery`, `IBattlePlayerQueries`) returns `BattleAbortView`: the entrance, exit and outside
   counts with their VIPs, `InCraft` (the last used map script has an `addCraft`, or the mission has no deployment or script),
   `ExitShown` (a next stage or exit escape and an END_POINT floor on the map, or a unit in the exit) and `LinesShown` (false
@@ -210,10 +221,10 @@ What the battle gained:
   borrowed X-COM items and carried units through `ItemDrop`; `TallySummonedVips` (saved, lost or waiting outside by escape
   type, the unit rule's `value` as the score); `RemoveSummonedPlayerUnits` (the special weapons, inventories and body items
   removed with the unit, a recoverable unit resummoned as a bare neutral fake civilian on no tile numbered after the last unit left).
-- **The client** shows `OutcomeCode` on the briefing and inventory screens when the confirmation or the first turn ends in
-  an outcome and stays on that screen; the abort key stays `battle.abort-unsupported` until S9.
+- **The client** (retired by S9: the client finishes the battle) showed `OutcomeCode` on the briefing and inventory screens when the confirmation or the first turn ended in
+  an outcome and stayed on that screen; the abort key stayed `battle.abort-unsupported` until S9.
 
-Tests (`BattleAbortTests`, 13): the tally's places with banned, summoned, VIP and dead units; the exit line for each escape type, a
+Tests (`BattleAbortTests`, 19 including the audit closures): the tally's places with banned, summoned, VIP and dead units; the exit line for each escape type, a
 next stage, an unknown mission, a map with no exit and a unit standing in it; the entrance label for `CRAFTED` and a script
 without `addCraft`; the base defense; the window only for X-COM on its turn; the abort's outcome with the exit count and the
 holds after it; the abort's refusals; the first turn's close with no live alien; the dropped equipment; the VIPs by every escape
@@ -267,7 +278,7 @@ What the branch gained:
 - **Added refusal:** `battle.debriefing-unsupported` (`BattleDebriefing.Refusal`), for what the port cannot run without changing
   something first and then failing: an iron man game with no base or craft in the battle, a craft that the debriefing sends home
   (the battle's, or bound for the battle's UFO, mission site, alien base or craft) whose speed the port cannot work out (the world's
-  existing `SpeedRangeReason`), a hunter with no original waypoint after a base defense, a deleted UFO whose mission has no live
+  existing `SpeedRangeReason`), a hunter with no original waypoint (a defended base's whatever the outcome, a craft lost on the ground's), a deleted UFO whose mission has no live
   count left to lower (the port's tick takes that as corrupt too), and a retaliation or interrupt roll the world cannot apply
   (found by running it on an overlay with the stream put back; looked at only when the battle was not aborted and a unit survives,
   as the reference reaches it).
@@ -341,7 +352,7 @@ What the branch gained:
 - **Audit closure (S4):** the dead soldier's corpse flag is also set in the memorial, the alien fuel is matched by the item's `name`, a negative clip size drops the vehicle, and weights totalling less than one add nothing (ADR 0044). The soldier recovery's nationality is tested to follow the craft's place, not the base's (a base moved into a second country with no name pool, the draws replayed).
 - Not in the routines (S5a, S5b call them): which items and units are passed, the sweep over the tiles, the conversion of the rounds, the base defense's vehicles.
 
-Tests (`BattleDebriefingRecoveryTests`, 29, with the audit's): a weighted transformation under the stream (six draws, an unweighted one with none, the option off); a dead alien's corpse, a corpse that is not
+Tests (`BattleDebriefingRecoveryTests`, 28 methods, with the audit's and the branch audit's): a weighted transformation under the stream (six draws, an unweighted one with none, the option off); a dead alien's corpse, a corpse that is not
 recoverable, a dead soldier's body marking the soldier; an artifact by research, an X-COM item, researched with and without the score option, the alien fuel; clips, rechargeable clips,
 a clip with no size, a loaded clip left to its weapon and built-in ammunition; consumable and plain medikits and a primed consumable; a soldier's fixed weapon and a vehicle's fixed ammunition; the
 refuel item sending a ready craft to refuelling; a stunned alien live with its score by research, the containment state with the limits off and on, and a previous stage's ignored alien; a
@@ -380,7 +391,7 @@ What the branch gained:
   `BattleDebriefing.Refusal`.
 - Not ported (ADR 0044): the soldier's stat string (presentation). The returnFromMissionUnit refusal is deliberately wider than the call site (every soldier unit, dead and missing too).
 
-Tests (`BattleDebriefingUnitsTests`, 15): the survivor's statistics under the replayed stream (the draws' order after the wound draw, the caps, the promotion, the growth report); instant wound
+Tests (`BattleDebriefingUnitsTests`, 23 methods, 31 cases): the survivor's statistics under the replayed stream (the draws' order after the wound draw, the caps, the promotion, the growth report); instant wound
 recovery with one draw and a statistic at its cap; a wounded soldier leaving training and the replenish switch; promotion of a rookie only; a dead soldier at the base and one dead in the battle
 (memorial, armor, backup armor to the stores, counts); a missing soldier and one in the exit after an abort; a tank back with its clips and one destroyed; an alien controlled, surrendered and
 forced to surrender, and the abort's cases; civilians saved (with a scientist recovered), killed by a failed abort, ignored by a deployment, killed by X-COM or the aliens and cosmetic; and the
@@ -413,7 +424,7 @@ What the branch gained:
     its event (`EventToSpawn`, spawned by S7); a lost one its failure research, counters and event; the **UFO that waited on a mission site** is destroyed by a win or lifted again (`FinishIgnoredUfo`).
 - **`battle.debriefing-unsupported` grew** (`BattleDebriefing.Refusal`), all of it before any change: research the port cannot grant for the state the grant will meet (every item a free research needs counts as
   possibly present or missing in the first base's stores, and a defended first base with another base behind it refuses, as a lost base hands the grant over), a custom counter at its limit and event weights past
-  the range, for either outcome's rules; a hunter of the craft or base that may be lost (an aborted mission or no survivor) with no original waypoint; a waiting mission-site UFO whose lift cannot be worked out,
+  the range, for either outcome's rules; a hunter of a defended base (whatever the outcome) or of a craft that may be lost on the ground (an aborted mission or no survivor) with no original waypoint; a waiting mission-site UFO whose lift cannot be worked out,
   whatever the outcome (this last guard has no test: a restorable save cannot make it fail, as a null destination does not restore).
 - **Saves:** `WorldSnapshot.CraftLostMission` is saved and read as `craftLostMission`. `BattleState.AddSavedVip`/`AddLostVip` are internal.
 
@@ -429,7 +440,7 @@ defense (crafts lost with their scores, base removed, mission and UFOs gone), an
 when the base names none.
 
 Left for the owning slice: the statistics, diaries and promotions (S6), `FinishBattle` and the exit (S7). Not tested: the waiting-UFO lift guard (above), a soldier of another base assigned to the lost craft (the save
-refuses it, so the loop over every base has one base to look at), the conditional items, which a test fills by reflection on `BattleState`'s private list (no public path fills it yet).
+refuses it, so the loop over every base has one base to look at), the conditional items, which a test fills by reflection on `BattleState`'s private list (S8a's next stage fills it now; the branch audit's test fills it that way too).
 
 ## S6 — Statistics, diaries and promotions (2026-12-04)
 
@@ -472,7 +483,7 @@ Reference: `BattlescapeState.cpp` (`finishBattle`: the cutscene choice and the e
 
 What the branch gained:
 - **`FinishBattle`** (`IBattleCommand`, registered in `CampaignBattles` like `EndTurn`, through the runtime's fault path): refused with `battle.no-outcome` when no outcome is recorded (or no battle), otherwise `BattleFinish.Refusal` asks, before any
-  change, for the next stage (`battle.next-stage-unsupported`: a next stage with a count other than zero, not for the aliens' crash) and, unless an ending cutscene replaces the debriefing, `BattleDebriefing.Refusal`.
+  change, for the next stage (`battle.next-stage-unsupported`: a next stage with a count other than zero, not for the aliens' crash; retired by S8b, where a stage the reference cannot generate is `battle.generation-failed`) and, unless an ending cutscene replaces the debriefing, `BattleDebriefing.Refusal`.
   `BattleFinish.Run` then runs, in the reference's order: `FinishBattleUnits` (not for the crash), `PrepareToUnits`, `ProcessUnits`, `ProcessAfterUnits`, `ProcessStatistics` and `btnOkClick`'s rules. The battle is deleted after a
   run (`setBattleGame(0)`; the campaign's battlescape flags were cleared by the debriefing's pass, except on the ending path, where no pass runs and the ended campaign keeps them), so the geoscape runs again and saves are allowed.
 - **The cutscene** is `finishBattle`'s: the deployment of the mission type (else the UFO in the battlescape, with the custom mission's name for a fake underwater UFO), then its abort cutscene for an abort, its lose cutscene for a count of zero,
@@ -486,7 +497,7 @@ What the branch gained:
   used, becomes 0). The pending containment decision is S10a's.
 - **`battle.outcome-unsupported` is now `battle.outcome-pending`** (`BattleFlowReasons.OutcomePending`, a permanent hold; a mechanical rename in the sources and tests, by `sed`). The client's `OutcomeCode` shows the new code until S9.
 - **`battle.debriefing-unsupported` grew** by two reasons in `BattleDebriefing.Refusal`: an event the deployment may choose that does not run on a copy of the campaign (`CampaignState.InstantEventReason`, `CreateShadow(withoutBattle: true)`), and
-  `oxceAlternateCraftEquipmentManagement` on while a soldier has a craft.
+  `oxceAlternateCraftEquipmentManagement` on while a soldier has a craft (narrowed by the branch audit to a soldier with a layout who may be wounded: below).
 - **The app's exit** (`HostSaveGuard.Close`, a new `finishBattle` argument, and `CampaignSdlCommand`) finishes the battle before its save through `HostSaveGuard.FinishPendingBattle`, which asks the new `IBattleOutcomeQuery` and sends `FinishBattle` only for a battle with a recorded outcome (an ended campaign or a campaign with a pending request is saved as before); a refusal writes no save and reports the refusal.
 
 Tests (`BattleFinishTests`, 30, and `HostSaveGuardTests`): no outcome refused with nothing changed; the holds on commands, save and time while pending and their release; the next stage refused with state and stream unchanged and an abort with nobody
@@ -606,7 +617,7 @@ What the branch gained (all in `Oxce.Engine/Battlescape`; the rules are unchange
   and the abort key while an action menu is open (the reference's button works over the menu) are presentation approximations. The cutscene a deployment names before the debriefing (`Report.Cutscene`) is Phase 8's playback: the score page names it. The game-ending battle's geoscape
   resumes on an ended campaign: the statistics screen after the ending video is Phase 8's.
 
-Tests (`BattleEndClientTests`, 16, and the rewritten `BattleClientTurnTests` and `BattleScreensTests` ends): the abort window's counts with the exit line, OK finishing into the debriefing and OK closing it to the geoscape; the button, Cancel (key, button, the abort key) leaving the battle untouched; the OK button and a base defense with no lines;
+Tests (`BattleEndClientTests`, 17, and the rewritten `BattleClientTurnTests` and `BattleScreensTests` ends): the abort window's counts with the exit line, OK finishing into the debriefing and OK closing it to the geoscape; the button, Cancel (key, button, the abort key) leaving the battle untouched; the OK button and a base defense with no lines;
 the refusal by name off X-COM's turn; a won battle ending in the debriefing with its three pages, the Phase 8 buttons and the geoscape; a debriefing the rules refuse staying on the battlescape and trying again; the soldier page's cells by the mana option and its headings; the score page's recovery heading, the sell buttons by the report and the loot and cutscene lines; a rules refusal staying on the abort window; the abort with every unit done and with a mind-controlled alien; the crash window, its refusal
 and the unexpected answer; the ending screen and the ironman save request; a client that lost the finish race; the counted strings; a won stage ending in the next stage's briefing, the inventory and the battlescape with the old battle forgotten (`BattleFinishTests` and `BattleDebriefingFinishTests` pin the report's new fields).
 Checked mutation: without the `FinishIfOver` call in `Revealed` the abort tests fail; the audit's fixes are each pinned by a test that fails without them (the closing report lists them).
@@ -638,7 +649,7 @@ Status: built, audit findings closed.
 
 Built:
 - **Rules.** `MissionDebriefReport.PromotedSoldiers` (`ReportPromotion`: id, name, rank string, base name; `CampaignBattles.PromotionRows`, each base's soldiers then the soldiers in transfer to it; empty after a lost base); `ReportMissingItem.CraftName` (the craft's custom name, `Craft::getName`). `IContainmentQuery` and `ICampaignEventWindowQuery` registered as adapters so a session handle publishes them. The event window's gate admits only the debriefing's two screens: a Sell quote at an overfull base with the limits on, a Transfer quote out of a pending decision's base, and the order of such a quote (ADR 0044).
-- **Client.** `CampaignUiSession.Containment` and `EventWindows`; `BattleUiContext.After` (`BattleAfterHooks`: the two queries, `BaseName`, `OpenBase` = the geoscape's `OpenBases(baseId)`, the rules), set by `GeoscapeClient.OpenBattle`. `BattleAfterScreen` (new) replaces the debriefing when its OK closes it (`BattleDebriefingScreen.Close`; no hooks means the old close) and shows the storage error and the stores (OK opens the base screens and the sequence waits for them), per prison type from the highest the containment error and screen (rows with arrows, kill or remove, sell, transfer to the base screens, cleanup, `g` refused with `containment.global-unsupported` while OK shows; OK and Sell follow the selection while Cancel, Transfer and Cleanup follow the decision, which is always overcrowded, so Cancel never shows; the window closes when the rules close the decision, polled) or the no-containment message, the missing items, the promotions, the event (OK sends `AcknowledgeCampaignEvent`; an ending replaces the sequence; an event another client answered is skipped by the poll or the refused OK; the follow-ups of its OK are one window with `event.follow-ups-unsupported`), then `SaveRequested(report.Save)`.
+- **Client.** `CampaignUiSession.Containment` and `EventWindows`; `BattleUiContext.After` (`BattleAfterHooks`: the two queries, `BaseName`, `OpenBase` = the geoscape's `OpenBases(baseId)`, the rules), set by `GeoscapeClient.OpenBattle`. `BattleAfterScreen` (new) replaces the debriefing when its OK closes it (`BattleDebriefingScreen.Close`; no hooks means the old close) and shows the storage error and the stores (OK opens the base screens and the sequence waits for them), per prison type from the highest the containment error and screen (rows with arrows, kill or remove, sell, transfer to the base screens, cleanup, `g` refused with `containment.global-unsupported` while OK shows; OK and Sell follow the selection while Cancel, Transfer and Cleanup follow the decision, which is always overcrowded, so Cancel never shows; the window closes when the rules close the decision, polled) or the no-containment message, the missing items, the promotions, the event (OK sends `AcknowledgeCampaignEvent`; an ending replaces the sequence; an event another client answered is skipped by the poll or the refused OK; the follow-ups of its OK are the first base's storage warning with its stores (OK opens the base screens) and one window with `event.follow-ups-unsupported` for the cutscene and the articles), then `SaveRequested(report.Save)`.
 
 Tests (`BattleAfterScreenTests`, 23): the order after a debriefing with the stores, two prison types, the missing items, the promotions and the event (the highest type first, the kill button hidden while overcrowded, the save asked for last and not refused); a lost base showing only the event; a report that opens nothing closing at once with its save and a host with no hooks closing without one; the state of 1 message and a state of 2 with no decision opening nothing; the window closing by itself when another command closes its decision, and `g` refused by name; the Transfer button opening the base and the Cleanup button running only where the screen shows it, with the rows following the stores; the options choosing the buttons (the three-button sell, and the only button selling when corpses are not retained) and the sale paying; Cancel hidden and Escape answering nothing while Transfer stays; the arrows between three rows with their wrap, Left, and the mouse (button, strip, row); an event another client answered skipped (by the poll and by a refused OK) and an event window already gone; the follow-up window; the missing items' craft name and its default; the error windows' base name argument; a soldier in transfer among the promotions; a rules refusal staying on the window; an event whose cutscene ends the game replacing the sequence by the ending; the session's two queries; `PromotedSoldiers` from a real finish (rank string, base name); the gate (a sale at an overfull base only with the limits on, a transfer only from the base of a pending decision, an order by its quote, a purchase refused); `GeoscapeBattleHostTests` pins the host's wiring of the hooks (queries, base name, base screens); `BattleFinishTests` and `BattleDebriefingRecoveryTests` pin the missing items' craft name. Checked mutation (each one at a time, the file touched on restore): without the `Close` route, the save request, each gate condition or the order's quote lookup, the promotion rows and the transfer walk, the descending order, the poll's refresh, the refused OK's skip, the event step's skip, the session's containment route, the Cancel and Transfer condition, the global key's condition, the cleanup button's condition, the state-1 notice, the `DestroyBase` guard, the event step, the `g` message, the ending, the follow-up window, the craft name (screen, recovery, report), the base-name arguments, the host wiring, the sell button of the two-button case, the pointer's button and strip and the Up, Down and Left keys, the tests above fail. Not mutation-checkable: `BattleFinish`'s `DestroyBase ? []` for the promotions (a lost base has no soldiers to list either way); the lost-base finish test asserts the list is empty.
 
@@ -661,8 +672,61 @@ Decisions and findings:
 - **No reference conformance reader exists for a campaign save** (only `BattleSaveConformance` for `battleGame`), as S6 said: the post-debriefing save is checked for its shape (two documents, no `battleGame`, the statistics entry's keys) and its reload.
 - **Not done:** the plan's TFTD and base-defense debriefings run in the long classes only (their ten turns take over 25 minutes in Debug); no corpus debriefing raises a containment decision (the farm base holds no prison; `AnswerContainment` ran on an empty set there), so the decision's flow on a debriefing is accepted on the public rules only (`BattleContainmentTests`), and the Phase 8 corpus run owns the rest; the Rosigma battles stay refused at the briefing and in their saves by branch 8's scripts, and the acceptance records them as not finishable. The ending video is Phase 8's.
 
+## Branch audit closures (findings A and B)
+
+The branch audit's findings files are `.agent-tmp/audit/battle-outcome-branch-{A,B,C,X}.md`; A and B are closed here, C and X in the next section.
+
+- **A-H1** (a hunter with no original waypoint at a defended base): `CampaignWorldDebriefing`'s refusal now asks for every defended base whatever the outcome (`stopHuntingXcomCrafts` runs before the outcome matters),
+  and for the battle's craft only when it may be lost on the ground. `AHunterWithNoOriginalWaypointRefusesAForcedDebriefingOfABaseDefense` asserts the refusal for the held and the aborted defense; ADR 0044 (S5b) and
+  the refusals above say so (A-M3). Checked: with the old condition (the outcome first) the held defense is not refused and the test fails.
+- **A-M1** (a body item with no unit): ADR 0044 (S4) records the reference's null dereference; `ABodyItemWithNoUnitRecoversNothingWhereTheReferenceDereferencesNull` pins the port's answer (checked: scoring it as an artifact fails).
+- **A-M2** (the followers of a deleted UFO and of a destroyed alien base): `AnEscortFollowingTheDeletedUfoReturnsToItsWaypointOnlyWhenTheUfoIsDeleted` and
+  `ADestroyedAlienBaseSendsTheCraftsBoundForItHomeAndCutsItsMissionsLinkOnlyWhenItIsDestroyed` (a craft outside the battle bound for the base, an Earth mission linked to it), each with the aborted run as the control. Checked
+  by taking out the escort's restore, the craft followers' return and the mission links' clearing, one at a time.
+- **A-L1** the raw NUL in `BattleDebriefing.cs` is the escape; **A-L2** the stale comments are gone; **A-L3** the test counts are corrected; **A-L4** ADR 0044 (S2) records that `QueryAbort` stores no surrender decision; **A-L5** the S2 text names `battle.outcome-pending`.
+- **B-H1** (the best soldier award): the diary stores the best overall score, `bestSoldier` is an integer counter in the save (only `globeTrotter` is a flag), and the two assertions of `BattleDebriefingStatisticsTests`
+  are the score. `TheDiaryKeepsTheBestSoldierScoreAsAnIntegerAndTheGlobeTrotterAsAFlag` writes and reads 100. Checked: the old value 1 fails the statistics tests, and a flag `bestSoldier` fails the save test.
+  Phase 6's commendation probe still declares the field as `bool` (ADR 0044, S6): it was not recaptured, and its scenarios use the value 1.
+- **B-M1** the progress rows of S5a and S5b read "audited, findings closed". **B-M2** the refusal list above names each reason of S5b and S6 with its owner, and ADR 0044 (S5b) classifies the defended first base's over-refusal as permanent for this branch.
+- **B-M3** (three branches of S5b without a test): `AWonBaseDefenseDoesNotReequipACraftThatIsOut`, `ALostCraftSendsTheCraftsThatFollowItHomeAndStopsTheUfosHuntingIt` (through `LoseCraft`: the battle's own craft's followers are
+  already home after the pass over the bases) and `ALostBaseTakesItsCraftsInterceptionsWithIt`, each checked against its line. The line that clears `_pendingInterceptions` at a lost base cannot be pinned: a debriefing
+  runs between ticks, when no pending window exists.
+- **B-L1** the S5a count is corrected; **B-L2** the S5b and S7 statements point to S8a and S8b; **B-L3** the dead `promotedAbove` is removed; **B-L4** the loop looks the soldier rule up by the soldier's own type.
+
+## Branch audit closures (findings C and X)
+
+Mutation checks were run one at a time (the line taken out or made false, the test failing, the line restored).
+
+- **C-H1** (the stage runs on a copy sorted by ID): `BattleState.TakeLiveItemOrder` gives the restored copy the live item lists' order and every item's arrival order before the stage runs (`BattleNextStage.Make`).
+  `TheStageKeepsTheOrderOfTheLiveItemListsAndOfASoldiersInventoryWhereALoadWouldSortThemById` (a clip with the higher ID before a rifle in the live list, the soldier's inventory vector rifle then clip) fails with the call out, with the list sort out
+  (list order) and with the arrival copy out (inventory order). A three-stage chain was not added: the one mechanism serves every stage, and the test pins both orders through a real `FinishBattle`.
+- **C-M1** (resets without a test): `TheStageForgetsWhatTheUnitsSawAndBurnedAndWhatTheFactionsSpottedAndTheCheat` asserts the visible units and tiles and the line of fire tiles, the fire, the cheat flag, `TurnsSinceSpotted`, `TurnsLeftSpottedForSnipers` and
+  `TileLastSpottedForBlindShotBy`; each of the seven lines was taken out and the test failed.
+- **C-M2 and X-M2** (`event.follow-ups-unsupported` refused the storage warning): after an event's OK `BattleAfterScreen` shows the first base's storage warning with its stores (`BattleAfterHooks.FirstBaseId`; the step carries its base, OK opens its screens) and keeps
+  the named window for the cutscene and the Ufopaedia articles only (Phase 8, listed in the refusals above and the plan's out of scope). The three tests that walked the old window now walk the stores window; with the insert out they fail.
+- **C-M3** (`containment.price-unavailable`): `ContainmentReasons.PriceUnavailable` names it, with the hold it leaves written in its comment, ADR 0044 (S10a) and the refusals above. The test now asserts the kill is refused with `containment.kill-unavailable`, the decision stays pending and the save is refused.
+- **C-M4 and X-M1** the progress rows read "audit findings closed" (S8b; S5a and S5b were closed by B-M1). **C-M5 and X-L3** the plan's S11 row and "Acceptance" paragraph say what the acceptance checks (the shape and the reload, no conformance reader for a campaign save, the long classes for the TFTD and base-defense debriefings) and
+  the S7 row and the exit decision name the S8b exit. **C-M6 and X-L2** ADR 0044 closes "What is not decided here" with an S11 section.
+- **X-M3** (the equipment refusal wider than its condition): `ReservedEquipmentReason` now needs a soldier with a craft and a layout who is wounded already or whose unit lost health or mana in the battle (`BattleDebriefing.cs`); the three documents say it the same way, and the plan's out of
+  scope and ADR 0044 give it to Phase 8. `TheEquipmentRefusalNeedsALayoutTheMissionsBaseAndTheFirstMonth` asserts the unhurt soldier is not refused, the hurt one and the one wounded before the battle are; the three tests that refused with an unhurt soldier hurt him first. Checked: the health clause made `true` and the wound clause
+  taken out each fail it.
+- **X-M4** (the aliens' crash skipped the `returnFromMissionUnit` gate): `ConfirmBriefing` asks `ReturnFromMissionScriptRefusal` when the crash comes, before any change. A crash case was added to `AReturnFromMissionScriptIsRefusedAtTheBriefingTheEndOfTurnTheAbortAndTheDebriefing`; with the line out it fails.
+- **X-M5 and C-L4** (refusal classes): six `OVERRIDES` in `tools/generate-refusal-inventory.py` (`battle.no-outcome` and `containment.no-decision` are action refusals, `battle.outcome-pending` is a hold, the equipment, the research forecast and the lost-base event are named restrictions); the inventory is regenerated.
+- **X-L1** the ESC in `BattleAfterScreen.cs` is `'\u001b'` (the NUL went with A-L1). **X-L4** the stale statements of S2, S3 and S8a's text are marked as retired or superseded. **X-L8 (and S5b-L4)** the guaranteed and conditional test fills the conditional list through `NextStageItems`, no reflection.
+- **C-L1** the count is 17. **C-L2** `AssertItemListsAreTheLiveOnesSortedById` compares the reloaded lists with the live lists sorted by ID, in order, in the two-stage acceptance and in the private acceptance's reload (checked: without the load's sort the two-stage test fails).
+  **C-L3** the two stale comments are rewritten.
+- **C-L5 (open, unreachable):** `transformedArmor` remembers the soldier's geoscape armor where the reference remembers the battle unit's. The stage's copy is restored with each soldier unit wearing the campaign soldier's armor, so the two cannot differ at the stage change; a change would need a test that can fail, and none can be written.
+- **Left open, Low, as audit X judges them:** X-L5 (the client's own overcrowded test; the command refuses the same case), X-L6 (the alien facing test cannot tell `(-1, -1, -1)` from `(0, 0, 0)`; known) and X-L7 (the event window's gate exceptions; ADR 0044 records the choice).
+  Of the earlier Low escapes X stays Low for S1-L6, S5b-L6, S5b-L7, S7-L6, S9-L4, S9-L5, S9-L6, S10b-L2, S10b-L3, S10b-L4, S10b-L5 and S10b-L7 (none is worse than Low); S5b-L4 is closed above.
+
 ## Next
 
-1. **Branch audit** (`git diff main...HEAD`), with its findings closed before the branch is reported ready. Also look at S11's long runs: `PrivateBattleGenerationTests` and `PrivateBattleSaveTests` now finish every played battle (the artifacts `private-battle-acceptance-finish.json` and `-finish-timings.json` list how each ended: debriefed, refused with the Phase 8 equipment reason, or not finishable).
-2. **What S11 leaves to build on:** `BattleAcceptanceFinish.Finish` and `RecordStage` for later acceptance; `PrivateBattleOutcomeAcceptanceTests.WithoutAlternateEquipment` for a corpus campaign that debriefs. Branch 8 closes the first acceptance scenario on Rosigma once its bindings lift the briefing and save refusals.
-3. **Open refusals this branch carries on:** `oxceAutoSell` (Phase 8), `battle.return-from-mission-script-unsupported` (branch 8's), `battle.debriefing-unsupported` (including `oxceAlternateCraftEquipmentManagement` with a wounded soldier's layout, Phase 8), the debriefing's Sell and Transfer (Phase 8), `containment.global-unsupported` (Phase 8) and the branch's own list in "Refusals this branch adds".
+1. **Branch 7 is done:** its slices (S0 to S11) are built and audited, and the branch audit's findings (A, B, C and X) are closed. The driver verifies and commits, then the branch is reported ready.
+2. **What branch 8 inherits.**
+   - `BattleAcceptanceFinish.Finish` and `RecordStage` for later acceptance, and `PrivateBattleOutcomeAcceptanceTests.WithoutAlternateEquipment` for a corpus campaign that debriefs. S11's long runs (`PrivateBattleGenerationTests`, `PrivateBattleSaveTests`) finish every played battle; their artifacts
+     `private-battle-acceptance-finish.json` and `-finish-timings.json` list how each ended (debriefed, refused with the Phase 8 equipment reason, or not finishable).
+   - The first acceptance scenario on Rosigma closes once branch 8's bindings lift the briefing and save refusals (the three Rosigma battles stay refused at the briefing and in their saves, recorded as not finishable).
+   - `battle.return-from-mission-script-unsupported` (the `returnFromMissionUnit` binding) is asked at the briefing (the aliens' crash included), the end of turn, the abort and the debriefing.
+3. **Open refusals this branch carries on:** `oxceAutoSell` (Phase 8), `battle.debriefing-unsupported` (including `oxceAlternateCraftEquipmentManagement` with a soldier who may be wounded and has a layout, Phase 8), the debriefing's Sell and Transfer (Phase 8),
+   `containment.global-unsupported` (Phase 8), `event.follow-ups-unsupported` (the cutscene and the Ufopaedia articles of an event's OK, Phase 8), and the branch's own list in "Refusals this branch adds". The permanent ones are `battle.outcome-pending`, `containment.pending`,
+   `containment.price-unavailable` and the debriefing's reasons ADR 0044 names. Open Low findings: C-L5, X-L5, X-L6, X-L7 and the earlier escapes listed in the closures.

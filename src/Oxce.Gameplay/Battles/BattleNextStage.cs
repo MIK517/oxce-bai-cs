@@ -18,7 +18,7 @@ internal sealed record BattleNextStageResult(string DeploymentId, RuntimeAlienDe
 /// <summary>
 /// <c>BattlescapeState::finishBattle</c>'s next stage and <c>BattlescapeGenerator::nextStage</c> up to the objectives (Phase 7 branch 7 S8a, <c>BattlescapeGenerator.cpp:237-622</c>), on the copy of
 /// a battle: the units and items of the old stage (<see cref="BattleState.NextStageUnits"/>, <see cref="BattleState.NextStageItems"/>), then the new stage's rules, terrain, depth, enviro
-/// effects, map script and map, with the draws in the reference's order. Nothing is adopted: the live battle stays as it is until S8b (ADR 0044).
+/// effects, map script and map, with the draws in the reference's order. Run by `Trial` (the stream put back) and by `Adopt` (the copy becomes the battle that goes on: ADR 0044).
 /// </summary>
 internal static class BattleNextStage
 {
@@ -167,6 +167,7 @@ internal static class BattleNextStage
         try
         {
             var copy = BattleState.Restore(battle.Capture(), campaign.Content, loader, campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape, BattleRestoreCampaign.From(campaign));
+            copy.TakeLiveItemOrder(battle);
             copy.Aborted = battle.Aborted;
             copy.Random = campaign.Random;
             copy.Options = battle.Options;

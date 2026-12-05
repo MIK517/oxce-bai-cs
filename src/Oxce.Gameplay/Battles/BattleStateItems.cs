@@ -233,6 +233,24 @@ internal sealed partial class BattleState
             list.Sort(static (left, right) => left.Id.CompareTo(right.Id));
     }
 
+    /// <summary>
+    /// What the stage change keeps of the live battle that a restore from a save does not: <c>nextStage</c> runs on the live <c>SavedBattleGame</c>, whose item lists are in their live order and whose units
+    /// keep their inventory vectors, while a load sorts the lists by ID. The restored copy takes the live lists' order and every item's arrival order, so the stage walks the items as the reference does.
+    /// </summary>
+    internal void TakeLiveItemOrder(BattleState live)
+    {
+        foreach (var (mine, theirs) in new[] { (_items, live._items), (_conditionalRecovered, live._conditionalRecovered), (_guaranteedRecovered, live._guaranteedRecovered) })
+        {
+            var position = theirs.Select(static (item, index) => (item.Id, index)).ToDictionary(static pair => pair.Id, static pair => pair.index);
+            if (mine.Count != theirs.Count || mine.Any(item => !position.ContainsKey(item.Id)))
+                throw new InvalidOperationException("The restored battle does not hold the live battle's items.");
+            mine.Sort((left, right) => position[left.Id].CompareTo(position[right.Id]));
+            var arrivals = theirs.ToDictionary(static item => item.Id, static item => item.ArrivalOrder);
+            foreach (var item in mine) item.ArrivalOrder = arrivals[item.Id];
+        }
+        _arrivalSequence = live._arrivalSequence;
+    }
+
     /// <summary>BattleUnit::SPEC_WEAPON_MAX.</summary>
     private const int SpecialWeaponSlots = 4;
 

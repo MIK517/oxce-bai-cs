@@ -150,6 +150,18 @@ public sealed class BattleDebriefingRecoveryTests
     }
 
     [Fact]
+    public void ABodyItemWithNoUnitRecoversNothingWhereTheReferenceDereferencesNull()
+    {
+        // recoverItems reads bi->getUnit()->getStatus() of every recoverable body item; a mod's map or deployment can place one with no unit (ADR 0044).
+        var arena = Open();
+        var recovery = Start(arena);
+        var before = arena.Campaign.Capture().RandomState;
+        recovery.Recover(Item(arena, "CORPSE"), Item(arena, "CORPSE", item => item.CorpseUnitId = 9999));
+        Assert.Equal((0, 0, 0, before), (recovery.Stat("STR_ALIEN_CORPSES_RECOVERED").Quantity, recovery.Stat("STR_ALIEN_ARTIFACTS_RECOVERED").Quantity, recovery.Stored("CORPSE"),
+            arena.Campaign.Capture().RandomState));
+    }
+
+    [Fact]
     public void ADeadSoldierWhoDiedInBattleIsMarkedRecoveredInTheMemorial()
     {
         var arena = Open();

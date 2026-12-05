@@ -66,7 +66,7 @@ public sealed record SoldierKill(string Rank, string Race, string Weapon, string
 /// <summary>
 /// SoldierDiary's counters, kill list and mission IDs, which commendations read. The commendations and the
 /// interception totals stay on <see cref="SoldierPersonalState"/>. Counters are keyed by their save names; a counter
-/// that is absent is zero, and the two flags (<c>bestSoldier</c>, <c>globeTrotter</c>) are 0 or 1.
+/// that is absent is zero, and <c>globeTrotter</c> is a flag (0 or 1); <c>bestSoldier</c> is an integer (the best overall score).
 /// </summary>
 public sealed record SoldierDiaryState
 {
@@ -83,7 +83,7 @@ public sealed record SoldierDiaryState
     });
 
     /// <summary>The counters the reference stores as <c>bool</c>.</summary>
-    public static bool IsFlag(string key) => key is "bestSoldier" or "globeTrotter";
+    public static bool IsFlag(string key) => key is "globeTrotter";
 
     public static SoldierDiaryState Empty { get; } = new();
 

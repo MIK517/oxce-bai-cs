@@ -211,8 +211,10 @@ public sealed class BattleDebriefingFinishTests
         {
             var arena = Open();
             arena.Battle.SendToLimbo([Floor(arena, "GUN")]);
-            var conditional = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "GUN");
-            ((List<BattleItem>)typeof(BattleState).GetField("_conditionalRecovered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(arena.Battle)!).Add(conditional);
+            // The conditional list is filled as a stage change fills it: a recoverable item on the field of a stage that ends with an alien left.
+            var conditional = Floor(arena, "GUN");
+            arena.Battle.NextStageItems(1, static _ => true);
+            Assert.Contains(arena.Battle.ConditionalRecoveredItems, item => item.Id == conditional.Id);
             var guns = Stored(arena, "GUN");
             Finish(arena, abort);
             Assert.Equal(abort ? 2 : 3, Stored(arena, "GUN") - guns);
@@ -679,6 +681,53 @@ public sealed class BattleDebriefingFinishTests
     }
 
     private const string DefenseResearch = "\nresearch:\n  - name: RES_WIN\n    cost: 1\n  - name: RES_LOSE\n    cost: 1\n";
+
+    [Fact]
+    public void AWonBaseDefenseDoesNotReequipACraftThatIsOut()
+    {
+        // The reference reequips only the crafts whose status is not STR_OUT (DebriefingState.cpp:2170-2177).
+        var (campaign, battle) = Defended(extraItems: "  - type: SPARE\n", adjustBase: static owner => owner with
+        {
+            Crafts = [.. owner.Crafts.Select(static (craft, index) => craft with
+            {
+                Logistics = craft.Logistics! with { Status = index == 0 ? "STR_OUT" : craft.Logistics.Status, Items = new Dictionary<string, int> { ["SPARE"] = 2 } },
+            })],
+        });
+        var before = Assert.Single(campaign.Capture().Bases).Crafts;
+        Assert.True(before.Count > 1);
+        var debriefing = FinishDefense(campaign, battle);
+        var after = campaign.Capture().Bases[0].Crafts;
+        // The craft that is out keeps what it carried and asks the stores for nothing (a reequipment would find none and list the items as missing).
+        Assert.Equal("STR_OUT", after[0].Logistics!.Status);
+        Assert.Equal((2, 0), (after[0].Logistics!.Items["SPARE"], debriefing.MissingItems.Count));
+        Assert.All(after.Skip(1), static craft => Assert.Equal(2, craft.Logistics!.Items["SPARE"]));
+    }
+
+    [Fact]
+    public void ALostCraftSendsTheCraftsThatFollowItHomeAndStopsTheUfosHuntingIt()
+    {
+        var arena = Open(adjust: static snapshot => snapshot.WithCraft("INTERCEPTOR", craft => craft with
+        {
+            Logistics = craft.Logistics! with { Status = "STR_OUT", Destination = new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, 0.0, 0.0) },
+        }));
+        var owner = arena.Campaign.Capture().Bases[0];
+        Assert.Equal(WorldTargetKind.Craft, owner.Crafts.Single(static craft => craft.RuleId == "INTERCEPTOR").Logistics!.Destination!.Kind);
+        arena.Campaign.Handlers.Operation<ICampaignDebriefingWorld>().LoseCraft(owner.Id, "SHIP", 1);
+        var after = arena.Campaign.Capture().Bases[0].Crafts;
+        // ~Target returns the craft that followed the erased one to its base.
+        Assert.Equal(WorldTargetKind.Base, after.Single(static craft => craft.RuleId == "INTERCEPTOR").Logistics!.Destination!.Kind);
+    }
+
+    [Fact]
+    public void ALostBaseTakesItsCraftsInterceptionsWithIt()
+    {
+        var (_, campaign, world) = StrategicInterceptionTests.Create();
+        StrategicInterceptionTests.Start(campaign, world);
+        Assert.Single(world.QueryInterceptions());
+        ((ICampaignDebriefingWorld)world).RemoveLostBase(campaign.Capture().Bases[0].Id);
+        Assert.Empty(campaign.Capture().Bases);
+        Assert.Empty(world.QueryInterceptions());
+    }
 
     private static string WithDefenseResearch(string rules) =>
         Replaced(rules, "  - type: STR_BASE_DEFENSE\n", "  - type: STR_BASE_DEFENSE\n    unlockedResearch: RES_WIN\n    unlockedResearchOnFailure: RES_LOSE\n");

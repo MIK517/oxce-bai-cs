@@ -65,7 +65,7 @@ public sealed class BattleAfterScreenTests
                 refusals.Add(arena.Campaign.QuerySaveRefusal());
             },
         };
-        if (hooks) context.After = new(ui.Containment!, ui.EventWindows!, static _ => "BASE_NAME", opened.Add, null);
+        if (hooks) context.After = new(ui.Containment!, ui.EventWindows!, static _ => "BASE_NAME", opened.Add, null, () => owner.Id);
         report = report with { StoresOverfull = false };
         report = change?.Invoke(report) ?? report;
         context.Screens.Push(new BattleDebriefingScreen(context, report));
@@ -138,11 +138,15 @@ public sealed class BattleAfterScreenTests
         Assert.Empty(rig.Saves);
         rig.Ok();
         Assert.Empty(rig.Arena.Campaign.GetQuery<ICampaignEventWindowQuery>()!.QueryEventWindows());
-        // The event's OK leaves the HQ's storage warning to a named window (the stores here are overfull with the limits on), and the save waits for it.
-        Assert.Equal(BattleAfterScreen.Window.Notice, after.Current);
-        Assert.StartsWith(BattleAfterScreen.FollowUpCode + ": storage exceeded", Assert.Single(after.Lines));
+        // The event's OK shows the first base's storage warning with its stores (they are overfull here with the limits on), and the save waits for the base screens.
+        var openedBefore = rig.Opened.Count;
+        Assert.Equal(BattleAfterScreen.Window.Stores, after.Current);
+        Assert.Equal(["STR_STORAGE_EXCEEDED"], after.Lines);
         Assert.Empty(rig.Saves);
         rig.Ok();
+        Assert.Equal([rig.Owner.Id], rig.Opened.Skip(openedBefore));
+        Assert.Empty(rig.Saves);
+        rig.Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
         // The autosave is asked for once every window has closed, when nothing holds it: the kills made in the windows are in it.
         Assert.Equal([CampaignSaveKind.Autosave], rig.Saves);
         Assert.Equal([null], rig.SaveRefusals);
@@ -157,11 +161,13 @@ public sealed class BattleAfterScreenTests
         rig.Ok();
         Assert.Equal(BattleAfterScreen.Window.Event, rig.After.Current);
         rig.Ok();
-        Assert.Equal(BattleAfterScreen.Window.Notice, rig.After.Current);
+        // The event's OK shows the first base's storage warning (the report's debriefed base was lost, but the campaign's first base stands): only the debriefing's own stores window is skipped.
+        Assert.Equal(BattleAfterScreen.Window.Stores, rig.After.Current);
         rig.Ok();
+        Assert.Equal([rig.Owner.Id], rig.Opened);
+        rig.Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
         Assert.Equal([CampaignSaveKind.Autosave], rig.Saves);
         Assert.Equal(0, rig.Context.Screens.Count);
-        Assert.Empty(rig.Opened);
     }
 
     [Fact]
@@ -433,8 +439,12 @@ public sealed class BattleAfterScreenTests
         rig.Ok();
         rig.Ok();
         var after = rig.After;
+        // The debriefed base's stores are overfull with the limits on: the first base's storage warning shows with its stores, then the named window for the cutscene.
+        Assert.Equal(BattleAfterScreen.Window.Stores, after.Current);
+        rig.Ok();
+        Assert.Equal([rig.Owner.Id], rig.Opened);
+        rig.Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
         Assert.Equal(BattleAfterScreen.Window.Notice, after.Current);
-        // The debriefed base's stores are overfull with the limits on, so the HQ's storage warning is among what the geoscape would show.
         Assert.StartsWith(BattleAfterScreen.FollowUpCode + ": cutscene plainVideo", Assert.Single(after.Lines));
         Assert.Empty(rig.Saves);
         rig.Ok();

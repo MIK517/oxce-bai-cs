@@ -151,7 +151,7 @@ public sealed partial class CampaignState : IContainmentQuery
                 foreach (var (id, quantity) in picks)
                 {
                     var price = ItemPrice(id, rules.Items.GetRequiredValue(id), false, out var unavailable);
-                    if (unavailable is not null) return Refused(new CampaignReason("containment.price-unavailable", unavailable));
+                    if (unavailable is not null) return Refused(ContainmentReasons.PriceUnavailable(unavailable));
                     proceeds = checked(proceeds + (long)price * quantity);
                 }
                 if (!TryStageAccounting(proceeds, out accounting)) return Refused(ContainmentReasons.FundsRange);

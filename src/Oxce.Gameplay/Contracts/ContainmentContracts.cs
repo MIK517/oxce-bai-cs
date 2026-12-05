@@ -69,6 +69,12 @@ internal static class ContainmentReasons
     internal static readonly CampaignReason FundsRange = new("containment.funds-range",
         "The sale exceeds the supported funds range.");
 
+    /// <summary>
+    /// The port's work bound on an item price script (Phase 6's forecast bound; the reference always sells at the adjusted cost). With live aliens sellable and corpses not kept, the screen's OK only sells,
+    /// so a decision whose price the port cannot compute can be answered by a transfer or a cleanup only, and <c>containment.pending</c> holds time and saves until one makes the prison type fit.
+    /// </summary>
+    internal static CampaignReason PriceUnavailable(string detail) => new("containment.price-unavailable", detail);
+
     internal static readonly CampaignReason StillOvercrowded = new("containment.still-overcrowded",
         "The prison type would still not hold the aliens that remain: the screen hides OK and Sell until it does.");
 
