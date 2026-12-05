@@ -9,8 +9,9 @@ recorded in [battle generation status](battle-generation-status.md). Branch 2 (`
 [battle session and UI status](battle-session-ui-status.md). Branch 4 (`claude/battle-movement`) is complete and merged (PR #81):
 [battle movement status](battle-movement-status.md). Branch 5 (`claude/battle-combat`) is complete and merged (PR #82):
 [battle combat status](battle-combat-status.md). Branch 6 (`claude/battle-turns-ai`) is complete and merged (PR #83):
-[battle turns and AI status](battle-turns-ai-status.md). Branch 7 (`claude/battle-outcome`) is in progress:
-[battle outcome status](battle-outcome-status.md).
+[battle turns and AI status](battle-turns-ai-status.md). Branch 7 (`claude/battle-outcome`) is complete and merged (PR #84):
+[battle outcome status](battle-outcome-status.md). Branch 8 (`claude/battle-scripts-corpus`) is in progress:
+[battle scripts and corpus status](battle-scripts-corpus-status.md).
 
 ## Goal and scope
 
@@ -101,7 +102,7 @@ saves and UI actions integrated for what it adds; headless acceptance comes befo
 | 5 | `claude/battle-combat` | Line of fire and voxel tests, accuracy, projectiles, explosions, armor and damage, wounds, death and unconsciousness, melee, reaction fire |
 | 6 | `claude/battle-turns-ai` | The session boundary for queries, events and the clock, rule references and the contracts namespace ([audit follow-up](#audit-follow-up-2026-11-14)), then: turn and phase processing, morale and panic, psi, item uses (medikit, scanner, mind probe), skills, special abilities, environmental conditions, reinforcements, AI controller, and one script family end to end (visibility) |
 | 7 | `claude/battle-outcome` | Objectives, abort and end of mission, recovery, debriefing and its campaign effects, multi-stage missions, final-mission victory; the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario)'s chain on a vanilla campaign (Rosigma's own closure moved to branch 8: [branch 7](#branch-7--battle-outcome)) |
-| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, what branch 6 hands over (its "Out of scope" in [its section](#branch-6--battle-turns-and-ai)), the first acceptance scenario on Rosigma once its scripts are bound, Phase 7 closure |
+| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, what branch 6 hands over (its "Out of scope" in [its section](#branch-6--battle-turns-and-ai)), the first acceptance scenario on Rosigma once its scripts are bound, Phase 7 closure ([branch 8](#branch-8--battle-scripts-and-the-corpus)) |
 
 Branch 8's strategic restriction work (shadow promotion) does not depend on the battle and may be scheduled earlier
 if the maintainer prefers.
@@ -1487,6 +1488,237 @@ The campaign is then saved, reloaded and advanced to its next monthly report, an
 control. A multi-stage final mission plays both stages and ends the campaign won. Written saves after a debriefing are checked for
 their shape and their reload (no reference conformance reader exists for a campaign save). The first acceptance scenario's own closure (Rosigma) is branch 8's.
 
+## Branch 8 — Battle scripts and the corpus
+
+Planned 2026-12-05 from `main` at `42f81399` (branch 7 merged, PR #84). Status record:
+[battle scripts and corpus status](battle-scripts-corpus-status.md). Its S0 section lists every item the delivery row, this plan,
+the earlier branches' records and the Phase 6 refusal inventory hand to this branch, each with the slice that closes it.
+
+The branch has five parts:
+- the tactical script families left after branch 6 S8 (audit C2), bound at the call sites branches 5–7 left, with the write side
+  of the battle object model (S1–S10);
+- the first acceptance scenario on Rosigma and the timings on the largest map that branches 4–6 left (S11);
+- the Phase 6 named restrictions by shadow promotion (ADR 0038), with the strategic script bindings they name and
+  `canTransferCraftsWhileAirborne` (S12–S18);
+- the representative deployments of the [exit gate](implementation-plan.md#phase-7--playable-battlescape-vertical-slice),
+  completed on the corpus (S19);
+- Phase 7 closure (S20).
+
+The strategic part does not depend on the battle and may be moved before S1 if the maintainer prefers. S19 and S20 come
+after it, so the acceptance and the closure run on the final code.
+
+Reference (`../oxce-bai/src`):
+- Scripts: `Engine/Script.h` and `Script.cpp` (`ScriptWorker::execute` with events, `set`, `reset`, `get`, `executeBase`'s
+  error path), `Engine/ScriptBind.h`, `Mod/ModScript.h` (every battle parser, `scriptFunc1`, `scriptFunc2`, `scriptCallback`).
+- The object model's `ScriptRegister` (the editable bindings and the const getters a battle parser hands over):
+  `Savegame/BattleUnit.cpp`, `BattleItem.cpp` (with the default scripts of `tryPsiAttackItem` and `tryMeleeAttackItem`),
+  `SavedBattleGame.cpp:3708`, `Tile.cpp:1332`, `Soldier.cpp:2348` (with `_scriptValues`, saved as `tags`, `:277`, `:351`),
+  `SavedGame.cpp:3695`, `Country.cpp`, `Mod/Mod.cpp:6704` (`RuleMod`, the sound and sprite offsets), `Mod/RuleSkill.cpp`,
+  `Engine/RNG.cpp` (`RandomState`), `Mod/RuleDamageType.cpp` (`getRandomDamage`).
+- The call sites:
+  - `Savegame/BattleUnit.cpp`: `damage` (`:1837-2104`: `hitUnit`, `damageUnit`, `damageSpecialUnit` and their ammunition forms),
+    `postMissionProcedures` (`:4411`, `:4499-4506`: `returnFromMissionUnit`), the recovery in `updateUnitStats` and
+    `hasNegativeHealthRegen` (`:2188-2192`, `:3103-3133`);
+  - `Battlescape/TileEngine.cpp`: the reactions (`:3308-3326`), `awardExperience` (`:3557`), the psi tries (`:5162-5169`), the
+    melee tries (`:5329-5336`), `healUnit` (`:5421-5435`), `skillUseUnit` (`:5531-5534`);
+  - `Battlescape/AIModule.cpp:2996` (`aiCalculateTargetWeight`);
+  - `Mod/RuleStatBonus.cpp:566`, `:580` (every stat bonus parser), `Mod/RuleSoldierBonus.cpp` (`applySoldierBonuses`, the
+    soldier recovery);
+  - `Savegame/SavedBattleGame.cpp`: `newTurnUpdateScripts` (`:1256`, called at `:1250` and `:1638`), `initUnit` (`:1949`, with
+    `createUnit` and `applySoldierBonuses`), `initItem` (`createItem`), `createItemForUnit`, `createItemForTile`;
+  - the callers of `initUnit` and `initItem`: `BattlescapeGenerator.cpp` (`:1535-1808`, `:2720`), `BattlescapeGame.cpp`
+    (`spawnNewUnit` `:2380`, `spawnNewItem` `:2443`), `NextTurnState.cpp:921`, `SavedBattleGame.cpp` (`convertUnit`).
+- The debriefing's reserved equipment: `Savegame/Soldier.cpp` (`setCraftAndMoveEquipment`, `:569`),
+  `Battlescape/DebriefingState.cpp:927`.
+- Strategic: `Geoscape/GeoscapeState.cpp` (the time handlers whose forecasts are deleted), `Savegame/Base.cpp:567-570`
+  and `Craft.cpp:1215-1218` (the detection scripts), `Mod/RuleItem.cpp:970`, `:999` (the price scripts),
+  `Savegame/Country.cpp:233-235` (`newMonthCountry`), `Basescape/TransferItemsState.cpp` (`:171`, `:974`, `:1059`) and
+  `Geoscape/ConfirmDestinationState.cpp:69` (airborne transfers), `Engine/Options.cpp:247`; each family slice names the reference
+  functions its forecasts stood for.
+- Deployments: `Geoscape/ConfirmCydoniaState.cpp` and the generator's entry points ported in branch 1.
+
+### Branch decisions
+
+- **One runner for every tactical parser (S1).** `BattleVisibilityScripts`' invocation becomes a battle script runner for any
+  battle parser. It finds the owner's script (an armor's, an item's, a skill's, a soldier bonus's) and runs it the reference's
+  way. The global events run before and after the script (`ScriptWorker::execute`, `Script.h:781-807`). The ammunition's
+  script runs before the armor's where the reference does so. The parser's inputs are filled by the catalog's register names.
+  `IBattleHooks` keeps one method per script, and the runner implements them, so no rule code moves (audit C2). A family's
+  hooks that have no call site yet (the new-turn, creation, recovery and return scripts) get one in their slice. Programs are
+  built once per owner and reused, as the visibility family's are, so a run allocates nothing.
+- **A script error is the reference's (S1).** `ScriptWorkerBase::executeBase` (`Script.cpp:497-515`) logs an invalid
+  operation, such as a zero divisor (`Script.cpp:263-264`), and returns. What the bindings already did stays. The next
+  program of an event chain still runs, because `reset` restores only the read-only registers, and `get` copies the writable
+  output registers as they stand. The port's VM commits outputs and writable arguments only on success, so S1 adds the
+  reference's mode for battle runs. A script then never refuses or faults a command after its first change (ADR 0038, D4). The
+  VM's execution-step bound stays a defect that faults the battle, as branch 6 S8 decided for visibility. The reference has no
+  such bound. ADR 0045 (battle script intentional differences, created by S1) records both.
+- **The battle game's values (S1).** The const getters of `BattleGame`, `GeoscapeGame`, `Time`, `Country` and `RuleCountry`
+  (37 declarations, answered for a null receiver since branch 6 S7) answer from the battle and its campaign link. The writable
+  parsers hand a script the battle (`SavedBattleGame*`), so a local of these types is no longer always null.
+- **The write side lands before the first writable family (S2, S3).** A script may call every binding of its parser's group.
+  `hitUnit` takes `BattleUnit*`, `BattleItem*` and `SavedBattleGame*`, so all 154 editable bindings of the battle groups in
+  the catalog are bound before S6. They are 80 of `BattleUnit`, 14 of `BattleItem`, 21 of `BattleGame`, 28 of `GeoscapeSoldier`,
+  4 that take a `RandomState` (`RuleDamageType.getRandomDamage` among them), 3 of `GeoscapeGame`, `Tile.makeDiscovered`, and
+  `Country.setTag`, `RuleMod.setTag` and `RuleSkill.setTag`. Each setter keeps the reference's clamps and side effects, and a write marks the battle changed (`MarkChanged`).
+  Where a write leaves a state the reference leaves undefined, ADR 0045 records the port's choice. Coverage is checked against
+  the catalog, as branch 6 S7 did. S11 asserts that no binding of a battle parser group is unbound.
+- **What scripts write is typed, saved state.** The fields a binding writes are battle state branch 2 already saves
+  (health, statistics, spotting counters, fuses, tags). Two kinds are added:
+  - the soldier's own tags (`Soldier::_scriptValues`, saved as `tags`) become typed campaign state (S3), so the soldier's
+    `getTag` stops being refused;
+  - battle tags of the `RuleList` value type, which `OxceBattleSave.UnsupportedTagType` refuses, are read and written (S2).
+
+  A scripted battle saved at a player turn and reloaded continues like a never-saved one; every family's slice tests this.
+- **Randomness (D7).** The reference has two sources:
+  - `BattleGame.randomChance` and `randomRange` (`SavedBattleGame.cpp:3489-3510`), the `RandomState` of `GeoscapeGame`
+    (`SavedGame.cpp:3486-3491`) and `RuleDamageType.getRandomDamage` draw from the global stream;
+  - the `RandomState` handed to the hit scripts (`BattleUnit.cpp:1759`) and to the psi and melee tries (`TileEngine.cpp:5159`,
+    `:5325`) is a sub-sequence: one global draw seeds a local state (`RNG.h:57-60`), so a script's draws there do not move
+    the game's stream.
+
+  The port draws all of them from the battle's stream in call order, with no extra draw, as ADR 0041 decided for the hit's
+  own rolls; exact streams are out of scope. ADR 0045 records it for the script-visible `RandomState` (S4 for the tries, with
+  branch 6 S13's psi roll, which has no ADR entry yet; S6 for the hit). The melee and psi tries' default item scripts draw the
+  roll (`BattleItem.cpp`). A mod's item script replaces the default, so S4 moves the port's native roll into the default
+  script's place (branch 6 S13's open note).
+- **The gate shrinks family by family.** Each slice binds its family and removes it from the refusals:
+  - S4, S6 and S7 retire the parsers of `CombatScriptRefusal`'s two lists, and S7 deletes `battle.combat-script-unsupported`;
+  - S5 retires `battle.stat-bonus-script-unsupported` (branch 4's flare power bonus included) and
+    `battle.turn-recovery-script-unsupported`;
+  - S8 retires `battle.new-turn-script-unsupported`;
+  - S9 retires `battle.creation-script-unsupported`, which S1 adds (below);
+  - S10 retires `battle.return-from-mission-script-unsupported`;
+  - S3 retires `battle.visibility-script-binding-unsupported` once its last missing bindings exist (the `RuleMod` offsets and
+    the soldier's tags).
+
+  `ReachableRules` goes with the last check that needs it. Until a family is bound, its gate refuses before the first change, as
+  now. S11 checks that no script refusal is left in the code.
+- **The creation scripts run where the reference calls `initUnit` and `initItem` (S9), and are refused until then (S1).**
+  Today `createUnit`, `createItem` and `applySoldierBonuses` run nowhere, and nothing refuses a battle that binds them. This
+  hidden gap is the plan's C2 note. The new-turn refusal shields the corpus only at the briefing, the first turn and
+  `EndTurn`, not at a running battle's command, and S7 and S8 retire the refusals that stop the corpus battles before S9.
+  So S1 adds `battle.creation-script-unsupported`. It is asked over `ReachableRules` (the armors' `createUnit`, the items'
+  `createItem`, the soldier bonuses' `applySoldierBonuses` and the global events of the three) at the briefing, the first
+  turn, `EndTurn`, the running battle's command gate (`ScriptRefusal`), the next stage and the debriefing (which makes
+  corpses and converts units). It is asked after the existing script gates, so a battle refused today keeps its reason. S9
+  retires it.
+- **Presentation scripts stay Phase 8's.** These are `recolorUnitSprite`, `selectUnitSprite`, `selectMoveSoundUnit`,
+  `recolorItemSprite`, `selectItemSprite`, `vaporParticleAmmo`, `vaporParticleWeapon` and the `statsForNerds*` parsers. Their
+  parsers are const and change no battle state (branch 4 S8 checked `selectMoveSoundUnit`), so they need no refusal. Their
+  bindings are bound anyway, since they share the groups.
+- **The debriefing's reserved craft equipment (plan change, S10).** The corpus campaigns, Rosigma's `Early.sav` included, play
+  with `oxceAlternateCraftEquipmentManagement` on. Branch 7 refuses their debriefing with `battle.debriefing-unsupported` when
+  a wounded soldier with a layout would leave his craft. The first acceptance scenario needs that debriefing, so S10 ports the
+  rule part, `Soldier::setCraftAndMoveEquipment` as the debriefing calls it (`DebriefingState.cpp:927`), with
+  `autoMoveEquipment` (`Soldier.cpp:491-545`), which moves the layout's non-fixed items and their ammunition from the craft to
+  the stores. The craft's reserved list (`Craft::calculateTotalSoldierEquipment`, `Craft.cpp:665`) is derived from the
+  layouts and not saved, so no saved state is added. The reason leaves the refusal. S10 amends ADR 0044's entry ("A wounded
+  soldier leaving his craft ... is refused", which named Phase 8 as owner) to point at the port, and S11 runs the corpus
+  campaigns with the option on again (`PrivateBattleOutcomeAcceptanceTests.WithoutAlternateEquipment` goes, and the long
+  runs' artifacts lose the Phase 8 equipment reason). The craft equipment and inventory screens stay Phase 8's.
+- **Shadow promotion (S12–S18; ADR 0038).** A named restriction stops being a refusal and becomes an unproven mark in the
+  preflight:
+  - the preflight goes on building the pass that execution reads;
+  - a tick with a mark runs on an ADR 0035 shadow;
+  - if the shadow's handlers complete, the campaign adopts the shadow's capability state, random state and notifications.
+    The real campaign never ran the tick, so nothing is undone ("no rollback" holds);
+  - an execution that meets a case it cannot run throws a typed unsupported exception. The tick is then refused with that
+    reason, and the campaign is untouched.
+
+  S12 measures adoption on the largest staged saves before any forecast goes, as ADR 0038 requires. S12 records the mechanism in
+  ADR 0035 ("Promotion"). Each family slice deletes its forecasts and their variant tests in the same commit (audit D1, option 2).
+  It ports any execution that is missing, and tests a synthetic tick that reaches each restriction, completes and reloads like a
+  never-saved control. S12 also triages the inventory's 137 strings. The generator misfiled some of them: save input, invariants,
+  extension input and the Phase 8 equipment reason. They move to their classes through `generate-refusal-inventory.py`
+  overrides, and S12 fixes the family list of S13–S18. A family that outgrows one worker is split there, and the plan records the
+  split.
+- **The strategic script bindings are this branch's (S13).** The detection, price and country scripts are refused today, and
+  they are refused in two ways. A forecast cannot prove their loops, divisors and values ("requires a bounded loop forecast",
+  "a nonzero divisor"), and a binding the strategic host lacks refuses them ("requires unsupported binding"). Under promotion
+  they run for real on the shadow with the reference's error rule (above), so their safety forecasts go. Their missing bindings
+  are ported. The price scripts also run in player commands (the purchase and sale screens' current price,
+  `CampaignPriceScripts.cs`), where there is no shadow: they run there before the command's first change, with the same error
+  rule. The VM's step bound, which the reference does not have, refuses the command there and throws the typed unsupported
+  exception in a promoted tick, so the tick is refused with the campaign untouched; ADR 0045 records it.
+- **Airborne craft transfers (S18).** `canTransferCraftsWhileAirborne` is a user option (`Options.cpp:247`, off by default).
+  Final Mod Pack Extended recommends it on (`recommendedUserOptions` in `vars_FMPE.rul`); no corpus mod fixes it. S18 ports the
+  rule: the transfer screen's airborne craft with the fuel check, and the destination's transfer. The option is read as the
+  battle reads its options, with a mod's fixed value over the default. With the option off, the transfer stays refused as the
+  reference refuses it, as a player refusal. Phase 8's options screen sets it. The reference applies a mod's
+  `recommendedUserOptions` once, on the first load of a mod that has them (`Mod.cpp:2443-2458`, under
+  `oxceRecommendedOptionsWereSet`, saved in the user's options); whether the port does so is an open question for the
+  maintainer (S0 record).
+- **Representative deployments (S19).** These are the exit gate's kinds, each from the corpus or staged from a corpus campaign
+  as branch 1 staged its base defenses:
+  - UFO: the vanilla farm landing and the staged crashed UFO;
+  - terror: TFTD's island and port sites and Rosigma's terror site (S11);
+  - base defense: UFO `Middle.sav`, TFTD `IronMode.sav` and Rosigma `Early.sav`;
+  - alien base: an assault on an alien base of a vanilla and of a TFTD campaign;
+  - final: Cydonia generated from `STR_MARS_CYDONIA_LANDING` on the corpus' own maps (branch 7 renamed the farm map), and
+    TFTD's T'leth;
+  - underwater: TFTD's sunk UFO landing and its base defense;
+  - custom: Rosigma's mod-defined deployments (its terror site and a `customUfo` deployment).
+
+  "Completed" means the deployment ends in a debriefing. The acceptance driver plays it to its outcome or, after ten turns,
+  aborts it, then finishes it (`BattleAcceptanceTurns.Play`, `BattleAcceptanceFinish.Finish`). The final missions are won (a
+  forced win in a stage the driver does not win, as branch 7 S11 did) and end the campaign. The exit gate's "scenario
+  snapshots" are pinned under fixed seeds for each deployment: the first turn's legal actions for the selected unit (the
+  legal-action display query) and the rule-driven transitions of its end (the report's rows and the campaign changes `Finish`
+  checks).
+- **Phase 7 closure (S20).** As Phase 6 closed ([Phase 6 status](phase-6-status.md)), a new `docs/phase-7-status.md` records:
+  - the outcome and the compatibility evidence against each exit gate bullet;
+  - the costs;
+  - the validation at the closure: the root `dotnet test` with the private corpus, `dotnet format --verify-no-changes`,
+    `generate-code-map.py --check`, `generate-refusal-inventory.py --check` and the SDL smoke;
+  - the refusal inventory per class with owners. No string names a Phase 7 branch as its owner;
+  - the intentional differences (ADR 0038–0045);
+  - what Phase 8 inherits, gathered from every branch record's "Next";
+  - what is not covered.
+
+  `implementation-plan.md`, this plan's status line, the compatibility matrices and AGENTS.md's documentation ownership are
+  updated. The branch audit follows S20, and its closures update the Phase 7 status record before the branch is reported ready.
+- **Out of scope.** These belong to Phase 8: the presentation scripts' effects (above), the craft equipment and inventory
+  screens, the minimap and the extended-battlescape link screens (`ExtendedBattlescapeLinksState`,
+  `ExtendedInventoryLinksState` under the user option `oxceLinks`, which a mod cannot fix, `Mod.cpp:2463`; branch 3 left
+  them to "Phase 8 or branch 8"), `battle.fixed-option-unsupported`, `battle.auto-combat-unsupported` and the other Phase 8 owners of branches 6 and 7.
+  The permanent refusals of branches 6 and 7 stay.
+
+### Slices
+
+Each slice is sized for one worker: about 800 added source lines, working and testable on its own.
+
+| Slice | Scope | Tests beyond the corpus |
+|---|---|---|
+| S0 | This plan and the [battle scripts and corpus status](battle-scripts-corpus-status.md) record | none |
+| S1 | Battle script runner. It generalizes `BattleVisibilityScripts`' invocation to every battle parser: the owner's script (armor, item with the ammunition before the weapon, skill, soldier bonus), the global events before and after, the parser's inputs by the catalog's register names, the output registers' `set`, `reset` and `get`, and the reference's error mode in the VM for battle runs (what ran stays, the chain goes on, the writable outputs as they stand). The visibility family moves onto it; its only behaviour change is the error mode (a failed run, a zero divisor among them, no longer faults the battle: the outputs stand and the chain goes on). The interim `battle.creation-script-unsupported` at the briefing, the first turn, `EndTurn`, the command gate, the next stage and the debriefing (the branch decision above). The const getters of `BattleGame`, `GeoscapeGame`, `Time`, `Country` and `RuleCountry` answer from the battle and its campaign link (`RegisterNullOnly` goes). Creates ADR 0045. Reference: `Script.h` (`ScriptWorker::execute`, `set`, `reset`, `get`), `Script.cpp` (`executeBase`, `div`, `mod`), `ModScript.h`, `SavedBattleGame.cpp` (`ScriptRegister`), `SavedGame.cpp` (`ScriptRegister`), `Country.cpp` (`ScriptRegister`), the creation scripts' callers (S9's list) for the interim refusal | each battle parser's inputs mapped to the catalog's names; events before and after in offset order; a zero divisor that keeps an earlier binding's write, runs the next event and returns its registers; a step bound faulting the battle; a visibility script dividing by zero keeping its outputs instead of faulting; a synthetic mod binding `createUnit`, `createItem` or `applySoldierBonuses` (and no new-turn script) refused at each check and a loaded active-battle save refused at its first command, with no change; the existing refusals' reasons unchanged; each `BattleGame` and campaign getter against its value; the other visibility tests and timings unchanged |
+| S2 | Write side, units, items and tiles: `BattleUnit::ScriptRegister`'s editable bindings (the current values' setters and adders with the reference's clamps, `Stats.set*` and `Stats.add*`, `MoveCost.setBase*`, armor and fatal wounds, fire, spotting counters by faction, spawn unit setters, `setMovementType`, `makeVisible`, `disableIndicators`, the editable getters and inventory loops, `setTag`), `BattleItem::ScriptRegister`'s (ammunition, fuse, medikit quantities, `InventoryMoveCost`, owners, `setTag`), `Tile::makeDiscovered` (the player's discovery, D2), each write marking the battle changed; battle tags of the `RuleList` type read and written (`OxceBattleSave.UnsupportedTagType` retires). Reference: `BattleUnit.cpp`, `BattleItem.cpp`, `Tile.cpp` (`ScriptRegister`), `Script.h` (`ScriptValues`), `Mod.cpp` (`ModScriptGlobal::loadRuleList`). If it passes one worker (95 setters), the `RuleList` tags and the item and tile bindings move to S2b, and the plan records the split | each setter against the reference's clamp at, under and over its limits; a script's write saved and reloaded; a `RuleList` tag round trip; the coverage test for the three receivers finding none unbound |
+| S3 | Write side, the battle game and the soldier: `SavedBattleGame::ScriptRegister`'s editable bindings (`randomChance` and `randomRange` from the battle's stream, `flashMessage` and `flashLongMessage` as events with the audience ADR 0045 records, `getTile`, the unit and item loops by faction, `setAlienItemLevel`, `setReinforcementsItemLevel`, `tryConcealUnit`, `setTag`), `GeoscapeGame` (`getRandomState`, the country loop, `setTag`), `Country.setTag`, `RandomState` (`randomChance`, `randomRange`, `randomRangeSymmetric`), `RuleDamageType.getRandomDamage`, `GeoscapeSoldier` (statistics, health and mana missing, wound recovery, `setTag`) with the soldier's own tags as typed and saved campaign state, `RuleMod` and `RuleSkill` `setTag`, and `RuleMod`'s sound and sprite offsets from the load order. `battle.visibility-script-binding-unsupported` retires. Reference: `SavedBattleGame.cpp`, `SavedGame.cpp`, `Country.cpp`, `Soldier.cpp`, `Mod.cpp` (`ScriptRegister`, the offsets), `RNG.cpp`, `RuleDamageType.cpp` | the random draws' stream position; a message event and its audience; a soldier tag saved, reloaded and read by a visibility script; a sprite offset per mod; the coverage test for these receivers |
+| S4 | The const combat hooks bound: `reactionUnitAction`, `reactionUnitReaction` and `reactionWeaponAction` (with `origTarg`, `skillRules` and `moveUpDown`'s move type, which reach them as null or normal today), `aiCalculateTargetWeight`, `awardExperience`, `tryMeleeAttackItem` and `tryMeleeAttackUnit`, `tryPsiAttackItem` and `tryPsiAttackUnit` (the native roll moved into the default item script's place; the `RandomState` they get is the battle's stream, recorded in ADR 0045, D7); their parsers leave `CombatScriptRefusal`'s lists. Reference: `TileEngine.cpp` (`:3308-3326`, `:3557`, `:5162-5169`, `:5329-5336`), `AIModule.cpp:2996`, `BattleItem.cpp` and `BattleUnit.cpp` (the parsers and default scripts) | a synthetic mod's script changing each hook's outcome under scripted draws; a reaction's original target and move type read by a script; a psi item script replacing the default roll; no change with no script |
+| S5 | Stat bonus and recovery scripts: the eight bonus parsers (`damageBonus`, `meleeBonus`, `accuracyMultiplier`, `meleeMultiplier`, `throwMultiplier`, `closeQuartersMultiplier`, `psiDefence`, `meleeDodge`) where the native coefficient form is read, with their global events, the flare's power bonus included; the six armor and six soldier bonus recovery parsers in `updateUnitStats`, `recoverTimeUnits` (mind control) and `hasNegativeHealthRegen`; the coefficient scaling compared (branch 5 S1's note: one multiplication by 1,000,000 where the reference multiplies twice by 1000); `battle.stat-bonus-script-unsupported` and `battle.turn-recovery-script-unsupported` retire. Reference: `RuleStatBonus.cpp` (`:566`, `:580`), `RuleSoldierBonus.cpp`, `Armor.cpp`, `BattleUnit.cpp` (`:2188-2192`, `:3103-3133`) | a scripted damage bonus and accuracy multiplier; a global event over a coefficient bonus; a scripted recovery of each kind; a negative scripted health regeneration and the murderer rule; the scaling at its rounding edge |
+| S6 | The hit family: `hitUnit`, `damageUnit` and `damageSpecialUnit` with their ammunition forms in `BattleUnit::damage`, with the writable inputs (unit, damage item, weapon, attacker, battle, skill rules) and every output (the damage, part and side; the nine damage values; the special effects); ADR 0041's side reset (5, not `SIDE_MAX` 9) checked against a script that answers 5 to 8; the hit scripts' `RandomState` as the battle's stream (ADR 0045, D7); their parsers leave the gate. Reference: `BattleUnit.cpp:1837-2104` | each hook changing a hit; the ammunition script before the armor's; a script that writes a unit during the hit (health, stun, fire); a transformation and a self-destruction from the special script; a scripted battle saved and reloaded at the next player turn |
+| S7 | `healUnit` and `skillUseUnit` bound (writable); `battle.combat-script-unsupported` retires with `CombatScriptRefusal` and the plumbing only it used. Reference: `TileEngine.cpp` (`medikitUse` `:5421-5435`, `skillUse` `:5531-5534`), `BattleUnit.cpp` (the parsers) | a scripted heal changing each recovery; a skill script stopping and continuing its action and spending its cost now or later; a Rosigma skill compiled and run (private, skipping) |
+| S8 | The new-turn family: `newTurnUnit` and `newTurnItem` in `newTurnUpdateScripts` (units, then items, with the turn and side) at `startFirstTurn` and every side's end of turn, with what follows them in the reference (the casualty check of the end of turn); `battle.new-turn-script-unsupported` retires at the briefing, the first turn and `EndTurn`. Reference: `SavedBattleGame.cpp` (`newTurnUpdateScripts` `:1256`, `startFirstTurn` `:1250`, `endTurn` `:1638`), `BattlescapeGame.cpp` (`endTurn`) | a unit script at the first turn and at each side's turn; an item script on the ground and in an inventory; a script that takes a unit out and its casualty; a scripted battle reloaded at a player turn continuing alike |
+| S9 | The creation scripts: `initUnit`'s `createUnit` and `applySoldierBonuses` and `initItem`'s `createItem` at every reference caller, each of which has its own path in the port: the generator's X-COM, vehicle, alien and civilian deployment, the craft's inventory tile, the map blocks' and random items, the alien fuel and the next stage's corpses; `createItemForUnit` and `createItemForTile`; the special built-in weapons (`setSpecialWeapon` through `createItemForUnitSpecialBuiltin`, at `initUnit` and at a next stage's armor change); `spawnNewUnit`, `spawnNewItem`, the death trap's item; `convertUnit` (in battle and in the debriefing); the corpses at a death and in the debriefing; the pre-battle inventory's armor change; the reinforcements; with the battle's turn, in the generator's draw order. `battle.creation-script-unsupported` retires. Reference: `SavedBattleGame.cpp` (`initUnit` `:1949`, `initItem` `:2014`, `createItemForUnit` `:2027`, `createItemForUnitSpecialBuiltin` `:2051`, `createItemForTile` `:2068-2088`, `convertUnit` `:2143`), `BattleUnit.cpp:5844` (`setSpecialWeapon`), `BattlescapeGenerator.cpp` (`:285`, `:578`, `:1250-1301`, `:1496`, `:1535-1835`, `:2280-2359`, `:2579`, `:2720`), `BattlescapeGame.cpp` (`:2380`, `:2443`, `:3269`), `UnitDieBState.cpp:355`, `DebriefingState.cpp` (`:1269`, `:1551`), `InventoryState.cpp:496`, `NextTurnState.cpp:921`, `RuleSoldierBonus.cpp` | a created unit's and item's script at generation, at a spawn, at a conversion, in a wave and at a next stage; a corpse's `createItem` at a death and in the debriefing; a special built-in weapon's and the death trap's item's script; a soldier bonus script; the generation's draws in order with a script that draws |
+| S10 | `returnFromMissionUnit` in `postMissionProcedures` (the soldier, `StatAdjustment`'s difference and old values, the outputs) and the debriefing's reserved craft equipment (`setCraftAndMoveEquipment` and `autoMoveEquipment` for the wounded with `oxceAlternateCraftEquipmentManagement`, plan change; the reserved list derived, no saved state added); `battle.return-from-mission-script-unsupported` retires at the briefing, the end of turn, the abort and the debriefing, `battle.debriefing-unsupported` loses the equipment reason, and ADR 0044's entry for it is amended to point at the port. Reference: `BattleUnit.cpp` (`postMissionProcedures` `:4411-4506`), `ModScript.h` (`ReturnFromMissionUnitParser`), `Soldier.cpp` (`autoMoveEquipment` `:491-545`, `setCraftAndMoveEquipment` `:569-590`), `Craft.cpp` (`getSoldierItems` `:638`, `calculateTotalSoldierEquipment` `:665`), `DebriefingState.cpp:927` | a script changing a returning soldier's growth and recovery; the aliens' crash with a bound script; a wounded soldier's reserved equipment moved; the debriefed save reloaded like a never-saved control |
+| S11 | Rosigma: the first acceptance scenario closed (`early/Early.sav` to its terror landing at tick 6290, the battle played to an outcome, `FinishBattle`, the statistics, diaries, research and score, on to the next monthly report, saved and reloaded on both sides of the battle); the three Rosigma battles and the Rosigma active-battle saves played and finished (they are no longer "not finishable"); branch 7's corpus runs with `oxceAlternateCraftEquipmentManagement` on again (`WithoutAlternateEquipment` removed, the artifacts' Phase 8 equipment reason gone); a named restriction that stops a run between the battle and the report is recorded here, and the run is completed by that restriction's family slice (S13–S18); the coverage test finding no battle binding unbound and no script refusal in the code; on the largest map, the timings the earlier branches left (the field of view at a load with the visibility script, attacks and explosions, the AI turn) and each script family's cost in the performance baselines. Reference: none new | none beyond acceptance |
+| S12 | Shadow promotion, the mechanism: the preflight's unproven mark, the promoted tick on a shadow, adoption of capability, random and notification state, the typed unsupported exception, ADR 0035's "Promotion" section; adoption measured on the largest staged saves; the 137 strings triaged (misfiled ones reclassified with generator overrides) and the family list of S13–S18 fixed. No forecast is deleted yet. Reference: `GeoscapeState.cpp` (the time handlers) | a test-only restriction promoted, adopted, saved and reloaded like a never-saved control; a promoted tick whose shadow meets an unsupported case refused with nothing changed and the stream put back; the adoption cost recorded |
+| S13 | Promotion, the strategic scripts: the detection (`detectUfoFromBase`, `detectUfoFromCraft`), price (`sellCostItem`, `buyCostItem`) and country (`newMonthCountry`) scripts run under promotion with the reference's error rule; the price scripts in the purchase and sale commands with the same rule before the command's first change; the step bound refusing a command and throwing the typed unsupported exception in a promoted tick (ADR 0045); their missing strategic bindings ported; their safety forecasts deleted with their variant tests. Reference: `Base.cpp:567-570`, `Craft.cpp:1215-1218`, `RuleItem.cpp:970`, `:999`, `Country.cpp:233-235`, the `ScriptRegister` of their inputs | a script with an unbounded loop and a zero divisor running as the reference; a price script in a purchase and a sale command; a tick and a command meeting the step bound, refused with nothing changed; each formerly unsupported binding; a reload like a never-saved control |
+| S14 | Promotion, production and stocks: the production stock, craft and staffing forecasts and the retargeting inputs (ammunition, fuel and material forecasts) deleted, execution checked exact. Reference: S12's list (`GeoscapeState::time1Hour`, `time1Day`, `Base`'s production and `Craft`'s refuel and rearm) | each former restriction reached by a synthetic tick and completed |
+| S15 | Promotion, UFOs, missions and waves: world simulation of wave spawns, UFO destinations and states, mission links and scripts, newborn escorts and leaders, craft removal and hunting forecasts. Reference: S12's list (`AlienMission`, `Ufo`, `GeoscapeState::time5Seconds`, `time30Minutes`) | as S14 |
+| S16 | Promotion, mission sites, objective and operation bases, markers: site spawning, expiry and research forecasts, marker namespaces and counters, latitude domains, ambiguous identities. Reference: S12's list (`AlienMission::spawnMissionSite`, `spawnAlienBase`, `MissionSite`) | as S14 |
+| S17 | Promotion, alien bases and retaliation: alien base generation, hunting, monthly upgrades, self-destruction and cleanup, retaliation spawning, country activity forecasts. Reference: S12's list (`AlienBase`, `GeoscapeState::time1Day`, `time1Month`) | as S14 |
+| S18 | Promotion, the remainder: logistics, servicing, recruitment, transformations, arc research, events, monthly context and script selection; airborne craft transfers (`canTransferCraftsWhileAirborne`) ported; the inventory's restriction class left with no Phase 7 owner. Reference: S12's list, `TransferItemsState.cpp` (`:171`, `:974`, `:1059`), `ConfirmDestinationState.cpp:69` | an airborne craft transferred with the option on, refused with it off and refused without the fuel to reach the base; each remaining restriction reached and completed |
+| S19 | Representative deployments (the decision above): each completed on the corpus, saved and reloaded before, during and after the battle, with its scenario snapshot pinned; Cydonia from its own deployment and maps; the costs in the performance baselines. Reference: none new | none beyond acceptance |
+| S20 | Phase 7 closure (the decision above): `docs/phase-7-status.md`, the regenerated refusal inventory with every class's owners, the matrices, `implementation-plan.md` and this plan's status, the full validation | none |
+| — | Branch audit (`git diff main...HEAD`) | — |
+
+Acceptance: every battle of branches 1–7's acceptance runs. The Rosigma ones are included: its generated battles and its
+active-battle saves are played to their outcome or aborted after ten turns, then debriefed. The first acceptance scenario
+closes on Rosigma `early/Early.sav`. A battle whose mods bind any tactical script runs it, so no battle is refused for a
+script. No named restriction of the Phase 6 inventory is left with a Phase 7 owner. Each representative deployment of the
+exit gate is completed on the corpus, with its scenario snapshot pinned. The Phase 7 status record publishes the closure.
+
 ## Inherited refusals
 
 The Phase 6 [refusal inventory](phase-6-refusal-inventory.md) assigns two classes to Phase 7.
@@ -1494,7 +1726,8 @@ The Phase 6 [refusal inventory](phase-6-refusal-inventory.md) assigns two classe
 - **Tactical and battle boundaries (3).** "A confirmed landing waits for its battle" retires in branch 1 (S1); "Active
   tactical battle is preserved" in branch 2; "Crashed UFO battlescape transitions require tactical simulation" in
   branch 7 (S3), when a recovered crash site has a battle outcome.
-- **Named restrictions (136).** Most are strategic same-tick interactions that a forecast cannot prove (R3–R6 and
+- **Named restrictions (136 when this plan was written; 137 after branch 7 added two misfiled strings, which branch 8's S12
+  triage reclassifies).** Most are strategic same-tick interactions that a forecast cannot prove (R3–R6 and
   the capability boundaries). They do not touch the battle. Branch 8 retires them by shadow promotion (ADR 0038):
   a tick whose preflight would stop on a named restriction runs on a shadow copy and the shadow's result is adopted
   if it completes, so the forecast and its variant tests can be deleted. Each retirement deletes its forecast in the

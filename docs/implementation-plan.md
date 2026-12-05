@@ -298,8 +298,9 @@ and merged: [battle save status](battle-save-status.md). Branch 3 (session layer
 merged: [battle session and UI status](battle-session-ui-status.md). Branch 4 (battle movement) is complete and merged
 (PR #81): [battle movement status](battle-movement-status.md). Branch 5 (battle combat) is complete and merged
 (PR #82): [battle combat status](battle-combat-status.md). Branch 6 (battle turns and AI) is complete and merged
-(PR #83): [battle turns and AI status](battle-turns-ai-status.md). Branch 7 (battle outcome) is in progress:
-[battle outcome status](battle-outcome-status.md).
+(PR #83): [battle turns and AI status](battle-turns-ai-status.md). Branch 7 (battle outcome) is complete and merged
+(PR #84): [battle outcome status](battle-outcome-status.md). Branch 8 (battle scripts, the corpus and Phase 7 closure) is in
+progress: [battle scripts and corpus status](battle-scripts-corpus-status.md).
 
 Phase 7 inherits the Phase 6 named restrictions: every string in the
 [refusal inventory](phase-6-refusal-inventory.md)'s "Named restrictions" and "Tactical and battle boundaries"
@@ -418,10 +419,10 @@ content root no longer retains typed compatibility/provenance graphs, virtual re
 identity is deterministic across hosts, and managed-extension API `0.2` exposes
 separately versioned campaign query, command, and event capabilities.
 
-1. Implement [Phase 7 branch 7](phase-7-plan.md#branch-7--battle-outcome) (abort, the end of the battle, the
-   debriefing and its campaign effects, multi-stage missions, final-mission victory), then branch 8 of the
-   [Phase 7 plan](phase-7-plan.md). Keep each branch integrated across commands,
-   script providers, saves and UI actions.
+1. Implement [Phase 7 branch 8](phase-7-plan.md#branch-8--battle-scripts-and-the-corpus) (the remaining tactical
+   script families, the first acceptance scenario on Rosigma, the named restrictions by shadow promotion, the
+   representative deployments and Phase 7 closure). Keep it integrated across commands, script providers, saves and
+   UI actions.
 2. Continue adding focused executable C++ probes, compatibility matrix entries, and
    controlled benchmarks with every compatibility-sensitive slice.
 

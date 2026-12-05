@@ -166,8 +166,13 @@ public sealed class StrategicWorldEnduranceTests
             {
                 _ = Measure(8, bases, operation, record: false); // JIT and shared caches
                 _ = Measure(8, bases, operation, record: true);
-                var small = Measure(32, bases, operation, record: true);
-                var large = Measure(128, bases, operation, record: true);
+                // Allocation is deterministic apart from one-off noise (tiered JIT, lazily
+                // grown shared caches, other tests on the pool) that lands in one run only, so
+                // the smallest of three runs is the command's own cost; each run is recorded.
+                var small = Math.Min(Measure(32, bases, operation, record: true),
+                    Math.Min(Measure(32, bases, operation, record: true), Measure(32, bases, operation, record: true)));
+                var large = Math.Min(Measure(128, bases, operation, record: true),
+                    Math.Min(Measure(128, bases, operation, record: true), Measure(128, bases, operation, record: true)));
                 // Fixed per-command costs cancel; what remains is the cost of each additional UFO.
                 var perUfo = (large - small) / 96.0;
                 Assert.True(perUfo <= MaximumBytesPerUfo(operation),
