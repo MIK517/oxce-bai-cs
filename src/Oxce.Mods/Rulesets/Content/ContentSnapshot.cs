@@ -468,6 +468,7 @@ internal sealed class ContentScriptCompiler
             _tagTypesByOwner.Add(type.Name[..^".Tag".Length], new ScriptTagTypeId(type.Id.Value));
         }
         _tagBuilder.AddValueType("RuleList");
+        _tagBuilder.SetRuleListNames(_plan.Groups.Select(static group => group.Mod.Metadata.Id));
     }
 
     private void CompileDocuments()

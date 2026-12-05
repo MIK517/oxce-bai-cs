@@ -13,7 +13,7 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 |---|---|
 | S0 planning | Done (2026-12-05); audited, findings closed |
 | S1 battle script runner | Done (uncommitted; awaiting audit) |
-| S2 write side: units, items, tiles | Not started |
+| S2 write side: units, items, tiles | Done (uncommitted; awaiting audit) |
 | S3 write side: the battle game and the soldier | Not started |
 | S4 the const combat hooks | Not started |
 | S5 stat bonus and recovery scripts | Not started |
@@ -222,13 +222,41 @@ Observations left for their owners:
   same-named `Country` tag and gave the instance a value the reference does not. Closed in S1 (audit S1-M1): a new country starts with no
   values and `RuleCountry.getTag` reads the rule's, tested in `BattleScriptGameBindingTests`.
 
+## S2: the write side of units, items and tiles (2026-12-05)
+
+Ported (reference: `BattleUnit.cpp:6405-7050` and `:7262-7440` `ScriptRegister`, `Unit.h:300-421` (`UnitStats` templates), `BattleItem.cpp:1470-1573`,
+`Tile.cpp:1225`, `Mod.cpp:325-415` (`ModScriptGlobal::loadRuleList`, `saveRuleList`), `Script.cpp:4316-4360` (`loadBase`, `saveBase`)):
+- **`BattleScriptWriteBindings.cs`**: the editable bindings of the three receivers that were not bound before (with the earlier getters, all 95 editable overloads are bound). Unit: the current values (`setTimeUnits`, `setHealth`, `setHealthWithOverkill`,
+  `setMana`, `setEnergy` and their adders, kept within the stat maximum, the overkill form down to four times it, the addend limited to 8000 first), `setStun` and
+  `addStun` (four times the health), `setMorale` and `addMorale` (0 to 100), `getMoraleMax`, `setFire` (not for a unit that burns floors), the armor sides and
+  maxima, the wounds, `Stats.set*` and `Stats.add*` (1 to 8000, the current value pulled down with its maximum), the base move costs, `setMovementType`,
+  the hostile counters (`setTurnsSinceSpotted`, `setTurnsLeftSpottedForSnipers`, `setTurnsSinceStunned`), `makeVisible`, `disableIndicators`, the spawn unit
+  setters and getters and `getVisibleUnitsCount`. Item: the ammunition, fuse (timer and flag), medikit quantities and the inventory move cost. Tile:
+  `makeDiscovered` for the player. Each write to an object marks the battle changed; a null receiver does nothing. The two `ByFaction` counter setters stay
+  unbound because the compiler refuses them as the reference's metadata does.
+- **`setTag` of `BattleUnit` and `BattleItem`** (`BattleScriptTagBindings.cs`): an object's values are created by its first write from the content's tag
+  catalog (`ScriptTagTable.Catalog`). The other owners' `setTag` are S3.
+- **`RuleList` battle tags** (`OxceBattleSave.UnsupportedTagType` is gone; a tag of another value type is an invariant failure; strategic owners read and write them too): the value is a mod's index in load order; a save writes the mod's
+  name and reads `master`, `current` or a name back (ADR 0045). `ScriptTagCatalog.RuleListNames` (new, set by the content compiler and carried by the compiled
+  content cache, format version 2) and `ScriptValueEntry.Text` (the mod's name, filled by `ScriptValueState.Capture`) hold it.
+
+Tests: `BattleScriptWriteBindingTests` (each setter at, under and over its limits, the armor side and wound ranges, the stat maximums pulling the current
+values down, the move costs, the spawn unit rules, the item limits, the tile's parts, null receivers and the revision, both tag owners saved and reloaded,
+a script run through `BattleScript` on `createUnit` and reloaded, the coverage of all 95 editable bindings of the three receivers against the catalog),
+`BattleSaveRootTests` (the `RuleList` names read and written, `RuleListIndex` with several mods), the unit and item save tests (an unknown mod name is -1) and
+`ScriptEventsAndValuesTests` (a `RuleList` value names its mod and restores). Each was checked to fail with the line it pins undone (the fire guard, the stun
+maximum, the spawn unit's size test, the ammunition's minimum, the floor's walls).
+
+Not split: the slice came to about 320 source lines, so no S2b exists.
+
 ## Next
 
-1. **S2–S3**: the write side. S2: `BattleUnit`, `BattleItem` and `Tile` setters (`BattleScriptBindings` has the getters; the writable
-   handlers use `Raw`, and a write marks the battle changed). S3: `BattleGame`, `GeoscapeGame`, `Country`, `RandomState`,
-   `GeoscapeSoldier` and the offsets, which retire `battle.visibility-script-binding-unsupported`. S1 left them the receivers
-   (`BattleState`, `CampaignState`, `CampaignState.CountryState`, `CampaignTime`) and the tag getters; the editable `getTile`,
-   `getGeoscapeGame`, `getCountries`, `getUnits` and `getItems` are theirs.
+1. **S3**: the write side of `BattleGame`, `GeoscapeGame`, `Country`, `RandomState`, `GeoscapeSoldier` and the offsets, which retire
+   `battle.visibility-script-binding-unsupported`. S1 left it the receivers (`BattleState`, `CampaignState`, `CampaignState.CountryState`,
+   `CampaignTime`) and the tag getters; the editable `getTile`, `getGeoscapeGame`, `getCountries`, `getUnits` and `getItems` are theirs. S2 left it
+   the pattern: a handler registered with `WriteUnit`/`WriteItem` (`BattleScriptWriteBindings.cs`) and `setTag` through `ScriptTagTable.Catalog`;
+   `setTag` of `BattleGame`, `Country`, `RuleMod`, `RuleSkill` and `GeoscapeSoldier` is S3's (`BattleGame` values are created lazily as a unit's
+   are). S2's coverage test counts the editable bindings of its three receivers (95); S3 adds the same check for its receivers.
 2. **S4–S10**: the families in the plan's order, each retiring its refusal with its tests. A family builds its `BattleScript`s through
    `BattleScriptRunner.Find`, caches them by owner as `BattleVisibilityScripts` does, and gates them with `Programs`. S9 retires
    `battle.creation-script-unsupported` (and adds the soldier bonus owner script to the loader with its check).

@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Api;
+using Oxce.Scripting.Globals;
 using Oxce.Scripting.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -28,7 +29,37 @@ internal static partial class BattleScriptBindings
     {
         foreach (var name in TagGetters)
             Raw(name, static (host, declaration, args) => args[1] = ScriptRuntimeValue.FromScalar(TagValue(host, declaration, args)));
+        // The write side of the tags of the battle's units and items (the other owners' are S3): an object's own values, created by its first write.
+        Raw("BattleUnit.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is BattleUnit unit && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
+            {
+                (unit.ScriptValues ??= NewValues(host, type)).Set(tag.Qualified, value);
+                host.Battle.MarkChanged();
+            }
+        });
+        Raw("BattleItem.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is BattleItem item && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
+            {
+                (item.ScriptValues ??= NewValues(host, type)).Set(tag.Qualified, value);
+                host.Battle.MarkChanged();
+            }
+        });
     }
+
+    /// <summary>The tag a <c>setTag</c> names and the value it sets; null when the host has no tags or no tag has the index.</summary>
+    private static int? TagToSet(BattleScriptHost host, ScriptBindingDeclaration declaration, Span<ScriptRuntimeValue> args, out ScriptTagName tag, out ushort type)
+    {
+        type = declaration.Parameters[1].Type.Id.Value;
+        tag = null!;
+        if (host.Tags?.NameOf(type, args[1].Scalar) is not { } named) return null;
+        tag = named;
+        return args[2].Scalar;
+    }
+
+    private static ScriptValueState NewValues(BattleScriptHost host, ushort type) =>
+        new(host.Tags!.Catalog, host.Tags.Catalog.Types.First(candidate => candidate.Id.Value == type).Id);
 
     /// <summary>Whether the battle's script host provides this declaration: its name is bound and, for a getter of the geoscape soldier's own tags, never.</summary>
     public static bool IsBound(ScriptBindingDeclaration declaration)

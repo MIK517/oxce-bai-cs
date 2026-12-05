@@ -54,6 +54,9 @@ internal static class StrategicReadinessTestContent
 
     internal static void AssertSameContent(RuntimeContent fresh, RuntimeContent restored)
     {
+        // The RuleList tag value type names the mods in load order; the dump does not cover the tag catalog.
+        Assert.NotEmpty(fresh.Tags.RuleListNames);
+        Assert.Equal(fresh.Tags.RuleListNames, restored.Tags.RuleListNames);
         var expected = ContentStateDump.Of(fresh);
         var actual = ContentStateDump.Of(restored);
         if (expected == actual) return;

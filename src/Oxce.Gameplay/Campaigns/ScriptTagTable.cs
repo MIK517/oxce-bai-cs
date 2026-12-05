@@ -1,5 +1,6 @@
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
 
@@ -20,6 +21,7 @@ internal sealed class ScriptTagTable
     public ScriptTagTable(RuntimeContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
+        Catalog = content.Tags;
         var types = content.Tags.Types.ToDictionary(static type => type.Id, static type => type.Name);
         foreach (var tag in content.Tags.Tags)
             _names.Add((tag.OwnerType.Value, tag.Index),
@@ -54,6 +56,9 @@ internal sealed class ScriptTagTable
             values[initial.TagName] = initial.Value;
         }
     }
+
+    /// <summary>The content's tag catalog, from which a script's first write to an object's tags creates its values.</summary>
+    public ScriptTagCatalog Catalog { get; }
 
     /// <summary>The tag a script's tag value names, for the tag type of the binding's third parameter; null for an index no tag has.</summary>
     public ScriptTagName? NameOf(ushort ownerType, int index) => _names.GetValueOrDefault((ownerType, index));

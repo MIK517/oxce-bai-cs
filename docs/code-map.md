@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 340 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 341 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 417 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 418 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -370,7 +370,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 340 files.
+`src/Oxce.Gameplay` - 341 files.
 
 ### `Oxce.Gameplay`
 
@@ -1441,7 +1441,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScriptTagDefinition` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptTagCatalog` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptTagCatalogBuilder` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
-- `ScriptValueEntry` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
+- `ScriptValueEntry` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs) - A tag's value; a `RuleList` value also names its mod in `Text` (null for a value no mod has), as the reference saves it.
 - `ScriptValueState` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 
 ### `Oxce.Scripting.Lexing`
@@ -1495,7 +1495,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 417 files.
+`tests/Oxce.CompatibilityTests` - 418 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1512,7 +1512,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>406 test classes</summary>
+<details><summary>407 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1585,6 +1585,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleScriptGameBindingTests` ([BattleScriptGameBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptGameBindingTests.cs))
 - `BattleScriptBindingTests` ([BattleScriptRuleBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptRuleBindingTests.cs))
 - `BattleScriptRunnerTests` ([BattleScriptRunnerTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptRunnerTests.cs))
+- `BattleScriptWriteBindingTests` ([BattleScriptWriteBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptWriteBindingTests.cs))
 - `BattleSessionQueryTests` ([BattleSessionQueryTests.cs](../tests/Oxce.CompatibilityTests/BattleSessionQueryTests.cs))
 - `BattleShootingTests` ([BattleShootingTests.cs](../tests/Oxce.CompatibilityTests/BattleShootingTests.cs))
 - `BattleSightCoverageTests` ([BattleSightCoverageTests.cs](../tests/Oxce.CompatibilityTests/BattleSightCoverageTests.cs))

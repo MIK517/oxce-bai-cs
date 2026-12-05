@@ -83,7 +83,7 @@ public sealed partial class BattleScriptBindingTests
             ("observer_unit.getPosition.getZ current_visibility;", 0),
             ("observer_unit.getArmor current_visibility 3;", 12),
             ("observer_unit.getArmorMax current_visibility 3;", 30),
-            ("observer_unit.getArmor current_visibility 5;", 0), // SIDE_MAX is 5: out of range answers 0
+            ("observer_unit.getArmor current_visibility 9;", 0), // SIDE_MAX is 9: out of range answers 0
             ("observer_unit.getArmor current_visibility -1;", 0),
             ("observer_unit.getFatalwounds current_visibility 5;", 2),
             ("observer_unit.getFatalwounds current_visibility 6;", 0),
@@ -270,8 +270,11 @@ public sealed partial class BattleScriptBindingTests
     {
         var reachable = BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, Parser);
         var names = reachable.Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);
-        // Every bound name is a catalog binding a const visibilityUnit script can call, or the hidden loop start of a bound list.
-        Assert.Equal("", string.Join(",", BattleScriptBindings.Names.Where(name => !names.Contains(name) && !(name.EndsWith(".init", StringComparison.Ordinal) && names.Contains(name[..^5] + ".list")))));
+        // Every bound name is a catalog binding a const visibilityUnit script can call, an editable binding of the write side (S2 and later), or the hidden loop start of a bound list.
+        var editable = ReferenceScriptApiCatalog.Instance.Bindings.Where(static binding => binding.Parameters.Any(static parameter => parameter.Type.IsEditableReference))
+            .Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal("", string.Join(",", BattleScriptBindings.Names.Where(name => !names.Contains(name) && !editable.Contains(name) &&
+            !(name.EndsWith(".init", StringComparison.Ordinal) && names.Contains(name[..^5] + ".list")))));
         var unbound = reachable.Where(static binding => !BattleScriptBindings.IsBound(binding)).ToArray();
         Assert.Equal(382, reachable.Count);
         // What the host leaves out, which the visibility gate refuses before a command changes anything: the mod's runtime sound and sprite offsets (the

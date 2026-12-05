@@ -440,7 +440,14 @@ public static partial class OxceSaveAdapter
             var name = entry.ScalarKey ?? throw new InvalidDataException("Script tag names must be scalars.");
             if (!content.Tags.TryGetTag(type.Id, "Tag." + name, out var tag))
                 throw new InvalidDataException($"Save references unknown {ownerType} tag '{name}'.");
-            values.Add(new ScriptValueEntry(name, tag!.ValueType, YamlValueReader.ReadInt32(entry.Value)));
+            if (tag!.ValueType == "RuleList")
+            {
+                // ModScriptGlobal::loadRuleList, for every owner: a mod's name.
+                var index = OxceBattleSave.RuleListIndex(YamlValueReader.ReadString(entry.Value), content.Tags);
+                values.Add(new ScriptValueEntry(name, tag.ValueType, index, content.Tags.RuleListName(index)));
+                continue;
+            }
+            values.Add(new ScriptValueEntry(name, tag.ValueType, YamlValueReader.ReadInt32(entry.Value)));
         }
         return Array.AsReadOnly(values.ToArray());
     }
@@ -1290,7 +1297,7 @@ public static partial class OxceSaveAdapter
 
     internal static YamlMappingNode? ScriptValues(IReadOnlyList<ScriptValueEntry> values) => values.Count == 0
         ? null
-        : Mapping(values.Select(value => Pair(value.TagName, Integer(value.Value))));
+        : Mapping(values.Select(value => Pair(value.TagName, value.ValueType == "RuleList" ? Scalar(value.Text ?? "") : Integer(value.Value))));
 
     private static YamlMappingNode Time(CampaignTime value) => Mapping(
     [

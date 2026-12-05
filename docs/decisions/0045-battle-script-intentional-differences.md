@@ -69,3 +69,22 @@ link names. A battle with no link (one built by hand) has no `GeoscapeGame`: `ge
 0, where the reference's battle always has a saved game. `GeoscapeGame.getTime` is one object for the whole run, as the
 reference's is the game's own. `Time.getDaysPastEpoch` reads the UTC calendar, as the strategic scripts do (`CampaignTimeScriptValues`).
 `SavedGame::isResearched(rule, false)` is the finished topic, whatever the debug mode.
+
+## The write side of units, items and tiles (S2)
+
+The editable bindings of `BattleUnit`, `BattleItem` and `Tile` keep the reference's clamps (`Clamp(x, min, max)` is `min(max(x, min), max)`, so
+`setAmmoQuantity` of an item with no clip size, whose maximum is -1, writes -1). Two choices where the reference leaves a state undefined or
+the port holds it differently:
+
+- `makeVisible` sets the player's spotting of the unit (`BattleUnit::_visible`, which the port keeps per faction, D2); `Tile.makeDiscovered`
+  discovers the player's flags only, never the other factions' (ADR 0039). A unit's `getVisibleUnitsCount` is the length of its visible list;
+  for a null unit the result register keeps the value it held, as the reference's wrapper leaves `ret` alone.
+- A `RuleList` tag value is the index of a mod in load order (`master` 0, `current` the last), -1 for a name no mod has. A save writes the
+  mod's name, and an empty name for a value no mod has (the reference writes an empty node); it reads an unknown or empty name as -1. The
+  names come from the content's tag catalog (`ScriptTagCatalog.RuleListNames`), which the compiled content cache carries (format version 2).
+  The reference's value of mod *i* is 1000 times the running sum of the earlier mods' `reservedSpace` (`Mod::addMod`, `setMod`), and a plain
+  integer such as 1 names no mod there, so it saves as an empty node. The port keeps the index, which is what its `RuleList.<mod>` constants
+  have been since Phase 4: a script that logs or computes with a `RuleList` value sees the index, and an index saves as that mod's name.
+  A strategic owner's `RuleList` tags are saved and read the same way.
+- The armor's sides are the nine of the reference's `SIDE_MAX` (`Unit.h`): the writers and getters take sides 0 to 8. The reference does not
+  initialise the maximum of the four diagonal sides (5 to 8), which the port starts at 0.

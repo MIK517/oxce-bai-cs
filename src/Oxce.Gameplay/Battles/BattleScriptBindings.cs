@@ -92,7 +92,7 @@ internal static partial class BattleScriptBindings
     private static readonly ScriptTypeId PositionType = ReferenceScriptApiCatalog.Instance.TryGetType("Position", out var position) ? position!.Id : default;
 
     /// <summary>UnitSide's <c>SIDE_MAX</c> and UnitBodyPart's <c>BODYPART_MAX</c>.</summary>
-    private const int SideMax = 5, BodyPartMax = 6;
+    private const int SideMax = BattleUnit.ArmorSides, BodyPartMax = 6;
 
     public static bool TryGet(string name, out BattleScriptHandler handler) => Handlers.TryGetValue(name, out handler!);
 
@@ -105,6 +105,9 @@ internal static partial class BattleScriptBindings
         RegisterTile();
         RegisterItem();
         RegisterUnit();
+        RegisterUnitWrites();
+        RegisterItemWrites();
+        RegisterTileWrites();
         RegisterRules();
         RegisterSoldier();
         RegisterInventory();

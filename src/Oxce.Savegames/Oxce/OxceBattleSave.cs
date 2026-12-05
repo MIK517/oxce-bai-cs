@@ -293,14 +293,31 @@ public static partial class OxceBattleSave
     }
 
     /// <summary>
-    /// The value type battle saves read and write; the reference's other tag value type, <c>RuleList</c> (a mod name,
-    /// <c>ModScriptGlobal::loadRuleList</c>), waits for the tactical script bindings (Phase 7 branch 8).
+    /// The value types battle saves read and write: an integer, and the reference's other tag value type, <c>RuleList</c> (a mod name,
+    /// <c>ModScriptGlobal::loadRuleList</c> and <c>saveRuleList</c>; Phase 7 branch 8 S2).
     /// </summary>
-    private const string IntegerTag = "int";
+    private const string IntegerTag = "int", RuleListTag = "RuleList";
 
-    /// <summary>The named refusal for a battle tag of a value type battle saves do not read or write yet.</summary>
-    public static string UnsupportedTagType(string name, string valueType) =>
-        $"Battle tags of the {valueType} value type ('{name}') are read and written with the tactical script bindings (Phase 7 branch 8).";
+    /// <summary>
+    /// <c>ModScriptGlobal::loadRuleList</c>: <c>master</c> is the first mod, <c>current</c> the last, any other name its mod's index, and a name no mod has is -1.
+    /// </summary>
+    public static int RuleListIndex(string name, ScriptTagCatalog tags) => name switch
+    {
+        "master" => 0,
+        "current" => Math.Max(0, tags.RuleListNames.Count - 1),
+        _ => IndexOf(tags.RuleListNames, name),
+    };
+
+    /// <summary>The content compiler declares only the integer and <c>RuleList</c> value types, so another one is a defect, not a save's fault.</summary>
+    private static string TagTypeInvariant(string name, string valueType) =>
+        $"Battle tag '{name}' has the {valueType} value type, which the content compiler never declares.";
+
+    private static int IndexOf(IReadOnlyList<string> names, string name)
+    {
+        for (var index = 0; index < names.Count; index++)
+            if (names[index] == name) return index;
+        return -1;
+    }
 
     /// <summary>
     /// ScriptValuesBase::loadBase for an owner's <c>tags</c> (the root's, owner <c>BattleGame</c>, or a unit's, owner
@@ -321,11 +338,12 @@ public static partial class OxceBattleSave
                 Skipped(diagnostics, entry.Value, $"{what} '{name}' is not a {owner} tag of the mods; it is left out.");
                 continue;
             }
-            if (tag!.ValueType != IntegerTag) throw new InvalidDataException(UnsupportedTagType(name, tag.ValueType));
-            var value = Value(entry.Value, "tags", YamlValueReader.ReadInt32);
+            if (tag!.ValueType is not (IntegerTag or RuleListTag)) throw new InvalidOperationException(TagTypeInvariant(name, tag.ValueType));
+            var isList = tag.ValueType == RuleListTag;
+            var value = isList ? RuleListIndex(Value(entry.Value, "tags", YamlValueReader.ReadString), content.Tags) : Value(entry.Value, "tags", YamlValueReader.ReadInt32);
             // setBase per child: a repeated tag takes its last value.
             values.RemoveAll(existing => existing.TagName == name);
-            values.Add(new ScriptValueEntry(name, tag.ValueType, value));
+            values.Add(new ScriptValueEntry(name, tag.ValueType, value, isList ? content.Tags.RuleListName(value) : null));
         }
         return Array.AsReadOnly(values.ToArray());
     }
@@ -334,7 +352,7 @@ public static partial class OxceBattleSave
     {
         var written = values.Where(static value => value.Value != 0).ToArray();
         foreach (var value in written)
-            if (value.ValueType != IntegerTag) throw new InvalidDataException(UnsupportedTagType(value.TagName, value.ValueType));
+            if (value.ValueType is not (IntegerTag or RuleListTag)) throw new InvalidOperationException(TagTypeInvariant(value.TagName, value.ValueType));
         return written;
     }
 
