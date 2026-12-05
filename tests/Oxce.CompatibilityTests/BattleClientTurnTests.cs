@@ -460,28 +460,23 @@ public sealed class BattleClientTurnTests
     }
 
     [Fact]
-    public void ABattleOverAtTheTurnsEndShowsTheOutcomeWithBranchSevensRefusal()
+    public void ABattleOverAtTheTurnsEndIsFinishedIntoTheDebriefingOnceTheTurnHasBeenShown()
     {
         var arena = Alive();
         arena.Alien.Status = BattleUnitStatus.Dead;
         var (handle, context, screen) = Attached(arena);
         using var _ = handle;
         context.Screens.HandleInput(Key('e'));
-        // The last alien is dead: the end check records the outcome, which the screen keeps and shows.
+        // The last alien is dead: the end check records the outcome, which the screen keeps.
         Assert.NotNull(screen.Outcome);
         Assert.Equal(arena.Battle.PendingOutcome!.Value.Count, screen.Outcome!.Count);
         Assert.Equal(arena.Battle.PendingOutcome.Value.SaveAborted, screen.Outcome.SaveAborted);
         while (context.Screens.Top is BattleNextTurnScreen) context.Screens.HandleInput(Key(' '));
         Tick(screen);
-        // Every later command is refused by branch 7's name, which the client shows with the outcome.
-        Assert.Equal("battle.outcome-pending", Blocked(handle.Execute(new ClearTimeUnits(arena.Soldier.Id))));
-        // The client's own keys show the same refusal with the outcome, and the panel names branch 7 where the later buttons were.
-        var sideAtTheEnd = (arena.Battle.Side, arena.Battle.Turn);
-        context.Screens.HandleInput(Key('e'));
-        Assert.Equal("battle.outcome-pending", screen.Message);
-        Assert.StartsWith(screen.Message, BattlescapeClient.OutcomeCode);
-        Assert.Equal(sideAtTheEnd, (arena.Battle.Side, arena.Battle.Turn));
-        Assert.Same(screen, context.Screens.Top);
+        // The turn has been shown: the client sent FinishBattle and the debriefing took the battlescape's place; the battle is gone.
+        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.Equal(1, context.Screens.Count);
+        Assert.Null(context.Queries.QueryBattle());
     }
 
     [Fact]

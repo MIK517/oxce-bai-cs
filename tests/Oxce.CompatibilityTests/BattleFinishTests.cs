@@ -25,11 +25,11 @@ public sealed class BattleFinishTests
 
     private const string Data = "    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n";
 
-    private const string Videos = "\ncutscenes:\n  - type: winVideo\n    winGame: true\n  - type: loseVideo\n    loseGame: true\n  - type: plainVideo\n";
+    internal const string Videos = "\ncutscenes:\n  - type: winVideo\n    winGame: true\n  - type: loseVideo\n    loseGame: true\n  - type: plainVideo\n";
 
-    private static string Deployment(string type, string extra) => $"  - type: {type}\n{Body}{extra}{Data}";
+    internal static string Deployment(string type, string extra) => $"  - type: {type}\n{Body}{extra}{Data}";
 
-    private static Arena Open(string deployments = "", string mission = "ABORT_PLAIN", string more = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null) =>
+    internal static Arena Open(string deployments = "", string mission = "ABORT_PLAIN", string more = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null) =>
         Landed(mission, deployments, rules: rules => rules + "\n" + Soldiers + more, adjust: adjust);
 
     /// <summary>The last alien dies and the end check of the first turn's close records the win, with the soldier alive.</summary>
@@ -43,11 +43,11 @@ public sealed class BattleFinishTests
 
     private static MissionDebriefReport Report(CampaignCommandResult result) => result.Events.OfType<MissionDebriefed>().Single().Report;
 
-    private static Func<CampaignSnapshot, CampaignSnapshot> WithOptions(Func<CampaignOptions, CampaignOptions> change, Func<CampaignSnapshot, CampaignSnapshot>? next = null) =>
+    internal static Func<CampaignSnapshot, CampaignSnapshot> WithOptions(Func<CampaignOptions, CampaignOptions> change, Func<CampaignSnapshot, CampaignSnapshot>? next = null) =>
         snapshot => (next?.Invoke(snapshot) ?? snapshot) with { Options = change((next?.Invoke(snapshot) ?? snapshot).Options) };
 
     /// <summary>The battle's soldier assigned to the craft in the battle, with the health he lost (wounds follow it).</summary>
-    private static Func<CampaignSnapshot, CampaignSnapshot> OnTheCraft(Func<CampaignSnapshot, CampaignSnapshot>? next = null) => snapshot =>
+    internal static Func<CampaignSnapshot, CampaignSnapshot> OnTheCraft(Func<CampaignSnapshot, CampaignSnapshot>? next = null) => snapshot =>
     {
         snapshot = next?.Invoke(snapshot) ?? snapshot;
         var owner = snapshot.Bases[0];
@@ -58,7 +58,7 @@ public sealed class BattleFinishTests
         };
     };
 
-    private static Func<CampaignSnapshot, CampaignSnapshot> WithLayout(Func<CampaignSnapshot, CampaignSnapshot> next) => snapshot =>
+    internal static Func<CampaignSnapshot, CampaignSnapshot> WithLayout(Func<CampaignSnapshot, CampaignSnapshot> next) => snapshot =>
     {
         snapshot = next(snapshot);
         var owner = snapshot.Bases[0];
@@ -323,6 +323,23 @@ public sealed class BattleFinishTests
     }
 
     // ---- the audit's findings ----
+
+    [Fact]
+    public void TheReportCarriesTheManaOptionAndWhetherTheLootPageShowsItsSellAndTransferButtons()
+    {
+        // The craft is on the ground and came home; the mana feature is the mod's option (the lost craft's report is BattleDebriefingFinishTests').
+        var plain = Open();
+        Win(plain);
+        var report = Report(plain.Campaign.Execute(new FinishBattle()));
+        Assert.False(report.ManaEnabled);
+        Assert.True(report.SellShown);
+
+        var home = Open(more: "\nmana:\n  enabled: true\n", adjust: OnTheCraft());
+        Win(home);
+        report = Report(home.Campaign.Execute(new FinishBattle()));
+        Assert.True(report.ManaEnabled);
+        Assert.True(report.SellShown);
+    }
 
     [Fact]
     public void ABattleVideoWithBothFlagsWinsAsTheReferencesElseIfDoesWhileTheOtherSitesLose()

@@ -94,7 +94,9 @@ public sealed record MissionDebriefReport(
     bool EventOpened,
     CampaignSaveKind? Save,
     IReadOnlyList<ReportRecoveredItem> RecoveredItems,
-    bool StoresOverfull);
+    bool StoresOverfull,
+    bool ManaEnabled = false,
+    bool SellShown = true);
 
 /// <summary>The debriefing ran: the battle is deleted, the campaign's changes are made and the report is the screens' to show.</summary>
 public sealed record MissionDebriefed(MissionDebriefReport Report) : ICampaignEvent;

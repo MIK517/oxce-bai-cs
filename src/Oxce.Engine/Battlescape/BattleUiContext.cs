@@ -34,6 +34,31 @@ public sealed class BattleUiContext
     public IndexedSpriteFont Font { get; }
     public Func<string, string> Localize { get; }
 
+    /// <summary>
+    /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>). It is <c>OneSingular</c>'s (<c>_one</c> for 1, else <c>_other</c>) until the host sets the language's own rules,
+    /// which the port's language loading has not built yet (ADR 0044).
+    /// </summary>
+    public Func<int, string> PluralSuffix { get; set; } = static count => count == 1 ? "_one" : "_other";
+
+    /// <summary>
+    /// A string with a count (<c>tr(id, n)</c>, <c>Language::getString</c>): <c>id_zero</c> for 0, else the form <see cref="PluralSuffix"/> names, else <c>id_other</c>, else the id; <c>{N}</c> (or <c>{0}</c>) is the count.
+    /// </summary>
+    public string Count(string id, int count)
+    {
+        // Language::getString: the zero form for 0, then the form of the language's plurality rules, then the default form; a string with none of them is its id.
+        var text = id;
+        foreach (var form in new[] { count == 0 ? id + "_zero" : null, id + PluralSuffix(count), id + "_other" })
+        {
+            if (form is null) continue;
+            var found = Localize(form);
+            if (found == form) continue;
+            text = found;
+            break;
+        }
+        var number = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return text.Replace("{N}", number, StringComparison.Ordinal).Replace("{0}", number, StringComparison.Ordinal);
+    }
+
     /// <summary>The sprite of a terrain object (data set and index), or null when the client has none; a missing one is a diagnostic.</summary>
     public Func<string, int, IndexedSurface?>? Sprites { get; }
 
@@ -48,6 +73,9 @@ public sealed class BattleUiContext
     /// turn command reports); the host that owns the save hooks it, as it does <see cref="FirstTurnStarted"/>.
     /// </summary>
     public Action? AutosaveRequested { get; set; }
+
+    /// <summary>Called when finishing the battle asks for a save of a kind (the ironman save of a battle that ends the campaign); the host that owns the save hooks it.</summary>
+    public Action<CampaignSaveKind>? SaveRequested { get; set; }
 
     /// <summary>The events other players' commands caused (the session's client of this one), replayed when the battlescape is idle; null for a host that attached none.</summary>
     public BattleSessionFeed? Feed { get; set; }

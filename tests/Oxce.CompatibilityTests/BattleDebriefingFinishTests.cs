@@ -91,6 +91,8 @@ public sealed class BattleDebriefingFinishTests
         var debriefing = Finish(arena, abort: true);
         var after = arena.Campaign.Capture();
         Assert.Equal((true, false, 0, "STR_CRAFT_IS_LOST"), (debriefing.LostCraft, debriefing.Success, debriefing.PlayersSurvived, debriefing.Title));
+        // The loot page hides its sell and transfer buttons for a craft that is gone (hideSellTransferButtons).
+        Assert.False(debriefing.SellShown);
         Assert.Equal((1, -50), Stat(debriefing, "STR_XCOM_CRAFT_LOST"));
         Assert.DoesNotContain(after.Bases[0].Crafts, static craft => craft.RuleId == "SHIP");
         Assert.Equal(1, after.World.CraftLostMission);

@@ -154,6 +154,9 @@ public sealed record BattleUnitView(int Id, BattleFaction Faction, BattlePositio
     /// <summary>The player slot that controls the unit (ADR 0038), or -1 for the AI.</summary>
     public int ControllerSlot { get; init; } = -1;
 
+    /// <summary>The unit is dead or unconscious (<c>BattleUnit::isOut</c>): it can send no command that needs a live unit.</summary>
+    public bool IsOut { get; init; }
+
     /// <summary>
     /// Where the unit is for a button that centers on it (<c>btnVisibleUnitClick</c>): its tile, where an unconscious or dead unit lies, or the tile of the unit that carries it;
     /// null for a unit that is off the map and carried by nobody.

@@ -18,14 +18,14 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// What stops <see cref="AbortMission"/> before it changes anything: the battle is not under way on X-COM's turn (the briefing, the inventory before the first
-    /// turn, another side's turn), an outcome is already pending, or the unit is no live X-COM unit of the side on turn (it names the sender only; the reference's
-    /// button needs none).
+    /// turn, another side's turn), an outcome is already pending, or the unit is no live unit of the side on turn (it names the sender only; the reference's button needs none,
+    /// so a mind-controlled alien sends it as well as a soldier).
     /// </summary>
     internal CampaignReason? AbortRefusal(int unitId)
     {
         if (PendingOutcome is not null) return BattleFlowReasons.OutcomePending;
         if (SelectionAvailable() is { } closed) return closed;
-        return UnitById(unitId) is { OriginalFaction: BattleFaction.Player, IsOut: false } unit && unit.Faction == Side ? null : BattleSelectionReasons.UnitUnknown;
+        return UnitById(unitId) is { IsOut: false } unit && unit.Faction == Side ? null : BattleSelectionReasons.UnitUnknown;
     }
 
     /// <summary>

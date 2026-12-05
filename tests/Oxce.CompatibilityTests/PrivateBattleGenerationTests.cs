@@ -338,11 +338,11 @@ public sealed class PrivateBattleGenerationTests
         Assert.IsType<BattleBriefingScreen>(context.Screens.Top);
         Press(context.Screens, 13);
         // A refusal of a later branch (gravity, scripts) leaves the battle in its briefing with the code on the screen; it still saves and reloads into the briefing.
-        // No live alien after the spawns ends the battle in the aliens' crash (the outcome is recorded; the debriefing is a later slice's): the briefing holds, and the battle is not saved.
+        // No live alien after the spawns ends the battle in the aliens' crash (the outcome is recorded and the crash window shows): the briefing holds, and the battle is not saved.
         if (battle.PendingOutcome is { Crash: true })
         {
             Assert.Equal(BattlePhase.Briefing, battle.Phase);
-            Assert.Equal(BattlescapeClient.OutcomeCode, ((BattleBriefingScreen)context.Screens.Top).Message);
+            Assert.IsType<BattleCrashScreen>(context.Screens.Top);
             Assert.NotNull(campaign.QuerySaveRefusal());
             return AliensCrash;
         }

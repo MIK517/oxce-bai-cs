@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 8 | - |
-| [Oxce.Engine](#oxceengine) | 46 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 48 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 407 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 408 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -106,7 +106,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 46 files.
+`src/Oxce.Engine` - 48 files.
 
 ### `Oxce.Engine`
 
@@ -138,6 +138,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `BattleBriefingScreen` (class) [BattleBriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleBriefingScreen.cs) - `BriefingState`: the mission's title, description and the target and craft lines.
 - `BattleCamera` (class) [BattleCamera.cs](../src/Oxce.Engine/Battlescape/BattleCamera.cs) - The battlescape camera's map-side state (`Camera`: `up`, `down`, `setViewLevel`, `centerOnPosition`, `toggleShowAllLayers`): the tile at...
+- `BattleDebriefingScreen` (class) [BattleDebriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleDebriefingScreen.cs) - `DebriefingState` (Phase 7 branch 7 S9): the report `FinishBattle` made, on its three pages.
+- `BattleAbortScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - `AbortMissionState`: the units in the craft or the entrance, in the exit and outside (`BattleAbortView`), and the question.
+- `BattleCrashScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - `AliensCrashState`: the briefing found every alien dead in the crash.
+- `BattleEndingScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - A battle whose finish ended the campaign (the win or lose cutscene of `finishBattle`): the reference plays the video and shows the statis...
 - `BattleInventoryScreen` (class) [BattleInventoryScreen.cs](../src/Oxce.Engine/Battlescape/BattleInventoryScreen.cs) - `InventoryState`: one unit's sections, carried items and the items on its tile, from `IBattleInventoryQuery`.
 - `BattleMedikitScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `MedikitState` (Phase 7 branch 6 S27): the screen a medikit's use line opens on the unit it chose.
 - `BattleScannerScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `ScannerState` and `ScannerView`: the 19 by 19 tiles around the unit that used a motion scanner, with a blip for each unit that moved (it...
@@ -1477,7 +1481,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 407 files.
+`tests/Oxce.CompatibilityTests` - 408 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1491,7 +1495,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>398 test classes</summary>
+<details><summary>399 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1522,6 +1526,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleDebriefingTests` ([BattleDebriefingTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingTests.cs))
 - `BattleDebriefingUnitsTests` ([BattleDebriefingUnitsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingUnitsTests.cs))
 - `BattleDoorTests` ([BattleDoorTests.cs](../tests/Oxce.CompatibilityTests/BattleDoorTests.cs))
+- `BattleEndClientTests` ([BattleEndClientTests.cs](../tests/Oxce.CompatibilityTests/BattleEndClientTests.cs))
 - `BattleEndTurnTests` ([BattleEndTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleEndTurnTests.cs))
 - `BattleEntryPointTests` ([BattleEntryPointTests.cs](../tests/Oxce.CompatibilityTests/BattleEntryPointTests.cs))
 - `BattleEventFilterTests` ([BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs))

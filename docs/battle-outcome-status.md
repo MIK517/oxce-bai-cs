@@ -23,7 +23,7 @@ differences; created by S1) and the plan's branch decisions. What branch 6 leave
 | S7 `FinishBattle` | Built (2026-12-04), audit findings closed ([S7](#s7--finishbattle-2026-12-04)) |
 | S8a multi-stage missions, the battle's part | Built (2026-12-04), audit findings closed ([S8a](#s8a--multi-stage-missions-the-battles-part-2026-12-04)) |
 | S8b multi-stage missions, the new stage | Built (2026-12-04), audit pending ([S8b](#s8b--multi-stage-missions-the-new-stage-2026-12-04)) |
-| S9 battlescape client, the end | Not started |
+| S9 battlescape client, the end | Built (2026-12-04), audit closed (2026-12-05) ([S9](#s9--battlescape-client-the-end-2026-12-04)) |
 | S10a after the debriefing, the rules (containment) | Not started |
 | S10b after the debriefing, the client's windows | Not started |
 | S11 acceptance | Not started |
@@ -106,10 +106,10 @@ are closed in the plan's branch decisions and slices, and in this record:
 | Refusal | From | Retired by |
 |---|---|---|
 | `battle.outcome-unsupported` (commands and saves after the outcome is pending) | branch 6 S9, S11 | Retired by S7: replaced by the permanent hold `battle.outcome-pending` until `FinishBattle` (ADR 0044) |
-| `battle.abort-unsupported` (the client's abort button) | branch 3 | Rules: S2 added `AbortMission` and `QueryAbort`. Client: S9 retires the button's refusal |
+| `battle.abort-unsupported` (the client's abort button) | branch 3 | Rules: S2 added `AbortMission` and `QueryAbort`. Client: retired by S9 (the button opens the abort window) |
 | `battle.no-live-aliens` (the briefing with no live alien after the spawns) | branch 3 | Retired by S2: the aliens' crash records the outcome |
 | `battle.no-live-soldiers` (the first turn with no live soldier) | branch 3 | Retired by S2: the first turn's close records the outcome |
-| The client's `OutcomeCode` (`BattlescapeClient`, the pending outcome shown with branch 7's refusal) | branch 6 S26 | S9 |
+| The client's `OutcomeCode` (`BattlescapeClient`, the pending outcome shown with branch 7's refusal) | branch 6 S26 | Retired by S9: the client finishes the battle |
 | "Crashed UFO battlescape transitions require tactical simulation." (the world's tick) | Phase 6 ([plan](phase-7-plan.md#inherited-refusals)) | Retired by S3: the reference's tick ignores `inBattlescape` for a crashed UFO (`GeoscapeState.cpp:1129-1136`, `:1930-1939`), so the tick no longer refuses one; the debriefing (reachable from S7) removes it. A landed UFO in the battlescape still refuses the tick |
 | Surrender's effect on the debriefing (captured surrendering units) | branch 6 (its "Out of scope") | S4 (`recoverAlien`), S5a (the units loop) |
 | `oxceAutomaticPromotions` (with `fieldPromotions`) | branch 6 (its "Out of scope") | Retired by S6: both are campaign options (`oxceAutomaticPromotions` on, `fieldPromotions` off) and the debriefing promotes |
@@ -123,6 +123,8 @@ Refusals this branch adds (the reasons are in the [plan's decisions](phase-7-pla
 - permanent holds: `battle.outcome-pending` (S7) and `containment.pending` (S10a), both in ADR 0044;
 - input validation: `battle.no-outcome` (S7), `AbortMission`'s refusals (S2), `ManageContainment`'s and
   `CleanupPrisons`' (S10a);
+- the client's own names (S9): `battle.abort-unavailable` (input validation: the abort window opens on X-COM's turn with no outcome recorded; the reference's click does nothing otherwise) and `battle.finish-unexpected` (a
+  finish whose answer holds no report, next stage or ending, which the rules' contract excludes; permanent);
 - a failed next stage: the existing `battle.generation-failed` (S8b);
 - `battle.next-stage-unsupported` was the interim hold of S7 and S8a; S8b retires it (a stage the reference cannot generate is `battle.generation-failed`);
 - `battle.debriefing-unsupported` (S3, `BattleDebriefing.Refusal`, checked once before any change; S7 refuses `FinishBattle` with it and adds three reasons: an event the deployment may choose that cannot run on a copy of the campaign (the event's own bound or permanent reason), a failure event after the lost defense of the first base (permanent: the reference crashes) and `oxceAlternateCraftEquipmentManagement` with a soldier of the mission's base that has a craft and a layout (Phase 8's craft equipment screens); S4 adds a unit recovered as a soldier the port cannot
@@ -578,13 +580,44 @@ the civilians before the aliens (the unit IDs) and after them (the stream); the 
   with empty lines reloads as not opened and its stage likewise), and the craft or base the briefing names comes from the campaign's flags in the battlescape, which the next stage leaves set.
 - **The app's exit** now enters a won multi-stage battle's next stage and saves it in its briefing (`HostSaveGuard.FinishPendingBattle` sends `FinishBattle`, which succeeds): a save the reference never writes, as it saves no battle that is over; it is the port's one way to keep the won stage when the player quits (ADR 0044).
 
+## S9 — Battlescape client, the end (2026-12-04)
+
+Reference: `BattlescapeState.cpp` (`btnAbortClick`, `finishBattle`), `AbortMissionState.cpp`, `AliensCrashState.cpp`, `DebriefingState.cpp` (the constructor, `init`'s lists, `applyVisibility`, `btnStatsClick`, `btnOkClick`).
+Status: built, audited; the findings are closed (below).
+
+What the branch gained (all in `Oxce.Engine/Battlescape`; the rules are unchanged):
+- **`BattleEnding.Finish`** (`BattleEnding.cs`) is the client's one `FinishBattle`: it sends the command and answers the screen that follows: `BattleDebriefingScreen` for a `MissionDebriefed`, the next stage's `BattleBriefingScreen` for a `BattleStarted` (the view model forgets the
+  old battle first: `BattleViewModel.Forget`), `BattleEndingScreen` for a `CampaignEnded` (the cutscene that ends the game: the ending and the video's name; the video is presentation), or the rules' refusal with nothing changed.
+- **The abort button and key** (`BattlescapeClient.AbortKey`, `a`, and a third turn button): `QueryAbort` and the selected unit open `BattleAbortScreen` (the window at (160, 128): the lines of the rules' counts, labelled for the craft or the entrance, the exit line when it shows, none for a base defense; counts with the
+  plural forms `id_one` and `id_other`, `BattleUiContext.Count`). OK (Enter or the button) sends `AbortMission`, hands the recorded outcome to the battlescape and closes; Cancel (Esc, the abort key or the button) closes. A rules refusal stays on the window as its code. When the rules give no window
+  (not X-COM's turn) the click is refused with `battle.abort-unavailable`, a name of the client's. The abort entry left `LaterButtons`. The command names the selected unit, or else any live unit this client controls for the side on turn (`BattleUnitView.IsOut`; the reference's button needs none), and
+  `AbortRefusal` no longer asks for an X-COM original faction, so a client with every unit marked done or a mind-controlled alien selected opens the window and aborts as the reference does. Counts use `BattleUiContext.Count`: `id_zero` for 0, the form of `PluralSuffix` (`OneSingular`'s until the language
+  loading sets the language's own rules, ADR 0044), then `id_other`, else the id.
+- **The end of the battle** (`BattlescapeClient.FinishIfOver`): once an outcome is recorded (the end turn run's `BattleOutcomePending`, or the abort's) and no replay, next-turn screen or window is up, the client finishes the battle and the result replaces it on the stack. A refusal (the debriefing the campaign cannot run,
+  `battle.generation-failed`) stays as the message with the battle still pending, and every input tries again. The pre-battle inventory's close that ends the battle (no live soldier or alien) finishes the same way. `BattlescapeClient.OutcomeCode` is retired.
+- **`BattleCrashScreen`** (`AliensCrashState`): the briefing whose aliens all died shows it instead of holding; OK (Enter, Esc, button) runs `FinishBattle` (the debriefing alone) and the debriefing screen replaces it.
+- **`BattleDebriefingScreen`** (`DebriefingState`): the three pages of `btnStatsClick` (key `s` or the button; its label names the next page): the stat rows, the recovery rows under their heading (the bounty heading when the report names none), the total and the rating; the soldiers' growth ("+n", the mana in the
+  psionic strength column when the mod's mana option is off, the mana's when it is on, heading included: `MissionDebriefReport.ManaEnabled`); the recovered items. OK (Enter, Esc, button) closes the screen, which returns to the geoscape (the host polls the deleted battle). Sell (`v`) and Transfer (`t`) of the loot page are refused with `battle.debriefing-sell-unsupported (Phase 8, SellState)` and
+  `battle.debriefing-transfer-unsupported (Phase 8, TransferBaseState)`.
+- **Two clients and the ending** (audit H3, H4): the ironman save a battle-ending finish requests (`CampaignSaveRequested`) goes to the host through `BattleUiContext.SaveRequested` (the geoscape's `SaveRequested`); a client that lost the race to send `FinishBattle` shows the debriefing,
+  next-stage briefing or ending it hears in its feed (`BattleEnding.Next`), as `MissionDebriefed` and `BattleStarted` reach every viewer. The report gained `SellShown` (`_showSellButton`, from `BattleDebriefing.SellShown`) and `ManaEnabled`; `BattleUnitView` gained `IsOut`.
+- **Left out, for the owning slice:** the windows `btnOkClick` pushes after the screen (the event, the commendations, the promotions, the missing items, the containment and the stores) and the autosave the report asks for (`report.Save`): S10b. The soldier page's tooltip of a heading, the ammo indentation and
+  colour of the loot rows (the report does not name the item's kind), the base-count test of Transfer, the lists' caps (the reference's 80 and 120 pixel lists; many rows overrun the total), a key for the stats, sell and transfer buttons (the reference takes clicks only)
+  and the abort key while an action menu is open (the reference's button works over the menu) are presentation approximations. The cutscene a deployment names before the debriefing (`Report.Cutscene`) is Phase 8's playback: the score page names it. The game-ending battle's geoscape
+  resumes on an ended campaign: the statistics screen after the ending video is Phase 8's.
+
+Tests (`BattleEndClientTests`, 16, and the rewritten `BattleClientTurnTests` and `BattleScreensTests` ends): the abort window's counts with the exit line, OK finishing into the debriefing and OK closing it to the geoscape; the button, Cancel (key, button, the abort key) leaving the battle untouched; the OK button and a base defense with no lines;
+the refusal by name off X-COM's turn; a won battle ending in the debriefing with its three pages, the Phase 8 buttons and the geoscape; a debriefing the rules refuse staying on the battlescape and trying again; the soldier page's cells by the mana option and its headings; the score page's recovery heading, the sell buttons by the report and the loot and cutscene lines; a rules refusal staying on the abort window; the abort with every unit done and with a mind-controlled alien; the crash window, its refusal
+and the unexpected answer; the ending screen and the ironman save request; a client that lost the finish race; the counted strings; a won stage ending in the next stage's briefing, the inventory and the battlescape with the old battle forgotten (`BattleFinishTests` and `BattleDebriefingFinishTests` pin the report's new fields).
+Checked mutation: without the `FinishIfOver` call in `Revealed` the abort tests fail; the audit's fixes are each pinned by a test that fails without them (the closing report lists them).
+
 ## Next
 
-1. **S9 to S11 in the plan's order.** S9 and S10b are the client (the abort window from `QueryAbort`, the crash screen, the debriefing's windows from `MissionDebriefed`, the next stage's briefing after `BattleStarted`; S9 also retires the client's `OutcomeCode`);
-   S10a is the containment decision (the report's `ContainmentStates` holds the refreshed states, `RecoveredItems` the third page and `StoresOverfull` the stores' window; a state of 2 becomes the pending decision, and `CleanupPrisons` is still missing); S11 is the acceptance
+1. **S10a, then S10b, then S11 in the plan's order.** S10a is the containment decision (the report's `ContainmentStates` holds the refreshed states, `RecoveredItems` the third page and `StoresOverfull` the stores' window; a state of 2 becomes the pending decision, and `CleanupPrisons` is still missing);
+   S10b is the client's windows after the debriefing (the stores, the containment screens, `CannotReequipState`, `PromotionsState`, the event, then the autosave request from `report.Save`; `BattleDebriefingScreen.ExitRequested` is where they are pushed from); S11 is the acceptance
    (Cydonia's two stages end to end, an abort in the first stage, the last debriefing recovering the earlier stages' items, `not all xcom units placed`, the race from a site or a base) and records the timings.
-2. **What S8b leaves to build on:** `FinishBattle` on a multi-stage mission returns `BattleStarted` and the new battle waits in `BattlePhase.Briefing` with `BriefingOpened` set (a client reads `QueryBriefing`, then sends `ConfirmBriefing`, as for the first stage); `BattleNextStage.Trial`
-   and `Adopt` are the one place the stage is made. The stage is made twice (a trial, then for real), which costs the map generation twice; if S11 times it too slow, `Trial` can hand its copy and the stream's position to `Adopt`.
-3. **Open refusals this branch carries on:** the client's `OutcomeCode` (S9), `oxceAutoSell` (Phase 8), `battle.return-from-mission-script-unsupported` (branch 8's), `battle.debriefing-unsupported` (checked once, before any change, and now also for an event that cannot run and for the equipment option) and the
-   branch's own list in "Refusals this branch adds". `battle.next-stage-unsupported` is retired. Still missing: `Base::cleanupPrisons`.
+2. **What S9 leaves to build on:** `BattleEnding.Finish` is the one place the client finishes a battle; the debriefing screen holds the whole `MissionDebriefReport` (`Report`), so S10b adds its windows from it when OK is pressed. A client that shows the next stage's briefing runs the first stage's flow (`BattleBriefingScreen`, the inventory, the battlescape).
+   The stage is made twice (a trial, then for real), which costs the map generation twice; if S11 times it too slow, `Trial` can hand its copy and the stream's position to `Adopt`.
+3. **Open refusals this branch carries on:** `oxceAutoSell` (Phase 8), `battle.return-from-mission-script-unsupported` (branch 8's), `battle.debriefing-unsupported` (checked once, before any change, and now also for an event that cannot run and for the equipment option), the debriefing's Sell and Transfer (Phase 8) and the branch's own list in
+   "Refusals this branch adds". The client's `OutcomeCode` is retired. Still missing: `Base::cleanupPrisons`.
 4. **Branch audit** (`git diff main...HEAD`) after S11, with its findings closed before the branch is reported ready.

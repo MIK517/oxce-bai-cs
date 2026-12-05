@@ -22,6 +22,9 @@ internal sealed partial class BattleDebriefing
     /// <summary>The soldiers' growth, in the order they came back (<c>_soldierStats</c>).</summary>
     public IReadOnlyList<DebriefingStatGrowth> SoldierStats => _soldierStats;
 
+    /// <summary><c>Mod::isManaFeatureEnabled</c>: the soldier page shows the mana growth instead of the psionic strength growth.</summary>
+    public bool ManaEnabled => _rules.Campaign.Combat.ManaEnabled;
+
     /// <summary>The soldier IDs marked <c>KIA</c> and <c>MIA</c> (<c>BattleUnitStatistics</c>, which the port does not save); S6's diaries read them.</summary>
     public IReadOnlySet<int> KilledInAction => _killedInAction;
 

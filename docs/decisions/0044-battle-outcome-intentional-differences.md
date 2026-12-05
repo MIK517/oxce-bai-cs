@@ -182,6 +182,16 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 - **`btnOkClick`'s rules are skipped before the first month**, as the reference goes back to the main menu there: no event, no wounded leaving, no containment refresh and no autosave request.
 - **The app's exit finishes the battle before its save.** `HostSaveGuard.Close` runs the finish after waiting for the run in flight and before the save; a refusal writes no save and leaves the last one on disk.
 
+## The client's end (S9)
+
+- **The client finishes the battle itself, and the abort window needs a window from the rules.** The reference's `finishBattle` runs inside the battlescape state; the port's client sends `FinishBattle` once the outcome is recorded and nothing is playing back (the end turn run's screens and frames, the abort window), then replaces its screen with what the rules answer (the debriefing, the next stage's briefing, the ending). A finish the rules refuse stays on the battlescape with the code, and any input tries again.
+  The abort button when `QueryAbort` answers nothing (not X-COM's turn, or an outcome pending) is refused by the client's `battle.abort-unavailable`, where the reference's click does nothing off X-COM's turn (`allowButtons`).
+- **A finish this client lost to another is shown, not retried; the ending's save goes to the host.** With two human slots both clients may send `FinishBattle` and the first wins; the other shows what it hears (the report, the next stage, the ending). The reference has one client and no such race. The ironman save a game-ending finish requests is
+  made through the host's `SaveRequested`, as the turn's autosave is.
+- **Counted strings use one plural rule until the language loading has the language's.** `BattleUiContext.Count` follows `Language::getString` (the zero form, the language's suffix, `_other`, the id) but `PluralSuffix` is `OneSingular`'s; the other `LanguagePlurality` handlers (Czech's `_few`, the Cyrillic, Polish and Romanian forms) arrive with the language loading.
+- **The debriefing screen's sell and transfer buttons follow the report and refuse by Phase 8's names.** `MissionDebriefReport.SellShown` is `_showSellButton` (hidden for a craft that is gone away from a base, or a destroyed base); the Transfer button's test for more than one base is not made. The loot rows carry no ammo indentation or colour, the soldier page no heading tooltips, the
+  lists no height caps, the score page's rating sits on the buttons' line as the reference's, and the stats, sell and transfer buttons have keys the reference lacks. The deployment's cutscene before the debriefing is named on the score page, not played (Phase 8).
+
 ## What is not decided here
 
 The plan names more differences that belong to later slices and are recorded when they are built: the pending containment decision and the hold it puts on time and saves (S10a).

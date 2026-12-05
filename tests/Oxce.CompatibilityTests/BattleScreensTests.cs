@@ -387,17 +387,17 @@ public sealed class BattleScreensTests
     }
 
     [Fact]
-    public void ClosingThePreBattleInventoryWithNoLiveSoldiersHoldsTheBattlesOutcome()
+    public void ClosingThePreBattleInventoryWithNoLiveSoldiersFinishesTheBattleIntoTheDebriefing()
     {
         var (_, battle, context) = Open(BattlePhase.Inventory);
         context.Open();
-        var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
         Press(context.Screens, Escape);
-        // NextTurnState::close finishes the battle (the rules record the outcome); the debriefing is a later slice's, so the screen names the hold and stays.
-        Assert.Equal(BattlescapeClient.OutcomeCode, screen.Message);
+        // NextTurnState::close finishes the battle (the rules record the outcome) and the client runs the debriefing at once.
         Assert.NotNull(battle.PendingOutcome);
-        Assert.Same(screen, context.Screens.Top);
+        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.Equal(1, context.Screens.Count);
     }
 
     private sealed class Recording(ICampaignCommandTarget inner, List<ICampaignCommand> sent) : ICampaignCommandTarget

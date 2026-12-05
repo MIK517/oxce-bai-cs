@@ -13,6 +13,14 @@ namespace Oxce.Gameplay.Battles;
 internal sealed partial class BattleDebriefing
 {
     private const int AlienAlloys = 10;
+
+    /// <summary>
+    /// <c>_showSellButton</c> (<c>hideSellTransferButtons</c> unless a craft came home or a base defense kept its base): the loot page's sell and transfer buttons show. False for a battle whose
+    /// base is gone.
+    /// </summary>
+    public bool SellShown => _campaign.BaseById(Site.BaseId) is { } owner && SellShownFor(owner);
+
+    private bool SellShownFor(CampaignState.BaseState owner) => CraftIndex(owner) >= 0 || Site.Target == WorldTargetReference.BaseType && !DestroyBase;
     private bool _afterUnitsProcessed;
 
     /// <summary>
@@ -23,7 +31,7 @@ internal sealed partial class BattleDebriefing
     public IReadOnlyList<ReportRecoveredItem> RecoveredStorageItems()
     {
         if (!_afterUnitsProcessed || _campaign.BaseById(Site.BaseId) is not { } owner) return [];
-        if (CraftIndex(owner) < 0 && !(Site.Target == WorldTargetReference.BaseType && !DestroyBase)) return [];
+        if (!SellShownFor(owner)) return [];
         var original = _battle.BaseStorageItems.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
         List<ReportRecoveredItem> recovered = [];
         foreach (var item in _rules.Items.Rules.OrderBy(static rule => rule.Value.ListOrder).ThenBy(static rule => rule.Id, StringComparer.Ordinal))

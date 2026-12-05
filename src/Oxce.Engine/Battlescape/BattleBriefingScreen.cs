@@ -28,10 +28,10 @@ public sealed class BattleBriefingScreen : BattleScreenBase
         var result = Context.Commands.Execute(new ConfirmBriefing());
         Message = Code(result);
         if (Message.Length != 0) return true;
-        // No live alien after the spawns: the aliens' crash screen follows in the reference, and the debriefing after it (a later slice's); the battle holds its outcome.
+        // No live alien after the spawns: the aliens' crash window follows (AliensCrashState), and the debriefing after it.
         if (result.Events.OfType<BattleOutcomePending>().Any())
         {
-            Message = BattlescapeClient.OutcomeCode;
+            Context.Screens.Replace(new BattleCrashScreen(Context));
             return true;
         }
         var inventory = new BattleInventoryScreen(Context, preBattle: true);
