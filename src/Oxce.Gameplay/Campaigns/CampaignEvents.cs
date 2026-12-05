@@ -46,11 +46,14 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
 
     private void RegisterEvents(CampaignCapabilityRegistry registry)
     {
-        registry.Query<ICampaignEventWindowQuery>(this);
+        // An adapter, not the campaign: a client built from a session handle reads the windows (the debriefing's event) without holding the campaign.
+        registry.Query<ICampaignEventWindowQuery>(new EventWindowQuery(this));
         registry.Command<AcknowledgeCampaignEvent>(_ => AcknowledgeEvent());
         // time1Month queues the monthly report before this tick's events, so the report is answered first.
         registry.CommandGate(command => _eventWindows.Count != 0 &&
-            command is not (AcknowledgeCampaignEvent or AcknowledgeMonthlyReport or AdvanceCampaignTime)
+            command is not (AcknowledgeCampaignEvent or AcknowledgeMonthlyReport or AdvanceCampaignTime or Contracts.ManageContainment or Contracts.CleanupPrisons) &&
+            // The debriefing opens the containment and stores screens above the event (Phase 7 branch 7 S10b, ADR 0044): their Transfer and Sell go through the logistics commands.
+            !DebriefingLogistics(command)
             ? new CampaignCommandResult([new CampaignActionBlocked(EventWindowOpen)]) : null);
         registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", (next, _) =>
             _eventWindows.Count != 0 && next != _eventWindowTick ? EventWindowOpen : null);
@@ -63,7 +66,30 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         });
     }
 
+    /// <summary>
+    /// The two screens the debriefing pushes above its event window (<c>DebriefingState::btnOkClick</c>): a sale at a base whose stores are overfull while the limits are enforced (<c>SellState</c>), and a transfer
+    /// out of the base of a pending containment decision (<c>TransferBaseState</c>). A quote or order of any other kind stays behind the modal event window.
+    /// </summary>
+    private bool DebriefingLogistics(ICampaignCommand command) => command switch
+    {
+        PrepareLogisticsQuote quote => DebriefingQuote(quote),
+        SubmitLogisticsOrder => _quotes.TryGetValue(_actor, out var open) && DebriefingQuote(open.Request),
+        _ => false,
+    };
+
+    private bool DebriefingQuote(PrepareLogisticsQuote quote) => quote.Operation switch
+    {
+        LogisticsOperation.Sell => Options.StorageLimitsEnforced && BaseById(quote.BaseId) is { } owner && StoresOverfull(owner, 0),
+        LogisticsOperation.Transfer => _containmentDecisions.Any(decision => decision.BaseId == quote.BaseId),
+        _ => false,
+    };
+
     IReadOnlyList<CampaignEventWindow> ICampaignEventWindowQuery.QueryEventWindows() => Read(() => _eventWindows.ToArray());
+
+    private sealed class EventWindowQuery(CampaignState campaign) : ICampaignEventWindowQuery
+    {
+        public IReadOnlyList<CampaignEventWindow> QueryEventWindows() => ((ICampaignEventWindowQuery)campaign).QueryEventWindows();
+    }
 
     private CampaignCommandResult AcknowledgeEvent()
     {

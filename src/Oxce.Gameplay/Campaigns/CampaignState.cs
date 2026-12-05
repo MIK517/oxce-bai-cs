@@ -43,8 +43,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// </summary>
     internal bool TogglePersonalLight { get; set; } = true;
 
-    /// <summary>SavedGame::_missionStatistics, which commendations read; unchanged until Phase 7 adds battles.</summary>
-    internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private init; } = [];
+    /// <summary>SavedGame::_missionStatistics, which commendations read; the debriefing adds an entry for each battle.</summary>
+    internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private set; } = [];
     private readonly List<DeadSoldierSnapshot> _deadSoldiers = [];
     private CampaignTimeProfile? _timeProfile;
 
@@ -160,7 +160,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             throw new ArgumentException($"Unsupported campaign command '{command.GetType().Name}'.",
                 nameof(command));
         }
-        return _handlers.CommandGate(command) ?? handler(command);
+        var result = _handlers.CommandGate(command) ?? handler(command);
+        // A command that makes the prison type fit (the containment screen's Transfer) closes its decision.
+        return _containmentDecisions.Count != 0 ? CloseContainmentAfter(result) : result;
     }
 
     /// <summary>
@@ -307,7 +309,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     /// <summary>
     /// SavedGame::killSoldier with resetArmor and Soldier::die: the soldier leaves its base for the memorial in
-    /// its rule's default armor, without craft, training, wounds or recovery, dated now.
+    /// its rule's default armor, without craft, training, wounds, recovery or equipment layout (the save writes none for him), dated now.
     /// </summary>
     internal void KillSoldier(BaseState owner, SoldierState soldier, bool resetArmor = true, Battles.BattleUnitKillSnapshot? cause = null)
     {
@@ -328,6 +330,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             ManaMissing = 0,
             HealthMissing = 0,
             Recovery = 0,
+            EquipmentLayout = [],
         };
         _deadSoldiers.Add(new DeadSoldierSnapshot(
             new SoldierSnapshot(rules.Soldiers.GetExternalId(soldier.Rule), soldier.Id) { PreservationKey = soldier.PreservationKey, Personal = personal },
@@ -601,13 +604,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private string? _faulted;
 
     /// <summary>A copy for staged preflights: the save-neutral state, this random source and transient state.</summary>
-    internal CampaignState CreateShadow()
+    internal CampaignState CreateShadow(bool withoutBattle = false)
     {
         var previous = TestCapabilities.Value;
         TestCapabilities.Value = _testCapabilities;
         try
         {
-            var shadow = Restore(Capture(), _content, _random, _battleTerrainFiles);
+            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles);
             _handlers.CopyTransientTo(shadow._handlers);
             return shadow;
         }

@@ -37,7 +37,7 @@ public sealed class PrivateBattleGenerationTests
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     // The loaded save each campaign came from, which a loaded rewrite writes over.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CampaignState, OxceSaveDocument> Sources = [];
+    internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CampaignState, OxceSaveDocument> Sources = [];
 
     // Real mods run with the production forecast work bounds (branch 6 S3).
     public PrivateBattleGenerationTests() => CampaignWorld.ProductionWorkBounds = true;
@@ -135,7 +135,7 @@ public sealed class PrivateBattleGenerationTests
     /// Phase 7 branch 5 S11: none of branch 1's battles is a crashed UFO's, so the farm landing of UFO <c>Begining.sav</c> is staged as one: the landed UFO of the
     /// deployment request is crashed before the battle starts (the same site, the same deployment; the deployment request was made for the landing, so the battle keeps
     /// the landing's mission type, which the reference never pairs with a crashed UFO). The generator explodes the UFO's power sources (<c>explodePowerSources</c>) before the
-    /// briefing. Every seed tried leaves no live alien, so the briefing refuses the battle with <c>battle.no-live-aliens</c> (a ported rule) and nothing is played, fired or
+    /// briefing. Every seed tried leaves no live alien, so the briefing ends in the aliens' crash (the outcome is recorded) and nothing is played, fired or
     /// reloaded; a seed that plays on would run the briefing and the first turn, as the other battles do (with no reload check: no reference save exists before the battlescape's
     /// constructor has finished the units a blast took out).
     /// </summary>
@@ -155,7 +155,7 @@ public sealed class PrivateBattleGenerationTests
                 World = snapshot.World with { Ufos = [.. snapshot.World.Ufos.Select(static ufo => ufo.Status == UfoStatus.Landed ? ufo with { Status = UfoStatus.Crashed } : ufo)] },
             };
             // A blast of 180 to 250 in a radius of 10 takes the aliens beside it out, and a battle with no live alien is refused at the briefing (a ported rule, and the
-            // outcome of every seed tried here for this farm): the briefing either refuses for that or plays on.
+            // outcome of every seed tried here for this farm): the briefing either ends in the crash for that or plays on.
             var generated = 0;
             var played = false;
             for (var seed = 17; seed < 25 && !played; seed++)
@@ -173,7 +173,7 @@ public sealed class PrivateBattleGenerationTests
                 // (No AssertReloads here: a unit a blast took out is the battlescape's to finish, so a reload before the briefing finishes it, as the reference's constructor
                 // does, and the nodes it makes dangerous differ from the generated battle's. The briefing and first turn resolve it before the save.)
                 var refusal = AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle, " (crashed UFO)");
-                Assert.True(refusal is null or "battle.no-live-aliens", $"Seed {seed}: {refusal}");
+                Assert.True(refusal is null or AliensCrash, $"Seed {seed}: {refusal}");
                 played = refusal is null;
             }
             Assert.True(generated > 0, "No seed exploded a power source.");
@@ -256,9 +256,9 @@ public sealed class PrivateBattleGenerationTests
             : inner.Read(virtualPath) is { } data && change(data.ToArray()) is { } changed ? changed : (ReadOnlyMemory<byte>?)null;
     }
 
-    private sealed record LoadedFamily(RuntimeContent Content, OxceSaveLoadOptions Options, IBattleTerrainFiles Files);
+    internal sealed record LoadedFamily(RuntimeContent Content, OxceSaveLoadOptions Options, IBattleTerrainFiles Files);
 
-    private static void WithFamily(string installation, string family, Action<LoadedFamily> test)
+    internal static void WithFamily(string installation, string family, Action<LoadedFamily> test)
     {
         var (master, addOn, _) = Families.Single(candidate => candidate.Family == family);
         var cacheDirectory = Directory.CreateTempSubdirectory("oxce-private-battle-cache-");
@@ -275,7 +275,7 @@ public sealed class PrivateBattleGenerationTests
         finally { cacheDirectory.Delete(recursive: true); }
     }
 
-    private static CampaignState LoadSave(LoadedFamily loaded, string family, string save)
+    internal static CampaignState LoadSave(LoadedFamily loaded, string family, string save)
     {
         var file = TestFixtures.RepositoryPath("fixtures", "private", "saves", family, "early", save);
         var load = OxceSaveAdapter.LoadFile(file, loaded.Content, new SplitMix64RandomSource(17), loaded.Options);
@@ -294,7 +294,7 @@ public sealed class PrivateBattleGenerationTests
     /// save"), so both sides set it to 0. Equivalence ignores the order of collections, so the module's writes of both
     /// snapshots are compared as text too (the order of units, items, nodes and every per-side or per-index list).
     /// </summary>
-    private static void AssertReloads(LoadedFamily loaded, CampaignState campaign, BattleState battle)
+    internal static void AssertReloads(LoadedFamily loaded, CampaignState campaign, BattleState battle)
     {
         var snapshot = campaign.Capture();
         snapshot = snapshot with { Battle = snapshot.Battle! with { Turn = 1 } };
@@ -321,13 +321,16 @@ public sealed class PrivateBattleGenerationTests
         Assert.Null(reloaded.QuerySaveRefusal());
     }
 
+    /// <summary>What <see cref="AssertPlaysOrIsRefusedAtTheBriefing"/> returns for a battle whose aliens all died in the crash.</summary>
+    private const string AliensCrash = "aliens-crash";
+
     /// <summary>
     /// Phase 7 branch 3 S7 acceptance: the generated battle passes the briefing, the pre-battle inventory and
     /// <c>startFirstTurn</c> through the screens on one stack, is shown in the battlescape for the local player, is saved
     /// (the first-turn restriction is retired) and reloaded into the battlescape directly. A client of another faction sees
     /// only its own side's units and the units its side spotted.
     /// </summary>
-    private static string? AssertPlaysOrIsRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, string staged = "")
+    internal static string? AssertPlaysOrIsRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, string staged = "", int turns = 10)
     {
         var label = battle.TerrainId + "/" + battle.MapScriptId + staged;
         var context = Context(campaign);
@@ -335,6 +338,16 @@ public sealed class PrivateBattleGenerationTests
         Assert.IsType<BattleBriefingScreen>(context.Screens.Top);
         Press(context.Screens, 13);
         // A refusal of a later branch (gravity, scripts) leaves the battle in its briefing with the code on the screen; it still saves and reloads into the briefing.
+        // No live alien after the spawns ends the battle in the aliens' crash (the outcome is recorded and the crash window shows): the briefing holds, and the battle is not saved.
+        if (battle.PendingOutcome is { Crash: true })
+        {
+            Assert.Equal(BattlePhase.Briefing, battle.Phase);
+            Assert.IsType<BattleCrashScreen>(context.Screens.Top);
+            Assert.NotNull(campaign.QuerySaveRefusal());
+            // The crash is the outcome: the battle is finished (S9) like any other, with its debriefing checked.
+            FinishTheBattle(loaded, label, campaign, battle);
+            return AliensCrash;
+        }
         if (context.Screens.Top is BattleBriefingScreen refused) return AssertRefusedAtTheBriefing(loaded, campaign, battle, refused);
         Assert.Equal(BattlePhase.Inventory, battle.Phase);
         Press(context.Screens, 27);
@@ -395,12 +408,20 @@ public sealed class PrivateBattleGenerationTests
         }
         // Phase 7 branch 6 S28: the player ends turns (the AI plays the hostile side) until the outcome is pending or for ten turns; each turn validates, filters its events per viewer and
         // passes to the player; the battle saves and reloads at a player's turn and goes on; the hostile side as a second player slot gets the turn.
-        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 10, reload: live =>
+        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: turns, reload: live =>
             OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), Sources.TryGetValue(live, out var from) ? from : throw new InvalidOperationException("The campaign was not loaded by LoadSave.")), "turns.sav", loaded.Content, new SplitMix64RandomSource(17),
                 loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign, secondSlot: true);
         Assert.True(played.Turns > 0 || played.Stopped is not null, $"{label}: no turn was played and none was refused.");
+        // Phase 7 branch 7 S11: the battle is aborted when no outcome is pending and finished; the debriefing's state is checked and its save reads back.
+        FinishTheBattle(loaded, label, campaign, battle);
         return null;
     }
+
+    /// <summary>Finishes the played battle (aborting it when it has no outcome yet), writing and reading the saves with the family's content.</summary>
+    internal static BattleAcceptanceFinish.Outcome FinishTheBattle(LoadedFamily loaded, string label, CampaignState campaign, BattleState battle) =>
+        BattleAcceptanceFinish.Finish(label, campaign, battle,
+            live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), Sources.TryGetValue(live, out var from) ? from : throw new InvalidOperationException("The campaign was not loaded by LoadSave.")),
+            text => OxceSaveAdapter.Load(text, "debriefed.sav", loaded.Content, new SplitMix64RandomSource(17), loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign);
 
     private static string AssertRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, BattleBriefingScreen briefing)
     {
@@ -491,7 +512,7 @@ public sealed class PrivateBattleGenerationTests
     /// load leaves the constructor's 0 for every item outside a grid slot (in a hand, on the ground, in no section), where
     /// the generator's layout gave a hand item its layout position.
     /// </summary>
-    private static BattleSnapshot WithoutUnsavedSlotPositions(BattleSnapshot snapshot)
+    internal static BattleSnapshot WithoutUnsavedSlotPositions(BattleSnapshot snapshot)
     {
         static IReadOnlyList<BattleItemSnapshot> Items(IReadOnlyList<BattleItemSnapshot> items) =>
             [.. items.Select(static item => item.SlotIsGrid ? item : item with { SlotX = 0, SlotY = 0 })];
@@ -539,7 +560,7 @@ public sealed class PrivateBattleGenerationTests
     }
 
     /// <summary>Starts the pending request's battle, which must not be refused, and checks it again.</summary>
-    private static BattleState Start(CampaignState campaign)
+    internal static BattleState Start(CampaignState campaign)
     {
         var events = campaign.Execute(new StartBattle()).Events;
         Assert.Equal("", events.OfType<CampaignActionBlocked>().SingleOrDefault()?.Reason ?? "");
@@ -622,7 +643,7 @@ public sealed class PrivateBattleGenerationTests
     /// <paramref name="dispatch"/> it also sends a manned craft to the first landed or crashed UFO or mission site in
     /// view while none is out.
     /// </summary>
-    private static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch)
+    internal static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch)
     {
         const int Limit = 40 * 17280;
         var ticks = 0;

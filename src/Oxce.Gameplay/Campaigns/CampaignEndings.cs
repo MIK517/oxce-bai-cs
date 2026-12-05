@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Mods.Rulesets.Runtime;
 

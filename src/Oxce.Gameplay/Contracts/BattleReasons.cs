@@ -17,17 +17,14 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason PreviewUnsupported = new("battle.preview-unsupported",
         "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8).");
 
-    internal static readonly CampaignReason NoLiveAliens = new("battle.no-live-aliens",
-        "The battle has no live aliens once its primed items have spawned; the reference then ends in the aliens' crash screen, and the battle outcome arrives with Phase 7 branch 7.");
-
-    internal static readonly CampaignReason NoLiveSoldiers = new("battle.no-live-soldiers",
-        "A battle with no live X-COM soldiers ends the battle, which arrives with the battle outcome (Phase 7 branch 7).");
-
     internal static readonly CampaignReason ReinforcementsInvalid = new("battle.reinforcements-invalid",
         "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map.");
 
-    internal static readonly CampaignReason OutcomeUnsupported = new("battle.outcome-unsupported",
-        "The battle is over (a pending outcome was recorded); the debriefing and the return to the geoscape arrive with Phase 7 branch 7.");
+    internal static readonly CampaignReason OutcomePending = new("battle.outcome-pending",
+        "The battle is over (its outcome was recorded) and waits for FinishBattle, which runs the debriefing; no other battle command runs and the campaign is not saved until then.");
+
+    internal static readonly CampaignReason NoOutcome = new(FinishBattle.NoOutcomeCode,
+        "The battle has no recorded outcome to finish.");
 
     internal static readonly CampaignReason SaveOffTurnUnsupported = new("battle.save-off-turn-unsupported",
         "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved.");
@@ -58,6 +55,9 @@ internal static class BattleFlowReasons
 
     internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
         "A unit's time, energy, health, mana, morale or stun recovery is scripted (the armor's or a soldier bonus's, or a global event); recovery scripts arrive with Phase 7 branch 8.");
+
+    internal static readonly CampaignReason ReturnFromMissionScriptUnsupported = new("battle.return-from-mission-script-unsupported",
+        "A soldier's armor, or a global event of the rules, binds a returnFromMissionUnit script, which the debriefing runs for each soldier who comes back; script bindings in battle arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason AutoCombatUnsupported = new("battle.auto-combat-unsupported",
         "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");

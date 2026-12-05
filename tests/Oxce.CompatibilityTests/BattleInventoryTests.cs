@@ -483,11 +483,11 @@ public sealed class BattleInventoryTests
     [Fact]
     public void ARefusedFirstTurnSavesNoLayout()
     {
-        // A battle whose rules bind a new-turn script refuses to start (S3); the layout is saved only when it starts.
-        var (campaign, _, soldier) = Open();
+        // The first turn starts only from the pre-battle inventory (the briefing's other refusals are checked in BattleFirstTurnTests); the layout is saved only when it starts.
+        var (campaign, battle, soldier) = Open();
         Moved(campaign, new MoveInventoryItem(soldier.Id, Grenade, "STR_LEFT_HAND", 0, 0));
-        foreach (var unit in Battle(campaign).Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
-        Assert.Equal("battle.no-live-soldiers", Refusal(campaign, new StartFirstTurn()));
+        battle.Phase = BattlePhase.Briefing;
+        Assert.Equal("battle.not-before-first-turn", Refusal(campaign, new StartFirstTurn()));
         Assert.Empty(Layout(campaign));
     }
 

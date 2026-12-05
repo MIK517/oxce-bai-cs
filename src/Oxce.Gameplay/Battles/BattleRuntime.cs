@@ -188,7 +188,15 @@ internal sealed class BattleRuntime
         Register<UseInventoryFeature>(command => EndingSkillAim(command.UnitId, UseInventoryFeature(command)));
         Register<UseSkill>(command => RunOnLiveBattle(battle => battle.UseSkillAction(State.ResearchGate, command.UnitId, command.SkillId, command.Fuse, command.Aiming)));
         Register<CancelAction>(CancelAction);
+        // The abort window's OK: the outcome is recorded (and told as an event); FinishBattle consumes it.
+        Register<AbortMission>(command => State.AbortRefusal(command.UnitId) is { } refusal ? Blocked(refusal) : Aborting());
         Register<UseMedikit>(command => RunOnLiveBattle(battle => battle.MedikitAction(State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
+    }
+
+    private CampaignCommandResult Aborting()
+    {
+        State.AbortMission();
+        return new CampaignCommandResult([]);
     }
 
     /// <summary>A command of the unit that passed its checks ends the aim a skill chosen during another aim left it (<c>cancelCurrentAction</c>, <c>cancelAllActions</c>); a refusal leaves it.</summary>

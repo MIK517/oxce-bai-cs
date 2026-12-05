@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Oxce.UnitTests.Gameplay;
 
+[Collection(AllocationMeasurement.Name)]
 public sealed class CampaignFoundationTests
 {
     [Theory]
@@ -138,6 +139,8 @@ public sealed class CampaignFoundationTests
         var populated = CampaignFactory.Create(
             content, Request(), new SplitMix64RandomSource(7), new FixedClock());
         var snapshot = populated.Capture();
+        // The class runs alone (the allocation collection): other tests' GCs and tier-up do not land bytes on this thread. GC.GetAllocatedBytesForCurrentThread counts whole allocation
+        // contexts (up to 8 KiB), which the bound leaves room for.
         var campaign = CampaignState.Restore(snapshot with
         {
             Bases = snapshot.Bases.Select(state => state with { Crafts = [], Soldiers = [], Transfers = [] }).ToArray()
@@ -146,9 +149,7 @@ public sealed class CampaignFoundationTests
         // Up to the month boundary: the month tick is staged and opens the monthly report (branch 6 S3).
         var ticks = TicksBeforeMonth(campaign.Time);
         var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-
         var result = campaign.Execute(new AdvanceCampaignTime(ticks));
-
         var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
         var advanced = Assert.Single(result.Events.OfType<CampaignTimeAdvanced>());
         Assert.Empty(result.Events.OfType<CampaignActionBlocked>());

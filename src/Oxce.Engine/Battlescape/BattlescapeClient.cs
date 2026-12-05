@@ -23,7 +23,6 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     /// <summary>Buttons of the reference's battlescape whose rules arrive later: key, code and owner. Each is refused by that code.</summary>
     public static readonly IReadOnlyList<(char Key, string Code, string Owner)> LaterButtons =
     [
-        ('a', "battle.abort-unsupported", "Phase 7 branch 7"),
         ('s', "battle.unit-stats-unsupported", "Phase 8 (UnitInfoState)"),
         ('o', "battle.options-unsupported", "Phase 8 (options, pause and save screens)"),
         ('m', "battle.minimap-unsupported", "Phase 8"),
@@ -37,11 +36,17 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     private const uint KeyBackspace = 8, KeyDelete = 0x7f;
 
-    /// <summary>The panel's end turn and zero time units buttons, as (x, width) at <see cref="TurnButtonsY"/>.</summary>
-    private const int TurnButtonsY = 256, TurnButtonHeight = 12, EndTurnX = MapWidth + 8, EndTurnWidth = 60, ZeroTimeUnitsX = EndTurnX + EndTurnWidth + 4, ZeroTimeUnitsWidth = 72;
+    /// <summary>The abort button (<c>btnAbortClick</c>, <c>keyBattleAbort</c>; the port's key), which opens <see cref="BattleAbortScreen"/>.</summary>
+    public const char AbortKey = 'a';
 
-    /// <summary>What a pending outcome shows (the battle is over; the debriefing is branch 7's) and Esc, which is the options menu's.</summary>
-    public const string OutcomeCode = "battle.outcome-unsupported (Phase 7 branch 7)";
+    /// <summary>The abort window shows on X-COM's turn only (<see cref="IBattlePlayerQueries.QueryAbort"/> answers nothing otherwise).</summary>
+    public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
+
+    /// <summary>The panel's end turn and zero time units buttons, as (x, width) at <see cref="TurnButtonsY"/>.</summary>
+    private const int TurnButtonsY = 256, TurnButtonHeight = 12, EndTurnX = MapWidth + 8, EndTurnWidth = 60, ZeroTimeUnitsX = EndTurnX + EndTurnWidth + 4, ZeroTimeUnitsWidth = 72,
+        AbortX = ZeroTimeUnitsX + ZeroTimeUnitsWidth + 4, AbortWidth = 40;
+
+    /// <summary>Esc, which is the options menu's.</summary>
     public const string OptionsCode = "battle.options-unsupported (Phase 8 (options, pause and save screens))";
 
     /// <summary>Reference handlers on other inputs, refused by owner: Ctrl-B (the info-only briefing) and the middle button over a unit (<c>AlienInventoryState</c>).</summary>
@@ -127,11 +132,39 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             _replayAt = 0;
             _afterScreen = [];
         }
+        // The abort window closed with its outcome recorded: the battle is finished now that this screen shows again.
+        FinishIfOver();
         Changed();
     }
 
-    /// <summary>The pending outcome the battle's end check recorded (the battle is over; branch 7's debriefing is not built), or null.</summary>
+    /// <summary>The pending outcome the battle recorded (the end check's, or the abort's): the battle is over and the client finishes it, or null.</summary>
     public BattleOutcomePending? Outcome { get; private set; }
+
+    /// <summary>The abort window confirmed: the outcome is recorded, and the battle is finished when the window has closed (<see cref="Revealed"/>).</summary>
+    internal void Aborted(BattleOutcomePending outcome) => Outcome = outcome;
+
+    /// <summary>
+    /// <c>BattlescapeState::finishBattle</c> and what it pushes: once the battle's outcome is recorded and nothing is playing back, <see cref="FinishBattle"/> is sent and the debriefing (or the next
+    /// stage's briefing, or the ending) takes this screen's place. A refusal stays as the message and the next input tries again.
+    /// </summary>
+    private void FinishIfOver()
+    {
+        if (Outcome is null || _turnRunning || Replaying || !ReferenceEquals(Context.Screens.Top, this)) return;
+        FinishBattleOrShowRefusal();
+    }
+
+    /// <summary><c>btnAbortClick</c>: the abort window opens with the counts the rules give, or the click is refused by name.</summary>
+    private void AbortButton()
+    {
+        // The reference needs no unit: the command names the selected one, or any live unit this client controls for the side on turn (one marked done is still one, and so is a mind-controlled alien).
+        var unit = Model.SelectedUnitId ?? Model.Overview?.Units.FirstOrDefault(own => own.Faction == Model.Viewer.Faction && own.ControllerSlot == Model.Viewer.PlayerSlot && !own.IsOut)?.Id;
+        if (Context.Queries.QueryAbort() is not { } view || unit is not { } id)
+        {
+            Message = AbortUnavailableCode;
+            return;
+        }
+        Context.Screens.Push(new BattleAbortScreen(Context, this, view, id));
+    }
 
     /// <summary>True while a run of side changes is being played back: its frames and next-turn screens are not all shown yet.</summary>
     public bool TurnPlaying => _turnRunning;
@@ -179,6 +212,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         Model.Refresh();
         if (_opensTurn && !_opened) Opened();
         _opened = false;
+        FinishIfOver();
     }
 
     private void Ended()
@@ -242,6 +276,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             if (!_turnRunning && Context.Feed?.Take() is { Count: > 0 } heard)
             {
                 Model.Refresh();
+                // The other player finished the battle first (or the next stage began): this client shows what follows, as it does not send the command twice.
+                if (BattleEnding.Next(Context, heard) is { } finished)
+                {
+                    Context.Screens.Replace(finished);
+                    return;
+                }
                 StartTurn(heard, own: false);
                 Changed();
                 return;
@@ -297,6 +337,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         // allowButtons: the game is busy until the run of side changes has been shown (a gap between two of its steps is no time to act on the turn the rules are already in).
         if (_turnRunning) return true;
         EndReplay();
+        // The battle is over: nothing else can be done on it, and a finish the rules refused is tried again.
+        if (Outcome is not null)
+        {
+            FinishIfOver();
+            return true;
+        }
         if (input.Kind == GameInputEventKind.PointerPressed) return Click(input) || replayed;
         Model.Refresh();
         Message = "";
@@ -323,6 +369,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             case 'c' or HomeKey: Report(Model.CenterOnSelection()); return true;
             case KeyEscape: Message = OptionsCode; return true;
             case EndTurnKey or KeyBackspace: Ended(); return true;
+            case AbortKey: AbortButton(); return true;
             case ZeroTimeUnitsKey or KeyDelete: Report(Model.ClearTimeUnits()); return true;
             case DeselectKey: Report(Model.Skip()); return true;
             case >= '0' and <= '9': VisibleUnit((int)(key - '1' + VisibleKeys) % VisibleKeys, right: false); return true;
@@ -495,6 +542,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             // The end turn button answers a left click, the zero time units button a right one (btnZeroTUs's onMouseClick).
             if (turnButton == 0 && input.PointerButton == 1) Ended();
             else if (turnButton == 1 && input.PointerButton == 3) Report(Model.ClearTimeUnits());
+            else if (turnButton == 2 && input.PointerButton == 1) AbortButton();
             return true;
         }
         if (input.PointerButton == 1 && ReserveButtonAt(input) is { } reserve)
@@ -561,11 +609,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         return true;
     }
 
-    /// <summary>The panel's turn button under the pointer: 0 for end turn, 1 for zero time units.</summary>
+    /// <summary>The panel's turn button under the pointer: 0 for end turn, 1 for zero time units, 2 for abort.</summary>
     private static int? TurnButtonAt(in GameInputEvent input)
     {
         if (input.Y < TurnButtonsY || input.Y >= TurnButtonsY + TurnButtonHeight) return null;
         if (input.X >= EndTurnX && input.X < EndTurnX + EndTurnWidth) return 0;
+        if (input.X >= AbortX && input.X < AbortX + AbortWidth) return 2;
         return input.X >= ZeroTimeUnitsX && input.X < ZeroTimeUnitsX + ZeroTimeUnitsWidth ? 1 : null;
     }
 
@@ -853,6 +902,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         Text("End turn", EndTurnX + 4, TurnButtonsY + 2);
         Frame.FillRectangle(ZeroTimeUnitsX, TurnButtonsY, ZeroTimeUnitsWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
         Text("Zero TUs (R)", ZeroTimeUnitsX + 4, TurnButtonsY + 2);
+        Frame.FillRectangle(AbortX, TurnButtonsY, AbortWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
+        Text("Abort", AbortX + 4, TurnButtonsY + 2);
         if (Model.Path is { } path)
         {
             Text(path.Steps.Count == 0 ? path.NoPathReason : $"Path {path.Steps.Count} steps  {path.TimeUnitsCost} TU {path.EnergyCost} En", x, 300,
@@ -862,8 +913,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         if (Model.SelectedUnit is { } indicated && (indicated.WoundedUnitIds.Count > 0 || indicated.BurningUnitIds.Count > 0)) Text(IndicatorButtonsCode, x, 336, BattleUiContext.Color.Orange);
         // The debug text field of the top left corner (_txtDebug).
         if (BugHuntMessage.Length != 0) Text(BugHuntMessage, 4, 4, BattleUiContext.Color.Orange);
-        if (Outcome is not null) Text($"Battle over: {OutcomeCode}", x, 348, BattleUiContext.Color.Orange);
-        else Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
+        Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
         Text("Tab next  K skip  R undo  C center", x, 360);
         Text("X kneel  U/D up/down  G reach  PgUp/PgDn  I inv", x, 372);
         if (Message.Length != 0) Text(Message, x, 388, BattleUiContext.Color.Orange);

@@ -30,6 +30,10 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public IBattlePlayerQueries? Battle { get; init; }
     /// <summary>The session client the battle screens replay other players' turns from, attached with the handle (<see cref="Handle"/>); null when the host attached none.</summary>
     public Battlescape.BattleSessionFeed? BattleFeed { get; init; }
+    /// <summary>The pending containment decisions, which the windows after a debriefing show (null when the host publishes none).</summary>
+    public IContainmentQuery? Containment { get; init; } = Queries as IContainmentQuery;
+    /// <summary>The open event windows, one of which the debriefing's sequence ends with (null when the host publishes none).</summary>
+    public ICampaignEventWindowQuery? EventWindows { get; init; } = Queries as ICampaignEventWindowQuery;
     /// <summary>The open interception windows.</summary>
     public ICampaignInterceptionQuery? Interceptions { get; init; } = Queries as ICampaignInterceptionQuery;
     /// <summary>Where the geoscape globe looked when the campaign was saved (SavedGame globe fields).</summary>
@@ -61,6 +65,8 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
             BaseDefense = host.GetQuery<ICampaignBaseDefenseQuery>(),
             Interceptions = host.GetQuery<ICampaignInterceptionQuery>(),
             Funding = host.GetQuery<ICampaignFundingQuery>(),
+            Containment = host.GetQuery<IContainmentQuery>(),
+            EventWindows = host.GetQuery<ICampaignEventWindowQuery>(),
             // A session's player gets the session's queries (null while it is unwired); only a host with no session reads the battle itself.
             Battle = handle is not null ? handle.Battle : battleHost is null ? null : BattlePlayerQueries.ForViewer(battleHost, BattleViewer.LocalPlayer),
         };

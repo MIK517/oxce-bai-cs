@@ -58,6 +58,26 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
     protected void ShiftedText(string text, int x, int y, byte color) =>
         Context.Font.DrawTextShifted(Frame, text, x, y, color);
 
+    /// <summary>A filled button of the screens' common frame colour with its label at the text offset <paramref name="textDy"/> from the top.</summary>
+    protected void DrawButton(int x, int y, int width, int height, string label, int textDy)
+    {
+        Frame.FillRectangle(x, y, width, height, BattleUiContext.Color.Frame);
+        Text(label, x + 4, y + textDy);
+    }
+
+    /// <summary>Whether the pointer of the input lies in the rectangle.</summary>
+    protected static bool Inside(in GameInputEvent input, int x, int y, int width, int height) =>
+        input.X >= x && input.X < x + width && input.Y >= y && input.Y < y + height;
+
+    /// <summary>
+    /// <c>BattleEnding.Finish</c>: the debriefing (or the next stage's briefing, or the ending) takes this screen's place; a refusal stays as the message and the next input tries again.
+    /// </summary>
+    protected void FinishBattleOrShowRefusal()
+    {
+        if (BattleEnding.Finish(Context, out var refusal) is { } next) Context.Screens.Replace(next);
+        else Message = refusal;
+    }
+
     protected static string Code(CampaignCommandResult result) =>
         result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
 

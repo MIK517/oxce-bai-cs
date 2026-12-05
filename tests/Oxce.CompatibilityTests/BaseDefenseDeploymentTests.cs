@@ -16,7 +16,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BaseDefenseDeploymentTests
 {
-    private const string Deployment = """
+    internal const string Deployment = """
         alienItemLevels: [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]
         invs:
           - id: STR_GROUND
@@ -105,13 +105,13 @@ public sealed class BaseDefenseDeploymentTests
     private static readonly FacilitySnapshot[] Room = [Facility("XB_ROOM", 0, 0)];
 
     // The dirt blocks hold the aliens' spawn nodes.
-    private static void AlienNodes(Dictionary<string, byte[]> files)
+    internal static void AlienNodes(Dictionary<string, byte[]> files)
     {
         foreach (var block in new[] { "DIRT_A", "DIRT_B" })
             files[$"ROUTES/{block}.RMP"] = [.. RouteNode(5, 5, 0, [], rank: 0, priority: 1), .. RouteNode(2, 5, 0, [], rank: 4, priority: 1)];
     }
 
-    private static void SpawnNodes(Dictionary<string, byte[]> files)
+    internal static void SpawnNodes(Dictionary<string, byte[]> files)
     {
         AlienNodes(files);
         files["ROUTES/XB_00.RMP"] = [.. new[] { (1, 1), (4, 1), (7, 1), (1, 4), (4, 4), (7, 4), (1, 7), (4, 7) }

@@ -66,6 +66,13 @@ OVERRIDES = {
     "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.": 'phase7',
     # An item built by hand and never added to a battle with rules (every real item is bound when created or restored).
     'Item {ItemType} has no bound rule.': 'invariant',
+    # Branch 7's reasons, placed by what they are rather than by the words the patterns match (the branch audit): input validation is an action refusal, the permanent pending-outcome hold is a hold,
+    # the equipment move is a named restriction (Phase 8 owns it), and the lost defense's failure event is the reference's own undefined behaviour with no base left (ADR 0044), so it is invalid input, not a restriction.
+    'The battle has no recorded outcome to finish.': 'action',
+    'No pending containment decision has this ID.': 'action',
+    'The battle is over (its outcome was recorded) and waits for FinishBattle, which runs the debriefing; no other battle command runs and the campaign is not saved until then.': 'hold',
+    "A wounded soldier leaving his craft would move the equipment reserved for him (oxceAlternateCraftEquipmentManagement), which arrives with Phase 8's craft equipment screens.": 'restriction',
+    "The mission's failure event would run after the defense of the first base was lost, with the base removed: the reference's event reads the first base of the list, which may be none.": 'input',
 }
 
 

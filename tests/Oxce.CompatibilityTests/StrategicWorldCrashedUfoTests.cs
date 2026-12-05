@@ -161,12 +161,13 @@ public sealed class StrategicWorldCrashedUfoTests
     }
 
     [Fact]
-    public void CrashedBattlescapeStateStillStopsBeforeTimeAdvancement()
+    public void ACrashedUfoInTheBattlescapeNoLongerStopsTheTickAndEndsWithItsDebriefing()
     {
+        // Phase 7 branch 7 S3 retired the restriction: the debriefing removes the UFO (BattleDebriefingTests), so the tick has nothing left to refuse.
         var content = Load();
         var snapshot = Snapshot(content, 3600);
         snapshot = snapshot with { World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { InBattlescape = true }] } };
-        AssertTimeBlocked(Restore(content, snapshot), "Crashed UFO battlescape transitions require tactical simulation.");
+        AdvanceUnblocked(Restore(content, snapshot), 1);
     }
 
     [Fact]

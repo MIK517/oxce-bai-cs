@@ -14,18 +14,18 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 8 | - |
-| [Oxce.Engine](#oxceengine) | 46 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 49 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 315 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 103 | Core, Formats, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 337 | Core, Mods, Scripting |
+| [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 395 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 414 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -106,7 +106,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 46 files.
+`src/Oxce.Engine` - 49 files.
 
 ### `Oxce.Engine`
 
@@ -136,8 +136,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Engine.Battlescape`
 
+- `BattleAfterScreen` (class) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - The windows `DebriefingState::btnOkClick` pushes under the debriefing (Phase 7 branch 7 S10b), shown in the order the reference displays...
+- `BattleAfterScreen.Window` (enum) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - A window of the sequence.
 - `BattleBriefingScreen` (class) [BattleBriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleBriefingScreen.cs) - `BriefingState`: the mission's title, description and the target and craft lines.
 - `BattleCamera` (class) [BattleCamera.cs](../src/Oxce.Engine/Battlescape/BattleCamera.cs) - The battlescape camera's map-side state (`Camera`: `up`, `down`, `setViewLevel`, `centerOnPosition`, `toggleShowAllLayers`): the tile at...
+- `BattleDebriefingScreen` (class) [BattleDebriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleDebriefingScreen.cs) - `DebriefingState` (Phase 7 branch 7 S9): the report `FinishBattle` made, on its three pages.
+- `BattleAbortScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - `AbortMissionState`: the units in the craft or the entrance, in the exit and outside (`BattleAbortView`), and the question.
+- `BattleCrashScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - `AliensCrashState`: the briefing found every alien dead in the crash.
+- `BattleEndingScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - A battle whose finish ended the campaign (the win or lose cutscene of `finishBattle`): the reference plays the video and shows the statis...
 - `BattleInventoryScreen` (class) [BattleInventoryScreen.cs](../src/Oxce.Engine/Battlescape/BattleInventoryScreen.cs) - `InventoryState`: one unit's sections, carried items and the items on its tile, from `IBattleInventoryQuery`.
 - `BattleMedikitScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `MedikitState` (Phase 7 branch 6 S27): the screen a medikit's use line opens on the unit it chose.
 - `BattleScannerScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `ScannerState` and `ScannerView`: the 19 by 19 tiles around the unit that used a motion scanner, with a blip for each unit that moved (it...
@@ -151,6 +157,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleTurnNotice` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - What the next-turn screen (`NextTurnState`) shows when a side's turn starts.
 - `BattleTurnStep` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One beat of a turn change: the next-turn screen (null for none) and then the frames of the events that followed it.
 - `BattleTurnPlan` (class) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - Cuts the events of an end turn command into what the reference shows in order: the end of the side's own turn, then for each side change...
+- `BattleAfterHooks` (record) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the windows after the debriefing need beyond the battle's queries (Phase 7 branch 7 S10b): the pending containment decisions, the op...
 - `BattleUiContext` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and the stack...
 - `BattleUiContext.Color` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - Palette indices of the placeholder drawing.
 - `BattleViewModel` (class) [BattleViewModel.cs](../src/Oxce.Engine/Battlescape/BattleViewModel.cs) - A battlescape client's view of the battle (Phase 7 branch 3 S5): what the battle's queries answer for its viewer, its own selection and i...
@@ -363,7 +370,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 315 files.
+`src/Oxce.Gameplay` - 337 files.
 
 ### `Oxce.Gameplay`
 
@@ -421,6 +428,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignTimeAdvanced` (record) [CampaignCommands.cs](../src/Oxce.Gameplay/Campaigns/CampaignCommands.cs)
 - `StartingBasePlaced` (record) [CampaignCommands.cs](../src/Oxce.Gameplay/Campaigns/CampaignCommands.cs)
 - `CampaignCommandResult` (record) [CampaignCommands.cs](../src/Oxce.Gameplay/Campaigns/CampaignCommands.cs)
+- `CampaignState` (class) [CampaignContainment.cs](../src/Oxce.Gameplay/Campaigns/CampaignContainment.cs) - The pending containment decision (Phase 7 branch 7 S10a, ADR 0044): after the debriefing's `btnOkClick` refresh, each prison type still o...
 - `CampaignDifficulty` (enum) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `CampaignOptions` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `CampaignOptionField` (class) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs) - One `CampaignOptions` field: its external key, whether it is a number or a flag, and whether it is a reference user option (fixed by mods...
@@ -443,6 +451,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SystemCampaignClock` (class) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `CampaignState` (class) [CampaignCrafts.cs](../src/Oxce.Gameplay/Campaigns/CampaignCrafts.cs)
 - `CampaignState` (class) [CampaignCustomCounters.cs](../src/Oxce.Gameplay/Campaigns/CampaignCustomCounters.cs)
+- `CampaignState` (class) [CampaignDebriefingFinish.cs](../src/Oxce.Gameplay/Campaigns/CampaignDebriefingFinish.cs) - What `BattlescapeState::finishBattle` and `DebriefingState::btnOkClick` change in the campaign (Phase 7 branch 7 S7): the ending a video...
+- `CampaignState` (class) [CampaignDebriefingRecovery.cs](../src/Oxce.Gameplay/Campaigns/CampaignDebriefingRecovery.cs) - What `DebriefingState`'s recovery routines change in the campaign (Phase 7 branch 7 S4): the base's stores, the people that arrive in 24...
+- `CampaignState` (class) [CampaignDebriefingStatistics.cs](../src/Oxce.Gameplay/Campaigns/CampaignDebriefingStatistics.cs) - What the debriefing's statistics part changes on the campaign (Phase 7 branch 7 S6, `DebriefingState::init`): the activity score of the r...
+- `CampaignState` (class) [CampaignDebriefingUnits.cs](../src/Oxce.Gameplay/Campaigns/CampaignDebriefingUnits.cs) - What the debriefing's units loop changes on the geoscape soldiers (Phase 7 branch 7 S5a): `SavedGame::getSoldier` finds a soldier at a ba...
 - `CampaignCutscenePlayed` (record) [CampaignEndings.cs](../src/Oxce.Gameplay/Campaigns/CampaignEndings.cs) - CutsceneState for a video the campaign plays in a tick (research discoveries); its window is presentation.
 - `CampaignState` (class) [CampaignEndings.cs](../src/Oxce.Gameplay/Campaigns/CampaignEndings.cs)
 - `CampaignState` (class) [CampaignEntityValidation.cs](../src/Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs)
@@ -468,10 +480,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MonthlyReportReady` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - The month rolled over and the report is waiting for its acknowledgement.
 - `AcknowledgeMonthlyReport` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - MonthlyReportState::btnOkClick.
 - `MonthlyReportAcknowledged` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs)
-- `CommendationAward` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - One commendation a soldier was given or raised this month, at its new level.
 - `SoldiersCommended` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - CommendationState: the soldiers medalled for this month's service, with what each was given.
 - `PsiTrainingReminder` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - PsiTrainingState: a base has a psi lab and soldiers train only at the month boundary.
-- `CampaignSaveKind` (enum) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - Autosave and Ironman come from the monthly report; BattleTurnOne (the name is the first request's) is `BattlescapeState::autosave`'s save...
 - `CampaignSaveRequested` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - SaveGameState after the monthly report: an ironman save, or an autosave when the option is on.
 - `ICampaignMonthlyReportQuery` (interface) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs)
 - `CampaignState` (class) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs)
@@ -588,7 +598,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ResearchItemLifecycle` (class) [ResearchItemLifecycle.cs](../src/Oxce.Gameplay/Campaigns/ResearchItemLifecycle.cs) - Needed-item return at Base::removeResearch, before corpse recovery.
 - `SoldierKill` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - BattleUnitKills: one entry of a soldier's kill list.
 - `SoldierDiaryState` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - SoldierDiary's counters, kill list and mission IDs, which commendations read.
-- `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`, as commendations read it.
+- `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`.
 - `SoldierCommendation` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
 - `SoldierLayoutItem` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - EquipmentLayoutItem: an item the soldier wants in a section at a position, the ammunition for each of its four ammo slots ("" for none),...
 - `SoldierPersonalState` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
@@ -776,6 +786,20 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleTurnStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a turn ended.
 - `UnitTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit turned (possibly not all the way): its direction now, the eighths it turned and the time units it paid.
 - `UnitKneeled` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit kneeled or stood up (`Kneeling` is whether it kneels now), paying `TimeUnitsSpent`.
+- `AbortMission` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - The abort mission window's OK (`AbortMissionState::btnOkClick`: `setAborted(true)`, then `finishBattle(true, inExit)`): X-COM leaves the...
+- `BattleAbortView` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - What the abort window shows (`AbortMissionState`'s constructor, `AbortMissionState.cpp:70-152`): the units of X-COM in the entrance (the...
+- `FinishBattle` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - Finishes the battle whose outcome is recorded (`BattleOutcomePending`): `BattlescapeState::finishBattle`'s end (the borrowed equipment dr...
+- `IBattleOutcomeQuery` (interface) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - Whether a battle waits for `FinishBattle`: the host's exit asks it before it finishes anything.
+- `CommendationAward` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - One commendation a soldier was given or raised this month, at its new level.
+- `CampaignSaveKind` (enum) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - Autosave and Ironman come from the monthly report; BattleTurnOne (the name is the first request's) is `BattlescapeState::autosave`'s save...
+- `ReportMission` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - The mission statistics entry the debriefing added (`MissionStatistics`): what the debriefing window shows of it; the save keeps the whole...
+- `ReportRow` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - A row of the debriefing's lists (`DebriefingStat`): the string ID, how many and the score; recovery rows are the lists' second half.
+- `ReportSoldierGrowth` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - What a returning soldier's training added to his statistics (`_soldierStats`): the name and the growth of each statistic that grew.
+- `ReportMissingItem` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - An item a craft could not get back from the stores (`CannotReequipState`): the item, how many are missing and the craft that lacks them (...
+- `ReportPromotion` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - A soldier the promotions window lists (`PromotionsState`): the name, the new rank's string ID and the name of the base he is at.
+- `ReportRecoveredItem` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - An item the base's stores gained from the mission (the recovered-items page of `DebriefingState::init`): the item and how many.
+- `MissionDebriefReport` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - What the debriefing window and the windows after it show (`DebriefingState`): all of it fixed when `FinishBattle` ran, so a client keeps...
+- `MissionDebriefed` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - The debriefing ran: the battle is deleted, the campaign's changes are made and the report is the screens' to show.
 - `IBattlePlayerQueries` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
 - `BattleAiProgress` (record) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them ar...
 - `IBattleAiProgressQuery` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The published progress of the running AI turn.
@@ -829,6 +853,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `AdvanceClock` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - A manual advance under the host's pause policy: refused while a player covers the geoscape or the clock is halted.
 - `ClockChanged` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - The clock's speed or running state changed: another client may show it.
 - `HostNotice` (record) [ClockCommands.cs](../src/Oxce.Gameplay/Contracts/ClockCommands.cs) - What one host pump left for a player: the events of a clock step or a dogfight step the host ran (with the command that ran), and the fai...
+- `ContainmentSelection` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - One alien item (`Item`, its string ID) and how many of it a containment decision's command takes.
+- `ManageContainment` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - The containment screen's OK and Sell buttons (`ManageAlienContainmentState::dealWithSelectedAliens`) for a pending containment decision (...
+- `CleanupPrisons` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - The containment screen's cleanup button (`Base::cleanupPrisons`): the prison type's interrogations are cancelled (the scientists freed, t...
+- `ContainmentAlienRow` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A row of the containment screen's list: the alien item (or the research that holds one with none in the stores), how many are stored and...
+- `ContainmentDecisionView` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A pending containment decision as the containment screen shows it (`ManageAlienContainmentState::resetListAndTotals`): the space the pris...
+- `IContainmentQuery` (interface) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - The campaign's pending containment decisions, by ID.
+- `ContainmentManaged` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A containment decision answered by `ManageContainment`: what was sold (`Proceeds`, the funds gained) and whether the decision closed.
+- `PrisonsCleaned` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A prison type cleaned up by `CleanupPrisons`, and whether the decision closed.
+- `ContainmentDecisionClosed` (record) [ContainmentContracts.cs](../src/Oxce.Gameplay/Contracts/ContainmentContracts.cs) - A containment decision closed by a command other than the screen's own two (Phase 6's transfer that made the prison type fit): the client...
 - `PlayerId` (record struct) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A player of the host's session (ADR 0037).
 - `IActorCommandTarget` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A command target that also learns who sent the command.
 - `IHostRoutedCommands` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A layer under the session that originates commands of its own (extensions).
@@ -855,7 +888,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 103 files.
+`src/Oxce.Mods` - 105 files.
 
 ### `Oxce.Mods`
 
@@ -971,6 +1004,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Mods.Rulesets.CampaignStart`
 
 - `CampaignCombatSettings` (record) [CampaignCombatSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignCombatSettings.cs) - Global rules the battle's combat reads (`Mod::loadFile`), with the `Mod::Mod` defaults: the accuracy globals, close quarters combat, the...
+- `CampaignStatStringCondition` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - One condition of a `statStrings` entry (`StatStringCondition`): the stat's name and the inclusive range it must be in.
+- `CampaignStatString` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - One `statStrings` entry (`StatString`): the text added to a soldier's name when every condition holds.
+- `CampaignDebriefingSettings` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - Global rules the debriefing reads (`Mod::loadFile`), with the `Mod::Mod` defaults: `missionRatings` (a map replaced by each mod that has...
 - `CampaignInterceptionSettings` (record) [CampaignInterceptionSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignInterceptionSettings.cs) - Global rules read by interception, landing and base defense (`Mod::loadFile`), with the `Mod::Mod` defaults.
 - `CampaignMonthlySettings` (record) [CampaignMonthlySettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignMonthlySettings.cs) - Global rules read by the month rollover and the monthly report (`Mod::loadFile`), with the `Mod::Mod` defaults.
 - `CampaignMonthlyRating` (record) [CampaignMonthlySettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignMonthlySettings.cs) - One `monthlyRatings` entry: the rating text shown from `Score` upwards.
@@ -1150,6 +1186,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeCraftTemplateWeapon` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
 - `RuntimeCraftTemplateVehicle` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
 - `RuntimeCraftTemplate` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
+- `RuntimeDeploymentDebriefing` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - What `DebriefingState` and `BattlescapeState::finishBattle` read from an alien deployment (`Mod/AlienDeployment.cpp`): the objective line...
+- `RuntimeObjectiveLine` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - An objective line of the debriefing: its text and score (`objectiveComplete` or `objectiveFailed`) and the mission's own text.
+- `RuntimeItemRecovery` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - What the debriefing reads of an item rule (`Mod/RuleItem.cpp`) beyond the strategic and battle projections: the recovery points and divid...
+- `RuntimeRecoveryTransformation` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - RuleItem::getRecoveryTransformations: the item a recovered item may become, and the weights of the outcomes (DebriefingState: outcome i a...
 - `RuntimeEventRule` (record) [RuntimeEventRule.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeEventRule.cs) - Scheduling inputs from RuleEvent and the payload that GeoscapeEventState::eventLogic applies.
 - `RuntimeEventPayload` (record) [RuntimeEventRule.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeEventRule.cs) - What a popped event gives or takes, in the reference's order.
 - `RuntimeGlobeTexture` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs) - Reference: `Mod/Texture.cpp`.
@@ -1263,6 +1303,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `EnviroEffectsRule` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs)
 - `StartingConditionRule` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs)
 - `AlienDeploymentRule` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs)
+- `DeploymentObjectiveText` (record) [TerrainDeploymentRules.cs](../src/Oxce.Mods/Rulesets/TerrainDeployment/TerrainDeploymentRules.cs) - The text and score of a deployment's objective line in the debriefing; no line when `Text` is empty.
 
 ## Oxce.Platform.Sdl
 
@@ -1454,13 +1495,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 395 files.
+`tests/Oxce.CompatibilityTests` - 414 files.
 
 ### `Oxce.CompatibilityTests`
 
 - `BattleAcceptanceCombat` (internal class) [BattleAcceptanceCombat.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceCombat.cs) - Phase 7 branch 5 S11: the scripted combat of the acceptance battles.
 - `BattleAcceptanceDriver` (internal class) [BattleAcceptanceDriver.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs) - Phase 7 branch 4 S11: the scripted soldier of the acceptance battles.
+- `BattleAcceptanceFinish` (internal class) [BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs) - Phase 7 branch 7 S11: the end of the acceptance battles.
 - `BattleAcceptanceTurns` (internal class) [BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
+- `DebriefStage` (internal enum) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - The last part of the debriefing a test runs (the parts before it run too).
+- `BattleOutcomeTestSupport` (internal class) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - Helpers the branch 7 outcome tests (the debriefing, finishing, containment and next stage) share: rule text, snapshot edits, a debriefing...
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
 - `BattleTestTerrain` (internal class) [BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs) - Synthetic terrain files for battle tests: MCD records, MAP blocks and an in-memory file port.
@@ -1468,10 +1512,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>386 test classes</summary>
+<details><summary>403 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
+- `BattleAbortTests` ([BattleAbortTests.cs](../tests/Oxce.CompatibilityTests/BattleAbortTests.cs))
+- `BattleAfterScreenTests` ([BattleAfterScreenTests.cs](../tests/Oxce.CompatibilityTests/BattleAfterScreenTests.cs))
 - `BattleAiAttacksTests` ([BattleAiAttacksTests.cs](../tests/Oxce.CompatibilityTests/BattleAiAttacksTests.cs))
 - `BattleAiBrutalAttackTests` ([BattleAiBrutalAttackTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalAttackTests.cs))
 - `BattleAiBrutalMoveScoreTests` ([BattleAiBrutalMoveScoreTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalMoveScoreTests.cs))
@@ -1491,12 +1537,20 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleClientMovementTests` ([BattleClientMovementTests.cs](../tests/Oxce.CompatibilityTests/BattleClientMovementTests.cs))
 - `BattleClientTurnTests` ([BattleClientTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleClientTurnTests.cs))
 - `BattleCombatGroundworkTests` ([BattleCombatGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatGroundworkTests.cs))
+- `BattleContainmentTests` ([BattleContainmentTests.cs](../tests/Oxce.CompatibilityTests/BattleContainmentTests.cs))
 - `BattleDamageTests` ([BattleDamageTests.cs](../tests/Oxce.CompatibilityTests/BattleDamageTests.cs))
+- `BattleDebriefingFinishTests` ([BattleDebriefingFinishTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingFinishTests.cs))
+- `BattleDebriefingRecoveryTests` ([BattleDebriefingRecoveryTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingRecoveryTests.cs))
+- `BattleDebriefingStatisticsTests` ([BattleDebriefingStatisticsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingStatisticsTests.cs))
+- `BattleDebriefingTests` ([BattleDebriefingTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingTests.cs))
+- `BattleDebriefingUnitsTests` ([BattleDebriefingUnitsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingUnitsTests.cs))
 - `BattleDoorTests` ([BattleDoorTests.cs](../tests/Oxce.CompatibilityTests/BattleDoorTests.cs))
+- `BattleEndClientTests` ([BattleEndClientTests.cs](../tests/Oxce.CompatibilityTests/BattleEndClientTests.cs))
 - `BattleEndTurnTests` ([BattleEndTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleEndTurnTests.cs))
 - `BattleEntryPointTests` ([BattleEntryPointTests.cs](../tests/Oxce.CompatibilityTests/BattleEntryPointTests.cs))
 - `BattleEventFilterTests` ([BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs))
 - `BattleExplosionTests` ([BattleExplosionTests.cs](../tests/Oxce.CompatibilityTests/BattleExplosionTests.cs))
+- `BattleFinishTests` ([BattleFinishTests.cs](../tests/Oxce.CompatibilityTests/BattleFinishTests.cs))
 - `BattleFireTests` ([BattleFireTests.cs](../tests/Oxce.CompatibilityTests/BattleFireTests.cs))
 - `BattleFirstTurnTests` ([BattleFirstTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleFirstTurnTests.cs))
 - `BattleGravityTests` ([BattleGravityTests.cs](../tests/Oxce.CompatibilityTests/BattleGravityTests.cs))
@@ -1508,6 +1562,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleLineOfFireTests` ([BattleLineOfFireTests.cs](../tests/Oxce.CompatibilityTests/BattleLineOfFireTests.cs))
 - `BattleMeleeTests` ([BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs))
 - `BattleMovementGroundworkTests` ([BattleMovementGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleMovementGroundworkTests.cs))
+- `BattleMultiStageAcceptanceTests` ([BattleMultiStageAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/BattleMultiStageAcceptanceTests.cs))
+- `BattleNextStageAdoptionTests` ([BattleNextStageAdoptionTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageAdoptionTests.cs))
+- `BattleNextStageDeploymentTests` ([BattleNextStageDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageDeploymentTests.cs))
+- `BattleNextStageStageTests` ([BattleNextStageStageTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageStageTests.cs))
+- `BattleNextStageTests` ([BattleNextStageTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageTests.cs))
 - `BattlePanicTests` ([BattlePanicTests.cs](../tests/Oxce.CompatibilityTests/BattlePanicTests.cs))
 - `BattlePathfindingTests` ([BattlePathfindingTests.cs](../tests/Oxce.CompatibilityTests/BattlePathfindingTests.cs))
 - `BattlePsiTests` ([BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs))
@@ -1545,6 +1604,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CatSoundFixtureTests` ([CatSoundFixtureTests.cs](../tests/Oxce.CompatibilityTests/CatSoundFixtureTests.cs))
 - `CompiledResourceDependencyTests` ([CompiledResourceDependencyTests.cs](../tests/Oxce.CompatibilityTests/CompiledResourceDependencyTests.cs))
 - `ContentOwnershipFixtureTests` ([ContentOwnershipFixtureTests.cs](../tests/Oxce.CompatibilityTests/ContentOwnershipFixtureTests.cs))
+- `DebriefingRuleDataTests` ([DebriefingRuleDataTests.cs](../tests/Oxce.CompatibilityTests/DebriefingRuleDataTests.cs))
 - `EquipmentProductionRulesFixtureTests` ([EquipmentProductionRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/EquipmentProductionRulesFixtureTests.cs))
 - `FixturePipelineTests` ([FixturePipelineTests.cs](../tests/Oxce.CompatibilityTests/FixturePipelineTests.cs))
 - `FlcFixtureTests` ([FlcFixtureTests.cs](../tests/Oxce.CompatibilityTests/FlcFixtureTests.cs))
@@ -1568,6 +1628,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))
 - `PresentationRulesFixtureTests` ([PresentationRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PresentationRulesFixtureTests.cs))
 - `PrivateBattleGenerationTests` ([PrivateBattleGenerationTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationTests.cs))
+- `PrivateBattleOutcomeAcceptanceTests` ([PrivateBattleOutcomeAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceTests.cs))
 - `PrivateBattleSaveTests` ([PrivateBattleSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSaveTests.cs))
 - `PrivateCampaignSaveTests` ([PrivateCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateCampaignSaveTests.cs))
 - `PrivateCatCorpusTests` ([PrivateCatCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateCatCorpusTests.cs))
@@ -2064,12 +2125,27 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceDriver.Timing` (record) - The cost of the queries and the field of view on one battle, in microseconds (medians) of a Debug build.
 - members: `Walk`, `Record`, `Measure`, `AssertSameSight`, `RequireLaterBranch`, `OpenDoor`
 
+### [tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs)
+
+- `BattleAcceptanceFinish` (class) - Phase 7 branch 7 S11: the end of the acceptance battles.
+- `BattleAcceptanceFinish.Outcome` (record) - What finishing the battle did: `Ended` is "debriefed", "next stage", "ending", "refused: code" or "not finishable: code".
+- `BattleAcceptanceFinish.Timing` (record) - The cost of `FinishBattle` in microseconds in the build that ran (`Build`), for a battle of `Tiles` tiles and `Units` units.
+- `BattleAcceptanceFinish.StageTiming` (record) - The cost of generating a next stage: as the trial the command makes first and as the whole command (which makes it again for real).
+- members: `Finish`, `AnswerContainment`, `RecordStage`
+
 ### [tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs)
 
 - `BattleAcceptanceTurns` (class) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
 - `BattleAcceptanceTurns.Outcome` (record) - What the turns did, counted from the events the rules raised (not as one viewer saw them) and from the units' state.
 - `BattleAcceptanceTurns.Timing` (record) - The cost of the end turn command, with the AI's turn in it, in microseconds in the build that ran (`Build`): the first turn, the median a...
-- members: `Play`, `ForgetWhatTheSaveDrops`
+- `BattleAcceptanceTurns.ILabelledTiming` (interface) - A timing artifact's entry: one per label and build.
+- members: `Gate`, `Build`, `Build`, `Play`, `ForgetWhatTheSaveDrops`
+
+### [tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs)
+
+- `DebriefStage` (enum) - The last part of the debriefing a test runs (the parts before it run too).
+- `BattleOutcomeTestSupport` (class) - Helpers the branch 7 outcome tests (the debriefing, finishing, containment and next stage) share: rule text, snapshot edits, a debriefing...
+- members: `Soldiers`, `Body`, `Data`, `DeploymentText`, `RunDebriefing`, `RunDebriefing`, `Stat`, `Personal`, `Stored`, `WithSoldier`, `WithOptions`, `Hunter`, `PutItem`, `SimplePrison`, `WithPrisonFacility`, `KillByXcom`, `Win`, `Live`
 
 ### [tests/Oxce.CompatibilityTests/BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs)
 
@@ -2096,7 +2172,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 
 - `StrategicReadinessTestContent` (class)
-- members: `Load`, `Load`
+- members: `Load`, `Load`, `AssertSameContent`
 
 ### [tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs)
 
@@ -2307,6 +2383,7 @@ A test is listed when it names the manifest id or its expected file.
 | --- | --- |
 | `mods/campaign-start-rules` | `CampaignStartRulesFixtureTests` ([CampaignStartRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignStartRulesFixtureTests.cs))<br>`Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs)) |
 | `mods/content-ownership` | `ContentOwnershipFixtureTests` ([ContentOwnershipFixtureTests.cs](../tests/Oxce.CompatibilityTests/ContentOwnershipFixtureTests.cs))<br>`ContentSnapshotTests` ([ContentSnapshotTests.cs](../tests/Oxce.UnitTests/Mods/ContentSnapshotTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs)) |
+| `mods/debriefing-rules` | `DebriefingRuleDataTests` ([DebriefingRuleDataTests.cs](../tests/Oxce.CompatibilityTests/DebriefingRuleDataTests.cs)) |
 | `mods/equipment-production-rules` | `EquipmentProductionRulesFixtureTests` ([EquipmentProductionRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/EquipmentProductionRulesFixtureTests.cs))<br>`StrategicProductionCounterForecastTests` ([StrategicProductionCounterForecastTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionCounterForecastTests.cs)) |
 | `mods/item-rules` | `ItemRulesFixtureTests` ([ItemRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/ItemRulesFixtureTests.cs)) |
 | `mods/load-order` | `ModLoadingFixtureTests` ([ModLoadingFixtureTests.cs](../tests/Oxce.CompatibilityTests/ModLoadingFixtureTests.cs)) |

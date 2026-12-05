@@ -49,30 +49,40 @@ internal sealed class AlienDeployment
     public static int Deploy(CampaignState campaign, CampaignDeploymentRequest request, BattleState battle, string deploymentId,
         RuntimeAlienDeploymentRule deployment, int unitSequence)
     {
+        return Deploy(campaign, request.Race, request.Target.Kind == WorldTargetKind.Ufo, request.UfoDamagePercentage, battle, deploymentId, deployment, unitSequence);
+    }
+
+    /// <summary>
+    /// <c>deployAliens</c> for any generator: the race the battle fights (the deployment's own wins), whether a UFO stands on the map (the aliens may spawn outside it), the base defense's UFO damage.
+    /// </summary>
+    internal static int Deploy(CampaignState campaign, string battleRace, bool ufo, int ufoDamagePercentage, BattleState battle, string deploymentId,
+        RuntimeAlienDeploymentRule deployment, int unitSequence)
+    {
         var rules = campaign.Content.RuntimeRules;
         var deployer = new AlienDeployment(battle, rules, campaign.Random, (int)campaign.Difficulty, unitSequence);
         var count = battle.Units.Count;
-        deployer.Run(campaign, request, deploymentId, deployment);
+        deployer.Run(battleRace, ufo, ufoDamagePercentage, deploymentId, deployment);
         if (battle.Units.Count == count) throw new MapGenerationException("Map generator encountered an error: no alien units could be placed on the map.");
         return deployer._unitSequence;
     }
 
-    private void Run(CampaignState campaign, CampaignDeploymentRequest request, string deploymentId, RuntimeAlienDeploymentRule deployment)
+    private void Run(string battleRace, bool ufo, int ufoDamagePercentage, string deploymentId, RuntimeAlienDeploymentRule deployment)
     {
         if (deployment.Battle.DataInvalid is { } invalid) throw new MapGenerationException(invalid);
         // The deployment's race wins in a campaign (months passed is never -1 here).
-        var (raceId, race) = AlienRaces.Resolve(_rules, deploymentId, deployment.Race, request.Race, _battle.Depth);
+        var (raceId, race) = AlienRaces.Resolve(_rules, deploymentId, deployment.Race, battleRace, _battle.Depth);
         _battle.ReinforcementsDeployment = deploymentId;
         _battle.ReinforcementsRace = raceId;
         _battle.ReinforcementsItemLevel = _battle.AlienItemLevel;
-        var ufo = request.Target.Kind == WorldTargetKind.Ufo;
+        // And the memory is reset at each stage.
+        _battle.ClearReinforcementsMemory();
         foreach (var data in deployment.Battle.Data)
         {
             var quantity = AlienQuantities.Quantity(data, (CampaignDifficulty)_difficulty, _rules.Campaign.DifficultyDemigod, _random);
             for (var index = 0; index < quantity; index++)
             {
                 // A damaged UFO loses each alien after the first with that chance (base defense).
-                if (request.UfoDamagePercentage > 0 && index > 0 && RandomChance.Percent(_random, request.UfoDamagePercentage)) continue;
+                if (ufoDamagePercentage > 0 && index > 0 && RandomChance.Percent(_random, ufoDamagePercentage)) continue;
                 var name = data.CustomUnitType.Length == 0 ? AlienRaces.Member(raceId, race, data.AlienRank, _random) : data.CustomUnitType;
                 var outside = RandomChance.Percent(_random, data.PercentageOutsideUfo);
                 if (!ufo && !deployment.Battle.ForcePercentageOutsideUfo) outside = false;
@@ -126,8 +136,9 @@ internal sealed class AlienDeployment
         unit.Rank = alienRank;
         var direction = FaceWindow(spawned);
         // The first unit's position; a base defense's dummy that could not stand on the first tile is off the map here,
-        // where the reference's unit keeps its default position (0, 0, 0) without a tile.
-        var craft = _battle.Units[0].Position ?? default;
+        // where the reference's unit keeps its default position (0, 0, 0) without a tile; in the next stage the first unit that is off the map keeps the position it was given
+        // (the craft tile when its body came along, else the invalid (-1, -1, -1) of a unit sent to timeout).
+        var craft = _battle.Units[0].Position ?? _battle.Units[0].SavedPosition;
         if (Distance2d(spawned, craft) <= 20 && RandomChance.Percent(_random, odds)) direction = BattleGeometry.DirectionTo(unit.Position!.Value, craft);
         unit.SetDirection(direction != -1 ? direction : _random.NextInclusive(0, 7));
         _battle.AddUnit(unit);

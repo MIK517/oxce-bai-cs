@@ -1,0 +1,108 @@
+events:
+  - name: EVENT_WIN
+  - name: EVENT_LOSE
+research:
+  - name: RES_PSI
+  - name: RES_WIN
+  - name: RES_LOSE
+items:
+  - type: CORPSE
+    battleType: 11
+  - type: STORE
+  - type: LIVE_ALIEN
+    liveAlien: true
+    prisonType: 1
+  - type: BOUNTY
+  - type: ALLOYS
+    recoveryPoints: 7
+    specialType: 3
+    recover: false
+    recoverCorpse: false
+    recoveryDividers: {STR_UFO_GROUND_ASSAULT: 10, STR_BASE: 150}
+    recoveryTransformations: {BOUNTY: [1, 2]}
+    isAmmoRechargeable: true
+armors:
+  - type: ARMOR
+    corpseBattle: [CORPSE]
+    corpseGeo: CORPSE
+    loftempsSet: [0]
+    storeItem: STORE
+    instantWoundRecovery: true
+units:
+  - type: ALIEN
+    armor: ARMOR
+    value: 40
+    liveAlien: LIVE_ALIEN
+    civilianRecoveryType: STR_SCIENTIST
+  - type: PLAIN
+    armor: ARMOR
+crafts:
+  - type: CRAFT
+    soldiers: 8
+    score: 5
+    keepCraftAfterFailedMission: true
+  - type: BASIC
+    soldiers: 4
+facilities:
+  - type: LAB
+    mapName: LABMAP
+    labs: 1
+  - type: PSI_LAB
+    mapName: PSIMAP
+    psiLabs: 2
+    requires: [RES_WIN]
+  - type: PSI_LAB_TWO
+    mapName: PSIMAP2
+    psiLabs: 1
+    requires: [RES_LOSE]
+cutscenes:
+  - type: winGame
+    videos: [A.FLC]
+  - type: abortScene
+    videos: [B.FLC]
+alienDeployments:
+  - type: STAGE_ONE
+    nextStage: STAGE_TWO
+    winCutscene: winGame
+    abortCutscene: abortScene
+    objectiveComplete: [STR_OBJ_OK, 500]
+    objectiveFailed: [STR_OBJ_BAD, -250]
+    missionCompleteText: STR_DONE
+    missionFailedText: STR_LOST
+    abortPenalty: 60
+    unlockedResearch: RES_WIN
+    unlockedResearchOnFailure: RES_LOSE
+    missionBountyItem: BOUNTY
+    missionBountyItemCount: 3
+    successEvents: {EVENT_WIN: 2, EVENT_NOWHERE: 1, EVENT_ZERO: 0}
+    failureEvents: {EVENT_LOSE: 1}
+    counterSuccess: COUNT_UP
+    decreaseCounterSuccess: COUNT_DOWN
+    keepCraftAfterFailedMission: true
+    allowObjectiveRecovery: true
+    ignoreLivingCivilians: true
+  - type: STAGE_TWO
+  - type: PLAIN_DEPLOY
+  - type: UNKNOWN_NAMES
+    unlockedResearch: RES_NOWHERE
+    unlockedResearchOnFailure: RES_NOWHERE
+    missionBountyItem: ITEM_NOWHERE
+    failureEvents: {EVENT_NOWHERE: 1}
+globe:
+  polygons:
+    - [0, -15, -15, 15, -15, 15, 15, -15, 15]
+mana:
+  trainingPrimary: true
+  trainingSecondary: true
+  replenishAfterMission: false
+health:
+  replenishAfterMission: false
+giveScoreAlsoForResearchedArtifacts: true
+missionRatings: {100: STR_GOOD, 0: STR_POOR}
+statStrings:
+  - string: "!"
+    bravery: [60, 100]
+    tu: [null, 90]
+    psiStrength: [30]
+  - string: "?"
+alienFuel: [ALLOYS, 5]

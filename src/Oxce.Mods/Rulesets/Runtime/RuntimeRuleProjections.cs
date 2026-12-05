@@ -32,6 +32,18 @@ public sealed record RuntimeUnitRule(string Type)
     public RuleHandle<ItemRuleFamily>? LiveAlien { get; init; }
     public RuleHandle<ItemRuleFamily>? CivilianRecoveryItem { get; init; }
 
+    /// <summary>Unit::getValue: the score for a live alien recovered, and the base of a corpse's.</summary>
+    public int Value { get; init; }
+
+    /// <summary>Unit::getCivilianRecoveryType as written (Unit.h isRecoverableAsCivilian is true for any non-empty name, STR_NONE and a YAML null included, which then recover nothing): "", STR_ENGINEER, STR_SCIENTIST, a soldier type or an item (<see cref="CivilianRecoveryItem"/>).</summary>
+    public string CivilianRecoveryType { get; init; } = "";
+
+    /// <summary>Unit::getSpawnedPersonName (<c>spawnedPersonName</c>): the name of a civilian recovered as a soldier, "" for a generated one (a YAML null reads as the reference's NUL name).</summary>
+    public string SpawnedPersonName { get; init; } = "";
+
+    /// <summary>Unit::getSpawnedSoldierTemplate (<c>spawnedSoldier</c>): what a civilian recovered as a soldier is loaded from, or null.</summary>
+    public RuntimeSoldierTemplate? SpawnedTemplate { get; init; }
+
     private readonly RuntimeBattleUnitRule? _battle;
 
     /// <summary>The battle's fields of the unit rule, projected with the family (see <see cref="RuntimeBattleUnitRule"/>).</summary>
@@ -262,6 +274,9 @@ public sealed record RuntimeCraftRule(
     /// <summary>RuleCraft::getGroups: map script commands with craft groups run only for a craft in one of them.</summary>
     public IReadOnlyList<int> Groups { get; init; } = [];
 
+    /// <summary>RuleCraft::keepCraftAfterFailedMission: the craft survives a lost mission.</summary>
+    public bool KeepCraftAfterFailedMission { get; init; }
+
     /// <summary>RuleCraft::getMaxSkinIndex: the highest skin a craft of this type may use.</summary>
     public int MaximumSkinIndex { get; init; }
 
@@ -388,6 +403,10 @@ public sealed record RuntimeItemRule(
     public int VehicleFixedAmmoSlot { get; init; }
     public RuleHandle<ArmorRuleFamily>? VehicleArmor { get; init; }
     public int PrisonType { get; init; }
+
+    /// <summary>The debriefing's fields of the item rule: recovery points, dividers, special type and transformations.</summary>
+    public RuntimeItemRecovery Recovery { get; init; } = RuntimeItemRecovery.Default;
+
     public int MonthlyMaintenance { get; init; }
     public int MonthlySalary { get; init; }
 
@@ -491,6 +510,8 @@ public sealed record RuntimeSoldierRule(
     public IReadOnlyDictionary<string, short> MinimumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public IReadOnlyDictionary<string, short> MaximumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public int FemaleFrequency { get; init; } = 50;
+    /// <summary>RuleSoldier::getValue (<c>value</c>, 20): what a soldier is worth in the debriefing's scores, before his missions and rank are added.</summary>
+    public int Value { get; init; } = 20;
     public IReadOnlyList<RuntimeSoldierNamePool> NamePools { get; init; } = [];
     public RuntimeSoldierTemplate? SpawnedTemplate { get; init; }
     public IReadOnlyList<int> Salaries { get; init; } = [];
@@ -689,6 +710,15 @@ public sealed record RuntimeCampaignSettings(
 
     /// <summary>The combat globals: accuracy, close quarters, hit chances, reaction fire, AI use delays and the extended options.</summary>
     public CampaignCombatSettings Combat { get; init; } = CampaignCombatSettings.Default;
+    /// <summary>The debriefing's globals: mission ratings, replenish and training switches, stat strings.</summary>
+    public CampaignDebriefingSettings Debriefing { get; init; } = CampaignDebriefingSettings.Default;
+
+    /// <summary>
+    /// Mod::getPsiRequirements: the research the first facility with psi laboratories requires, or the psi unlock research alone when the mod sets one
+    /// (the screening of <c>psiStrengthEval</c>).
+    /// </summary>
+    public RuntimeRuleReferenceList<ResearchRuleFamily> PsiRequirements { get; init; } = new([]);
+
     /// <summary>Global rules read by the month rollover and the monthly report.</summary>
     public CampaignMonthlySettings Monthly { get; init; } = CampaignMonthlySettings.Default;
     /// <summary>Mod::getDefeatScore: the monthly rating threshold before the difficulty term.</summary>

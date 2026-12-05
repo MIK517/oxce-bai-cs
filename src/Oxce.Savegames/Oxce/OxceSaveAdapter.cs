@@ -568,11 +568,15 @@ public static partial class OxceSaveAdapter
             Pair("alienStrategy", BuildAlienStrategy(snapshot.World.Strategy, originalStrategy)),
             Pair("generatedEvents", IntMapping(snapshot.World.GeneratedEvents)),
             Pair("craftLostDogfight", Integer(snapshot.World.CraftLostDogfight)),
+            Pair("vehiclesLost", Integer(snapshot.World.VehiclesLost)),
+            Pair("craftLostMission", Integer(snapshot.World.CraftLostMission)),
             Pair("oxcePortDeploymentRequest", BuildDeploymentRequest(snapshot.World.DeploymentRequest)),
             Pair("oxcePortAlienBaseBirthSequence", snapshot.World.AlienBaseBirthSequence == 0
                 ? null : ULong(snapshot.World.AlienBaseBirthSequence)),
             // Legacy terror sites were imported as mission sites, so the legacy node is not rewritten.
             Pair("terrorSites", null),
+            // SavedGame::save writes the statistics before the options and the battle; a save that has them keeps its own node (the entries only grow).
+            .. NewMissionStatistics(snapshot, source),
             // SavedGame::save writes the battle after the options' snapshot and before the script values.
             Pair("battleGame", snapshot.Battle is { } battle ? OxceBattleSave.Write(battle, originalBattle) : null),
             Pair("tags", ScriptValues(snapshot.ScriptValues)),
@@ -814,26 +818,60 @@ public static partial class OxceSaveAdapter
             Pair("commendations", Sequence(commendations)),
             Pair("ufosShotDownTotal", personal.UfosShotDownTotal == 0 ? null : Integer(personal.UfosShotDownTotal)),
             Pair("ufosDamageTotal", personal.UfosDamageTotal == 0 ? null : Integer(personal.UfosDamageTotal)),
-            // SoldierDiary::save writes a counter only when it is not zero. The kill list and mission IDs change only in
-            // battle (Phase 7), so their source nodes are kept.
+            // SoldierDiary::save writes a counter only when it is not zero.
             .. SoldierDiaryState.CounterKeys.Select(key => Pair(key, personal.Diary.Counter(key) is var value && value == 0 ? null
                 : SoldierDiaryState.IsFlag(key) ? Boolean(true) : Integer(value))),
         ]);
-        // A diary without a source (a new soldier) writes its kill list and mission IDs as SoldierDiary::save does.
-        return diary is null ? Overlay(result,
+        // The kill list and mission IDs only grow (updateDiary appends): the source's entries are kept as they are and the new ones written as SoldierDiary::save does.
+        var killNodes = Maps(diary, "killList").Take(personal.Diary.Kills.Count).Cast<YamlNode>().ToList();
+        killNodes.AddRange(personal.Diary.Kills.Skip(killNodes.Count).Select(static kill => (YamlNode)Overlay(null,
         [
-            Pair("killList", Sequence(personal.Diary.Kills.Select(static kill => (YamlNode)Overlay(null,
-            [
-                Pair("name", kill.Name.Length == 0 ? null : Scalar(kill.Name)),
-                Pair("type", kill.Type.Length == 0 ? null : Scalar(kill.Type)),
-                Pair("rank", Scalar(kill.Rank)), Pair("race", Scalar(kill.Race)), Pair("weapon", Scalar(kill.Weapon)),
-                Pair("weaponAmmo", Scalar(kill.WeaponAmmo)), Pair("status", Integer(kill.Status)), Pair("faction", Integer(kill.Faction)),
-                Pair("mission", Integer(kill.Mission)), Pair("turn", Integer(kill.Turn)), Pair("side", Integer(kill.Side)),
-                Pair("bodypart", Integer(kill.BodyPart)), Pair("id", Integer(kill.Id)),
-            ])))),
+            Pair("name", kill.Name.Length == 0 ? null : Scalar(kill.Name)),
+            Pair("type", kill.Type.Length == 0 ? null : Scalar(kill.Type)),
+            Pair("rank", Scalar(kill.Rank)), Pair("race", Scalar(kill.Race)), Pair("weapon", Scalar(kill.Weapon)),
+            Pair("weaponAmmo", Scalar(kill.WeaponAmmo)), Pair("status", Integer(kill.Status)), Pair("faction", Integer(kill.Faction)),
+            Pair("mission", Integer(kill.Mission)), Pair("turn", Integer(kill.Turn)), Pair("side", Integer(kill.Side)),
+            Pair("bodypart", Integer(kill.BodyPart)), Pair("id", Integer(kill.Id)),
+        ])));
+        return Overlay(result,
+        [
+            Pair("killList", killNodes.Count == 0 ? null : Sequence(killNodes)),
             Pair("missionIdList", personal.Diary.MissionIds.Count == 0 ? null : Sequence(personal.Diary.MissionIds.Select(static id => (YamlNode)Integer(id)))),
-        ]) : result;
+        ]);
     }
+
+    private static IEnumerable<(string, YamlNode?)> NewMissionStatistics(CampaignSnapshot snapshot, OxceSaveDocument? source)
+    {
+        var saved = Maps(source?.Body, "missionStatistics").ToArray();
+        if (snapshot.MissionStatistics.Count > saved.Length) yield return Pair("missionStatistics", BuildMissionStatistics(snapshot.MissionStatistics, saved));
+    }
+
+    /// <summary>
+    /// SavedGame::_missionStatistics: the entries the save already has are kept as they are (they only grow), and each new one is written as
+    /// <c>MissionStatistics::save</c> does, in its order.
+    /// </summary>
+    private static YamlSequenceNode BuildMissionStatistics(IReadOnlyList<MissionStatisticSnapshot> entries, YamlMappingNode[] source) =>
+        Sequence(entries.Select((entry, index) => index < source.Length ? source[index] : (YamlNode)Mapping(
+        [
+            Pair("id", Integer(entry.Id)),
+            Pair("markerName", entry.MarkerName.Length == 0 ? null : Scalar(entry.MarkerName)),
+            Pair("markerId", entry.MarkerName.Length == 0 ? null : Integer(entry.MarkerId)),
+            Pair("time", Time(entry.Time)),
+            Pair("region", Scalar(entry.Region)), Pair("country", Scalar(entry.Country)), Pair("type", Scalar(entry.Type)), Pair("ufo", Scalar(entry.Ufo)),
+            Pair("success", Boolean(entry.Success)), Pair("score", Integer(entry.Score)), Pair("rating", Scalar(entry.Rating)),
+            Pair("alienRace", Scalar(entry.AlienRace)), Pair("daylight", Integer(entry.Daylight)),
+            Pair("injuryList", entry.InjuryList.Count == 0 ? null : Mapping(entry.InjuryList.OrderBy(static pair => pair.Key)
+                .Select(static pair => Pair(pair.Key.ToString(CultureInfo.InvariantCulture), Integer(pair.Value))))),
+            Pair("valiantCrux", entry.ValiantCrux ? Boolean(true) : null),
+            Pair("lootValue", entry.LootValue == 0 ? null : Integer(entry.LootValue)),
+        ])));
+
+    /// <summary>
+    /// The port wrote <c>bestSoldier</c> as a flag (<c>true</c>) before it kept the score (<c>_bestSoldier</c> is an int in the reference): a save of that time reads as 1, the least that says the soldier was the best.
+    /// The reference would fail on such a file, so the writer never writes one now.
+    /// </summary>
+    private static bool IsLegacyFlag(YamlMappingNode diary, string key) =>
+        key == "bestSoldier" && diary.TryGet(key, out var node) && node is YamlScalarNode scalar && scalar.Value is "true" or "True" or "TRUE" or "false" or "False" or "FALSE";
 
     /// <summary>SoldierDiary::load: the counters, the kill list and the mission IDs.</summary>
     private static SoldierDiaryState ReadDiary(YamlMappingNode? diary)
@@ -842,7 +880,7 @@ public static partial class OxceSaveAdapter
         var counters = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in SoldierDiaryState.CounterKeys)
         {
-            var value = SoldierDiaryState.IsFlag(key) ? diary.ReadBoolean(key, false) ? 1 : 0 : diary.ReadInt32(key, 0);
+            var value = SoldierDiaryState.IsFlag(key) || IsLegacyFlag(diary, key) ? diary.ReadBoolean(key, false) ? 1 : 0 : diary.ReadInt32(key, 0);
             if (value != 0) counters[key] = value;
         }
         // BattleUnitKills(reader) leaves an absent field unset; the port takes the default constructor's value.
@@ -870,7 +908,17 @@ public static partial class OxceSaveAdapter
     private static MissionStatisticSnapshot ReadMissionStatistic(YamlMappingNode map) => new(map.ReadInt32("id", 0),
         map.ReadString("markerName", ""), map.ReadString("region", "STR_REGION_UNKNOWN"), map.ReadString("country", "STR_UNKNOWN"),
         map.ReadString("type", ""), map.ReadString("ufo", "NO_UFO"), map.ReadBoolean("success", false), map.ReadInt32("score", 0), map.ReadInt32("daylight", 0),
-        map.ReadBoolean("valiantCrux", false), map.ReadInt32("lootValue", 0));
+        map.ReadBoolean("valiantCrux", false), map.ReadInt32("lootValue", 0))
+    {
+        MarkerId = map.ReadInt32("markerId", 0),
+        Time = map.TryGet("time", out var time) && time is YamlMappingNode timeMap ? ReadTime(timeMap) : new CampaignTime(0, 0, 0, 0, 0, 0, 0),
+        Rating = map.ReadString("rating", ""),
+        AlienRace = map.ReadString("alienRace", "STR_UNKNOWN"),
+        InjuryList = map.TryGet("injuryList", out var injuries) && injuries is YamlMappingNode injuryMap
+            ? new ReadOnlyDictionary<int, int>(injuryMap.Entries.ToDictionary(static entry => YamlValueReader.ReadInt32(entry.Key),
+                entry => YamlValueReader.ReadInt32(entry.Value)))
+            : MissionStatisticSnapshot.NoInjuryList,
+    };
 
     private static SoldierSnapshot ReadSoldier(YamlMappingNode map, string defaultSoldier, RuntimeContent content) =>
         new(map.ReadString("type", defaultSoldier), map.ReadInt32("id", 0))

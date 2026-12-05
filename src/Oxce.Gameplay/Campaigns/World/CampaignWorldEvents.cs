@@ -6,6 +6,9 @@ namespace Oxce.Gameplay.Campaigns.World;
 internal interface ICampaignEventScheduling
 {
     bool Schedule(string ruleId);
+
+    /// <summary>SavedGame::canSpawnInstantEvent and the popup (the debriefing's <c>btnOkClick</c>): runs the event's payload now unless research interrupted it; false for an interrupted or unknown event.</summary>
+    bool SpawnInstant(string ruleId, CampaignState.TimeEffects effects);
 }
 
 internal sealed partial class CampaignWorld : ICampaignEventScheduling
@@ -37,16 +40,19 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
     /// SavedGame::canSpawnInstantEvent and the popup: an instant event that research has not interrupted counts in the
     /// generated history and runs its payload now.
     /// </summary>
-    private void SpawnInstantEvent(string ruleId, CampaignState.TimeEffects effects)
+    private bool SpawnInstantEvent(string ruleId, CampaignState.TimeEffects effects)
     {
         var events = campaign.Content.RuntimeRules.Events;
-        if (!events.TryGet(ruleId, out var handle) || IsEventInterrupted(events[handle].Value)) return;
+        if (!events.TryGet(ruleId, out var handle) || IsEventInterrupted(events[handle].Value)) return false;
         if (_generatedEvents.GetValueOrDefault(ruleId) == int.MaxValue ||
             !_generatedEvents.ContainsKey(ruleId) && _generatedEvents.Count >= MaximumScheduledEvents)
             throw new InvalidDataException(EventCapacityReason);
         _generatedEvents[ruleId] = _generatedEvents.GetValueOrDefault(ruleId) + 1;
         campaign.RunEventPayload(ruleId, effects);
+        return true;
     }
+
+    bool ICampaignEventScheduling.SpawnInstant(string ruleId, CampaignState.TimeEffects effects) => SpawnInstantEvent(ruleId, effects);
 
     // SavedGame::spawnEvent records history immediately, even for events later interrupted.
     bool ICampaignEventScheduling.Schedule(string ruleId)

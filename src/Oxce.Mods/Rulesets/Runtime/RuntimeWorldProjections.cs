@@ -345,6 +345,9 @@ public sealed record RuntimeAlienDeploymentRule(
     /// <summary>AlienDeployment::getAlienBaseDiscoveredMessage: AlienBaseState's title, or "" for the default.</summary>
     public string AlienBaseDiscoveredMessage { get; init; } = string.Empty;
 
+    /// <summary>What the debriefing and <c>finishBattle</c> read of this deployment.</summary>
+    public RuntimeDeploymentDebriefing Debriefing { get; init; } = RuntimeDeploymentDebriefing.Default;
+
     /// <summary>The battlescape properties of this deployment.</summary>
     public RuntimeDeploymentBattle Battle { get; init; } = RuntimeDeploymentBattle.Default;
 

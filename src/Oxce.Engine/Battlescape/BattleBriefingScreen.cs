@@ -28,6 +28,12 @@ public sealed class BattleBriefingScreen : BattleScreenBase
         var result = Context.Commands.Execute(new ConfirmBriefing());
         Message = Code(result);
         if (Message.Length != 0) return true;
+        // No live alien after the spawns: the aliens' crash window follows (AliensCrashState), and the debriefing after it.
+        if (result.Events.OfType<BattleOutcomePending>().Any())
+        {
+            Context.Screens.Replace(new BattleCrashScreen(Context));
+            return true;
+        }
         var inventory = new BattleInventoryScreen(Context, preBattle: true);
         Context.Screens.Replace(inventory);
         // InventoryState::init: when no unit has an inventory (a mission with just vehicles) the inventory closes at once.

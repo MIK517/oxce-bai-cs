@@ -84,6 +84,9 @@ public sealed class UnresolvedRuleCatalog
 
     public IReadOnlyList<UnresolvedRuleSection> Sections { get; }
 
+    /// <summary>The <c>facilities</c> section as it stood after each ruleset file that has one, by document id (composition only, not cached).</summary>
+    internal IReadOnlyList<(int DocumentId, UnresolvedRuleSection Facilities)> FacilityHistory { get; init; } = [];
+
     public ContentLoadCapabilities Capabilities => _capabilities;
 
     public bool TryGetSection(string name, out UnresolvedRuleSection? section)

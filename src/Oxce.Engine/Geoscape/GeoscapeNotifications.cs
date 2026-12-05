@@ -369,7 +369,7 @@ public static class GeoscapeNotifications
     /// GeoscapeEventState: the title and message name the place (the city of a city-specific event, otherwise the
     /// region), then the items given or taken; OK acknowledges the event.
     /// </summary>
-    private static GeoscapePopup EventWindow(CampaignEventWindow window, Func<string, string> tr, RuntimeRuleCatalog? rules)
+    internal static GeoscapePopup EventWindow(CampaignEventWindow window, Func<string, string> tr, RuntimeRuleCatalog? rules)
     {
         var payload = rules is not null && rules.Events.TryGet(window.RuleId, out var handle) ? rules.Events[handle].Value.Payload : null;
         var place = payload is { CitySpecific: true } && window.City is { } city ? tr(city) : window.Region is { } region ? tr(region) : null;

@@ -25,7 +25,7 @@ internal static class BattleAcceptanceTurns
         int Ignitions, int Deaths, int Reinforcements, int Screens, int BleedingUnits, int Recovered, int[] ReloadedAt, string? SecondSlot);
 
     /// <summary>The cost of the end turn command, with the AI's turn in it, in microseconds in the build that ran (<c>Build</c>): the first turn, the median and the slowest of the turns played.</summary>
-    internal sealed record Timing(string Label, string Build, string Size, int Tiles, int Units, int AiUnits, int Turns, double FirstUs, double MedianUs, double MaxUs, double[] TurnUs);
+    internal sealed record Timing(string Label, string Build, string Size, int Tiles, int Units, int AiUnits, int Turns, double FirstUs, double MedianUs, double MaxUs, double[] TurnUs) : ILabelledTiming;
 
     /// <summary>Whether a battle is saved and loaded again at the player's turn of this index: every turn in a Release build, the first and the fourth in a Debug one.</summary>
     private static bool ReloadsAt(int turn) =>
@@ -37,7 +37,39 @@ internal static class BattleAcceptanceTurns
         true;
 #endif
 
-    private static readonly object Gate = new();
+    internal static readonly object Gate = new();
+
+    /// <summary>A timing artifact's entry: one per label and build.</summary>
+    internal interface ILabelledTiming
+    {
+        string Label { get; }
+
+        string Build { get; }
+    }
+
+#if DEBUG
+    /// <summary>The build that ran, for the timings.</summary>
+    internal const string Build = "Debug";
+#else
+    /// <summary>The build that ran, for the timings.</summary>
+    internal const string Build = "Release";
+#endif
+
+    /// <summary>Adds the timing to the artifact, replacing the entry of its label and build; the entries stay ordered by label then build.</summary>
+    internal static void RecordTiming<T>(string path, T timing) where T : ILabelledTiming => Merge(path, static () => new List<T>(), items =>
+    {
+        items.RemoveAll(existing => existing.Label == timing.Label && existing.Build == timing.Build);
+        items.Add(timing);
+        return [.. items.OrderBy(static item => item.Label, StringComparer.Ordinal).ThenBy(static item => item.Build, StringComparer.Ordinal)];
+    });
+
+    /// <summary>Sets the outcome of the label in the artifact, which stays ordered by label.</summary>
+    internal static void RecordOutcome<T>(string path, string label, T outcome) => Merge(path, static () => new Dictionary<string, T>(), items =>
+    {
+        items[label] = outcome;
+        return items.OrderBy(static item => item.Key, StringComparer.Ordinal).ToDictionary();
+    });
+
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions Compact = new() { IncludeFields = true };
 
@@ -328,29 +360,18 @@ internal static class BattleAcceptanceTurns
     private static void Record(string label, Outcome outcome, BattleState battle, List<double> microseconds)
     {
         var ordered = microseconds.Order().ToArray();
-#if DEBUG
-        const string build = "Debug";
-#else
-        const string build = "Release";
-#endif
-        var timing = new Timing(label, build, $"{battle.Width}x{battle.Length}x{battle.Height}", battle.Width * battle.Length * battle.Height, battle.Units.Count, outcome.AiUnits, outcome.Turns,
+        var timing = new Timing(label, Build, $"{battle.Width}x{battle.Length}x{battle.Height}", battle.Width * battle.Length * battle.Height, battle.Units.Count, outcome.AiUnits, outcome.Turns,
             microseconds.Count == 0 ? 0 : microseconds[0], ordered.Length == 0 ? 0 : ordered[ordered.Length / 2], ordered.Length == 0 ? 0 : ordered[^1], [.. microseconds]);
         lock (Gate)
         {
             Directory.CreateDirectory(TestFixtures.RepositoryPath("artifacts"));
-            Merge(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-turns.json"),
-                static () => new Dictionary<string, Outcome>(), items => { items[label] = outcome; return items.OrderBy(static item => item.Key, StringComparer.Ordinal).ToDictionary(); });
-            Merge(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-turn-timings.json"), static () => new List<Timing>(), items =>
-            {
-                items.RemoveAll(existing => existing.Label == label && existing.Build == build);
-                items.Add(timing);
-                return [.. items.OrderBy(static item => item.Label, StringComparer.Ordinal).ThenBy(static item => item.Build, StringComparer.Ordinal)];
-            });
+            RecordOutcome(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-turns.json"), label, outcome);
+            RecordTiming(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-turn-timings.json"), timing);
         }
     }
 
     /// <summary>Reads the artifact at <paramref name="path"/> (an unreadable or missing one starts empty), changes it with <paramref name="change"/> and writes the result back.</summary>
-    private static void Merge<T>(string path, Func<T> empty, Func<T, T> change)
+    internal static void Merge<T>(string path, Func<T> empty, Func<T, T> change)
     {
         T held;
         try { held = File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path)) ?? empty() : empty(); }

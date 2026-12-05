@@ -113,6 +113,14 @@ public sealed class BattleViewModel
     /// <summary>The refusal code of the last command, or "".</summary>
     public string Message { get; private set; } = "";
 
+    /// <summary>Forgets what the client held of the battle it showed (another battle follows, the next stage): the selection and the revision gate.</summary>
+    public void Forget()
+    {
+        _gate.Reset();
+        _selected = null;
+        CancelAim();
+    }
+
     /// <summary>
     /// Reads the queries again when the battle changed (its revision), or the camera's level did. Returns true when anything
     /// was read, so a screen knows to draw.

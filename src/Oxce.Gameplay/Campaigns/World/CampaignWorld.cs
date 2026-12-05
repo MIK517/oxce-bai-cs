@@ -19,6 +19,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     private readonly List<AlienBaseSnapshot> _alienBases = [];
     private ulong _alienBaseBirthSequence;
     private int _craftLostDogfight;
+    private int _vehiclesLost;
+    private int _craftLostMission;
     private readonly List<GeoscapeEventSnapshot> _events = [];
     private AlienStrategyState _strategy = new();
 
@@ -43,6 +45,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         RegisterAlienBaseMonthly(registry);
         RegisterCraftOperations(registry);
         RegisterCraftRemoval(registry);
+        RegisterDebriefing(registry);
         RegisterEventScheduling(registry);
         RegisterEventScripts(registry);
         RegisterMissionScripts(registry);
@@ -300,6 +303,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         GeneratedEvents = CampaignSnapshot.ReadOnlyIds(_generatedEvents),
         Strategy = CaptureStrategy(),
         CraftLostDogfight = _craftLostDogfight,
+        VehiclesLost = _vehiclesLost,
+        CraftLostMission = _craftLostMission,
         DeploymentRequest = _deploymentRequest,
     };
 
@@ -326,6 +331,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         _alienBases.Clear();
         _alienBaseBirthSequence = snapshot.World.AlienBaseBirthSequence;
         _craftLostDogfight = snapshot.World.CraftLostDogfight;
+        _vehiclesLost = snapshot.World.VehiclesLost;
+        _craftLostMission = snapshot.World.CraftLostMission;
         _deploymentRequest = snapshot.World.DeploymentRequest;
         _events.Clear();
         _generatedEvents.Clear();

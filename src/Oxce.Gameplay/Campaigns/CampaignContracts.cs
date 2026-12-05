@@ -21,7 +21,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
     bool RememberDisabledCraftWeapons = false, bool GlobeSeasons = false, int WoundedDefendBaseIf = 100,
     bool PsiStrengthEval = false, bool GeoscapeEventsInstantDelivery = true, bool Autosave = true,
     bool DisableAutoEquip = false, bool AlternateCraftEquipmentManagement = false, int PreprimeGrenades = 0,
-    bool IncludePrimeStateInSavedLayout = false)
+    bool IncludePrimeStateInSavedLayout = false, bool FieldPromotions = false, bool AutomaticPromotions = true)
 {
     /// <summary>Every option with its external key, in record order (the order saves write them).</summary>
     public static IReadOnlyList<CampaignOptionField> Fields { get; } =
@@ -58,6 +58,9 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
         CampaignOptionField.Number("preprimeGrenades", true, o => o.PreprimeGrenades, (o, v) => o with { PreprimeGrenades = v }),
         CampaignOptionField.Flag("includePrimeStateInSavedLayout", o => o.IncludePrimeStateInSavedLayout,
             (o, v) => o with { IncludePrimeStateInSavedLayout = v }),
+        // The debriefing's promotions (DebriefingState::init): only soldiers who gained experience count with fieldPromotions.
+        CampaignOptionField.Flag("fieldPromotions", o => o.FieldPromotions, (o, v) => o with { FieldPromotions = v }),
+        CampaignOptionField.Flag("oxceAutomaticPromotions", o => o.AutomaticPromotions, (o, v) => o with { AutomaticPromotions = v }),
     ];
 
     /// <summary>

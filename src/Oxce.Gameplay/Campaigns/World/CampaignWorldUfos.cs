@@ -85,8 +85,6 @@ internal sealed partial class CampaignWorld
         var movementEnded = false;
         for (var index = 0; index < _ufos.Count; index++)
         {
-            if (_ufos[index] is { Status: UfoStatus.Crashed, InBattlescape: true })
-                return "Crashed UFO battlescape transitions require tactical simulation.";
             var ufo = SharedFlightAt(index, highest, out var destinationDistance);
             if (_ufos[index].Status == UfoStatus.Crashed && ufo.Status == UfoStatus.Destroyed)
             {

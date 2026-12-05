@@ -8,8 +8,9 @@ recorded in [battle generation status](battle-generation-status.md). Branch 2 (`
 [battle save status](battle-save-status.md). Branch 3 (`claude/battle-session-ui`) is complete and merged (PR #80):
 [battle session and UI status](battle-session-ui-status.md). Branch 4 (`claude/battle-movement`) is complete and merged (PR #81):
 [battle movement status](battle-movement-status.md). Branch 5 (`claude/battle-combat`) is complete and merged (PR #82):
-[battle combat status](battle-combat-status.md). Branch 6 (`claude/battle-turns-ai`) is in progress:
-[battle turns and AI status](battle-turns-ai-status.md).
+[battle combat status](battle-combat-status.md). Branch 6 (`claude/battle-turns-ai`) is complete and merged (PR #83):
+[battle turns and AI status](battle-turns-ai-status.md). Branch 7 (`claude/battle-outcome`) is in progress:
+[battle outcome status](battle-outcome-status.md).
 
 ## Goal and scope
 
@@ -99,8 +100,8 @@ saves and UI actions integrated for what it adds; headless acceptance comes befo
 | 4 | `claude/battle-movement` | Pathfinding, walking, flying, kneeling, turning, doors, falling, per-faction visibility, light, fire and smoke spread, terrain destruction from movement |
 | 5 | `claude/battle-combat` | Line of fire and voxel tests, accuracy, projectiles, explosions, armor and damage, wounds, death and unconsciousness, melee, reaction fire |
 | 6 | `claude/battle-turns-ai` | The session boundary for queries, events and the clock, rule references and the contracts namespace ([audit follow-up](#audit-follow-up-2026-11-14)), then: turn and phase processing, morale and panic, psi, item uses (medikit, scanner, mind probe), skills, special abilities, environmental conditions, reinforcements, AI controller, and one script family end to end (visibility) |
-| 7 | `claude/battle-outcome` | Objectives, abort and end of mission, recovery, debriefing and its campaign effects, final-mission victory; the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario) closes |
-| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, what branch 6 hands over (its "Out of scope" in [its section](#branch-6--battle-turns-and-ai)), Phase 7 closure |
+| 7 | `claude/battle-outcome` | Objectives, abort and end of mission, recovery, debriefing and its campaign effects, multi-stage missions, final-mission victory; the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario)'s chain on a vanilla campaign (Rosigma's own closure moved to branch 8: [branch 7](#branch-7--battle-outcome)) |
+| 8 | `claude/battle-scripts-corpus` | Remaining tactical script hooks and bindings (bound at the call sites branches 5–7 left), representative deployments (UFO, terror, base defense, alien base, final, underwater, custom), named restriction retirement, what branch 6 hands over (its "Out of scope" in [its section](#branch-6--battle-turns-and-ai)), the first acceptance scenario on Rosigma once its scripts are bound, Phase 7 closure |
 
 Branch 8's strategic restriction work (shadow promotion) does not depend on the battle and may be scheduled earlier
 if the maintainer prefers.
@@ -1068,8 +1069,9 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     `oxceInventoryDropItemOverPaperdoll`, `oxceInventoryUnloadFixedWeapons` (the unload button with no item selected
     unloads a fixed weapon in hand, `Inventory.cpp:1264`), `oxceMaxEquipmentLayoutTemplates` (the inventory template
     flows) and `oxceBattleTouchButtonsEnabled`); the campaign's (`disableAutoEquip`, `preprimeGrenades`, `includePrimeStateInSavedLayout` and
-    `oxceWoundedDefendBaseIf`, campaign options the generation reads; `oxceAutoSell` and `oxceAutomaticPromotions`,
-    branch 7's debriefing; `oxceCrashedOrLanded`, the new battle menu's); and the ones read only under a refused
+    `oxceWoundedDefendBaseIf`, campaign options the generation reads; `oxceAutomaticPromotions`, branch 7's debriefing;
+    `oxceAutoSell`, the debriefing's sell screen, Phase 8's by [branch 7's plan](#branch-7--battle-outcome);
+    `oxceCrashedOrLanded`, the new battle menu's); and the ones read only under a refused
     option (`battleRealisticImprovedAimed`, `battleRealisticImprovedLof`, `battleRealisticShotDispersion` and
     `battleRealisticCoverEfficiency` under `battleRealisticAccuracy`; `autoCombatEachCombat`, `autoCombatEachTurn`,
     `autoCombatControlPerUnit`, `autoCombatDefaultSoldier`, `autoCombatDefaultHWP`, `autoCombatDefaultRemain` and
@@ -1213,13 +1215,285 @@ S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-hos
 - **Docs.** `performance-targets.md`'s AI rows say the window stays responsive (S29) and the wait itself is unchanged; the
   code map is regenerated for the new types.
 
+## Branch 7 — Battle outcome
+
+Planned 2026-12-03 from `main` at `ad77f1e3` (branch 6 merged, PR #83). Status record:
+[battle outcome status](battle-outcome-status.md). What branch 6 hands on is item 2 of
+[its "Next"](battle-turns-ai-status.md#next) and its "Out of scope" ([above](#branch-6--battle-turns-and-ai)).
+
+Reference (`../oxce-bai/src`): `Battlescape/BattlescapeState.cpp` (`finishBattle`, `btnAbortClick`),
+`Battlescape/AbortMissionState.cpp`, `Battlescape/BriefingState.cpp` (`btnOkClick`'s no-live-aliens branch),
+`Battlescape/AliensCrashState.cpp`, `Battlescape/NextTurnState.cpp` (`close` after the first turn),
+`Battlescape/BattlescapeGame.cpp` (`tallyUnits`' entrance, field and VIP counts, `tallySummonedVIPs`,
+`removeSummonedPlayerUnits`), `Savegame/SavedBattleGame.cpp` (`setAborted`, `addSavedVIP`, `addLostVIP`, `correctVIPStats`,
+the conditional and guaranteed recovered items), `Battlescape/BattlescapeGenerator.cpp` (`nextStage`, with the `setDepth` and
+`setMusic` next-stage forms), `Battlescape/DebriefingState.cpp` (every rule part: `prepareDebriefing`, `init` from the
+totals on, `btnOkClick`'s rule part, `addStat`, `recoverItems`, `recoverAlien`, `recoverCivilian`, `reequipCraft`,
+`addItemsToBaseStores`), `Battlescape/PromotionsState.cpp`, `Battlescape/CannotReequipState.cpp`,
+`Basescape/ManageAlienContainmentState.cpp` (`dealWithSelectedAliens`), `Menu/CutsceneState.cpp` (`init`: an ending replaces the
+stack), `Savegame/BattleUnit.cpp` (`postMissionProcedures`, `improveStat`, `updateGeoscapeStats`, `hasGainedAnyExperience`,
+`isInExitArea`, `instaKill`, `instaFalling`), `Savegame/SavedGame.cpp` (`handlePromotions`, `inspectSoldiers`, `killSoldier`,
+`removeAllSoldiersFromXcomCraft`, `stopHuntingXcomCraft`, `stopHuntingXcomCrafts`, `deleteRetaliationMission`, `findAlienMission`;
+`handleResearchUnlockedByMissions`, `canSpawnInstantEvent` and the custom counters are Phase 6's), `Savegame/SoldierDiary.cpp`
+(`updateDiary`, `awardBestOfRank`, `awardBestOverall`, `awardPostMortemKill`, `getScoreTotal`; `manageCommendations` is Phase 6's),
+`Savegame/Soldier.cpp` (`calcStatString`, `getWoundRecovery`, `promoteRank`, `isWounded`, `setCraftAndMoveEquipment`),
+`Savegame/MissionStatistics.h`, `Savegame/BattleUnitStatistics.h`, `Savegame/Craft.cpp` (`returnToBase`, `setMissionComplete`),
+`Savegame/Base.cpp` (`damageFacility`, `destroyDisconnectedFacilities`, `cleanupDefenses`, `getAvailableContainment`,
+`getUsedContainment`, `storesOverfull`), `Savegame/AlienMission.cpp` (`ufoShotDown`, `ufoLifting`, `start`),
+`Mod/AlienDeployment.cpp`, `Mod/RuleItem.cpp`, `Mod/Unit.cpp`, `Mod/Armor.cpp`, `Mod/RuleCraft.cpp`, `Mod/Mod.cpp` (the
+debriefing's constants below), `Mod/RuleVideo.cpp`, `Mod/ModScript.h` (`returnFromMissionUnit`), `Engine/Options.cpp` (the
+defaults below).
+
+### Branch decisions
+
+- **The end is recorded, then finished by one command.** Branch 6 records the outcome (`PendingOutcome`, `BattleOutcomePending`)
+  where the reference calls `finishBattle`. The reference finishes once the turn's animations are over, and the port's client
+  replays the turn after the command, so the outcome stays recorded between commands and `FinishBattle` consumes it: the
+  client sends it when its replay of the ending command is done; headless tests, the acceptance and the app's exit
+  (`HostSaveGuard.Close`) send it at once. It decides nothing, so any attached player with a battle slot may send it and the
+  first wins; with no outcome it is refused (`battle.no-outcome`). While the outcome is pending every other battle command and
+  saving is refused with `battle.outcome-pending`: a permanent port decision, since the reference never acts or saves in that
+  state (ADR 0044). It replaces branch 6's `battle.outcome-unsupported` when S7 registers `FinishBattle`. When the app's
+  exit finds `FinishBattle` refused (`battle.generation-failed`; before S8b the interim `battle.next-stage-unsupported`), the outcome
+  stays pending and its save is refused, so `HostSaveGuard.Close` writes no save, reports the refusal and leaves the last save
+  on disk, as it already does for any refused save. An exit with a containment decision pending (below) does the same, and so does one whose debriefing opens an event window (saves are refused while it is open).
+- **Every end records an outcome; the aliens' crash skips `finishBattle`.** Four places record one:
+  - `endTurn`'s check (a destroyed `MUST_DESTROY` objective, the turn limit) and `NextTurnState::close` (branch 6);
+  - `AbortMission` (S2: `AbortMissionState::btnOkClick`, `setAborted`, `finishBattle(true, inExit)`);
+  - the first turn's `NextTurnState::close` with no live soldiers (`battle.no-live-soldiers` retires);
+  - the briefing whose aliens all died in the crash. `BriefingState::btnOkClick` deletes the battlescape and pushes
+    `AliensCrashState` (`BriefingState.cpp:294-301`), whose OK pushes `DebriefingState` directly (`AliensCrashState.cpp:80-84`),
+    so `finishBattle` never runs: no item drop, no `tallySummonedVIPs` or `removeSummonedPlayerUnits`, no next stage, no
+    cutscene and no ending. The port records this outcome as a crash (not aborted, no exit count) in the briefing, and
+    `FinishBattle` runs only the debriefing for it (steps 2-4 below); `battle.no-live-aliens` retires.
+- **Abort is a command.** `AbortMission(UnitId)` names a live X-COM unit the sender owns, as `EndTurn` does. It is refused on
+  another side's turn, before the first turn and with an outcome pending (input validation). The numbers `AbortMissionState`
+  shows are a viewer-scoped query, `QueryAbort` (`AbortMissionState.cpp:70-152`):
+  - the units in the entrance, in the exit and outside, each with its VIPs (`tallyUnits`);
+  - the entrance line's label: "in craft" unless the last used map script (the deployment's when none was recorded) exists
+    and has no `addCraft` command, then "in entrance";
+  - whether the exit line shows: the deployment has a `nextStage` or escape type `EXIT` or `EITHER`, and the map has an
+    `END_POINT` floor; it shows anyway when units are in the exit (the reference's FIXME override);
+  - a base defense shows none of the three lines.
+
+  The craft deployment preview's abort stays branch 3's `battle.preview-unsupported`.
+- **`FinishBattle` runs `finishBattle` and the debriefing whole, in the reference's order.**
+  1. `finishBattle` (not for the aliens' crash): neutral and summoned units drop the X-COM items and the units they carry,
+     `tallySummonedVIPs`, `removeSummonedPlayerUnits`, then the next stage (S8a, S8b) or the cutscene and the debriefing.
+  2. `prepareDebriefing` (S3, S4, S5a, S5b).
+  3. `init`'s rule part from the totals on (S6): the activity score, the rating, the mission statistics, the awards, the
+     diaries, the commendations, the promotions, and the battle deleted (`setBattleGame(0)`).
+  4. `btnOkClick`'s rule part (S7).
+
+  The draws come from the campaign's stream in `prepareDebriefing`'s order (`DebriefingState.cpp`):
+  1. a landed UFO's retaliation (`:1361-1432`): the trigger odds, the region odds (drawn even with no craft, before
+     `|| !craft`), the race's `retaliationMissionWeights` choice and the new mission's `start`;
+  2. the units loop (`:1564-1782`): each survivor's `postMissionProcedures`, which draws the wound recovery
+     (`BattleUnit.cpp:4431`) before the stat growth; the weighted recovery transformations of `addItemsToBaseStores`
+     (`:2407`); and a civilian recovered as a soldier (`recoverCivilian`'s `genSoldier` and `genName`, `:2691-2700`);
+  3. the recovery sweep's transformations, then the statistical bullet and medikit conservation (`:2097-2120`);
+  4. the success or failure event's choice (`chooseSuccessEvent`, `chooseFailureEvent`, `:2248`, `:2264`).
+
+  Each slice's tests pin the stream's position after its draws. The command validates totally before its first change and
+  nothing in it refuses after one (ADR 0038).
+- **Names the reference looks up with an error fail at link; the others are optional.** The cutscenes
+  (`getVideo(cutscene, true)`, `BattlescapeState.cpp:3674` and `CutsceneState.cpp:55`) and the next stage
+  (`getDeployment(missionType, true)`, `BattlescapeGenerator.cpp:538`) throw on an unknown name, so S1 fails them at link
+  with the reference's error. The reference throws only when a battle ends that way, so ADR 0044 records the earlier check;
+  if the corpus has such a name, S1 records it and refuses that end instead. The unlocked research, the bounty item and
+  the success and failure events are looked up without an error (`DebriefingState.cpp:2219-2264`, `Mod.h:730`, `:1048`,
+  `:1134`): an unknown name is null, and the debriefing skips it (`handleResearchUnlockedByMissions` returns on null,
+  `if (bountyItem)`), as `addItemsToBaseStores` by name logs and skips (`:2443-2451`). S1 links them as optional references
+  (deferred at validation, none when unknown), as Phase 6 links `unlockedResearchOnDespawn`. One throw gets a deterministic
+  answer in ADR 0044 instead: a hostile unit with no live alien item that is not recoverable as a civilian throws in
+  `recoverAlien` (`:2770-2790`); the port recovers nothing for it.
+- **A landed UFO's `ufoShotDown` changes nothing.** The debriefing calls `mission->ufoShotDown(*ufo)` on a landed UFO before
+  the retaliation odds (`DebriefingState.cpp:1367`). `AlienMission::ufoShotDown` asserts on `LANDED` and only delays the next
+  wave for a crashed or destroyed UFO (`AlienMission.cpp:1028-1046`). A debug build stops there; the port follows a release
+  build, with no draw and no change to the mission's spawn countdown. Phase 6's `UfoShotDown`
+  (`CampaignWorldInterceptionOutcomes.cs:311-321`, the crashed path, which draws and delays) is not called. S3 records it in
+  ADR 0044.
+- **A facility whose block the saved module map lacks is not demolished.** `prepareDebriefing` reads
+  `getModuleMap()[fac->getX()][fac->getY()].second == 0` for each facility of a base defense without a check
+  (`DebriefingState.cpp:1209-1223`), which indexes past the grid of a restored save that lacks the block (undefined
+  behaviour). ADR 0039 asked branch 7 to refuse it. The port answers it instead, so `FinishBattle` has no refusal for it: a
+  missing block counts as not demolished. This matches the load's fallback, whose uncounted blocks (-1, -1) lose no facility
+  (ADR 0039), and a module destroyed in a missing block, which is never counted (ADR 0041). S3 records it in ADR 0044 and
+  points ADR 0039's line there. ADR 0044 also records that branch 6's AI already reads a missing block as no module left
+  (`BattleAiMoves.cs:466-468`) instead of refusing it.
+- **The debriefing is built as a state-level entry, then registered.** S3, S4, S5a, S5b and S6 port it in parts that tests
+  drive through one entry (`BattleDebriefing`), as branch 6 drove S9 and S10. S7 registers `FinishBattle` over it. Until
+  then the outcome keeps branch 6's refusal, so no command runs half a debriefing. The parts follow `prepareDebriefing`'s
+  order, because each reads values the earlier ones set:
+  - S3 (up to the units loop, `:1002-1563`) owns `aborted`, `success` up to the escape type's test, `playersSurvived`
+    with the all-unconscious `instaKill`, the units in the entry and exit areas, and an aborted base defense's
+    `_destroyBase`;
+  - S4 ports the recovery routines, which S5a's loop and S5b's sweep call;
+  - S5a (the units loop, `:1564-1782`) lowers `playersSurvived` for the missing;
+  - S5b (`:1783-2283`) sets `success` false for a lost craft or too few VIPs and `_destroyBase` for a lost base, then
+    runs what reads them (the sweep, the base defense's retaliation mission, the lost base's removal, the ignored UFO).
+- **An ending skips the debriefing.** When `finishBattle`'s cutscene (abort, lose or win, by the outcome) is a video with
+  `winGame` or `loseGame`, the reference sets the ending, and `CutsceneState::init` then replaces the whole stack with
+  `StatisticsState`, so `DebriefingState` never initialises and no debriefing runs. The port records the ending through Phase 6's
+  `EndByVideo` (D4, `CampaignEnded` with the video), requests the ironman save as an event, and drops the battle: the reference's
+  ironman save still holds it, but an ended campaign takes no command (ADR 0044). Any other cutscene is presentation: the report
+  names it and Phase 8 plays it. The final mission's victory is its last stage's `wingame` (S8b). The aliens' crash plays no
+  cutscene (above).
+- **The report is an event; the screens are the client's.** `FinishBattle` returns `MissionDebriefed` with an immutable
+  report:
+  - the title and the stat rows (name, quantity, score) in the reference's order, the recovery rows, the total and rating;
+  - each soldier's stat changes, the promotions and the items a craft could not get back (`CannotReequipState`);
+  - the containment state per prison type (aliens lost for want of any containment, or a base overfull) and the overfull
+    stores;
+  - whether the base was lost, whether an event window opened, and the commended soldiers (for Phase 8's screens);
+  - the autosave request (`autosave` on, or an ironman game). `btnOkClick` pushes `SaveGameState` first
+    (`DebriefingState.cpp:886-893`), under every window it opens, so the save runs after all of them have closed, the
+    containment and storage screens included. The client takes the save only then (S10b), and a pending containment decision
+    (below) refuses it until answered.
+
+  The battle is over, so nothing in it is hidden: every attached player receives the report and keeps it until its screen
+  closes (client state, ADR 0037). Saving is allowed again once `FinishBattle` has completed and no containment decision is
+  pending.
+- **`btnOkClick`'s rules run in `FinishBattle`.** The reference applies them when the screen closes
+  (`DebriefingState.cpp:877-975`): the success or failure event opens if `canSpawnInstantEvent` allows it; and unless the base
+  was lost (`!_destroyBase`), the wounded soldiers leave their craft with their equipment and the containment states are
+  refreshed. Between the two, only the debriefing's sell and transfer screens act, and they touch the recovered items only
+  (Phase 8, below), so the result is the same.
+- **The windows after the debriefing, in the reference's display order.** `btnOkClick` pushes, in order: the save, the event,
+  the late commendations, the commendations, then, unless the base was lost, the promotions, the missing items
+  (`CannotReequipState`), per prison type in ascending order the containment screen followed by its error message (or only
+  the no-containment message), and with `storageLimitsEnforced` and overfull stores the sell screen followed by its error. The
+  player sees the stack from the top, so the client shows them in reverse:
+  1. the storage error, then the stores (with `storageLimitsEnforced` only);
+  2. for each prison type from the highest, its containment error then its screen, or the no-containment message;
+  3. the missing items;
+  4. the promotions;
+  5. the commendations, then the late commendations (Phase 8's screens; the report names the soldiers);
+  6. the event;
+  7. the autosave.
+
+  Items 1 to 4 need `!_destroyBase`.
+- **An overfull containment is a pending decision; the stores keep Phase 6's handling.** In the reference the containment
+  screen opened from the debriefing hides OK and Cancel while the prison type is overcrowded
+  (`ManageAlienContainmentState.cpp:288-304`, `:617-622`), so it cannot close until the aliens fit, and its autosave waits
+  below it. With the default `storageLimitsEnforced` off, nothing checks containment again later (the geoscape's hourly
+  check runs only with it on, and only once after a load, `GeoscapeState.cpp:2359-2397`), so a client that skipped the
+  screen would leave live aliens in a base with no containment for them. The port therefore holds it as campaign state
+  (ADR 0037's rule for decisions):
+  - after `btnOkClick`'s refresh, each prison type still in state 2 (live aliens at a base with no containment of their
+    type while another base has some, or over capacity with `storageLimitsEnforced`) becomes a pending containment decision
+    with an ID;
+  - while one is pending, time advances and saves are refused with `containment.pending`;
+  - it is answered by S10a's commands: `ManageContainment` (`dealWithSelectedAliens`: kill or sell; refused while the result
+    would still not fit, as the hidden OK), `CleanupPrisons` (`Base::cleanupPrisons`: the prison type's interrogations
+    cancelled and its incoming prisoners delivered; refused when the screen would not show the button) and Phase 6's
+    transfer commands (the screen's Transfer button); after each, a decision whose prison type now fits closes;
+  - it is never saved, since saving is refused while it is pending (ADR 0044);
+  - `GlobalAlienContainmentState` is Phase 8's.
+
+  The stores hold nothing: the debriefing's stores window exists only with `storageLimitsEnforced`, and then the geoscape's
+  hourly check raises it again (`GeoscapeState.cpp:2359-2366`), which Phase 6 ports as its storage-overfull navigation.
+- **What the campaign gains** (the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario)'s list):
+  - a mission statistics entry (S6 types it fully and writes it; until now the save carried the imported entries unchanged);
+  - the soldiers' diaries, commendations, promotions, stat growth, wounds, and the dead and missing in the memorial;
+  - the research the mission unlocks, the bounty, the custom counters, and the success or failure event;
+  - X-COM's activity in the region and the country, which is the month's score;
+  - the craft's return, the recovered items and aliens in the base, the UFO, mission site or alien base removed or left, and
+    the retaliation.
+
+  Phase 6 code is reused where it exists: `KillSoldierInBattle`, `SoldierCommendations.Manage`, the facility damage of
+  `DamageBaseFacilities`, `CraftServicing.ReuseItem`, `RunEventPayload`, the custom counters, the dogfight's retaliation odds
+  and mission choice (not its `UfoShotDown`: a landed UFO's does nothing, above), `deleteRetaliationMission`,
+  `clearLinksForAlienBase`, `ufoLifting` and the craft's return to base.
+- **Multi-stage missions (S8a, S8b).** `finishBattle` moves to the next stage when the deployment names one and units are in
+  the exit (a won battle counts its live soldiers). `nextStage` (`BattlescapeGenerator.cpp:237-769`) keeps the battle
+  aggregate and runs in two parts:
+  - the battle's changes, which draw nothing (`:237-528`): units out, or left outside the exit after an abort, to timeout;
+    the banned armors; the items sorted into carried, guaranteed and conditional recovery, or removed; the special weapons
+    removed;
+  - the new stage (`:530-769`): the custom deployment's and mission's next stages, the turn limit and chrono trigger, the
+    terrain pick (the first draw, `:543`), `setDepth`, the enviro effects and the armor transformations (which also change the
+    campaign's soldiers), the map script, `generateMap` and the objectives, then the X-COM units placed, the carried items
+    on the craft tile, the race, the civilians and aliens deployed, `setAborted(false)`, `setMusic` and the light.
+
+  The reference throws after the battle has changed: for a missing map script (`:606`, `:610`), no or not all X-COM units
+  placed (`:676`, `:682`) and no alien placed (`:752`). The port runs `finishBattle`'s units part and the whole of
+  `nextStage` on a copy of the battle (its snapshot, branch 2) with the stream's position kept, and applies the soldiers'
+  armor changes only once it has completed. Any of those cases refuses `FinishBattle` with `battle.generation-failed`,
+  nothing changed and the stream put back, as `StartBattle` does, so the draws keep the reference's order. The next stage's
+  battle saves and loads like any battle (branch 2's fields hold the recovery lists, the units in timeout and the VIP
+  counts).
+- **One script hook.** `returnFromMissionUnit` (the armor's, in `postMissionProcedures`) gets its call site with a no-op default
+  (audit C2). A battle whose rules bind it is refused at the briefing and at every end of turn and abort with
+  `battle.return-from-mission-script-unsupported` (branch 8's), so the debriefing never meets an unbound script after a change.
+- **Options at their defaults**, with a mod's `fixedUserOptions` loaded over them as in branch 6:
+  - already in `CampaignOptions`: `aggressiveRetaliation` on, `psiStrengthEval` off, `retainCorpses` off, `canSellLiveAliens`
+    off, `storageLimitsEnforced` off, `autosave` on;
+  - added by S6: `fieldPromotions` off, `oxceAutomaticPromotions` on;
+  - `allowPsionicCapture` is the battle's (branch 6), and `oxceAutoSell` belongs to the debriefing's sell screen (Phase 8).
+- **Saved state.** The pending outcome and a pending containment decision are never saved (saving is refused while either
+  is pending). After `FinishBattle` the campaign holds no battle, and what changed is in existing save fields, plus the
+  mission statistics' full entries. Each slice's tests save and reload around the debriefing, and the reload must advance
+  like a never-saved control (`AssertContinuesLike`).
+- **The first acceptance scenario moves to branch 8 (plan change).** Rosigma's battles stay refused at the briefing by branch
+  8's `battle.new-turn-script-unsupported`, and its active-battle saves by `battle.combat-script-unsupported` (branch 6 S28).
+  Branch 7 cannot play `early/Early.sav` to an outcome, so S11 plays the same chain on a vanilla campaign and Rosigma up to its
+  refusal. Branch 8 closes the scenario once its bindings lift those refusals (delivery table).
+- **Out of scope.**
+  - Phase 8: the debriefing's sell and transfer buttons (`SellState` and `TransferBaseState` for the recovered items, with
+    `oxceAutoSell`'s preselection; refused in the client with `battle.debriefing-sell-unsupported` and
+    `battle.debriefing-transfer-unsupported`), `CommendationState`, `CommendationLateState`, cutscene playback, `StatisticsState`,
+    `GlobalAlienContainmentState`, and the debriefing's art and music.
+  - The quick battle (`monthsPassed == -1`, the new battle menu) and the craft deployment preview (`isPreview`, branch 3's
+    refusal).
+  - `battleAutoEnd` (`ConfirmEndMissionState`, `areAllEnemiesNeutralized`): it stays `battle.fixed-option-unsupported` (Phase 8).
+  - Branch 8: the `returnFromMissionUnit` binding.
+  - Phase 8: `oxceAlternateCraftEquipmentManagement`'s reserved craft equipment (`battle.debriefing-unsupported` for a soldier of the mission's base with a craft and a layout who is wounded or has lost health or mana, since `setCraftAndMoveEquipment` would move his equipment), and the cutscene and the Ufopaedia articles an event's OK opens after the debriefing (`event.follow-ups-unsupported`).
+
+### Slices
+
+Each slice is sized for one worker: about 800 added source lines, working and testable on its own.
+
+| Slice | Scope | Tests beyond the corpus |
+|---|---|---|
+| S0 | This plan and the [battle outcome status](battle-outcome-status.md) record | none |
+| S1 | Debriefing rule data: the runtime projection, linked and in the compiled cache, of what the debriefing reads and the strategic projections lack. `AlienDeployment`: `objectiveComplete` and `objectiveFailed` (`getObjectiveCompleteInfo`, `getObjectiveFailedInfo`), `abortPenalty`, `unlockedResearch` (`getUnlockedResearchOnSuccess`) and `unlockedResearchOnFailure` (both already deferred at validation), `missionBountyItem` and its count, `successEvents` and `failureEvents` (`chooseSuccessEvent`, `chooseFailureEvent`), the success, failure and all counters and their decrease forms, `winCutscene`, `loseCutscene`, `abortCutscene`, `keepCraftAfterFailedMission`, `allowObjectiveRecovery`, `ignoreLivingCivilians`, `nextStage`. `RuleItem`: `recoveryPoints`, `recoveryDividers`, `recoveryTransformations`, `recover`, `recoverCorpse`, `specialType`, `liveAlien`, `prisonType`, `isAmmoRechargeable`, the consumable medikit quantities. `Unit`: the live alien item, `civilianRecoveryType`, `value`. `Armor`: `corpseGeoscape`, `instantWoundRecovery`. `RuleCraft`: `keepCraftAfterFailedMission`, `score`. `Mod`: `alienFuel` (name and quantity), `missionRatings`, `giveScoreAlsoForResearchedArtifacts`, `statisticalBulletConservation`, `replenishManaAfterMission`, `replenishHealthAfterMission`, the mana training modes, `statStrings`, `psiRequirements`, `retaliationTriggerOdds`, `retaliationBaseRegionOdds`. The cutscenes and `nextStage` fail at link with the reference's error; the unlocked research, the bounty item and the events are optional references (the decision above). Creates ADR 0044 with the link check. Reference: the loaders and getters of `AlienDeployment.cpp`, `RuleItem.cpp`, `Unit.cpp`, `Armor.cpp`, `RuleCraft.cpp`, `Mod.cpp`; `Mod.h` (`getVideo`, `getDeployment`, `getItem`, `getResearch`, `getEvent` and their `error` defaults) | each projected field equals the typed rule on the corpus content; the cache restores the same content (`ContentStateDump`); an unknown win, lose or abort cutscene and an unknown next stage fail at link with the reference's error; an unknown bounty item, unlocked research or event links to none; the default and modded mission ratings |
+| S2 | Abort and the other ends: `AbortMissionState` (`AbortMissionState.cpp:70-152`: the exit line with its override, the craft or entrance label, the counts), `tallyUnits`' `inEntrance`, `inField`, `vipInEntrance`, `vipInExit` and `vipInField`, `AbortMission(UnitId)` and `QueryAbort` (the decision above), `setAborted` and the pending outcome `(true, true, inExit)`; `BriefingState::btnOkClick`'s `AliensCrashState` branch (the outcome recorded in the briefing as a crash, which skips `finishBattle`; `battle.no-live-aliens` retires with the trial spawn's alien check); the first turn's `NextTurnState::close` (`battle.no-live-soldiers` retires); `finishBattle`'s units part as a state-level step (`BattlescapeState.cpp:3537-3581`: neutral and summoned units drop X-COM items and carried units by `itemDrop`, `tallySummonedVIPs`, `removeSummonedPlayerUnits` with the resummoned fake civilians); `battle.abort-unsupported` retires in the rules (the client's button is S9); later commands and saves still get `battle.outcome-unsupported`. Reference: `AbortMissionState.cpp`, `BattlescapeGame.cpp` (`tallyUnits`, `tallySummonedVIPs`, `removeSummonedPlayerUnits`), `BriefingState.cpp`, `AliensCrashState.cpp`, `NextTurnState.cpp` (`close`), `SavedBattleGame.cpp` (`setAborted`, `addSavedVIP`, `addLostVIP`) | an abort with units in the craft, the exit and outside, and its counts for each escape type; the entrance line labelled by the last map script's `addCraft`; the exit line hidden without an `END_POINT` floor and shown anyway with a unit in the exit; refused on the aliens' turn, for another player's unit, before the first turn and twice; a base defense's counts hidden; a briefing whose aliens all died ending pending as a crash; a borrowed weapon dropped by a civilian; a summoned VIP saved and lost by escape type; a summoned unit removed and resummoned as a fake civilian |
+| S3 | The debriefing up to the units loop (`DebriefingState::prepareDebriefing`, `DebriefingState.cpp:1002-1563`) as the state-level entry `BattleDebriefing`. The stat rows (`DebriefingStat` in the reference's order, the recovery stats by special type, `addStat`, the abort penalty), the deployment (the mission type's, the custom mission's, the UFO's), `aborted` and `success`. The craft in the battlescape: region and country by position, marker name and id, the target kind, `returnToBase`, `setMissionComplete`, the followers; the other crafts bound for the UFO or site go home. The base defense: `cleanupDefenses`, the attacking UFO, an aborted defense (`_destroyBase`), `stopHuntingXcomCrafts`, the module map's demolished facilities through `damageFacility` and `destroyDisconnectedFacilities`, a block the saved map lacks counting as not demolished (ADR 0044; ADR 0039's line points there). The mission site removed (its UFO kept as `ignoredUfo`). The out-threshold units resolved (`instaFalling`, the inventory dropped, the corpse items); the survivor counts (unconscious, exit, entry, missing) and a squad all unconscious taken by the aliens (`instaKill`). The UFO: a landed UFO takes off in five seconds after an abort or with no survivor; otherwise a landed UFO gets `aggressiveRetaliation`'s retaliation (its `ufoShotDown` a no-op, ADR 0044; the odds, the beginner delay, the region choice, `findAlienMission`, the mission weights and the new mission's `start`) and its damage, and the UFO is removed (a crashed one only removed). The escape type's `success`; the lone survivor and iron man flags. The alien base: destroyed with `clearLinksForAlienBase` unless aborted or lost without its objective, kept for a next stage. The zombie transformations (`convertUnit`, `createTempUnit`). The strategic restriction "Crashed UFO battlescape transitions require tactical simulation" retires. Reference: `DebriefingState.cpp`, `Base.cpp` (`damageFacility`, `destroyDisconnectedFacilities`, `cleanupDefenses`), `AlienMission.cpp` (`ufoShotDown`, `start`), `SavedGame.cpp` (`stopHuntingXcomCrafts`, `findAlienMission`), `BattleUnit.cpp` (`instaKill`, `instaFalling`, `isInExitArea`), `SavedBattleGame.cpp` (`convertUnit`, `createTempUnit`) | each target won and lost (a landed and a crashed UFO, a mission site, an alien base, a base defense won, aborted and lost); a landed UFO taking off after an abort; a retaliation spawned by scripted draws and held back for a beginner, with the stream's position and the mission's spawn countdown unchanged by the landed UFO's `ufoShotDown`; demolished facilities and a disconnected part destroyed; a restored base defense whose module map lacks a facility's block keeping the facility; the region, country and marker of each; a squad all unconscious; the escape type's success for each escape type; a zombie converted; a crashed UFO no longer refusing the world's tick after its debriefing |
+| S4 | Recovery routines, which S5a's loop and S5b's sweep call, tested on a battle through `BattleDebriefing`: `recoverItems` (`DebriefingState.cpp:2462-2653`: the alien fuel stat; corpses by their unit's status; stunned aliens to `recoverAlien`; artifacts by research and `giveScoreAlsoForResearchedArtifacts`; `setCorpseRecovered`; the medikit quantities, clips and rounds counted, built-in and loaded ammo; `reuseItem`; the fixed weapons' ammo of soldiers and HWPs). `recoverAlien` (`:2757-2854`): recovery transformations, `isRecoverableAsCivilian`, the containment states (none in any base, overfull), the live alien's score, surrendered or recovered, and the throw's case recovering nothing (ADR 0044). `recoverCivilian` (`:2660-2750`): as a soldier from its template or as staff, by `civilianRecoveryType`. `addItemsToBaseStores` (`:2384-2453`) with the weighted transformations. `reequipCraft` (`:2291-2375`) with its missing items. Reference: `DebriefingState.cpp`, `Base.cpp` (`getAvailableContainment`, `getUsedContainment`), `Mod.cpp` (`genSoldier`), `Soldier.cpp` (`genName`) | a weighted recovery transformation under scripted draws; a dead alien's corpse, a stunned alien recovered, one with no containment anywhere (its corpse), one overfull and one surrendered; a hostile unit with no live alien item recovered as a civilian, and one recovering nothing; a civilian recovered as a soldier and as staff; an artifact scored by research; a medikit's and a clip's rounds counted; a craft reequipped and its missing items |
+| S5a | The units loop (`DebriefingState.cpp:1564-1782`): aliens killed by X-COM; a soldier killed (`updateGeoscapeStats`, the replaced armor to the stores, `killSoldier`); a tank lost (`increaseVehiclesLost`); a survivor (`postMissionProcedures` with `improveStat`: the wound recovery draw first, the stat growth, the rookie promotion, `instantWoundRecovery`, mana and health missing, training paused; the `returnFromMissionUnit` call site with its no-op default and `battle.return-from-mission-script-unsupported` at the briefing, every end of turn and every abort; the inventory recovered; no `calcStatString` (the stat string is not saved and is worked out when shown: ADR 0044); a tank back in the stores with its fixed ammo); the missing (`updateGeoscapeStats`, `killSoldier` as missing); captured hostile units (mind controlled, or surrendered with `FORCE_WIN_SURRENDER`) with their inventories dropped, to `recoverAlien`; civilians saved (`recoverCivilian`) and killed (`ignoreLivingCivilians`, resummoned fakes, cosmetic units). Reference: `DebriefingState.cpp`, `BattleUnit.cpp` (`postMissionProcedures`, `improveStat`, `updateGeoscapeStats`, `hasGainedAnyExperience`), `Soldier.cpp` (`calcStatString`, `getWoundRecovery`, `promoteRank`), `SavedGame.cpp` (`killSoldier`), `ModScript.h` (`returnFromMissionUnit`) | a soldier killed, in the memorial with its armor; one missing after an abort; stat growth by experience under scripted draws and the caps, the wound draw first; a wounded soldier's recovery days and `instantWoundRecovery`; a tank's return with its ammo; a mind-controlled and a surrendered alien captured; civilians saved and killed, and with `ignoreLivingCivilians`; a scripted `returnFromMissionUnit` refused at the briefing, an end of turn and an abort |
+| S5b | After the units loop to the end of `prepareDebriefing` (`DebriefingState.cpp:1783-2283`): the lost craft (`keepCraftAfterFailedMission` of the craft and the deployment, `stopHuntingXcomCraft`, `removeAllSoldiersFromXcomCraft`, `increaseCraftLostMission`); a lost base's crafts; the VIPs (`correctVIPStats`, the civilian VIPs, the ratio, their rows); the objective rows and the title, with `_destroyBase` for a lost base; the recovery sweep (the tiles' special types with `allowObjectiveRecovery`, the conditional and guaranteed recovered items, the start-point tiles on an abort or a failure); the dividers (alien alloys' 10 and 150, `recoveryDividers` by deployment, target and `STR_OTHER`); rounds to clips and the medikit quantities with `statisticalBulletConservation`; the craft reequipped; the base defense's retaliation mission (`deleteRetaliationMission`, the multi-UFO flag), its crafts reequipped, or the lost base removed; the armor backups restored; on success or failure the unlocked research, the bounty (skipped when none), the counters and the event chosen; the ignored UFO's `ufoLifting` or destruction. Reference: `DebriefingState.cpp`, `SavedBattleGame.cpp` (`correctVIPStats`, `addSavedVIP`, `addLostVIP`, the recovered item lists), `SavedGame.cpp` (`stopHuntingXcomCraft`, `removeAllSoldiersFromXcomCraft`, `deleteRetaliationMission`, `findAlienMission`), `AlienMission.cpp` (`ufoLifting`) | a lost craft, and one kept by the craft's and by the deployment's rule; too few VIPs saved failing the mission; each title; alloys divided for a UFO and an alien base and by `recoveryDividers`; the abort's start-point items only; a clip's rounds summed into clips with and without the statistical draw; a medikit's three quantities; a base defense won keeping a multi-UFO retaliation, and lost removing the base; research unlocked and a bounty on success, an unknown bounty skipped; the event chosen by scripted draws; the ignored UFO lifting and destroyed |
+| S6 | Statistics, diaries and promotions: `DebriefingState::init`'s rule part. The totals, the valiant crux, `addActivityXcom` for the region and the country, and the rating (`missionRatings` or the defaults). The new `MissionStatistics` entry (id, time, type, region, country, marker, UFO, alien race, success, score, rating, daylight by `getGlobalShade`, injury list, loot value). The best-of-rank and best-overall awards (`getScoreTotal` over the dead soldiers), post-mortem kills, the Nike and Mercy crosses, the martyr medal, stun counts, days wounded and the stat delta. `SoldierDiary::updateDiary`, then Phase 6's `manageCommendations` with the commended and dead-commended lists. `handlePromotions` and `inspectSoldiers` (`oxceAutomaticPromotions` and `fieldPromotions` join `CampaignOptions`, with `hasGainedAnyExperience`). The save adapter writes the new statistics entries and the diaries' new kills and missions (`MissionStatistics::save`, `SoldierDiary::save`) in the form the reference loads. Reference: `DebriefingState.cpp` (`init`), `SoldierDiary.cpp`, `SavedGame.cpp` (`handlePromotions`, `inspectSoldiers`), `MissionStatistics.h`, `BattleUnitStatistics.h` | a mission's statistics entry and its save round trip; a diary updated with kills, missions and counters; best of rank and overall among the dead; a martyr, a Nike and a Mercy cross; promotions by count and rank with field promotions off and on; the region's and country's activity; the rating at each threshold and with mod ratings; the written save read by the reference conformance reader |
+| S7 | `FinishBattle`: the command, registered as decided above, running S2–S6 in the reference's order, and the debriefing alone for the aliens' crash. `finishBattle`'s cutscene choice: a `winGame` or `loseGame` video ends the campaign (`EndByVideo`, `CampaignEnded`, the ironman save request) with no debriefing; otherwise the battle is deleted and the campaign's battlescape flags cleared. `btnOkClick`'s rules (`DebriefingState.cpp:877-975`): `canSpawnInstantEvent` and the event window through `RunEventPayload`; unless the base was lost, the wounded leave their craft (`setCraftAndMoveEquipment`) and the containment states are refreshed into the report; the autosave request. `MissionDebriefed` and its report in the contracts. `battle.outcome-unsupported` retires and the hold becomes `battle.outcome-pending` for commands and saves (ADR 0044). A battle with a next stage and units in its exit is refused before any change with the interim `battle.next-stage-unsupported` until S8b. The app's exit sends `FinishBattle` before its save, and writes none and reports the refusal when it is refused. The geoscape runs again after the debriefing. Reference: `BattlescapeState.cpp` (`finishBattle`), `DebriefingState.cpp` (`btnOkClick`), `CutsceneState.cpp` (`init`), `RuleVideo.cpp`, `SavedGame.cpp` (`canSpawnInstantEvent`), `Soldier.cpp` (`setCraftAndMoveEquipment`, `isWounded`) | a won crash site debriefed end to end with the report's rows; an abort; an aliens' crash with no battlescape, and one on a deployment with a `nextStage` and one with a `winGame` `winCutscene`, both going straight to the debriefing with no next stage and no ending; a lost base defense destroying the base with no wounded moved; the final mission's `losegame` ending with no debriefing; the event window after a success; a wounded soldier off the craft; `FinishBattle` refused twice and with no outcome; saves refused while the outcome is pending and allowed after; the app's exit with a next stage pending finishing it into the next stage's briefing and saving that (S8b; the interim refusal `battle.next-stage-unsupported` retired); the next time advance; a save before the battle and one after `FinishBattle` reloading and advancing like never-saved controls |
+| S8a | Multi-stage missions, the battle's part, as a state-level entry on a copy of the battle (the decision above): `finishBattle`'s next-stage branch and `BattlescapeGenerator::nextStage` up to the objectives (`BattlescapeGenerator.cpp:237-622`). The units sent to timeout (out, or outside the exit after an abort) and the banned armors (`forbiddenArmorsInNextStage`; one unit made unconscious when all would go); the items sorted into carried, guaranteed and conditional recovery, or removed, by the aliens alive or the auto-win; the special weapons removed; the custom deployment's and mission's next stages; the turn limit, chrono trigger and cheat turn; the terrain pick, `setDepth`'s next-stage form, the enviro effects and the armor transformations (the soldiers' armor kept aside until the stage completes); the map script and `generateMap`; the objectives. `FinishBattle` keeps S7's interim refusal. Reference: `BattlescapeGenerator.cpp` (`nextStage`, `setDepth`, `generateMap`, `setupObjectives`), `BattlescapeState.cpp` (`finishBattle`), `BattleUnit.cpp` (`goToTimeOut`, `updateArmorFromSoldier`, `removeSpecialWeapons`) | Cydonia's first stage after a win and after an abort: the units moving on and those in timeout, a banned armor, items carried, guaranteed, conditional and removed; an armor transformation; the second map generated from the next deployment with the draws in the reference's order; the copy discarded leaving the battle, the soldiers and the stream unchanged |
+| S8b | Multi-stage missions, the new stage: the rest of `nextStage` (`BattlescapeGenerator.cpp:623-769`). The X-COM units placed (a spawn node or near a friend) with their new turn and the selected unit; the carried items on the craft tile; the race (the deployment's, the mission site's, the alien base's); the civilians and aliens deployed in the deployment's order; `setAborted(false)`, `setMusic`'s next-stage form, the shade and the light; the copy adopted and the soldiers' armor applied; the stage's briefing (`BriefingState(0, 0)`); a throw's case refused with `battle.generation-failed`. `battle.next-stage-unsupported` retires; the final mission's last stage won ends the campaign (`wingame`); the last debriefing recovers the earlier stages' items. Reference: `BattlescapeGenerator.cpp` (`nextStage`, `deployAliens`, `deployCivilians`, `placeUnitNearFriend`, `setMusic`), `BriefingState.cpp` | Cydonia's two stages end to end: the soldiers in the exit moving on and the others left; items carried, guaranteed and conditional, recovered by the last debriefing; the second stage saved in its briefing and in a turn and reloaded alike; an abort in the first stage; the win ending the campaign; no X-COM unit placed and no alien placed each refusing with nothing changed and the stream put back |
+| S9 | Battlescape client, the end: the abort button and key (`btnAbortClick`, `AbortMissionState`'s window from `QueryAbort`); the client's end of the battle (the replay of the ending command, then `FinishBattle`); `AliensCrashState`'s window; the debriefing screen (`DebriefingState`: title, the stat and recovery lists, the total and rating, the three soldier-stat pages of `btnStatsClick`, OK); the next stage's briefing; the return to the geoscape (the autosave waits for S10b's windows). `LaterButtons`' abort and `OutcomeCode` retire; the debriefing's sell and transfer buttons are refused by Phase 8's names. Reference: `BattlescapeState.cpp` (`btnAbortClick`), `AbortMissionState.cpp`, `AliensCrashState.cpp`, `DebriefingState.cpp` (the constructor, `init`'s lists, `btnStatsClick`) | scripted loop tests: an abort confirmed and one cancelled; a won battle ending in the debriefing screen and then the geoscape; the crash window; the stat pages; the next stage's briefing |
+| S10a | After the debriefing, the rules: the pending containment decision (the decision above), created from `btnOkClick`'s refreshed state 2, with its ID and a query (each prison type's containment at the base: available, used, overcrowded, whether Transfer and Cleanup show); time advances and saves refused with `containment.pending`; `ManageContainment` (`ManageAlienContainmentState::dealWithSelectedAliens`: kill or sell by `canSellLiveAliens` and `retainCorpses`, the funds, the corpses; refused beyond the stock and while the prison type would still not fit); `CleanupPrisons` (`Base::cleanupPrisons`; refused when the screen would hide the button); Phase 6's transfer commands closing a decision once it fits; the app's exit with a decision pending writing no save. ADR 0044 records the hold. Reference: `ManageAlienContainmentState.cpp` (`init`'s buttons, `updateStrings`, `dealWithSelectedAliens`, `btnTransferClick`, `btnCleanupClick`), `Base.cpp` (`cleanupPrisons`, `getAvailableContainment`, `getUsedContainment`), `DebriefingState.cpp` (`btnOkClick`'s refresh) | a live alien recovered to a base without containment while another base has some, leaving a decision pending; time and saves refused until it fits; a kill (with and without `retainCorpses`) and a sale (`canSellLiveAliens`) closing it, refused beyond the stock and while still overcrowded; a transfer to the other base closing it; a cleanup returning an interrogated alien and an incoming one; over capacity with `storageLimitsEnforced`; the exit with a decision pending writing no save; a save after it closes reloading and advancing like a never-saved control |
+| S10b | After the debriefing, the client: the windows in the reference's display order (the decision above), each only when its condition holds: the stores (Phase 6's storage-overfull navigation, with `storageLimitsEnforced`); each pending containment decision's error and screen (kill, sell, Transfer to Phase 6's transfer screen, Cleanup; OK and Cancel hidden while overcrowded; Global containment refused with Phase 8's `containment.global-unsupported`) or the no-containment message; `CannotReequipState` (the missing items); `PromotionsState` (the promoted soldiers); the event; then the autosave request taken. Reference: `DebriefingState.cpp` (`btnOkClick`), `PromotionsState.cpp`, `CannotReequipState.cpp`, `ManageAlienContainmentState.cpp` | scripted loop tests: the windows' order after a debriefing with promotions, missing items, two prison types and an event; none of the first four after a lost base; the containment screen staying until the aliens fit; the autosave holding a containment kill made in its window; the promotions and the missing items listed |
+| S11 | Acceptance: branch 1's acceptance battles and the private active-battle saves are played (`BattleAcceptanceTurns.Play`) to the outcome, or aborted after ten turns, and finished, any containment decision answered. The first acceptance scenario's chain runs on a vanilla campaign: a landing through the deployment request, the battle, `FinishBattle`, the statistics, diaries, research and score, to the next monthly report, saved and reloaded before the battle, in it and after the debriefing. Rosigma's `early/Early.sav` runs to its branch 8 refusal. The written post-debriefing saves are checked for their shape and their reload (S11 found no conformance reader for a campaign save: only `battleGame` has one; status record, S11). The plan's TFTD and base-defense debriefings run in the long classes only. `FinishBattle`'s cost goes in the performance baselines. Moved here from S8b's tests (decided with S8b): Cydonia's two stages end to end (the soldiers in the exit moving on and the others left), items carried, guaranteed and conditional, recovered by the last debriefing (the earlier stages' items), the second stage saved in a turn and reloaded alike, an abort in the first stage through `FinishBattle`, the last stage won ending the campaign, and the stage's generation cost (it is made twice, a trial then for real) | none beyond acceptance |
+| — | Branch audit (`git diff main...HEAD`) | — |
+
+Acceptance: every acceptance battle of branch 1 that starts, and every private active-battle save that ends a turn, is
+played to its outcome or aborted after ten turns, then finished. After the debriefing:
+- the campaign validates;
+- the craft is on its way home;
+- the soldiers are in the memorial or back with their growth, wounds and diaries;
+- the recovered items and aliens are in the stores;
+- the mission statistics hold the battle;
+- the score has reached the region's and the country's activity;
+- the target is gone or left as the rules say.
+
+The campaign is then saved, reloaded and advanced to its next monthly report, and the reload advances like a never-saved
+control. A multi-stage final mission plays both stages and ends the campaign won. Written saves after a debriefing are checked for
+their shape and their reload (no reference conformance reader exists for a campaign save). The first acceptance scenario's own closure (Rosigma) is branch 8's.
+
 ## Inherited refusals
 
 The Phase 6 [refusal inventory](phase-6-refusal-inventory.md) assigns two classes to Phase 7.
 
 - **Tactical and battle boundaries (3).** "A confirmed landing waits for its battle" retires in branch 1 (S1); "Active
   tactical battle is preserved" in branch 2; "Crashed UFO battlescape transitions require tactical simulation" in
-  branch 7, when a recovered crash site has a battle outcome.
+  branch 7 (S3), when a recovered crash site has a battle outcome.
 - **Named restrictions (136).** Most are strategic same-tick interactions that a forecast cannot prove (R3–R6 and
   the capability boundaries). They do not touch the battle. Branch 8 retires them by shadow promotion (ADR 0038):
   a tick whose preflight would stop on a named restriction runs on a shadow copy and the shadow's result is adopted

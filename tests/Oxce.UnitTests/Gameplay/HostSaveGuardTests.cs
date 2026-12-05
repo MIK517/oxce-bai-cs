@@ -106,4 +106,28 @@ public sealed class HostSaveGuardTests
         Assert.Equal("The campaign was not saved", HostSaveGuard.Close(session, static () => throw new InvalidOperationException("The campaign was not saved")));
         Assert.Null(HostSaveGuard.Close(null, null));
     }
+
+    [Fact]
+    public void TheCloseFinishesABattleBeforeTheSaveAndAFinishThatIsRefusedWritesNoSave()
+    {
+        var order = new List<string>();
+        Assert.Null(HostSaveGuard.Close(null, () => order.Add("save"), () =>
+        {
+            order.Add("finish");
+            return null;
+        }));
+        Assert.Equal(["finish", "save"], order);
+
+        order.Clear();
+        var line = HostSaveGuard.Close(null, () => order.Add("save"), () =>
+        {
+            order.Add("finish");
+            return "battle.generation-failed";
+        });
+        Assert.Equal("The battle could not be finished and no save was written: battle.generation-failed", line);
+        Assert.Equal(["finish"], order);
+
+        // With no save to write there is nothing to finish for.
+        Assert.Null(HostSaveGuard.Close(null, null, () => throw new InvalidOperationException("must not run")));
+    }
 }

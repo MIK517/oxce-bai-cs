@@ -222,6 +222,10 @@ public sealed record WorldSnapshot
     public CampaignDeploymentRequest? DeploymentRequest { get; init; }
     /// <summary>SavedGame::_craftLostDogfight: crafts destroyed in interceptions.</summary>
     public int CraftLostDogfight { get; init; }
+    /// <summary>SavedGame::_vehiclesLost: tanks destroyed in battles (the debriefing's units loop counts them).</summary>
+    public int VehiclesLost { get; init; }
+    /// <summary>SavedGame::_craftLostMission: crafts lost in battles (the debriefing's lost craft).</summary>
+    public int CraftLostMission { get; init; }
 
     public static WorldSnapshot Empty { get; } = new();
 
@@ -229,5 +233,5 @@ public sealed record WorldSnapshot
         Missions.Count == 0 && Ufos.Count == 0 && Waypoints.Count == 0 &&
         MissionSites.Count == 0 && AlienBases.Count == 0 && Events.Count == 0 &&
         GeneratedEvents.Count == 0 && AlienBaseBirthSequence == 0 && Strategy.IsEmpty &&
-        CraftLostDogfight == 0 && DeploymentRequest is null;
+        CraftLostDogfight == 0 && VehiclesLost == 0 && CraftLostMission == 0 && DeploymentRequest is null;
 }

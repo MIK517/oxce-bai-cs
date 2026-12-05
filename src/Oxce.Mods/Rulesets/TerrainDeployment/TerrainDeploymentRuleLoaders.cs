@@ -204,15 +204,16 @@ internal sealed class AlienDeploymentRuleLoader : IdOnlyTypedRuleFamilyLoader<Al
         ReadNodes(reader, "data", value => builder.Data = value);
         ReadNodes(reader, "reinforcements", value => builder.Reinforcements = value);
         ReadNode(reader, "briefing", value => builder.Briefing = MergeBriefing(builder.Briefing, value));
-        ReadNode(reader, "successEvents", value => builder.SuccessEvents = value);
-        ReadNode(reader, "despawnEvents", value => builder.DespawnEvents = value);
-        ReadNode(reader, "failureEvents", value => builder.FailureEvents = value);
-        ReadNode(reader, "genMission", value => builder.GenMission = MergeMissionWeights(builder.GenMission, value));
+        ReadNode(reader, "successEvents", value => builder.SuccessEvents = MergeMissionWeights("successEvents", builder.SuccessEvents, value));
+        ReadNode(reader, "despawnEvents", value => builder.DespawnEvents = MergeMissionWeights("despawnEvents", builder.DespawnEvents, value));
+        ReadNode(reader, "failureEvents", value => builder.FailureEvents = MergeMissionWeights("failureEvents", builder.FailureEvents, value));
+        ReadNode(reader, "genMission", value => builder.GenMission = MergeMissionWeights("genMission", builder.GenMission, value));
+        ReadNode(reader, "objectiveComplete", value => builder.ObjectiveComplete = ReadObjective(value, builder.ObjectiveComplete));
+        ReadNode(reader, "objectiveFailed", value => builder.ObjectiveFailed = ReadObjective(value, builder.ObjectiveFailed));
         if (reader.TryGet("huntMissionWeights", out var hunts)) builder.HuntMissionWeights.AddRange(TerrainDeploymentYaml.ReadWeightTimeline(hunts!, "huntMissionWeights"));
         if (reader.TryGet("alienBaseUpgrades", out var upgrades)) builder.AlienBaseUpgrades.AddRange(TerrainDeploymentYaml.ReadWeightTimeline(upgrades!, "alienBaseUpgrades"));
         ReadNodes(reader, "alienRaceEvolution", value => builder.AlienRaceEvolution = value.OrderByDescending(ReadEvolutionMonth).ToList());
-        foreach (var key in new[] { "alertSound", "objectiveComplete", "objectiveFailed" })
-            reader.Defer(key, "resource offsets or paired mission text are retained for the closure pass");
+        reader.Defer("alertSound", "the alert sound's resource offset is retained for the closure pass");
         reader.DeferRemaining("deployment extensions and dynamic script values require their owning later slice");
     }
     protected override AlienDeploymentRule Freeze(AlienDeploymentBuilder builder) => new(
@@ -221,7 +222,11 @@ internal sealed class AlienDeploymentRuleLoader : IdOnlyTypedRuleFamilyLoader<Al
         builder.MapScripts.AsReadOnly(), builder.Music.AsReadOnly(), TerrainReadOnly.Dictionary(builder.CiviliansByType),
         builder.Depth.AsReadOnly(), builder.Duration.AsReadOnly(), builder.Data.AsReadOnly(), builder.Reinforcements.AsReadOnly(),
         builder.Briefing, builder.SuccessEvents, builder.DespawnEvents, builder.FailureEvents, builder.GenMission,
-        builder.HuntMissionWeights.AsReadOnly(), builder.AlienBaseUpgrades.AsReadOnly(), builder.AlienRaceEvolution.AsReadOnly());
+        builder.HuntMissionWeights.AsReadOnly(), builder.AlienBaseUpgrades.AsReadOnly(), builder.AlienRaceEvolution.AsReadOnly())
+    {
+        ObjectiveComplete = builder.ObjectiveComplete,
+        ObjectiveFailed = builder.ObjectiveFailed,
+    };
     private static void ReadStrings(RulePropertyReader reader, string key, Action<List<string>> set)
     { if (reader.TryGet(key, out var node)) set(TerrainDeploymentYaml.Strings(node!, key)); }
     private static void ReadNodes(RulePropertyReader reader, string key, Action<List<YamlNode>> set)
@@ -234,11 +239,11 @@ internal sealed class AlienDeploymentRuleLoader : IdOnlyTypedRuleFamilyLoader<Al
     { if (reader.TryGet(key, out var node)) set(node!); }
     // AlienDeployment::load calls WeightedOptions::load, which edits the existing
     // options rather than replacing them, including through refNode inheritance.
-    private static YamlNode? MergeMissionWeights(YamlNode? current, YamlNode patch)
+    private static YamlNode? MergeMissionWeights(string key, YamlNode? current, YamlNode patch)
     {
         if (patch is YamlNullNode) return current;
         if (patch is not YamlMappingNode mapping)
-            throw new YamlFormatException("genMission must be a mapping.", patch.Span);
+            throw new YamlFormatException($"{key} must be a mapping.", patch.Span);
         var entries = new SortedDictionary<string, YamlMappingEntry>(StringComparer.Ordinal);
         if (current is YamlMappingNode previous)
             foreach (var entry in previous.Entries) entries.Add(YamlValueReader.ReadString(entry.Key), entry);
@@ -250,6 +255,14 @@ internal sealed class AlienDeploymentRuleLoader : IdOnlyTypedRuleFamilyLoader<Al
             else entries[id] = entry;
         }
         return new YamlMappingNode(mapping.Span, entries.Values);
+    }
+    // AlienDeployment::load: [text, score], each element read only when present (readVal keeps the previous value otherwise).
+    private static DeploymentObjectiveText ReadObjective(YamlNode node, DeploymentObjectiveText current)
+    {
+        if (node is not YamlSequenceNode sequence) return current;
+        var text = sequence.Items.Count > 0 ? YamlValueReader.ReadString(sequence.Items[0]) : current.Text;
+        var score = sequence.Items.Count > 1 ? YamlValueReader.ReadInt32(sequence.Items[1]) : current.Score;
+        return new DeploymentObjectiveText(text, score);
     }
     // BriefingData's read merges key by key (tryRead), so a later mod's partial briefing keeps the earlier keys.
     private static YamlNode MergeBriefing(YamlNode? current, YamlNode patch)

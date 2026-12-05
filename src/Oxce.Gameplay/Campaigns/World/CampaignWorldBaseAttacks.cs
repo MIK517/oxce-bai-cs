@@ -378,6 +378,13 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
     private void DestroyBase(CampaignState.BaseState owner, bool missiles = false)
     {
         DeleteRetaliationMission(RetaliationMissionOf(owner), owner);
+        RemoveBaseAndCrafts(owner);
+        _destroyedBase = (owner.Id, owner.Name, missiles);
+    }
+
+    /// <summary>The end of <c>DestroyBase</c>, shared with a lost base's debriefing: the hunters of the base's crafts stop, its interceptions end, the base is removed and each of its crafts is reported removed.</summary>
+    private void RemoveBaseAndCrafts(CampaignState.BaseState owner)
+    {
         var rules = campaign.Content.RuntimeRules;
         StopHuntingBaseCrafts(owner);
         _interceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
@@ -385,7 +392,6 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         campaign.RemoveBase(owner);
         foreach (var craft in owner.Crafts)
             ((ICampaignCraftRemoval)this).Removed(rules.Crafts.GetExternalId(craft.Rule), craft.Id, null);
-        _destroyedBase = (owner.Id, owner.Name, missiles);
     }
 
     private (int Id, string Name, bool Missiles)? _destroyedBase;

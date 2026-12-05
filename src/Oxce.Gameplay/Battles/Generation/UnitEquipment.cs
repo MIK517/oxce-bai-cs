@@ -123,6 +123,16 @@ internal sealed class UnitEquipment
     }
 
     /// <summary>
+    /// <c>removeSpecialWeapons</c> then <c>setSpecialWeapon(save, false)</c>, for a unit whose armor changed in the next stage: the old special built-in items leave the battle (with the ammunition
+    /// loaded in them) and the armor's, the soldier type's and the others are made again with new item IDs.
+    /// </summary>
+    public void ReplaceSpecialWeapons(BattleUnit unit, RuntimeBattleUnitRule? unitRule, string soldierType)
+    {
+        _battle.RemoveSpecialWeapons(unit);
+        SetSpecialWeapon(unit, unitRule, soldierType);
+    }
+
+    /// <summary>
     /// SavedBattleGame::load's units' second pass, BattleUnit::setSpecialWeapon with updateFromSave: a unit the save gave
     /// special built-in items gets only the armor's self-destruct item it lacks (for older saves), which takes the first
     /// slot (the reference's index starts at 0; the item there stays owned, out of the unit's slots); a unit without any

@@ -27,9 +27,6 @@ internal sealed partial class BattleState
     /// <summary><c>TileEngine::invalid</c> and what <c>getTileCoords(-1)</c> answers.</summary>
     private static readonly BattlePosition InvalidPosition = new(-1, -1, -1);
 
-    /// <summary><c>SpecialTileType</c> START_POINT: the floor of the tiles the X-COM craft's units start on.</summary>
-    private const int StartPointTile = 1;
-
     private UnitEquipment AiEquipment => _pickUpEquipment ??= new UnitEquipment(this, RequiredRules, Seedless);
 
     /// <summary><c>SavedBattleGame::getTileCoords</c> of a tile the unit was last spotted on; the invalid position for none.</summary>

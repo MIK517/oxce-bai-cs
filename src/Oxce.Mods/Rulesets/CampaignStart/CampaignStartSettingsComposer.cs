@@ -21,13 +21,15 @@ internal static class CampaignStartSettingsComposer
     public static CampaignStartSettings Compose(ModLoadPlan plan, RulesetCompositionOptions options)
         => Compose(RulesetDocumentCatalog.Parse(plan, options), options);
 
-    public static CampaignStartSettings Compose(RulesetDocumentCatalog documents, RulesetCompositionOptions options)
+    public static CampaignStartSettings Compose(RulesetDocumentCatalog documents, RulesetCompositionOptions options,
+        IReadOnlyList<string>? psiRequirements = null)
     {
         var builder = new CampaignStartSettingsBuilder();
         foreach (var document in documents.Documents)
         {
             Apply(builder, document.Root);
         }
+        if (psiRequirements is not null) builder.Debriefing = builder.Debriefing with { PsiRequirements = psiRequirements };
         return new CampaignStartSettings(builder);
     }
 
@@ -152,6 +154,7 @@ internal static class CampaignStartSettingsComposer
         ApplyInterception(root, b.Interception);
         ApplyMonthly(root, b.Monthly);
         b.Combat = ApplyCombat(root, b.Combat);
+        b.Debriefing = ApplyDebriefing(root, b.Debriefing);
         // Mod::loadFile: the constants section, a mapping or (the backward compatible form) a sequence of mappings.
         if (root.TryGet("constants", out var constants))
             foreach (var node in constants is YamlSequenceNode list ? list.Items : [constants!])
@@ -239,6 +242,61 @@ internal static class CampaignStartSettingsComposer
             };
         }
         return root.TryGet("hitChancesTable", out var table) ? combat with { HitChancesTable = ReadHitChances(table!) } : combat;
+    }
+
+    private static readonly string[] StatStringConditions =
+        ["psiStrength", "psiSkill", "bravery", "strength", "firing", "reactions", "stamina", "tu", "health", "throwing", "melee", "psiTraining", "manaPool"];
+
+    // Mod::loadFile's debriefing globals. missionRatings is read as monthlyRatings is; statStrings are appended in load order
+    // (StatString::load: the conditions come in the fixed order above, each [minimum, maximum] defaulting to 0 and 255, a null entry keeping the default).
+    private static CampaignDebriefingSettings ApplyDebriefing(YamlMappingNode root, CampaignDebriefingSettings current)
+    {
+        var debriefing = current with
+        {
+            GiveScoreAlsoForResearchedArtifacts = Read(root, "giveScoreAlsoForResearchedArtifacts", current.GiveScoreAlsoForResearchedArtifacts),
+            SoldiersPerSergeant = Read(root, "soldiersPerSergeant", current.SoldiersPerSergeant),
+            SoldiersPerCaptain = Read(root, "soldiersPerCaptain", current.SoldiersPerCaptain),
+            SoldiersPerColonel = Read(root, "soldiersPerColonel", current.SoldiersPerColonel),
+            SoldiersPerCommander = Read(root, "soldiersPerCommander", current.SoldiersPerCommander),
+        };
+        if (root.TryGet("mana", out var mana) && mana is YamlMappingNode manaSettings)
+            debriefing = debriefing with
+            {
+                ManaTrainingPrimary = Read(manaSettings, "trainingPrimary", debriefing.ManaTrainingPrimary),
+                ManaTrainingSecondary = Read(manaSettings, "trainingSecondary", debriefing.ManaTrainingSecondary),
+                ReplenishManaAfterMission = Read(manaSettings, "replenishAfterMission", debriefing.ReplenishManaAfterMission),
+            };
+        if (root.TryGet("health", out var health) && health is YamlMappingNode healthSettings)
+            debriefing = debriefing with { ReplenishHealthAfterMission = Read(healthSettings, "replenishAfterMission", debriefing.ReplenishHealthAfterMission) };
+        if (root.TryGet("missionRatings", out var ratings))
+            debriefing = debriefing with
+            {
+                MissionRatings = Array.AsReadOnly(YamlValueReader.ReadMap(ratings!, YamlValueReader.ReadInt32, YamlValueReader.ReadString)
+                    .Select(static pair => new CampaignMonthlyRating(pair.Key, pair.Value)).ToArray()),
+            };
+        if (root.TryGet("statStrings", out var strings) && strings is YamlSequenceNode sequence)
+        {
+            var all = new List<CampaignStatString>(debriefing.StatStrings);
+            foreach (var item in sequence.Items)
+            {
+                if (item is not YamlMappingNode entry) continue;
+                var conditions = new List<CampaignStatStringCondition>();
+                foreach (var stat in StatStringConditions)
+                {
+                    if (!entry.TryGet(stat, out var node)) continue;
+                    int minimum = 0, maximum = 255;
+                    if (node is YamlSequenceNode bounds)
+                    {
+                        if (bounds.Items.Count > 0 && bounds.Items[0] is not YamlNullNode) minimum = YamlValueReader.ReadInt32(bounds.Items[0]);
+                        if (bounds.Items.Count > 1 && bounds.Items[1] is not YamlNullNode) maximum = YamlValueReader.ReadInt32(bounds.Items[1]);
+                    }
+                    conditions.Add(new CampaignStatStringCondition(stat, minimum, maximum));
+                }
+                all.Add(new CampaignStatString(Read(entry, "string", string.Empty), Array.AsReadOnly(conditions.ToArray())));
+            }
+            debriefing = debriefing with { StatStrings = Array.AsReadOnly(all.ToArray()) };
+        }
+        return debriefing;
     }
 
     private const int HitChanceTableSize = 40 * 61;
