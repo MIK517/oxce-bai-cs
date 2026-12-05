@@ -3,6 +3,7 @@ using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 
 namespace Oxce.CompatibilityTests;
@@ -40,11 +41,7 @@ public sealed class BattleNextStageTests
         .Replace("  - type: ENV_FLOAT\n", $"  - type: ENV_STAGE\n    armorTransformations: {{{transformations}}}\n  - type: ENV_FLOAT\n", StringComparison.Ordinal)
         .Replace("  - type: FLOAT_SUIT\n    movementType: 3\n", "  - type: FLOAT_SUIT\n    movementType: 3\n    stats: {tu: 5}\n    frontArmor: 7\n", StringComparison.Ordinal);
 
-    internal static BattleItem Floor(Arena arena, int x, int y, int z = 0)
-    {
-        var item = arena.Battle.AddItemOnTile(BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "GUN"), At(x, y, z));
-        return item;
-    }
+    internal static BattleItem Floor(Arena arena, int x, int y, int z = 0) => PutItem(arena, "GUN", x, y, z);
 
     private static int Ids(IEnumerable<BattleItem> items, BattleItem wanted) => items.Count(item => item.Id == wanted.Id);
 
@@ -52,7 +49,7 @@ public sealed class BattleNextStageTests
     public void AWonStageKeepsTheLivingAndTheirThingsAndTakesTheRecoverableItemsOnAndTheBodiesHome()
     {
         var arena = Areas();
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         var onTheFloor = Floor(arena, 3, 3);
         var body = Floor(arena, 4, 4);
         body.CorpseUnitId = arena.Alien.Id;
@@ -117,7 +114,7 @@ public sealed class BattleNextStageTests
     public void ALoadedWeaponAndItsAmmoGoTogether()
     {
         var arena = Areas();
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         var gun = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "GUN");
         var clip = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "CLIP");
         arena.Battle.AddItemOnTile(gun, At(6, 6));
@@ -185,7 +182,7 @@ public sealed class BattleNextStageTests
     public void AUnitPastItsOutThresholdFallsAndItsThingsAreSortedLikeTheFloorsItems()
     {
         var arena = Areas();
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         var carried = arena.Battle.InventoryOf(arena.Soldier).Select(static item => item.Id).Order().ToArray();
         arena.Soldier.StunLevel = arena.Soldier.Health;
         // Another soldier is left to be placed on the new map.

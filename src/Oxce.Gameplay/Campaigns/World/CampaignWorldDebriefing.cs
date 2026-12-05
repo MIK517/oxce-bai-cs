@@ -56,18 +56,13 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         if (battleUfo.Status == UfoStatus.Landed && !aborted && anySurvivor && campaign.MonthsPassed > -1)
         {
             // The retaliation and the damage's interrupt roll run on overlays first, with the stream put back.
-            var state = campaign.Random.State;
-            try
+            return campaign.Random.WithStreamRestored(() =>
             {
                 var forecast = new InterceptionWorld(this, forecast: true, []);
                 var craftBase = campaign.BaseStates.FirstOrDefault(static owner => owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true }));
                 LandedUfoLoss(forecast, CreateInterceptionUfo(battleUfo), craftBase?.Id ?? -1);
                 return forecast.Reason;
-            }
-            finally
-            {
-                campaign.Random.Restore(state);
-            }
+            });
         }
         return null;
     }
@@ -212,13 +207,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
     void ICampaignDebriefingWorld.RemoveLostBase(int baseId)
     {
         if (campaign.MonthsPassed == -1) return;
-        var rules = campaign.Content.RuntimeRules;
-        var owner = campaign.BaseStates.Single(candidate => candidate.Id == baseId);
-        StopHuntingBaseCrafts(owner);
-        _interceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
-        _pendingInterceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
-        campaign.RemoveBase(owner);
-        foreach (var craft in owner.Crafts) ((ICampaignCraftRemoval)this).Removed(rules.Crafts.GetExternalId(craft.Rule), craft.Id, null);
+        RemoveBaseAndCrafts(campaign.BaseStates.Single(candidate => candidate.Id == baseId));
     }
 
     /// <summary>

@@ -7,6 +7,7 @@ using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleNextStageTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -187,7 +188,7 @@ public sealed class BattleNextStageStageTests
     public void AnUnresearchedItemGoesHomeEvenWhereTheBattleIsWonAndTheStageTakesTheResearchedOnes()
     {
         var arena = Areas();
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         var secret = Floor(arena, 3, 3);
         var plain = Floor(arena, 4, 4);
 

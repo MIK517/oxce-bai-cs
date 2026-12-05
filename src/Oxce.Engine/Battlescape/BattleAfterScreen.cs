@@ -345,8 +345,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
         }
         foreach (var button in Buttons())
         {
-            Frame.FillRectangle(WindowX + button.X, WindowY + ButtonsY, button.Width, ButtonHeight, BattleUiContext.Color.Frame);
-            Text(button.Label, WindowX + button.X + 4, WindowY + ButtonsY + 2);
+            DrawButton(WindowX + button.X, WindowY + ButtonsY, button.Width, ButtonHeight, button.Label, 2);
         }
         if (Message.Length != 0) Text(Message, WindowX + 16, WindowY + 164, BattleUiContext.Color.Orange);
     }

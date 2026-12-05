@@ -5,6 +5,7 @@ using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleNextStageTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -19,22 +20,12 @@ public sealed class BattleNextStageAdoptionTests
 {
     private const string Body = "    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n";
 
-    private const string Data = "    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n";
-
     private const int Soldier = BattleState.MaximumSoldierId;
 
     private static Arena Stages(string extra = "", Func<string, string>? rules = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, string mission = "ABORT_STAGE") =>
         Areas(mission, extraDeployments: extra, rules: rules, adjust: adjust);
 
     private static string Mission(string type, string nextStage) => $"  - type: {type}\n    nextStage: {nextStage}\n    race: RACE_TEST\n{Body}{Data}";
-
-    private static void Win(Arena arena)
-    {
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
-        Assert.True(arena.Battle.CloseFirstTurn());
-    }
-
-    private static BattleState Live(Arena arena) => arena.Campaign.GetQuery<IBattleQuery>() is CampaignBattles battles ? battles.Battle! : throw new InvalidOperationException();
 
     [Fact]
     public void TheSoldiersArePlacedOnTheNewMapWithTheirNewTurnAndTheStageIsMannedByNewAliens()
@@ -105,7 +96,7 @@ public sealed class BattleNextStageAdoptionTests
     public void TheItemsThatCameAlongLieOnTheCraftTileAndABodyLiesThereToo()
     {
         var arena = Stages();
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         var floor = Floor(arena, 3, 3);
         // An unconscious soldier lying in the field: his body goes on with the soldiers (a dead one goes home), and he lies on the craft tile of the new stage.
         var lying = Xcom(arena, Soldier + 51, 20, 20);

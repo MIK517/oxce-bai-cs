@@ -128,15 +128,7 @@ internal sealed class UnitEquipment
     /// </summary>
     public void ReplaceSpecialWeapons(BattleUnit unit, RuntimeBattleUnitRule? unitRule, string soldierType)
     {
-        foreach (var id in unit.SpecialWeaponIds.ToArray())
-        {
-            if (_battle.FindItem(id) is not { } special) continue;
-            // setOwner(nullptr) stops it being a special weapon, so that removeItem can remove it.
-            BattleState.MoveToOwner(special, null);
-            special.IsSpecialWeapon = false;
-            _battle.RemoveItem(special);
-        }
-        unit.SpecialWeaponIds.Clear();
+        _battle.RemoveSpecialWeapons(unit);
         SetSpecialWeapon(unit, unitRule, soldierType);
     }
 

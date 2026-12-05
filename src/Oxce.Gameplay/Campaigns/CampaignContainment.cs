@@ -49,8 +49,11 @@ public sealed partial class CampaignState : IContainmentQuery
 
     /// <summary><c>Base::getUsedContainment</c> with <c>onlyExternal</c>: the aliens in transfer and the interrogations, not the stores'.</summary>
     private int ExternalContainment(BaseState owner, int prisonType) =>
-        owner.Transfers.Where(transfer => !transfer.Delivered && transfer.Kind == CampaignTransferKind.Item && _content.RuntimeRules.Items.GetRequiredValue(transfer.RuleId) is { IsAlien: true } rule && rule.PrisonType == prisonType)
-            .Sum(transfer => transfer.Quantity) + owner.Research.Count(project => HeldAlien(project, prisonType) is not null);
+        owner.Transfers.Where(transfer => IsPrisonerTransfer(transfer, prisonType)).Sum(transfer => transfer.Quantity) + owner.Research.Count(project => HeldAlien(project, prisonType) is not null);
+
+    /// <summary>Whether the transfer is an undelivered live alien item of the prison type.</summary>
+    private bool IsPrisonerTransfer(TransferSnapshot transfer, int prisonType) =>
+        !transfer.Delivered && transfer.Kind == CampaignTransferKind.Item && _content.RuntimeRules.Items.GetRequiredValue(transfer.RuleId) is { IsAlien: true } rule && rule.PrisonType == prisonType;
 
     /// <summary>The live alien item a research project holds, when it is of the prison type (<c>isHoldingNeededItem</c>, <c>isAlien</c>, <c>getPrisonType</c>).</summary>
     private (string Id, RuntimeItemRule Rule)? HeldAlien(ResearchProjectState project, int prisonType)
@@ -163,8 +166,7 @@ public sealed partial class CampaignState : IContainmentQuery
         foreach (var (id, quantity) in picks)
         {
             var handle = rules.Items.GetRequired(id);
-            var left = owner.Items[handle] - quantity;
-            if (left == 0) owner.Items.Remove(handle); else owner.Items[handle] = left;
+            TakeFromStores(owner, handle, quantity);
             // A killed alien leaves its corpse when the armor's corpse is recoverable.
             if (!command.Sell && rules.Units.TryGet(id, out var unit) && rules.Units[unit].Value.Armor is { } armor && rules.Armors[armor].Value.CorpseGeoscape is { } corpse &&
                 rules.Items[corpse].Value is { Recoverable: true, CorpseRecoverable: true })
@@ -194,7 +196,7 @@ public sealed partial class CampaignState : IContainmentQuery
         for (var index = 0; index < owner.Transfers.Count;)
         {
             var transfer = owner.Transfers[index];
-            if (!transfer.Delivered && transfer.Kind == CampaignTransferKind.Item && rules.Items.GetRequiredValue(transfer.RuleId) is { IsAlien: true } rule && rule.PrisonType == decision.PrisonType)
+            if (IsPrisonerTransfer(transfer, decision.PrisonType))
             {
                 AddToStores(owner, rules.Items.GetRequired(transfer.RuleId), transfer.Quantity);
                 owner.Transfers.RemoveAt(index);

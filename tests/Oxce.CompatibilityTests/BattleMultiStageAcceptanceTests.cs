@@ -9,6 +9,7 @@ using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleNextStageTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -21,19 +22,9 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleMultiStageAcceptanceTests
 {
-    private const string Body = "    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n";
-
-    private const string Data = "    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n";
-
-    private const string Soldiers = "soldiers:\n  - type: RECRUIT\n    statCaps: {tu: 60, health: 40, strength: 40, stamina: 40, bravery: 100, reactions: 100, firing: 100, throwing: 100, melee: 100, psiSkill: 100, psiStrength: 100, mana: 100}\n";
-
     private static Arena TwoStages(string lastStage = "", string cutscenes = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null) =>
         Areas("MULTI", extraDeployments: $"  - type: MULTI\n    nextStage: LAST\n{Body}{Data}  - type: LAST\n{Body}{lastStage}{Data}",
             rules: rules => rules + "\n" + Soldiers + cutscenes, adjust: adjust);
-
-    private static BattleState Live(Arena arena) => arena.Campaign.GetQuery<IBattleQuery>() is CampaignBattles battles ? battles.Battle! : throw new InvalidOperationException();
-
-    private static int Stored(Arena arena, string item) => arena.Campaign.Capture().Bases[0].Items.GetValueOrDefault(item);
 
     /// <summary>The soldier in the exit and an item on the entrance, the exit and the field; the alien lives, so the items go by their tile.</summary>
     private static (BattleItem Entrance, BattleItem Exit, BattleItem Field) AbortFromTheExit(Arena arena)

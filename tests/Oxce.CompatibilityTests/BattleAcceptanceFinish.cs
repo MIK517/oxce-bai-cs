@@ -22,16 +22,12 @@ internal static class BattleAcceptanceFinish
     internal sealed record Outcome(string Label, string Ended, bool Aborted, bool Success, int Score, string Rating, int Soldiers, int Dead, int Rows, int Recovered, int Decisions, bool Reloaded);
 
     /// <summary>The cost of <see cref="FinishBattle"/> in microseconds in the build that ran (<c>Build</c>), for a battle of <c>Tiles</c> tiles and <c>Units</c> units.</summary>
-    internal sealed record Timing(string Label, string Build, string Ended, int Tiles, int Units, double FinishUs);
+    internal sealed record Timing(string Label, string Build, string Ended, int Tiles, int Units, double FinishUs) : BattleAcceptanceTurns.ILabelledTiming;
 
     /// <summary>The cost of generating a next stage: as the trial the command makes first and as the whole command (which makes it again for real).</summary>
-    internal sealed record StageTiming(string Label, string Build, double TrialUs, double FinishUs);
+    internal sealed record StageTiming(string Label, string Build, double TrialUs, double FinishUs) : BattleAcceptanceTurns.ILabelledTiming;
 
-#if DEBUG
-    private const string Build = "Debug";
-#else
-    private const string Build = "Release";
-#endif
+    private const string Build = BattleAcceptanceTurns.Build;
 
     /// <summary>
     /// Aborts the battle when no outcome is recorded and finishes it. <paramref name="emit"/> writes the campaign as a save and <paramref name="load"/> reads it back; a null <paramref name="load"/>
@@ -282,14 +278,8 @@ internal static class BattleAcceptanceFinish
         lock (BattleAcceptanceTurns.Gate)
         {
             Directory.CreateDirectory(TestFixtures.RepositoryPath("artifacts"));
-            BattleAcceptanceTurns.Merge(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-finish.json"),
-                static () => new Dictionary<string, Outcome>(), items => { items[outcome.Label] = outcome; return items.OrderBy(static item => item.Key, StringComparer.Ordinal).ToDictionary(); });
-            BattleAcceptanceTurns.Merge(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-finish-timings.json"), static () => new List<Timing>(), items =>
-            {
-                items.RemoveAll(existing => existing.Label == outcome.Label && existing.Build == Build);
-                items.Add(new Timing(outcome.Label, Build, outcome.Ended, tiles, units, microseconds));
-                return [.. items.OrderBy(static item => item.Label, StringComparer.Ordinal).ThenBy(static item => item.Build, StringComparer.Ordinal)];
-            });
+            BattleAcceptanceTurns.RecordOutcome(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-finish.json"), outcome.Label, outcome);
+            BattleAcceptanceTurns.RecordTiming(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-finish-timings.json"), new Timing(outcome.Label, Build, outcome.Ended, tiles, units, microseconds));
         }
         return outcome;
     }
@@ -300,12 +290,7 @@ internal static class BattleAcceptanceFinish
         lock (BattleAcceptanceTurns.Gate)
         {
             Directory.CreateDirectory(TestFixtures.RepositoryPath("artifacts"));
-            BattleAcceptanceTurns.Merge(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-stage-timings.json"), static () => new List<StageTiming>(), items =>
-            {
-                items.RemoveAll(existing => existing.Label == label && existing.Build == Build);
-                items.Add(new StageTiming(label, Build, trialMicroseconds, finishMicroseconds));
-                return [.. items.OrderBy(static item => item.Label, StringComparer.Ordinal).ThenBy(static item => item.Build, StringComparer.Ordinal)];
-            });
+            BattleAcceptanceTurns.RecordTiming(TestFixtures.RepositoryPath("artifacts", "private-battle-acceptance-stage-timings.json"), new StageTiming(label, Build, trialMicroseconds, finishMicroseconds));
         }
     }
 }

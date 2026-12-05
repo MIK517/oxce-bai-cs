@@ -177,10 +177,7 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
             if (!_finishPending) FinishFirstTurn(result);
         }
         if (_finishPending)
-        {
-            if (BattleEnding.Finish(Context, out var refusal) is { } next) Context.Screens.Replace(next);
-            else Message = refusal;
-        }
+            FinishBattleOrShowRefusal();
     }
 
     private void FinishFirstTurn(CampaignCommandResult result)

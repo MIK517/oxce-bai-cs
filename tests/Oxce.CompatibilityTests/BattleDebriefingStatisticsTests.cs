@@ -4,6 +4,7 @@ using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -15,48 +16,17 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleDebriefingStatisticsTests
 {
-    private const string Soldiers = "soldiers:\n  - type: RECRUIT\n    statCaps: {tu: 60, health: 40, strength: 40, stamina: 40, bravery: 100, reactions: 100, firing: 100, throwing: 100, melee: 100, psiSkill: 100, psiStrength: 100, mana: 100}\n";
-
     private const string Medal = "\ncommendations:\n  - type: STR_MEDAL_FIRST\n    criteria: {totalMissions: [1]}\n";
-
-    private static Func<CampaignSnapshot, CampaignSnapshot> WithSoldier(Func<SoldierPersonalState, SoldierPersonalState> change) => snapshot =>
-        snapshot with
-        {
-            Bases =
-            [
-                snapshot.Bases[0] with
-                {
-                    Soldiers = [snapshot.Bases[0].Soldiers[0] with { Personal = change(snapshot.Bases[0].Soldiers[0].Personal!) }, .. snapshot.Bases[0].Soldiers.Skip(1)],
-                },
-                .. snapshot.Bases.Skip(1),
-            ],
-        };
-
-    private static Func<CampaignSnapshot, CampaignSnapshot> WithOptions(Func<CampaignOptions, CampaignOptions> change, Func<CampaignSnapshot, CampaignSnapshot>? next = null) =>
-        snapshot => (next?.Invoke(snapshot) ?? snapshot) with { Options = change((next?.Invoke(snapshot) ?? snapshot).Options) };
 
     private static Arena Open(string extra = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, Func<string, string>? edit = null, int alienValue = 0) =>
         Areas("ABORT_PLAIN", rules: text => (edit ?? (static rules => rules))(WithAlien(text + "\n" + Soldiers + extra, alienValue)), adjust: adjust);
 
     private static string WithAlien(string rules, int value) => value == 0 ? rules : Replaced(rules, "  - type: ALIEN\n    armor", $"  - type: ALIEN\n    value: {value}\n    armor");
 
-    private static BattleDebriefing Done(Arena arena, bool abort = false)
-    {
-        if (abort) arena.Battle.AbortMission();
-        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
-        var debriefing = BattleDebriefing.PrepareToUnits(arena.Campaign, arena.Battle);
-        debriefing.ProcessUnits();
-        debriefing.ProcessAfterUnits();
-        debriefing.ProcessStatistics();
-        return debriefing;
-    }
-
-    private static SoldierPersonalState Personal(Arena arena, BattleUnit soldier) => arena.Campaign.BattleSoldier(soldier.SoldierId!.Value)!.Personal;
+    private static BattleDebriefing Done(Arena arena, bool abort = false) => RunDebriefing(arena, DebriefStage.Statistics, abort);
 
     private static BattleUnitKillSnapshot Kill(int id, int turn, BattleUnitStatus status = BattleUnitStatus.Dead, BattleFaction faction = BattleFaction.Hostile, int mission = 0) =>
         new() { Id = id, Turn = turn, Status = (int)status, Faction = (int)faction, Mission = mission };
-
-    private static void KillByXcom(BattleUnit alien) => (alien.Status, alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
 
     // ---- the score ----
 
@@ -189,10 +159,7 @@ public sealed class BattleDebriefingStatisticsTests
     }
 
     private static Arena AlienArena(int alienValue = 0) => Open("\nfacilities:\n  - type: PRISON\n    mapName: LOGISTICS\n    aliens: 2\nresearch:\n  - name: ALIEN\n    cost: 1\n",
-        adjust: static snapshot => snapshot with
-        {
-            Bases = [snapshot.Bases[0] with { Facilities = [.. snapshot.Bases[0].Facilities, new FacilitySnapshot("PRISON", 5, 5, 0, 0, false, false, false)] }, .. snapshot.Bases.Skip(1)],
-        },
+        adjust: WithPrisonFacility,
         edit: static rules => Replaced(rules, "  - type: AMP\n", "  - type: AMP\n  - type: ALIEN\n    liveAlien: true\n    prisonType: 0\n"), alienValue: alienValue);
 
     [Fact]

@@ -9,6 +9,9 @@ internal readonly record struct ActiveSoldier(int Id, string SoldierType, Soldie
 /// </summary>
 public sealed partial class CampaignState
 {
+    /// <summary><c>Soldier::promoteRank</c>'s test on the type's ranks: a type with no rank names has no top rank, otherwise the soldier must be below the highest rank the type defines.</summary>
+    internal static bool BelowTopRank(IReadOnlyList<string> rankStrings, int rank) => rankStrings.Count == 0 || rank < rankStrings.Count - 1;
+
     /// <summary><c>Region::addActivityXcom</c> and <c>Country::addActivityXcom</c>: the points go to the month's score (the last entry); -1 is no region or country.</summary>
     internal void AddActivityXcom(int regionIndex, int countryIndex, int points)
     {
@@ -116,7 +119,7 @@ public sealed partial class CampaignState
         {
             // Soldier::promoteRank: nothing for a rule that forbids it or a soldier at his type's highest rank.
             var rule = rules.Soldiers.GetRequiredValue(soldier.SoldierType);
-            if (!rule.AllowPromotion || rule.RankStrings.Count != 0 && soldier.Personal.Rank >= rule.RankStrings.Count - 1) return;
+            if (!rule.AllowPromotion || !BelowTopRank(rule.RankStrings, soldier.Personal.Rank)) return;
             ChangeActiveSoldier(soldier.Id, personal => personal with { Rank = personal.Rank + 1 });
             if (soldier.Personal.Rank + 1 > RankSquaddie) recentlyPromoted.Add(soldier.Id);
         }
@@ -151,7 +154,7 @@ public sealed partial class CampaignState
         {
             var rankStrings = rules.Soldiers.GetRequiredValue(soldier.SoldierType).RankStrings;
             // A soldier at the highest rank his type defines has nobody above him to be promoted to.
-            var matching = soldier.Personal.Rank == rank && !(rankStrings.Count != 0 && rank >= rankStrings.Count - 1);
+            var matching = soldier.Personal.Rank == rank && BelowTopRank(rankStrings, rank);
             if (!matching) continue;
             var score = SoldierScore(soldier.Personal);
             if (score > highestScore && (!Options.FieldPromotions || participants.Contains(soldier.Id)))

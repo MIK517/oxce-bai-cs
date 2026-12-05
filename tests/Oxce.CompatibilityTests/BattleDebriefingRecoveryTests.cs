@@ -4,6 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -17,8 +18,6 @@ namespace Oxce.CompatibilityTests;
 public sealed class BattleDebriefingRecoveryTests
 {
     private const string Amp = "  - type: AMP\n    battleType: 9\n";
-
-    private const string Prison = "\nfacilities:\n  - type: PRISON\n    mapName: LOGISTICS\n    aliens: 2\n";
 
     private const string Research = "\nresearch:\n  - name: RES_ART\n    cost: 1\n  - name: ALIEN\n    cost: 1\n";
 
@@ -34,9 +33,8 @@ public sealed class BattleDebriefingRecoveryTests
 
     private static string WithUnits(string rules, string units) => units.Length == 0 ? rules : Replaced(rules, "units:\n", "units:\n" + units);
 
-    private static Func<CampaignSnapshot, CampaignSnapshot> WithPrison(bool enforced = false) => snapshot => snapshot with
+    private static Func<CampaignSnapshot, CampaignSnapshot> WithPrison(bool enforced = false) => snapshot => WithPrisonFacility(snapshot) with
     {
-        Bases = [snapshot.Bases[0] with { Facilities = [.. snapshot.Bases[0].Facilities, new FacilitySnapshot("PRISON", 5, 5, 0, 0, false, false, false)] }, .. snapshot.Bases.Skip(1)],
         Options = snapshot.Options with { StorageLimitsEnforced = enforced },
     };
 
@@ -44,11 +42,7 @@ public sealed class BattleDebriefingRecoveryTests
     {
         public int Stored(string item) => Arena.Campaign.Capture().Bases.Single(owner => owner.Id == Base.Id).Items.GetValueOrDefault(item);
 
-        public (int Quantity, int Score) Stat(string name)
-        {
-            var stat = Debriefing.Stats.First(candidate => candidate.Item == name);
-            return (stat.Quantity, stat.Score);
-        }
+        public (int Quantity, int Score) Stat(string name) => BattleOutcomeTestSupport.Stat(Debriefing, name);
 
         public void Recover(params BattleItem[] items) => Debriefing.RecoverItems(items, Base, Craft);
 
@@ -59,19 +53,13 @@ public sealed class BattleDebriefingRecoveryTests
 
     private static Recovery Start(Arena arena)
     {
-        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
-        var debriefing = BattleDebriefing.PrepareToUnits(arena.Campaign, arena.Battle);
+        var debriefing = RunDebriefing(arena.Campaign, arena.Battle, DebriefStage.ToUnits);
         var owner = arena.Campaign.BaseStates.Single(candidate => candidate.Id == debriefing.Site.BaseId);
         var craft = owner.Crafts.Find(candidate => candidate.Id == debriefing.Site.CraftId && arena.Rules.Crafts.GetExternalId(candidate.Rule) == debriefing.Site.CraftType);
         return new Recovery(arena, debriefing, owner, craft);
     }
 
-    private static BattleItem Item(Arena arena, string type, Action<BattleItem>? set = null)
-    {
-        var item = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), type);
-        set?.Invoke(item);
-        return arena.Battle.AddItemOnTile(item, new BattlePosition(20, 20, 0));
-    }
+    private static BattleItem Item(Arena arena, string type, Action<BattleItem>? set = null) => PutItem(arena, type, set: set);
 
     private static BattleItem Body(Arena arena, BattleUnit unit, string type = "CORPSE") => Item(arena, type, item => item.CorpseUnitId = unit.Id);
 
@@ -296,7 +284,7 @@ public sealed class BattleDebriefingRecoveryTests
     {
         foreach (var (enforced, prisoners, state) in new[] { (false, 2, 0), (true, 2, 0), (true, 3, 2) })
         {
-            var arena = Open(LiveAlien, extra: Prison + Research, adjust: WithPrison(enforced), edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor", "  - type: ALIEN\n    value: 7\n    armor"));
+            var arena = Open(LiveAlien, extra: SimplePrison + Research, adjust: WithPrison(enforced), edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor", "  - type: ALIEN\n    value: 7\n    armor"));
             var recovery = Start(arena);
             var prison = arena.Rules.Items.GetRequired("ALIEN");
             recovery.Base.Items[prison] = prisoners - 1;
@@ -312,11 +300,11 @@ public sealed class BattleDebriefingRecoveryTests
     public void ALiveAlienScoresDoubleWhenTheModGivesTheScoreForResearchedTopicsAndTenWhenItHasNoResearchTopic()
     {
         string Edit(string rules) => Replaced(rules, "  - type: ALIEN\n    armor", "  - type: ALIEN\n    value: 7\n    armor");
-        var given = Open(LiveAlien, extra: Prison + Research + "giveScoreAlsoForResearchedArtifacts: true\n", edit: Edit, adjust: snapshot => WithPrison()(snapshot) with { CompletedResearch = ["ALIEN"] });
+        var given = Open(LiveAlien, extra: SimplePrison + Research + "giveScoreAlsoForResearchedArtifacts: true\n", edit: Edit, adjust: snapshot => WithPrison()(snapshot) with { CompletedResearch = ["ALIEN"] });
         var researched = Start(given);
         researched.Debriefing.RecoverAlien(given.Alien, researched.Base, researched.Craft);
         Assert.Equal(14, researched.Stat("STR_LIVE_ALIENS_RECOVERED").Score);
-        var none = Open(LiveAlien, extra: Prison, edit: Edit, adjust: WithPrison());
+        var none = Open(LiveAlien, extra: SimplePrison, edit: Edit, adjust: WithPrison());
         var topicless = Start(none);
         topicless.Debriefing.RecoverAlien(none.Alien, topicless.Base, topicless.Craft);
         Assert.Equal(10, topicless.Stat("STR_LIVE_ALIENS_RECOVERED").Score);
@@ -326,7 +314,7 @@ public sealed class BattleDebriefingRecoveryTests
     public void AResearchProjectHoldingALiveAlienStillOccupiesAContainmentCell()
     {
         const string Held = "\nresearch:\n  - name: ALIEN\n    cost: 1\n    needItem: true\n    destroyItem: true\n";
-        var arena = Open(LiveAlien, extra: Prison + Held, adjust: WithPrison(enforced: true));
+        var arena = Open(LiveAlien, extra: SimplePrison + Held, adjust: WithPrison(enforced: true));
         var recovery = Start(arena);
         recovery.Base.Items[arena.Rules.Items.GetRequired("ALIEN")] = 1;
         recovery.Base.Research.Add(new CampaignState.ResearchProjectState(arena.Rules.Research.GetRequired("ALIEN"), 0, 0, 10));
@@ -339,7 +327,7 @@ public sealed class BattleDebriefingRecoveryTests
     [Fact]
     public void AnAlienLeftFromThePreviousStageIsRecoveredOnlyWhenItIsAliveAndStunnedPastItsHealth()
     {
-        var arena = Open(LiveAlien, extra: Prison, adjust: WithPrison());
+        var arena = Open(LiveAlien, extra: SimplePrison, adjust: WithPrison());
         var recovery = Start(arena);
         (arena.Alien.Status, arena.Alien.Health, arena.Alien.StunLevel) = (BattleUnitStatus.IgnoreMe, 10, 10);
         recovery.Recover(Body(arena, arena.Alien));
@@ -352,13 +340,13 @@ public sealed class BattleDebriefingRecoveryTests
     [Fact]
     public void ALiveAlienScoresTenWhenItsResearchIsDoneAndSurrenderedWhenItGaveUpOrTheBattleWasWonBySurrender()
     {
-        var done = Open(LiveAlien, extra: Prison + Research, adjust: snapshot => WithPrison()(snapshot) with { CompletedResearch = ["ALIEN"] });
+        var done = Open(LiveAlien, extra: SimplePrison + Research, adjust: snapshot => WithPrison()(snapshot) with { CompletedResearch = ["ALIEN"] });
         var recovery = Start(done);
         done.Alien.IsSurrendering = true;
         recovery.Debriefing.RecoverAlien(done.Alien, recovery.Base, recovery.Craft);
         Assert.Equal((1, 10, 1), (recovery.Stat("STR_LIVE_ALIENS_SURRENDERED").Quantity, recovery.Stat("STR_LIVE_ALIENS_SURRENDERED").Score, recovery.Stored("ALIEN")));
         // A unit that is out is not surrendered unless the battle's trigger says so.
-        var given = Open(LiveAlien, extra: Prison + Research, adjust: snapshot => WithPrison()(snapshot) with { CompletedResearch = ["ALIEN"] });
+        var given = Open(LiveAlien, extra: SimplePrison + Research, adjust: snapshot => WithPrison()(snapshot) with { CompletedResearch = ["ALIEN"] });
         var other = Start(given);
         given.Alien.Status = BattleUnitStatus.Unconscious;
         given.Alien.IsSurrendering = true;
@@ -373,7 +361,7 @@ public sealed class BattleDebriefingRecoveryTests
     [Fact]
     public void AnAlienNoBaseCanKeepIsKilledAndItsCorpseRecoveredWhileAnotherBasesPrisonKeepsItAsOverfull()
     {
-        var arena = Open(LiveAlien, extra: Prison);
+        var arena = Open(LiveAlien, extra: SimplePrison);
         var recovery = Start(arena);
         arena.Alien.Status = BattleUnitStatus.Unconscious;
         recovery.Recover(Body(arena, arena.Alien));
@@ -382,7 +370,7 @@ public sealed class BattleDebriefingRecoveryTests
             recovery.Stat("STR_LIVE_ALIENS_RECOVERED").Quantity));
 
         // Another base has a prison: the alien goes to this base, which then has none, so it is overfull.
-        var elsewhere = Start(Open(LiveAlien, extra: Prison));
+        var elsewhere = Start(Open(LiveAlien, extra: SimplePrison));
         var prison = elsewhere.Arena.Rules.Facilities.GetRequired("PRISON");
         elsewhere.Arena.Campaign.BaseStates.Add(new CampaignState.BaseState(9, "BASE_B", 0, 0, [new CampaignState.FacilityState(prison, 0, 0, 0, 0, false, false, false)], [], [], [], 0, 0));
         elsewhere.Arena.Alien.Status = BattleUnitStatus.Unconscious;
@@ -393,7 +381,7 @@ public sealed class BattleDebriefingRecoveryTests
     [Fact]
     public void ALiveAlienThatTransformsOnlyTransformsAndOneWithNoLiveItemIsRecoveredAsACivilianOrNotAtAll()
     {
-        var arena = Open(LiveAlien.Replace("liveAlien: true\n", "liveAlien: true\n    recoveryTransformations: {SCRAP: [3]}\n", StringComparison.Ordinal) + "  - type: SCRAP\n", extra: Prison,
+        var arena = Open(LiveAlien.Replace("liveAlien: true\n", "liveAlien: true\n    recoveryTransformations: {SCRAP: [3]}\n", StringComparison.Ordinal) + "  - type: SCRAP\n", extra: SimplePrison,
             adjust: WithPrison());
         var recovery = Start(arena);
         recovery.Debriefing.RecoverAlien(arena.Alien, recovery.Base, recovery.Craft);
@@ -416,7 +404,7 @@ public sealed class BattleDebriefingRecoveryTests
     [Fact]
     public void ACivilianIsRecoveredAsAScientistAnEngineerAnItemOrALiveAlienByItsRecoveryType()
     {
-        Recovery Civil(string type, string items = "  - type: GOODIE\n") => Start(Open(items, extra: Prison, adjust: WithPrison(),
+        Recovery Civil(string type, string items = "  - type: GOODIE\n") => Start(Open(items, extra: SimplePrison, adjust: WithPrison(),
             edit: rules => Replaced(rules, "  - type: ALIEN\n    armor", $"  - type: ALIEN\n    civilianRecoveryType: {type}\n    armor")));
         var engineer = Civil("STR_ENGINEER");
         engineer.Debriefing.RecoverCivilian(engineer.Arena.Alien, engineer.Base, engineer.Craft);
@@ -522,7 +510,7 @@ public sealed class BattleDebriefingRecoveryTests
     [Fact]
     public void ACivilianThatIsALiveAlienLeavesTheBaseOverfullWhenItsPrisonIsFull()
     {
-        var arena = Open("  - type: PRISONER\n    liveAlien: true\n    prisonType: 0\n", extra: Prison, adjust: WithPrison(enforced: true),
+        var arena = Open("  - type: PRISONER\n    liveAlien: true\n    prisonType: 0\n", extra: SimplePrison, adjust: WithPrison(enforced: true),
             edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor", "  - type: ALIEN\n    civilianRecoveryType: PRISONER\n    armor"));
         var recovery = Start(arena);
         recovery.Base.Items[arena.Rules.Items.GetRequired("PRISONER")] = 2;

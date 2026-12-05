@@ -307,20 +307,26 @@ internal sealed partial class BattleDebriefing
                 var special = _rules.Items[bounty].Value.Recovery.SpecialType;
                 if (special > 1 && _recoveryStats.TryGetValue(special, out var row)) AddStat(row.Name, quantity, unchecked(quantity * row.Value));
             }
-            Count(new CustomCounterChange(info.CounterSuccess, true), new CustomCounterChange(deployment.CounterAll, true),
-                new CustomCounterChange(info.DecreaseCounterSuccess, false), new CustomCounterChange(deployment.DecreaseCounterAll, false));
+            Count(SuccessCounters(deployment));
             EventToSpawn = Choose(info.SuccessEvents);
         }
         else if (!Success)
         {
             if (info.UnlockedResearchOnFailure.Id.Length != 0) _campaign.MissionResearch.Grant(info.UnlockedResearchOnFailure.Id, DeploymentId);
-            Count(new CustomCounterChange(deployment.CounterFailure, true), new CustomCounterChange(deployment.CounterAll, true),
-                new CustomCounterChange(deployment.DecreaseCounterFailure, false), new CustomCounterChange(deployment.DecreaseCounterAll, false));
+            Count(FailureCounters(deployment));
             EventToSpawn = Choose(info.FailureEvents);
         }
     }
 
-    private void Count(params CustomCounterChange[] changes)
+    /// <summary>The deployment's counter changes on a success, shared by the forecast of <c>OutcomeRulesReason</c> and the application.</summary>
+    internal static CustomCounterChange[] SuccessCounters(RuntimeAlienDeploymentRule deployment) =>
+        [new(deployment.Debriefing.CounterSuccess, true), new(deployment.CounterAll, true), new(deployment.Debriefing.DecreaseCounterSuccess, false), new(deployment.DecreaseCounterAll, false)];
+
+    /// <summary>The deployment's counter changes on a failure.</summary>
+    internal static CustomCounterChange[] FailureCounters(RuntimeAlienDeploymentRule deployment) =>
+        [new(deployment.CounterFailure, true), new(deployment.CounterAll, true), new(deployment.DecreaseCounterFailure, false), new(deployment.DecreaseCounterAll, false)];
+
+    private void Count(CustomCounterChange[] changes)
     {
         foreach (var change in changes) _campaign.CustomCounters.Apply(change);
     }

@@ -201,7 +201,7 @@ internal sealed partial class BattleDebriefing
             foreach (var item in _battle.Items)
             {
                 if (item.CorpseUnitId != unit.Id) continue;
-                if (item.OwnerUnitId is { } holder) position = _battle.Units.FirstOrDefault(candidate => candidate.Id == holder) is { } carrier ? carrier.Position ?? carrier.SavedPosition : position;
+                if (item.OwnerUnitId is { } holder) position = _battle.UnitById(holder) is { } carrier ? carrier.Position ?? carrier.SavedPosition : position;
                 else if (item.Tile is { } tile) position = tile;
             }
         return position is { } found && _battle.Contains(found) ? found : null;
@@ -250,12 +250,10 @@ internal sealed partial class BattleDebriefing
         Improve("psiStrength", experience.PsiStrength);
         if (settings.ManaTrainingPrimary) Improve("mana", experience.Mana);
 
-        var extended = _rules.Campaign.Combat.ExtendedExperienceAwardSystem;
         var rank = soldier.Personal.Rank;
-        if (experience.Bravery != 0 || experience.Reactions != 0 || experience.Firing != 0 || experience.PsiSkill != 0 || experience.PsiStrength != 0 || experience.Melee != 0 ||
-            extended && experience.Throwing != 0 || experience.Mana != 0)
+        if (HasGainedAnyExperience(unit))
         {
-            if (rank == 0 && rule.AllowPromotion && (rule.RankStrings.Count == 0 || rank < rule.RankStrings.Count - 1))
+            if (rank == 0 && rule.AllowPromotion && CampaignState.BelowTopRank(rule.RankStrings, rank))
             {
                 // Soldier::promoteRank records only a promotion above squaddie, and a rookie becomes a squaddie: nothing is added to _promoted here.
                 rank++;

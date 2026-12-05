@@ -57,21 +57,19 @@ public sealed partial class CampaignState
     /// </summary>
     internal string? InstantEventReason(string ruleId)
     {
-        var random = _random.State;
-        try
+        return _random.WithStreamRestored(() =>
         {
-            // The copy holds no battle (the real event runs with it still attached, deleted only afterwards); no payload reads the battle.
-            var shadow = CreateShadow(withoutBattle: true);
-            shadow.SpawnInstantEvent(ruleId, []);
-            return null;
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            return error.Message;
-        }
-        finally
-        {
-            _random.Restore(random);
-        }
+            try
+            {
+                // The copy holds no battle (the real event runs with it still attached, deleted only afterwards); no payload reads the battle.
+                var shadow = CreateShadow(withoutBattle: true);
+                shadow.SpawnInstantEvent(ruleId, []);
+                return (string?)null;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                return error.Message;
+            }
+        });
     }
 }

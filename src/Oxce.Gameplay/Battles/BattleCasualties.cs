@@ -725,14 +725,7 @@ internal sealed partial class BattleState
         // Handle the special built-in items.
         if (deleteFixedItems)
         {
-            foreach (var id in unit.SpecialWeaponIds.ToArray())
-            {
-                if (FindItem(id) is not { } special) continue;
-                MoveToOwner(special, null);
-                special.IsSpecialWeapon = false;
-                RemoveItem(special);
-            }
-            unit.SpecialWeaponIds.Clear();
+            RemoveSpecialWeapons(unit);
         }
         MarkChanged();
     }

@@ -8,6 +8,7 @@ using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleNextStageTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -21,22 +22,12 @@ public sealed class BattleNextStageDeploymentTests
 {
     private const string Body = "    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n";
 
-    private const string Data = "    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n";
-
     private const string FacingAlways = "\ndifficultyCoefficientOverrides:\n  aliensFacingCraftOdds: [100, 100, 100, 100, 100]\n";
 
     private const int Soldier = BattleState.MaximumSoldierId;
 
     private static Arena Stages(string extra = "", Func<string, string>? rules = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, string mission = "ABORT_STAGE") =>
         Areas(mission, extraDeployments: extra, rules: rules, adjust: adjust);
-
-    private static void Win(Arena arena)
-    {
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
-        Assert.True(arena.Battle.CloseFirstTurn());
-    }
-
-    private static BattleState Live(Arena arena) => arena.Campaign.GetQuery<IBattleQuery>() is CampaignBattles battles ? battles.Battle! : throw new InvalidOperationException();
 
     private static int Distance2d(BattlePosition from, BattlePosition to) => (int)Math.Ceiling(Math.Sqrt(BattleGeometry.HorizontalDistanceSquared(from, to)));
 
@@ -63,7 +54,7 @@ public sealed class BattleNextStageDeploymentTests
         first.SavedPosition = At(20, 20);
         first.Status = BattleUnitStatus.Unconscious;
         Floor(arena, 20, 20).CorpseUnitId = first.Id;
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         var oldest = arena.Battle.Units.Max(static unit => unit.Id);
 
         var (copy, _) = Run(arena);
@@ -84,7 +75,7 @@ public sealed class BattleNextStageDeploymentTests
         // The first unit died and goes to timeout; a soldier is left to be placed.
         if (first.OriginalFaction == BattleFaction.Player) Xcom(arena, Soldier + 52, 11, 11);
         first.Status = BattleUnitStatus.Dead;
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         var oldest = arena.Battle.Units.Max(static unit => unit.Id);
 
         var (copy, _) = Run(arena);

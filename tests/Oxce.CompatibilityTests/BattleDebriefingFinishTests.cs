@@ -5,6 +5,7 @@ using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -18,14 +19,7 @@ public sealed class BattleDebriefingFinishTests
 {
     private const string Amp = "  - type: AMP\n    battleType: 9\n";
 
-    private const string Soldiers = "soldiers:\n  - type: RECRUIT\n    statCaps: {tu: 60, health: 40, strength: 40, stamina: 40, bravery: 100, reactions: 100, firing: 100, throwing: 100, melee: 100, psiSkill: 100, psiStrength: 100, mana: 100}\n";
-
-    private const string Body = "    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n";
-
-    private const string Data = "    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n";
-
-    private static string Deployment(string type, string extra, int size = 20) =>
-        $"  - type: {type}\n{Body.Replace("20", size.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)}{extra}{Data}";
+    private static string Deployment(string type, string extra, int size = 20) => DeploymentText(type, extra, size);
 
     private static Arena Open(string items = "", string deployments = "", string mission = "ABORT_PLAIN", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, Func<string, string>? edit = null,
         string more = "") =>
@@ -37,45 +31,15 @@ public sealed class BattleDebriefingFinishTests
     /// <summary>The whole debriefing; <paramref name="start"/> is the campaign's stream between the units loop and the rest.</summary>
     private static BattleDebriefing Finish(Arena arena, bool abort, out ulong start)
     {
-        if (abort) arena.Battle.AbortMission();
-        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
-        var debriefing = BattleDebriefing.PrepareToUnits(arena.Campaign, arena.Battle);
-        debriefing.ProcessUnits();
-        start = arena.Campaign.Capture().RandomState;
-        debriefing.ProcessAfterUnits();
+        var captured = 0UL;
+        var debriefing = RunDebriefing(arena, DebriefStage.AfterUnits, abort, stream => captured = stream);
+        start = captured;
         return debriefing;
     }
 
-    private static (int Quantity, int Score) Stat(BattleDebriefing debriefing, string name)
-    {
-        var stat = debriefing.Stats.First(candidate => candidate.Item == name);
-        return (stat.Quantity, stat.Score);
-    }
-
-    private static int Stored(Arena arena, string item) => arena.Campaign.Capture().Bases[0].Items.GetValueOrDefault(item);
-
-    private static BattleItem Floor(Arena arena, string type, int x = 20, int y = 20, Action<BattleItem>? set = null)
-    {
-        var item = BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), type);
-        set?.Invoke(item);
-        return arena.Battle.AddItemOnTile(item, new BattlePosition(x, y, 0));
-    }
+    private static BattleItem Floor(Arena arena, string type, int x = 20, int y = 20, Action<BattleItem>? set = null) => PutItem(arena, type, x, y, 0, set);
 
     private static string CraftScore(string rules) => Replaced(rules, "  - type: SHIP\n", "  - type: SHIP\n    score: 50\n");
-
-    private static UfoSnapshot Hunter(UfoSnapshot ufo, WorldPosition? original) => ufo with
-    {
-        UniqueId = 12,
-        Id = 12,
-        InBattlescape = false,
-        Status = UfoStatus.Flying,
-        Altitude = WorldAltitudes.High,
-        Hunting = true,
-        HuntMode = 0,
-        HuntBehavior = 1,
-        Destination = new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, ufo.Longitude, ufo.Latitude),
-        OriginalWaypoint = original,
-    };
 
     private static Func<CampaignSnapshot, CampaignSnapshot> WithHunter(WorldPosition? original) => snapshot =>
         snapshot with { World = snapshot.World with { Ufos = [.. snapshot.World.Ufos, Hunter(snapshot.World.Ufos[0], original)] } };
@@ -344,14 +308,7 @@ public sealed class BattleDebriefingFinishTests
     [Fact]
     public void AnArmorAStartingConditionReplacedIsWornAgainInPlaceOfTheOneTheEnvironmentTransformed()
     {
-        var arena = Open(adjust: static snapshot =>
-        {
-            var owner = snapshot.Bases[0];
-            return snapshot with
-            {
-                Bases = [owner with { Soldiers = [owner.Soldiers[0] with { Personal = owner.Soldiers[0].Personal! with { Armor = "SUIT", ReplacedArmor = "SUIT2", TransformedArmor = "SUIT" } }, .. owner.Soldiers.Skip(1)] }, .. snapshot.Bases.Skip(1)],
-            };
-        }, edit: static rules => Replaced(rules, "  - type: SUIT\n", "  - type: SUIT2\n    movementType: 1\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]\n  - type: SUIT\n"));
+        var arena = Open(adjust: WithSoldier(static personal => personal with { Armor = "SUIT", ReplacedArmor = "SUIT2", TransformedArmor = "SUIT" }), edit: static rules => Replaced(rules, "  - type: SUIT\n", "  - type: SUIT2\n    movementType: 1\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]\n  - type: SUIT\n"));
         Finish(arena);
         var personal = arena.Campaign.Capture().Bases[0].Soldiers[0].Personal!;
         Assert.Equal(("SUIT2", "", ""), (personal.Armor, personal.ReplacedArmor, personal.TransformedArmor));
@@ -604,10 +561,11 @@ public sealed class BattleDebriefingFinishTests
 
     private const string BaseCraftScores = "\ncrafts:\n  - type: SHIP\n    score: 50\n  - type: SHIELD_CRAFT\n    score: 50\n";
 
-    private static (CampaignState Campaign, BattleState Battle) Defended(bool multiUfo = false, Func<string, string>? edit = null, string extraRules = "", string extraItems = "",
-        Func<BaseSnapshot, BaseSnapshot>? adjustBase = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
+    /// <summary>A defended base (the <see cref="BattleDebriefingTests.DefendedBase"/> layout unless <paramref name="facilities"/> says otherwise) with the battle started on its first turn.</summary>
+    internal static (CampaignState Campaign, BattleState Battle) Defended(bool multiUfo = false, Func<string, string>? edit = null, string extraRules = "", string extraItems = "",
+        Func<BaseSnapshot, BaseSnapshot>? adjustBase = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, IReadOnlyList<FacilitySnapshot>? facilities = null)
     {
-        var (campaign, _) = BaseDefenseMapTests.Requested(BattleDebriefingTests.DefendedBase, BaseDefenseDeploymentTests.Deployment.Replace("items:\n", "items:\n" + extraItems, StringComparison.Ordinal) +
+        var (campaign, _) = BaseDefenseMapTests.Requested(facilities ?? BattleDebriefingTests.DefendedBase, BaseDefenseDeploymentTests.Deployment.Replace("items:\n", "items:\n" + extraItems, StringComparison.Ordinal) +
             (multiUfo ? "\nalienMissions:\n  - type: MISSION_RETALIATION\n    multiUfoRetaliation: true\n" : "") + extraRules, files: BaseDefenseDeploymentTests.SpawnNodes,
             rules: rules => (edit ?? (static text => text))(Replaced(rules, "facilities:\n", "facilities:\n  - type: XB_LIFT\n    mapName: XB_00\n    lift: true\n")),
             adjustBase: adjustBase, adjust: adjust);
@@ -618,14 +576,7 @@ public sealed class BattleDebriefingFinishTests
         return (campaign, BattleStartTests.Battle(campaign));
     }
 
-    private static BattleDebriefing FinishDefense(CampaignState campaign, BattleState battle)
-    {
-        Assert.Null(BattleDebriefing.Refusal(campaign, battle));
-        var debriefing = BattleDebriefing.PrepareToUnits(campaign, battle);
-        debriefing.ProcessUnits();
-        debriefing.ProcessAfterUnits();
-        return debriefing;
-    }
+    private static BattleDebriefing FinishDefense(CampaignState campaign, BattleState battle) => RunDebriefing(campaign, battle, DebriefStage.AfterUnits);
 
     [Fact]
     public void ALostBaseDefenseLosesItsCraftsAndTheBaseAndDeletesTheRetaliationMissionAndItsUfos()

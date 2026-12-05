@@ -27,18 +27,8 @@ internal static class BattleGenerator
         var random = campaign.Random;
         var battle = deployment.Battle;
         var map = state.Map;
-        // run: the deployment's environmental effects, else the terrain's.
-        var enviro = rules.Battle.EnviroArmorTransformations.ContainsKey(battle.EnviroEffects) ? battle.EnviroEffects : terrain.EnviroEffects;
-        // deployXCOM: applyEnviroEffects, before any unit exists: the armor transformations and, with enviro effects, a
-        // draw per faction for its environmental condition.
-        state.ArmorTransformations = rules.Battle.EnviroArmorTransformations.GetValueOrDefault(enviro);
-        if (rules.Battle.EnviroGlobalChances.TryGetValue(enviro, out var chances))
-        {
-            state.EnviroEffectsId = enviro;
-            var friendly = RandomChance.Percent(random, chances.Friendly);
-            var hostile = RandomChance.Percent(random, chances.Hostile);
-            state.EnvironmentalConditions = (friendly, hostile, RandomChance.Percent(random, chances.Neutral));
-        }
+        // run: the deployment's environmental effects, else the terrain's; deployXCOM: applyEnviroEffects, before any unit exists.
+        var enviro = ApplyEnviroEffects(state, rules, random, battle.EnviroEffects, terrain);
         CreateMapItems(state, rules, random, generated.Items);
         SetupObjectives(state, battle, rules);
         var unitSequence = XcomDeployment.Deploy(campaign, request, state, generated, inputs.StartingCondition, enviro);
@@ -47,17 +37,12 @@ internal static class BattleGenerator
         state.AlienItemLevel = levels.Count == 0 ? campaign.MonthsPassed : Math.Min(campaign.MonthsPassed, levels.Count - 1);
         // Civilians come before the aliens for a positive civilian spawn node rank, else after them.
         if (battle.CivilianSpawnNodeRank > 0) unitSequence = CivilianDeployment.Deploy(state, rules, random, battle, terrain, unitSequence);
-        // run: the alien custom deployment when it has data, else the battle's deployment.
-        var (alienId, alienDeployment) = request.AlienCustomDeploymentId.Length != 0 &&
-            rules.AlienDeployments.TryGet(request.AlienCustomDeploymentId, out var custom) && rules.AlienDeployments[custom].Value.Battle.Data.Count != 0
-            ? (request.AlienCustomDeploymentId, rules.AlienDeployments[custom].Value) : (id, deployment);
+        var (alienId, alienDeployment) = AlienDeploymentFor(rules, request.AlienCustomDeploymentId, id, deployment);
         unitSequence = AlienDeployment.Deploy(campaign, request, state, alienId, alienDeployment, unitSequence);
         if (battle.CivilianSpawnNodeRank == 0) CivilianDeployment.Deploy(state, rules, random, battle, terrain, unitSequence);
         if (state.CraftInventoryTile is { } pile && battle.NoWeaponPile) SendItemsToLimbo(state, pile);
         if (generated.GenerateFuel) FuelPowerSources(state, rules, random);
-        // setMusic: one of the deployment's tracks, else one of the terrain's.
-        if (battle.Music.Count != 0) state.Music = battle.Music[random.NextInclusive(0, battle.Music.Count - 1)];
-        else if (terrain.Music.Count != 0) state.Music = terrain.Music[random.NextInclusive(0, terrain.Music.Count - 1)];
+        if (PickMusic(random, battle, terrain) is { } music) state.Music = music;
         // The line of fire templates sight reads: a template past the file's end is where the reference's vector::at throws.
         if (state.VoxelDataFault() is { } voxelFault) throw new MapGenerationException(voxelFault);
         // The options the explosions read (the terrain's squishyness, the explosion height) are the mods' fixed ones there too; the runtime sets the whole set again.
@@ -75,6 +60,50 @@ internal static class BattleGenerator
         return state;
     }
 
+    /// <summary>
+    /// <c>applyEnviroEffects</c> with the deployment's environment, else the terrain's (<paramref name="stageEnviro"/>): the armor transformations and, with enviro effects, a draw per faction
+    /// for its environmental condition (none without effects). Returns the environment chosen. The first stage and the next stage both start from no conditions set.
+    /// </summary>
+    internal static string ApplyEnviroEffects(BattleState state, RuntimeRuleCatalog rules, IRandomSource random, string stageEnviro, RuntimeTerrain terrain)
+    {
+        var enviro = rules.Battle.EnviroArmorTransformations.ContainsKey(stageEnviro) ? stageEnviro : terrain.EnviroEffects;
+        state.ArmorTransformations = rules.Battle.EnviroArmorTransformations.GetValueOrDefault(enviro);
+        state.EnviroEffectsId = "";
+        state.EnvironmentalConditions = default;
+        if (rules.Battle.EnviroGlobalChances.TryGetValue(enviro, out var chances))
+        {
+            state.EnviroEffectsId = enviro;
+            var friendly = RandomChance.Percent(random, chances.Friendly);
+            var hostile = RandomChance.Percent(random, chances.Hostile);
+            state.EnvironmentalConditions = (friendly, hostile, RandomChance.Percent(random, chances.Neutral));
+        }
+        return enviro;
+    }
+
+    /// <summary>The alien custom deployment when it has data, else the battle's deployment.</summary>
+    internal static (string Id, RuntimeAlienDeploymentRule Rule) AlienDeploymentFor(RuntimeRuleCatalog rules, string customId, string id, RuntimeAlienDeploymentRule deployment) =>
+        customId.Length != 0 && rules.AlienDeployments.TryGet(customId, out var custom) && rules.AlienDeployments[custom].Value.Battle.Data.Count != 0
+            ? (customId, rules.AlienDeployments[custom].Value) : (id, deployment);
+
+    /// <summary>Throws where the deployment asks for a map outside the supported size.</summary>
+    internal static void RequireSupportedSize(string id, RuntimeDeploymentBattle battle)
+    {
+        if (!BattleMap.IsSupportedSize(Math.Max(battle.Width, 1), Math.Max(battle.Length, 1), Math.Max(battle.Height, 1)))
+            throw new MapGenerationException($"Deployment {id} asks for a {battle.Width}x{battle.Length}x{battle.Height} map, outside the supported size.");
+    }
+
+    /// <summary>Throws where the map script leaves an empty map.</summary>
+    internal static void RequireNonEmptyMap(string scriptId, BattleMap map)
+    {
+        if (map.Width == 0 || map.Length == 0 || map.Height == 0)
+            throw new MapGenerationException($"Map script {scriptId} leaves an empty {map.Width}x{map.Length}x{map.Height} map.");
+    }
+
+    /// <summary><c>setMusic</c>: one of the deployment's tracks, else one of the terrain's (one draw), else none.</summary>
+    internal static string? PickMusic(IRandomSource random, RuntimeDeploymentBattle battle, RuntimeTerrain terrain) =>
+        battle.Music.Count != 0 ? battle.Music[random.NextInclusive(0, battle.Music.Count - 1)]
+        : terrain.Music.Count != 0 ? terrain.Music[random.NextInclusive(0, terrain.Music.Count - 1)] : null;
+
     /// <summary>The battle with its map, before any unit or item is placed, and what the rest of the generation needs.</summary>
     internal sealed record GeneratedMap(BattleState State, BattleMapResult Generated, BattleMapInputs Inputs, RuntimeTerrain Terrain,
         string DeploymentId, RuntimeAlienDeploymentRule Deployment);
@@ -87,8 +116,7 @@ internal static class BattleGenerator
         var rules = campaign.Content.RuntimeRules;
         var random = campaign.Random;
         var battle = deployment.Battle;
-        if (!BattleMap.IsSupportedSize(Math.Max(battle.Width, 1), Math.Max(battle.Length, 1), Math.Max(battle.Height, 1)))
-            throw new MapGenerationException($"Deployment {id} asks for a {battle.Width}x{battle.Length}x{battle.Height} map, outside the supported size.");
+        RequireSupportedSize(id, battle);
         var terrain = PickTerrain(rules, request, battle, random);
         var depth = PickDepth(battle, terrain, random);
         var shade = battle.Shade != -1 ? battle.Shade
@@ -103,8 +131,7 @@ internal static class BattleGenerator
         var generated = BattleMapGenerator.Generate(rules, loader, mapRandom, request.MissionType, terrain, globeTerrain, script,
             battle.Width, battle.Length, battle.Height, inputs);
         var map = generated.Map;
-        if (map.Width == 0 || map.Length == 0 || map.Height == 0)
-            throw new MapGenerationException($"Map script {scriptId} leaves an empty {map.Width}x{map.Length}x{map.Height} map.");
+        RequireNonEmptyMap(scriptId, map);
         var state = new BattleState(request.MissionType, id, map, battle.TurnLimit, battle.ChronoTrigger, battle.CheatTurn)
         {
             TerrainId = terrain.Id,

@@ -16,6 +16,15 @@ public sealed partial class CampaignState
         owner.Items[item] = (int)Math.Min((long)owner.Items.GetValueOrDefault(item) + quantity, int.MaxValue);
     }
 
+    /// <summary><c>ItemContainer::removeItem</c> on the base's stores: the quantity leaves, and an entry that reaches zero is gone.</summary>
+    internal static void TakeFromStores(BaseState owner, RuleHandle<ItemRuleFamily> item, int quantity)
+    {
+        if (quantity <= 0) return;
+        var left = owner.Items.GetValueOrDefault(item) - quantity;
+        if (left > 0) owner.Items[item] = left;
+        else owner.Items.Remove(item);
+    }
+
     /// <summary><c>Base::getAvailableContainment</c>.</summary>
     internal int ContainmentAvailable(BaseState owner, int prisonType) => AvailableContainment(owner, prisonType);
 
@@ -26,17 +35,7 @@ public sealed partial class CampaignState
     internal bool AnyContainment(int prisonType) => _bases.Any(candidate => AvailableContainment(candidate, prisonType) > 0);
 
     /// <summary><c>Soldier::setCorpseRecovered(true)</c> on the soldier with the ID wherever it serves, or in the memorial.</summary>
-    internal void MarkCorpseRecovered(int soldierId)
-    {
-        foreach (var owner in _bases)
-            for (var index = 0; index < owner.Soldiers.Count; index++)
-                if (owner.Soldiers[index].Id == soldierId && owner.Soldiers[index].Personal is { } personal)
-                    owner.Soldiers[index] = owner.Soldiers[index] with { Personal = personal with { CorpseRecovered = true } };
-        // A soldier who died in battle is already in the memorial.
-        for (var index = 0; index < _deadSoldiers.Count; index++)
-            if (_deadSoldiers[index].Soldier is { Id: var id, Personal: { } personal } soldier && id == soldierId)
-                _deadSoldiers[index] = _deadSoldiers[index] with { Soldier = soldier with { Personal = personal with { CorpseRecovered = true } } };
-    }
+    internal void MarkCorpseRecovered(int soldierId) => ChangeSoldier(soldierId, personal => personal with { CorpseRecovered = true });
 
     /// <summary>A scientist or an engineer recovered as a civilian: <c>Transfer(24)</c> to the base.</summary>
     internal void RecoverStaff(BaseState owner, CampaignTransferKind kind) => QueueTransfer(owner, 24, kind, "", 1);

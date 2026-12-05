@@ -4,6 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleStartTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
@@ -16,24 +17,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleDebriefingUnitsTests
 {
-    private const string Soldiers = "soldiers:\n  - type: RECRUIT\n    statCaps: {tu: 60, health: 40, strength: 40, stamina: 40, bravery: 100, reactions: 100, firing: 100, throwing: 100, melee: 100, psiSkill: 100, psiStrength: 100, mana: 100}\n";
-
     private const string LiveAlien = "  - type: ALIEN\n    liveAlien: true\n    prisonType: 0\n";
-
-    private const string Prison = "\nfacilities:\n  - type: PRISON\n    mapName: LOGISTICS\n    aliens: 2\n";
-
-    private static Func<CampaignSnapshot, CampaignSnapshot> WithSoldier(Func<SoldierPersonalState, SoldierPersonalState> change) => snapshot =>
-        snapshot with
-        {
-            Bases =
-            [
-                snapshot.Bases[0] with
-                {
-                    Soldiers = [snapshot.Bases[0].Soldiers[0] with { Personal = change(snapshot.Bases[0].Soldiers[0].Personal!) }, .. snapshot.Bases[0].Soldiers.Skip(1)],
-                },
-                .. snapshot.Bases.Skip(1),
-            ],
-        };
 
     private static Func<CampaignSnapshot, CampaignSnapshot> Stats(IReadOnlyDictionary<string, short> stats, Func<SoldierPersonalState, SoldierPersonalState>? more = null) =>
         WithSoldier(personal => (more?.Invoke(personal) ?? personal) with { CurrentStats = stats });
@@ -46,32 +30,20 @@ public sealed class BattleDebriefingUnitsTests
     /// <summary>The debriefing to the units loop and through it; <paramref name="start"/> is the campaign's stream between the two.</summary>
     private static BattleDebriefing Run(Arena arena, bool abort, out ulong start)
     {
-        if (abort) arena.Battle.AbortMission();
-        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
-        var debriefing = BattleDebriefing.PrepareToUnits(arena.Campaign, arena.Battle);
-        start = arena.Campaign.Capture().RandomState;
-        debriefing.ProcessUnits();
+        var captured = 0UL;
+        var debriefing = RunDebriefing(arena, DebriefStage.Units, abort, stream => captured = stream);
+        start = captured;
         return debriefing;
     }
 
     /// <summary>A gun in the right hand of the unit.</summary>
     private static BattleItem Arm(Arena arena, BattleUnit unit)
     {
-        var gun = arena.Battle.AddItemOnTile(BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "GUN"), new BattlePosition(20, 20, 0));
+        var gun = PutItem(arena, "GUN");
         BattleState.MoveToOwner(gun, unit.Id);
         gun.Slot = "STR_RIGHT_HAND";
         return gun;
     }
-
-    private static SoldierPersonalState Personal(Arena arena, BattleUnit soldier) => arena.Campaign.BattleSoldier(soldier.SoldierId!.Value)!.Personal;
-
-    private static (int Quantity, int Score) Stat(BattleDebriefing debriefing, string name)
-    {
-        var stat = debriefing.Stats.First(candidate => candidate.Item == name);
-        return (stat.Quantity, stat.Score);
-    }
-
-    private static int Stored(Arena arena, string item) => arena.Campaign.Capture().Bases[0].Items.GetValueOrDefault(item);
 
     private static Dictionary<string, short> Plain(short tu = 50, short health = 38, short strength = 30, short stamina = 40) => new()
     {
@@ -190,7 +162,7 @@ public sealed class BattleDebriefingUnitsTests
         var plain = Open(adjust: Stats(Plain()));
         Run(plain);
         var arena = Open(adjust: Stats(Plain()));
-        var grenade = arena.Battle.AddItemOnTile(BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "GRENADE"), new BattlePosition(20, 20, 0));
+        var grenade = PutItem(arena, "GRENADE");
         BattleState.MoveToOwner(grenade, arena.Soldier.Id);
         grenade.Slot = "STR_BELT";
         Run(arena);
@@ -388,8 +360,8 @@ public sealed class BattleDebriefingUnitsTests
         BattleUnit Tank(Arena arena)
         {
             var unit = Xcom(arena, 50, 14, 14, unitType: "TANK");
-            var weapon = arena.Battle.AddItemOnTile(BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "TANK"), new BattlePosition(14, 14, 0));
-            var clip = arena.Battle.AddItemOnTile(BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "TANK_CLIP"), new BattlePosition(14, 14, 0));
+            var weapon = PutItem(arena, "TANK", 14, 14);
+            var clip = PutItem(arena, "TANK_CLIP", 14, 14);
             clip.AmmoQuantity = 40;
             clip.IsAmmo = true;
             weapon.IsWeaponWithAmmo = true;
@@ -415,13 +387,11 @@ public sealed class BattleDebriefingUnitsTests
 
     // ---- the aliens ----
 
-    private static Arena AlienArena(string mission = "ABORT_PLAIN", bool defense = false) => Open(Prison + "\nresearch:\n  - name: ALIEN\n    cost: 1\n",
+    private static Arena AlienArena(string mission = "ABORT_PLAIN", bool defense = false) => Open(SimplePrison + "\nresearch:\n  - name: ALIEN\n    cost: 1\n",
         adjust: snapshot =>
         {
-            snapshot = snapshot with
-            {
-                Bases = [snapshot.Bases[0] with { Facilities = [.. snapshot.Bases[0].Facilities, new FacilitySnapshot("PRISON", 5, 5, 0, 0, false, false, false)], InBattlescape = defense }, .. snapshot.Bases.Skip(1)],
-            };
+            snapshot = WithPrisonFacility(snapshot);
+            snapshot = snapshot with { Bases = [snapshot.Bases[0] with { InBattlescape = defense }, .. snapshot.Bases.Skip(1)] };
             // A base defense has the base in the battle and no craft.
             return defense ? snapshot.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { InBattlescape = false } }) : snapshot;
         },
@@ -472,7 +442,7 @@ public sealed class BattleDebriefingUnitsTests
     {
         static string NoCorpse(string rules) => WithAlienValue(7)(Replaced(Replaced(rules, "  - type: AMP\n", "  - type: AMP\n" + LiveAlien + "  - type: CORPSE_X\n    battleType: 11\n    recover: false\n"),
             "corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [3]", "corpseBattle: [CORPSE_X]\n    corpseGeo: CORPSE\n    loftempsSet: [3]"));
-        var arena = Open(Prison + "\nresearch:\n  - name: ALIEN\n    cost: 1\n", edit: NoCorpse);
+        var arena = Open(SimplePrison + "\nresearch:\n  - name: ALIEN\n    cost: 1\n", edit: NoCorpse);
         var gun = Arm(arena, arena.Alien);
         arena.Alien.IsSurrendering = true;
         Run(arena);
@@ -518,7 +488,7 @@ public sealed class BattleDebriefingUnitsTests
     {
         var arena = AlienArena();
         var carrier = Neutral(arena, 60, 21, 21);
-        var body = arena.Battle.AddItemOnTile(BattleState.ConstructItem(arena.Rules, arena.Battle.TakeItemId(), "GRENADE"), new BattlePosition(21, 21, 0));
+        var body = PutItem(arena, "GRENADE", 21, 21);
         body.CorpseUnitId = arena.Alien.Id;
         BattleState.MoveToOwner(body, carrier.Id);
         var gun = Arm(arena, arena.Alien);
@@ -635,7 +605,7 @@ public sealed class BattleDebriefingUnitsTests
         Assert.Equal(BattlePhase.Briefing, crashed.Phase);
 
         // The other refusals of the debriefing are asked at the crash too: a wounded soldier with a craft and a layout leaving it under oxceAlternateCraftEquipmentManagement.
-        var equipment = BattleFinishTests.WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithSoldier(static personal => personal with
+        var equipment = WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithSoldier(static personal => personal with
         {
             Recovery = 5,
             EquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 0, 0, [], 0, false)],

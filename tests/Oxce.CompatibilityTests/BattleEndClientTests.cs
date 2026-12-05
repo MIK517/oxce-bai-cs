@@ -8,6 +8,7 @@ using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleStartTests;
 
@@ -66,7 +67,7 @@ public sealed class BattleEndClientTests
     /// <summary>The last alien dies and X-COM ends its turn: the end check records the win, and the client plays the turn out.</summary>
     private static void WinByEndingTheTurn(Arena arena, BattleUiContext context)
     {
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         context.Screens.HandleInput(Key('e'));
         for (var guard = 0; guard < 20 && context.Screens.Top is not BattleDebriefingScreen; guard++)
         {
@@ -246,12 +247,12 @@ public sealed class BattleEndClientTests
     public void ADebriefingTheRulesRefuseStaysOnTheBattlescapeWithTheCodeAndEveryInputTriesAgain()
     {
         // oxceAlternateCraftEquipmentManagement would move a wounded soldier's reserved equipment off his craft, which the port does not keep.
-        var arena = BattleFinishTests.Open(adjust: BattleFinishTests.WithOptions(static options => options with { AlternateCraftEquipmentManagement = true },
+        var arena = BattleFinishTests.Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true },
             BattleFinishTests.WithLayout(BattleFinishTests.OnTheCraft())));
         arena.Soldier.Health -= 1;
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         context.Screens.HandleInput(Key('e'));
         for (var guard = 0; guard < 10 && context.Screens.Top is BattleNextTurnScreen; guard++) context.Screens.HandleInput(Key(' '));
         Tick(screen);
@@ -370,7 +371,7 @@ public sealed class BattleEndClientTests
         var arena = Areas("ABORT_STAGE");
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        KillByXcom(arena.Alien);
         context.Screens.HandleInput(Key('e'));
         for (var guard = 0; guard < 20 && context.Screens.Top is not BattleBriefingScreen; guard++)
         {

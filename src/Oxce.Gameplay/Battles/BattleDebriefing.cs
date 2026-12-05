@@ -90,12 +90,12 @@ internal interface ICampaignDebriefingWorld
 /// </summary>
 internal sealed partial class BattleDebriefing
 {
-    private const int StartPoint = 1;
-    private const int EndPoint = 13;
-    private const int DeathTraps = 200;
+    private const int StartPoint = BattleState.StartPointTile;
+    private const int EndPoint = BattleState.EndPointTile;
+    private const int DeathTraps = BattleState.DeathTraps;
     private const int EscapeNone = 0;
-    private const int EscapeExit = 1;
-    private const int EscapeEntry = 2;
+    private const int EscapeExit = BattleState.EscapeExit;
+    private const int EscapeEntry = BattleState.EscapeEntry;
 
     private readonly CampaignState _campaign;
     private readonly BattleState _battle;
@@ -232,7 +232,7 @@ internal sealed partial class BattleDebriefing
     {
         if (campaign.MonthsPassed == -1 || campaign.BaseStates.Count == 0 || !campaign.BaseStates[0].InBattlescape) return null;
         if (ResolveDeployment(campaign, battle).Rule is not { } deployment || !deployment.Debriefing.FailureEvents.Any(static weight => weight.Weight > 0 && weight.Rule.IsResolved)) return null;
-        if (!battle.Aborted && battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint, summonedRemoved)) return null;
+        if (!BaseIsLost(campaign, battle, summonedRemoved)) return null;
         return new CampaignReason(DebriefingRefusalCode,
             "The mission's failure event would run after the defense of the first base was lost, with the base removed: the reference's event reads the first base of the list, which may be none.");
     }
@@ -375,11 +375,7 @@ internal sealed partial class BattleDebriefing
         foreach (var research in new[] { info.UnlockedResearch.Id, info.UnlockedResearchOnFailure.Id })
             if (research.Length != 0 && reason is null) reason = ResearchReason(campaign, research, BaseIsLost(campaign, battle, summonedRemoved));
         if (reason is null)
-            foreach (var changes in new[]
-            {
-                new CustomCounterChange[] { new(info.CounterSuccess, true), new(deployment.CounterAll, true), new(info.DecreaseCounterSuccess, false), new(deployment.DecreaseCounterAll, false) },
-                [new(deployment.CounterFailure, true), new(deployment.CounterAll, true), new(deployment.DecreaseCounterFailure, false), new(deployment.DecreaseCounterAll, false)],
-            })
+            foreach (var changes in new[] { SuccessCounters(deployment), FailureCounters(deployment) })
                 reason ??= campaign.CustomCounters.CapacityReason(changes, CampaignTimeTrigger.FiveSeconds);
         // WeightedOptions::choose of the events: the total must fit the roll.
         if (reason is null && (info.SuccessEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue || info.FailureEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue))
@@ -408,14 +404,12 @@ internal sealed partial class BattleDebriefing
         {
             // A lost first base is removed before the grant, which then goes to the next base (to none when it was the last: nothing happens). The debriefing changes no other base's stores, so the
             // grant is looked at on a copy of the campaign without the first base.
-            var random = campaign.Random.State;
-            try
+            return campaign.Random.WithStreamRestored(() =>
             {
                 var shadow = campaign.CreateShadow(withoutBattle: true);
                 shadow.RemoveBase(shadow.BaseStates[0]);
                 return shadow.MissionResearch.GrantReason(research);
-            }
-            finally { campaign.Random.Restore(random); }
+            });
         }
         List<RuleHandle<ItemRuleFamily>> uncertain = [];
         foreach (var entry in rules.Research.Rules)

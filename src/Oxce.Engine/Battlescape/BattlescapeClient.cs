@@ -150,8 +150,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private void FinishIfOver()
     {
         if (Outcome is null || _turnRunning || Replaying || !ReferenceEquals(Context.Screens.Top, this)) return;
-        if (BattleEnding.Finish(Context, out var refusal) is { } next) Context.Screens.Replace(next);
-        else Message = refusal;
+        FinishBattleOrShowRefusal();
     }
 
     /// <summary><c>btnAbortClick</c>: the abort window opens with the counts the rules give, or the click is refused by name.</summary>

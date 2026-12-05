@@ -5,6 +5,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -39,9 +40,14 @@ public sealed class BattleContainmentTests
     {
         var arena = Landed(rules: rules => Replaced(rules + Prison + Held + Events, Amp, Amp + items), adjust: snapshot => funds is { } set
             ? Options(enforced, canSell, retain)(snapshot) with { Funds = [.. snapshot.Funds.SkipLast(1), set] } : Options(enforced, canSell, retain)(snapshot));
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
-        Assert.True(arena.Battle.CloseFirstTurn());
+        Win(arena);
         Assert.IsType<MissionDebriefed>(arena.Campaign.Execute(new FinishBattle()).Events[0]);
+        return (arena, Stock(arena, prison, alien, other));
+    }
+
+    /// <summary>The debriefed base of the arena with the two prison facilities (when <paramref name="prison"/>) and the live aliens and other items in its stores.</summary>
+    internal static CampaignState.BaseState Stock(Arena arena, bool prison, int alien, int other)
+    {
         var owner = arena.Campaign.BaseStates[0];
         if (prison)
         {
@@ -50,7 +56,7 @@ public sealed class BattleContainmentTests
         }
         if (alien > 0) owner.Items[arena.Rules.Items.GetRequired("ALIEN")] = alien;
         if (other > 0) owner.Items[arena.Rules.Items.GetRequired("OTHER")] = other;
-        return (arena, owner);
+        return owner;
     }
 
     internal static int Stored(CampaignState.BaseState owner, Arena arena, string item) => owner.Items.GetValueOrDefault(arena.Rules.Items.GetRequired(item));

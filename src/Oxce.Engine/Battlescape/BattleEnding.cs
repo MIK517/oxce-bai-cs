@@ -101,8 +101,7 @@ public sealed class BattleAbortScreen : BattleScreenBase
         return true;
     }
 
-    private static bool OnButton(in GameInputEvent input, int x) =>
-        input.X >= WindowX + x && input.X < WindowX + x + ButtonWidth && input.Y >= WindowY + ButtonY && input.Y < WindowY + ButtonY + ButtonHeight;
+    private static bool OnButton(in GameInputEvent input, int x) => Inside(input, WindowX + x, WindowY + ButtonY, ButtonWidth, ButtonHeight);
 
     /// <summary><c>AbortMissionState::btnOkClick</c>: the abort is sent, and the battlescape below finishes the battle when the window closes.</summary>
     private void Confirm()
@@ -124,10 +123,8 @@ public sealed class BattleAbortScreen : BattleScreenBase
             Text(lines[index], WindowX + 16, WindowY + (View.ExitShown ? 20 + 20 * index : index == 0 ? 26 : 54), BattleUiContext.Color.Green);
         }
         Text(Context.Localize("STR_ABORT_MISSION_QUESTION"), WindowX + 16, WindowY + 80, BattleUiContext.Color.White);
-        Frame.FillRectangle(WindowX + OkX, WindowY + ButtonY, ButtonWidth, ButtonHeight, BattleUiContext.Color.Frame);
-        Text(Context.Localize("STR_OK"), WindowX + OkX + 4, WindowY + ButtonY + 4);
-        Frame.FillRectangle(WindowX + CancelX, WindowY + ButtonY, ButtonWidth, ButtonHeight, BattleUiContext.Color.Frame);
-        Text(Context.Localize("STR_CANCEL_UC"), WindowX + CancelX + 4, WindowY + ButtonY + 4);
+        DrawButton(WindowX + OkX, WindowY + ButtonY, ButtonWidth, ButtonHeight, Context.Localize("STR_OK"), 4);
+        DrawButton(WindowX + CancelX, WindowY + ButtonY, ButtonWidth, ButtonHeight, Context.Localize("STR_CANCEL_UC"), 4);
         if (Message.Length != 0) Text(Message, WindowX + 16, WindowY + 130, BattleUiContext.Color.Orange);
     }
 }
@@ -145,11 +142,9 @@ public sealed class BattleCrashScreen : BattleScreenBase
     protected override bool Handle(in GameInputEvent input)
     {
         var ok = input.Kind == GameInputEventKind.KeyPressed && !input.IsRepeat && input.KeyCode is KeyEnter or KeyEscape
-            || input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 1 && input.X >= WindowX + ButtonX && input.X < WindowX + ButtonX + ButtonWidth &&
-                input.Y >= WindowY + ButtonY && input.Y < WindowY + ButtonY + ButtonHeight;
+            || input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 1 && Inside(input, WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight);
         if (!ok) return false;
-        if (BattleEnding.Finish(Context, out var refusal) is { } next) Context.Screens.Replace(next);
-        else Message = refusal;
+        FinishBattleOrShowRefusal();
         return true;
     }
 
@@ -157,8 +152,7 @@ public sealed class BattleCrashScreen : BattleScreenBase
     {
         Frame.FillRectangle(WindowX, WindowY, 256, 160, BattleUiContext.Color.Panel);
         Text(Context.Localize("STR_ALL_ALIENS_KILLED_IN_CRASH"), WindowX + 37, WindowY + 80, BattleUiContext.Color.White);
-        Frame.FillRectangle(WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight, BattleUiContext.Color.Frame);
-        Text(Context.Localize("STR_OK"), WindowX + ButtonX + 4, WindowY + ButtonY + 5);
+        DrawButton(WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight, Context.Localize("STR_OK"), 5);
         if (Message.Length != 0) Text(Message, 16, 388, BattleUiContext.Color.Orange);
     }
 }

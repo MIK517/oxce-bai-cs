@@ -204,9 +204,9 @@ internal sealed partial class BattleDebriefing
     private static void Add(Dictionary<RuleHandle<ItemRuleFamily>, int> counts, RuleHandle<ItemRuleFamily> item, int quantity) =>
         counts[item] = counts.GetValueOrDefault(item) + quantity;
 
-    private BattleUnit? BodyOf(BattleItem item) => item.CorpseUnitId is { } id ? _battle.Units.FirstOrDefault(unit => unit.Id == id) : null;
+    private BattleUnit? BodyOf(BattleItem item) => item.CorpseUnitId is { } id ? _battle.UnitById(id) : null;
 
-    private BattleUnit? OwnerOf(BattleItem item) => item.OwnerUnitId is { } id ? _battle.Units.FirstOrDefault(unit => unit.Id == id) : null;
+    private BattleUnit? OwnerOf(BattleItem item) => item.OwnerUnitId is { } id ? _battle.UnitById(id) : null;
 
     /// <summary><c>SavedGame::isResearched</c> on a list: none needed, debug mode, or every one discovered.</summary>
     private bool Researched(RuleHandleList<ResearchRuleFamily> requirements) =>
@@ -312,11 +312,11 @@ internal sealed partial class BattleDebriefing
         {
             var handle = _rules.Items.GetRequired(pair.Key);
             var stock = owner.Items.GetValueOrDefault(handle);
-            if (stock >= pair.Value) Take(owner, handle, pair.Value);
+            if (stock >= pair.Value) CampaignState.TakeFromStores(owner, handle, pair.Value);
             else
             {
                 var missing = pair.Value - stock;
-                Take(owner, handle, stock);
+                CampaignState.TakeFromStores(owner, handle, stock);
                 items[pair.Key] = pair.Value - missing;
                 if (items[pair.Key] <= 0) items.Remove(pair.Key);
                 _missingItems.Add(new DebriefingMissingItem(pair.Key, missing, _rules.Crafts.GetExternalId(craft.Rule), craft.Id, state.Name));
@@ -338,7 +338,7 @@ internal sealed partial class BattleDebriefing
             {
                 // A vehicle that needs no ammunition.
                 for (var count = 0; count < canBeAdded; count++) vehicles.Add(new CraftVehicleSnapshot(pair.Key, VehicleClipSize(tank)));
-                Take(owner, handle, canBeAdded);
+                CampaignState.TakeFromStores(owner, handle, canBeAdded);
                 continue;
             }
             var perVehicle = VehicleClipsLoaded(tank);
@@ -351,9 +351,9 @@ internal sealed partial class BattleDebriefing
             for (var count = 0; count < canBeAdded; count++)
             {
                 vehicles.Add(new CraftVehicleSnapshot(pair.Key, VehicleClipSize(tank)));
-                Take(owner, ammo, perVehicle);
+                CampaignState.TakeFromStores(owner, ammo, perVehicle);
             }
-            Take(owner, handle, canBeAdded);
+            CampaignState.TakeFromStores(owner, handle, canBeAdded);
         }
         owner.Crafts[craftIndex] = craft with { Logistics = state with { Items = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(items), Vehicles = vehicles } };
     }
@@ -361,13 +361,4 @@ internal sealed partial class BattleDebriefing
     /// <summary>The craft's items by the mod's list order.</summary>
     private IEnumerable<KeyValuePair<string, int>> ListOrdered(IEnumerable<KeyValuePair<string, int>> items) =>
         items.OrderBy(pair => _rules.Items.GetRequiredValue(pair.Key).ListOrder).ThenBy(static pair => pair.Key, StringComparer.Ordinal);
-
-    /// <summary><c>ItemContainer::removeItem</c>: the quantity leaves, and an entry that reaches zero is gone.</summary>
-    private static void Take(CampaignState.BaseState owner, RuleHandle<ItemRuleFamily> item, int quantity)
-    {
-        if (quantity <= 0) return;
-        var left = owner.Items.GetValueOrDefault(item) - quantity;
-        if (left > 0) owner.Items[item] = left;
-        else owner.Items.Remove(item);
-    }
 }

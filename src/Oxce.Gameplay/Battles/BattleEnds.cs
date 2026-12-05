@@ -12,8 +12,8 @@ namespace Oxce.Gameplay.Battles;
 internal sealed partial class BattleState
 {
     /// <summary>EscapeType ESCAPE_EXIT, ESCAPE_ENTRY and ESCAPE_EITHER (ESCAPE_NONE is 0).</summary>
-    private const int EscapeExit = 1;
-    private const int EscapeEntry = 2;
+    internal const int EscapeExit = 1;
+    internal const int EscapeEntry = 2;
     private const int EscapeEither = 3;
 
     /// <summary>
@@ -190,6 +190,22 @@ internal sealed partial class BattleState
         unit.UnitRule is not null && RequiredRules.Units.TryGet(unit.UnitType, out var handle) && RequiredRules.Units[handle].Value.CivilianRecoveryType.Length != 0;
 
     /// <summary>
+    /// <c>BattleUnit::removeSpecialWeapons</c>: the unit's special built-in items leave the battle with the ammunition loaded in them (<c>setOwner(nullptr)</c> stops
+    /// each being a special weapon, so that <c>removeItem</c> can remove it).
+    /// </summary>
+    internal void RemoveSpecialWeapons(BattleUnit unit)
+    {
+        foreach (var id in unit.SpecialWeaponIds.ToArray())
+        {
+            if (FindItem(id) is not { } special) continue;
+            MoveToOwner(special, null);
+            special.IsSpecialWeapon = false;
+            RemoveItem(special);
+        }
+        unit.SpecialWeaponIds.Clear();
+    }
+
+    /// <summary>
     /// BattlescapeGame::removeSummonedPlayerUnits: the summoned X-COM units leave the battle with everything they carry, so that nothing of them needs recovering. A unit
     /// that is not dead and is recoverable as a civilian is resummoned afterwards as a bare neutral unit that sits on no tile (marked as a resummoned fake civilian) and
     /// serves the debriefing's recovery only.
@@ -201,15 +217,7 @@ internal sealed partial class BattleState
         {
             if (unit.Status != BattleUnitStatus.Dead && IsRecoverableAsCivilian(unit)) resummon.Add(unit.UnitType);
             if (unit.Status is BattleUnitStatus.Unconscious or BattleUnitStatus.Dead) RemoveUnconsciousBodyItem(unit);
-            // BattleUnit::removeSpecialWeapons: the weapon stops being special so that removeItem can remove it.
-            foreach (var id in unit.SpecialWeaponIds.ToArray())
-            {
-                if (FindItem(id) is not { } special) continue;
-                MoveToOwner(special, null);
-                special.IsSpecialWeapon = false;
-                RemoveItem(special);
-            }
-            unit.SpecialWeaponIds.Clear();
+            RemoveSpecialWeapons(unit);
             foreach (var item in InventoryOf(unit).ToArray()) RemoveItem(item);
             ClearTile(unit);
             ClearUnitSelection(unit);

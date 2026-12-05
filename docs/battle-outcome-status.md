@@ -776,6 +776,37 @@ The findings files are `.agent-tmp/audit/battle-outcome-reaudit-{C,X}.md`; A and
 - **RX-L9** (`CleanupPrisons` threw on a scientist overflow): the staff count is checked in `long` before anything changes and refused with `containment.staff-range`; `ACleanupThatWouldFreeMoreScientistsThanTheStaffCountHoldsRefusesAndChangesNothing` (refused with the campaign equal, then run with room; with the check made false it fails).
 - **RX-L10** (the reload equality ignored list order): the reload test after a debriefing compares the mission statistics, the memorial, the bases' soldiers and each soldier's mission IDs and kill list in order with `Assert.Equal`, and asserts a diary has mission IDs. No mutation can reorder the writer's lists from a test, so the check was not run against a change.
 
+## Deduplication
+
+A read-only review (`.agent-tmp/audit/battle-outcome-dedup.md`) listed the code the branch wrote twice; each item below was applied or skipped with behaviour unchanged (no rules change, no save-format change, the same random draws in the same order). Lines are the net lines saved, roughly.
+
+| Item | Outcome |
+| --- | --- |
+| D1 deployment counter lists | Applied: `BattleDebriefing.SuccessCounters` and `FailureCounters` are used by the forecast (`OutcomeRulesReason`) and `ApplyDeploymentOutcome`. 0 net (the two hand-kept copies are one). |
+| D2 debriefing test runner, `Stat`, `Personal`, `Stored` | Applied: `BattleOutcomeTestSupport.RunDebriefing` (with `DebriefStage` and a hook that reads the stream just before the last part), `Stat`, `Personal` and `Stored`; the six runners are one-liners or use it. Each test's checks are unchanged. About 45 lines. |
+| D3 snapshot adjusters | Applied: `WithSoldier`, `WithOptions`, `WithPrisonFacility` (at (5, 5)) and `Hunter` are shared; `OnTheCraft`, `WithLayout` and two of the three hand-written soldier edits (the after screen's promotion and the armor edit of `BattleDebriefingFinishTests`) use `WithSoldier`; the third (`BattleDebriefingFinishTests` armor plus the base's `SPARE` items) stays written out, since it changes the base's items too. `StrategicWorldTestSupport.WithFacility` was left alone (it places at (1, 0)). About 50 lines. |
+| D4 shared rule text | Applied in part: the `Soldiers`, `Body`, `Data` and prison constants and `DeploymentText` are shared by the six files that held word-for-word copies. Skipped: the next stage tests' `Body` (no `race` line, which they declare themselves) and `BattleAbortTests.WithDeployments`, whose text differs. About 25 lines. |
+| D5 tile and escape constants | Applied: the debriefing's constants alias `BattleState`'s (`StartPointTile`, `EndPointTile`, `DeathTraps`, `EscapeExit`, `EscapeEntry`; the last three are now `internal`, `StartPointTile` and `EndPointTile` already were); `LostBaseEventReason` uses `BaseIsLost`. Skipped: dropping the `entrance` and `exit` parameters of `CountSurvivors` and its two siblings (a public-shape change for no gain). About 4 lines. |
+| D6 `removeSpecialWeapons` | Applied: `BattleState.RemoveSpecialWeapons` replaces the three copies. About 12 lines. |
+| D7 containment counts | Applied: `UsedContainment` is the stores' aliens plus `ExternalContainment`, which uses `IsPrisonerTransfer`; the cleanup uses the same predicate. Skipped: removing the `ContainmentAvailable` and `ContainmentUsed` wrappers (a rename across callers). About 8 lines. |
+| D8 first and next stage steps | Applied: `BattleGenerator.ApplyEnviroEffects`, `AlienDeploymentFor`, `RequireSupportedSize`, `RequireNonEmptyMap` and `PickMusic`, each called at the point of the old code. About 20 lines. |
+| D9 lost base removal | Applied: `RemoveBaseAndCrafts` ends `DestroyBase` and `RemoveLostBase`. About 6 lines. |
+| D10 `Live`, `Win`, `KillByXcom` | Applied: shared `Live`, `Win` and `KillByXcom` (the 16 inline kills and the paired win lines use them). Skipped: `PrivateBattleOutcomeAcceptanceTests.Live` and `WinByEndingTheTurn` (they touch the slow private acceptance class and has a diagnostic message there). About 30 lines. |
+| D11 `PutItem` | Applied: one item-on-the-floor helper for the debriefing, recovery and next stage tests; the item IDs come in the same order. About 20 lines. |
+| D12 `hasGainedAnyExperience` | Applied: `PostMissionProcedures` calls `HasGainedAnyExperience`. 3 lines. |
+| D13 `removeItem` on stores | Applied: `CampaignState.TakeFromStores` replaces `Take` and the containment kill's copy (the picks are beyond zero and within the stock, so the two forms agree). The pre-existing copies were left. About 6 lines. |
+| D14 promotion test | Applied: `CampaignState.BelowTopRank` for the loop, `Promote` and `Inspect`. About 3 lines. |
+| D15 soldier lookups | Applied in part: `MarkCorpseRecovered` is `ChangeSoldier` (soldier IDs are unique, so one match is all there is). Skipped: a shared memorial walk for `KillSoldierInDebriefing` (it needs the soldier's rule, not only its personal state). About 8 lines. |
+| D16 stream put back | Applied: `RandomStreamScope.WithStreamRestored` for the four new copies. The two older copies (`TrialRefusal`, `CampaignState`) were left. About 15 lines. |
+| D17 battle screens | Applied: `BattleScreenBase.Inside`, `DrawButton` and `FinishBattleOrShowRefusal`; the text offsets are passed so the pixels are the same. The after-screen's hit test stays (its Y check is split from the X loop). About 20 lines. |
+| D18 defended base | Applied: one `BattleDebriefingFinishTests.Defended` (with a `facilities` parameter) serves both classes. Skipped: the three-command `OpenFirstTurn` sequence in three other classes. About 12 lines. |
+| D19 stocking a debriefed base | Applied: `BattleContainmentTests.Stock` is shared by `Debriefed` and the after-screen's `Open`. About 10 lines. |
+| D20 acceptance artifacts | Applied: `BattleAcceptanceTurns.Build`, `ILabelledTiming`, `RecordTiming` and `RecordOutcome` for the three recorders. About 15 lines. |
+| D30 `UnitById` | Applied (a Maybe, near-cosmetic and the same first-match semantics): `BodyOf`, `OwnerOf` and the loop's carrier lookup. 2 lines. |
+| D21 to D29 | Skipped (Maybe): the vehicle clip helpers differ in what a slot past the list does; the rating, region and country helpers reach into Phase 6 code and the reference keeps separate loops; the sort order, `TryGetValue`, client attaching, next stage copy, forecast and save-list helpers save only a few lines each for churn or format risk. |
+
+Tests: all of `Oxce.UnitTests`, the compatibility classes of the debriefing, abort, finish, containment, after screen, end client, next stage, multi stage, start, end turn, casualty, base defense and strategic logistics, interception, monthly and generation subsystems pass in Debug. The slow classes are left to the driver's verify.
+
 ## Next
 
 1. **Branch 7 is done:** its slices (S0 to S11) are built and audited, and the branch audit's and the re-audit's findings (A, B, C and X each) are closed. The driver verifies and commits, then the branch is reported ready.

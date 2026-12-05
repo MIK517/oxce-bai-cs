@@ -9,6 +9,7 @@ using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattleContainmentTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -20,8 +21,6 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleAfterScreenTests
 {
-    private const string Soldiers = "soldiers:\n  - type: RECRUIT\n    statCaps: {tu: 60, health: 40, strength: 40, stamina: 40, bravery: 100, reactions: 100, firing: 100, throwing: 100, melee: 100, psiSkill: 100, psiStrength: 100, mana: 100}\n";
-
     private const uint Right = 0x4000004f;
 
     private sealed record Rig(Arena Arena, CampaignState.BaseState Owner, BattleUiContext Context, SessionHandle Handle, CampaignUiSession Ui, MissionDebriefReport Report,
@@ -39,17 +38,9 @@ public sealed class BattleAfterScreenTests
         bool prison = true, bool hooks = true, string items = Items, Func<string, string>? localize = null)
     {
         var arena = Landed(rules: rules => Replaced(rules + Prison + Held + "  - name: RES_ART\n    cost: 1\n" + BattleContainmentTests.Events + "  - {name: E_END, timer: 60, funds: 0, cutscene: winVideo}\n  - {name: E_PLAIN, timer: 60, funds: 0, cutscene: plainVideo}\n  - {name: E_ARTICLE, timer: 60, funds: 0, cutscene: plainVideo, researchList: [RES_ART]}\n" + BattleFinishTests.Videos, Amp, Amp + items), adjust: Options(enforced, canSell, retain));
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
-        Assert.True(arena.Battle.CloseFirstTurn());
+        Win(arena);
         var report = arena.Campaign.Execute(new FinishBattle()).Events.OfType<MissionDebriefed>().Single().Report;
-        var owner = arena.Campaign.BaseStates[0];
-        if (prison)
-        {
-            owner.Facilities.Add(new CampaignState.FacilityState(arena.Rules.Facilities.GetRequired("PRISON"), 5, 5, 0, 0, false, false, false));
-            owner.Facilities.Add(new CampaignState.FacilityState(arena.Rules.Facilities.GetRequired("PRISON_B"), 5, 4, 0, 0, false, false, false));
-        }
-        if (alien > 0) owner.Items[arena.Rules.Items.GetRequired("ALIEN")] = alien;
-        if (other > 0) owner.Items[arena.Rules.Items.GetRequired("OTHER")] = other;
+        var owner = BattleContainmentTests.Stock(arena, prison, alien, other);
         var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
         var handle = session.Attach(PlayerId.Local, new BattleSessionFeed());
@@ -322,13 +313,9 @@ public sealed class BattleAfterScreenTests
     [Fact]
     public void TheReportListsTheSoldiersPromotedAtTheirBasesWithTheNewRankString()
     {
-        var arena = Landed(rules: rules => rules + "\nsoldiersPerSergeant: 1\n" + Soldiers, adjust: snapshot => snapshot with
-        {
-            Bases = [snapshot.Bases[0] with { Soldiers = [snapshot.Bases[0].Soldiers[0] with { Personal = snapshot.Bases[0].Soldiers[0].Personal! with { Rank = 1 } }, .. snapshot.Bases[0].Soldiers.Skip(1)] }, .. snapshot.Bases.Skip(1)],
-        });
+        var arena = Landed(rules: rules => rules + "\nsoldiersPerSergeant: 1\n" + Soldiers, adjust: WithSoldier(static personal => personal with { Rank = 1 }));
         arena.Soldier.Experience = arena.Soldier.Experience with { Firing = 3 };
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
-        Assert.True(arena.Battle.CloseFirstTurn());
+        Win(arena);
         var report = arena.Campaign.Execute(new FinishBattle()).Events.OfType<MissionDebriefed>().Single().Report;
         Assert.True(report.Promotions);
         var id = arena.Soldier.SoldierId!.Value;

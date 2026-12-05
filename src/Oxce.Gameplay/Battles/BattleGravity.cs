@@ -17,7 +17,7 @@ internal sealed partial class BattleState
     /// <summary>SavedBattleGame::getFallingUnits: the units that fall, the most recently added first. Runtime state, not saved.</summary>
     internal IReadOnlyList<BattleUnit> FallingUnits => _fallingUnits;
 
-    private const int DeathTraps = 200;
+    internal const int DeathTraps = 200;
 
     /// <summary>A unit on the map that does not fly, has no floor under it and is not out (what the battlescape's constructor queues to fall).</summary>
     private static bool IsFloorlessWalker(BattleUnit unit) =>

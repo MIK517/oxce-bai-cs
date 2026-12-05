@@ -6,6 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleStartTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
@@ -19,55 +20,27 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleFinishTests
 {
-    private const string Soldiers = "soldiers:\n  - type: RECRUIT\n    statCaps: {tu: 60, health: 40, strength: 40, stamina: 40, bravery: 100, reactions: 100, firing: 100, throwing: 100, melee: 100, psiSkill: 100, psiStrength: 100, mana: 100}\n";
-
-    private const string Body = "    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n";
-
-    private const string Data = "    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n";
-
     internal const string Videos = "\ncutscenes:\n  - type: winVideo\n    winGame: true\n  - type: loseVideo\n    loseGame: true\n  - type: plainVideo\n";
 
-    internal static string Deployment(string type, string extra) => $"  - type: {type}\n{Body}{extra}{Data}";
+    internal static string Deployment(string type, string extra) => DeploymentText(type, extra);
 
     internal static Arena Open(string deployments = "", string mission = "ABORT_PLAIN", string more = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null) =>
         Landed(mission, deployments, rules: rules => rules + "\n" + Soldiers + more, adjust: adjust);
-
-    /// <summary>The last alien dies and the end check of the first turn's close records the win, with the soldier alive.</summary>
-    private static void Win(Arena arena)
-    {
-        (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
-        Assert.True(arena.Battle.CloseFirstTurn());
-    }
 
     private static CampaignActionBlocked Blocked(CampaignCommandResult result) => Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events));
 
     private static MissionDebriefReport Report(CampaignCommandResult result) => result.Events.OfType<MissionDebriefed>().Single().Report;
 
-    internal static Func<CampaignSnapshot, CampaignSnapshot> WithOptions(Func<CampaignOptions, CampaignOptions> change, Func<CampaignSnapshot, CampaignSnapshot>? next = null) =>
-        snapshot => (next?.Invoke(snapshot) ?? snapshot) with { Options = change((next?.Invoke(snapshot) ?? snapshot).Options) };
-
     /// <summary>The battle's soldier assigned to the craft in the battle, with the health he lost (wounds follow it).</summary>
     internal static Func<CampaignSnapshot, CampaignSnapshot> OnTheCraft(Func<CampaignSnapshot, CampaignSnapshot>? next = null) => snapshot =>
     {
         snapshot = next?.Invoke(snapshot) ?? snapshot;
-        var owner = snapshot.Bases[0];
-        var craft = owner.Crafts.Single(static candidate => candidate.RuleId == "SHIP");
-        return snapshot with
-        {
-            Bases = [owner with { Soldiers = [owner.Soldiers[0] with { Personal = owner.Soldiers[0].Personal! with { CraftType = craft.RuleId, CraftId = craft.Id } }, .. owner.Soldiers.Skip(1)] }, .. snapshot.Bases.Skip(1)],
-        };
+        var craft = snapshot.Bases[0].Crafts.Single(static candidate => candidate.RuleId == "SHIP");
+        return WithSoldier(personal => personal with { CraftType = craft.RuleId, CraftId = craft.Id })(snapshot);
     };
 
     internal static Func<CampaignSnapshot, CampaignSnapshot> WithLayout(Func<CampaignSnapshot, CampaignSnapshot> next) => snapshot =>
-    {
-        snapshot = next(snapshot);
-        var owner = snapshot.Bases[0];
-        var soldier = owner.Soldiers[0];
-        return snapshot with
-        {
-            Bases = [owner with { Soldiers = [soldier with { Personal = soldier.Personal! with { EquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 0, 0, [], 0, false)] } }, .. owner.Soldiers.Skip(1)] }, .. snapshot.Bases.Skip(1)],
-        };
-    };
+        WithSoldier(static personal => personal with { EquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 0, 0, [], 0, false)] })(next(snapshot));
 
     // ---- the command's refusals ----
 
@@ -484,11 +457,10 @@ public sealed class BattleFinishTests
     [Fact]
     public void TheContainmentRefreshKeepsAnOverfullStateOnlyWhenTheLimitsAreEnforcedAndTheBaseHoldsMoreThanThePrison()
     {
-        const string Prison = "\nfacilities:\n  - type: PRISON\n    mapName: LOGISTICS\n    aliens: 2\n";
         Func<string, string> items = static rules => rules.Replace("  - type: VEHICLE_B\n    fixedWeapon: true\n", "  - type: VEHICLE_B\n    fixedWeapon: true\n  - type: ALIEN\n    liveAlien: true\n    prisonType: 0\n", StringComparison.Ordinal);
         int Refreshed(bool enforced, bool prison, int held, int state)
         {
-            var arena = Landed(rules: rules => items(rules) + Prison, adjust: WithOptions(options => options with { StorageLimitsEnforced = enforced }));
+            var arena = Landed(rules: rules => items(rules) + SimplePrison, adjust: WithOptions(options => options with { StorageLimitsEnforced = enforced }));
             var owner = arena.Campaign.BaseStates[0];
             if (prison) owner.Facilities.Add(new CampaignState.FacilityState(arena.Rules.Facilities.GetRequired("PRISON"), 0, 0, 0, 0, false, false, false));
             if (held > 0) owner.Items[arena.Rules.Items.GetRequired("ALIEN")] = held;

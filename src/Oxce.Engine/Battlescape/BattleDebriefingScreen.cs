@@ -100,8 +100,7 @@ public sealed class BattleDebriefingScreen : BattleScreenBase
         else ExitRequested = true;
     }
 
-    private static bool OnButton(in GameInputEvent input, int x, int width) =>
-        input.X >= WindowX + x && input.X < WindowX + x + width && input.Y >= WindowY + ButtonsY && input.Y < WindowY + ButtonsY + ButtonHeight;
+    private static bool OnButton(in GameInputEvent input, int x, int width) => Inside(input, WindowX + x, WindowY + ButtonsY, width, ButtonHeight);
 
     /// <summary><c>btnStatsClick</c>: the next of the three pages.</summary>
     private void TurnPage()
@@ -143,8 +142,7 @@ public sealed class BattleDebriefingScreen : BattleScreenBase
 
     private void Button(int x, int width, string label)
     {
-        Frame.FillRectangle(WindowX + x, WindowY + ButtonsY, width, ButtonHeight, BattleUiContext.Color.Frame);
-        Left(label, x + 4, ButtonsY + 2);
+        DrawButton(WindowX + x, WindowY + ButtonsY, width, ButtonHeight, label, 2);
     }
 
     private void DrawScores()

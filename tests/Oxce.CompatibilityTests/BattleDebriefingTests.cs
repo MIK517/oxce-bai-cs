@@ -5,6 +5,7 @@ using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
+using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
@@ -61,12 +62,7 @@ public sealed class BattleDebriefingTests
     internal static Arena Landed(string mission = "ABORT_PLAIN", string extra = "", Func<string, string>? rules = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null) =>
         Areas(mission, extraDeployments: extra, rules: rules, adjust: adjust);
 
-    private static BattleDebriefing Debrief(Arena arena, bool abort = false)
-    {
-        if (abort) arena.Battle.AbortMission();
-        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
-        return BattleDebriefing.PrepareToUnits(arena.Campaign, arena.Battle);
-    }
+    private static BattleDebriefing Debrief(Arena arena, bool abort = false) => RunDebriefing(arena, DebriefStage.ToUnits, abort);
 
     private static UfoSnapshot Ufo(Arena arena) => Assert.Single(arena.Campaign.Capture().World.Ufos);
 
@@ -929,19 +925,7 @@ public sealed class BattleDebriefingTests
         var arena = Landed();
         var snapshot = arena.Campaign.Capture();
         var ufo = snapshot.World.Ufos[0];
-        var hunter = ufo with
-        {
-            UniqueId = 12,
-            Id = 12,
-            InBattlescape = false,
-            Status = UfoStatus.Flying,
-            Altitude = WorldAltitudes.High,
-            Hunting = true,
-            HuntMode = 0,
-            HuntBehavior = 1,
-            Destination = new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, ufo.Longitude, ufo.Latitude),
-            OriginalWaypoint = null,
-        };
+        var hunter = Hunter(ufo, null);
         snapshot = snapshot with
         {
             Bases = [snapshot.Bases[0] with { InBattlescape = true }, .. snapshot.Bases.Skip(1)],
@@ -958,16 +942,7 @@ public sealed class BattleDebriefingTests
 
     // ---- a base defense ----
 
-    private static (CampaignState Campaign, BattleState Battle) Defended(IReadOnlyList<FacilitySnapshot> facilities)
-    {
-        var (campaign, _) = BaseDefenseMapTests.Requested(facilities, BaseDefenseDeploymentTests.Deployment, files: BaseDefenseDeploymentTests.SpawnNodes,
-            rules: static rules => Replaced(rules, "facilities:\n", "facilities:\n  - type: XB_LIFT\n    mapName: XB_00\n    lift: true\n"));
-        BattleStartTests.Started(campaign);
-        Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-        Assert.IsType<BattleFirstTurnStarted>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
-        return (campaign, BattleStartTests.Battle(campaign));
-    }
+    private static (CampaignState Campaign, BattleState Battle) Defended(IReadOnlyList<FacilitySnapshot> facilities) => BattleDebriefingFinishTests.Defended(facilities: facilities);
 
     internal static readonly FacilitySnapshot[] DefendedBase =
     [
