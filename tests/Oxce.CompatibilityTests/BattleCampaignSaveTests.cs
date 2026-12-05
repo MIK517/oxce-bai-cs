@@ -202,6 +202,12 @@ public sealed class BattleCampaignSaveTests
         Assert.Equal((100, true), (diary.ReadInt32("bestSoldier", 0), diary.ReadBoolean("globeTrotter", false)));
         var restored = Load(text, campaign).Campaign.Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == soldierId).Personal!.Diary;
         Assert.Equal((100, 1), (restored.Counter("bestSoldier"), restored.Counter("globeTrotter")));
+
+        // A save the port wrote before the score was kept holds the flag: it loads as 1 and writes back as the integer.
+        Assert.Contains("bestSoldier: 100", text, StringComparison.Ordinal);
+        var legacy = text.Replace("bestSoldier: 100", "bestSoldier: true", StringComparison.Ordinal);
+        var old = Load(legacy, campaign).Campaign;
+        Assert.Equal(1, old.Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == soldierId).Personal!.Diary.Counter("bestSoldier"));
     }
 
     [Fact]

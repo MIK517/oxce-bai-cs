@@ -152,6 +152,25 @@ public sealed class BattleNextStageStageTests
         Assert.Equal(2, loaded.SpecialAbilityOf(loaded.UnitById(tank.Id)!));
     }
 
+    [Fact]
+    public void ATransformedVehiclesLostSpecialAbilityStaysLostThroughTheNextStageChange()
+    {
+        var arena = Areas(rules: rules => Replaced(Replaced(rules, "  - type: ALIEN\n", "  - type: ALIEN\n    specab: 2\n"), "  - type: ENV_FLOAT\n",
+            "  - type: ENV_STAGE\n    armorTransformations: {SMALL_VEHICLE_ARMOR: FLOAT_SUIT}\n  - type: ENV_FLOAT\n"),
+            extraDeployments: EnviroStage);
+        var tank = Xcom(arena, BattleState.MaximumSoldierId + 50, 12, 12);
+        var campaign = arena.Campaign;
+
+        // The first stage changes the armor to one with no ability, the second changes nothing: the reference's units are never reloaded in between, so the unit rule's ability does not come back.
+        var first = BattleNextStage.Adopt(campaign, arena.Battle, "STAGE_ENV");
+        Assert.Equal(0, first.SpecialAbilityOf(first.UnitById(tank.Id)!));
+        var second = BattleNextStage.Adopt(campaign, first, Stage);
+
+        var unit = second.UnitById(tank.Id)!;
+        Assert.Equal("FLOAT_SUIT", unit.ArmorId);
+        Assert.Equal(0, second.SpecialAbilityOf(unit));
+    }
+
     private const string EnviroStage = "  - type: STAGE_ENV\n    width: 20\n    length: 20\n    height: 2\n    terrains: [TEST_TERRAIN]\n    script: BASIC\n    race: RACE_TEST\n    data: [{alienRank: 2, lowQty: 2, highQty: 2, itemSets: [[GUN, CLIP]]}]\n    enviroEffects: ENV_STAGE\n";
 
     [Fact]

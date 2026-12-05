@@ -367,6 +367,17 @@ public sealed class BattleDebriefingFinishTests
         "    unlockedResearch: RES_WIN\n    unlockedResearchOnFailure: RES_LOSE\n    missionBountyItem: BOUNTY\n    missionBountyItemCount: 3\n    counterSuccess: C_S\n    counterFailure: C_F\n" +
         "    counterAll: C_ALL\n    decreaseCounterSuccess: D_S\n    decreaseCounterFailure: D_F\n    decreaseCounterAll: D_ALL\n    successEvents: {E_WIN: 1}\n    failureEvents: {E_LOSE: 1}\n");
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void ABountyOfNoItemsOrFewerIsOneItemWithOneRow(int count)
+    {
+        // std::max(1, getMissionBountyItemCount()): the stores and the special type's row both take the one item.
+        var arena = Open(BountyItem, Replaced(OutcomeDeployment, "missionBountyItemCount: 3", $"missionBountyItemCount: {count}"), "OUTCOME", more: OutcomeRules);
+        var debriefing = Finish(arena, false, out _);
+        Assert.Equal((1, (1, 4)), (Stored(arena, "BOUNTY"), Stat(debriefing, "BOUNTY")));
+    }
+
     [Fact]
     public void AWonMissionUnlocksItsResearchGivesTheBountyAndCountsItsCountersAndChoosesItsEvent()
     {
@@ -477,6 +488,23 @@ public sealed class BattleDebriefingFinishTests
         (arena.Battle.VipsSaved, arena.Battle.VipsLost) = (1, 1);
         var debriefing = Finish(arena);
         Assert.Equal((false, false, title, (1, -250), (0, 0)), (debriefing.SavedEnoughVips, debriefing.Success, debriefing.Title, Stat(debriefing, "STR_OBJ_BAD"), Stat(debriefing, "STR_OBJ_OK")));
+    }
+
+    [Theory]
+    [InlineData(false, false, "STR_MISSION_WON")]
+    [InlineData(true, false, "STR_MISSION_LOST")]
+    [InlineData(false, true, "STR_MISSION_LOST")]
+    public void TheMissionsOwnTextsTitleTheDebriefingWithNoObjectiveLines(bool abort, bool fewVips, string title)
+    {
+        var arena = AtMissionSite(MissionTexts);
+        if (fewVips)
+        {
+            arena.Battle.VipSurvivalPercentage = 80;
+            (arena.Battle.VipsSaved, arena.Battle.VipsLost) = (1, 1);
+        }
+        var debriefing = Finish(arena, abort);
+        Assert.Equal(title, debriefing.Title);
+        Assert.DoesNotContain(debriefing.Stats, static stat => stat.Item is "STR_OBJ_OK" or "STR_OBJ_BAD");
     }
 
     [Theory]
@@ -742,12 +770,29 @@ public sealed class BattleDebriefingFinishTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void ADeploymentsResearchRefusesForADefendedFirstBaseThatMayBeLostWhileAnotherBaseWouldTakeTheGrant(bool secondBase, bool refused)
+    [InlineData(false, false, "RES_WIN")]
+    [InlineData(true, false, "RES_WIN")]
+    [InlineData(false, true, "")]
+    [InlineData(true, true, "RES_LOSE")]
+    public void ADeploymentsResearchIsGrantedToTheFirstBaseThatStandsOrToTheNextOneWhenTheDefendedFirstBaseIsLost(bool secondBase, bool lost, string granted)
     {
+        // The reference runs handleResearchUnlockedByMissions on _bases.front() after the lost base is removed: the next base, or none (nothing happens, with the campaign over).
         var (campaign, battle) = Defended(edit: WithDefenseResearch, extraRules: DefenseResearch, adjust: secondBase ? WithSecondBase : null);
-        var reason = BattleDebriefing.Refusal(campaign, battle);
-        Assert.Equal(refused ? BattleDebriefing.DebriefingRefusalCode : null, reason?.Code);
+        if (lost) foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        FinishDefense(campaign, battle);
+        Assert.Equal((granted == "RES_WIN", granted == "RES_LOSE", (secondBase ? 2 : 1) - (lost ? 1 : 0)), (campaign.ArcResearch.IsResearched("RES_WIN"), campaign.ArcResearch.IsResearched("RES_LOSE"), campaign.Capture().Bases.Count));
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void AResearchThePortCannotGrantRefusesOnlyWhenABaseWillReceiveIt(bool lost, bool secondBase, bool refused)
+    {
+        // The scores overflow, whichever base takes the grant: a lost last base takes none (handleResearchUnlockedByMissions returns with no base), a lost first base hands it to the next.
+        var research = DefenseResearch.Replace("cost: 1\n", "cost: 1\n    points: 1\n", StringComparison.Ordinal);
+        var (campaign, battle) = Defended(edit: WithDefenseResearch, extraRules: research, adjust: snapshot => (secondBase ? WithSecondBase(snapshot) : snapshot) with { ResearchScores = [int.MaxValue] });
+        if (lost) foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        Assert.Equal(refused ? BattleDebriefing.DebriefingRefusalCode : null, BattleDebriefing.Refusal(campaign, battle)?.Code);
     }
 }

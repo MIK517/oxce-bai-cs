@@ -16,6 +16,16 @@ internal sealed partial class BattleState
     /// <c>updateArmorFromSoldier</c> with the next-stage form, then the special built-in weapons removed and made again. Any other unit (a tank):
     /// <c>updateArmorFromNonSoldier</c> with the next-stage form. A target the catalog lacks refuses as the reference's <c>getArmor</c> without the required flag would crash.
     /// </summary>
+    /// <summary>
+    /// What the stage change keeps of the live units that a restore from a save does not: <c>_specab</c> after an earlier stage's armor change (<c>nextStage</c> runs on the live units, which the reference does not
+    /// reload). The other live-only unit state is rebuilt by the constructor or cleared by the stage (<c>BattleUnit::prepareNewTurn</c>'s resets, the visible lists and the spotted counters).
+    /// </summary>
+    internal void TakeLiveUnitState(BattleState live)
+    {
+        foreach (var unit in _units)
+            if (live.UnitById(unit.Id) is { } theirs) unit.SpecialAbilityAfterArmorChange = theirs.SpecialAbilityAfterArmorChange;
+    }
+
     internal void TransformNextStageArmors(IReadOnlyDictionary<string, string> transformations, Func<int, BattleSoldier?> soldiers, UnitEquipment equipment)
     {
         ArgumentNullException.ThrowIfNull(transformations);
@@ -50,8 +60,11 @@ internal sealed partial class BattleState
 
 internal sealed partial class BattleUnit
 {
-    /// <summary>The special ability after a next-stage armor change (the armor's alone), or null while it is the constructor's (the armor's, else the unit rule's); not saved, as in the reference.</summary>
-    internal int? SpecialAbilityAfterArmorChange { get; private set; }
+    /// <summary>
+    /// The special ability after a next-stage armor change (the armor's alone), or null while it is the constructor's (the armor's, else the unit rule's); not saved, as in the reference, but carried from stage to stage
+    /// (<see cref="BattleState.TakeLiveUnitState"/>), because the reference's stage change never reloads the units.
+    /// </summary>
+    internal int? SpecialAbilityAfterArmorChange { get; set; }
 
     /// <summary>
     /// <c>updateArmorFromSoldier</c> and <c>updateArmorFromNonSoldier</c> with <c>nextStage</c> set, on this unit, from the unit the constructor makes for the new armor: the armor, its size, movement,

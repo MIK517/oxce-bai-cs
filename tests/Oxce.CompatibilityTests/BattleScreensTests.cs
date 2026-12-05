@@ -400,6 +400,46 @@ public sealed class BattleScreensTests
         Assert.Equal(1, context.Screens.Count);
     }
 
+    [Fact]
+    public void AFinishTheRulesRefuseAtThePreBattleInventorysCloseIsTriedAgainByTheNextCloseWithItsOwnCode()
+    {
+        var (campaign, battle, _) = Open(BattlePhase.Inventory);
+        var refusing = true;
+        var sent = new List<ICampaignCommand>();
+        var context = new BattleUiContext(new Refusing(campaign, sent, () => refusing), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        context.Open();
+        var inventory = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+
+        Press(context.Screens, Escape);
+        Assert.NotNull(battle.PendingOutcome);
+        Assert.Same(inventory, context.Screens.Top);
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, inventory.Message);
+
+        // The outcome is recorded and the battle takes no StartFirstTurn: the next close sends the finish again and shows its code, not battle.outcome-pending.
+        Press(context.Screens, Escape);
+        Assert.Same(inventory, context.Screens.Top);
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, inventory.Message);
+        Assert.Single(sent.OfType<StartFirstTurn>());
+        Assert.Equal(2, sent.OfType<FinishBattle>().Count());
+
+        refusing = false;
+        Press(context.Screens, Escape);
+        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.Equal(3, sent.OfType<FinishBattle>().Count());
+    }
+
+    private sealed class Refusing(ICampaignCommandTarget inner, List<ICampaignCommand> sent, Func<bool> refuse) : ICampaignCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command)
+        {
+            sent.Add(command);
+            return command is FinishBattle && refuse()
+                ? new CampaignCommandResult([CampaignActionBlocked.From(new CampaignReason(BattleDebriefing.DebriefingRefusalCode, "The debriefing is refused."))])
+                : inner.Execute(command);
+        }
+    }
+
     private sealed class Recording(ICampaignCommandTarget inner, List<ICampaignCommand> sent) : ICampaignCommandTarget
     {
         public CampaignCommandResult Execute(ICampaignCommand command)

@@ -856,7 +856,7 @@ Measured by the acceptance tests (`BattleAcceptanceFinish`, called at the end of
 | TFTD sunken escort | 50x50x4 | 15 | not run | 0.7 |
 | UFO base defense | 60x60x2 | 18 | not run | 6.5 |
 | TFTD base defense | 60x60x4 | 33 | not run | 0.7 |
-| TFTD port terror | 50x50x4 | 38 | not run | refused (Phase 8's craft equipment reason, 0.1) |
+| TFTD port terror | 50x50x4 | 38 | not run | 1.5 |
 | UFO `_autobattle_.asav` | 40x40x4 | 15 | 59.6 | 1.7 |
 | UFO `battlescape.sav` | 40x40x4 | 15 | 12.9 | 2.2 |
 | UFO `battlescape 2.sav` | 40x40x4 | 15 | 0.6 | 0.4 |

@@ -334,7 +334,8 @@ public sealed class BattleAbortTests
         var fake = Assert.Single(arena.Battle.Units, static unit => unit.ResummonedFakeCivilian);
         Assert.Equal((next, BattleFaction.Neutral, arena.Alien.UnitType), (fake.Id, fake.OriginalFaction, fake.UnitType));
         Assert.Null(fake.Position);
-        Assert.False(fake.IsOut);
+        // markAsResummonedFakeCivilian sets STATUS_IGNORE_ME.
+        Assert.Equal((BattleUnitStatus.IgnoreMe, true), (fake.Status, fake.IsOut));
         // A unit whose rule names no civilian recovery is simply gone.
         var plain = Areas();
         Xcom(plain, 60, 20, 20, summoned: true);

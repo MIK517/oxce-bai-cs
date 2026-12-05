@@ -404,8 +404,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // refuses for them is not asked. A trial on a copy tells whether the crash comes.
         if (!battle.SpawnLacksItemLevels() && CrashComes(battle, content))
         {
-            // The crash's battle still ends in a debriefing, whose soldiers run <c>returnFromMissionUnit</c>: the port refuses the battle while it can still be saved.
-            if (battle.ReturnFromMissionScriptRefusal(content) is { } returning) return Blocked(returning);
+            // The crash's battle still ends in a debriefing: the port refuses the battle while it can still be saved when the debriefing would refuse (a soldier's returnFromMissionUnit script, a craft equipment
+            // move, a defended base's hunter). Every input of those checks is fixed at the briefing, so the crash outcome's own refusal (BattleFinish.Refusal) is the one asked now.
+            if (BattleDebriefing.Refusal(campaign, battle) is { } returning) return Blocked(returning);
             battle.OpenBattlescape();
             var (crashUnits, crashItems) = battle.SpawnFromPrimedItems(content);
             // The tally of the briefing records the surrender decisions, as the reference's does.

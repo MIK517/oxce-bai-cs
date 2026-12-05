@@ -168,6 +168,7 @@ internal static class BattleNextStage
         {
             var copy = BattleState.Restore(battle.Capture(), campaign.Content, loader, campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape, BattleRestoreCampaign.From(campaign));
             copy.TakeLiveItemOrder(battle);
+            copy.TakeLiveUnitState(battle);
             copy.Aborted = battle.Aborted;
             copy.Random = campaign.Random;
             copy.Options = battle.Options;

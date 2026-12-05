@@ -39,8 +39,9 @@ internal interface ICampaignDebriefingWorld
 {
     /// <summary>
     /// The reason a later step of the debriefing cannot be run on this world, or null: an iron man game with no base in the battle, a craft that goes home
-    /// and whose speed the port cannot work out, a hunter whose original waypoint is lost, a UFO whose mission has no live count to lower, a retaliation the
-    /// port cannot apply (looked at only when the battle was not aborted and a unit survives).
+    /// and whose speed the port cannot work out, a hunter whose original waypoint is lost (of a defended base's craft whatever the outcome, of the battle's craft only when
+    /// it may be lost: the mission aborted or no survivor), a UFO waiting on the mission site that cannot take off again, a UFO whose mission has no live count to lower, a
+    /// retaliation the port cannot apply (looked at only when the battle was not aborted and a unit survives).
     /// </summary>
     string? Refusal(bool aborted, bool anySurvivor);
 
@@ -170,7 +171,7 @@ internal sealed partial class BattleDebriefing
         // The units loop runs each returning soldier's returnFromMissionUnit script (S5a); a battle that reached its end without a gate (a restored save) is refused here.
         battle.ReturnFromMissionScriptRefusal(campaign.Content) ??
         SoldierRecoveryReason(campaign, battle) ??
-        OutcomeRulesReason(campaign, battle) ??
+        OutcomeRulesReason(campaign, battle, summonedRemoved) ??
         LostBaseEventReason(campaign, battle, summonedRemoved) ??
         PromotionRulesReason(campaign) ??
         ReservedEquipmentReason(campaign, battle) ??
@@ -182,7 +183,11 @@ internal sealed partial class BattleDebriefing
     private static CampaignReason? SoldierRecoveryReason(CampaignState campaign, BattleState battle)
     {
         var rules = campaign.Content.RuntimeRules;
-        foreach (var type in battle.Units.Select(static unit => unit.UnitType).Distinct(StringComparer.Ordinal))
+        // The zombie transformation (TransformSpawningUnits) adds a unit of each hostile unit's spawn type that is up or ignored when it runs; that unit may be recovered as a soldier too. A unit
+        // that is up now may be out by then, so every such unit's spawn type counts.
+        var spawned = battle.Units.Where(static unit => unit.SpawnUnit.Length != 0 && unit.OriginalFaction == BattleFaction.Hostile &&
+            unit.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.Unconscious)).Select(static unit => unit.SpawnUnit);
+        foreach (var type in battle.Units.Select(static unit => unit.UnitType).Concat(spawned).Distinct(StringComparer.Ordinal))
         {
             if (!rules.Units.TryGet(type, out var handle) || !rules.Soldiers.TryGet(rules.Units[handle].Value.CivilianRecoveryType, out var soldier)) continue;
             var restriction = SoldierGeneration.GenerationRestriction(rules.Soldiers[soldier].Value);
@@ -231,6 +236,11 @@ internal sealed partial class BattleDebriefing
         return new CampaignReason(DebriefingRefusalCode,
             "The mission's failure event would run after the defense of the first base was lost, with the base removed: the reference's event reads the first base of the list, which may be none.");
     }
+
+    /// <summary>Whether the defense of the first base is lost (<c>_destroyBase</c>): the mission is aborted or no X-COM unit survives (the removal of the summoned units counted when <paramref name="summonedRemoved"/>).</summary>
+    private static bool BaseIsLost(CampaignState campaign, BattleState battle, bool summonedRemoved) =>
+        campaign.BaseStates.Count != 0 && campaign.BaseStates[0].InBattlescape &&
+        (battle.Aborted || !battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint, summonedRemoved));
 
     /// <summary>The code of the refusal of <see cref="Refusal"/>: the world cannot take the debriefing's changes.</summary>
     public const string DebriefingRefusalCode = "battle.debriefing-unsupported";
@@ -357,13 +367,13 @@ internal sealed partial class BattleDebriefing
     /// What the deployment's research, counters and events could not apply (looked at for both outcomes, as the outcome is not known yet): research the port cannot grant now, a
     /// custom counter at its limit and event weights past the supported range.
     /// </summary>
-    private static CampaignReason? OutcomeRulesReason(CampaignState campaign, BattleState battle)
+    private static CampaignReason? OutcomeRulesReason(CampaignState campaign, BattleState battle, bool summonedRemoved)
     {
         if (ResolveDeployment(campaign, battle).Rule is not { } deployment) return null;
         var info = deployment.Debriefing;
         string? reason = null;
         foreach (var research in new[] { info.UnlockedResearch.Id, info.UnlockedResearchOnFailure.Id })
-            if (research.Length != 0 && reason is null) reason = ResearchReason(campaign, research);
+            if (research.Length != 0 && reason is null) reason = ResearchReason(campaign, research, BaseIsLost(campaign, battle, summonedRemoved));
         if (reason is null)
             foreach (var changes in new[]
             {
@@ -388,14 +398,25 @@ internal sealed partial class BattleDebriefing
 
     /// <summary>
     /// Whether the research can be granted whatever the debriefing does to the first base before the grant (<c>handleResearchUnlockedByMissions</c> works on <c>_bases.front()</c>):
-    /// the stores of that base change (the recoveries, the bounty and the craft's reequipment), so every item that a free research needs counts as uncertain, and a first base that
-    /// is defended may be lost, which hands the grant to the next base.
+    /// the stores of that base change (the recoveries, the bounty and the craft's reequipment), so every item that a free research needs counts as uncertain; a first base whose defense
+    /// is <paramref name="lost"/> is removed first, which hands the grant to the next base.
     /// </summary>
-    private static string? ResearchReason(CampaignState campaign, string research)
+    private static string? ResearchReason(CampaignState campaign, string research, bool lost)
     {
         var rules = campaign.Content.RuntimeRules;
-        if (campaign.BaseStates.Count > 1 && campaign.BaseStates[0].InBattlescape)
-            return "The deployment's research would be granted to another base if the defended first base is lost.";
+        if (lost && campaign.MonthsPassed != -1)
+        {
+            // A lost first base is removed before the grant, which then goes to the next base (to none when it was the last: nothing happens). The debriefing changes no other base's stores, so the
+            // grant is looked at on a copy of the campaign without the first base.
+            var random = campaign.Random.State;
+            try
+            {
+                var shadow = campaign.CreateShadow(withoutBattle: true);
+                shadow.RemoveBase(shadow.BaseStates[0]);
+                return shadow.MissionResearch.GrantReason(research);
+            }
+            finally { campaign.Random.Restore(random); }
+        }
         List<RuleHandle<ItemRuleFamily>> uncertain = [];
         foreach (var entry in rules.Research.Rules)
             if (entry.Value.Cost == 0 && entry.Value.NeedItem && entry.Value.NeededItem is { } needed && rules.Items.TryGet(needed, out var item) && !uncertain.Contains(item)) uncertain.Add(item);
@@ -414,16 +435,11 @@ internal sealed partial class BattleDebriefing
         if (Deployment is { } deployment)
         {
             var info = deployment.Debriefing;
-            if (info.ObjectiveComplete.Present)
-            {
-                (ObjectiveCompleteText, ObjectiveCompleteScore, MissionCompleteText) = (info.ObjectiveComplete.Text, info.ObjectiveComplete.Score, info.ObjectiveComplete.MissionText);
-                _stats.Add(new DebriefingStat(ObjectiveCompleteText, false));
-            }
-            if (info.ObjectiveFailed.Present)
-            {
-                (ObjectiveFailedText, ObjectiveFailedScore, MissionFailedText) = (info.ObjectiveFailed.Text, info.ObjectiveFailed.Score, info.ObjectiveFailed.MissionText);
-                _stats.Add(new DebriefingStat(ObjectiveFailedText, false));
-            }
+            // getObjectiveCompleteInfo and getObjectiveFailedInfo write the text, the score and the mission text whether or not the line has a text; only the row needs the text.
+            (ObjectiveCompleteText, ObjectiveCompleteScore, MissionCompleteText) = (info.ObjectiveComplete.Text, info.ObjectiveComplete.Score, info.ObjectiveComplete.MissionText);
+            if (info.ObjectiveComplete.Present) _stats.Add(new DebriefingStat(ObjectiveCompleteText, false));
+            (ObjectiveFailedText, ObjectiveFailedScore, MissionFailedText) = (info.ObjectiveFailed.Text, info.ObjectiveFailed.Score, info.ObjectiveFailed.MissionText);
+            if (info.ObjectiveFailed.Present) _stats.Add(new DebriefingStat(ObjectiveFailedText, false));
             if (Aborted && info.AbortPenalty != 0)
             {
                 _stats.Add(new DebriefingStat("STR_MISSION_ABORTED", false));

@@ -1256,7 +1256,7 @@ defaults below).
   state (ADR 0044). It replaces branch 6's `battle.outcome-unsupported` when S7 registers `FinishBattle`. When the app's
   exit finds `FinishBattle` refused (`battle.generation-failed`; before S8b the interim `battle.next-stage-unsupported`), the outcome
   stays pending and its save is refused, so `HostSaveGuard.Close` writes no save, reports the refusal and leaves the last save
-  on disk, as it already does for any refused save. An exit with a containment decision pending (below) does the same.
+  on disk, as it already does for any refused save. An exit with a containment decision pending (below) does the same, and so does one whose debriefing opens an event window (saves are refused while it is open).
 - **Every end records an outcome; the aliens' crash skips `finishBattle`.** Four places record one:
   - `endTurn`'s check (a destroyed `MUST_DESTROY` objective, the turn limit) and `NextTurnState::close` (branch 6);
   - `AbortMission` (S2: `AbortMissionState::btnOkClick`, `setAborted`, `finishBattle(true, inExit)`);

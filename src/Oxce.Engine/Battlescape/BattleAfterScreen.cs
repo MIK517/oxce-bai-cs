@@ -224,16 +224,14 @@ public sealed class BattleAfterScreen : BattleScreenBase
             Context.Screens.Replace(new BattleEndingScreen(Context, ended));
             return;
         }
-        // What the geoscape shows after an event's OK is not ported here: a named window says which follow-ups were left out.
+        // GeoscapeEventState::btnOkClick pushes the cutscene, then the sell screen with its storage warning for the first base, then the bonus and research articles; the last pushed shows first. The cutscene and
+        // the articles are not ported (Phase 8): a named window stands in for each, in the same place, so the sequence is the articles' notice, the stores window and the cutscene's notice.
         if (result.Events.OfType<CampaignEventAcknowledged>().FirstOrDefault() is { } acknowledged)
         {
-            List<string> left = [];
-            if (acknowledged.Cutscene is not null) left.Add("cutscene " + acknowledged.Cutscene);
-            if (acknowledged.BonusResearchName.Length != 0 || acknowledged.ResearchName.Length != 0) left.Add("Ufopaedia articles");
-            if (left.Count != 0) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": " + string.Join(", ", left)));
-            // GeoscapeEventState::btnOkClick's sell screen with its warning, for the first base: the stores window again, ahead of the articles' notice.
+            if (acknowledged.Cutscene is not null) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": cutscene " + acknowledged.Cutscene));
             if (acknowledged.StorageExceeded && Context.After!.FirstBaseId() is { } first)
                 _steps.Insert(_index + 1, new(Window.Stores, Format(Context.Localize("STR_STORAGE_EXCEEDED"), Context.After.BaseName(first)), BaseId: first));
+            if (acknowledged.BonusResearchName.Length != 0 || acknowledged.ResearchName.Length != 0) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": Ufopaedia articles"));
         }
         Advance();
     }
@@ -310,13 +308,18 @@ public sealed class BattleAfterScreen : BattleScreenBase
         // A transfer (or another client's command) may have closed the decision since the window was drawn.
         if (Containment is null || _index < 0 || _index >= _steps.Count) return false;
         var step = _steps[_index];
-        if (!RefreshContainment(step))
+        // The cheap question every frame: is the decision still open. The view (the item rules, the prices) is rebuilt now and then, for what another client or a transfer changed.
+        var due = ++_polls % ContainmentRefreshFrames == 0;
+        if (!Context.After!.Containment.IsPending(step.DecisionId) || due && !RefreshContainment(step))
         {
             Advance();
             return true;
         }
         return false;
     }
+
+    private const int ContainmentRefreshFrames = 30;
+    private int _polls;
 
     protected override void Draw()
     {

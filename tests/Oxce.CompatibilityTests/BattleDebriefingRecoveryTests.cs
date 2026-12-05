@@ -503,6 +503,22 @@ public sealed class BattleDebriefingRecoveryTests
         Assert.Contains(reason, refusal.Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(BattleUnitStatus.Standing, true)]
+    [InlineData(BattleUnitStatus.IgnoreMe, true)]
+    [InlineData(BattleUnitStatus.Dead, false)]
+    public void AUnitTheZombieTransformationWouldCreateIsCheckedLikeTheUnitsOfTheBattle(BattleUnitStatus status, bool refused)
+    {
+        // The unit of the battle that is up spawns TURNED, which is recovered as a soldier whose rule has inverted stat bounds; no TURNED unit is in the battle.
+        var arena = Open(units: "  - type: TURNED\n    civilianRecoveryType: BAD_SOLDIER\n    armor: SMALL_VEHICLE_ARMOR\n",
+            extra: "\nsoldiers:\n  - type: BAD_SOLDIER\n    armor: SUIT\n    minStats: {tu: 90}\n    maxStats: {tu: 10}\n",
+            edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor", "  - type: ALIEN\n    spawnUnit: TURNED\n    armor"));
+        arena.Alien.Status = status;
+        var reason = BattleDebriefing.Refusal(arena.Campaign, arena.Battle);
+        Assert.Equal(refused, reason is not null);
+        if (refused) Assert.Equal(BattleDebriefing.DebriefingRefusalCode, reason!.Code);
+    }
+
     [Fact]
     public void ACivilianThatIsALiveAlienLeavesTheBaseOverfullWhenItsPrisonIsFull()
     {

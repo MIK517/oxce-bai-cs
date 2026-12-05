@@ -277,14 +277,20 @@ public sealed class BattleDebriefingUnitsTests
         Assert.Equal(promoted ? 1 : 0, Personal(arena, arena.Soldier).Rank);
     }
 
-    [Fact]
-    public void ASoldiersValueAddsHisMissionsAndRankBonusBeforeTheMissionIsCounted()
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    [InlineData(3, 3)]
+    [InlineData(4, 6)]
+    [InlineData(5, 10)]
+    public void ASoldiersValueAddsHisMissionsAndRankBonusBeforeTheMissionIsCounted(int rank, int bonus)
     {
-        var arena = Open(adjust: Stats(Plain(), static personal => personal with { Rank = 4, Missions = 2 }));
+        var arena = Open(adjust: Stats(Plain(), personal => personal with { Rank = rank, Missions = 2 }));
         arena.Soldier.Status = BattleUnitStatus.Dead;
         var debriefing = Run(arena);
-        // The rule's 20, his two missions and 6 for a captain; the mission that is counted now comes after the score.
-        Assert.Equal((1, -28), Stat(debriefing, "STR_XCOM_OPERATIVES_KILLED"));
+        // The rule's 20, his two missions and the rank's bonus (sergeant 1, captain 3, colonel 6, commander 10); the mission that is counted now comes after the score.
+        Assert.Equal((1, -(22 + bonus)), Stat(debriefing, "STR_XCOM_OPERATIVES_KILLED"));
     }
 
     [Fact]
@@ -627,6 +633,21 @@ public sealed class BattleDebriefingUnitsTests
         Assert.Equal(Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(crashing.Execute(new ConfirmBriefing()).Events)).Code);
         Assert.Null(crashed.PendingOutcome);
         Assert.Equal(BattlePhase.Briefing, crashed.Phase);
+
+        // The other refusals of the debriefing are asked at the crash too: a wounded soldier with a craft and a layout leaving it under oxceAlternateCraftEquipmentManagement.
+        var equipment = BattleFinishTests.WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithSoldier(static personal => personal with
+        {
+            Recovery = 5,
+            EquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 0, 0, [], 0, false)],
+        }));
+        var (hurt, _) = Requested(SightRules(0), "UFO_SUITED", adjust: equipment);
+        Started(hurt);
+        hurt.Execute(new BeginBriefing("T", "C"));
+        var wounded = Battle(hurt);
+        foreach (var unit in wounded.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, Assert.IsType<CampaignActionBlocked>(Assert.Single(hurt.Execute(new ConfirmBriefing()).Events)).Code);
+        Assert.Null(wounded.PendingOutcome);
+        Assert.Equal(BattlePhase.Briefing, wounded.Phase);
 
         // The same mod with the event in the rules instead of the armor.
         var events = SightRules(0) + "\nextended:\n  scripts:\n    returnFromMissionUnit:\n      - new: global-return\n        offset: 1\n        code: |\n          return;\n";

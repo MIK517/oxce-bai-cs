@@ -34,6 +34,9 @@ public interface IContainmentQuery
 {
     /// <summary>The decisions waiting for an answer, oldest first; none when time and saves are free of them.</summary>
     IReadOnlyList<ContainmentDecisionView> QueryContainmentDecisions();
+
+    /// <summary>Whether the decision still waits for an answer. Cheap (no view is built), for a client that polls it every frame.</summary>
+    bool IsPending(int decisionId) => QueryContainmentDecisions().Any(decision => decision.Id == decisionId);
 }
 
 /// <summary>A containment decision answered by <see cref="ManageContainment"/>: what was sold (<see cref="Proceeds"/>, the funds gained) and whether the decision closed.</summary>
@@ -68,6 +71,9 @@ internal static class ContainmentReasons
 
     internal static readonly CampaignReason FundsRange = new("containment.funds-range",
         "The sale exceeds the supported funds range.");
+
+    internal static readonly CampaignReason StaffRange = new("containment.staff-range",
+        "The scientists freed by the cleanup would exceed the supported staff range.");
 
     /// <summary>
     /// The port's work bound on an item price script (Phase 6's forecast bound; the reference always sells at the adjusted cost). With live aliens sellable and corpses not kept, the screen's OK only sells,

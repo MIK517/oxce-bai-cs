@@ -97,6 +97,7 @@ public sealed class GeoscapeBattleHostTests
     public void TheHostGivesTheBattlesWindowsAfterTheDebriefingTheSessionsQueriesTheBaseNamesAndTheBaseScreens()
     {
         var campaign = Briefing();
+        campaign.BaseStates.Add(new CampaignState.BaseState(9, "BASE_B", 0, 0, [], [], [], [], 0, 0));
         var client = Client(campaign, [], out _, out var local);
         using var session = local;
         client.Tick(Step);
@@ -104,6 +105,10 @@ public sealed class GeoscapeBattleHostTests
         client.Tick(Step);
         var after = Assert.IsType<BattleUiContext>(client.BattleContext).After;
         Assert.NotNull(after);
+        // The storage warning after an event's OK is the first base's (GeoscapeEventState::btnOkClick's getBases()->front()), not the last or the report's.
+        Assert.Equal(2, campaign.QueryOverview().Bases.Count);
+        Assert.Equal(campaign.QueryOverview().Bases[0].Id, after.FirstBaseId());
+        Assert.NotEqual(campaign.QueryOverview().Bases[1].Id, after.FirstBaseId());
         var owner = campaign.QueryOverview().Bases[0];
         Assert.NotEmpty(owner.Name);
         Assert.Equal((owner.Name, ""), (after.BaseName(owner.Id), after.BaseName(-1)));

@@ -38,7 +38,7 @@ public sealed class BattleAfterScreenTests
     private static Rig Open(Func<MissionDebriefReport, MissionDebriefReport>? change = null, bool enforced = true, bool canSell = false, bool retain = false, int alien = 3, int other = 2,
         bool prison = true, bool hooks = true, string items = Items, Func<string, string>? localize = null)
     {
-        var arena = Landed(rules: rules => Replaced(rules + Prison + Held + BattleContainmentTests.Events + "  - {name: E_END, timer: 60, funds: 0, cutscene: winVideo}\n  - {name: E_PLAIN, timer: 60, funds: 0, cutscene: plainVideo}\n" + BattleFinishTests.Videos, Amp, Amp + items), adjust: Options(enforced, canSell, retain));
+        var arena = Landed(rules: rules => Replaced(rules + Prison + Held + "  - name: RES_ART\n    cost: 1\n" + BattleContainmentTests.Events + "  - {name: E_END, timer: 60, funds: 0, cutscene: winVideo}\n  - {name: E_PLAIN, timer: 60, funds: 0, cutscene: plainVideo}\n  - {name: E_ARTICLE, timer: 60, funds: 0, cutscene: plainVideo, researchList: [RES_ART]}\n" + BattleFinishTests.Videos, Amp, Amp + items), adjust: Options(enforced, canSell, retain));
         (arena.Alien.Status, arena.Alien.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
         Assert.True(arena.Battle.CloseFirstTurn());
         var report = arena.Campaign.Execute(new FinishBattle()).Events.OfType<MissionDebriefed>().Single().Report;
@@ -227,6 +227,25 @@ public sealed class BattleAfterScreenTests
         Assert.IsType<ContainmentManaged>(Assert.Single(rig.Arena.Campaign.Execute(Take(1, false, ("ALIEN", 1))).Events));
         rig.Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
         Assert.Equal(0, rig.Context.Screens.Count);
+    }
+
+    [Fact]
+    public void TheWindowFollowsWhatAnotherClientChangedWithinHalfASecondWithoutRebuildingTheViewEveryFrame()
+    {
+        using var rig = Open(static report => report with { ContainmentStates = new Dictionary<int, int> { [0] = 2 } });
+        Raise(rig.Arena.Campaign, rig.Owner, (0, 2));
+        rig.Ok();
+        rig.Ok();
+        var after = rig.After;
+        var view = after.Containment!;
+        var alien = rig.Arena.Rules.Items.GetRequired("ALIEN");
+        rig.Owner.Items[alien] += 1;
+        // The next frame asks only whether the decision is still open: the view is the one drawn.
+        rig.Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+        Assert.Same(view, after.Containment);
+        for (var frame = 0; frame < 30; frame++) rig.Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+        Assert.Equal(view.Used + 1, after.Containment!.Used);
+        Assert.Equal(BattleAfterScreen.Window.Containment, after.Current);
     }
 
     [Fact]
@@ -449,6 +468,25 @@ public sealed class BattleAfterScreenTests
         Assert.Empty(rig.Saves);
         rig.Ok();
         Assert.Equal([CampaignSaveKind.Autosave], rig.Saves);
+    }
+
+    [Fact]
+    public void AnEventsArticlesCutsceneAndStorageWarningComeInTheReferencesDisplayOrderAfterItsOk()
+    {
+        using var rig = Open(static report => report with { EventOpened = true, Save = CampaignSaveKind.Autosave });
+        Assert.True(rig.Arena.Campaign.SpawnInstantEvent("E_ARTICLE", []));
+        rig.Ok();
+        rig.Ok();
+        var after = rig.After;
+        // btnOkClick pushes the cutscene, the sell screen with its warning, then the articles: the articles show first, then the storage warning, then the cutscene.
+        Assert.Equal(BattleAfterScreen.Window.Notice, after.Current);
+        Assert.StartsWith(BattleAfterScreen.FollowUpCode + ": Ufopaedia articles", Assert.Single(after.Lines));
+        rig.Ok();
+        Assert.Equal(BattleAfterScreen.Window.Stores, after.Current);
+        rig.Ok();
+        rig.Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+        Assert.Equal(BattleAfterScreen.Window.Notice, after.Current);
+        Assert.StartsWith(BattleAfterScreen.FollowUpCode + ": cutscene plainVideo", Assert.Single(after.Lines));
     }
 
     [Fact]

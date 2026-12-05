@@ -15,6 +15,8 @@ public sealed partial class CampaignState : IContainmentQuery
     private sealed class ContainmentQuery(CampaignState campaign) : IContainmentQuery
     {
         public IReadOnlyList<ContainmentDecisionView> QueryContainmentDecisions() => ((IContainmentQuery)campaign).QueryContainmentDecisions();
+
+        public bool IsPending(int decisionId) => campaign.Read(() => campaign.FindContainmentDecision(decisionId) is not null);
     }
 
     private readonly List<ContainmentDecision> _containmentDecisions = [];
@@ -179,9 +181,10 @@ public sealed partial class CampaignState : IContainmentQuery
         if (FindContainmentDecision(command.DecisionId) is not var (decision, owner)) return Refused(ContainmentReasons.NoDecision);
         if (!CleanupShown(owner, decision.PrisonType)) return Refused(ContainmentReasons.CleanupUnavailable);
         var rules = _content.RuntimeRules;
-        // The scientists are summed before anything changes, so an overflow throws with the campaign untouched.
+        // The scientists are summed before anything changes, so a staff count past the supported range refuses with the campaign untouched.
         var freed = owner.Research.Where(project => HeldAlien(project, decision.PrisonType) is not null).Sum(static project => (long)project.Assigned);
-        owner.Scientists = checked(owner.Scientists + (int)freed);
+        if (owner.Scientists + freed > int.MaxValue) return Refused(ContainmentReasons.StaffRange);
+        owner.Scientists += (int)freed;
         foreach (var project in owner.Research.ToArray())
         {
             if (HeldAlien(project, decision.PrisonType) is not { } held) continue;

@@ -37,6 +37,7 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
     private BattleInventoryView? _view;
     private int _item;
     private int _slot;
+    private bool _finishPending;
 
     /// <summary>The turns the prime button sets a settable fuse to (0 to 23, <c>PrimeGrenadeState</c>'s chooser).</summary>
     public int PrimeTurns { get; private set; }
@@ -165,16 +166,25 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
             ExitRequested = true;
             return;
         }
-        var result = Context.Commands.Execute(new StartFirstTurn());
-        Message = Code(result);
-        if (Message.Length != 0) return;
-        // NextTurnState::close ended the battle before it began (no live soldier or alien): the battle is finished at once (finishBattle).
-        if (result.Events.OfType<BattleOutcomePending>().Any())
+        // NextTurnState::close ended the battle before it began (no live soldier or alien): the battle is finished at once (finishBattle). A finish the rules refuse leaves the outcome recorded, the battle
+        // takes no StartFirstTurn any more (battle.outcome-pending), so the next close tries the finish again.
+        if (!_finishPending)
+        {
+            var result = Context.Commands.Execute(new StartFirstTurn());
+            Message = Code(result);
+            if (Message.Length != 0) return;
+            _finishPending = result.Events.OfType<BattleOutcomePending>().Any();
+            if (!_finishPending) FinishFirstTurn(result);
+        }
+        if (_finishPending)
         {
             if (BattleEnding.Finish(Context, out var refusal) is { } next) Context.Screens.Replace(next);
             else Message = refusal;
-            return;
         }
+    }
+
+    private void FinishFirstTurn(CampaignCommandResult result)
+    {
         // startFirstTurn reselects the unit standing on the inventory tile; the battlescape shows that one, not the last unit
         // the inventory walk stopped on.
         if (result.Events.OfType<BattleFirstTurnStarted>().FirstOrDefault() is { } started) Context.Model.FollowSelection(started.SelectedUnitId);

@@ -270,6 +270,26 @@ public sealed class BattleFinishTests
     }
 
     [Fact]
+    public void TheExitWhoseDebriefingOpensAnEventWindowWritesNoSaveAndSaysSo()
+    {
+        var arena = Open(Deployment("EVENT_WIN", "    successEvents: {E_WIN: 1}\n"), "EVENT_WIN", EventRules);
+        Win(arena);
+        var campaign = arena.Campaign;
+        var written = 0;
+        // The exit finishes the battle first, so that the save holds the debriefed campaign; the debriefing opens the event window, which holds saves like a pending containment decision.
+        var line = Oxce.Gameplay.Sessions.HostSaveGuard.Close(null, () =>
+        {
+            if (campaign.CaptureForSave(out var why) is null) throw new InvalidOperationException(why);
+            written++;
+        }, () => Oxce.Gameplay.Sessions.HostSaveGuard.FinishPendingBattle(campaign));
+
+        Assert.Equal(CampaignState.EventWindowOpen, line);
+        Assert.Equal(0, written);
+        Assert.Null(campaign.Capture().Battle);
+        Assert.Equal(CampaignState.EventWindowOpen, campaign.QuerySaveRefusal());
+    }
+
+    [Fact]
     public void AnEventThatResearchInterruptedIsChosenButNotOpened()
     {
         var arena = Open(Deployment("EVENT_STOP", "    successEvents: {E_STOPPED: 1}\n"), "EVENT_STOP", EventRules, static snapshot => snapshot with { CompletedResearch = [.. snapshot.CompletedResearch, "RES_STOP"] });
@@ -426,6 +446,12 @@ public sealed class BattleFinishTests
         Assert.Null(BattleDebriefing.Refusal(withLayout.Campaign, withLayout.Battle));
         withLayout.Soldier.Health -= 1;
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(withLayout.Campaign, withLayout.Battle)!.Code);
+        // The mana he lost counts as well (his wounds come from mana missing over the threshold too).
+        var spent = Open(adjust: option);
+        Assert.Null(BattleDebriefing.Refusal(spent.Campaign, spent.Battle));
+        spent.Soldier.Stats = spent.Soldier.Stats with { Mana = 20 };
+        spent.Soldier.Mana = 19;
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(spent.Campaign, spent.Battle)!.Code);
         // One who was wounded before the battle leaves the craft too, whether or not he fought.
         var wounded = Open(adjust: snapshot => option(snapshot) with { Bases = [.. option(snapshot).Bases.Select(static owner => owner with { Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { Recovery = 5 } })] })] });
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(wounded.Campaign, wounded.Battle)!.Code);
@@ -564,6 +590,16 @@ public sealed class BattleFinishTests
         var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
         Assert.Equivalent(control.Campaign.Capture(), restored.Capture(), strict: true);
         Assert.Null(restored.Capture().Battle);
+        // The lists that only grow come back in the order they were written (Equivalent does not tell an order apart).
+        var written = control.Campaign.Capture();
+        var read = restored.Capture();
+        Assert.Equal(written.MissionStatistics.Select(static entry => entry.Id), read.MissionStatistics.Select(static entry => entry.Id));
+        Assert.Equal(written.DeadSoldiers.Select(static dead => dead.Soldier.Id), read.DeadSoldiers.Select(static dead => dead.Soldier.Id));
+        Assert.Equal(written.Bases.Select(static owner => owner.Soldiers.Select(static soldier => soldier.Id).ToArray()), read.Bases.Select(static owner => owner.Soldiers.Select(static soldier => soldier.Id).ToArray()));
+        var diaries = written.Bases.SelectMany(static owner => owner.Soldiers).Select(static soldier => soldier.Personal!.Diary).ToArray();
+        Assert.Contains(diaries, static diary => diary.MissionIds.Count != 0);
+        Assert.Equal(diaries.Select(static diary => diary.MissionIds.ToArray()), read.Bases.SelectMany(static owner => owner.Soldiers).Select(static soldier => soldier.Personal!.Diary.MissionIds.ToArray()));
+        Assert.Equal(diaries.Select(static diary => diary.Kills.ToArray()), read.Bases.SelectMany(static owner => owner.Soldiers).Select(static soldier => soldier.Personal!.Diary.Kills.ToArray()));
         StrategicWorldTestSupport.AssertContinuesLike(control.Campaign, restored, 1);
     }
 }

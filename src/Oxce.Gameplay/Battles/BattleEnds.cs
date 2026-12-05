@@ -223,6 +223,8 @@ internal sealed partial class BattleState
             fake.Position = null;
             fake.SavedPosition = new BattlePosition(-1, -1, -1);
             fake.ResummonedFakeCivilian = true;
+            // markAsResummonedFakeCivilian also sets STATUS_IGNORE_ME: the unit is out.
+            fake.Status = BattleUnitStatus.IgnoreMe;
             AddUnit(fake);
         }
         MarkChanged();

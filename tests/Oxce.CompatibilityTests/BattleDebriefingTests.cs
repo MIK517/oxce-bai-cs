@@ -313,31 +313,49 @@ public sealed class BattleDebriefingTests
         Assert.Contains(false, interrupted);
     }
 
+    /// <summary>The battle's craft is bound for a mission site in the battlescape, and the UFO that waited on it stands apart.</summary>
+    private static CampaignSnapshot WaitingSite(CampaignSnapshot snapshot)
+    {
+        var ufo = snapshot.World.Ufos[0];
+        var site = new MissionSiteSnapshot(5, "MISSION_SCOUT", "DEBRIEF_ROWS", "RACE_B", ufo.Longitude, ufo.Latitude, 3600)
+        { Detected = true, InBattlescape = true, UfoUniqueId = ufo.UniqueId };
+        var target = new WorldTargetReference(WorldTargetKind.MissionSite, "STR_DEBRIEF_SITE", 5, ufo.Longitude, ufo.Latitude);
+        return snapshot.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Destination = target } }) with
+        {
+            World = snapshot.World with
+            {
+                Ufos = [ufo with { InBattlescape = false }],
+                MissionSites = [site],
+                DeploymentRequest = snapshot.World.DeploymentRequest! with
+                {
+                    Target = target,
+                    MissionType = "DEBRIEF_ROWS",
+                    DeploymentId = "DEBRIEF_ROWS",
+                    Race = "RACE_B",
+                },
+            },
+        };
+    }
+
+    private static WorldTargetReference SiteTarget(CampaignSnapshot snapshot) =>
+        new(WorldTargetKind.MissionSite, "STR_DEBRIEF_SITE", 5, snapshot.World.Ufos[0].Longitude, snapshot.World.Ufos[0].Latitude);
+
+    [Fact]
+    public void ACraftOutsideTheBattleBoundForTheMissionSiteIsSentHomeWhenTheSiteIsRemoved()
+    {
+        // A UFO cannot follow a mission site in the port's world (a destination of that kind is dropped when the world is restored), so only the crafts' clause is reachable.
+        var arena = Landed("DEBRIEF_ROWS", Objectives, adjust: snapshot =>
+            WaitingSite(snapshot).WithCraft("INTERCEPTOR", craft => craft with { Logistics = craft.Logistics! with { Status = "STR_OUT", Destination = SiteTarget(snapshot) } }));
+        Assert.Equal(WorldTargetKind.MissionSite, Craft(arena.Campaign.Capture(), "INTERCEPTOR").Destination!.Kind);
+        Debrief(arena);
+        // Target::~Target of the deleted site sends the crafts that follow it home.
+        Assert.Equal(WorldTargetKind.Base, Craft(arena.Campaign.Capture(), "INTERCEPTOR").Destination!.Kind);
+    }
+
     [Fact]
     public void AMissionSiteIsRemovedEvenWhenAbortedAndTheUfoThatWaitedOnItIsKept()
     {
-        var arena = Landed("DEBRIEF_ROWS", Objectives, adjust: static snapshot =>
-        {
-            var ufo = snapshot.World.Ufos[0];
-            var site = new MissionSiteSnapshot(5, "MISSION_SCOUT", "DEBRIEF_ROWS", "RACE_B", ufo.Longitude, ufo.Latitude, 3600)
-            { Detected = true, InBattlescape = true, UfoUniqueId = ufo.UniqueId };
-            var target = new WorldTargetReference(WorldTargetKind.MissionSite, "STR_DEBRIEF_SITE", 5, ufo.Longitude, ufo.Latitude);
-            return snapshot.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Destination = target } }) with
-            {
-                World = snapshot.World with
-                {
-                    Ufos = [ufo with { InBattlescape = false }],
-                    MissionSites = [site],
-                    DeploymentRequest = snapshot.World.DeploymentRequest! with
-                    {
-                        Target = target,
-                        MissionType = "DEBRIEF_ROWS",
-                        DeploymentId = "DEBRIEF_ROWS",
-                        Race = "RACE_B",
-                    },
-                },
-            };
-        });
+        var arena = Landed("DEBRIEF_ROWS", Objectives, adjust: WaitingSite);
         var started = arena.Campaign.Capture().World;
         Assert.Equal((true, false), (Assert.Single(started.MissionSites).InBattlescape, Assert.Single(started.Ufos).InBattlescape));
         var debriefing = Debrief(arena, abort: true);
@@ -749,6 +767,22 @@ public sealed class BattleDebriefingTests
         Assert.Null(RefusedBy(Landed(adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => WorldTargetReference.ForWaypoint(0, new WorldPosition(1.0, 0.5))))));
     }
 
+    [Theory]
+    [InlineData("craft")]
+    [InlineData("site")]
+    [InlineData("alienBase")]
+    public void ACraftBoundForTheBattlesCraftSiteOrAlienBaseIsSentHomeSoItsSpeedMustBeKnown(string target)
+    {
+        var arena = target switch
+        {
+            "craft" => Landed(adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, snapshot.World.Ufos[0].Longitude, snapshot.World.Ufos[0].Latitude))),
+            "site" => Landed("DEBRIEF_ROWS", Objectives, adjust: static snapshot => WithExcessWeapon("INTERCEPTOR", SiteTarget)(WaitingSite(snapshot))),
+            _ => AtAlienBase("DEBRIEF_ROWS", more: static snapshot => WithExcessWeapon("INTERCEPTOR", static placed =>
+                new WorldTargetReference(WorldTargetKind.AlienBase, "STR_ALIEN_BASE", 5, placed.World.AlienBases[0].Longitude, placed.World.AlienBases[0].Latitude))(snapshot)),
+        };
+        Assert.Contains("speed", RefusedBy(arena)!, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void ADeletedUfoWhoseMissionHasNoLiveCountLeftRefusesAndALandedOneThatTakesOffDoesNot()
     {
@@ -801,6 +835,21 @@ public sealed class BattleDebriefingTests
             World = UnforecastableLoss()(snapshot).World with { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Crashed, CrashId = 3, Altitude = WorldAltitudes.Ground, MissionWaveNumber = 9 }] },
         });
         Assert.Null(RefusedBy(crashed));
+    }
+
+    [Fact]
+    public void ALandedUfoBeforeTheFirstMonthRecordsNoRaceAndTriggersNoRetaliation()
+    {
+        // A month of -1 cannot start a battle, so the campaign is restored with it afterwards (DebriefingState.cpp:1341-1358: the race and the retaliation need a month).
+        var early = Landed(rules: WithRetaliation);
+        var restored = CampaignState.Restore(early.Campaign.Capture() with { MonthsPassed = -1 }, early.Campaign.Content, new SplitMix64RandomSource(3),
+            BattleStartTests.TerrainFiles(WithAreas));
+        var battle = BattleStartTests.Battle(restored);
+        Assert.Null(BattleDebriefing.Refusal(restored, battle));
+        var start = restored.Capture().RandomState;
+        var debriefing = BattleDebriefing.PrepareToUnits(restored, battle);
+        Assert.Equal(("STR_UNKNOWN", start), (debriefing.Mission.AlienRace, restored.Capture().RandomState));
+        Assert.Empty(restored.Capture().World.Ufos);
     }
 
     [Fact]

@@ -30,7 +30,7 @@ public static class HostSaveGuard
     /// <summary>
     /// The exit after the frame loop ended: waits for the run in flight and completes it, then runs <paramref name="save"/> (none when null) unless an exception escaped
     /// the run. <paramref name="finishBattle"/> (none when null) then finishes a battle whose outcome is recorded, so that the save holds the campaign after its debriefing, or a won multi-stage battle's next stage in its briefing (the reference never saves
-    /// a battle that is over): it returns the refusal's line, or null when there was nothing to finish or it ran, and a refusal writes no save and leaves the last one on disk. Returns the line to report, or null: the escaped exception (no save was written), or the message of a save refused with
+    /// a battle that is over): it returns the refusal's line, or null when there was nothing to finish or it ran, and a refusal writes no save and leaves the last one on disk. A debriefing that opens an event window or raises a containment decision writes no save either: the campaign refuses saves while either is open, so the save is refused and the line reports that. Returns the line to report, or null: the escaped exception (no save was written), or the message of a save refused with
     /// <see cref="InvalidOperationException"/>.
     /// </summary>
     public static string? Close(CampaignSession? session, Action? save, Func<string?>? finishBattle = null)

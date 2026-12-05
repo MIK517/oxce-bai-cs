@@ -866,6 +866,13 @@ public static partial class OxceSaveAdapter
             Pair("lootValue", entry.LootValue == 0 ? null : Integer(entry.LootValue)),
         ])));
 
+    /// <summary>
+    /// The port wrote <c>bestSoldier</c> as a flag (<c>true</c>) before it kept the score (<c>_bestSoldier</c> is an int in the reference): a save of that time reads as 1, the least that says the soldier was the best.
+    /// The reference would fail on such a file, so the writer never writes one now.
+    /// </summary>
+    private static bool IsLegacyFlag(YamlMappingNode diary, string key) =>
+        key == "bestSoldier" && diary.TryGet(key, out var node) && node is YamlScalarNode scalar && scalar.Value is "true" or "True" or "TRUE" or "false" or "False" or "FALSE";
+
     /// <summary>SoldierDiary::load: the counters, the kill list and the mission IDs.</summary>
     private static SoldierDiaryState ReadDiary(YamlMappingNode? diary)
     {
@@ -873,7 +880,7 @@ public static partial class OxceSaveAdapter
         var counters = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in SoldierDiaryState.CounterKeys)
         {
-            var value = SoldierDiaryState.IsFlag(key) ? diary.ReadBoolean(key, false) ? 1 : 0 : diary.ReadInt32(key, 0);
+            var value = SoldierDiaryState.IsFlag(key) || IsLegacyFlag(diary, key) ? diary.ReadBoolean(key, false) ? 1 : 0 : diary.ReadInt32(key, 0);
             if (value != 0) counters[key] = value;
         }
         // BattleUnitKills(reader) leaves an absent field unset; the port takes the default constructor's value.

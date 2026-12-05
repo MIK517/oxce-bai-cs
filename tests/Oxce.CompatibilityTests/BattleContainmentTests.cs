@@ -154,8 +154,11 @@ public sealed class BattleContainmentTests
         });
         Assert.Contains(ContainmentReasons.Pending.Text, line, StringComparison.Ordinal);
         Assert.Equal(0, written);
+        var query = campaign.GetQuery<IContainmentQuery>()!;
+        Assert.Equal((true, false), (query.IsPending(1), query.IsPending(2)));
         // Answered, time and saves are free again.
         Assert.IsType<ContainmentManaged>(Assert.Single(campaign.Execute(Take(1, false, ("ALIEN", 1))).Events));
+        Assert.False(query.IsPending(1));
         Assert.Null(campaign.QuerySaveRefusal());
         Assert.NotNull(campaign.CaptureForSave(out _));
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(campaign.Execute(new AdvanceCampaignTime(1)).Events[0]).Summary.TickCount);
@@ -309,6 +312,23 @@ public sealed class BattleContainmentTests
         // They can now be killed, which closes it.
         var done = Assert.IsType<ContainmentManaged>(Assert.Single(arena.Campaign.Execute(Take(1, false, ("ALIEN", 4))).Events));
         Assert.True(done.Closed);
+    }
+
+    [Fact]
+    public void ACleanupThatWouldFreeMoreScientistsThanTheStaffCountHoldsRefusesAndChangesNothing()
+    {
+        var (arena, owner) = Debriefed(alien: 1, prison: false);
+        owner.Research.Add(new CampaignState.ResearchProjectState(arena.Rules.Research.GetRequired("ALIEN"), 3, 0, 10));
+        owner.Scientists = int.MaxValue - 2;
+        Raise(arena.Campaign, owner, (0, 2));
+        var before = arena.Campaign.Capture();
+
+        Assert.Equal("containment.staff-range", Refusal(arena.Campaign, new CleanupPrisons(1)));
+        Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
+        // The same cleanup is free to run when the staff count has room.
+        owner.Scientists = int.MaxValue - 3;
+        Assert.IsType<PrisonsCleaned>(Assert.Single(arena.Campaign.Execute(new CleanupPrisons(1)).Events));
+        Assert.Equal(int.MaxValue, owner.Scientists);
     }
 
     [Fact]

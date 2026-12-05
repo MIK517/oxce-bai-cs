@@ -136,12 +136,16 @@ internal static class BattleAcceptanceFinish
         var country = after.Countries.FirstOrDefault(candidate => candidate.RuleId == entry.Country);
         if (country is not null) Assert.Equal(report.Total, country.ActivityXcom.Sum() - before.Countries.Single(candidate => candidate.RuleId == entry.Country).ActivityXcom.Sum());
 
-        // The recovered items and aliens are in the mission's base: the report's list is what the stores hold beyond what the battle found there, so each stock is at least its quantity.
+        // The recovered items and aliens are in the mission's base: the report's list is what the stores hold beyond what the base held before the battle ended (read here before any containment decision
+        // is answered), so each listed stock grew by exactly its quantity from the stores the finish started with.
         var home = after.Bases.FirstOrDefault(owner => owner.Id == report.BaseId);
+        var homeBefore = before.Bases.FirstOrDefault(owner => owner.Id == report.BaseId);
         foreach (var recovered in report.RecoveredItems)
         {
             Assert.True(recovered.Quantity > 0, $"{label}: {recovered.Item} is listed with {recovered.Quantity}.");
-            Assert.True(home is not null && home.Items.GetValueOrDefault(recovered.Item) >= recovered.Quantity, $"{label}: {recovered.Item} x{recovered.Quantity} was recovered and the base {report.BaseId} holds {home?.Items.GetValueOrDefault(recovered.Item)}.");
+            Assert.True(home is not null && homeBefore is not null, $"{label}: {recovered.Item} x{recovered.Quantity} was recovered for the base {report.BaseId}, which the campaign does not have.");
+            var grown = home!.Items.GetValueOrDefault(recovered.Item) - homeBefore!.Items.GetValueOrDefault(recovered.Item);
+            Assert.True(grown == recovered.Quantity, $"{label}: {recovered.Item} x{recovered.Quantity} was recovered and the base {report.BaseId}'s stores grew by {grown}.");
         }
 
         AssertCraftAndTarget(label, before, after, report);
