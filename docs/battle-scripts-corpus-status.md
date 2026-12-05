@@ -5,15 +5,14 @@ Phase 7 branch 8 (`claude/battle-scripts-corpus`), from `main` after PR #84 (bra
 [ADR 0035](decisions/0035-staged-ticks-on-a-shadow-copy.md) (staged ticks; S12 adds its "Promotion" section),
 [ADR 0037](decisions/0037-host-authoritative-session.md), [ADR 0038](decisions/0038-battle-aggregate.md) (D4 and the
 shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat-intentional-differences.md) to
-[ADR 0044](decisions/0044-battle-outcome-intentional-differences.md), ADR 0045 (battle script intentional differences, which
-S1 creates) and the plan's branch decisions. What branch 7 leaves to build on is in [its "Next"](battle-outcome-status.md#next).
+[ADR 0045](decisions/0045-battle-script-intentional-differences.md) (battle script intentional differences; S1 created it) and the plan's branch decisions. What branch 7 leaves to build on is in [its "Next"](battle-outcome-status.md#next).
 
 ## Progress
 
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-05); audited, findings closed |
-| S1 battle script runner | Not started |
+| S1 battle script runner | Done (uncommitted; awaiting audit) |
 | S2 write side: units, items, tiles | Not started |
 | S3 write side: the battle game and the soldier | Not started |
 | S4 the const combat hooks | Not started |
@@ -167,16 +166,79 @@ the permanent refusals of branches 6 and 7; every refusal branches 6 and 7 leave
 Refusals this branch adds: `battle.creation-script-unsupported` (S1, retired by S9; the plan's creation-script decision). S12 adds the typed unsupported exception of a promoted tick, whose reasons are the
 retired restrictions' until their family slice ports the execution. A slice that adds one names it here with its owner.
 
+## S1: the battle script runner (2026-12-05)
+
+Ported (reference: `Script.h` `ScriptWorker::execute` and `set`, `reset`, `get`; `Script.cpp` `executeBase`, `div`, `mod`; `ModScript.h`;
+`SavedBattleGame.cpp:3489-3710` and `SavedGame.cpp:3470-3700` `ScriptRegister`; `Country.cpp`):
+- **`BattleScriptRunner` and `BattleScript`** (`BattleScriptRunner.cs`): one runner for every battle parser. `Find(parser, section,
+  ownerId)` builds the owner's program with the global events around it, or the identity between the events when the owner has no
+  script (null when the parser binds neither). A `BattleScript` keeps its programs, its execution frame and its provider; the family
+  fills `Inputs` by `BattleScriptRunner.InputIndex(parser, name)` (the catalog's input order), sets `Outputs` to the outputs it starts
+  with, calls `Run(battle)` and reads `Outputs`. A run allocates nothing (the allocation test of the visibility hook passes
+  unchanged). `Programs(content, parser, section, owners)` lists what a gate checks. A family that runs two parsers in a row (the
+  ammunition's script before the armor's, S6) calls two scripts and carries the outputs.
+- **The reference's error mode in the VM**: `ScriptExecutionOptions.ContinueOnRuntimeError`, set by `BattleScriptRunner.Options`
+  (ADR 0045). The step bound still throws and faults the battle.
+- **The visibility family on the runner**: `BattleVisibilityScripts` keeps its hooks, its `Programs` gate list and its per-armor cache,
+  and drops its own invocation code. Its only behaviour change is the error mode (a visibility script that divides by zero keeps its
+  outputs and the chain goes on, instead of faulting the battle).
+- **The const getters of `BattleGame`, `GeoscapeGame`, `Time`, `Country` and `RuleCountry`** (`BattleScriptGameBindings.cs`, 37
+  declarations; `RegisterNullOnly` is gone): the receivers are `BattleState`, the `CampaignState` the battle's link names
+  (`IBattleCampaignLink.Campaign`, new), `CampaignTime`, `CampaignState.CountryState` and `RuntimeCountryRule`. The country list, the
+  country values and the time getters reuse the strategic scripts' code (`GeoscapeCountryQueries`, `CampaignTimeScriptValues`). The
+  tag getters of the four types with tags (`BattleGame`, `GeoscapeGame`, `Country`, `RuleCountry`) are in `BattleScriptTagBindings.cs`.
+  No parser of S1 hands a script a `BattleGame` yet (the writable parsers of S4 on do), so the getters are tested by calling the
+  binding handlers with their receivers.
+- **`battle.creation-script-unsupported`** (`BattleCreationScripts.cs`): an armor's `createUnit` or an item's `createItem` over
+  `ReachableRules`, or a global event of `createUnit`, `createItem` or `applySoldierBonuses`. Asked at the briefing and the first turn
+  and the next stage's trial copy (`FirstTurnRefusal`; the next stage also asks it of the generated stage in `BattleNextStage.Make`),
+  `EndTurn` (`TurnEndRefusal`), a running battle's commands (`ScriptRefusal`, so a loaded save's first command) and the debriefing
+  (`BattleDebriefing.Refusal`), each after the older gates. A soldier bonus owns no script in the loader yet (`scripts:` under
+  `soldierBonuses` is refused as the mod loads, `OXCE-MOD-0027`), so only the bonuses' global event is asked; S9 adds the owner script
+  and its check together.
+- ADR 0045 (created): the error mode and the step bound, the two random sources (D7), the interim creation refusal and the game's
+  values.
+
+Tests: `BattleScriptRunnerTests` (every catalog parser's inputs mapped by name and its identity compiled, the events in offset order,
+a zero divisor keeping an earlier binding's write with the chain going on, a visibility script that divides by zero not faulting, the
+step bound throwing), `BattleScriptGameBindingTests` (each getter against its value, null receivers, the tag getters),
+`BattleCreationScriptTests` (every check with each kind of script, the older reasons ahead of it, the unreachable armor, the next
+stage with the stream unchanged, a loaded battle's first command), and `ScriptRuntimeFrameTests` in the unit tests (the error mode and
+the step bound). Each was checked to fail with the line it pins undone (every check's call, the armor script, the error mode, a getter).
+
+The S1 audit's findings (1 High, 4 Medium, 4 Low) are closed: a trial copy's link forwards the campaign (S1-H1), a new country has no script
+values and the rule's tags stay the rule's (S1-M1), the getter tests use a finished topic, a non-zero month count and tag values (S1-M2), the
+next stage's own creation check has a test with an armor only the stage brings (S1-M3), the step bound's fault is driven through a command
+(S1-M4), ADR 0045's sentence is qualified (S1-L1), the program list's source text reads again (S1-L2), the identity is compiled once per parser
+(S1-L3) and the end of a turn computes the reachable rules once (S1-L4).
+
+Observations left for their owners:
+- The content cache numbers a global event's `Sequence` differently from a fresh build when the events are declared out of offset
+  order (`StrategicReadinessTestContent.AssertSameContent` fails on such a mod). The order of the run does not depend on it; the
+  composer's ordering is tested in the unit tests, and the runner test declares its events in offset order.
+- A country rule's `tags:` load into the rule's own `RuleCountry` tags (`RuleCountry.cpp:83`; the loader resolves them as `RuleCountry`
+  tags, `ContentSnapshot.cs`), and a new `Country` has no values (`Country.cpp:34-42`, `:63`; only a save's are loaded). `CampaignFactory`
+  copied the rule's values into the `Country` instance, which crashed a new campaign (`Unknown script tag`) for any rule tag without a
+  same-named `Country` tag and gave the instance a value the reference does not. Closed in S1 (audit S1-M1): a new country starts with no
+  values and `RuleCountry.getTag` reads the rule's, tested in `BattleScriptGameBindingTests`.
+
 ## Next
 
-1. **S1**: the runner, the battle game's values and the interim `battle.creation-script-unsupported`; ADR 0045 is created
-   here. The maintainer's answers to the open questions above may change S10, S18 and S19 before they start.
-2. **S2–S3**: the write side.
-3. **S4–S10**: the families in the plan's order, each retiring its refusal with its tests.
-4. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map.
-5. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
+1. **S2–S3**: the write side. S2: `BattleUnit`, `BattleItem` and `Tile` setters (`BattleScriptBindings` has the getters; the writable
+   handlers use `Raw`, and a write marks the battle changed). S3: `BattleGame`, `GeoscapeGame`, `Country`, `RandomState`,
+   `GeoscapeSoldier` and the offsets, which retire `battle.visibility-script-binding-unsupported`. S1 left them the receivers
+   (`BattleState`, `CampaignState`, `CampaignState.CountryState`, `CampaignTime`) and the tag getters; the editable `getTile`,
+   `getGeoscapeGame`, `getCountries`, `getUnits` and `getItems` are theirs.
+2. **S4–S10**: the families in the plan's order, each retiring its refusal with its tests. A family builds its `BattleScript`s through
+   `BattleScriptRunner.Find`, caches them by owner as `BattleVisibilityScripts` does, and gates them with `Programs`. S9 retires
+   `battle.creation-script-unsupported` (and adds the soldier bonus owner script to the loader with its check).
+3. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map.
+4. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
    and the plan records it.
-6. **S19**: the representative deployments of the exit gate.
-7. **S20**: Phase 7 closure (`docs/phase-7-status.md`).
-8. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
+5. **S19**: the representative deployments of the exit gate. The maintainer's answers to the open questions above may change S10,
+   S18 and S19 before they start.
+6. **S20**: Phase 7 closure (`docs/phase-7-status.md`).
+7. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
    branch is reported ready.
+
+Open refusals S1 adds: `battle.creation-script-unsupported` (owner S9). The others are in the table above.

@@ -74,6 +74,8 @@ internal sealed class BattleRuntime
 
         public BattleResearchGate Research => live.Research;
 
+        public CampaignState? Campaign => live.Campaign;
+
         public BattleSoldierDescription? DescribeSoldier(int soldierId) => live.DescribeSoldier(soldierId);
 
         public BattleSoldier? SoldierOf(int soldierId) => live.SoldierOf(soldierId);

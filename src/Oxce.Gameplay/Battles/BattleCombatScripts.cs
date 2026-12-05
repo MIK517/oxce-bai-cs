@@ -210,7 +210,8 @@ internal sealed partial class BattleState
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
-        return VisibilityScriptRefusal(content, reachable.Armors) ?? CombatScriptRefusal(content, reachable) ?? HealthRecoveryScriptRefusal(content, reachable.Armors);
+        return VisibilityScriptRefusal(content, reachable.Armors) ?? CombatScriptRefusal(content, reachable) ?? HealthRecoveryScriptRefusal(content, reachable.Armors) ??
+            CreationScriptRefusal(content, reachable);
     }
 
     /// <summary>

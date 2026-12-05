@@ -628,6 +628,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     {
         private static readonly string[] DefaultRanks = ["STR_ROOKIE", "STR_SQUADDIE", "STR_SERGEANT", "STR_CAPTAIN", "STR_COLONEL", "STR_COMMANDER"];
 
+        public CampaignState? Campaign => campaign;
+
         public int MissionCount => campaign.MissionStatistics.Count;
 
         public int Difficulty => (int)campaign.Difficulty;

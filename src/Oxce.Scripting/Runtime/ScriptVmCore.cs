@@ -133,14 +133,15 @@ public static partial class ScriptVm
             }
             var execution = new PackedExecution(program, registers, options, hostBindings, frame, traceSink);
             var outcome = execution.Run();
-            if (outcome.Succeeded || commitOnFailure)
+            var recovered = options.ContinueOnRuntimeError && outcome.Status == ScriptExecutionStatus.RuntimeError;
+            if (outcome.Succeeded || commitOnFailure || recovered)
             {
                 for (var index = 0; index < outputDefinitions.Length; index++)
                 {
                     outputs[index] = registers[RegisterIndex(program, outputDefinitions[index].Offset)];
                 }
             }
-            return outcome;
+            return recovered ? outcome with { Status = ScriptExecutionStatus.Completed } : outcome;
         }
         finally
         {

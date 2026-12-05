@@ -83,12 +83,14 @@ internal sealed partial class BattleState
         if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
-        if (VisibilityScriptRefusal(content) is { } visibility) return visibility;
+        var reachable = ReachableRules(content.RuntimeRules);
+        if (VisibilityScriptRefusal(content, reachable.Armors) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
-        if (CombatScriptRefusal(content) is { } combat) return combat;
+        if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
         if (EnvironmentalConditionRefusal() is { } environment) return environment;
         var next = NextSide;
-        return RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, next), allStats: true);
+        return RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, next), allStats: true) ??
+            CreationScriptRefusal(content, reachable);
     }
 
     /// <summary>

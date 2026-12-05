@@ -28,6 +28,9 @@ internal interface IBattleCampaignLink
     /// </summary>
     BattleSoldier? SoldierOf(int soldierId) => null;
 
+    /// <summary>The saved game itself, which the script object model's <c>GeoscapeGame</c> reads (<c>SavedBattleGame::getGeoscapeSave</c>); a link without a campaign answers null.</summary>
+    CampaignState? Campaign => null;
+
     /// <summary><c>SavedGame::killSoldier(false, soldier, cause)</c>: the soldier goes to the memorial during the battle.</summary>
     void KillSoldier(int soldierId, BattleUnitKillSnapshot cause);
 

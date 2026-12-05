@@ -15,8 +15,8 @@ internal static partial class BattleScriptBindings
 {
     private static readonly string[] TagGetters =
     [
-        "BattleItem.getTag", "BattleUnit.getTag", "GeoscapeSoldier.getTag", "RuleArmor.getTag", "RuleItem.getTag", "RuleMod.getTag", "RuleResearch.getTag",
-        "RuleSkill.getTag", "RuleSoldier.getTag",
+        "BattleGame.getTag", "BattleItem.getTag", "BattleUnit.getTag", "Country.getTag", "GeoscapeGame.getTag", "GeoscapeSoldier.getTag", "RuleArmor.getTag",
+        "RuleCountry.getTag", "RuleItem.getTag", "RuleMod.getTag", "RuleResearch.getTag", "RuleSkill.getTag", "RuleSoldier.getTag",
     ];
 
     /// <summary>The owner of each tag type of the script API (<c>RuleItem</c> for <c>RuleItem.Tag</c>), by the type's ID.</summary>
@@ -56,7 +56,10 @@ internal static partial class BattleScriptBindings
             BattleItem { HasRule: true } item when owner == "RuleItem" => tags.RuleValue(item.Rule, tag.Qualified),
             BattleScriptSoldier { Rule: { } soldierRule } when owner == "RuleSoldier" => tags.RuleValue(soldierRule, tag.Qualified),
             RuntimeRuleCatalog when owner == "RuleMod" => tags.ModValue(tag.Qualified),
-            RuntimeArmorRule or RuntimeItemRule or RuntimeSoldierRule or RuntimeIdentityRule or RuntimeSkillRule or string => tags.RuleValue(receiver, tag.Qualified),
+            BattleState battle when owner == "BattleGame" => battle.ScriptValues?.Get(tag.Qualified) ?? 0,
+            CampaignState campaign when owner == "GeoscapeGame" => campaign.ScriptValue(tag.Qualified),
+            CampaignState.CountryState country when owner == "Country" => country.ScriptValues?.Get(tag.Qualified) ?? 0,
+            RuntimeCountryRule or RuntimeArmorRule or RuntimeItemRule or RuntimeSoldierRule or RuntimeIdentityRule or RuntimeSkillRule or string => tags.RuleValue(receiver, tag.Qualified),
             _ => 0,
         };
     }

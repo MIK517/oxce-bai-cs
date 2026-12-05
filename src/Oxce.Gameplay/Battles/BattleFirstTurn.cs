@@ -357,7 +357,8 @@ internal sealed partial class BattleState
         if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
         if (HealthRecoveryScriptRefusal(content, reachable.Armors, campaign.Soldiers) is { } health) return health;
         // (Any side's unit wakes up; only X-COM's live units prepare their first turn.)
-        return RecoveryScriptRefusal(content, campaign, static unit => unit.OriginalFaction == BattleFaction.Player && !unit.IsOut);
+        return RecoveryScriptRefusal(content, campaign, static unit => unit.OriginalFaction == BattleFaction.Player && !unit.IsOut) ??
+            CreationScriptRefusal(content, reachable);
     }
 
     /// <summary>

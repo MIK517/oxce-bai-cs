@@ -150,6 +150,8 @@ internal static class BattleNextStage
             copy.Random = campaign.Random;
             copy.Options = battle.Options;
             Run(campaign, copy, nextStage, loader);
+            // The stage's units and items are created by the reference's initUnit and initItem, whose scripts the port does not run yet (S9).
+            if (copy.CreationScriptRefusal(campaign.Content) is { } creation) return creation;
             stage = copy;
             return null;
         }

@@ -177,7 +177,9 @@ internal sealed partial class BattleDebriefing
         ReservedEquipmentReason(campaign, battle) ??
         // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
         (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint, summonedRemoved)) is { } reason
-            ? new CampaignReason(DebriefingRefusalCode, reason) : null);
+            ? new CampaignReason(DebriefingRefusalCode, reason) : null) ??
+        // The debriefing makes the corpses of the dead and converts units (createItem, createUnit), whose scripts the port does not run yet (S9).
+        battle.CreationScriptRefusal(campaign.Content);
 
     /// <summary>A unit of the battle that is recovered as a soldier the port cannot generate (the recruit rules' restrictions): <c>genSoldier</c> would run in the middle of the debriefing.</summary>
     private static CampaignReason? SoldierRecoveryReason(CampaignState campaign, BattleState battle)

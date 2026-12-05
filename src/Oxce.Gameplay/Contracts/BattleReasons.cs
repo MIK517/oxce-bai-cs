@@ -53,6 +53,9 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason NewTurnScriptUnsupported = new("battle.new-turn-script-unsupported",
         "The battle's rules bind a new-turn script (newTurnUnit or newTurnItem); script bindings in battle arrive with Phase 7 branch 8.");
 
+    internal static readonly CampaignReason CreationScriptUnsupported = new("battle.creation-script-unsupported",
+        "A unit or item the battle can bring into play binds a creation script (an armor's createUnit or an item's createItem, or a global event of createUnit, createItem or applySoldierBonuses), which the reference runs where it creates a unit or an item; the creation scripts arrive with Phase 7 branch 8.");
+
     internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
         "A unit's time, energy, health, mana, morale or stun recovery is scripted (the armor's or a soldier bonus's, or a global event); recovery scripts arrive with Phase 7 branch 8.");
 

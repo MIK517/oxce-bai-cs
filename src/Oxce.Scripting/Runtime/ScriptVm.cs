@@ -17,6 +17,14 @@ public sealed record ScriptExecutionOptions
 
     public int MaximumCallDepth { get; init; } = ScriptLimits.DefaultMaximumCallDepth;
 
+    /// <summary>
+    /// The reference's error mode (<c>ScriptWorkerBase::executeBase</c> logs an invalid operation, such as a zero divisor, and returns): a program that meets a
+    /// runtime error stops where it is, its registers stand as they were and the run counts as completed, so the next program of an event chain still runs and
+    /// the outputs are read as they stand. The failure stays in the outcome's diagnostic code and message. The step bound, the call depth and a missing
+    /// binding still fail the run (the reference has none of them).
+    /// </summary>
+    public bool ContinueOnRuntimeError { get; init; }
+
     public void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaximumSteps);
