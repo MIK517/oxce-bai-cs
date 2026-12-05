@@ -274,16 +274,10 @@ public sealed partial class BattleScriptBindingTests
         var editable = ReferenceScriptApiCatalog.Instance.Bindings.Where(static binding => binding.Parameters.Any(static parameter => parameter.Type.IsEditableReference))
             .Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);
         Assert.Equal("", string.Join(",", BattleScriptBindings.Names.Where(name => !names.Contains(name) && !editable.Contains(name) &&
-            !(name.EndsWith(".init", StringComparison.Ordinal) && names.Contains(name[..^5] + ".list")))));
+            !(name.EndsWith(".init", StringComparison.Ordinal) && (names.Contains(name[..^5] + ".list") || editable.Contains(name[..^5] + ".list"))))));
         var unbound = reachable.Where(static binding => !BattleScriptBindings.IsBound(binding)).ToArray();
         Assert.Equal(382, reachable.Count);
-        // What the host leaves out, which the visibility gate refuses before a command changes anything: the mod's runtime sound and sprite offsets (the
-        // loader's resource sets, which the port does not build) and the geoscape soldier's own tags (no soldier state keeps tag values). The getTag getters
-        // of the units, the items and the rules are bound.
-        Assert.Equal(
-            "GeoscapeSoldier.getTag RuleMod.getSoundOffsetBattle RuleMod.getSoundOffsetGeo RuleMod.getSpriteOffsetBasebits RuleMod.getSpriteOffsetBigobs " +
-            "RuleMod.getSpriteOffsetFloorob RuleMod.getSpriteOffsetHandob RuleMod.getSpriteOffsetHit RuleMod.getSpriteOffsetSmoke",
-            string.Join(" ", unbound.Select(static binding => binding.Name).Distinct().Order(StringComparer.Ordinal)));
-        Assert.Equal(9, unbound.Length);
+        // The host leaves nothing out of the visibility group (S3 bound the mod's sound and sprite offsets and the geoscape soldier's own tags).
+        Assert.Empty(unbound);
     }
 }

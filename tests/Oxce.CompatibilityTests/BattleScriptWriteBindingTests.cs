@@ -30,7 +30,7 @@ public sealed class BattleScriptWriteBindingTests
     private static readonly ScriptApiCatalog Catalog = ReferenceScriptApiCatalog.Instance;
 
     /// <summary>Calls an editable binding the way the script VM does: the receiver, then the arguments (a getter's result slot is the first of them).</summary>
-    private static ScriptRuntimeValue[] Call(Arena arena, string name, object? receiver, params object?[] arguments)
+    internal static ScriptRuntimeValue[] Call(Arena arena, string name, object? receiver, params object?[] arguments)
     {
         var declaration = Catalog.Bindings.First(binding => binding.Name == name);
         Assert.True(BattleScriptBindings.IsBound(declaration), name);
@@ -39,18 +39,18 @@ public sealed class BattleScriptWriteBindingTests
         values[0] = ScriptRuntimeValue.FromReference(receiver);
         for (var index = 0; index < Math.Min(arguments.Length, values.Length - 1); index++)
             values[1 + index] = arguments[index] is int scalar ? ScriptRuntimeValue.FromScalar(scalar) : ScriptRuntimeValue.FromReference(arguments[index]);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, new ScriptTagTable(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
         return values;
     }
 
-    private static int Read(Arena arena, string getter, object? receiver, params int[] arguments)
+    internal static int Read(Arena arena, string getter, object? receiver, params int[] arguments)
     {
         var declaration = Catalog.Bindings.First(binding => binding.Name == getter);
         var values = new ScriptRuntimeValue[declaration.Parameters.Count(static parameter => parameter.Type.Id != ScriptPrimitiveTypes.Separator)];
         values[0] = ScriptRuntimeValue.FromReference(receiver);
         for (var index = 0; index < arguments.Length; index++) values[2 + index] = ScriptRuntimeValue.FromScalar(arguments[index]);
         Assert.True(BattleScriptBindings.TryGet(getter, out var handler), getter);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, new ScriptTagTable(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
         return values[1].Scalar;
     }
 

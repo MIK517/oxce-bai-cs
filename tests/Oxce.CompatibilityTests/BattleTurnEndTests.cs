@@ -442,14 +442,11 @@ public sealed class BattleTurnEndTests
         var visibility = Event.Replace("PARSER", "visibilityUnit", StringComparison.Ordinal)
             .Replace("CODE", "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;", StringComparison.Ordinal);
         var combat = Event.Replace("PARSER", "hitUnit", StringComparison.Ordinal).Replace("CODE", "return;", StringComparison.Ordinal);
-        foreach (var (extra, code) in new[]
-        {
-            (visibility, "battle.visibility-script-binding-unsupported"), (combat, "battle.combat-script-unsupported"),
-        })
+        foreach (var (extra, code) in new (string, string?)[] { (visibility, null), (combat, "battle.combat-script-unsupported") })
         {
             var (scripted, _) = Requested(SightRules(0) + extra, "UFO_SUITED");
             Started(scripted);
-            Assert.Equal(code, BattleStartTests.Battle(scripted).TurnEndRefusal(scripted.Content, BattleRestoreCampaign.From(scripted))!.Code);
+            Assert.Equal(code, BattleStartTests.Battle(scripted).TurnEndRefusal(scripted.Content, BattleRestoreCampaign.From(scripted))?.Code);
         }
 
         var (arena, _) = Load();

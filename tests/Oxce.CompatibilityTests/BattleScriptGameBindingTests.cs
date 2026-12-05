@@ -34,7 +34,7 @@ public sealed class BattleScriptGameBindingTests
         var values = new ScriptRuntimeValue[declaration.Parameters.Count(static parameter => parameter.Type.Id != ScriptPrimitiveTypes.Separator)];
         values[0] = ScriptRuntimeValue.FromReference(receiver);
         for (var index = 0; index < arguments.Length; index++) values[2 + index] = ScriptRuntimeValue.FromScalar(arguments[index]);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, new ScriptTagTable(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
         return values;
     }
 
@@ -56,7 +56,7 @@ public sealed class BattleScriptGameBindingTests
         var values = new ScriptRuntimeValue[declaration.Parameters.Count(static parameter => parameter.Type.Id != ScriptPrimitiveTypes.Separator)];
         values[0] = ScriptRuntimeValue.FromReference(game);
         values[2] = ScriptRuntimeValue.FromReference(research);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, new ScriptTagTable(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
         return values[1].Scalar;
     }
 

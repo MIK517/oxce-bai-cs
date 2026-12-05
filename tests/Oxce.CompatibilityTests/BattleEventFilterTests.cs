@@ -56,6 +56,18 @@ public sealed class BattleEventFilterTests
     private static BattleUnit SecondVehicle(BattleState battle) => battle.Units.First(static unit => unit.Id == FirstVehicle + 1);
 
     [Fact]
+    public void AMessageAScriptFlashedReachesTheXcomViewersOnly()
+    {
+        // The reference shows it on the one screen it has, X-COM's; it names no unit, so nothing else decides.
+        var (campaign, battle, _, _) = Playing();
+        var message = new BattleMessageFlashed("STR_KEY", [4, 5], true);
+        battle.Events.Add(message);
+        var (player, hostile) = Shown(campaign, message);
+        Assert.Same(message, Assert.Single(player));
+        Assert.Empty(hostile);
+    }
+
+    [Fact]
     public void AnEventAboutAnUnseenUnitIsDroppedAndOneAboutASeenUnitPasses()
     {
         var (campaign, battle, _, alien) = Playing();

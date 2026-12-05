@@ -14,8 +14,8 @@ internal readonly record struct BattleVisibilityInputs(BattleState Battle, Battl
 /// <summary>
 /// The armor's <c>visibilityUnit</c> script and the mods' global events of that name (Phase 7 branch 6 S8), run in the reference's order (the events
 /// before the script, the armor's script or the identity, the events after it) on the parser's inputs, for the unit that looks. A battle whose rules
-/// bind none keeps <see cref="DefaultBattleHooks"/> (<see cref="For"/> is null). Every program is checked when the battle starts, loads and takes a
-/// command (<see cref="BattleState.VisibilityScriptRefusal(RuntimeContent)"/>), so a script that runs never meets a binding the host lacks; a script
+/// bind none keeps <see cref="DefaultBattleHooks"/> (<see cref="For"/> is null). The script host binds every binding of the parser's group (Phase 7 branch 8
+/// S3 closed the last ones, and <c>BattleScriptGameWriteBindingTests</c> checks it), so a script that runs never meets a binding the host lacks; a script
 /// that runs too long is a defect and faults the battle. It runs on <see cref="BattleScriptRunner"/>, so an error of the script's own (a zero divisor) ends that
 /// program only and the outputs stand (ADR 0045).
 /// </summary>

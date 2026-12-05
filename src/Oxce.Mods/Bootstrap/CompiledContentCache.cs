@@ -74,7 +74,7 @@ internal sealed record CompiledContentCacheReadResult(
 
 internal static class CompiledContentCache
 {
-    internal const int FormatVersion = 2;
+    internal const int FormatVersion = 3;
     internal const int CompilerRevision = 77;
     private const string FileName = "content-v1.json.gz";
     private const int CacheKeyLength = 64;
@@ -591,7 +591,8 @@ internal sealed record CachedRuntimeContent(
     IReadOnlyList<CachedResourceIndex> ResourceIndexes,
     IReadOnlyDictionary<string, IReadOnlyList<RuntimeSoldierNamePool>> SoldierNamePools,
     IReadOnlyDictionary<string, int>? ModOffsets = null,
-    IReadOnlyDictionary<string, int>? SharedSoundCounts = null)
+    IReadOnlyDictionary<string, int>? SharedSoundCounts = null,
+    IReadOnlyDictionary<string, int>? SharedSpriteCounts = null)
 {
     public static CachedRuntimeContent Capture(ContentSnapshot snapshot) => new(
         snapshot.CompatibilityData.Catalog,
@@ -606,7 +607,8 @@ internal sealed record CachedRuntimeContent(
         CachedResourceIndex.Runs(snapshot.Content.Resources.Indexes),
         snapshot.Content.RuntimeRules.Soldiers.Rules.ToDictionary(r => r.Id, r => r.Value.NamePools, StringComparer.Ordinal),
         snapshot.Content.Resources.ModOffsets,
-        snapshot.Content.Resources.SharedSoundCounts);
+        snapshot.Content.Resources.SharedSoundCounts,
+        snapshot.Content.Resources.SharedSpriteCounts);
 
     public CachedRuntimeContentRestore Restore(
         ContentSnapshotOptions options,
@@ -669,7 +671,7 @@ internal sealed record CachedRuntimeContent(
                     run.DeclaredIndex + offset, run.RuntimeIndex + offset, descriptor.Handle));
             }
         }
-        var resources = new ResolvedResourceCatalog(generation, descriptors, indexes, ModOffsets, SharedSoundCounts);
+        var resources = new ResolvedResourceCatalog(generation, descriptors, indexes, ModOffsets, SharedSoundCounts, SharedSpriteCounts);
         resourceMeasurement.Dispose();
         using var linkingMeasurement = measurements.Measure(InstallationStartupStage.RuntimeRuleLinking);
         var runtimeRules = RuntimeRuleLinker.Link(

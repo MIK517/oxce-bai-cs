@@ -9,8 +9,8 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The tag getters of the battle's script object model (Phase 7 branch 6 S8): <c>BattleUnit</c> and <c>BattleItem</c> read their own values (the state the
 /// battle saves) or the tag of their armor or item rule, a rule reads the initial value its content gave it, <c>RuleMod</c> the mod's global. A getter
-/// names its tag by index; the content's tag table (<see cref="ScriptTagTable"/>) says which. A tag of the geoscape soldier's own values is left
-/// out: the port keeps none for a soldier, so the battle refuses the script (<see cref="IsBound"/>).
+/// names its tag by index; the content's tag table (<see cref="ScriptTagTable"/>) says which. The geoscape soldier's own values are the soldier's
+/// personal state (<see cref="SoldierPersonalState.ScriptValues"/>), the geoscape game's and a country's the campaign's.
 /// </summary>
 internal static partial class BattleScriptBindings
 {
@@ -29,7 +29,8 @@ internal static partial class BattleScriptBindings
     {
         foreach (var name in TagGetters)
             Raw(name, static (host, declaration, args) => args[1] = ScriptRuntimeValue.FromScalar(TagValue(host, declaration, args)));
-        // The write side of the tags of the battle's units and items (the other owners' are S3): an object's own values, created by its first write.
+        // The write side: an object's own values, created by its first write (a unit's, an item's, the battle's, a country's, the geoscape game's and a soldier's), and
+        // the values a rule or the mod holds in the content's tag table.
         Raw("BattleUnit.setTag", static (host, declaration, args) =>
         {
             if (args[0].Reference is BattleUnit unit && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
@@ -46,6 +47,72 @@ internal static partial class BattleScriptBindings
                 host.Battle.MarkChanged();
             }
         });
+        RegisterOtherTagWrites();
+    }
+
+    private static void RegisterOtherTagWrites()
+    {
+        Raw("BattleGame.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is BattleState battle && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
+            {
+                (battle.ScriptValues ??= NewValues(host, type)).Set(tag.Qualified, value);
+                battle.MarkChanged();
+            }
+        });
+        Raw("GeoscapeGame.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is CampaignState game && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
+            {
+                host.Battle.CampaignLink?.ChangeCampaign(campaign =>
+                {
+                    if (ReferenceEquals(campaign, game)) campaign.SetScriptValue(host.Tags!.Catalog, type, tag.Qualified, value);
+                });
+                host.Battle.MarkChanged();
+            }
+        });
+        Raw("Country.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is CampaignState.CountryState country && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
+            {
+                host.Battle.CampaignLink?.ChangeCampaign(_ => (country.ScriptValues ??= NewValues(host, type)).Set(tag.Qualified, value));
+                host.Battle.MarkChanged();
+            }
+        });
+        Raw("GeoscapeSoldier.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is BattleScriptSoldier soldier && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
+                ChangeSoldier(host, soldier, personal => personal with { ScriptValues = WithValue(host, type, personal.ScriptValues, tag.Qualified, value) });
+        });
+        Raw("RuleMod.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is RuntimeRuleCatalog && TagToSet(host, declaration, args, out var tag, out _) is { } value)
+            {
+                if (host.Battle.IsTrialCopy) return;
+                host.Tags!.SetModValue(tag.Qualified, value);
+                host.Battle.MarkChanged();
+            }
+        });
+        Raw("RuleSkill.setTag", static (host, declaration, args) =>
+        {
+            if (args[0].Reference is RuntimeSkillRule skill && TagToSet(host, declaration, args, out var tag, out _) is { } value)
+            {
+                if (host.Battle.IsTrialCopy) return;
+                host.Tags!.SetRuleValue(skill, tag.Qualified, value);
+                host.Battle.MarkChanged();
+            }
+        });
+    }
+
+    /// <summary>A soldier's values with one written: the values are restored into the typed state, set and captured again (the list stays in tag order).</summary>
+    private static IReadOnlyList<ScriptValueEntry> WithValue(BattleScriptHost host, ushort type, IReadOnlyList<ScriptValueEntry> entries, string qualified, int value)
+    {
+        var owner = host.Tags!.Catalog.Types.First(candidate => candidate.Id.Value == type).Id;
+        if (!ScriptValueState.TryRestore(host.Tags.Catalog, owner, entries, out var state, out var error))
+            throw new InvalidOperationException($"A soldier's saved tags no longer fit the content: {error}");
+        state ??= new ScriptValueState(host.Tags.Catalog, owner);
+        state.Set(qualified, value);
+        return state.Capture();
     }
 
     /// <summary>The tag a <c>setTag</c> names and the value it sets; null when the host has no tags or no tag has the index.</summary>
@@ -61,16 +128,12 @@ internal static partial class BattleScriptBindings
     private static ScriptValueState NewValues(BattleScriptHost host, ushort type) =>
         new(host.Tags!.Catalog, host.Tags.Catalog.Types.First(candidate => candidate.Id.Value == type).Id);
 
-    /// <summary>Whether the battle's script host provides this declaration: its name is bound and, for a getter of the geoscape soldier's own tags, never.</summary>
+    /// <summary>Whether the battle's script host provides this declaration (its name is bound).</summary>
     public static bool IsBound(ScriptBindingDeclaration declaration)
     {
         ArgumentNullException.ThrowIfNull(declaration);
-        if (!Handlers.ContainsKey(declaration.Name)) return false;
-        return declaration.Name != "GeoscapeSoldier.getTag" || TagOwner(declaration) != "GeoscapeSoldier";
+        return Handlers.ContainsKey(declaration.Name);
     }
-
-    private static string TagOwner(ScriptBindingDeclaration declaration) =>
-        TagOwners.GetValueOrDefault(declaration.Parameters[2].Type.Id.Value) ?? "";
 
     private static int TagValue(BattleScriptHost host, ScriptBindingDeclaration declaration, Span<ScriptRuntimeValue> args)
     {
@@ -86,6 +149,7 @@ internal static partial class BattleScriptBindings
             BattleItem item when owner == "BattleItem" => item.ScriptValues?.Get(tag.Qualified) ?? 0,
             BattleItem { HasRule: true } item when owner == "RuleItem" => tags.RuleValue(item.Rule, tag.Qualified),
             BattleScriptSoldier { Rule: { } soldierRule } when owner == "RuleSoldier" => tags.RuleValue(soldierRule, tag.Qualified),
+            BattleScriptSoldier soldier when owner == "GeoscapeSoldier" => soldier.Soldier.Personal.ScriptValues.FirstOrDefault(entry => entry.TagName == tag.Bare)?.Value ?? 0,
             RuntimeRuleCatalog when owner == "RuleMod" => tags.ModValue(tag.Qualified),
             BattleState battle when owner == "BattleGame" => battle.ScriptValues?.Get(tag.Qualified) ?? 0,
             CampaignState campaign when owner == "GeoscapeGame" => campaign.ScriptValue(tag.Qualified),

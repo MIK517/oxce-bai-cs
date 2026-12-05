@@ -32,7 +32,7 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
     public RuntimeContent Content { get; } = content ?? throw new ArgumentNullException(nameof(content));
 
     /// <summary>The content's tag names and initial values the <c>getTag</c> getters read, built when the first script runs.</summary>
-    public ScriptTagTable Tags => _tags ??= new ScriptTagTable(Content);
+    public ScriptTagTable Tags => _tags ??= ScriptTagTable.For(Content);
 
     /// <summary>The position of a parser's input in <see cref="BattleScript.Inputs"/> (the catalog's order), by the name the script sees it under.</summary>
     public static int InputIndex(string parser, string name)

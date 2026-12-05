@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 341 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 343 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 418 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 419 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -370,7 +370,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 341 files.
+`src/Oxce.Gameplay` - 343 files.
 
 ### `Oxce.Gameplay`
 
@@ -811,6 +811,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `HandForReactionsChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A hand's reaction flags were toggled: the unit's preferred hand now, and whether each hand's reactions are disabled.
 - `ActiveHandChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A unit's active hand was set.
 - `TimeUnitReserveChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve was set: the reserve now in force for the side and whether the saved battle was written (the side-owning slot's command) or not.
+- `BattleMessageFlashed` (record) [BattleScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattleScriptContracts.cs) - A battle script flashed a message (`BattleGame.flashMessage` and `flashLongMessage`, `BattlescapeState::warningRaw` and `warningLongRaw`)...
 - `BattleSkillMenuItem` (record) [BattleSkillContracts.cs](../src/Oxce.Gameplay/Contracts/BattleSkillContracts.cs) - One line of a soldier's skill menu (`SkillMenuState::addItem`): the skill (its ID is its text key), the aimed action it targets (null whe...
 - `BattleSkillMenuView` (record) [BattleSkillContracts.cs](../src/Oxce.Gameplay/Contracts/BattleSkillContracts.cs) - The skills a soldier of the viewer's side offers (`SkillMenuState`'s constructor): at most the first five of the soldier's skills whose r...
 - `UseSkill` (record) [BattleSkillContracts.cs](../src/Oxce.Gameplay/Contracts/BattleSkillContracts.cs) - Chooses a skill from the menu (`SkillMenuState::btnActionMenuItemClick`, Phase 7 branch 6 S15): the skill's weapon is found (the named it...
@@ -1495,7 +1496,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 418 files.
+`tests/Oxce.CompatibilityTests` - 419 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1512,7 +1513,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>407 test classes</summary>
+<details><summary>408 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1583,6 +1584,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleScriptBindingTests` ([BattleScriptBindingCoverageTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptBindingCoverageTests.cs))
 - `BattleScriptBindingTests` ([BattleScriptBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptBindingTests.cs))
 - `BattleScriptGameBindingTests` ([BattleScriptGameBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptGameBindingTests.cs))
+- `BattleScriptGameWriteBindingTests` ([BattleScriptGameWriteBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptGameWriteBindingTests.cs))
 - `BattleScriptBindingTests` ([BattleScriptRuleBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptRuleBindingTests.cs))
 - `BattleScriptRunnerTests` ([BattleScriptRunnerTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptRunnerTests.cs))
 - `BattleScriptWriteBindingTests` ([BattleScriptWriteBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptWriteBindingTests.cs))

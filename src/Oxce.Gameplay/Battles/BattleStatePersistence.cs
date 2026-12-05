@@ -341,7 +341,7 @@ internal sealed partial class BattleState
             battle.StartPersonalLighting(BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions).TogglePersonalLightType,
                 campaign?.TogglePersonalLight);
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
-            if (sees && battle.VisibilityScriptRefusal(content) is null)
+            if (sees)
             {
                 if (BattleVisibilityScripts.For(content) is { } scripts) battle.Hooks = scripts;
                 battle.RecalculateFov();

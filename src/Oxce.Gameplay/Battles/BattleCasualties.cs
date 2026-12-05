@@ -31,6 +31,17 @@ internal interface IBattleCampaignLink
     /// <summary>The saved game itself, which the script object model's <c>GeoscapeGame</c> reads (<c>SavedBattleGame::getGeoscapeSave</c>); a link without a campaign answers null.</summary>
     CampaignState? Campaign => null;
 
+    /// <summary>
+    /// A script's write to a geoscape soldier (<c>Soldier</c>'s setters): changes the soldier's personal state at a base or in the memorial, as the debriefing does. A
+    /// trial copy's link takes the write without effect, as it takes a death.
+    /// </summary>
+    bool ChangeSoldier(int soldierId, Func<SoldierPersonalState, SoldierPersonalState> change) => false;
+
+    /// <summary>A script's write to the geoscape game or one of its countries (their tags): runs <paramref name="change"/> on the campaign; a trial copy's link does not.</summary>
+    void ChangeCampaign(Action<CampaignState> change)
+    {
+    }
+
     /// <summary><c>SavedGame::killSoldier(false, soldier, cause)</c>: the soldier goes to the memorial during the battle.</summary>
     void KillSoldier(int soldierId, BattleUnitKillSnapshot cause);
 

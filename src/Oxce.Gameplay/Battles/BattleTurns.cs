@@ -84,7 +84,6 @@ internal sealed partial class BattleState
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
-        if (VisibilityScriptRefusal(content, reachable.Armors) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
         if (EnvironmentalConditionRefusal() is { } environment) return environment;
@@ -175,7 +174,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleItem::isOwnerIgnored: the item's owner is out of the game.</summary>
-    private bool OwnerIgnored(BattleItem item) =>
+    internal bool OwnerIgnored(BattleItem item) =>
         item.OwnerUnitId is { } owner && UnitById(owner) is { Status: BattleUnitStatus.IgnoreMe };
 
     // ---- the timed items ----

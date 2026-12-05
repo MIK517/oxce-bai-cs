@@ -67,11 +67,10 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     }
 
     /// <summary>
-    /// The visibility hooks a battle runs: the ones a load already installed, or the content's when its scripts pass the gate. A battle whose
-    /// scripts the gate refuses keeps the default sight (a script that meets a binding the host lacks would throw out of a load or a query).
+    /// The visibility hooks a battle runs: the ones a load already installed, or the content's.
     /// </summary>
     private IBattleHooks? VisibilityHooksOf(BattleState battle) =>
-        battle.Hooks as BattleVisibilityScripts ?? (battle.VisibilityScriptRefusal(campaign.Content) is null ? BattleVisibilityScripts.For(campaign.Content) : null);
+        battle.Hooks as BattleVisibilityScripts ?? BattleVisibilityScripts.For(campaign.Content);
 
     /// <summary>Hands a battle command to the battle's runtime; with no battle it is refused with <paramref name="unavailable"/>.</summary>
     private CampaignCommandResult Forward(IBattleCommand command, CampaignReason unavailable) =>
@@ -645,6 +644,10 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         public string Rank(BattleSoldier soldier) => RankString(soldier);
 
         public BattleSoldier? SoldierOf(int soldierId) => campaign.BattleSoldier(soldierId);
+
+        public bool ChangeSoldier(int soldierId, Func<SoldierPersonalState, SoldierPersonalState> change) => campaign.ChangeSoldier(soldierId, change);
+
+        public void ChangeCampaign(Action<CampaignState> change) => change(campaign);
 
         public bool TogglePersonalLight
         {

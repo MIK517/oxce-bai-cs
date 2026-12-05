@@ -995,7 +995,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public bool Pact { get; set; } = pact;
         public bool NewPact { get; set; } = newPact;
         public bool CancelPact { get; set; } = cancelPact;
-        public ScriptValueState? ScriptValues { get; } = scriptValues;
+        public ScriptValueState? ScriptValues { get; set; } = scriptValues;
     }
 
     internal sealed class RegionState(

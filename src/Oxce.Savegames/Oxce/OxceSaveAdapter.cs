@@ -428,7 +428,8 @@ public static partial class OxceSaveAdapter
     private static ReadOnlyCollection<ScriptValueEntry> ReadScriptValues(
         YamlMappingNode owner,
         RuntimeContent content,
-        string ownerType)
+        string ownerType,
+        bool dropUnknown = false)
     {
         if (!owner.TryGet("tags", out var node)) return Array.AsReadOnly(Array.Empty<ScriptValueEntry>());
         var mapping = RequireMap(node!, "tags");
@@ -439,7 +440,11 @@ public static partial class OxceSaveAdapter
         {
             var name = entry.ScalarKey ?? throw new InvalidDataException("Script tag names must be scalars.");
             if (!content.Tags.TryGetTag(type.Id, "Tag." + name, out var tag))
+            {
+                // ScriptValuesBase::loadBase logs an unknown tag name and skips the entry.
+                if (dropUnknown) continue;
                 throw new InvalidDataException($"Save references unknown {ownerType} tag '{name}'.");
+            }
             if (tag!.ValueType == "RuleList")
             {
                 // ModScriptGlobal::loadRuleList, for every owner: a mod's name.
@@ -694,6 +699,7 @@ public static partial class OxceSaveAdapter
             Pair("kills", Integer(personal.Kills)),
             Pair("stuns", Integer(personal.Stuns)),
             Pair("diary", BuildSoldierDiary(source, personal)),
+            Pair("tags", ScriptValues(personal.ScriptValues)),
             Pair("dailyDogfightExperienceCache", personal.DailyDogfightExperience.IsEmpty ? null : Overlay(
                 source is not null && source.TryGet("dailyDogfightExperienceCache", out var cache) ? RequireMap(cache!, "dogfight experience") : null,
                 [Pair("firing", Integer(personal.DailyDogfightExperience.Firing)),
@@ -963,6 +969,7 @@ public static partial class OxceSaveAdapter
             UfosShotDownTotal = diary is null ? 0 : diary.ReadInt32("ufosShotDownTotal", 0),
             UfosDamageTotal = diary is null ? 0 : diary.ReadInt32("ufosDamageTotal", 0),
             Diary = ReadDiary(diary),
+            ScriptValues = ReadScriptValues(map, content, "GeoscapeSoldier", dropUnknown: true),
             DailyDogfightExperience = map.TryGet("dailyDogfightExperienceCache", out var cacheNode) &&
                 RequireMap(cacheNode!, "dogfight experience") is var cache
                 ? new(cache.ReadInt32("firing", 0), cache.ReadInt32("reactions", 0), cache.ReadInt32("bravery", 0))

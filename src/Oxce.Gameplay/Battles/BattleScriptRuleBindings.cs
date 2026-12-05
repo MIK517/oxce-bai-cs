@@ -8,9 +8,17 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// A geoscape soldier as a script sees it (<c>const Soldier*</c>): the soldier the battle's campaign link resolves from a unit's <c>SoldierId</c>
-/// (its type and personal state) and the soldier type's rule.
+/// (its type and personal state) and the soldier type's rule. One object per soldier, whose <see cref="Soldier"/> follows the campaign's state (a write through it, or a read
+/// of the soldier from a unit, refreshes it), so a pointer a script holds sees its own writes.
 /// </summary>
-internal sealed record BattleScriptSoldier(int Id, BattleSoldier Soldier, RuntimeSoldierRule? Rule);
+internal sealed class BattleScriptSoldier(int id, BattleSoldier soldier, RuntimeSoldierRule? rule)
+{
+    public int Id { get; } = id;
+
+    public BattleSoldier Soldier { get; set; } = soldier;
+
+    public RuntimeSoldierRule? Rule { get; } = rule;
+}
 
 internal sealed partial class BattleScriptHost
 {
@@ -22,7 +30,11 @@ internal sealed partial class BattleScriptHost
     {
         if (unit.SoldierId is not { } id || Battle.CampaignLink?.SoldierOf(id) is not { } soldier) return null;
         // One object per soldier, so two reads of it compare equal in a script (`eq` on pointers is identity).
-        if (_soldiers.TryGetValue(id, out var known) && known.Soldier.Equals(soldier)) return known;
+        if (_soldiers.TryGetValue(id, out var known) && known.Soldier.SoldierType == soldier.SoldierType)
+        {
+            known.Soldier = soldier;
+            return known;
+        }
         return _soldiers[id] = new BattleScriptSoldier(id, soldier, Rules.Soldiers.TryGet(soldier.SoldierType, out var handle) ? Rules.Soldiers[handle].Value : null);
     }
 

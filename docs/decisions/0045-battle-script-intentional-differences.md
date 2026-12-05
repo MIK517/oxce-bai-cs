@@ -32,7 +32,7 @@ longer faults the battle, and its outputs and the rest of its chain stand**. Tha
 into a completed run: the runner throws, which faults the battle (`BattleRuntime` refuses every later command and the host offers
 the last save), as branch 6 S8 decided for visibility. A mod whose script needs more steps than that does not run in the port; no
 corpus script comes near it. A binding the host lacks (`MissingCapability`) is a defect of the same kind, and the gates refuse
-such a script before a command changes anything (`battle.visibility-script-binding-unsupported` and its successors).
+such a script before a command changes anything (the visibility family's gate, `battle.visibility-script-binding-unsupported`, was retired in S3; the status doc lists the open ones).
 
 ## The two random sources (D7, S1; S4 and S6 apply it)
 
@@ -88,3 +88,33 @@ the port holds it differently:
   A strategic owner's `RuleList` tags are saved and read the same way.
 - The armor's sides are the nine of the reference's `SIDE_MAX` (`Unit.h`): the writers and getters take sides 0 to 8. The reference does not
   initialise the maximum of the four diagonal sides (5 to 8), which the port starts at 0.
+
+## The write side of the battle game, the soldier and the offsets (S3)
+
+- **The message's audience.** `flashMessage` and `flashLongMessage` raise the event `BattleMessageFlashed` (the key and up to four integer arguments,
+  which the client translates); the reference calls `BattlescapeState::warningRaw` on the one screen it has, X-COM's, so the event reaches the
+  viewers of X-COM's side only (`BattleEventAudience`), never the aliens' or the neutral side's. A battle that has not confirmed its briefing has no screen in the
+  reference either (`flashMessageVariadicScriptImpl` returns when `getBattleState()` is null, which holds through generation and the briefing's spawn from
+  primed items), so the port raises no event in the briefing phase. A flash is no state of the battle: it does not change the revision. A headless
+  battle in the reference flashes nothing; the port's always has the event stream.
+- **The offsets' `RuleList` argument.** `RuleMod.getSoundOffsetBattle`, `getSoundOffsetGeo` and the six `getSpriteOffset*` add the second argument to
+  an index at or above the set's shared count (`Mod.cpp:6602`, `offset<f>`), and the reference's argument is a `RuleList` value, which there *is* the
+  mod's offset (1000 times the running sum of the earlier mods' reserved space, `Mod::addMod`). The port's `RuleList` value is the mod's index (S2), so the
+  binding names the mod by that index and adds the mod's `ModOffsets` entry (the same allocation the resource resolver gives the mod's own indices); the
+  shared counts are `SharedSoundCounts` and the new `SharedSpriteCounts`, both carried by the compiled content cache (format version 3). A value no mod
+  has (a plain integer, an index past the last mod) is added as it stands, as the reference adds any integer. A script that passes a `RuleList`
+  constant gets the same runtime index as the reference. A raw integer that a script computed itself and that is also a mod's index (0 to the mod
+  count minus one) is read as that mod, where the reference adds it: the two cannot be told apart once `RuleList` is an index. A set with no shared
+  count in the content (an installation without its TAB; the reference fails the load there) shares nothing, so every index of it moves.
+- **Rule and mod tag writes.** `RuleMod.setTag` and `RuleSkill.setTag` write into the content's one `ScriptTagTable` (`ScriptTagTable.For`), which
+  every battle, load and strategic script of that content reads. The reference keeps these values in the `Mod`, which `Game::loadMods` builds once at
+  start-up and when the mod list changes, and never saves them: a write survives the next battle and a load until the game restarts. The port does the
+  same for as long as the content object lives (a load with the same mods keeps it) and does not put them into a save.
+- **Trial copies.** The briefing's spawn check and the other trial copies run scripts on a copy of the battle whose campaign link takes a write to the
+  geoscape soldier, the geoscape game or a country without effect (as it takes a death), and which drops a `RuleMod` or `RuleSkill` tag write (the
+  content's table is shared with the live battle): a script run there changes the copy's own battle values only. The reference has no trial copy.
+- **Soldier tags the content lacks.** A soldier's saved `tags` entry the content does not declare is dropped on load, as `ScriptValuesBase::loadBase`
+  does. The other owners' (game, country, craft, UFO) still refuse such a save.
+- **Random draws.** Every `randomChance`, `randomRange` and `randomRangeSymmetric` of the battle game and of a `RandomState` draws from the one
+  battle stream, in call order, and `randomChance` draws even for a chance of 0 or 100 (`RNG::percent`). The reference's global stream and the
+  sub-sequences of a `RandomState` are one here (the second source of the section above).

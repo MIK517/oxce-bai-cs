@@ -14,7 +14,7 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S0 planning | Done (2026-12-05); audited, findings closed |
 | S1 battle script runner | Done (uncommitted; awaiting audit) |
 | S2 write side: units, items, tiles | Done (uncommitted; awaiting audit) |
-| S3 write side: the battle game and the soldier | Not started |
+| S3 write side: the battle game and the soldier | Done (uncommitted; awaiting audit) |
 | S4 the const combat hooks | Not started |
 | S5 stat bonus and recovery scripts | Not started |
 | S6 the hit family | Not started |
@@ -79,8 +79,7 @@ bonus parser runs over a coefficient bonus too. The port's native form stays for
 it.
 
 Not checked against the reference yet, left to the owning slice:
-- each editable setter's clamp and side effects (S2, S3);
-- the audience of `flashMessage` in a battle with several players (S3);
+- each editable setter's clamp and side effects (S2, S3: done);
 - what follows `newTurnUpdateScripts` at the first turn, which has no casualty check of its own (S8);
 - where `initUnit` runs for the reinforcements and the next stage relative to their draws (S9);
 - the families of named restrictions and whether each has an execution path (S12's triage);
@@ -139,7 +138,7 @@ closed in the plan's branch decisions and slices, and in this record:
 | `battle.stat-bonus-script-unsupported` (with branch 4's `battle.flare-power-bonus-unsupported`, merged into it) | branch 5 S1, branch 4 S3 | S5 |
 | `battle.turn-recovery-script-unsupported` (the scripted recovery, narrowed by branch 6 S10; a mind control asks it too) | branch 3 S3 | S5 |
 | `battle.new-turn-script-unsupported` (keeps the three Rosigma battles at the briefing) | branch 3 S3 | S8 |
-| `battle.visibility-script-binding-unsupported` (the `RuleMod` offsets and the soldier's own tags) | branch 6 S8 | S3 |
+| `battle.visibility-script-binding-unsupported` (the `RuleMod` offsets and the soldier's own tags) | branch 6 S8 | S3 (retired) |
 | `battle.return-from-mission-script-unsupported` | branch 7 S5a | S10 |
 | `OxceBattleSave.UnsupportedTagType` (battle tags of the `RuleList` type) | branch 2 S1 | S2 |
 | The `CreateUnit` and `CreateItem` scripts and `applySoldierBonuses` (no hook and no refusal; `ConvertUnit`, explosion spawns and corpse items in branch 5's hand-over) | branches 1, 3 and 5 (plan C2 row) | S1 (the interim `battle.creation-script-unsupported`), S9 (the scripts at every caller; the refusal retires) |
@@ -249,18 +248,52 @@ maximum, the spawn unit's size test, the ammunition's minimum, the floor's walls
 
 Not split: the slice came to about 320 source lines, so no S2b exists.
 
+## S3: the write side of the battle game, the geoscape game, the soldier and the offsets (2026-12-05)
+
+Ported (reference: `SavedBattleGame.cpp:3489-3790`, `SavedGame.cpp:3486-3540`, `Soldier.cpp:2348`, `Mod.cpp:6602-6723`, `RuleItem.cpp:2860`):
+- **`BattleScriptGameWriteBindings.cs`** (new): `BattleGame.randomChance`, `randomRange` (the battle's stream; `randomRange` with `max < min` answers 0), `setAlienItemLevel` and
+  `setReinforcementsItemLevel` (clamped to 0 .. the number of rows, one past the last as the reference does), `tryConcealUnit`, `flashMessage` and `flashLongMessage` (each overload
+  raises the new event `BattleMessageFlashed`, audience X-COM's viewers only: `BattleEventAudience`), the filtered loops `getUnits`, `getUnits.byFaction` and `getItems`
+  (`BindListInit`/`BindListLoop`), `GeoscapeGame.getRandomState` (`BattleScriptRandom`, the battle's stream), `RandomState.randomChance`, `randomRange`, `randomRangeSymmetric`,
+  `RuleDamageType.getRandomDamage`, the 24 stat writers of `GeoscapeSoldier` plus `setHealthMissing`, `setManaMissing` and `setWoundRecovery` (through
+  `IBattleCampaignLink.ChangeSoldier`, new, which the campaign's link answers and a trial copy's link takes without effect), and `RuleMod`'s eight sound and sprite offsets
+  (`BattleScriptBindings.RuntimeIndex`).
+- **Tags** (`BattleScriptTagBindings.cs`): `setTag` of `BattleGame`, `GeoscapeGame` and `Country` (through `IBattleCampaignLink.ChangeCampaign`, new; a trial copy drops it),
+  `GeoscapeSoldier` (typed `SoldierPersonalState.ScriptValues`, saved as the soldier's `tags` by `OxceSaveAdapter`), `RuleMod` and `RuleSkill` (kept in the content's one `ScriptTagTable`, `ScriptTagTable.For`, shared by every
+  battle, load and strategic script of the content as the reference's `Mod` is; not saved; a trial copy drops them). A soldier's saved tag the content lacks is dropped on load. `GeoscapeSoldier.getTag` reads the soldier's own values.
+- **Offsets**: `ResolvedResourceCatalog.SharedSpriteCounts` (new; carried by the compiled content cache, format version 3). The second argument is a `RuleList` value, a mod's index
+  here, so it names the mod and the offset is its `ModOffsets` entry; the reference's value is the offset itself, so a value no mod has is added as it stands (ADR 0045, checked
+  against `Mod.cpp:6602` and `Mod::addMod`: the port's choice keeps a script's `RuleList.<mod>` constant meaning the same runtime index).
+- **`BattleScriptSoldier`** is one object per soldier whose `Soldier` follows the campaign (a held pointer sees its own writes).
+- **`battle.visibility-script-binding-unsupported` is retired**: the reason, `VisibilityScriptRefusal` and its callers (the briefing and first turn, `EndTurn`, a running battle's
+  commands, the load's hooks) are gone; the visibility group has no unbound binding. Tests that asserted it now assert the command proceeds (`BattleSightTests`,
+  `BattleSightCoverageTests`, `BattleCombatGroundworkTests`, `BattleTurnEndTests`); `BattleVisibilityScriptTests` lost its refusal tests and `PrivateBattleSaveTests` its refusal term.
+- ADR 0045 has the section "The write side of the battle game, the soldier and the offsets (S3)": the message audience, the offsets' argument, rule and mod tag writes living with the content's tag
+  table, trial copies dropping campaign, soldier, mod and skill writes, the dropped unknown soldier tag, the one random stream. **For S9**: a `flashMessage` of a creation script raises
+  no event in the briefing phase (the reference has no screen then); the port keys that on `BattleState.Phase`.
+
+Tests: `BattleScriptGameWriteBindingTests` (16: the draws against a twin stream in call order including a chance of 0 and 100 and an empty range, the random state and damage, the item
+level clamps, `tryConcealUnit` refused and applied, the five `flashMessage` overloads and both lengths, the loops through a compiled `createUnit` script with a dead, an ignored and a
+carried-by-ignored unit and a null game, each of the 12 soldier stats at, under and over 1 and 8000 with a null receiver and no link, a script's soldier writes seen by its own
+pointer, a soldier's tag and stat through a snapshot restore and a save file, a trial copy dropping soldier and campaign writes, the five other tag owners saved or not, the offsets
+per mod below and above the shared count, the coverage of the editable bindings), `BattleEventFilterTests` (the message's audience), `BattleVisibilityScriptTests` (a soldier's tag
+and stat read by a visibility script before and after a save) and `InstallationContentLoaderTests` (`SharedSpriteCounts` through the cache). Each ported line was checked to fail
+with it changed (the item level maximum, the conceal refusal, the unit filter, the stat minimum, the shared count test, the draw for a chance of 0, the flash's long flag, the empty
+range, the soldier following the campaign, the symmetric range, the audience, the trial link's soldier write).
+
+Unbound and not S3's: the battle screen's reads (`BattleGame.getSelectedUnit`, `isAltPressed`, `isCtrlPressed`, `isShiftPressed`, `isNightVisionEnabled`, `isPersonalLightEnabled`,
+`getDebugVisionMode`, `getNightVisionColor`; sprite parsers only), for S11's coverage check to place.
+
 ## Next
 
-1. **S3**: the write side of `BattleGame`, `GeoscapeGame`, `Country`, `RandomState`, `GeoscapeSoldier` and the offsets, which retire
-   `battle.visibility-script-binding-unsupported`. S1 left it the receivers (`BattleState`, `CampaignState`, `CampaignState.CountryState`,
-   `CampaignTime`) and the tag getters; the editable `getTile`, `getGeoscapeGame`, `getCountries`, `getUnits` and `getItems` are theirs. S2 left it
-   the pattern: a handler registered with `WriteUnit`/`WriteItem` (`BattleScriptWriteBindings.cs`) and `setTag` through `ScriptTagTable.Catalog`;
-   `setTag` of `BattleGame`, `Country`, `RuleMod`, `RuleSkill` and `GeoscapeSoldier` is S3's (`BattleGame` values are created lazily as a unit's
-   are). S2's coverage test counts the editable bindings of its three receivers (95); S3 adds the same check for its receivers.
-2. **S4–S10**: the families in the plan's order, each retiring its refusal with its tests. A family builds its `BattleScript`s through
-   `BattleScriptRunner.Find`, caches them by owner as `BattleVisibilityScripts` does, and gates them with `Programs`. S9 retires
-   `battle.creation-script-unsupported` (and adds the soldier bonus owner script to the loader with its check).
-3. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map.
+1. **S4**: the const combat hooks (`origTarg`, `skillRules` and `moveUpDown`'s move type for the reaction scripts; the psi roll in the default script; the plan's S4 row). S1 left it
+   the runner, S2 and S3 the object model: every receiver a hook reaches is bound for reading and writing except the battle screen's reads above. A family builds its
+   `BattleScript`s through `BattleScriptRunner.Find`, caches them by owner as `BattleVisibilityScripts` does, and gates them with `Programs`.
+   `BattleScriptGameWriteBindingTests.Run` (a `createUnit` script on the arena's soldier with `battle_game`) and `CallOverload` (one overload by its value count) are the patterns for a
+   script test; `BattleScriptWriteBindingTests.Call` and `Read` are internal for the single-overload bindings.
+2. **S5–S10**: the families in the plan's order, each retiring its refusal with its tests. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
+   script to the loader with its check).
+3. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check.
 4. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
    and the plan records it.
 5. **S19**: the representative deployments of the exit gate. The maintainer's answers to the open questions above may change S10,
@@ -269,4 +302,4 @@ Not split: the slice came to about 320 source lines, so no S2b exists.
 7. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
    branch is reported ready.
 
-Open refusals S1 adds: `battle.creation-script-unsupported` (owner S9). The others are in the table above.
+Open refusals: `battle.creation-script-unsupported` (owner S9); the others are in the table above (`battle.visibility-script-binding-unsupported` is retired).

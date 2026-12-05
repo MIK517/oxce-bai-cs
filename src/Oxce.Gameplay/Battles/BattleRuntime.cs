@@ -60,9 +60,10 @@ internal sealed class BattleRuntime
         copy.Random = Random;
         copy.CampaignLink = Link is null ? null : new TrialLink(Link);
         copy.Hooks = State.Hooks;
-        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own, with their own tag table.
+        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own (the content's one tag table is shared, so the copy's mod and skill tag writes are not kept).
         copy.ScriptHost = null;
         copy.Options = State.Options;
+        copy.IsTrialCopy = true;
     }
 
     /// <summary>The live link for a copy: the campaign's values, with the memorial left alone (a death in a trial must not reach the campaign).</summary>
@@ -79,6 +80,12 @@ internal sealed class BattleRuntime
         public BattleSoldierDescription? DescribeSoldier(int soldierId) => live.DescribeSoldier(soldierId);
 
         public BattleSoldier? SoldierOf(int soldierId) => live.SoldierOf(soldierId);
+
+        public bool ChangeSoldier(int soldierId, Func<SoldierPersonalState, SoldierPersonalState> change) => live.SoldierOf(soldierId) is not null;
+
+        public void ChangeCampaign(Action<CampaignState> change)
+        {
+        }
 
         public void KillSoldier(int soldierId, BattleUnitKillSnapshot cause)
         {

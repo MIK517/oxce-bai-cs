@@ -113,6 +113,9 @@ internal sealed partial class BattleState
     /// <summary>The battle's script host (the object model its scripts read), made by the hooks that run a script; null until one runs.</summary>
     internal BattleScriptHost? ScriptHost { get; set; }
 
+    /// <summary>Whether this is a trial copy of a live battle (<see cref="BattleRuntime.Adopt"/>): what a script writes to the content's shared tag table (a mod or a skill tag) is not kept.</summary>
+    internal bool IsTrialCopy { get; set; }
+
     /// <summary>BattleUnit::deriveHostileRank: the alien ranks whose index is a hostile unit's unified rank.</summary>
     private static readonly string[] HostileRanks =
     [

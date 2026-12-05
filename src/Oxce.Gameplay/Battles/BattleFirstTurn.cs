@@ -352,7 +352,6 @@ internal sealed partial class BattleState
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
-        if (VisibilityScriptRefusal(content, reachable.Armors) is { } visibility) return visibility;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
         if (HealthRecoveryScriptRefusal(content, reachable.Armors, campaign.Soldiers) is { } health) return health;
@@ -469,23 +468,6 @@ internal sealed partial class BattleState
         if (HasEventPlan(content, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
         foreach (var unit in _units)
             if (unit.SoldierId is not null && HasRuleScript(content, "armors", unit.ArmorId, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
-        return null;
-    }
-
-    /// <summary>
-    /// The armor's <c>visibilityUnit</c> script (or a global event of that name) runs in <c>TileEngine::visible</c> (<see cref="BattleVisibilityScripts"/>).
-    /// A script that calls a binding the script host lacks would fail in the middle of a command, after its first change, so a battle whose units wear
-    /// such an armor, or whose mods bind such an event, stops here, before any change.
-    /// </summary>
-    internal CampaignReason? VisibilityScriptRefusal(RuntimeContent content) => VisibilityScriptRefusal(content, ReachableRules(content.RuntimeRules).Armors);
-
-    /// <summary><see cref="VisibilityScriptRefusal(RuntimeContent)"/> for the reachable armors the caller already computed.</summary>
-    internal static CampaignReason? VisibilityScriptRefusal(RuntimeContent content, HashSet<string> reachableArmors)
-    {
-        // The armors of the units a command can create (a zombie's conversion, a spawn) are looked at as well (ReachableRules).
-        foreach (var script in BattleVisibilityScripts.Programs(content, reachableArmors))
-            foreach (var binding in script.Program.Bindings)
-                if (!BattleScriptBindings.IsBound(binding)) return BattleFlowReasons.VisibilityScriptBindingUnsupported;
         return null;
     }
 

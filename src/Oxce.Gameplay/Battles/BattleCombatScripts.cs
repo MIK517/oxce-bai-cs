@@ -9,8 +9,7 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// What the combat code (Phase 7 branch 5) would run scripts for. The stat bonuses of items and armors are evaluated natively as
 /// <see cref="RuleStatBonus"/> when written as coefficients; the combat hooks and any bonus written as code are tactical script bindings
-/// (Phase 7 branch 8), so a battle that binds one is refused where <c>battle.visibility-script-binding-unsupported</c> is: at the briefing, at the first
-/// turn and for every command of a running battle (a loaded battle still loads).
+/// (Phase 7 branch 8), so a battle that binds one is refused at the briefing, at the first turn and for every command of a running battle (a loaded battle still loads).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -201,7 +200,7 @@ internal sealed partial class BattleState
     private const string SkillUseHook = "skillUseUnit";
 
     /// <summary>
-    /// The script gate of a running battle's command: <see cref="VisibilityScriptRefusal(RuntimeContent)"/>, then <see cref="CombatScriptRefusal(RuntimeContent)"/>,
+    /// The script gate of a running battle's command: <see cref="CombatScriptRefusal(RuntimeContent)"/> and the families after it,
     /// with the reachable armors and items computed once for both. Ahead of them come the fixed user options the battle does not play (<see cref="AutoCombatRefusal"/>,
     /// <see cref="FixedOptionRefusal"/>), so a loaded save under such a mod takes no command, as the briefing and the end turn refuse it.
     /// </summary>
@@ -210,8 +209,7 @@ internal sealed partial class BattleState
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
-        return VisibilityScriptRefusal(content, reachable.Armors) ?? CombatScriptRefusal(content, reachable) ?? HealthRecoveryScriptRefusal(content, reachable.Armors) ??
-            CreationScriptRefusal(content, reachable);
+        return CombatScriptRefusal(content, reachable) ?? HealthRecoveryScriptRefusal(content, reachable.Armors) ?? CreationScriptRefusal(content, reachable);
     }
 
     /// <summary>

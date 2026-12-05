@@ -113,6 +113,7 @@ internal static partial class BattleScriptBindings
         RegisterInventory();
         RegisterTags();
         RegisterGame();
+        RegisterGameWrites();
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
 
@@ -51,6 +52,8 @@ public sealed record SoldierPersonalState(
     public int UfosDamageTotal { get; init; }
     /// <summary>Soldier::_dailyDogfightExperienceCache: today's interception stat gains, cleared each day.</summary>
     public SoldierDogfightExperience DailyDogfightExperience { get; init; } = SoldierDogfightExperience.None;
+    /// <summary>Soldier::_scriptValues, saved as <c>tags</c> (the owner <c>GeoscapeSoldier</c>): the non-zero values in tag order, which a battle script writes.</summary>
+    public IReadOnlyList<ScriptValueEntry> ScriptValues { get; init; } = [];
 }
 
 /// <summary>The interception stat gains a pilot earned today (firing, reactions, bravery).</summary>

@@ -250,34 +250,32 @@ public sealed class BattleVisibilityScriptTests
         Assert.Null(host.Tags);
     }
 
-    // ---- the refusals ----
-
-    private static string RefusalOf(string body)
-    {
-        var (campaign, _) = Requested(SightRules(0, soldierExtra: Script(body)) + TagRules, "UFO_SUITED");
-        Started(campaign);
-        return Battle(campaign).VisibilityScriptRefusal(campaign.Content)?.Code ?? "";
-    }
-
-    [Theory]
-    [InlineData("rules.getSoundOffsetBattle current_visibility 1;")]
-    [InlineData("rules.getSoundOffsetGeo current_visibility 1;")]
-    [InlineData("rules.getSpriteOffsetBasebits current_visibility 1;")]
-    [InlineData("rules.getSpriteOffsetBigobs current_visibility 1;")]
-    [InlineData("rules.getSpriteOffsetFloorob current_visibility 1;")]
-    [InlineData("rules.getSpriteOffsetHandob current_visibility 1;")]
-    [InlineData("rules.getSpriteOffsetHit current_visibility 1;")]
-    [InlineData("rules.getSpriteOffsetSmoke current_visibility 1;")]
-    public void AnOffsetOfTheModsRuntimeSetsIsRefusedBeforeAnyCommand(string statement) =>
-        Assert.Equal("battle.visibility-script-binding-unsupported", RefusalOf(statement + " " + Done));
-
     [Fact]
-    public void TheGeoscapeSoldiersOwnTagIsRefusedAndItsRuleTagIsNot()
+    public void ASoldiersOwnTagAndStatTheCampaignKeepsAreReadByAVisibilityScriptAlsoAfterASave()
     {
-        const string Tags = "var ptr GeoscapeSoldier g; observer_unit.getGeoscapeSoldier g; ";
-        Assert.Equal("battle.visibility-script-binding-unsupported", RefusalOf(Tags + "g.getTag current_visibility Tag.SOLDIER_OWN; " + Done));
-        Assert.Equal("", RefusalOf("var ptr RuleSoldier s; observer_unit.getRuleSoldier s; s.getTag current_visibility Tag.RSOLDIER_TAG; " + Done));
-        Assert.Equal("", RefusalOf("observer_unit.getTag current_visibility Tag.UNIT_TAG; " + Done));
+        const string Soldier = "var ptr GeoscapeSoldier g; observer_unit.getGeoscapeSoldier g; ";
+        var tag = Tagged(Soldier + "g.getTag current_visibility Tag.SOLDIER_OWN; " + Done);
+        var stat = Tagged(Soldier + "g.Stats.getFiring current_visibility; " + Done);
+        Assert.Equal((0, 55), (Hook(tag), Hook(stat)));
+        foreach (var arena in new[] { tag, stat })
+        {
+            var link = arena.Battle.CampaignLink!;
+            Assert.True(link.ChangeSoldier(arena.Soldier.SoldierId!.Value, personal => personal with
+            {
+                ScriptValues = Values(arena, "GeoscapeSoldier", "Tag.SOLDIER_OWN", 23).Capture(),
+                CurrentStats = new Dictionary<string, short>(personal.CurrentStats) { ["firing"] = 58 },
+            }));
+        }
+        Assert.Equal((23, 58), (Hook(tag), Hook(stat)));
+        // Saved and loaded, the battle's own scripts read what the campaign kept.
+        foreach (var (arena, expected) in new[] { (tag, 23), (stat, 58) })
+        {
+            var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), TerrainFiles(Terrain));
+            var battle = Battle(restored);
+            var loaded = arena with { Campaign = restored, Battle = battle, Soldier = battle.Units.Single(unit => unit.Id == arena.Soldier.Id), Alien = battle.Units.Single(unit => unit.Id == arena.Alien.Id) };
+            Assert.IsType<BattleVisibilityScripts>(battle.Hooks);
+            Assert.Equal(expected, Hook(loaded));
+        }
     }
 
     // ---- saving ----
@@ -304,36 +302,6 @@ public sealed class BattleVisibilityScriptTests
         foreach (var unit in loaded.Units) unit.ClearVisibleUnits();
         loaded.RecalculateFov();
         Assert.DoesNotContain(alien.Id, soldier.VisibleUnits);
-    }
-
-    [Fact]
-    public void ALoadedBattleThatTheScriptsRefusalStopsKeepsItsSavedSpotting()
-    {
-        var (campaign, _) = Requested(SightRules(0, soldierExtra: Script("rules.getSoundOffsetGeo current_visibility 1; " + Done)), "UFO_SUITED");
-        Started(campaign);
-        var battle = Battle(campaign);
-        battle.Phase = BattlePhase.InProgress;
-        battle.Turn = 1;
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles());
-        Assert.NotNull(Battle(restored).VisibilityScriptRefusal(restored.Content));
-        Assert.All(Battle(restored).Units, static unit => Assert.Empty(unit.VisibleUnits));
-    }
-
-    [Fact]
-    public void ALoadedBattleThatTheScriptsRefusalStopsKeepsTheDefaultSightAndItsSightDoesNotThrow()
-    {
-        // The refused script calls a binding the host lacks. Such a battle can only come from a load (a battle in progress whose rules changed), whose
-        // sight (a unit with no floor, a casualty, an aim query) must not run the script.
-        var (campaign, _) = Requested(SightRules(0, soldierExtra: Script("rules.getSoundOffsetGeo current_visibility 1; " + Done)), "UFO_SUITED");
-        Started(campaign);
-        var battle = Battle(campaign);
-        battle.Phase = BattlePhase.InProgress;
-        battle.Turn = 1;
-        var loaded = Battle(CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles()));
-        Assert.NotNull(loaded.VisibilityScriptRefusal(campaign.Content));
-        Assert.IsType<DefaultBattleHooks>(loaded.Hooks);
-        loaded.RecalculateFov();
-        Assert.Equal(1, loaded.Units.Count(static unit => unit.Faction == BattleFaction.Player));
     }
 
     [Fact]
