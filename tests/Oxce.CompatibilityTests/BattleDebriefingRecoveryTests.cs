@@ -510,14 +510,15 @@ public sealed class BattleDebriefingRecoveryTests
         const string Rules = "  - type: TANK\n    fixedWeapon: true\n    battleType: 1\n    clipSize: 60\n    compatibleAmmo: [TANK_CLIP]\n  - type: TANK_CLIP\n    battleType: 2\n    clipSize: 20\n";
         var arena = Open(Rules, units: "  - type: TANK\n    armor: SMALL_VEHICLE_ARMOR\n", adjust: static snapshot => snapshot.WithCraft("SHIP", craft => craft with
         {
-            Logistics = craft.Logistics! with { Items = new Dictionary<string, int> { ["GUN"] = 2 }, Vehicles = [new CraftVehicleSnapshot("TANK", 0), new CraftVehicleSnapshot("TANK", 0)] },
+            Logistics = craft.Logistics! with { Name = "Eagle One", Items = new Dictionary<string, int> { ["GUN"] = 2 }, Vehicles = [new CraftVehicleSnapshot("TANK", 0), new CraftVehicleSnapshot("TANK", 0)] },
         }));
         var recovery = Start(arena);
         foreach (var (item, quantity) in new[] { ("GUN", 1), ("TANK", 2), ("TANK_CLIP", 4) }) recovery.Base.Items[arena.Rules.Items.GetRequired(item)] = quantity;
         var index = recovery.Base.Crafts.IndexOf(recovery.Craft!);
         recovery.Debriefing.ReequipCraft(recovery.Base, index);
         // One gun is lacking, and the stores hold clips for one of the two tanks (three clips of 20 load 60 rounds each).
-        Assert.Equal([new DebriefingMissingItem("GUN", 1, "SHIP", 1), new DebriefingMissingItem("TANK_CLIP", 2, "SHIP", 1)], recovery.Debriefing.MissingItems);
+        // The craft is listed by its custom name (Craft::getName).
+        Assert.Equal([new DebriefingMissingItem("GUN", 1, "SHIP", 1, "Eagle One"), new DebriefingMissingItem("TANK_CLIP", 2, "SHIP", 1, "Eagle One")], recovery.Debriefing.MissingItems);
         var craft = recovery.Arena.Campaign.Capture().Bases[0].Crafts.Single(candidate => candidate.RuleId == "SHIP").Logistics!;
         Assert.Equal((1, 1, "TANK", 60), (craft.Items["GUN"], craft.Vehicles.Count, craft.Vehicles[0].RuleId, craft.Vehicles[0].Ammo));
         Assert.Equal((0, 1, 1), (recovery.Stored("GUN"), recovery.Stored("TANK"), recovery.Stored("TANK_CLIP")));

@@ -500,6 +500,18 @@ public sealed class BattleFinishTests
         Assert.False(Report(roomy.Campaign.Execute(new FinishBattle())).StoresOverfull);
     }
 
+    [Fact]
+    public void TheReportListsTheMissingItemsWithTheCraftsCustomName()
+    {
+        var arena = Open(adjust: static snapshot => snapshot.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with { Name = "Eagle One", Items = new Dictionary<string, int> { ["GUN"] = 200 } },
+        }));
+        Win(arena);
+        var missing = Assert.Single(Report(arena.Campaign.Execute(new FinishBattle())).MissingItems, static item => item.Item == "GUN");
+        Assert.Equal(("SHIP", "Eagle One"), (missing.CraftType, missing.CraftName));
+    }
+
     private static CampaignState.BaseState WithWoundedCrewOnACraft(Arena arena)
     {
         var first = arena.Campaign.BaseStates[0];
@@ -527,6 +539,7 @@ public sealed class BattleFinishTests
         var other = WithWoundedCrewOnACraft(lost);
         var report = Report(lost.Campaign.Execute(new FinishBattle()));
         Assert.True(report.DestroyBase);
+        Assert.Empty(report.PromotedSoldiers!);
         Assert.Equal(("SHIP", 77), (other.Soldiers[0].Personal!.CraftType, other.Soldiers[0].Personal!.CraftId));
         Assert.DoesNotContain(lost.Campaign.BaseStates, static owner => owner.Id != 9 && owner.InBattlescape);
     }

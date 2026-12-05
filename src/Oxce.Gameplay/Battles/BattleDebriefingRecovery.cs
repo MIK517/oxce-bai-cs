@@ -6,7 +6,7 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>An item a craft could not get back from the stores (<c>ReequipStat</c>): its type, how many are missing and the craft that lacks them.</summary>
-internal readonly record struct DebriefingMissingItem(string Item, int Quantity, string CraftType, int CraftId);
+internal readonly record struct DebriefingMissingItem(string Item, int Quantity, string CraftType, int CraftId, string CraftName = "");
 
 /// <summary>
 /// <c>DebriefingState</c>'s recovery routines (Phase 7 branch 7 S4): <c>recoverItems</c>, <c>recoverAlien</c>, <c>recoverCivilian</c>, <c>addItemsToBaseStores</c> and <c>reequipCraft</c>, which S5a's
@@ -319,7 +319,7 @@ internal sealed partial class BattleDebriefing
                 Take(owner, handle, stock);
                 items[pair.Key] = pair.Value - missing;
                 if (items[pair.Key] <= 0) items.Remove(pair.Key);
-                _missingItems.Add(new DebriefingMissingItem(pair.Key, missing, _rules.Crafts.GetExternalId(craft.Rule), craft.Id));
+                _missingItems.Add(new DebriefingMissingItem(pair.Key, missing, _rules.Crafts.GetExternalId(craft.Rule), craft.Id, state.Name));
             }
         }
 
@@ -333,7 +333,7 @@ internal sealed partial class BattleDebriefing
             var tank = _rules.Items[handle].Value;
             var stock = owner.Items.GetValueOrDefault(handle);
             var canBeAdded = Math.Min(stock, pair.Value);
-            if (stock < pair.Value) _missingItems.Add(new DebriefingMissingItem(pair.Key, pair.Value - stock, craftType, craft.Id));
+            if (stock < pair.Value) _missingItems.Add(new DebriefingMissingItem(pair.Key, pair.Value - stock, craftType, craft.Id, state.Name));
             if (VehicleClipAmmo(tank) is not { } ammo)
             {
                 // A vehicle that needs no ammunition.
@@ -344,7 +344,7 @@ internal sealed partial class BattleDebriefing
             var perVehicle = VehicleClipsLoaded(tank);
             var clipStock = owner.Items.GetValueOrDefault(ammo);
             if (clipStock < pair.Value * perVehicle)
-                _missingItems.Add(new DebriefingMissingItem(_rules.Items.GetExternalId(ammo), pair.Value * perVehicle - clipStock, craftType, craft.Id));
+                _missingItems.Add(new DebriefingMissingItem(_rules.Items.GetExternalId(ammo), pair.Value * perVehicle - clipStock, craftType, craft.Id, state.Name));
             // A vehicle that loads no clips (the reference divides by zero) is limited by nothing but the stock of vehicles; a negative count of clips leaves none.
             if (perVehicle != 0) canBeAdded = Math.Min(canBeAdded, clipStock / perVehicle);
             if (canBeAdded <= 0) continue;

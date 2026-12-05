@@ -165,8 +165,9 @@ internal static class BattleFinish
             [.. debriefing.SoldiersCommended], [.. debriefing.DeadSoldiersCommended], debriefing.Promotions, [.. debriefing.Promoted],
             [.. debriefing.SoldierStats.Select(static stats => new ReportSoldierGrowth(stats.Name, new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(stats.Growth.ToDictionary())))],
             new System.Collections.ObjectModel.ReadOnlyDictionary<int, int>(containment),
-            [.. debriefing.MissingItems.Select(static item => new ReportMissingItem(item.Item, item.Quantity, item.CraftType, item.CraftId))],
-            cutscene, debriefing.EventToSpawn, eventOpened, save, recovered, storesOverfull, debriefing.ManaEnabled, debriefing.SellShown);
+            [.. debriefing.MissingItems.Select(static item => new ReportMissingItem(item.Item, item.Quantity, item.CraftType, item.CraftId, item.CraftName))],
+            cutscene, debriefing.EventToSpawn, eventOpened, save, recovered, storesOverfull, debriefing.ManaEnabled, debriefing.SellShown,
+            debriefing.DestroyBase ? [] : CampaignBattles.PromotionRows(campaign, debriefing.Promoted));
     }
 
     private static ReportMission ReportOf(MissionStatisticSnapshot entry) => new(entry.MarkerName, entry.Region, entry.Country, entry.Type, entry.Ufo, entry.Success, entry.Score, entry.Rating,

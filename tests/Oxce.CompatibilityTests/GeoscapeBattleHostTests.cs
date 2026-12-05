@@ -94,6 +94,29 @@ public sealed class GeoscapeBattleHostTests
     }
 
     [Fact]
+    public void TheHostGivesTheBattlesWindowsAfterTheDebriefingTheSessionsQueriesTheBaseNamesAndTheBaseScreens()
+    {
+        var campaign = Briefing();
+        var client = Client(campaign, [], out _, out var local);
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        var after = Assert.IsType<BattleUiContext>(client.BattleContext).After;
+        Assert.NotNull(after);
+        var owner = campaign.QueryOverview().Bases[0];
+        Assert.NotEmpty(owner.Name);
+        Assert.Equal((owner.Name, ""), (after.BaseName(owner.Id), after.BaseName(-1)));
+        Assert.NotNull(after.Containment);
+        Assert.NotNull(after.EventWindows);
+        // The base screens open above the client on the base the report names.
+        var depth = client.Screens.Count;
+        after.OpenBase(owner.Id);
+        Assert.Equal(depth + 1, client.Screens.Count);
+        Assert.IsType<CampaignLogisticsClient>(client.Screens.Top);
+    }
+
+    [Fact]
     public void TheGeoscapeClientKeepsTheBattleContextAndStatusWhileTheAiTurnRunsAndTheBattleScreenStaysUp()
     {
         var saves = new List<CampaignSaveKind>();

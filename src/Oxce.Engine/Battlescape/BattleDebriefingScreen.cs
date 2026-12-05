@@ -8,7 +8,7 @@ namespace Oxce.Engine.Battlescape;
 /// <c>DebriefingState</c> (Phase 7 branch 7 S9): the report <see cref="FinishBattle"/> made, on its three pages. The score page lists the stat rows, the recovery rows under their heading, the total
 /// and the rating; the soldier page the statistics each returning soldier gained; the loot page what the base's stores gained. The stats button (S, or the button) turns the page and OK (Enter, Esc or the button)
 /// closes the screen, which returns to the geoscape. The sell and transfer buttons of the loot page are Phase 8's and refuse by its names. The windows <c>btnOkClick</c> pushes after the screen (the event,
-/// the promotions, the missing items, the containment and the stores) are the next slice's.
+/// the promotions, the missing items, the containment and the stores) are <see cref="BattleAfterScreen"/>'s.
 /// </summary>
 public sealed class BattleDebriefingScreen : BattleScreenBase
 {
@@ -75,7 +75,7 @@ public sealed class BattleDebriefingScreen : BattleScreenBase
         if (input.Kind == GameInputEventKind.PointerPressed)
         {
             if (input.PointerButton != 1) return false;
-            if (OnButton(input, OkX, OkWidth)) ExitRequested = true;
+            if (OnButton(input, OkX, OkWidth)) Close();
             else if (OnButton(input, StatsX, StatsWidth)) TurnPage();
             else if (SellShown && OnButton(input, SellX, SellWidth)) Message = SellCode;
             else if (SellShown && OnButton(input, TransferX, TransferWidth)) Message = TransferCode;
@@ -85,12 +85,19 @@ public sealed class BattleDebriefingScreen : BattleScreenBase
         if (input.Kind != GameInputEventKind.KeyPressed || input.IsRepeat) return false;
         switch (input.KeyCode)
         {
-            case KeyEnter or KeyEscape: ExitRequested = true; return true;
+            case KeyEnter or KeyEscape: Close(); return true;
             case StatsKey: TurnPage(); return true;
             case SellKey when SellShown: Message = SellCode; return true;
             case TransferKey when SellShown: Message = TransferCode; return true;
         }
         return false;
+    }
+
+    /// <summary><c>btnOkClick</c>: the windows it pushes take this screen's place (<see cref="BattleAfterScreen"/>); with none to show, and for a host that gave none, the screen closes to the geoscape.</summary>
+    private void Close()
+    {
+        if (BattleAfterScreen.Begin(Context, Report) is { } next) Context.Screens.Replace(next);
+        else ExitRequested = true;
     }
 
     private static bool OnButton(in GameInputEvent input, int x, int width) =>

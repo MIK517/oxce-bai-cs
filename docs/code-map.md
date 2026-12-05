@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 8 | - |
-| [Oxce.Engine](#oxceengine) | 48 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 49 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 409 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 410 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -106,7 +106,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 48 files.
+`src/Oxce.Engine` - 49 files.
 
 ### `Oxce.Engine`
 
@@ -136,6 +136,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Engine.Battlescape`
 
+- `BattleAfterScreen` (class) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - The windows `DebriefingState::btnOkClick` pushes under the debriefing (Phase 7 branch 7 S10b), shown in the order the reference displays...
+- `BattleAfterScreen.Window` (enum) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - A window of the sequence.
 - `BattleBriefingScreen` (class) [BattleBriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleBriefingScreen.cs) - `BriefingState`: the mission's title, description and the target and craft lines.
 - `BattleCamera` (class) [BattleCamera.cs](../src/Oxce.Engine/Battlescape/BattleCamera.cs) - The battlescape camera's map-side state (`Camera`: `up`, `down`, `setViewLevel`, `centerOnPosition`, `toggleShowAllLayers`): the tile at...
 - `BattleDebriefingScreen` (class) [BattleDebriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleDebriefingScreen.cs) - `DebriefingState` (Phase 7 branch 7 S9): the report `FinishBattle` made, on its three pages.
@@ -155,6 +157,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleTurnNotice` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - What the next-turn screen (`NextTurnState`) shows when a side's turn starts.
 - `BattleTurnStep` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One beat of a turn change: the next-turn screen (null for none) and then the frames of the events that followed it.
 - `BattleTurnPlan` (class) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - Cuts the events of an end turn command into what the reference shows in order: the end of the side's own turn, then for each side change...
+- `BattleAfterHooks` (record) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the windows after the debriefing need beyond the battle's queries (Phase 7 branch 7 S10b): the pending containment decisions, the op...
 - `BattleUiContext` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and the stack...
 - `BattleUiContext.Color` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - Palette indices of the placeholder drawing.
 - `BattleViewModel` (class) [BattleViewModel.cs](../src/Oxce.Engine/Battlescape/BattleViewModel.cs) - A battlescape client's view of the battle (Phase 7 branch 3 S5): what the battle's queries answer for its viewer, its own selection and i...
@@ -792,7 +795,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ReportMission` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - The mission statistics entry the debriefing added (`MissionStatistics`): what the debriefing window shows of it; the save keeps the whole...
 - `ReportRow` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - A row of the debriefing's lists (`DebriefingStat`): the string ID, how many and the score; recovery rows are the lists' second half.
 - `ReportSoldierGrowth` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - What a returning soldier's training added to his statistics (`_soldierStats`): the name and the growth of each statistic that grew.
-- `ReportMissingItem` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - An item a craft could not get back from the stores (`CannotReequipState`): the item, how many are missing and the craft that lacks them.
+- `ReportMissingItem` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - An item a craft could not get back from the stores (`CannotReequipState`): the item, how many are missing and the craft that lacks them (...
+- `ReportPromotion` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - A soldier the promotions window lists (`PromotionsState`): the name, the new rank's string ID and the name of the base he is at.
 - `ReportRecoveredItem` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - An item the base's stores gained from the mission (the recovered-items page of `DebriefingState::init`): the item and how many.
 - `MissionDebriefReport` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - What the debriefing window and the windows after it show (`DebriefingState`): all of it fixed when `FinishBattle` ran, so a client keeps...
 - `MissionDebriefed` (record) [BattleOutcomeContracts.cs](../src/Oxce.Gameplay/Contracts/BattleOutcomeContracts.cs) - The debriefing ran: the battle is deleted, the campaign's changes are made and the report is the screens' to show.
@@ -1491,7 +1495,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 409 files.
+`tests/Oxce.CompatibilityTests` - 410 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1505,11 +1509,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>400 test classes</summary>
+<details><summary>401 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
 - `BattleAbortTests` ([BattleAbortTests.cs](../tests/Oxce.CompatibilityTests/BattleAbortTests.cs))
+- `BattleAfterScreenTests` ([BattleAfterScreenTests.cs](../tests/Oxce.CompatibilityTests/BattleAfterScreenTests.cs))
 - `BattleAiAttacksTests` ([BattleAiAttacksTests.cs](../tests/Oxce.CompatibilityTests/BattleAiAttacksTests.cs))
 - `BattleAiBrutalAttackTests` ([BattleAiBrutalAttackTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalAttackTests.cs))
 - `BattleAiBrutalMoveScoreTests` ([BattleAiBrutalMoveScoreTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalMoveScoreTests.cs))

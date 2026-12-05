@@ -6,6 +6,12 @@ using Oxce.Rendering;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>
+/// What the windows after the debriefing need beyond the battle's queries (Phase 7 branch 7 S10b): the pending containment decisions, the open event windows, a base's name, the base screens (the stores' sell
+/// screen and the containment's transfer screen are Phase 6's, opened on a base) and the rules the event window reads.
+/// </summary>
+public sealed record BattleAfterHooks(IContainmentQuery Containment, ICampaignEventWindowQuery EventWindows, Func<int, string> BaseName, Action<int> OpenBase, Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog? Rules);
+
+/// <summary>
 /// What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and
 /// the stack the screens sit on. Screens lay out what the queries answer and send commands; they decide nothing.
 /// </summary>
@@ -76,6 +82,9 @@ public sealed class BattleUiContext
 
     /// <summary>Called when finishing the battle asks for a save of a kind (the ironman save of a battle that ends the campaign); the host that owns the save hooks it.</summary>
     public Action<CampaignSaveKind>? SaveRequested { get; set; }
+
+    /// <summary>What the windows after the debriefing read and open (<see cref="BattleAfterScreen"/>); null for a host that has none, which then closes the debriefing as before.</summary>
+    public BattleAfterHooks? After { get; set; }
 
     /// <summary>The events other players' commands caused (the session's client of this one), replayed when the battlescape is idle; null for a host that attached none.</summary>
     public BattleSessionFeed? Feed { get; set; }

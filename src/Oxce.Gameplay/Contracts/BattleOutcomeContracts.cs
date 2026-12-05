@@ -58,8 +58,11 @@ public sealed record ReportRow(string Item, int Quantity, int Score, bool Recove
 /// <summary>What a returning soldier's training added to his statistics (<c>_soldierStats</c>): the name and the growth of each statistic that grew.</summary>
 public sealed record ReportSoldierGrowth(string Name, IReadOnlyDictionary<string, int> Growth);
 
-/// <summary>An item a craft could not get back from the stores (<c>CannotReequipState</c>): the item, how many are missing and the craft that lacks them.</summary>
-public sealed record ReportMissingItem(string Item, int Quantity, string CraftType, int CraftId);
+/// <summary>An item a craft could not get back from the stores (<c>CannotReequipState</c>): the item, how many are missing and the craft that lacks them (its type, ID and custom name, <c>Craft::getName</c>).</summary>
+public sealed record ReportMissingItem(string Item, int Quantity, string CraftType, int CraftId, string CraftName = "");
+
+/// <summary>A soldier the promotions window lists (<c>PromotionsState</c>): the name, the new rank's string ID and the name of the base he is at.</summary>
+public sealed record ReportPromotion(int SoldierId, string Name, string Rank, string BaseName);
 
 /// <summary>An item the base's stores gained from the mission (the recovered-items page of <c>DebriefingState::init</c>): the item and how many.</summary>
 public sealed record ReportRecoveredItem(string Item, int Quantity);
@@ -96,7 +99,8 @@ public sealed record MissionDebriefReport(
     IReadOnlyList<ReportRecoveredItem> RecoveredItems,
     bool StoresOverfull,
     bool ManaEnabled = false,
-    bool SellShown = true);
+    bool SellShown = true,
+    IReadOnlyList<ReportPromotion>? PromotedSoldiers = null);
 
 /// <summary>The debriefing ran: the battle is deleted, the campaign's changes are made and the report is the screens' to show.</summary>
 public sealed record MissionDebriefed(MissionDebriefReport Report) : ICampaignEvent;

@@ -12,12 +12,18 @@ public sealed partial class CampaignState : IContainmentQuery
 {
     private sealed record ContainmentDecision(int Id, int BaseId, int PrisonType);
 
+    private sealed class ContainmentQuery(CampaignState campaign) : IContainmentQuery
+    {
+        public IReadOnlyList<ContainmentDecisionView> QueryContainmentDecisions() => ((IContainmentQuery)campaign).QueryContainmentDecisions();
+    }
+
     private readonly List<ContainmentDecision> _containmentDecisions = [];
     private int _nextContainmentDecision = 1;
 
     private void RegisterContainment(CampaignCapabilityRegistry registry)
     {
-        registry.Query<IContainmentQuery>(this);
+        // An adapter, not the campaign: a client built from a session handle reads the decisions without holding the campaign.
+        registry.Query<IContainmentQuery>(new ContainmentQuery(this));
         registry.Command<ManageContainment>(ManageContainmentCommand);
         registry.Command<CleanupPrisons>(CleanupPrisonsCommand);
         registry.Preflight(CampaignPreflightOrder.ContainmentDecision, "containment decision", (_, _) => _containmentDecisions.Count != 0 ? ContainmentReasons.Pending.Text : null);

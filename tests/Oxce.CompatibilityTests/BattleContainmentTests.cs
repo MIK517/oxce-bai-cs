@@ -17,25 +17,25 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleContainmentTests
 {
-    private const string Amp = "  - type: AMP\n    battleType: 9\n";
+    internal const string Amp = "  - type: AMP\n    battleType: 9\n";
 
-    private const string Items = "  - type: CORPSE\n    battleType: 11\n"
+    internal const string Items = "  - type: CORPSE\n    battleType: 11\n"
         + "  - type: ALIEN\n    liveAlien: true\n    prisonType: 0\n    costSell: 1000\n"
         + "  - type: OTHER\n    liveAlien: true\n    prisonType: 1\n    costSell: 300\n";
 
-    private const string Prison = "\nfacilities:\n  - type: PRISON\n    mapName: LOGISTICS\n    aliens: 2\n  - type: PRISON_B\n    mapName: LOGISTICS\n    aliens: 1\n    prisonType: 1\n";
+    internal const string Prison = "\nfacilities:\n  - type: PRISON\n    mapName: LOGISTICS\n    aliens: 2\n  - type: PRISON_B\n    mapName: LOGISTICS\n    aliens: 1\n    prisonType: 1\n";
 
-    private const string Held = "\nresearch:\n  - name: ALIEN\n    cost: 1\n    needItem: true\n    destroyItem: true\n";
+    internal const string Held = "\nresearch:\n  - name: ALIEN\n    cost: 1\n    needItem: true\n    destroyItem: true\n";
 
-    private static Func<CampaignSnapshot, CampaignSnapshot> Options(bool enforced = false, bool canSell = false, bool retain = false) => snapshot => snapshot with
+    internal static Func<CampaignSnapshot, CampaignSnapshot> Options(bool enforced = false, bool canSell = false, bool retain = false) => snapshot => snapshot with
     {
         Options = snapshot.Options with { StorageLimitsEnforced = enforced, CanSellLiveAliens = canSell, RetainCorpses = retain },
     };
 
     /// <summary>A debriefed campaign (the battle is gone) whose base holds the stores given, with room for two aliens of type 0 and one of type 1.</summary>
-    private const string Events = "\nevents:\n  - {name: E_OPEN, timer: 60, funds: 0}\n";
+    internal const string Events = "\nevents:\n  - {name: E_OPEN, timer: 60, funds: 0}\n";
 
-    private static (Arena Arena, CampaignState.BaseState Base) Debriefed(bool enforced = true, bool canSell = false, bool retain = false, int alien = 3, int other = 0, bool prison = true, string items = Items, long? funds = null)
+    internal static (Arena Arena, CampaignState.BaseState Base) Debriefed(bool enforced = true, bool canSell = false, bool retain = false, int alien = 3, int other = 0, bool prison = true, string items = Items, long? funds = null)
     {
         var arena = Landed(rules: rules => Replaced(rules + Prison + Held + Events, Amp, Amp + items), adjust: snapshot => funds is { } set
             ? Options(enforced, canSell, retain)(snapshot) with { Funds = [.. snapshot.Funds.SkipLast(1), set] } : Options(enforced, canSell, retain)(snapshot));
@@ -53,14 +53,14 @@ public sealed class BattleContainmentTests
         return (arena, owner);
     }
 
-    private static int Stored(CampaignState.BaseState owner, Arena arena, string item) => owner.Items.GetValueOrDefault(arena.Rules.Items.GetRequired(item));
+    internal static int Stored(CampaignState.BaseState owner, Arena arena, string item) => owner.Items.GetValueOrDefault(arena.Rules.Items.GetRequired(item));
 
-    private static void Raise(CampaignState campaign, CampaignState.BaseState owner, params (int Type, int State)[] states) =>
+    internal static void Raise(CampaignState campaign, CampaignState.BaseState owner, params (int Type, int State)[] states) =>
         campaign.RaiseContainmentDecisions(owner, states.ToDictionary(static pair => pair.Type, static pair => pair.State));
 
-    private static IReadOnlyList<ContainmentDecisionView> Pending(CampaignState campaign) => campaign.GetQuery<IContainmentQuery>()!.QueryContainmentDecisions();
+    internal static IReadOnlyList<ContainmentDecisionView> Pending(CampaignState campaign) => campaign.GetQuery<IContainmentQuery>()!.QueryContainmentDecisions();
 
-    private static ManageContainment Take(int decision, bool sell, params (string Item, int Quantity)[] picks) =>
+    internal static ManageContainment Take(int decision, bool sell, params (string Item, int Quantity)[] picks) =>
         new(decision, [.. picks.Select(static pick => new ContainmentSelection(pick.Item, pick.Quantity))], sell);
 
     // ---- raising ----
@@ -376,12 +376,13 @@ public sealed class BattleContainmentTests
     [Fact]
     public void TheContainmentCommandsAnswerWhileAnEventWindowIsOpenButOtherCommandsAreRefused()
     {
-        var (arena, owner) = Debriefed(alien: 4);
+        // The limits are off and the base has no prison, so the type is overcrowded by having no room at all: once answered, nothing admits the logistics commands.
+        var (arena, owner) = Debriefed(enforced: false, alien: 4, prison: false);
         Raise(arena.Campaign, owner, (0, 2));
         Assert.True(arena.Campaign.SpawnInstantEvent("E_OPEN", []));
         Assert.Single(arena.Campaign.GetQuery<ICampaignEventWindowQuery>()!.QueryEventWindows());
         // The reference opens the event window below the containment screens: the screens answer first.
-        Assert.IsType<ContainmentManaged>(Assert.Single(arena.Campaign.Execute(Take(1, false, ("ALIEN", 2))).Events));
+        Assert.IsType<ContainmentManaged>(Assert.Single(arena.Campaign.Execute(Take(1, false, ("ALIEN", 4))).Events));
         Assert.Empty(Pending(arena.Campaign));
         Assert.Equal(CampaignState.EventWindowOpen, Assert.IsType<CampaignActionBlocked>(Assert.Single(arena.Campaign.Execute(new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Sell)).Events)).Reason);
     }

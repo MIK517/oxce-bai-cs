@@ -602,6 +602,24 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private static CampaignCommandResult Blocked(CampaignReason reason) =>
         new([CampaignActionBlocked.From(reason)]);
 
+    /// <summary><c>PromotionsState</c>'s rows: each soldier at a base among <paramref name="promoted"/> (in the bases' and soldiers' order, each base's soldiers on their way to it after those at it), with his rank string and the base's name.</summary>
+    internal static IReadOnlyList<ReportPromotion> PromotionRows(CampaignState campaign, IReadOnlySet<int> promoted)
+    {
+        var link = new BattleLink(campaign);
+        List<ReportPromotion> rows = [];
+        foreach (var owner in campaign.BaseStates)
+        {
+            foreach (var soldier in owner.Soldiers)
+                if (promoted.Contains(soldier.Id) && link.DescribeSoldier(soldier.Id) is { } description)
+                    rows.Add(new(soldier.Id, description.Name, description.Rank, owner.Name));
+            // PromotionsState also walks the base's soldier transfers, listed under the destination base.
+            foreach (var transfer in owner.Transfers)
+                if (transfer is { Kind: CampaignTransferKind.Soldier, Delivered: false, Soldier: { Personal: { } personal } soldier } && promoted.Contains(soldier.Id))
+                    rows.Add(new(soldier.Id, personal.Name, link.Rank(new(soldier.RuleId, personal)), owner.Name));
+        }
+        return rows;
+    }
+
     /// <summary>What the battle asks of the campaign (<see cref="IBattleCampaignLink"/>): the mission count, the difficulty, the soldiers' names, the memorial and the personal light toggle.</summary>
     private sealed class BattleLink(CampaignState campaign) : IBattleCampaignLink
     {
@@ -618,6 +636,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             if (campaign.BattleSoldier(soldierId) is not { } soldier) return null;
             return new(soldier.Personal.Name, RankString(soldier));
         }
+
+        public string Rank(BattleSoldier soldier) => RankString(soldier);
 
         public BattleSoldier? SoldierOf(int soldierId) => campaign.BattleSoldier(soldierId);
 

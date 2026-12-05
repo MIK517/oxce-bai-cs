@@ -61,6 +61,10 @@ public sealed partial class GeoscapeClient
             if (_setup.SaveRequested is { } requested) Guard(() => requested(kind));
         };
         _battle.Feed = _session.BattleFeed;
+        if (_session.Containment is { } containment && _session.EventWindows is { } windows)
+        {
+            _battle.After = new(containment, windows, id => _session.Queries.QueryOverview().Bases.FirstOrDefault(entry => entry.Id == id)?.Name ?? "", id => OpenBases(id), _setup.Rules);
+        }
         if (!_battle.Open(_briefingNames.Target, _briefingNames.CraftOrBase)) return;
         // The lines are the briefing's of this battle only: a battle loaded later is named by its save, not by these.
         _briefingNames = ("", "");
