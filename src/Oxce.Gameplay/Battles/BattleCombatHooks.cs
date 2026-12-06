@@ -18,7 +18,7 @@ internal sealed partial class BattleScriptHooks
     private static readonly (string Parser, string Section)[] CombatFamilies =
     [
         (ReactionWeapon, "items"), (ReactionAction, "armors"), (ReactionReaction, "armors"), (TargetWeight, "armors"), (Experience, "armors"), (MeleeItem, "items"), (MeleeUnit, "armors"),
-        (PsiItem, "items"), (PsiUnit, "armors"), (HitArmor, "armors"), (HitAmmo, "items"), (DamageArmor, "armors"), (DamageAmmo, "items"), (SpecialArmor, "armors"), (SpecialAmmo, "items"),
+        (PsiItem, "items"), (PsiUnit, "armors"), (HealParser, "armors"), (SkillUseParser, "skills"), (HitArmor, "armors"), (HitAmmo, "items"), (DamageArmor, "armors"), (DamageAmmo, "items"), (SpecialArmor, "armors"), (SpecialAmmo, "items"),
     ];
 
     private readonly Dictionary<(string Parser, string Owner), BattleScript?> _owned = [];

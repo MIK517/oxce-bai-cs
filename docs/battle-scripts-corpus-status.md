@@ -17,8 +17,8 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S3 write side: the battle game and the soldier | Done (committed) |
 | S4 the const combat hooks | Done (committed) |
 | S5 stat bonus and recovery scripts | Done (committed) |
-| S6 the hit family | Done (uncommitted; audit findings closed) |
-| S7 `healUnit` and `skillUseUnit` | Not started |
+| S6 the hit family | Done (committed) |
+| S7 `healUnit` and `skillUseUnit` | Done (uncommitted; awaiting audit) |
 | S8 the new-turn family | Not started |
 | S9 the creation scripts | Not started |
 | S10 `returnFromMissionUnit` and the reserved craft equipment | Not started |
@@ -134,7 +134,7 @@ closed in the plan's branch decisions and slices, and in this record:
 
 | Item | From | Closed by |
 |---|---|---|
-| `battle.combat-script-unsupported` (the hit, damage, special, melee, psi, reaction, target weight, experience, heal and skill scripts, checked over `ReachableRules`) | branch 5 S1, with branch 6 S13–S15's additions | S4 (the const hooks), S6 (the hit family), S7 (heal and skill; the refusal retires) |
+| `battle.combat-script-unsupported` (the hit, damage, special, melee, psi, reaction, target weight, experience, heal and skill scripts, checked over `ReachableRules`) | branch 5 S1, with branch 6 S13–S15's additions | S4 (the const hooks), S6 (the hit family), S7 (heal and skill; retired) |
 | `battle.stat-bonus-script-unsupported` (with branch 4's `battle.flare-power-bonus-unsupported`, merged into it) | branch 5 S1, branch 4 S3 | S5 (retired) |
 | `battle.turn-recovery-script-unsupported` (the scripted recovery, narrowed by branch 6 S10; a mind control asks it too) | branch 3 S3 | S5 (retired) |
 | `battle.new-turn-script-unsupported` (keeps the three Rosigma battles at the briefing) | branch 3 S3 | S8 |
@@ -365,13 +365,33 @@ item, the ammunition's script before the armor's for each family, a global event
 script, a script writing the victim's stun and health during the hit, a skill's hit against a chain explosion's, a scripted battle saved and loaded against a never-saved one). `BattleCombatGroundworkTests` has the three hit parsers, their ammunition forms and their events confirmed at the briefing;
 the tests that used `hitUnit` as an example of a refused hook (`BattleCreationScriptTests`, `BattleEndTurnTests`, `BattleTurnEndTests`, `BattleCombatGroundworkTests`) use `healUnit`. The test hooks of `BattleRuntimeTests` take the battle argument.
 
+## S7: healUnit and skillUseUnit (2026-12-06)
+
+Ported (reference: `TileEngine.cpp:5421-5435` `medikitUse`, `:5531-5534` `skillUse`, the parsers at `BattleUnit.cpp:7804-7845`):
+- **`BattleHealSkillHooks.cs`** (new, a partial of `BattleScriptHooks`): `HealUnit` runs the target's armor's `healUnit` script (with the global events around it) on the nine values of the use
+  (action, body part, wound, health, energy, stun, mana and morale recovery, the painkiller's strength in percent) with `actor`, `item`, `battle_game`, `target`, `battle_action` and `rules`;
+  `SkillUseUnit` runs the skill's own `skillUseUnit` script (owner section `skills`, so an owner with none runs the identity between the events) on `continue_action` and `spend_tu`
+  with `actor`, `item` (the skill's weapon, null for none), `battle_game`, `skill`, `battle_action` and `have_tu`. Both parsers join `CombatFamilies`, so `For` installs the hooks for them.
+- **`IBattleHooks`**: `HealUnit` and `SkillUseUnit` take the battle as their first argument (`MedikitUse` and the skill choice pass `this`); nothing else of the callers changed, since the hooks were
+  already called at the reference's points (`MedikitUse` is the medikit screen's and the AI's own heal).
+- **A skill script that wrote the battle**: the skill choice takes the battle's revision before the hook, and a script that changed it (a write, not only `spend_tu`) is treated as one that paid: every refusal
+  that is left after it (no time units for the skill, no weapon, the use check, the launch, hit and priming shortfalls) answers in the `SkillUsed` event instead, since the runtime faults a refusal after a change.
+- **Gate**: `CombatScriptRefusal`, `SkillScriptRefusal`, `CombatUnitHooks` and `BattleFlowReasons.CombatScriptUnsupported` are deleted: `battle.combat-script-unsupported` is retired, and the three
+  gates (`FirstTurnRefusal`, `TurnEndRefusal`, `ScriptRefusal`) keep the creation scripts' only. `ReachableRules` stays for `CreationScriptRefusal` (S9) and goes with it.
+
+Tests: `BattleItemUseTests` (the heal script: identical to the unscripted use when it changes nothing, every input read (the game by its turn, the rules by a lookup, the actor, target and item by their ids), the action, part and every value changed (the mana and painkiller outputs
+included), a global event before and after the armor's script and alone, the heal of a unit on itself that the AI's heal calls, a saved and loaded battle healing like the never-saved one), `BattleSkillTests` (the skill script's four outcomes against the hook that returns the same values, with and without the time units to pay, every input (the skill by a lookup of the same rule, the game by its turn), a global
+event around the skill's script and alone, a script of another skill not running, a script that writes the battle and then meets a refusal answering in the event through the runtime, a saved and loaded battle choosing a skill like the never-saved one), `BattleCombatGroundworkTests` (the briefing confirms the heal, skill and event scripts; the reach tests that used
+`healUnit` as the refused example use `createUnit` and `battle.creation-script-unsupported`), `PrivateBattleSaveTests.EveryRosigmaSkillScriptRunsOnTheHooksOfALoadedBattle` (every Rosigma skill
+used by a unit of a loaded battle, which runs the global skillUseUnit events Rosigma binds; skipping without the private fixtures). `PrivateBattleOutcomeAcceptanceTests` now ends Rosigma's saves at `battle.creation-script-unsupported`.
+
 ## Next
 
-1. **S7–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
+1. **S8–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
    is the model: `ScriptOf`/`ArmorScript` cache a `BattleScript` per owner through `BattleScriptRunner.Find`, `Put` fills an input by the catalog's name, `Run` sets the output and runs), adds the
-   family's parsers to `CombatFamilies` so `For` installs the hooks, and removes them from `CombatScriptRefusal`'s lists. A hook that needs the battle takes it as an argument. A parser with a
+   family's parsers to `CombatFamilies` so `For` installs the hooks, and retires its refusal (`CreationScriptRefusal` is the one gate left besides the new-turn and return-from-mission ones). A hook that needs the battle takes it as an argument. A parser with a
    default script (`Scope.Default` in `Content.Scripts`) runs it for an owner with none once events are bound. `BattleCombatHookScriptTests` is the pattern for a family's tests (`Melee`/`Psi`
-   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); S6 left the hit family's two-script chain (`RunOutputs` carries the outputs from the ammunition's script to the armor's; `HitScripts` finds both). S7's `healUnit` is the one armor-owned refusal left in `CombatUnitHooks`. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
+   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); S6 left the hit family's two-script chain (`RunOutputs` carries the outputs from the ammunition's script to the armor's; `HitScripts` finds both). S7 retired `battle.combat-script-unsupported`. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
    script to the loader with its check).
 2. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check.
 3. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
@@ -382,4 +402,4 @@ the tests that used `hitUnit` as an example of a refused hook (`BattleCreationSc
 6. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
    branch is reported ready.
 
-Open refusals: `battle.creation-script-unsupported` (owner S9); the others are in the table above (`battle.visibility-script-binding-unsupported` is retired).
+Open refusals: `battle.creation-script-unsupported` (owner S9); the others are in the table above (`battle.visibility-script-binding-unsupported` and `battle.combat-script-unsupported` are retired).

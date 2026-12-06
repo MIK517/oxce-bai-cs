@@ -252,7 +252,7 @@ internal sealed partial class BattleState
             case BattleMedikitAction.Heal: weapon.HealQuantity--; break;
         }
 
-        healing = Hooks.HealUnit(attack, target, new BattleHealing((int)original, bodyPart, rule.WoundRecovery, rule.HealthRecovery, rule.EnergyRecovery, rule.StunRecovery,
+        healing = Hooks.HealUnit(this, attack, target, new BattleHealing((int)original, bodyPart, rule.WoundRecovery, rule.HealthRecovery, rule.EnergyRecovery, rule.StunRecovery,
             rule.ManaRecovery, rule.MoraleRecovery, (int)(rule.PainKillerRecovery * 100f)));
         var action = healing.Action;
         bodyPart = healing.BodyPart;

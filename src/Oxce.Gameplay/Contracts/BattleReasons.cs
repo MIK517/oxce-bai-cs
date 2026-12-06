@@ -35,9 +35,6 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason TurnEndUnitUnknown = new("battle.end-turn-unit-unknown",
         "The unit that ends the turn is not a unit of the side on turn.");
 
-    internal static readonly CampaignReason CombatScriptUnsupported = new("battle.combat-script-unsupported",
-        "The battle's rules bind a combat script (healUnit or skillUseUnit); script bindings in battle arrive with Phase 7 branch 8.");
-
     internal static readonly CampaignReason SpawnContentInvalid = new("battle.generation-failed",
         "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.");
 

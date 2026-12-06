@@ -7,15 +7,11 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
-/// What the combat code (Phase 7 branch 5) would run scripts for. The stat bonuses of items and armors run on the hooks since Phase 7 branch 8 S5 (<see cref="BattleScriptHooks.StatBonus"/>);
-/// the combat hooks still unbound (the heal hook, S7) are tactical script bindings (Phase 7 branch 8), so a battle that binds one is refused at the briefing, at the first turn and for every command of a
-/// running battle (a loaded battle still loads).
+/// What the battle can bring into play (<see cref="ReachableRules"/>) and the script gate of a running battle's command. Every combat script runs on the hooks since Phase 7 branch 8 S7
+/// (<see cref="BattleScriptHooks"/>), so the combat refusal is gone; the creation scripts (S9) are the gate that is left.
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary>The unit-side combat hook still unbound, owned by armors: <c>ModScript</c>'s heal parser (S4 bound the melee, psi, reaction, weight and experience parsers, S6 the hit family).</summary>
-    private static readonly string[] CombatUnitHooks = ["healUnit"];
-
     /// <summary>
     /// The armors and item types a command of the battle can bring into play, computed from the rules: the armors and spawn units (<c>BattleUnit::_spawnUnit</c>,
     /// set from the unit rule, a save or an infecting hit) of the units that are not removed and the items held, and from each, transitively, what a command can
@@ -120,58 +116,15 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// A combat script that the battle's units or items would run, or a global event of one: refused with
-    /// <c>battle.combat-script-unsupported</c> (null when none). Armors and items are those of the battle and
-    /// everything a command can create from them (<see cref="ReachableRules"/>). (A firearm that takes a psi amplifier as ammunition fires a psi attack
-    /// since S13 of branch 6 and is no longer refused.)
-    /// </summary>
-    internal CampaignReason? CombatScriptRefusal(RuntimeContent content) => CombatScriptRefusal(content, ReachableRules(content.RuntimeRules));
-
-    /// <summary><see cref="CombatScriptRefusal(RuntimeContent)"/> for the reachable armors and items the caller already computed.</summary>
-    internal CampaignReason? CombatScriptRefusal(RuntimeContent content, (HashSet<string> Armors, HashSet<string> Items) reachable)
-    {
-        if (CombatUnitHooks.Any(parser => HasEventPlan(content, parser))) return BattleFlowReasons.CombatScriptUnsupported;
-        if (SkillScriptRefusal(content)) return BattleFlowReasons.CombatScriptUnsupported;
-        var unitHooks = new HashSet<string>(CombatUnitHooks, StringComparer.Ordinal);
-        var armorsWithHooks = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var artifact in content.Scripts)
-            if (artifact.OwnerSection == "armors" && unitHooks.Contains(artifact.ParserName)) armorsWithHooks.Add(artifact.OwnerId);
-        foreach (var armorId in reachable.Armors)
-            if (armorsWithHooks.Contains(armorId)) return BattleFlowReasons.CombatScriptUnsupported;
-        return null;
-    }
-
-    /// <summary>
-    /// The skill script (<c>skillUseUnit</c>, S15): a global event of the parser, or a skill that a soldier of the battle offers (the soldier rule's skills) with a script of its own. A skill of a soldier
-    /// type with no soldier in the battle brings nothing in.
-    /// </summary>
-    private bool SkillScriptRefusal(RuntimeContent content)
-    {
-        if (HasEventPlan(content, SkillUseHook)) return true;
-        HashSet<string>? scripted = null;
-        foreach (var artifact in content.Scripts)
-            if (artifact.OwnerSection == "skills" && artifact.ParserName == SkillUseHook) (scripted ??= new HashSet<string>(StringComparer.Ordinal)).Add(artifact.OwnerId);
-        if (scripted is null) return false;
-        foreach (var unit in _units)
-            if (SoldierSkills(unit) is { } skills)
-                foreach (var handle in skills)
-                    if (scripted.Contains(content.RuntimeRules.Skills.GetExternalId(handle))) return true;
-        return false;
-    }
-
-    private const string SkillUseHook = "skillUseUnit";
-
-    /// <summary>
-    /// The script gate of a running battle's command: <see cref="CombatScriptRefusal(RuntimeContent)"/> and the families after it,
-    /// with the reachable armors and items computed once for both. Ahead of them come the fixed user options the battle does not play (<see cref="AutoCombatRefusal"/>,
+    /// The script gate of a running battle's command: the creation scripts' (<see cref="CreationScriptRefusal(RuntimeContent, (HashSet{string}, HashSet{string}))"/>).
+    /// Ahead of it come the fixed user options the battle does not play (<see cref="AutoCombatRefusal"/>,
     /// <see cref="FixedOptionRefusal"/>), so a loaded save under such a mod takes no command, as the briefing and the end turn refuse it.
     /// </summary>
     internal CampaignReason? ScriptRefusal(RuntimeContent content)
     {
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
-        var reachable = ReachableRules(content.RuntimeRules);
-        return CombatScriptRefusal(content, reachable) ?? CreationScriptRefusal(content, reachable);
+        return CreationScriptRefusal(content, ReachableRules(content.RuntimeRules));
     }
 }
 

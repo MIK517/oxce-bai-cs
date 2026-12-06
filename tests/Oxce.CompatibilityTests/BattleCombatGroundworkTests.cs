@@ -15,7 +15,7 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// Phase 7 branch 5 S1: the combat groundwork. The item, armor and unit rules' combat fields in the runtime rules (<c>RuleItem.cpp</c>,
 /// <c>RuleDamageType.cpp</c>, <c>RuleStatBonus.cpp</c>, <c>Armor.cpp</c>, <c>Unit.cpp</c>, <c>RuleSoldier.cpp</c>), the combat constants of <c>Mod.cpp</c>,
-/// and the script refusals (<c>battle.combat-script-unsupported</c>)
+/// and the script refusals (the combat ones retired in branch 8 S7)
 /// (<c>src/Mod</c> at 4df3a5e). The pure rules are tested in <c>RuleStatBonusTests</c> and <c>RuntimeItemDamageRuleTests</c>.
 /// </summary>
 public sealed class BattleCombatGroundworkTests
@@ -442,8 +442,14 @@ public sealed class BattleCombatGroundworkTests
     private static string WithArmorScript(string parser) => Replaced(Rules, VehicleArmorText, VehicleArmorText + "\n    scripts:\n      " + parser + ": |\n        " + (parser == "visibilityUnit" ? "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;" : "return;") + "\n");
 
     [Fact]
-    public void AnArmorInTheBattleWithTheHealHookIsRefusedAtTheBriefing() =>
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(WithArmorScript("healUnit")).Code);
+    public void AnArmorInTheBattleWithTheHealHookIsConfirmedAtTheBriefing() => AssertConfirms(WithArmorScript("healUnit"));
+
+    [Fact]
+    public void ASkillWithASkillScriptAndAGlobalSkillEventAreConfirmedAtTheBriefing()
+    {
+        AssertConfirms(Rules + "\nextended:\n  scripts:\n    skillUseUnit:\n      - new: global-skillUseUnit\n        offset: 1\n        code: |\n          return;\n");
+        AssertConfirms(Rules + "\nskills:\n  - type: SKILL_X\n    costUse: {time: 1}\n    scripts:\n      skillUseUnit: |\n        return;\n");
+    }
 
     [Theory]
     [InlineData("hitUnit")]
@@ -498,10 +504,10 @@ public sealed class BattleCombatGroundworkTests
         AssertConfirms(Rules + "\nextended:\n  scripts:\n    " + parser + ":\n      - new: global-" + parser + "\n        offset: 1\n        code: |\n          return;\n");
 
     [Fact]
-    public void AGlobalEventForACombatHookStillUnboundIsRefusedAndOneForAStatBonusIsConfirmed()
+    public void AGlobalEventForTheHealHookAndOneForAStatBonusAreConfirmed()
     {
         const string Event = "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          return;\n";
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(Rules + Event.Replace("PARSER", "healUnit", StringComparison.Ordinal)).Code);
+        AssertConfirms(Rules + Event.Replace("PARSER", "healUnit", StringComparison.Ordinal));
         AssertConfirms(Rules + Event.Replace("PARSER", "damageBonusBonusStats", StringComparison.Ordinal));
     }
 
@@ -522,24 +528,24 @@ public sealed class BattleCombatGroundworkTests
         // FLOAT_SUIT is worn by no unit of the battle; VEHICLE_B is a unit type that no unit has and whose fixed weapon is no item in it.
         const string FloatSuitText = "- type: FLOAT_SUIT\n    movementType: 3";
         const string TankText = "- type: VEHICLE_B\n    armor: SMALL_VEHICLE_ARMOR";
-        var hook = Replaced(Replaced(Rules, TankText, "- type: VEHICLE_B\n    armor: FLOAT_SUIT"), FloatSuitText,
-            FloatSuitText + "\n    scripts:\n      healUnit: |\n        return;\n");
+        var creation = Replaced(Replaced(Rules, TankText, "- type: VEHICLE_B\n    armor: FLOAT_SUIT"), FloatSuitText,
+            FloatSuitText + "\n    scripts:\n      createUnit: |\n        return;\n");
         var visible = Replaced(Replaced(Rules, TankText, "- type: VEHICLE_B\n    armor: FLOAT_SUIT"), FloatSuitText,
             FloatSuitText + "\n    scripts:\n      visibilityUnit: |\n        rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n");
-        var (campaign, _) = Requested(hook, "UFO_SUITED");
+        var (campaign, _) = Requested(creation, "UFO_SUITED");
         Started(campaign);
         campaign.Execute(new BeginBriefing("T", "C"));
         // Nothing can bring the scripted armor in: the briefing is confirmed.
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
 
-        // An item of the battle that spawns that unit, or infects into it, or an ammunition the weapon takes, brings the armor's hooks in: refused at the briefing.
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(Replaced(hook, GunText, GunText + "\n    spawnUnit: VEHICLE_B")).Code);
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(Replaced(hook, GunText, GunText + "\n    zombieUnit: VEHICLE_B")).Code);
+        // An item of the battle that spawns that unit, or infects into it, or an ammunition the weapon takes, brings the armor's creation script in: refused at the briefing.
+        Assert.Equal("battle.creation-script-unsupported", Confirmed(Replaced(creation, GunText, GunText + "\n    spawnUnit: VEHICLE_B")).Code);
+        Assert.Equal("battle.creation-script-unsupported", Confirmed(Replaced(creation, GunText, GunText + "\n    zombieUnit: VEHICLE_B")).Code);
         // A visibility script is bound now: the same reach confirms the briefing.
         AssertConfirms(Replaced(visible, GunText, GunText + "\n    spawnUnit: VEHICLE_B"));
         // A unit type another spawns, and the items a spawn item or a creatable unit's weapon brings: the reach is transitive.
-        var chained = Replaced(Replaced(hook, GunText, GunText + "\n    spawnUnit: ALIEN"), "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR", "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n    spawnUnit: VEHICLE_B");
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(chained).Code);
+        var chained = Replaced(Replaced(creation, GunText, GunText + "\n    spawnUnit: ALIEN"), "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR", "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n    spawnUnit: VEHICLE_B");
+        Assert.Equal("battle.creation-script-unsupported", Confirmed(chained).Code);
         // (The ammunition forms of the hit family run now: an item that carries one brings no refusal in.)
     }
 
@@ -551,7 +557,7 @@ public sealed class BattleCombatGroundworkTests
         const string AlienText = "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR";
         static string Spawning(string parser) => Replaced(Replaced(Replaced(Rules, "- type: VEHICLE_B\n    armor: SMALL_VEHICLE_ARMOR", "- type: VEHICLE_B\n    armor: FLOAT_SUIT"),
             FloatSuitText, FloatSuitText + "\n    scripts:\n      " + parser + ": |\n        " + (parser == "visibilityUnit" ? "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;" : "return;") + "\n"), AlienText, AlienText + "\n    spawnUnit: VEHICLE_B");
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(Spawning("healUnit")).Code);
+        Assert.Equal("battle.creation-script-unsupported", Confirmed(Spawning("createUnit")).Code);
         AssertConfirms(Spawning("visibilityUnit"));
     }
 
@@ -561,11 +567,11 @@ public sealed class BattleCombatGroundworkTests
         // UFO_SUITED's environment turns VEHICLE_ARMOR into FLOAT_SUIT here: the VEHICLE the gun spawns wears the scripted FLOAT_SUIT, never VEHICLE_ARMOR.
         const string FloatSuitText = "- type: FLOAT_SUIT\n    movementType: 3";
         var rules = Replaced(Replaced(Replaced(Rules, "armorTransformations: {ARMOR: SUIT}", "armorTransformations: {ARMOR: SUIT, VEHICLE_ARMOR: FLOAT_SUIT}"),
-            FloatSuitText, FloatSuitText + "\n    scripts:\n      healUnit: |\n        return;\n"), GunText, GunText + "\n    spawnUnit: VEHICLE");
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(rules).Code);
+            FloatSuitText, FloatSuitText + "\n    scripts:\n      createUnit: |\n        return;\n"), GunText, GunText + "\n    spawnUnit: VEHICLE");
+        Assert.Equal("battle.creation-script-unsupported", Confirmed(rules).Code);
         // The untransformed armor is not reachable: its hooks bring nothing in when the environment replaces it.
         var untransformed = Replaced(Replaced(Rules, "armorTransformations: {ARMOR: SUIT}", "armorTransformations: {ARMOR: SUIT, VEHICLE_ARMOR: FLOAT_SUIT}"),
-            "- type: VEHICLE_ARMOR\n    size: 2", "- type: VEHICLE_ARMOR\n    size: 2\n    scripts:\n      healUnit: |\n        return;\n");
+            "- type: VEHICLE_ARMOR\n    size: 2", "- type: VEHICLE_ARMOR\n    size: 2\n    scripts:\n      createUnit: |\n        return;\n");
         var (campaign, _) = Requested(Replaced(untransformed, GunText, GunText + "\n    spawnUnit: VEHICLE"), "UFO_SUITED");
         Started(campaign);
         campaign.Execute(new BeginBriefing("T", "C"));
@@ -579,24 +585,24 @@ public sealed class BattleCombatGroundworkTests
         var rules = Replaced(Rules, GunText, "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP, AMP]\n    weight: 1");
         var (campaign, _) = Requested(rules, "UFO_SUITED");
         Started(campaign);
-        Assert.Null(Battle(campaign).CombatScriptRefusal(campaign.Content));
+        Assert.Null(Battle(campaign).ScriptRefusal(campaign.Content));
         campaign.Execute(new BeginBriefing("T", "C"));
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
     }
 
     [Fact]
-    public void ARemovedUnitsArmorHooksAreHandledAsTheyAre()
+    public void ARemovedUnitsCreationScriptIsHandledAsItIs()
     {
         // A code bonus on any of the item keys is confirmed.
         foreach (var key in new[] { "meleeBonus", "meleeMultiplier", "throwMultiplier", "closeQuartersMultiplier" })
             AssertConfirms(WithGun(key + ": return bonus;"));
-        // A unit that is removed from the game (IgnoreMe) no longer brings its armor's hooks.
-        var (campaign, _) = Requested(WithArmorScript("healUnit"), "UFO_SUITED");
+        // A unit that is removed from the game (IgnoreMe) no longer brings its armor's creation script.
+        var (campaign, _) = Requested(WithArmorScript("createUnit"), "UFO_SUITED");
         Started(campaign);
         var battle = Battle(campaign);
-        Assert.NotNull(battle.CombatScriptRefusal(campaign.Content));
+        Assert.NotNull(battle.ScriptRefusal(campaign.Content));
         foreach (var unit in battle.Units.Where(static unit => unit.Faction != BattleFaction.Player)) unit.Status = BattleUnitStatus.IgnoreMe;
-        Assert.Null(battle.CombatScriptRefusal(campaign.Content));
+        Assert.Null(battle.ScriptRefusal(campaign.Content));
     }
 
     [Fact]
@@ -606,26 +612,5 @@ public sealed class BattleCombatGroundworkTests
         Assert.False(rules.BattleItem("GUN").Combat.StatBonuses.AnyScript);
         Assert.False(rules.BattleArmor("SUIT").StatBonuses.MeleeDodge.IsScript);
         Assert.True(rules.BattleItem("GUN").Combat.StatBonuses.Damage.Modded);
-    }
-
-    [Fact]
-    public void ARunningBattleWithACombatScriptStillUnboundRefusesItsCommandsAndStillLoads()
-    {
-        foreach (var (rules, code) in new[]
-        {
-            (WithArmorScript("healUnit"), "battle.combat-script-unsupported"),
-        })
-        {
-            var (campaign, _) = Requested(rules, "UFO_SUITED");
-            Started(campaign);
-            var battle = Battle(campaign);
-            battle.Phase = BattlePhase.InProgress;
-            battle.Turn = 1;
-            Assert.Equal(code, Refusal(campaign.Execute(new SelectNextUnit(battle.Units[0].Id, false, false))));
-            // The battle is kept as it was when a save with it is loaded; it is only its commands that stop.
-            var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles());
-            Assert.NotNull(Battle(restored));
-            Assert.Equal(code, Refusal(restored.Execute(new SelectNextUnit(Battle(restored).Units[0].Id, false, false))));
-        }
     }
 }

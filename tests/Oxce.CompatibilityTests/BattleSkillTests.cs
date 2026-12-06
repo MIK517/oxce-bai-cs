@@ -43,9 +43,9 @@ public sealed class BattleSkillTests
         return rules => Replaced(shade == 0 ? rules : Replaced(rules, "  - type: UFO_SUITED\n    shade: 0\n", $"  - type: UFO_SUITED\n    shade: {shade}\n"), "- type: GRENADE\n    battleType: 4", Items + "- type: GRENADE\n    battleType: 4") + Extra + extra + "\nsoldiers:\n  - type: RECRUIT\n    skills: [" + names + "]\nskills:\n" + skills + unlisted;
     }
 
-    internal static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5, int shade = 0)
+    internal static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5, int shade = 0, string unlisted = "")
     {
-        var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance, more: Rules(skills, extra, shade: shade));
+        var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance, more: Rules(skills, extra, unlisted, shade));
         return Opened(arena, armed);
     }
 
@@ -94,7 +94,7 @@ public sealed class BattleSkillTests
 
         public Func<BattleSkillUseValues, BattleSkillUseValues> Change { get; set; } = static values => values;
 
-        public BattleSkillUseValues SkillUseUnit(BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values)
+        public BattleSkillUseValues SkillUseUnit(BattleState battle, BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values)
         {
             Seen.Add((skill.Id, type, haveTimeUnits, weapon?.Id));
             return Change(values);
@@ -757,14 +757,124 @@ public sealed class BattleSkillTests
         AssertUnchangedRefusal(arena, "SKILL_AIM", "battle.attack-refused", "STR_NOT_ENOUGH_TIME_UNITS");
     }
 
-    [Fact]
-    public void ASkillScriptOrAGlobalSkillEventInTheBattleIsRefusedLikeACombatScript()
+    // ---- the skillUseUnit script (Phase 7 branch 8 S7) ----
+
+    private const string SkillReturn = " return continue_action spend_tu;";
+
+    private static string Scripted(string body) => Aim + "    scripts:\n      skillUseUnit: |\n        " + body + "\n";
+
+    private static string SkillEvent(string body, int offset = 1) =>
+        "\nextended:\n  scripts:\n    skillUseUnit:\n      - new: global-skillUseUnit\n        offset: " + offset + "\n        code: |\n          " + body + "\n";
+
+    /// <summary>What choosing the aim does with the hook that changes nothing, the script, or the hook of <paramref name="change"/>: the answer, the events and the time units left.</summary>
+    private static (string Code, List<ICampaignEvent> Events, int TimeUnits) Chosen(string skills, string extra = "", Func<BattleSkillUseValues, BattleSkillUseValues>? change = null, int timeUnits = 100, string unlisted = "", string skill = "SKILL_AIM")
     {
-        Assert.Equal("", Briefed(Aim));
-        Assert.Equal("battle.combat-script-unsupported", Briefed(Aim + "    scripts:\n      skillUseUnit: |\n        return;\n"));
-        // A skill the soldier does not have brings no script in.
-        Assert.Equal("", Briefed(Aim, unlisted: "  - type: SKILL_OTHER\n    costUse: {time: 1}\n    scripts:\n      skillUseUnit: |\n        return;\n"));
-        Assert.Equal("battle.combat-script-unsupported", Briefed(Aim, "\nextended:\n  scripts:\n    skillUseUnit:\n      - new: global-skill\n        offset: 1\n        code: |\n          return;\n"));
+        var (arena, _) = Open(skills, extra, unlisted: unlisted);
+        if (change is not null) arena.Battle.Hooks = new SkillHook { Change = change };
+        arena.Soldier.TimeUnits = timeUnits;
+        var refusal = Choose(arena, skill);
+        return (refusal is null ? "" : refusal.Code + ":" + refusal.TextKey, arena.Battle.Events.Drain().ToList(), arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillScriptDecidesTheContinuationAndTheCostAsTheHookDoes()
+    {
+        Assert.IsType<DefaultBattleHooks>(Open(Aim).Arena.Battle.Hooks);
+        Assert.IsType<BattleScriptHooks>(Open(Scripted("return continue_action spend_tu;")).Arena.Battle.Hooks);
+        // Each of the four outcomes of the two outputs, and a soldier who cannot pay, equals the hook that returns the same values.
+        foreach (var (statement, change) in new (string, Func<BattleSkillUseValues, BattleSkillUseValues>)[]
+        {
+            ("", static values => values),
+            ("set spend_tu 1;", static values => values with { SpendCost = true }),
+            ("set continue_action 0; set spend_tu 1;", static values => new BattleSkillUseValues(false, true)),
+            ("set continue_action 0;", static values => values with { ContinueAction = false }),
+        })
+            foreach (var timeUnits in new[] { 100, 3 })
+            {
+                var scripted = Chosen(Scripted(statement + SkillReturn), timeUnits: timeUnits);
+                var hooked = Chosen(Aim, change: change, timeUnits: timeUnits);
+                Assert.Equal(hooked, scripted, static (left, right) => left.Code == right.Code && left.TimeUnits == right.TimeUnits && left.Events.SequenceEqual(right.Events));
+            }
+        // The values themselves: a script that pays and goes on leaves 93 time units and the aim chosen; one that pays and stops leaves 93 and no aim.
+        Assert.Equal(93, Chosen(Scripted("set spend_tu 1;" + SkillReturn)).TimeUnits);
+        var stopped = Assert.IsType<SkillUsed>(Chosen(Scripted("set continue_action 0; set spend_tu 1;" + SkillReturn)).Events.Single());
+        Assert.Equal(("SKILL_AIM", null, -1, true), (stopped.SkillId, stopped.Kind, stopped.ItemId, stopped.SpentCost));
+        Assert.Equal("battle.attack-refused:STR_NOT_ENOUGH_TIME_UNITS", Chosen(Scripted("set continue_action 0;" + SkillReturn), timeUnits: 3).Code);
+    }
+
+    [Fact]
+    public void ASkillScriptReadsTheActorTheWeaponTheSkillTheActionAndWhetherTheSoldierCanPay()
+    {
+        var (arena, gun) = Open(Aim);
+        var aim = (int)BattleActionType.AimedShot;
+        Assert.NotEqual(0, arena.Soldier.Id);
+        // continue_action starts at 1 and is cleared by each check that fails, so a script that read a wrong value leaves the aim unchosen.
+        string Checks(params string[] conditions) => "var int t; var ptr RuleSkill k; " + string.Concat(conditions.Select(static condition => condition + " ")) + SkillReturn;
+        var script = Checks($"actor.getId t; if neq t {arena.Soldier.Id}; set continue_action 0; end;", $"item.getId t; if neq t {gun.Id}; set continue_action 0; end;",
+            "rules.getRuleSkill k \"SKILL_AIM\"; if neq k skill; set continue_action 0; end;", $"if neq battle_action {aim}; set continue_action 0; end;", "if neq have_tu 1; set continue_action 0; end;",
+            "battle_game.getTurn t; if neq t 9; set continue_action 0; end;");
+        var scripted = Open(Scripted(script));
+        scripted.Arena.Battle.Turn = 9;
+        Assert.Null(Choose(scripted.Arena, "SKILL_AIM"));
+        Assert.Equal(new SkillUsed(scripted.Arena.Soldier.Id, "SKILL_AIM", BattleAimKind.AimedShot, scripted.Gun.Id, false), Assert.Single(scripted.Arena.Battle.Events.Drain()));
+        // A soldier who cannot pay is told so (have_tu 0): the same script then stops the action.
+        scripted.Arena.Soldier.TimeUnits = 3;
+        Assert.Equal("battle.attack-refused", Choose(scripted.Arena, "SKILL_AIM")!.Code);
+    }
+
+    [Fact]
+    public void ASkillScriptThatWroteTheBattleAnswersInTheEventWhereverARefusalWasLeftAsTheReferencesWritesStand()
+    {
+        const string Write = "actor.setEnergy 7;";
+        // Too few time units for the skill, the script stops the action and pays nothing: the unit's energy stands and the command is not refused or faulted.
+        var (arena, _) = Open(Scripted(Write + " set continue_action 0;" + SkillReturn));
+        arena.Soldier.TimeUnits = 3;
+        var result = new BattleRuntime(arena.Battle, arena.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, arena.Battle.Hooks).Execute(new UseSkill(arena.Soldier.Id, "SKILL_AIM"));
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(result.Events)).Message);
+        Assert.Equal(7, arena.Soldier.Energy);
+        // The script goes on and the skill has no weapon: the same, with the result of the missing item.
+        var (bare, _) = Open("  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n    scripts:\n      skillUseUnit: |\n        " + Write + SkillReturn + "\n");
+        var bareResult = new BattleRuntime(bare.Battle, bare.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, bare.Battle.Hooks).Execute(new UseSkill(bare.Soldier.Id, "SKILL_MELEE"));
+        Assert.Equal(new SkillUsed(bare.Soldier.Id, "SKILL_MELEE", null, -1, false, "STR_SKILL_NEEDS_ITEM"), Assert.Single(bareResult.Events));
+        Assert.Equal(7, bare.Soldier.Energy);
+    }
+
+    [Fact]
+    public void AScriptedBattleSavedAndLoadedChoosesASkillLikeTheNeverSavedBattle()
+    {
+        var (control, _) = Open(Scripted("set spend_tu 1;" + SkillReturn), SkillEvent("add spend_tu 0;" + SkillReturn));
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
+        var loaded = BattleStartTests.Battle(restored);
+        Assert.IsType<BattleScriptHooks>(loaded.Hooks);
+        var reloaded = control with { Campaign = restored, Battle = loaded, Soldier = loaded.Units.Single(unit => unit.Id == control.Soldier.Id) };
+        var expected = (Choose(control, "SKILL_AIM"), control.Soldier.TimeUnits, control.Battle.Events.Drain().ToList());
+        Assert.Equal(93, expected.TimeUnits);
+        var actual = (Choose(reloaded, "SKILL_AIM"), reloaded.Soldier.TimeUnits, reloaded.Battle.Events.Drain().ToList());
+        Assert.Equal((expected.Item1, expected.TimeUnits), (actual.Item1, actual.TimeUnits));
+        Assert.True(expected.Item3.SequenceEqual(actual.Item3));
+    }
+
+    [Fact]
+    public void AGlobalSkillEventRunsAroundTheSkillsScriptAndForASkillWithNone()
+    {
+        // An event of a positive offset runs after the skill's own script, one of a negative offset before it.
+        Assert.Equal(100, Chosen(Scripted("set spend_tu 1;" + SkillReturn), SkillEvent("set spend_tu 0;" + SkillReturn)).TimeUnits);
+        Assert.Equal(93, Chosen(Scripted("set spend_tu 1;" + SkillReturn), SkillEvent("set spend_tu 0;" + SkillReturn, offset: -1)).TimeUnits);
+        // A skill with no script of its own runs the identity between the events.
+        var alone = Open(Aim, SkillEvent("set spend_tu 1;" + SkillReturn));
+        Assert.IsType<BattleScriptHooks>(alone.Arena.Battle.Hooks);
+        Assert.Null(Choose(alone.Arena, "SKILL_AIM"));
+        Assert.Equal(93, alone.Arena.Soldier.TimeUnits);
+    }
+
+    [Fact]
+    public void ASkillScriptRunsOnlyForItsOwnSkill()
+    {
+        // Another skill's script (listed or not) is not the aim's: the aim is chosen and pays nothing.
+        var other = "  - type: SKILL_OTHER\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 1}\n    scripts:\n      skillUseUnit: |\n        set spend_tu 1; return continue_action spend_tu;\n";
+        Assert.Equal(100, Chosen(Aim, unlisted: other).TimeUnits);
+        Assert.Equal(100, Chosen(Aim + other).TimeUnits);
+        Assert.Equal(99, Chosen(Aim + other, skill: "SKILL_OTHER").TimeUnits);
     }
 
     private const string HitSkill = "  - type: SKILL_HIT\n    targetMode: 10\n    battleType: 1\n    costUse: {time: 7}\n";

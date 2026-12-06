@@ -52,9 +52,9 @@ internal readonly record struct BattleBonusContext(BattleUnit? Unit, BattleItem?
 /// Where the battle's rules would run a tactical script (<c>ModScript</c>), as one method per script. Each method gets what the script reads and the
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
-/// function calls the hook where the reference calls the script. A battle whose content binds a heal
-/// script is still refused until branch 8 S7 binds the hook; the visibility family, the const combat hooks (reactions, target weight, experience, melee and psi
-/// tries), the hit family and the stat bonus and recovery parsers run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleHitHooks.cs</c>, <c>BattleBonusHooks.cs</c>).
+/// function calls the hook where the reference calls the script. The visibility family, the const combat hooks (reactions, target weight, experience, melee and psi
+/// tries), the hit family, the stat bonus and recovery parsers and the heal and skill hooks run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleHitHooks.cs</c>, <c>BattleBonusHooks.cs</c>,
+/// <c>BattleHealSkillHooks.cs</c>).
 /// </summary>
 internal interface IBattleHooks
 {
@@ -121,13 +121,13 @@ internal interface IBattleHooks
     int TryPsiAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
 
     /// <summary><c>ModScript::HealUnit</c> (the target's armor, <c>TileEngine::medikitUse</c>): the values the use applies, as the medikit's rules gave them.</summary>
-    BattleHealing HealUnit(in BattleAttack attack, BattleUnit target, BattleHealing healing) => healing;
+    BattleHealing HealUnit(BattleState battle, in BattleAttack attack, BattleUnit target, BattleHealing healing) => healing;
 
     /// <summary>
     /// <c>ModScript::SkillUseUnit</c> (<c>TileEngine::skillUse</c>, the skill's own script): the actor, the weapon the skill chose (null for none), the skill, the action it targets, and whether the
     /// actor can pay the skill's cost (<c>haveTU</c>), with the values the script may change.
     /// </summary>
-    BattleSkillUseValues SkillUseUnit(BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values) => values;
+    BattleSkillUseValues SkillUseUnit(BattleState battle, BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values) => values;
 
     /// <summary>
     /// <c>RuleStatBonus::getBonus</c> (a stat bonus parser, such as <c>damageBonusBonusStats</c>): the bonus of <paramref name="owner"/> (the item's type, the armor's type or the soldier

@@ -167,3 +167,14 @@ The 20 bonus parsers run on `BattleScriptRunner` like the rest. The decisions of
 - **`skill` is the skill of the attacker's running action** (`BattleState.ActionSkillOf`, S4), null for an attack no skill chose, such as fire, a fall or a self-destruct, and for every attack of the type none (a chain explosion or fire the skill user's shot set off, `ExplosionBState.cpp:480`), which the reference gives no skill rules. `battle_action` is the attack's action type, `damaging_type` the damage type's resistance type.
 - **`transform` and `self_destruct` are inputs.** The catalog has these two of the special parser's names as writable inputs and the other six as outputs. They start as whether the damage item could convert this victim and whether the unit explodes by its ability; a script's write to them is not read back, as the reference reads only the chances.
 - **No `RandomState`.** None of the six parsers binds one (the reference's local sub-sequence in `BattleUnit::damage` is the engine's own, drawn from the battle's stream in call order), so D7 changes nothing for them.
+
+## The heal and skill scripts (S7)
+
+`healUnit` (the target's armor) and `skillUseUnit` (the skill's own script) run on `BattleScriptRunner` where `TileEngine::medikitUse` and `skillUse` call them (`BattleHealSkillHooks.cs`). The decisions of the slice:
+
+- **The painkiller's strength is an integer percent**, as the reference passes it (`getPainKillerRecovery() * 100` cut to int, back as `/ 100.0f`), so a script's value and a strength with a fraction of a percent
+  come out as the reference's do.
+- **A skill's `item` is the weapon the skill chose** (null when it chose none, as for a skill with no weapon), and `have_tu` is whether the unit could pay the cost when the script ran. A script that pays
+  (`spend_tu`) with no time units left takes the unit below zero, as `spendCost` does.
+- **Every heal runs the script**, the AI's own heal of itself included, since both go through `medikitUse`.
+

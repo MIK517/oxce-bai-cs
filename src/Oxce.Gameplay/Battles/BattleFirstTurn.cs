@@ -352,7 +352,6 @@ internal sealed partial class BattleState
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
-        if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
         return CreationScriptRefusal(content, reachable);
     }
 

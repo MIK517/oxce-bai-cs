@@ -967,10 +967,10 @@ public sealed class BattleEndTurnTests
     [Fact]
     public void ALoadedBattleKeepsAPanicPendingWhenAScriptItCannotRunIsDeclared()
     {
-        // The load's panics are gated like a command: an armor's combat hook is refused, so the soldier's flight (a shot or a step that would run the hook the
+        // The load's panics are gated like a command: an armor's creation script is refused, so the soldier's flight (a shot or a step that would run the script the
         // reference runs) waits, and every command is refused until the battle can run it.
         // The hook sits on an armor no unit wears at the start, so the battle starts; a second alien that wears it joins before the save.
-        var arena = Hosted(more: static rules => Replaced(rules, "  - type: VEHICLE_ARMOR\n", "  - type: VEHICLE_ARMOR\n    scripts:\n      healUnit: |\n        return;\n"));
+        var arena = Hosted(more: static rules => Replaced(rules, "  - type: VEHICLE_ARMOR\n", "  - type: VEHICLE_ARMOR\n    scripts:\n      createUnit: |\n        return;\n"));
         var civilian = new BattleUnit(BattleState.MaximumSoldierId + 41, BattleFaction.Hostile, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = "VEHICLE_ARMOR", ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
         arena.Battle.AddUnit(civilian);
         arena.Battle.SetTile(civilian, At(20, 20));
@@ -982,7 +982,7 @@ public sealed class BattleEndTurnTests
         var soldier = battle.Units.Single(static unit => unit.Faction == BattleFaction.Player);
         Assert.True(battle.PanicsPending);
         Assert.Equal((BattleUnitStatus.Panicking, 40, At(10, 10)), (soldier.Status, soldier.TimeUnits, soldier.Position));
-        Assert.Equal("battle.combat-script-unsupported", Refusal(restored.Execute(new EndTurn(soldier.Id))));
+        Assert.Equal("battle.creation-script-unsupported", Refusal(restored.Execute(new EndTurn(soldier.Id))));
     }
 
     [Fact]

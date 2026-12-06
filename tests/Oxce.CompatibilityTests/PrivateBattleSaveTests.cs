@@ -47,6 +47,27 @@ public sealed class PrivateBattleSaveTests
         }
     }
 
+    [Fact]
+    public void EveryRosigmaSkillScriptRunsOnTheHooksOfALoadedBattle()
+    {
+        // Phase 7 branch 8 S7: the skills' skillUseUnit scripts and the armors' healUnit scripts of Rosigma are bound; each skill's runs for a unit of a loaded battle (a script's own errors end that program only).
+        var installation = TestFixtures.RequirePrivateInstallation();
+        var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves", "modded", "rosigma", "battlescape");
+        Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
+        var (content, _, options) = Load(installation, "40k", "40k_ROSIGMA_edits");
+        // Rosigma binds skillUseUnit as global events (no skill owns a script), so every skill's use runs them.
+        Assert.True(BattleState.HasEventPlan(content, "skillUseUnit"));
+        var skills = content.RuntimeRules.Skills.Rules.Select(static rule => rule.Value).ToArray();
+        Assert.NotEmpty(skills);
+        var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
+        var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
+        var battle = BattleStartTests.Battle(loaded.Campaign);
+        var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
+        var actor = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && unit.Status == BattleUnitStatus.Standing);
+        foreach (var rule in skills)
+            hooks.SkillUseUnit(battle, actor, null, rule, (BattleActionType)rule.TargetMode, haveTimeUnits: true, new BattleSkillUseValues(true, false));
+    }
+
     private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options, bool scriptedVisibility)
     {
         // The campaign's soldiers, which the soldier units are made from (SavedGame::getSoldier).

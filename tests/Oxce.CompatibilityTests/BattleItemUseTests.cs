@@ -25,9 +25,9 @@ public sealed class BattleItemUseTests
     private const string Probe = "- type: GUN\n    battleType: 8\n    weight: 1\n    costUse: {time: 12}";
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
-    internal static (Arena Arena, BattleItem Item, BattleUnit Buddy) Use(string item = Kit, string unitExtra = "", bool big = false, bool lying = true)
+    internal static (Arena Arena, BattleItem Item, BattleUnit Buddy) Use(string item = Kit, string unitExtra = "", bool big = false, bool lying = true, string soldierExtra = "", string global = "", bool buddyIsSoldier = true)
     {
-        var arena = Duel(unitExtra: unitExtra, more: rules =>
+        var arena = Duel(unitExtra: unitExtra, soldierExtra: soldierExtra, global: global, more: rules =>
         {
             rules = Replaced(rules, GunText, item);
             return big ? Replaced(rules, "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: ALIEN\n    armor: VEHICLE_ARMOR\n") : rules;
@@ -39,7 +39,7 @@ public sealed class BattleItemUseTests
         foreach (var held in arena.Battle.InventoryOf(arena.Soldier).ToList()) arena.Battle.RemoveItem(held);
         var kit = new BattleItem(arena.Battle.TakeItemId(), "GUN") { OwnerUnitId = arena.Soldier.Id, Slot = "STR_RIGHT_HAND", HealQuantity = 3, StimulantQuantity = 2, PainKillerQuantity = 2 };
         arena.Battle.AddItem(kit);
-        var buddy = Extra(arena, BattleFaction.Player, 29, 20);
+        var buddy = Extra(arena, buddyIsSoldier ? BattleFaction.Player : BattleFaction.Neutral, 29, 20, buddyIsSoldier);
         buddy.Stats = buddy.Stats with { Health = 100 };
         buddy.Health = 30;
         buddy.StunLevel = 36;
@@ -60,14 +60,14 @@ public sealed class BattleItemUseTests
     private static int _nextExtra = 900;
 
     /// <summary>A soldier-armored unit (it can bleed) of the faction, standing at the tile.</summary>
-    internal static BattleUnit Extra(Arena arena, BattleFaction faction, int x, int y)
+    internal static BattleUnit Extra(Arena arena, BattleFaction faction, int x, int y, bool soldier = true)
     {
-        var unit = new BattleUnit(_nextExtra++, faction, faction == BattleFaction.Player ? BattleController.Human(0) : BattleController.Ai)
+        var unit = new BattleUnit((soldier ? 0 : BattleState.MaximumSoldierId) + _nextExtra++, faction, faction == BattleFaction.Player ? BattleController.Human(0) : BattleController.Ai)
         {
             Stats = arena.Soldier.Stats,
             ArmorId = arena.Soldier.ArmorId,
-            UnitType = arena.Soldier.UnitType,
-            SoldierId = 5000 + _nextExtra,
+            UnitType = soldier ? arena.Soldier.UnitType : arena.Alien.UnitType,
+            SoldierId = soldier ? 5000 + _nextExtra : null,
             Health = 100,
             MovementType = 0,
         };
@@ -507,7 +507,7 @@ public sealed class BattleItemUseTests
 
         public Func<BattleHealing, BattleHealing> Change { get; set; } = static healing => healing;
 
-        public BattleHealing HealUnit(in BattleAttack attack, BattleUnit target, BattleHealing healing)
+        public BattleHealing HealUnit(BattleState battle, in BattleAttack attack, BattleUnit target, BattleHealing healing)
         {
             Seen.Add(healing);
             return Change(healing);
@@ -537,6 +537,146 @@ public sealed class BattleItemUseTests
         Assert.Equal((BattleMedikitAction.Stimulant, 3), (used.Action, used.BodyPart));
         Assert.Equal(1, arena.Soldier.Statistics.AppliedStimulant);
         Assert.Equal(1, arena.Soldier.Statistics.WoundsHealed);
+    }
+
+    // ---- the healUnit script (Phase 7 branch 8 S7) ----
+
+    private static string HealScript(string body) => "    scripts:\n      healUnit: |\n        " + body + "\n";
+
+    private static string HealEvent(string body, int offset = 1) =>
+        "extended:\n  scripts:\n    healUnit:\n      - new: global-healUnit\n        offset: " + offset + "\n        code: |\n          " + body + "\n";
+
+    private const string HealReturn = " return medikit_action_type body_part wound_recovery health_recovery energy_recovery stun_recovery mana_recovery morale_recovery painkiller_recovery;";
+
+    /// <summary>The kit's heal on the head of a buddy with four wounds and thirty health, stun 36 and no energy, run with the armor's script (and a global event).</summary>
+    private static (Arena Arena, BattleUnit Buddy, BattleItem Kit) Healed(string script = "", string global = "", BattleMedikitAction action = BattleMedikitAction.Heal, string item = Kit)
+    {
+        var (arena, kit, buddy) = Use(item, soldierExtra: script.Length == 0 ? "" : HealScript(script), global: global);
+        buddy.FatalWounds[BattleUnit.BodyPartHead] = 4;
+        buddy.Energy = 0;
+        buddy.Stats = buddy.Stats with { Mana = 50 };
+        buddy.Mana = 10;
+        arena.Battle.Turn = 9;
+        arena.Battle.Random = new ScriptedDraws(0);
+        Run(arena, kit);
+        Press(arena, kit, action, BattleUnit.BodyPartHead);
+        return (arena, buddy, kit);
+    }
+
+    [Fact]
+    public void ABattleWithAHealScriptRunsItAndAScriptThatChangesNothingHealsAsTheKitDoes()
+    {
+        Assert.IsType<DefaultBattleHooks>(Use().Arena.Battle.Hooks);
+        var plain = Healed();
+        var echoed = Healed(HealReturn.Trim());
+        Assert.IsType<BattleScriptHooks>(echoed.Arena.Battle.Hooks);
+        Assert.Equal((3, 35, 0, 36), (plain.Buddy.FatalWounds[BattleUnit.BodyPartHead], plain.Buddy.Health, plain.Buddy.Energy, plain.Buddy.StunLevel));
+        Assert.Equal((plain.Buddy.FatalWounds[BattleUnit.BodyPartHead], plain.Buddy.Health, plain.Buddy.Energy, plain.Buddy.StunLevel, plain.Buddy.Morale, plain.Kit.HealQuantity),
+            (echoed.Buddy.FatalWounds[BattleUnit.BodyPartHead], echoed.Buddy.Health, echoed.Buddy.Energy, echoed.Buddy.StunLevel, echoed.Buddy.Morale, echoed.Kit.HealQuantity));
+    }
+
+    [Fact]
+    public void TheHealScriptReadsEveryInputOfItsParserAndTheKitsOwnValues()
+    {
+        // health_recovery is set from each input, so the buddy's health (30) shows what the script read.
+        foreach (var (statement, expected) in new (string, int)[]
+        {
+            ("set health_recovery medikit_action_type;", (int)BattleMedikitAction.Heal),
+            ("set health_recovery body_part;", BattleUnit.BodyPartHead),
+            ("set health_recovery wound_recovery;", 1),
+            ("set health_recovery energy_recovery;", 20),
+            ("set health_recovery stun_recovery;", 10),
+            ("set health_recovery mana_recovery;", 6),
+            ("set health_recovery morale_recovery;", 7),
+            ("set health_recovery painkiller_recovery;", 50),
+            ("set health_recovery battle_action;", (int)BattleActionType.Use),
+            ("battle_game.getTurn health_recovery;", 9),
+            ("var ptr RuleItem r; rules.getRuleItem r \"GUN\"; if neq r null; set health_recovery 62; end;", 62),
+        })
+        {
+            var healed = Healed(statement + HealReturn, item: Kit + "\n    manaRecovery: 6");
+            Assert.Equal(30 + expected, healed.Buddy.Health);
+        }
+        foreach (var (statement, id) in new (string, Func<Arena, BattleUnit, BattleItem, int>)[]
+        {
+            ("actor.getId health_recovery; mod health_recovery 50;", (a, _, _) => a.Soldier.Id % 50),
+            ("target.getId health_recovery; mod health_recovery 50;", (_, b, _) => b.Id % 50),
+            ("item.getId health_recovery; mod health_recovery 50;", (_, _, k) => k.Id % 50),
+        })
+        {
+            var healed = Healed(statement + HealReturn);
+            Assert.Equal(30 + id(healed.Arena, healed.Buddy, healed.Kit), healed.Buddy.Health);
+        }
+    }
+
+    [Fact]
+    public void TheHealScriptsOutputsChangeTheActionThePartAndWhatTheUseGives()
+    {
+        // A heal turned into a stimulant of other values on another part: only what the script left is applied, and the heal's charge was still spent.
+        var stimulant = Healed("set medikit_action_type 2; set body_part 3; set energy_recovery 33; set stun_recovery 1;" + HealReturn);
+        Assert.Equal((4, 30, 33, 35, 2), (stimulant.Buddy.FatalWounds[BattleUnit.BodyPartHead], stimulant.Buddy.Health, stimulant.Buddy.Energy, stimulant.Buddy.StunLevel, stimulant.Kit.HealQuantity));
+        var used = stimulant.Arena.Battle.Events.Drain().OfType<MedikitUsed>().Single();
+        Assert.Equal((BattleMedikitAction.Stimulant, BattleUnit.BodyPartLeftArm), (used.Action, used.BodyPart));
+        // The wounds, the health and the morale (a painkiller's) each by the script's value.
+        var wounds = Healed("set wound_recovery 3; set health_recovery 20;" + HealReturn);
+        Assert.Equal((1, 50), (wounds.Buddy.FatalWounds[BattleUnit.BodyPartHead], wounds.Buddy.Health));
+        var painkiller = Healed("set medikit_action_type 4; set morale_recovery 20;" + HealReturn);
+        var kept = Healed("set medikit_action_type 4; set morale_recovery 0;" + HealReturn);
+        Assert.Equal((30, 30), (painkiller.Buddy.Health, kept.Buddy.Health));
+        Assert.True(painkiller.Buddy.Morale > kept.Buddy.Morale);
+        // A stimulant's mana by the script's value (the kit's own is 6 of the unit's 10 to 50), and a painkiller's share of the lost health by the script's strength.
+        const string Mana = "\n    manaRecovery: 6";
+        Assert.Equal(16, Healed("set medikit_action_type 2;" + HealReturn, item: Kit + Mana).Buddy.Mana);
+        Assert.Equal(19, Healed("set medikit_action_type 2; set mana_recovery 9;" + HealReturn, item: Kit + Mana).Buddy.Mana);
+        Assert.Equal(10, Healed("set medikit_action_type 2; set mana_recovery 0;" + HealReturn, item: Kit + Mana).Buddy.Mana);
+        var weak = Healed("set medikit_action_type 4; set morale_recovery 0; set painkiller_recovery 0;" + HealReturn);
+        var strong = Healed("set medikit_action_type 4; set morale_recovery 0; set painkiller_recovery 100;" + HealReturn);
+        Assert.True(strong.Buddy.Morale > weak.Buddy.Morale);
+    }
+
+    [Fact]
+    public void AGlobalHealEventRunsAroundTheArmorsScriptOrAloneWhenTheArmorHasNone()
+    {
+        // An event of a positive offset runs after the armor's script, one of a negative offset before it; with no script of the armor's the identity runs between them.
+        Assert.Equal(30 + (5 + 10) * 2, Healed("add health_recovery 10;" + HealReturn, HealEvent("mul health_recovery 2;" + HealReturn)).Buddy.Health);
+        Assert.Equal(30 + 5 * 2 + 10, Healed("add health_recovery 10;" + HealReturn, HealEvent("mul health_recovery 2;" + HealReturn, offset: -1)).Buddy.Health);
+        var alone = Healed(global: HealEvent("add health_recovery 10;" + HealReturn));
+        Assert.IsType<BattleScriptHooks>(alone.Arena.Battle.Hooks);
+        Assert.Equal(30 + 5 + 10, alone.Buddy.Health);
+    }
+
+    [Fact]
+    public void TheHealOfAUnitOnItselfThatTheAisHealCallsRunsTheHealScriptToo()
+    {
+        var (arena, kit, _) = Use(soldierExtra: HealScript("add health_recovery 10;" + HealReturn));
+        Assert.IsType<BattleScriptHooks>(arena.Battle.Hooks);
+        arena.Soldier.FatalWounds[BattleUnit.BodyPartHead] = 2;
+        arena.Soldier.Health = 50;
+        var medikit = arena.Battle.MedikitUse(arena.Soldier, kit, arena.Soldier, BattleMedikitAction.Heal, BattleUnit.BodyPartHead, out var healing);
+        Assert.Equal((15, 1, true), (healing.HealthRecovery, healing.WoundRecovery, medikit));
+        Assert.Equal(65, arena.Soldier.Health);
+    }
+
+    [Fact]
+    public void AScriptedBattleSavedAndLoadedHealsLikeTheNeverSavedBattle()
+    {
+        var (control, kit, _) = Use(soldierExtra: HealScript("add health_recovery 10; add wound_recovery 1;" + HealReturn), buddyIsSoldier: false);
+        control.Soldier.FatalWounds[BattleUnit.BodyPartHead] = 3;
+        control.Soldier.Health = 50;
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(BattleSightTests.Terrain));
+        var loaded = BattleStartTests.Battle(restored);
+        Assert.IsType<BattleScriptHooks>(loaded.Hooks);
+        var reloaded = control with { Campaign = restored, Battle = loaded, Soldier = loaded.Units.Single(unit => unit.Id == control.Soldier.Id) };
+        static (int Health, int Wounds, int Uses) Heal(Arena arena, int kitId)
+        {
+            var item = arena.Battle.Items.Single(held => held.Id == kitId);
+            arena.Battle.MedikitUse(arena.Soldier, item, arena.Soldier, BattleMedikitAction.Heal, BattleUnit.BodyPartHead, out _);
+            return (arena.Soldier.Health, arena.Soldier.FatalWounds[BattleUnit.BodyPartHead], item.HealQuantity);
+        }
+
+        var expected = Heal(control, kit.Id);
+        Assert.Equal((65, 1, 2), expected);
+        Assert.Equal(expected, Heal(reloaded, kit.Id));
     }
 
     // ---- the scanner ----
