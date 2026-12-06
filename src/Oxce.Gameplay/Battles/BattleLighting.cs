@@ -266,7 +266,7 @@ internal sealed partial class BattleState
     /// <summary>
     /// BattleItem::getGlow and getGlowRange: a flare glows while it has no fuse to wait for or its fuse is running; its range is its power
     /// bonus (<c>getPowerBonus</c>: the item's damage bonus over its power) as the unit the item is the body of, else the unit that carried it
-    /// last, would get it. A damage bonus written as code is not run (the briefing refuses such a battle, Phase 7 branch 8): the power stands.
+    /// last, would get it. A damage bonus written as code runs on the hooks (Phase 7 branch 8 S5).
     /// Null when the item does not glow.
     /// </summary>
     internal int? GlowRange(BattleItem item) => Glows(item) ? FlareRange(item, item.Rule, item.BattleRule) : null;
@@ -281,10 +281,10 @@ internal sealed partial class BattleState
 
     private int FlareRange(BattleItem item, RuntimeItemRule rule, RuntimeBattleItem equipment)
     {
-        var bonus = equipment.Combat.StatBonuses.Damage;
         var owner = item.CorpseUnitId ?? item.PreviousOwnerUnitId;
         var holder = owner is { } id ? UnitById(id) : null;
-        return Hooks.StatBonus(BattleStatBonusKind.Damage, holder, item, bonus.IsScript ? rule.Power : bonus.Evaluate(holder, rule.Power));
+        // BattleItem::getGlowRange: the attack is {none, owner, the flare, the flare}.
+        return AttackBonus(BattleStatBonusKind.Damage, item.ItemType, equipment.Combat.StatBonuses.Damage, holder, item, BattleActionType.None, rule.Power, item);
     }
 
     /// <summary>BattleItem::getVisibilityUpdateRange: a flare's glow range (whether or not it glows now), else 1.</summary>

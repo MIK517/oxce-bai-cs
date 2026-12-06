@@ -399,40 +399,43 @@ public sealed class BattleTurnEndTests
     }
 
     [Fact]
-    public void AHostileUnitTurnedNeutralRunsItsScriptedRecoveryAtXcomsAndTheAliensTurnsAndNotAtTheNeutralSides()
+    public void AHostileUnitTurnedNeutralRunsItsScriptedRecoveryAtTheAliensTurnStartOnly()
     {
-        // (A mana recovery: a scripted health recovery, which a hit reads, is refused at the briefing already.)
-        var arena = Duel(alienExtra: "    recovery: {mana: \"return bonus;\"}\n");
-        var content = arena.Campaign.Content;
-        var link = BattleRestoreCampaign.From(arena.Campaign);
-        foreach (var unit in arena.Battle.Units.Where(unit => unit.OriginalFaction == BattleFaction.Hostile && unit != arena.Alien))
-            unit.Status = BattleUnitStatus.IgnoreMe;
-        arena.Alien.Faction = BattleFaction.Neutral;
-        // (prepareNewTurn at X-COM's turn, updateUnitStats at the aliens'; the neutral side's own turn does neither for it.)
-        foreach (var (side, refused) in new[] { (BattleFaction.Player, true), (BattleFaction.Hostile, false), (BattleFaction.Neutral, true) })
+        // (updateUnitStats at the aliens' turn start; at X-COM's the unit only returns to its own side with no recovery, and the neutral side's own turn does neither for it.) The script adds 7 mana.
+        int Mana(BattleFaction side)
         {
-            arena.Battle.Side = side;
-            Assert.True((arena.Battle.TurnEndRefusal(content, link)?.Code == "battle.turn-recovery-script-unsupported") == refused, side.ToString());
+            var arena = Duel(alienExtra: "    recovery: {mana: \"add bonus 7; return bonus;\"}\n");
+            foreach (var unit in arena.Battle.Units.Where(unit => unit.OriginalFaction == BattleFaction.Hostile && unit != arena.Alien))
+                unit.Status = BattleUnitStatus.IgnoreMe;
+            arena.Alien.Faction = BattleFaction.Neutral;
+            arena.Alien.Stats = arena.Alien.Stats with { Mana = 20 };
+            arena.Alien.Mana = 0;
+            End(arena, side);
+            return arena.Alien.Mana;
         }
+        Assert.Equal((7, 0, 0), (Mana(BattleFaction.Player), Mana(BattleFaction.Hostile), Mana(BattleFaction.Neutral)));
     }
 
     [Fact]
-    public void AWakingUnitOfAnySideRunsTheRecoveryScriptsSoTheTurnsEndIsRefusedForThem()
+    public void AWakingUnitOfAnySideRunsTheRecoveryScripts()
     {
-        var arena = Duel(more: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n",
-            "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    recovery: {time: \"return bonus;\"}\n"));
-        var content = arena.Campaign.Content;
-        var link = BattleRestoreCampaign.From(arena.Campaign);
-        foreach (var unit in arena.Battle.Units.Where(unit => unit.OriginalFaction == BattleFaction.Hostile && unit != arena.Alien))
-            unit.Status = BattleUnitStatus.IgnoreMe;
-        // The aliens' turn ends, X-COM's soldier and the aliens start nothing, and the alien wakes up: the recovery is scripted.
-        arena.Battle.Side = BattleFaction.Hostile;
-        Assert.Null(arena.Battle.TurnEndRefusal(content, link));
-        arena.Alien.Status = BattleUnitStatus.Unconscious;
-        Assert.Equal("battle.turn-recovery-script-unsupported", arena.Battle.TurnEndRefusal(content, link)!.Code);
+        // The aliens' turn ends, and the alien wakes up: its time recovery is scripted (the unit recovers what the script adds, 9).
+        int TimeUnits(int stun)
+        {
+            var arena = Duel(more: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n",
+                "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    recovery: {time: \"add bonus 9; return bonus;\"}\n"));
+            foreach (var unit in arena.Battle.Units.Where(unit => unit.OriginalFaction == BattleFaction.Hostile && unit != arena.Alien))
+                unit.Status = BattleUnitStatus.IgnoreMe;
+            arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Strength = 1000 };
+            arena.Alien.TimeUnits = 0;
+            arena.Alien.Status = BattleUnitStatus.Unconscious;
+            arena.Alien.StunLevel = stun;
+            End(arena, BattleFaction.Hostile);
+            return arena.Alien.TimeUnits;
+        }
+        Assert.Equal(9, TimeUnits(stun: 0));
         // One that stays out (its stun reached its health) does not wake up.
-        arena.Alien.StunLevel = arena.Alien.Health;
-        Assert.Null(arena.Battle.TurnEndRefusal(content, link));
+        Assert.Equal(0, TimeUnits(stun: 100));
     }
 
     [Fact]

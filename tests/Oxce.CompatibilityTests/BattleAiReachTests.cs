@@ -45,10 +45,10 @@ public sealed class BattleAiReachTests
             .. Record((31, 1), (43, 100)), .. Record((43, 100))];
     }
 
-    private static Arena Build(string global = "", string alienExtra = "", string unitExtra = "", bool brutal = false, Action<Dictionary<string, byte[]>>? terrain = null,
+    private static Arena Build(string global = "", string alienExtra = "", string unitExtra = "", string soldierExtra = "", bool brutal = false, Action<Dictionary<string, byte[]>>? terrain = null,
         bool big = false)
     {
-        var arena = Duel(global: global, alienExtra: alienExtra, unitExtra: unitExtra, terrain: terrain ?? WithExtras,
+        var arena = Duel(global: global, alienExtra: alienExtra, soldierExtra: soldierExtra, unitExtra: unitExtra, terrain: terrain ?? WithExtras,
             more: big ? (Func<string, string>)(rules => Replaced(rules, "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: ALIEN\n    armor: VEHICLE_ARMOR\n")) : null);
         foreach (var item in arena.Battle.InventoryOf(arena.Soldier).ToList()) arena.Battle.RemoveItem(item);
         arena.Battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = brutal } };
@@ -151,6 +151,16 @@ public sealed class BattleAiReachTests
         Assert.Equal(7, arena.Battle.EnergyRecoveryOf(arena.Alien, arena.Soldier));
         // A unit with no soldier has the armor's alone, still the AI unit's.
         Assert.Equal(3, arena.Battle.EnergyRecoveryOf(arena.Alien, arena.Alien));
+    }
+
+    [Fact]
+    public void TheEnergyRecoveryScriptRunsOnTheAiUnitsArmorForTheUnitAskedAbout()
+    {
+        // AIModule::getEnergyRecovery: the armor script is the AI unit's, and it reads the unit asked about (a script of the soldier's own armor does not run).
+        var arena = Build(alienExtra: "    recovery: {energy: \"unit.getId bonus; add bonus 100; return bonus;\"}\n", soldierExtra: "    recovery: {energy: \"set bonus 1; return bonus;\"}\n");
+        Assert.Equal(arena.Soldier.Id + 100, arena.Battle.EnergyRecoveryOf(arena.Alien, arena.Soldier));
+        Assert.Equal(arena.Alien.Id + 100, arena.Battle.EnergyRecoveryOf(arena.Alien, arena.Alien));
+        Assert.Equal(1, arena.Battle.EnergyRecoveryOf(arena.Soldier, arena.Alien));
     }
 
     // ---- isCheatOnMovement, isAvoidMines ----

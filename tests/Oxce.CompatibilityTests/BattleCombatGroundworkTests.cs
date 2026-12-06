@@ -15,7 +15,7 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// Phase 7 branch 5 S1: the combat groundwork. The item, armor and unit rules' combat fields in the runtime rules (<c>RuleItem.cpp</c>,
 /// <c>RuleDamageType.cpp</c>, <c>RuleStatBonus.cpp</c>, <c>Armor.cpp</c>, <c>Unit.cpp</c>, <c>RuleSoldier.cpp</c>), the combat constants of <c>Mod.cpp</c>,
-/// and the script refusals (<c>battle.combat-script-unsupported</c>, <c>battle.stat-bonus-script-unsupported</c>)
+/// and the script refusals (<c>battle.combat-script-unsupported</c>)
 /// (<c>src/Mod</c> at 4df3a5e). The pure rules are tested in <c>RuleStatBonusTests</c> and <c>RuntimeItemDamageRuleTests</c>.
 /// </summary>
 public sealed class BattleCombatGroundworkTests
@@ -486,24 +486,22 @@ public sealed class BattleCombatGroundworkTests
         AssertConfirms(Rules + "\nextended:\n  scripts:\n    " + parser + ":\n      - new: global-" + parser + "\n        offset: 1\n        code: |\n          return;\n");
 
     [Fact]
-    public void AGlobalEventForACombatHookOrAStatBonusIsRefused()
+    public void AGlobalEventForACombatHookStillUnboundIsRefusedAndOneForAStatBonusIsConfirmed()
     {
         const string Event = "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          return;\n";
         Assert.Equal("battle.combat-script-unsupported", Confirmed(Rules + Event.Replace("PARSER", "hitUnit", StringComparison.Ordinal)).Code);
-        Assert.Equal("battle.stat-bonus-script-unsupported", Confirmed(Rules + Event.Replace("PARSER", "damageBonusBonusStats", StringComparison.Ordinal)).Code);
+        AssertConfirms(Rules + Event.Replace("PARSER", "damageBonusBonusStats", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void AStatBonusWrittenAsCodeIsRefusedForTheItemsAndArmorsInTheBattleOnly()
+    public void AStatBonusWrittenAsCodeIsConfirmedAndRunsOnTheHooks()
     {
-        Assert.Equal("battle.stat-bonus-script-unsupported", Confirmed(WithGun("accuracyMultiplier: return bonus;")).Code);
-        Assert.Equal("battle.stat-bonus-script-unsupported", Confirmed(WithSuit("meleeDodge: return bonus;")).Code);
-        Assert.Equal("battle.stat-bonus-script-unsupported", Confirmed(Replaced(Rules, VehicleArmorText, VehicleArmorText + "\n    psiDefence: return bonus;")).Code);
-        // An item that is nowhere in the battle brings nothing: AMP is carried by the suit (specialWeapon) but VEHICLE_B is not.
-        var (campaign, _) = Requested(Replaced(Rules, "- type: VEHICLE_B\n    fixedWeapon: true", "- type: VEHICLE_B\n    fixedWeapon: true\n    damageBonus: return bonus;"), "UFO_SUITED");
+        AssertConfirms(WithGun("accuracyMultiplier: return bonus;"));
+        AssertConfirms(WithSuit("meleeDodge: return bonus;"));
+        AssertConfirms(Replaced(Rules, VehicleArmorText, VehicleArmorText + "\n    psiDefence: return bonus;"));
+        var (campaign, _) = Requested(WithGun("accuracyMultiplier: return bonus;"), "UFO_SUITED");
         Started(campaign);
-        campaign.Execute(new BeginBriefing("T", "C"));
-        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+        Assert.IsType<BattleScriptHooks>(Battle(campaign).Hooks);
     }
 
     [Fact]
@@ -577,11 +575,11 @@ public sealed class BattleCombatGroundworkTests
     }
 
     [Fact]
-    public void ARemovedUnitsArmorHooksAndAnyOfTheItemKeysCodeAreHandledAsTheyAre()
+    public void ARemovedUnitsArmorHooksAreHandledAsTheyAre()
     {
-        // A code bonus on any of the item keys is refused when the item is in the battle.
+        // A code bonus on any of the item keys is confirmed.
         foreach (var key in new[] { "meleeBonus", "meleeMultiplier", "throwMultiplier", "closeQuartersMultiplier" })
-            Assert.Equal("battle.stat-bonus-script-unsupported", Confirmed(WithGun(key + ": return bonus;")).Code);
+            AssertConfirms(WithGun(key + ": return bonus;"));
         // A unit that is removed from the game (IgnoreMe) no longer brings its armor's hooks.
         var (campaign, _) = Requested(WithArmorScript("hitUnit"), "UFO_SUITED");
         Started(campaign);
@@ -601,12 +599,11 @@ public sealed class BattleCombatGroundworkTests
     }
 
     [Fact]
-    public void ARunningBattleWithACombatScriptRefusesItsCommandsAndStillLoads()
+    public void ARunningBattleWithACombatScriptStillUnboundRefusesItsCommandsAndStillLoads()
     {
         foreach (var (rules, code) in new[]
         {
             (WithArmorScript("hitUnit"), "battle.combat-script-unsupported"),
-            (WithGun("damageBonus: return bonus;"), "battle.stat-bonus-script-unsupported"),
         })
         {
             var (campaign, _) = Requested(rules, "UFO_SUITED");

@@ -140,3 +140,20 @@ bound step limit of the first section apply). The decisions of the slice:
 - **The action of a player's walk.** The reference's walk state keeps the client's current action: its type is none (only the AI's walk is `BA_WALK`), its target the walk's destination, its
   weapon the last item the player clicked and its skill whatever was left there. The port gives the reaction scripts the type none, the destination as `action_target` and the move type, but a
   null `weapon` and `skill`, so `reactionWeaponAction` does not run for a player's walk: the stale weapon may belong to another unit and the client's last click is no host state.
+
+## The stat bonus and recovery scripts (S5)
+
+The 20 bonus parsers run on `BattleScriptRunner` like the rest. The decisions of the slice:
+
+- **Coefficients keep the native form.** The reference generates a script for every coefficient bonus (`RuleStatBonus.cpp`). The port evaluates a coefficient bonus natively unless a global
+  event is bound to its parser, and then runs the same generated text (`RuleStatBonus.NativeSource`) between the events, so an event sees the same `bonus` the reference's would.
+- **The scaling is the reference's.** A coefficient is multiplied by 1000 twice in float and truncated (`RuleStatBonus.Scaled`), which the native form and the generated script share; the
+  stat functions (`<stat>BonusStats`) compute in float as the reference does. The compiled content cache's format is 4 for it.
+- **Which form runs** is decided by the bonus (`IsScript`), not by the presence of a compiled artifact, because the content compiles an artifact for every bonus that has a key. The artifact
+  of a coefficient bonus (`ContentSnapshot.GenerateStatBonus`) is the same text by separate code and is not run by the hooks; `BattleStatBonusScriptTests` runs it once to pin its scaling.
+- **Float to int.** A bonus's result and the `<stat>BonusStats` functions convert with C#'s `(int)` cast, which saturates; the reference's cast is undefined out of range (x86's gives `int.MinValue`).
+  The two paths agree with each other, and a bonus that large is a mod's overflow.
+- **The ammunition of a read after the shot.** The reference reads `ammo` as the one taken when the action began, and a thrown psi amplifier has none. The port derives it at the read the
+  way `UpdateAmmo` does for the weapon (its own for a grenade, a proximity grenade or a psi amplifier, else the clip the action uses), so a script that reads `ammo` after the last round was spent
+  sees null where the reference keeps the clip, and a thrown psi amplifier sees itself. The values the script returns are not affected unless it reads `ammo`.
+- **Generation and a loaded battle** install the content's hooks before the map is lit and before the generator's explosions, as the reference's one container runs wherever a bonus is read.

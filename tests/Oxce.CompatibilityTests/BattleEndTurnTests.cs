@@ -698,30 +698,30 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedForARecoveryScriptOfAUnitThatStartsItsTurnAfterAnAiPlayedSide()
+    public void EndTurnRunsARecoveryScriptOfAUnitThatStartsItsTurnAfterAnAiPlayedSide()
     {
-        // The aliens' turn has nobody and starts no scripted unit, but the soldier's own turn starts after the empty hostile and neutral turns: the loop refuses there.
-        // (A mana recovery: a scripted health recovery, which a hit reads, is refused at the briefing and by every command already.)
-        var arena = Make(soldierExtra: "    recovery: {mana: \"return bonus;\"}\n");
-        arena.Alien.Status = BattleUnitStatus.Dead;
-        var before = Frozen(arena);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
+        // The aliens' turn is the AI's, and the soldier's own turn starts after it: its scripted mana recovery runs there.
+        var arena = Make(soldierExtra: "    recovery: {mana: \"add bonus 7; return bonus;\"}\n");
+        arena.Soldier.Stats = arena.Soldier.Stats with { Mana = 20 };
+        arena.Soldier.Mana = 0;
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal((BattleFaction.Player, 2, 7), (arena.Battle.Side, arena.Battle.Turn, arena.Soldier.Mana));
     }
 
     [Fact]
-    public void EndTurnChecksEverySideStartUpToXcomsEvenWhileAMindControlledAlienMakesTheHostileSideLookHumanPlayed()
+    public void EndTurnStopsAtAHostileSideAHumanPlaysWithAMindControlledAlienAndRunsNoRecoveryYet()
     {
-        // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now. At the aliens' start the unit goes back to the AI,
-        // the run plays the aliens and the neutral side and starts X-COM's next turn, whose soldier's scripted recovery would fault the battle after the first change.
-        var arena = Make(soldierExtra: "    recovery: {mana: \"return bonus;\"}\n");
+        // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now and the run stops there.
+        var arena = Make(soldierExtra: "    recovery: {mana: \"add bonus 7; return bonus;\"}\n");
+        arena.Soldier.Stats = arena.Soldier.Stats with { Mana = 20 };
+        arena.Soldier.Mana = 0;
         arena.Alien.HomeController = BattleController.Ai;
         arena.Alien.Faction = BattleFaction.Player;
         arena.Alien.Controller = arena.Soldier.Controller;
         Assert.True(arena.Battle.IsHumanSide(BattleFaction.Hostile));
-        var before = Frozen(arena);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        // The run stops at the hostile side, which a human plays: the soldier's turn does not start yet, so its scripted recovery has not run.
+        Assert.Equal((BattleFaction.Hostile, 0), (arena.Battle.Side, arena.Soldier.Mana));
     }
 
     [Fact]
@@ -873,7 +873,7 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnChecksTheArmorsOfUnitsTheRunCanCreate()
+    public void EndTurnPlaysTheScriptedArmorsOfUnitsTheRunCanCreate()
     {
         // The only alien is ignored, so nothing in the battle starts a scripted turn, but a unit of the soldier's spawn is an alien in the scripted armor: it would be made during the run
         // and start its turns as any other.
@@ -885,9 +885,7 @@ public sealed class BattleEndTurnTests
             "  - type: VEHICLE_ARMOR\n    size: 2\n", "  - type: VEHICLE_ARMOR\n    size: 2\n    recovery: {time: \"return bonus;\"}\n"));
         arena.Alien.Status = BattleUnitStatus.IgnoreMe;
         arena.Soldier.SpawnUnit = "ALIEN";
-        var before = Frozen(arena);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
+        AssertPlayed(End(arena, arena.Soldier), arena);
     }
 
     [Fact]

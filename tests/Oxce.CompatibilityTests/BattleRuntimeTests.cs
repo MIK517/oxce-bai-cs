@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
@@ -259,10 +260,10 @@ public sealed class BattleRuntimeTests
             return SeeNothing ? 0 : quality;
         }
 
-        public int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value)
+        public int StatBonus(BattleState battle, BattleStatBonusKind kind, string owner, RuleStatBonus bonus, in BattleBonusContext context, int external)
         {
             Calls.Add("bonus:" + kind);
-            return value + BonusAdded;
+            return bonus.Evaluate(context.Unit, external) + BonusAdded;
         }
     }
 

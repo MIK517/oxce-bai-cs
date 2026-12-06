@@ -33,16 +33,28 @@ internal record struct BattleHealing(int Action, int BodyPart, int WoundRecovery
 /// <summary>The values <c>ModScript::SkillUseUnit</c> may change: whether the action the skill chose goes on, and whether the skill's cost is spent now.</summary>
 internal readonly record struct BattleSkillUseValues(bool ContinueAction, bool SpendCost);
 
-/// <summary>Where a stat bonus is read (<c>RuleItem</c>'s <c>*BonusStats</c> parsers); the scripted form of each is a hook in branch 8.</summary>
-internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge, PsiDefence }
+/// <summary>
+/// Which stat bonus is read, by the parser the reference runs it on: an item's six (<c>damageBonus</c>, <c>accuracyMultiplier</c>, <c>meleeMultiplier</c>, <c>throwMultiplier</c>,
+/// <c>closeQuartersMultiplier</c>, <c>meleeBonus</c>), an armor's <c>meleeDodge</c> and <c>psiDefence</c>, the armor's six recoveries and the soldier bonus's six.
+/// </summary>
+internal enum BattleStatBonusKind
+{
+    Damage, Accuracy, MeleeMultiplier, Throw, CloseQuarters, MeleeBonus, MeleeDodge, PsiDefence,
+    TimeRecovery, EnergyRecovery, MoraleRecovery, HealthRecovery, ManaRecovery, StunRecovery,
+    SoldierTimeRecovery, SoldierEnergyRecovery, SoldierMoraleRecovery, SoldierHealthRecovery, SoldierManaRecovery, SoldierStunRecovery,
+}
+
+/// <summary>What a stat bonus script reads besides the external bonus (<c>BattleActionAttack::ReadOnly</c>): the unit, the weapon and the ammunition of the attack, its action type and its skill.</summary>
+internal readonly record struct BattleBonusContext(BattleUnit? Unit, BattleItem? Weapon = null, BattleItem? Ammo = null, BattleActionType Type = BattleActionType.None,
+    Oxce.Mods.Rulesets.Runtime.RuntimeSkillRule? Skill = null);
 
 /// <summary>
 /// Where the battle's rules would run a tactical script (<c>ModScript</c>), as one method per script. Each method gets what the script reads and the
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
-/// function calls the hook where the reference calls the script. A battle whose content binds a hit, damage, heal or stat bonus
-/// script is still refused (their script refusals) until branch 8 binds the hooks; the visibility family and the const combat hooks (reactions, target weight, experience, melee and psi
-/// tries) run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>).
+/// function calls the hook where the reference calls the script. A battle whose content binds a hit, damage or heal
+/// script is still refused (their script refusals) until branch 8 binds the hooks; the visibility family, the const combat hooks (reactions, target weight, experience, melee and psi
+/// tries) and the stat bonus and recovery parsers run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleBonusHooks.cs</c>).
 /// </summary>
 internal interface IBattleHooks
 {
@@ -117,8 +129,12 @@ internal interface IBattleHooks
     /// </summary>
     BattleSkillUseValues SkillUseUnit(BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values) => values;
 
-    /// <summary>A stat bonus (<c>damageBonusBonusStats</c> and the like): the bonus the unit and item give, as the coefficients computed it.</summary>
-    int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value) => value;
+    /// <summary>
+    /// <c>RuleStatBonus::getBonus</c> (a stat bonus parser, such as <c>damageBonusBonusStats</c>): the bonus of <paramref name="owner"/> (the item's type, the armor's type or the soldier
+    /// bonus's name) for what <paramref name="context"/> reads, from <paramref name="external"/> (an item's power, a recovery the soldier bonuses summed, else 0). The default
+    /// evaluates the coefficients; a battle that binds a script or global events of the parser runs them (the coefficients between the events when the owner has no script).
+    /// </summary>
+    int StatBonus(BattleState battle, BattleStatBonusKind kind, string owner, Oxce.Mods.Rulesets.RuleStatBonus bonus, in BattleBonusContext context, int external) => bonus.Evaluate(context.Unit, external);
 }
 
 /// <summary>The hooks of a battle with no script bound: every method answers with the values it was given.</summary>

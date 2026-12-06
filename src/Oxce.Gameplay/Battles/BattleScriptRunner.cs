@@ -62,6 +62,9 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
         return new BattleScript(this, parser, plan, artifact?.Program ?? DefaultOf(parser) ?? IdentityOf(parser));
     }
 
+    /// <summary>The script of a parser whose owner's program is <paramref name="current"/> (the program the reference generates from a coefficient bonus), with the events around it.</summary>
+    public BattleScript Create(string parser, ScriptProgram current) => new(this, parser, Plan(parser), current);
+
     /// <summary>The global events of a parser, or null when it has none.</summary>
     public ScriptEventPlan? Plan(string parser)
     {

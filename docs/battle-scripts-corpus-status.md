@@ -16,7 +16,7 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S2 write side: units, items, tiles | Done (uncommitted; awaiting audit) |
 | S3 write side: the battle game and the soldier | Done (uncommitted; awaiting audit) |
 | S4 the const combat hooks | Done (uncommitted; awaiting audit) |
-| S5 stat bonus and recovery scripts | Not started |
+| S5 stat bonus and recovery scripts | Done (uncommitted; awaiting audit) |
 | S6 the hit family | Not started |
 | S7 `healUnit` and `skillUseUnit` | Not started |
 | S8 the new-turn family | Not started |
@@ -135,8 +135,8 @@ closed in the plan's branch decisions and slices, and in this record:
 | Item | From | Closed by |
 |---|---|---|
 | `battle.combat-script-unsupported` (the hit, damage, special, melee, psi, reaction, target weight, experience, heal and skill scripts, checked over `ReachableRules`) | branch 5 S1, with branch 6 S13–S15's additions | S4 (the const hooks), S6 (the hit family), S7 (heal and skill; the refusal retires) |
-| `battle.stat-bonus-script-unsupported` (with branch 4's `battle.flare-power-bonus-unsupported`, merged into it) | branch 5 S1, branch 4 S3 | S5 |
-| `battle.turn-recovery-script-unsupported` (the scripted recovery, narrowed by branch 6 S10; a mind control asks it too) | branch 3 S3 | S5 |
+| `battle.stat-bonus-script-unsupported` (with branch 4's `battle.flare-power-bonus-unsupported`, merged into it) | branch 5 S1, branch 4 S3 | S5 (retired) |
+| `battle.turn-recovery-script-unsupported` (the scripted recovery, narrowed by branch 6 S10; a mind control asks it too) | branch 3 S3 | S5 (retired) |
 | `battle.new-turn-script-unsupported` (keeps the three Rosigma battles at the briefing) | branch 3 S3 | S8 |
 | `battle.visibility-script-binding-unsupported` (the `RuleMod` offsets and the soldier's own tags) | branch 6 S8 | S3 (retired) |
 | `battle.return-from-mission-script-unsupported` | branch 7 S5a | S10 |
@@ -147,7 +147,7 @@ closed in the plan's branch decisions and slices, and in this record:
 | `origTarg`, `skillRules` and `moveUpDown`'s move type for the reaction scripts | branch 5 S9 | S4 |
 | The psi roll drawn outside the item hook (a bound `tryPsiAttackItem` owns it), and drawn from the battle's stream where the reference hands the tries a sub-sequence, with no ADR entry | branch 6 S13 | S4 (the roll in the default script; ADR 0045 records the stream) |
 | ADR 0041's side reset at 5 for the hit script (the reference's `SIDE_MAX` is 9) | branch 5 S5b | S6 |
-| The stat bonus scaling (one multiplication by 1,000,000 against the reference's two by 1000) | branch 5 S1 | S5 |
+| The stat bonus scaling (one multiplication by 1,000,000 against the reference's two by 1000) | branch 5 S1 | S5 (closed) |
 | The field of view at a load with the visibility script, the attack and explosion costs and the AI turn's cost on the largest map (Rosigma) | branches 4 S11, 5 S11, 6 S28 | S11 |
 | The first acceptance scenario on Rosigma, and the Rosigma battles and saves recorded as not finishable | branch 7 (plan change), S11 | S11 |
 | `battle.debriefing-unsupported`'s `oxceAlternateCraftEquipmentManagement` reason (owned by Phase 8 until now; ADR 0044's entry) | branch 7 S7 | S10 (plan change: the rule part only; ADR 0044 amended) |
@@ -318,9 +318,37 @@ observable effect, a vertical step never turns the unit); the move type kept per
 briefing's spawn (S4-M5); the class renamed `BattleScriptHooks` and `ScriptHooksOf` (S4-L1); a script reading `move` on a real walk (S4-L2); a global event of each of the nine parsers confirmed at the
 briefing (S4-L3).
 
+## S5: the stat bonus and recovery scripts (2026-12-06)
+
+- **Hooks**: `BattleBonusHooks.cs` (a partial of `BattleScriptHooks`) runs the 20 bonus parsers: the six item keys (`damageBonus`, `meleeBonus`, `accuracyMultiplier`, `meleeMultiplier`,
+  `throwMultiplier`, `closeQuartersMultiplier`), the armor `psiDefence` and `meleeDodge`, the six armor and the six soldier bonus recovery parsers. `IBattleHooks.StatBonus` takes the kind,
+  the owner's `RuleStatBonus` and a `BattleBonusContext` (unit, weapon, ammo, action type, skill); the default hooks evaluate the bonus natively. A coefficient bonus with no event on its
+  parser keeps the native fast path (`RuleStatBonus.Evaluate`); a script-form bonus runs its program, and a coefficient bonus with events runs the reference's generated script
+  (`RuleStatBonus.NativeSource`, compiled once per owner) between the events. `ammo` is derived as `UpdateAmmo` does for the weapon (the before-shot read; ADR 0045 records the after-shot difference); `external_bonuses` is the caller's value (the flare's power bonus included).
+- **Bindings**: `BattleScriptBonusBindings.cs` registers the 50 `BattleUnit.<stat>BonusStats` functions (`bonus += pow4; *= stat; ...; ret += bonus/1000`, in float as the reference).
+- **Call sites**: `BattleWeaponUse.AttackBonus` (firing accuracy, throw, close quarters), `BattleMelee` (melee bonus, dodge), `BattleExplosions` (power bonus), `BattleLighting` (the flare's range),
+  `BattlePsi` (accuracy, defence), `BattleReserve.ArmorBonus`/`SoldierBonusRecovery` for `updateUnitStats`, `recoverTimeUnits` (mind control), `hasNegativeHealthRegen` and the AI's energy estimate.
+- **Scaling**: `RuleStatBonus.Scaled` is the reference's two multiplications by 1000 (`coefficient * 1000f * 1000f`, truncated); `ContentSnapshot` uses it and the compiled content cache's format is 4.
+- **Generation and load**: `BattleGenerator.Generate` and `BattleState.Restore` install the content's hooks before the map is lit (a glowing flare's range) and before the generator's junk explosions (their radius).
+- **Gates**: `battle.stat-bonus-script-unsupported` and `battle.turn-recovery-script-unsupported` are retired with their checks (`RecoveryScriptRefusal`, `ReachableArmorRecoveryRefusal`,
+  `MindControlRecoveryRefusal`, `RecoveryEventRefusal`, `HealthRecoveryScriptRefusal` and the stat-bonus lists).
+
+Tests: `BattleStatBonusScriptTests` (24: the scaling at 0.065, the grenade, proximity grenade and psi amplifier as their own ammunition, the skill of a running action, the six item keys as code, the accuracy multiplier in the firing accuracy, the armor `psiDefence` and `meleeDodge`, input reads, a zero divisor ending
+that program only, events before and after a coefficient, events with no unit, and the generated script equal to the native result for every stat at rounding-edge coefficients), and the
+refusal tests of `BattleDamageTests`, `BattleLightingTests`, `BattlePsiTests`, `BattleFirstTurnTests`, `BattleEndTurnTests`, `BattleTurnEndTests` and `BattleUnitTurnTests`
+turned into behaviour (a scripted recovery of each kind, a negative scripted health regeneration with the murderer rule, the mind control's time recovery, a scripted flare). `BattleCombatGroundworkTests` has three refusal tests turned into confirmations and `BattleCreationScriptTests` two refusal assertions deleted; `BattleMeleeTests` and `BattleRuntimeTests` only take the new hook signature.
+
+The S5 audit's findings (1 High, 5 Medium, 7 Low) are closed, each with a test checked to fail on the line it pins, except S5-L7: generation and restore install the content's hooks before the map is lit
+and before the junk explosions (S5-H1, `AMapGrenadeWithADamageBonusWrittenAsCodeGoesOffWithTheRadiusOfTheScriptsPowerWhenTheBattleIsGenerated`, `ALoadedBattleLightsAFlareWithADamageBonusWrittenAsCodeByTheScript`);
+the scaling pinned at 0.065 against a fixed value, through the native form, the hooks and the content's compiled script (S5-M1); the grenade, proximity grenade and psi amplifier as their own ammunition and the
+`skill` input (S5-M2); the AI's energy estimate with a script on the AI unit's armor (S5-M3); ADR 0042's mind control sentence (S5-M4); this record (S5-M5); the stale comments (S5-L1); the after-shot ammunition
+difference and the float-to-int conversion recorded in ADR 0045 (S5-L2, S5-L5); a missing script is an invariant exception naming the owner (S5-L3); the 20 parsers' event flags read once per hooks (S5-L4);
+the recovery tests tightened (S5-L6). S5-L7 stays: the cached artifact of a coefficient bonus and `NativeSource` are two generators of one text, and the hooks never run the artifact; the scaling test
+runs it once, so a drift in its scaling shows.
+
 ## Next
 
-1. **S5–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
+1. **S6–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
    is the model: `ScriptOf`/`ArmorScript` cache a `BattleScript` per owner through `BattleScriptRunner.Find`, `Put` fills an input by the catalog's name, `Run` sets the output and runs), adds the
    family's parsers to `CombatFamilies` so `For` installs the hooks, and removes them from `CombatScriptRefusal`'s lists. A hook that needs the battle takes it as an argument. A parser with a
    default script (`Scope.Default` in `Content.Scripts`) runs it for an owner with none once events are bound. `BattleCombatHookScriptTests` is the pattern for a family's tests (`Melee`/`Psi`

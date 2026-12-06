@@ -950,7 +950,7 @@ internal sealed class ContentScriptCompiler
         return script.ToString();
 
         static int ScaleCoefficient(YamlNode value) =>
-            unchecked((int)(YamlValueReader.ReadSingle(value) * 1_000_000f));
+            RuleStatBonus.Scaled(YamlValueReader.ReadSingle(value));
     }
 
     private void CompileInitialValues(

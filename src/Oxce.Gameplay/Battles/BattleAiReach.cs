@@ -67,15 +67,18 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>AIModule::getEnergyRecovery</c>: the energy a unit recovers a turn by its soldier's bonuses and, as the reference reads it, <paramref name="aiUnit"/>'s armor (the AI's own
-    /// unit, not the one asked about). A bonus written as script code throws, as <see cref="UpdateUnitStats"/>' does: the gates refuse such battles.
+    /// unit, not the one asked about). The recovery scripts run, as in <see cref="UpdateUnitStats"/>.
     /// </summary>
     internal int EnergyRecoveryOf(BattleUnit aiUnit, BattleUnit unit)
     {
         var recovery = 0;
         if (unit.SoldierId is { } soldierId && CampaignLink?.SoldierOf(soldierId) is { } soldier)
             foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
-                recovery += RequiredRules.SoldierBonuses[bonus].Value.Recovery.Energy.Evaluate(unit);
-        return ArmorOf(aiUnit).StatBonuses.Recovery.Energy.Evaluate(unit, recovery);
+                recovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierEnergyRecovery, unit, RequiredRules.SoldierBonuses.GetExternalId(bonus),
+                    RequiredRules.SoldierBonuses[bonus].Value.Recovery.Energy);
+        // (The armor is the AI unit's, the bonus is read for the unit asked about.)
+        var armor = ArmorOf(aiUnit);
+        return Hooks.StatBonus(this, BattleStatBonusKind.EnergyRecovery, aiUnit.Armor!.Type, armor.StatBonuses.Recovery.Energy, new BattleBonusContext(unit), recovery);
     }
 
     /// <summary>

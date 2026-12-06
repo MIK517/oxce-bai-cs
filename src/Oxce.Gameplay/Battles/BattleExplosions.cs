@@ -337,13 +337,10 @@ internal sealed partial class BattleState
         }
     }
 
-    /// <summary>RuleItem::getPowerBonus(attack): the item's damage bonus over its power, for the unit that attacks (a bonus written as code is refused at the briefing).</summary>
+    /// <summary>RuleItem::getPowerBonus(attack): the item's damage bonus over its power, for the unit that attacks (a bonus written as code runs on the hooks).</summary>
     private int PowerBonus(BattleItem item, in BattleAttack attack)
     {
-        var rule = item.Rule;
-        var bonus = item.BattleRule.Combat.StatBonuses.Damage;
-        var power = bonus.IsScript ? rule.Power : bonus.Evaluate(attack.Attacker, rule.Power);
-        return Hooks.StatBonus(BattleStatBonusKind.Damage, attack.Attacker, item, power);
+        return AttackBonus(BattleStatBonusKind.Damage, item.ItemType, item.BattleRule.Combat.StatBonuses.Damage, attack.Attacker, attack.Weapon, attack.Type, item.Rule.Power, attack.DamageItem);
     }
 
     /// <summary>

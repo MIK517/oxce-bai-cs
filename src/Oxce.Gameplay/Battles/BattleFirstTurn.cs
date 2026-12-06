@@ -341,9 +341,8 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// What stops <see cref="StartFirstTurn"/> before it changes anything: a new-turn or recovery script the rules bind (the
-    /// reference runs them; script bindings in battle are branch 8's), with the script families a running battle's commands refuse
-    /// (<see cref="ScriptRefusal"/>), the health recovery a hit reads among them.
+    /// What stops <see cref="StartFirstTurn"/> before it changes anything: a new-turn script the rules bind (the
+    /// reference runs it; script bindings in battle are branch 8's), with the script families a running battle's commands refuse (<see cref="ScriptRefusal"/>).
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
@@ -354,77 +353,7 @@ internal sealed partial class BattleState
         var reachable = ReachableRules(content.RuntimeRules);
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
-        if (HealthRecoveryScriptRefusal(content, reachable.Armors, campaign.Soldiers) is { } health) return health;
-        // (Any side's unit wakes up; only X-COM's live units prepare their first turn.)
-        return RecoveryScriptRefusal(content, campaign, static unit => unit.OriginalFaction == BattleFaction.Player && !unit.IsOut) ??
-            CreationScriptRefusal(content, reachable);
-    }
-
-    /// <summary>
-    /// The time and energy recovery scripts (the armor's and the soldier bonuses' bonuses written as code, and the global events) run for a unit that
-    /// wakes up (<c>reviveUnconsciousUnits(false)</c> recovers a small unconscious unit's time units as a unit of the new turn does) and for a unit
-    /// <paramref name="preparesTurn"/> says starts a turn (with <paramref name="allStats"/>, its health, mana, morale and stun recovery scripts too);
-    /// the reference runs them and script bindings in battle are branch 8's.
-    /// </summary>
-    private CampaignReason? RecoveryScriptRefusal(RuntimeContent content, BattleRestoreCampaign campaign, Func<BattleUnit, bool> preparesTurn,
-        bool allStats = false, bool wakesUnconscious = true)
-    {
-        foreach (var unit in _units)
-        {
-            var wakes = wakesUnconscious && unit.ArmorSize == 1 && unit.Status == BattleUnitStatus.Unconscious && !unit.IsOutThresholdExceeded;
-            var starts = preparesTurn(unit);
-            if (!wakes && !starts) continue;
-            // (The coefficient form is evaluated natively; only a bonus written as code, or a global event of the parser, is a script.)
-            var armorRecovery = ArmorOf(unit).StatBonuses.Recovery;
-            if (HasEventPlan(content, "timeRecoveryBonusStats") || HasEventPlan(content, "energyRecoveryBonusStats") ||
-                armorRecovery.Time.IsScript || armorRecovery.Energy.IsScript)
-                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-            // A unit that starts a turn also recovers health, mana, morale and stun (updateUnitStats(false, true)).
-            var rests = allStats && starts;
-            if (rests && (armorRecovery.HasScript || RecoveryEventRefusal(content)))
-                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-            if (unit.SoldierId is { } soldierId && campaign.Soldiers(soldierId) is { } soldier)
-                foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
-                {
-                    // Every bonus of a soldier runs the soldier recovery events of the time and energy it recovers (getTimeRecovery, getEnergyRecovery).
-                    if (HasEventPlan(content, "timeSoldierRecoveryBonusStats") || HasEventPlan(content, "energySoldierRecoveryBonusStats"))
-                        return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-                    var soldierRecovery = RequiredRules.SoldierBonuses[bonus].Value.Recovery;
-                    if (soldierRecovery.Time.IsScript || soldierRecovery.Energy.IsScript || rests && soldierRecovery.HasScript)
-                        return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-                }
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// The recovery scripts of the armors of units a run of <see cref="EndTurn"/> can create (a wave's, a spawn's or a zombie's, <see cref="ReachableRules"/>): such a unit
-    /// was never in the units when the sides' starts were checked, and it starts its turns as any other unit does.
-    /// </summary>
-    private CampaignReason? ReachableArmorRecoveryRefusal(RuntimeContent content)
-    {
-        var rules = content.RuntimeRules;
-        foreach (var id in ReachableRules(rules).Armors)
-            if (rules.TryGetBattleArmor(id, out var armor) && armor.StatBonuses.Recovery.HasScript)
-                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-        return null;
-    }
-
-    /// <summary>
-    /// A successful mind control recovers the victim's time units and energy as a unit of a new turn does (<c>TileEngine::psiAttack</c>'s <c>recoverTimeUnits</c>), so the recovery
-    /// scripts of any unit still in play are refused before the attack runs (<see cref="RecoveryScriptRefusal"/>; the victim is not known until the target is read, and a
-    /// sleeping unit is not the victim). A psi amp's use line never reaches <c>psiAttack</c>, so it is not gated.
-    /// </summary>
-    internal CampaignReason? MindControlRecoveryRefusal(RuntimeContent content, BattleRestoreCampaign campaign) =>
-        RecoveryScriptRefusal(content, campaign, static unit => !unit.IsOut, wakesUnconscious: false);
-
-    private static bool RecoveryEventRefusal(RuntimeContent content)
-    {
-        foreach (var parser in (string[])["moraleRecoveryBonusStats", "healthRecoveryBonusStats", "manaRecoveryBonusStats", "stunRecoveryBonusStats",
-            "timeSoldierRecoveryBonusStats", "energySoldierRecoveryBonusStats", "moraleSoldierRecoveryBonusStats", "healthSoldierRecoveryBonusStats",
-            "manaSoldierRecoveryBonusStats", "stunSoldierRecoveryBonusStats"])
-            if (HasEventPlan(content, parser)) return true;
-        return false;
+        return CreationScriptRefusal(content, reachable);
     }
 
     /// <summary>A mod that fixes <c>autoCombat</c> on hands the player's units to the AI, which the battle does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>).</summary>

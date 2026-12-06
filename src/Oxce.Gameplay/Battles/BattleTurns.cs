@@ -73,8 +73,7 @@ internal sealed partial class BattleState
     };
 
     /// <summary>
-    /// What stops <see cref="EndTurn"/> before it changes anything: a new-turn script, a visibility or combat script the battle cannot run, or a
-    /// recovery script a waking unit or a unit that starts its turn would run, or an environmental condition the battle drew that names no item (the
+    /// What stops <see cref="EndTurn"/> before it changes anything: a new-turn script, a visibility or combat script the battle cannot run, or an environmental condition the battle drew that names no item (the
     /// environment step after the side change would fail there, <see cref="EnvironmentalConditionRefusal"/>).
     /// </summary>
     internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
@@ -87,9 +86,7 @@ internal sealed partial class BattleState
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
         if (EnvironmentalConditionRefusal() is { } environment) return environment;
-        var next = NextSide;
-        return RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, next), allStats: true) ??
-            CreationScriptRefusal(content, reachable);
+        return CreationScriptRefusal(content, reachable);
     }
 
     /// <summary>

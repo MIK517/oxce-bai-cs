@@ -23,6 +23,8 @@ internal static class BattleGenerator
     public static BattleState Generate(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader)
     {
         var (state, generated, inputs, terrain, id, deployment) = GenerateMap(campaign, request, loader);
+        // The lighting and the junk explosions below read stat bonuses (a flare's glow, a grenade's power), which run the content's scripts: the hooks come first.
+        if (BattleScriptHooks.For(campaign.Content) is { } scripts) state.Hooks = scripts;
         var rules = campaign.Content.RuntimeRules;
         var random = campaign.Random;
         var battle = deployment.Battle;

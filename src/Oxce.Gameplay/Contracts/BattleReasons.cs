@@ -35,9 +35,6 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason TurnEndUnitUnknown = new("battle.end-turn-unit-unknown",
         "The unit that ends the turn is not a unit of the side on turn.");
 
-    internal static readonly CampaignReason StatBonusScriptUnsupported = new("battle.stat-bonus-script-unsupported",
-        "An item or armor in the battle writes a stat bonus (a damage bonus, melee bonus, accuracy or melee or throw or close quarters multiplier, psi defence or melee dodge) as script code, or the rules bind a global event for one; script bindings in battle arrive with Phase 7 branch 8.");
-
     internal static readonly CampaignReason CombatScriptUnsupported = new("battle.combat-script-unsupported",
         "The battle's rules bind a combat script (hitUnit, damageUnit, damageSpecialUnit or their ammunition forms, tryMeleeAttack, tryPsiAttackItem, tryPsiAttackUnit, reactionWeaponAction, reactionUnitAction, reactionUnitReaction, aiCalculateTargetWeight, awardExperience or healUnit); script bindings in battle arrive with Phase 7 branch 8.");
 
@@ -52,9 +49,6 @@ internal static class BattleFlowReasons
 
     internal static readonly CampaignReason CreationScriptUnsupported = new("battle.creation-script-unsupported",
         "A unit or item the battle can bring into play binds a creation script (an armor's createUnit or an item's createItem, or a global event of createUnit, createItem or applySoldierBonuses), which the reference runs where it creates a unit or an item; the creation scripts arrive with Phase 7 branch 8.");
-
-    internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
-        "A unit's time, energy, health, mana, morale or stun recovery is scripted (the armor's or a soldier bonus's, or a global event); recovery scripts arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason ReturnFromMissionScriptUnsupported = new("battle.return-from-mission-script-unsupported",
         "A soldier's armor, or a global event of the rules, binds a returnFromMissionUnit script, which the debriefing runs for each soldier who comes back; script bindings in battle arrive with Phase 7 branch 8.");

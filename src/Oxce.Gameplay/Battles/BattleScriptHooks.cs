@@ -40,14 +40,18 @@ internal sealed partial class BattleScriptHooks : IBattleHooks
     private readonly BattleScriptRunner _runner;
     private readonly Dictionary<string, BattleScript?> _byArmor = new(StringComparer.Ordinal);
 
-    private BattleScriptHooks(BattleScriptRunner runner) => _runner = runner;
+    private BattleScriptHooks(BattleScriptRunner runner)
+    {
+        _runner = runner;
+        _bonusEvents = [.. BonusFamilies.Select(family => runner.Plan(family.Parser) is not null)];
+    }
 
     /// <summary>The hooks that run the content's visibility scripts, or null when it has none.</summary>
     public static BattleScriptHooks? For(RuntimeContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
         var runner = new BattleScriptRunner(content);
-        return Binds(runner, Parser, "armors") || CombatFamilies.Any(family => Binds(runner, family.Parser, family.Section)) ? new BattleScriptHooks(runner) : null;
+        return Binds(runner, Parser, "armors") || CombatFamilies.Any(family => Binds(runner, family.Parser, family.Section)) || BindsStatBonus(runner) ? new BattleScriptHooks(runner) : null;
     }
 
     private static bool Binds(BattleScriptRunner runner, string parser, string section) =>

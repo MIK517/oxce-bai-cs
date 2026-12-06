@@ -340,12 +340,10 @@ internal sealed partial class BattleState
             // oxceTogglePersonalLightType keeps it.
             battle.StartPersonalLighting(BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions).TogglePersonalLightType,
                 campaign?.TogglePersonalLight);
+            // The lighting reads stat bonuses (a flare's glow), which run the content's scripts, so the hooks are installed before it.
+            if (BattleScriptHooks.For(content) is { } scripts) battle.Hooks = scripts;
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
-            if (sees)
-            {
-                if (BattleScriptHooks.For(content) is { } scripts) battle.Hooks = scripts;
-                battle.RecalculateFov();
-            }
+            if (sees) battle.RecalculateFov();
         }
         catch (Exception failure) when (failure is InvalidOperationException or MapGenerationException)
         {

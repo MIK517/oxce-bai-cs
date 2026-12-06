@@ -29,12 +29,11 @@ internal sealed partial class BattleState
             BattleActionType.Use => accuracy.Use,
             _ => 0,
         };
-        return psi + Hooks.StatBonus(BattleStatBonusKind.Accuracy, attack.Attacker, weapon, weapon.BattleRule.Combat.StatBonuses.Accuracy.Evaluate(attack.Attacker));
+        return psi + AttackBonus(BattleStatBonusKind.Accuracy, weapon.ItemType, weapon.BattleRule.Combat.StatBonuses.Accuracy, attack.Attacker, weapon, attack.Type, 0, attack.DamageItem);
     }
 
     /// <summary>Armor::getPsiDefence(unit): the armor's psi defence bonus for the unit.</summary>
-    private int PsiDefence(BattleUnit unit) =>
-        Hooks.StatBonus(BattleStatBonusKind.PsiDefence, unit, null, ArmorOf(unit).StatBonuses.PsiDefence.Evaluate(unit));
+    private int PsiDefence(BattleUnit unit) => ArmorBonus(BattleStatBonusKind.PsiDefence, unit, ArmorOf(unit).StatBonuses.PsiDefence);
 
     /// <summary>
     /// TileEngine::psiAttackCalculate: the success of a psi attack on a victim (0 or less fails). The attacker's psi accuracy and a roll of 0 to 55, against 30 plus the victim's

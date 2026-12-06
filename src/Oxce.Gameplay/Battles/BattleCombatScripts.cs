@@ -7,9 +7,9 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
-/// What the combat code (Phase 7 branch 5) would run scripts for. The stat bonuses of items and armors are evaluated natively as
-/// <see cref="RuleStatBonus"/> when written as coefficients; the combat hooks and any bonus written as code are tactical script bindings
-/// (Phase 7 branch 8), so a battle that binds one is refused at the briefing, at the first turn and for every command of a running battle (a loaded battle still loads).
+/// What the combat code (Phase 7 branch 5) would run scripts for. The stat bonuses of items and armors run on the hooks since Phase 7 branch 8 S5 (<see cref="BattleScriptHooks.StatBonus"/>);
+/// the combat hooks still unbound are tactical script bindings (Phase 7 branch 8), so a battle that binds one is refused at the briefing, at the first turn and for every command of a
+/// running battle (a loaded battle still loads).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -18,15 +18,6 @@ internal sealed partial class BattleState
 
     /// <summary>The item-side combat hooks still unbound, owned by items: the ammunition forms of the hit and damage hooks.</summary>
     private static readonly string[] CombatItemHooks = ["hitUnitAmmo", "damageUnitAmmo", "damageSpecialUnitAmmo"];
-
-    /// <summary>The stat bonus parsers of an item (<c>RuleItem</c>) and of an armor (<c>psiDefence</c> and <c>meleeDodge</c>).</summary>
-    private static readonly string[] ItemBonusParsers =
-    [
-        "damageBonusBonusStats", "meleeBonusBonusStats", "accuracyMultiplierBonusStats", "meleeMultiplierBonusStats", "throwMultiplierBonusStats",
-        "closeQuartersMultiplierBonusStats",
-    ];
-
-    private static readonly string[] ArmorBonusParsers = ["psiDefenceBonusStats", "meleeDodgeBonusStats"];
 
     /// <summary>
     /// The armors and item types a command of the battle can bring into play, computed from the rules: the armors and spawn units (<c>BattleUnit::_spawnUnit</c>,
@@ -132,8 +123,8 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// A combat script or a stat bonus written as code that the battle's units or items would run, or a global event of either: refused with
-    /// <c>battle.combat-script-unsupported</c> or <c>battle.stat-bonus-script-unsupported</c> (null when none). Armors and items are those of the battle and
+    /// A combat script that the battle's units or items would run, or a global event of one: refused with
+    /// <c>battle.combat-script-unsupported</c> (null when none). Armors and items are those of the battle and
     /// everything a command can create from them (<see cref="ReachableRules"/>). (A firearm that takes a psi amplifier as ammunition fires a psi attack
     /// since S13 of branch 6 and is no longer refused.)
     /// </summary>
@@ -144,7 +135,6 @@ internal sealed partial class BattleState
     {
         if (CombatUnitHooks.Concat(CombatItemHooks).Any(parser => HasEventPlan(content, parser))) return BattleFlowReasons.CombatScriptUnsupported;
         if (SkillScriptRefusal(content)) return BattleFlowReasons.CombatScriptUnsupported;
-        if (ItemBonusParsers.Concat(ArmorBonusParsers).Any(parser => HasEventPlan(content, parser))) return BattleFlowReasons.StatBonusScriptUnsupported;
         var unitHooks = new HashSet<string>(CombatUnitHooks, StringComparer.Ordinal);
         var itemHooks = new HashSet<string>(CombatItemHooks, StringComparer.Ordinal);
         var armorsWithHooks = new HashSet<string>(StringComparer.Ordinal);
@@ -154,22 +144,11 @@ internal sealed partial class BattleState
             if (artifact.OwnerSection == "armors" && unitHooks.Contains(artifact.ParserName)) armorsWithHooks.Add(artifact.OwnerId);
             else if (artifact.OwnerSection == "items" && itemHooks.Contains(artifact.ParserName)) itemsWithHooks.Add(artifact.OwnerId);
         }
-        var rules = content.RuntimeRules;
-        var armorBonus = false;
-        var itemBonus = false;
         var (armorIds, itemTypes) = reachable;
         foreach (var armorId in armorIds)
-        {
             if (armorsWithHooks.Contains(armorId)) return BattleFlowReasons.CombatScriptUnsupported;
-            armorBonus |= rules.TryGetBattleArmor(armorId, out var armor) &&
-                (armor.StatBonuses.PsiDefence.IsScript || armor.StatBonuses.MeleeDodge.IsScript);
-        }
         foreach (var itemType in itemTypes)
-        {
             if (itemsWithHooks.Contains(itemType)) return BattleFlowReasons.CombatScriptUnsupported;
-            itemBonus |= rules.TryGetBattleItem(itemType, out var rule) && rule.Combat.StatBonuses.AnyScript;
-        }
-        if (armorBonus || itemBonus) return BattleFlowReasons.StatBonusScriptUnsupported;
         return null;
     }
 
@@ -203,28 +182,7 @@ internal sealed partial class BattleState
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         var reachable = ReachableRules(content.RuntimeRules);
-        return CombatScriptRefusal(content, reachable) ?? HealthRecoveryScriptRefusal(content, reachable.Armors) ?? CreationScriptRefusal(content, reachable);
-    }
-
-    /// <summary>
-    /// A hit reads the target's health recovery (<see cref="HasNegativeHealthRegen"/>, for the murderer rule): an armor of the battle written as code, a soldier bonus of a
-    /// soldier in it written as code, or the global events of the health recovery; the reference runs them, and recovery scripts are branch 8's. The soldiers come from
-    /// <paramref name="soldiers"/> (the briefing's and the first turn's campaign) or the link.
-    /// </summary>
-    internal CampaignReason? HealthRecoveryScriptRefusal(RuntimeContent content, HashSet<string> armors, Func<int, BattleSoldier?>? soldiers = null)
-    {
-        var rules = content.RuntimeRules;
-        if (HasEventPlan(content, "healthRecoveryBonusStats")) return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-        foreach (var armorId in armors)
-            if (rules.TryGetBattleArmor(armorId, out var armor) && armor.StatBonuses.Recovery.Health.IsScript) return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-        foreach (var unit in _units)
-        {
-            if (unit.SoldierId is not { } soldierId || (soldiers is null ? CampaignLink?.SoldierOf(soldierId) : soldiers(soldierId)) is not { } soldier) continue;
-            foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
-                if (HasEventPlan(content, "healthSoldierRecoveryBonusStats") || RequiredRules.SoldierBonuses[bonus].Value.Recovery.Health.IsScript)
-                    return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-        }
-        return null;
+        return CombatScriptRefusal(content, reachable) ?? CreationScriptRefusal(content, reachable);
     }
 }
 

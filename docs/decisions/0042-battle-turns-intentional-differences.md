@@ -71,8 +71,8 @@ with `battle.outcome-unsupported`, which branch 7 retires. Nothing the reference
 ground, thrown by nobody) would fault the reference. The port makes it a failed psi attack (no draw, no change, no event). A mind controlled unit is commanded through its attacker's controller (the plan's
 rule: ownership follows), which the reference has no notion of; its own controller is kept in `HomeController` (saved in the port block with the controller) and comes back with its faction at its own side's
 turn. The result infobox (`psiAttackMessage`) and the animation are presentation: the events `UnitPsiAttacked` and `UnitMindControlled` say what happened.
-A successful mind control recovers the victim's time units and energy (`recoverTimeUnits`), which runs the recovery bonuses of its armor and soldier bonuses and the four global recovery events: those written as script code are branch 8's, so
-the command gate refuses a mind control (not a psi amp's use line, which never reaches `psiAttack`; a sleeping unit's wake-up recovery is not counted) with `battle.turn-recovery-script-unsupported` before any change when a unit in play would run one, as the turn change does. The victim's psi strength trains under
+A successful mind control recovers the victim's time units and energy (`recoverTimeUnits`), which runs the recovery bonuses of its armor and soldier bonuses and the global recovery events: those written as script code run on the battle's script hooks since branch 8 S5 (the command gate that
+refused a mind control with `battle.turn-recovery-script-unsupported`, as the turn change did, is retired). The victim's psi strength trains under
 `allowPsiStrengthImprovement`, which the battle reads from the campaign's option of the same name (saved, and fixed by a mod's `fixedUserOptions`) as the labs do. A battle command exists only on X-COM's turn (`SelectionAvailable`), so no
 hostile or neutral attacker reaches `PsiAttackAction` and its knowledge of the target (`AIModule::validTarget` in `primaryAction`) is the AI's psi, S20 and S23.
 

@@ -93,13 +93,8 @@ public sealed class BattleCreationScriptTests
         Assert.Equal("battle.new-turn-script-unsupported", Code(newTurnBattle.TurnEndRefusal(newTurn.Content, link)));
         var (hit, hitBattle) = Briefing("hitUnit");
         Assert.Equal("battle.combat-script-unsupported", Code(hitBattle.ScriptRefusal(hit.Content)));
-        var (bonus, bonusBattle) = Briefing("damageBonusBonusStats");
-        Assert.Equal("battle.stat-bonus-script-unsupported", Code(bonusBattle.ScriptRefusal(bonus.Content)));
         var (returning, returningBattle) = Briefing("returnFromMissionUnit");
         Assert.Equal("battle.return-from-mission-script-unsupported", Code(BattleDebriefing.Refusal(returning, returningBattle)));
-        var (recovery, recoveryBattle) = Briefing("moraleRecoveryBonusStats");
-        recoveryBattle.Side = BattleFaction.Neutral;
-        Assert.Equal("battle.turn-recovery-script-unsupported", Code(recoveryBattle.TurnEndRefusal(recovery.Content, BattleRestoreCampaign.From(recovery))));
     }
 
     [Fact]

@@ -18,20 +18,16 @@ internal sealed partial class BattleState
     private const int MeleeOriginHeightReduction = 4;
     private const int BurnFloorIgnitePower = 15;
 
-    /// <summary>RuleItem::getMeleeBonus(attack): the item's melee power with the bonus of the attacker (a bonus written as code is refused at the briefing).</summary>
+    /// <summary>RuleItem::getMeleeBonus(attack): the item's melee power with the bonus of the attacker (a bonus written as code runs on the hooks).</summary>
     private int MeleeBonus(BattleItem item, in BattleAttack attack)
     {
-        var rule = item.Rule;
-        var bonus = item.BattleRule.Combat.StatBonuses.Melee;
-        var power = bonus.IsScript ? rule.MeleePower : bonus.Evaluate(attack.Attacker, rule.MeleePower);
-        return Hooks.StatBonus(BattleStatBonusKind.MeleeBonus, attack.Attacker, item, power);
+        return AttackBonus(BattleStatBonusKind.MeleeBonus, item.ItemType, item.BattleRule.Combat.StatBonuses.Melee, attack.Attacker, attack.Weapon, attack.Type, item.Rule.MeleePower, attack.DamageItem);
     }
 
     /// <summary>Armor::getMeleeDodge(unit): the armor's dodge bonus for the unit.</summary>
     private int MeleeDodge(BattleUnit unit)
     {
-        var bonus = ArmorOf(unit).StatBonuses.MeleeDodge;
-        return Hooks.StatBonus(BattleStatBonusKind.MeleeDodge, unit, null, bonus.Evaluate(unit));
+        return ArmorBonus(BattleStatBonusKind.MeleeDodge, unit, ArmorOf(unit).StatBonuses.MeleeDodge);
     }
 
     /// <summary>TileEngine::getArcDirection: the angle between two directions, 0 for the same to 4 for opposite.</summary>

@@ -639,52 +639,68 @@ public sealed class BattleFirstTurnTests
         Assert.Equal(1, campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer)!.Turn);
     }
 
-    private static string RecoveryEvent(string parser) => Rules + "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          return;\n"
-        .Replace("PARSER", parser, StringComparison.Ordinal);
-
-    [Theory]
-    [InlineData("timeRecoveryBonusStats")]
-    [InlineData("energyRecoveryBonusStats")]
-    public void ATimeOrEnergyRecoveryEventRefusesTheConfirmation(string parser)
+    /// <summary>The soldier's time units and energy after the first turn of a battle in <paramref name="rules"/> (its soldiers with <paramref name="bonus"/>, if any), from 0 time units and 1 energy.</summary>
+    private static (int TimeUnits, int Energy) FirstTurnRecovery(string rules, string? bonus = null)
     {
-        var (campaign, _) = Begun(RecoveryEvent(parser));
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
-    }
-
-    [Theory]
-    [InlineData("timeSoldierRecoveryBonusStats")]
-    [InlineData("energySoldierRecoveryBonusStats")]
-    public void ASoldierRecoveryEventRefusesASoldierWithABonusThatPreparesItsFirstTurnOrWakesAndNoOtherSoldier(string parser)
-    {
-        // The soldiers have no bonus (a soldier bonus is defined and a commendation is cleared), so the event is no concern at the confirmation.
-        var rules = RecoveryEvent(parser) + "soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: 1}}\n";
-        var (campaign, _) = Requested(rules, adjust: static snapshot => snapshot with
+        var (campaign, _) = Requested(rules, adjust: snapshot => bonus is null ? snapshot : snapshot with
         {
-            Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with
+            Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(soldier => soldier with
             {
-                Personal = soldier.Personal! with { TransformationBonuses = new Dictionary<string, int>(), Commendations = [] },
+                Personal = soldier.Personal! with { TransformationBonuses = new Dictionary<string, int> { [bonus] = 1 } },
             })] }, .. snapshot.Bases.Skip(1)],
         });
         Started(campaign);
         Event<BriefingOpened>(campaign, new BeginBriefing("UFO-1", "SHIP"));
         Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
-        var battle = Battle(campaign);
-        var content = campaign.Content;
-        var plain = BattleRestoreCampaign.From(campaign);
-        var bonus = plain with
-        {
-            Soldiers = id => plain.Soldiers(id) is { } found
-                ? found with { Personal = found.Personal with { TransformationBonuses = new Dictionary<string, int> { ["BONUS_TEST"] = 1 } } }
-                : null,
-        };
-        // The first turn: X-COM's live soldiers prepare it.
-        Assert.Null(battle.FirstTurnRefusal(content, plain));
-        Assert.Equal("battle.turn-recovery-script-unsupported", battle.FirstTurnRefusal(content, bonus)?.Code);
-        // A soldier that only wakes up, while no unit begins its turn (the aliens' turn ends: the neutral side has nobody).
-        Soldier(battle).Status = BattleUnitStatus.Unconscious;
-        battle.Side = BattleFaction.Hostile;
-        Assert.Null(battle.TurnEndRefusal(content, plain));
-        Assert.Equal("battle.turn-recovery-script-unsupported", battle.TurnEndRefusal(content, bonus)?.Code);
+        var soldier = Soldier(Battle(campaign));
+        soldier.TimeUnits = 0;
+        soldier.Energy = 1;
+        Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
+        return (soldier.TimeUnits, soldier.Energy);
+    }
+
+    [Fact]
+    public void AnArmorsRecoveryWrittenAsCodeRunsAtTheFirstTurnAsItsCoefficientsDo()
+    {
+        var (_, probed) = Begun();
+        var armor = Soldier(probed).ArmorId;
+        string Armor(string recovery) => Rules.Replace("\narmors:\n", $"\narmors:\n  - type: {armor}\n    recovery: {recovery}\n", StringComparison.Ordinal);
+        var coefficients = FirstTurnRecovery(Armor("{time: {flatOne: 7}, energy: {flatOne: 3}}"));
+        Assert.Equal((7, 3), (coefficients.TimeUnits, coefficients.Energy - 1));
+        Assert.Equal(coefficients, FirstTurnRecovery(Armor("{time: \"add bonus 7; return bonus;\", energy: \"add bonus 3; return bonus;\"}")));
+        // The script reads the external bonus (what the soldier's bonuses summed, 0 here).
+        Assert.Equal((0, 1), FirstTurnRecovery(Armor("{time: \"mul bonus 5; return bonus;\", energy: \"mul bonus 5; return bonus;\"}")));
+    }
+
+    private static string RecoveryEventOf(string parser, string code, int offset = 1) =>
+        "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: OFFSET\n        code: |\n          CODE\n"
+            .Replace("PARSER", parser, StringComparison.Ordinal).Replace("OFFSET", offset.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("CODE", code, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("timeRecoveryBonusStats")]
+    [InlineData("energyRecoveryBonusStats")]
+    public void ATimeOrEnergyRecoveryEventRunsAroundTheArmorsRecoveryAtTheFirstTurn(string parser)
+    {
+        var plain = FirstTurnRecovery(Rules);
+        var cut = FirstTurnRecovery(Rules + RecoveryEventOf(parser, "set bonus 0; return bonus;"));
+        Assert.Equal(parser.StartsWith("time", StringComparison.Ordinal) ? (0, plain.Energy) : (plain.TimeUnits, 1), cut);
+        // An event before the armor's coefficients reads the external bonus (0) and the coefficients then add their terms to what it left.
+        Assert.Equal(plain, FirstTurnRecovery(Rules + RecoveryEventOf(parser, "set bonus 0; return bonus;", offset: -1)));
+    }
+
+    [Theory]
+    [InlineData("timeSoldierRecoveryBonusStats")]
+    [InlineData("energySoldierRecoveryBonusStats")]
+    public void ASoldierRecoveryEventRunsForEachBonusOfTheSoldier(string parser)
+    {
+        // The event runs once for each bonus of the soldier (the fixture's soldier has its commendation's besides): it adds 4 to what each recovers in the parser's stat.
+        const string Bonus = "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: {flatOne: 1}, energy: {flatOne: 1}}\n";
+        var baseline = FirstTurnRecovery(Rules + Bonus, "BONUS_TEST");
+        var with = FirstTurnRecovery(Rules + Bonus + RecoveryEventOf(parser, parser.StartsWith("time", StringComparison.Ordinal) ? "sub bonus 4; return bonus;" : "add bonus 4; return bonus;"), "BONUS_TEST");
+        if (parser.StartsWith("time", StringComparison.Ordinal)) // The baseline's recovery of 1 is clamped at the maximum, so the two bonuses' (1 - 4) + (0 - 4) leave the maximum less 7.
+            Assert.Equal(baseline.TimeUnits - 7, with.TimeUnits);
+        else Assert.Equal(baseline.Energy + 8, with.Energy);
     }
 
     [Fact]
@@ -928,18 +944,6 @@ public sealed class BattleFirstTurnTests
         var rules = Rules.Replace("\narmors:\n", "\narmors:\n  - type: UNUSED_ARMOR\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]\n    scripts:\n      newTurnUnit: |\n        return;\n", StringComparison.Ordinal);
         Assert.NotEqual(Rules, rules);
         Event<BattleFirstTurnStarted>(ToInventory(rules), new StartFirstTurn());
-    }
-
-    [Fact]
-    public void AScriptedRecoveryRefusesTheBriefingsConfirmation()
-    {
-        var (_, probed) = Begun();
-        var armor = Soldier(probed).ArmorId;
-        var rules = Rules.Replace("\narmors:\n", $"\narmors:\n  - type: {armor}\n    recovery: {{time: \"return bonus;\"}}\n", StringComparison.Ordinal);
-        Assert.NotEqual(Rules, rules);
-        var (campaign, battle) = Begun(rules);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
-        Assert.Equal(BattlePhase.Briefing, battle.Phase);
     }
 
     [Fact]
@@ -1234,11 +1238,11 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void SoldierBonusAndGlobalEventRecoveryAndNewTurnScriptsRefuseTheConfirmation()
+    public void AGlobalEventForTheNewTurnUnitsRefusesTheConfirmationWhereASoldierBonusRecoveryScriptDoesNot()
     {
-        // A soldier bonus the soldier has, with a scripted time recovery.
+        // A soldier bonus the soldier has, with a scripted time recovery, confirms: the first turn runs it.
         var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: \"return bonus;\"}\n";
-        var (campaign, battle) = Requested(rules, adjust: static snapshot => snapshot with
+        var (campaign, _) = Requested(rules, adjust: static snapshot => snapshot with
         {
             Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with
             {
@@ -1246,9 +1250,7 @@ public sealed class BattleFirstTurnTests
             })] }, .. snapshot.Bases.Skip(1)],
         });
         Started(campaign);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
-        Assert.Equal(BattlePhase.Briefing, Battle(campaign).Phase);
-        Assert.NotNull(battle);
+        Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
         // A global event script for the new-turn units.
         var events = Rules + "\nextended:\n  scripts:\n    newTurnUnit:\n      - new: global-turn\n        offset: 1\n        code: |\n          return;\n";
         var (global, _) = Begun(events);

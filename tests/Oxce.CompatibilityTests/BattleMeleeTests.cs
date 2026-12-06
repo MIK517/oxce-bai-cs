@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
@@ -59,8 +60,9 @@ public sealed class BattleMeleeTests
             return UnitResult == int.MinValue ? result : UnitResult;
         }
 
-        public int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value)
+        public int StatBonus(BattleState battle, BattleStatBonusKind kind, string owner, RuleStatBonus bonus, in BattleBonusContext context, int external)
         {
+            var value = bonus.Evaluate(context.Unit, external);
             if (kind is BattleStatBonusKind.MeleeBonus or BattleStatBonusKind.MeleeDodge) Calls.Add($"{kind} {value}");
             return kind == BattleStatBonusKind.MeleeBonus ? value + 5 : value;
         }

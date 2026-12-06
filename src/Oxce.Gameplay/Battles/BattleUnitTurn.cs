@@ -57,8 +57,8 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// BattleUnit::updateUnitStats. The soldier's bonuses are summed first (from the state before any change); the armor's bonus then reads the
-    /// state as the previous stat left it, as the reference's argument evaluation does. A bonus written as script code throws: the gates refuse such
-    /// battles beforehand (<see cref="RecoveryScriptRefusal"/>).
+    /// state as the previous stat left it, as the reference's argument evaluation does. A bonus written as code, and the global events of its parser, run
+    /// through the hooks (<see cref="IBattleHooks.StatBonus"/>).
     /// </summary>
     internal void UpdateUnitStats(BattleUnit unit, bool tuAndEnergy, bool rest, UnitEquipment equipment, BattleRestoreCampaign? campaign)
     {
@@ -72,8 +72,9 @@ internal sealed partial class BattleState
             foreach (var bonus in bonuses)
             {
                 var rule = RequiredRules.SoldierBonuses[bonus].Value.Recovery;
-                tuRecovery += rule.Time.Evaluate(unit);
-                energyRecovery += rule.Energy.Evaluate(unit);
+                var name = RequiredRules.SoldierBonuses.GetExternalId(bonus);
+                tuRecovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierTimeRecovery, unit, name, rule.Time);
+                energyRecovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierEnergyRecovery, unit, name, rule.Energy);
             }
         if (rest)
         {
@@ -82,26 +83,27 @@ internal sealed partial class BattleState
                 foreach (var bonus in bonuses)
                 {
                     var rule = RequiredRules.SoldierBonuses[bonus].Value.Recovery;
-                    healthRecovery += rule.Health.Evaluate(unit);
-                    manaRecovery += rule.Mana.Evaluate(unit);
-                    moraleRecovery += rule.Morale.Evaluate(unit);
-                    stunRecovery += rule.Stun.Evaluate(unit);
+                    var name = RequiredRules.SoldierBonuses.GetExternalId(bonus);
+                    healthRecovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierHealthRecovery, unit, name, rule.Health);
+                    manaRecovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierManaRecovery, unit, name, rule.Mana);
+                    moraleRecovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierMoraleRecovery, unit, name, rule.Morale);
+                    stunRecovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierStunRecovery, unit, name, rule.Stun);
                 }
-            PrepareHealth(unit, armor, recovery.Health.Evaluate(unit, healthRecovery));
-            PrepareMana(unit, recovery.Mana.Evaluate(unit, manaRecovery));
-            PrepareMorale(unit, armor, recovery.Morale.Evaluate(unit, moraleRecovery));
-            PrepareStun(unit, recovery.Stun.Evaluate(unit, stunRecovery));
+            PrepareHealth(unit, armor, ArmorBonus(BattleStatBonusKind.HealthRecovery, unit, recovery.Health, healthRecovery));
+            PrepareMana(unit, ArmorBonus(BattleStatBonusKind.ManaRecovery, unit, recovery.Mana, manaRecovery));
+            PrepareMorale(unit, armor, ArmorBonus(BattleStatBonusKind.MoraleRecovery, unit, recovery.Morale, moraleRecovery));
+            PrepareStun(unit, ArmorBonus(BattleStatBonusKind.StunRecovery, unit, recovery.Stun, stunRecovery));
         }
         if (tuAndEnergy)
         {
-            PrepareTimeUnits(unit, recovery.Time.Evaluate(unit, tuRecovery), equipment);
-            PrepareEnergy(unit, recovery.Energy.Evaluate(unit, energyRecovery));
+            PrepareTimeUnits(unit, ArmorBonus(BattleStatBonusKind.TimeRecovery, unit, recovery.Time, tuRecovery), equipment);
+            PrepareEnergy(unit, ArmorBonus(BattleStatBonusKind.EnergyRecovery, unit, recovery.Energy, energyRecovery));
         }
     }
 
     /// <summary>
-    /// BattleUnit::hasNegativeHealthRegen: a living unit whose armor's health recovery, with its soldier bonuses' summed first, is below zero. A recovery written as script
-    /// code throws: the command gate refuses such battles beforehand (<see cref="HealthRecoveryScriptRefusal"/>).
+    /// BattleUnit::hasNegativeHealthRegen: a living unit whose armor's health recovery, with its soldier bonuses' summed first, is below zero (the recovery scripts run, as in
+    /// <see cref="UpdateUnitStats"/>).
     /// </summary>
     internal bool HasNegativeHealthRegen(BattleUnit unit)
     {
@@ -109,8 +111,9 @@ internal sealed partial class BattleState
         var healthRecovery = 0;
         if (unit.SoldierId is { } soldierId && CampaignLink?.SoldierOf(soldierId) is { } soldier)
             foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
-                healthRecovery += RequiredRules.SoldierBonuses[bonus].Value.Recovery.Health.Evaluate(unit);
-        return ArmorOf(unit).StatBonuses.Recovery.Health.Evaluate(unit, healthRecovery) < 0;
+                healthRecovery += SoldierBonusRecovery(BattleStatBonusKind.SoldierHealthRecovery, unit, RequiredRules.SoldierBonuses.GetExternalId(bonus),
+                    RequiredRules.SoldierBonuses[bonus].Value.Recovery.Health);
+        return ArmorBonus(BattleStatBonusKind.HealthRecovery, unit, ArmorOf(unit).StatBonuses.Recovery.Health, healthRecovery) < 0;
     }
 
     /// <summary>BattleUnit::prepareTimeUnits: the recovery added (up to the maximum), cut by encumbrance and by 10% per fatal wound of a leg.</summary>
