@@ -965,24 +965,25 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void ALoadedBattleKeepsAPanicPendingWhenAScriptItCannotRunIsDeclared()
+    public void ALoadedBattleKeepsAPanicPendingWhileAGateRefusesItsCommands()
     {
-        // The load's panics are gated like a command: an armor's creation script is refused, so the soldier's flight (a shot or a step that would run the script the
-        // reference runs) waits, and every command is refused until the battle can run it.
-        // The hook sits on an armor no unit wears at the start, so the battle starts; a second alien that wears it joins before the save.
-        var arena = Hosted(more: static rules => Replaced(rules, "  - type: VEHICLE_ARMOR\n", "  - type: VEHICLE_ARMOR\n    scripts:\n      createUnit: |\n        return;\n"));
-        var civilian = new BattleUnit(BattleState.MaximumSoldierId + 41, BattleFaction.Hostile, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = "VEHICLE_ARMOR", ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
-        arena.Battle.AddUnit(civilian);
-        arena.Battle.SetTile(civilian, At(20, 20));
-        arena.Battle.Turn = 2;
-        arena.Soldier.Status = BattleUnitStatus.Panicking;
-        arena.Soldier.TimeUnits = 40;
-        var restored = Reload(arena);
+        // The load's panics are gated like a command: a mod that fixes the autoCombat option under the save is refused, so the soldier's flight waits, and every command is
+        // refused until the battle can play it.
+        // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the test of the unplayed options makes it)
+        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
+        BattleStartTests.Started(campaign);
+        var held = BattleStartTests.Battle(campaign);
+        held.Phase = BattlePhase.InProgress;
+        held.Turn = 2;
+        var panicking = held.Units.First(static unit => unit.Faction == BattleFaction.Player);
+        panicking.Status = BattleUnitStatus.Panicking;
+        panicking.TimeUnits = 40;
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
         var battle = BattleStartTests.Battle(restored);
-        var soldier = battle.Units.Single(static unit => unit.Faction == BattleFaction.Player);
+        var soldier = battle.Units.Single(unit => unit.Id == panicking.Id);
         Assert.True(battle.PanicsPending);
-        Assert.Equal((BattleUnitStatus.Panicking, 40, At(10, 10)), (soldier.Status, soldier.TimeUnits, soldier.Position));
-        Assert.Equal("battle.creation-script-unsupported", Refusal(restored.Execute(new EndTurn(soldier.Id))));
+        Assert.Equal((BattleUnitStatus.Panicking, 40), (soldier.Status, soldier.TimeUnits));
+        Assert.Equal("battle.auto-combat-unsupported", Refusal(restored.Execute(new EndTurn(soldier.Id))));
     }
 
     [Fact]

@@ -65,6 +65,11 @@ public static class RuntimeRuleLinker
         var armorHandles = Handles<ArmorRuleFamily, ArmorRule>(generation, content.PersonnelTactical.Armors);
         var unitHandles = Handles<UnitRuleFamily, UnitRule>(generation, content.PersonnelTactical.Units);
         var skillHandles = Handles<SkillRuleFamily, SkillRule>(generation, content.PersonnelTactical.Skills);
+        // Mod::loadAll: "check unique listOrder" throws for two soldier bonuses of one list order (Soldier::getBonuses sorts by it).
+        var bonusOrders = new HashSet<int>();
+        foreach (var bonus in content.PersonnelTactical.Bonuses.Rules)
+            if (!bonusOrders.Add(bonus.Value.ListOrder))
+                Report("soldierBonuses", bonus.Id, "listOrder", bonus.Value.ListOrder.ToString(CultureInfo.InvariantCulture), "List order for soldier bonus types must be unique!", bonus.LastUpdateSource);
         var researchHandles = Handles<ResearchRuleFamily, ResearchRule>(generation, content.EquipmentProduction.Research);
         var manufactureHandles = Handles<ManufactureRuleFamily, ManufactureRule>(generation, content.EquipmentProduction.Manufacture);
         var eventHandles = Handles<EventRuleFamily, EventRule>(generation, content.MissionEvents.Events);

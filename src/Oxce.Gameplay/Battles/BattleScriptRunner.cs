@@ -7,9 +7,6 @@ using Oxce.Scripting.Runtime;
 
 namespace Oxce.Gameplay.Battles;
 
-/// <summary>A program a battle gate checks, and what it came from.</summary>
-internal readonly record struct BattleScriptProgramRef(ScriptProgram Program, string Source);
-
 /// <summary>
 /// The one runner of every tactical script (Phase 7 branch 8 S1, <c>ScriptWorker::execute</c> with global events, <c>Script.h:781-807</c>): the owner's script of a
 /// parser (an armor's, an item's, a skill's or a soldier bonus's) or the parser's default script (the identity when it has none) when only events are bound, the mods' global events of the parser before and
@@ -70,21 +67,6 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
     {
         var plan = Content.EventPlans.FirstOrDefault(candidate => candidate.ParserName == parser)?.Plan;
         return plan is { Count: > 0 } ? plan : null;
-    }
-
-    /// <summary>
-    /// Every program of <paramref name="parser"/> that can run for an owner of <paramref name="owners"/> (those of the section the gate looks at), with what it
-    /// came from: the global events and the owners' scripts.
-    /// </summary>
-    public static IEnumerable<BattleScriptProgramRef> Programs(RuntimeContent content, string parser, string section, HashSet<string> owners)
-    {
-        var plan = content.EventPlans.FirstOrDefault(candidate => candidate.ParserName == parser)?.Plan;
-        if (plan is { Count: > 0 })
-            foreach (var global in plan.Before.Concat(plan.After))
-                yield return new(global.Program, "the global event " + global.Name);
-        foreach (var artifact in content.Scripts)
-            if (artifact.OwnerSection == section && artifact.ParserName == parser && owners.Contains(artifact.OwnerId))
-                yield return new(artifact.Program, $"the script of {artifact.OwnerId} ({section})");
     }
 
     /// <summary>The parser's default script (<c>setDefault</c>, such as the item's roll of <c>tryMeleeAttackItem</c>), which the reference runs for an owner with no script of its own; null when it has none.</summary>

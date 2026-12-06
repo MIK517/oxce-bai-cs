@@ -52,6 +52,8 @@ sub-sequence either; S4 moves it into the default item script's place with this 
 
 ## Creation scripts stay refused until S9 (S1)
 
+*S9 ran them and retired the refusal (the section "The creation scripts (S9)" below); the text that follows records the interim.*
+
 `SavedBattleGame::initUnit` and `initItem` run the armor's `createUnit`, the item's `createItem` and the mods' global events of
 `createUnit`, `createItem` and `applySoldierBonuses` wherever the reference creates a unit or an item (S9 lists every caller). The
 port ran them nowhere, with no refusal, so a battle that bound one played on without them. `battle.creation-script-unsupported`
@@ -185,3 +187,14 @@ The 20 bonus parsers run on `BattleScriptRunner` like the rest. The decisions of
 - **A snapshot of the units and the items.** The reference walks its vectors while a script runs, so a script that added or removed one would invalidate the iterator (undefined behaviour). The port visits the units and the items as they stood when the loop began. A unit or item a script took out of the game stays in the snapshot and is skipped at its visit if it is ignored by then, as the reference's check at the visit does.
 - **No preview.** The reference's early return for a deployment preview (`_isPreview`) has no counterpart: the port has no preview battle.
 - **The scripts have no outputs**, so they act only by writing the battle. A script that takes a unit out is met by the casualty check the end of turn already runs after `newTurnUpdateScripts`; at the first turn the unconscious wake-up and the infection follow the scripts as in the reference.
+
+## The creation scripts (S9)
+
+`createUnit` (the armor), `applySoldierBonuses` (each soldier bonus of a soldier's unit) and `createItem` (the item's rules) run on `BattleScriptRunner` (`BattleCreationHooks.cs`) where `SavedBattleGame::initUnit` and `initItem` run them, which in the port is `UnitEquipment.InitUnit`, `CreateItemForUnit`, `CreateItemForTile`, `AddSpecialWeapon` and the corpse and spawned-item sites. The interim `battle.creation-script-unsupported` of S1 is retired. The decisions:
+
+- **A soldier bonus owns a script.** `soldierBonuses` is a script-owning section of group `soldier` in the loader (the section the reference loads at `RuleSoldierBonus.cpp:67`), so the `OXCE-MOD-0027` refusal of `scripts:` under `soldierBonuses` is gone. The bonuses run in `Soldier::getBonuses`' order (by list order), where the port keeps a unit's bonuses by name. The reference never reaches a tie: `Mod::loadAll` throws "List order for soldier bonus types must be unique!" (`Mod.cpp:2402`), and the port's runtime linker refuses a mod with two soldier bonuses of one `listOrder` the same way (`OXCE-MOD` runtime link issue on the second bonus), so the order is total.
+- **Initialization order.** As in the reference, `createUnit` runs after the unit's built-in items (`createItem` of each first), then `applySoldierBonuses` for each bonus. A special built-in item runs `createItem` before the unit keeps it as a special weapon (`createItemForUnitSpecialBuiltin` calls `initItem` before the assignment).
+- **A spawned item** (`spawnNewItem`) runs `createItem` with its owner after its previous owner is set (the reference's `createTempItem` and `initItem(newItem, owner)`), where an item made for a tile (`createItemForTile`) runs it with no unit; a corpse runs it with its unit set and no owner.
+- **The battle's stream during generation.** The generator hands the campaign's stream to the battle before the units and items are made, so a script's draws come from the one stream the generator's own draws use. The generator's order is kept for the units and for the items made with them, and for the map blocks' items too: each is created, with its script, as its block is laid down and before its fuse timer's draw, between the map generation's draws, as `loadMAP` does (exact stream parity of a script that draws is a non-goal).
+- **The campaign link is there from the first unit.** The generator, a loaded battle (for the special weapons the load makes) and a next stage's copy each hold the campaign's link while the scripts run, as `getGeoscapeSave` answers through the static game in the reference: a creation script reads the difficulty and the soldier and writes the campaign. The next stage's trial copy has the trial link and is marked a trial copy (the mod's and skills' tags are left alone and the campaign takes no write), so its adoption is the stage's one run of each write.
+- **No preview, no pre-battle armor change.** The reference's `_isPreview` returns have no counterpart, and the pre-battle inventory's `initUnit` (`InventoryState.cpp:496`) has no command to hang on.

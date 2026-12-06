@@ -273,6 +273,11 @@ public sealed partial class BattleScriptBindingTests
         // The stat bonus functions (S5) belong to the bonus parsers' group.
         names.UnionWith(BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, "damageBonusBonusStats").Where(static binding => binding.Name.EndsWith("BonusStats", StringComparison.Ordinal))
             .Select(static binding => binding.Name));
+        // The soldier bonus's own getters (S9) belong to applySoldierBonuses' group, and every one of them is bound.
+        var soldierBonus = BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, "applySoldierBonuses").Where(static binding => binding.Name.StartsWith("RuleSoldierBonus.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(13, soldierBonus.Length);
+        Assert.All(soldierBonus, static binding => Assert.True(BattleScriptBindings.IsBound(binding), binding.Name));
+        names.UnionWith(soldierBonus.Select(static binding => binding.Name));
         // Every bound name is a catalog binding a const visibilityUnit script can call, an editable binding of the write side (S2 and later), or the hidden loop start of a bound list.
         var editable = ReferenceScriptApiCatalog.Instance.Bindings.Where(static binding => binding.Parameters.Any(static parameter => parameter.Type.IsEditableReference))
             .Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);

@@ -39,7 +39,15 @@ internal sealed class UnitEquipment
     {
         SetSpecialWeapon(unit, unitRule, soldierType);
         AddFixedItems(unit, Armor(unit.ArmorId).BuiltInWeapons);
-        if (unitRule is null) return;
+        if (unitRule is not null) AddUnitRuleItems(unit, unitRule, itemLevel);
+        // ModScript::CreateUnit on the armor, then ApplySoldierBonuses on each bonus of a soldier.
+        _battle.Hooks.CreateUnit(_battle, unit);
+        _battle.Hooks.ApplySoldierBonuses(_battle, unit);
+    }
+
+    /// <summary>initUnit's items of the unit's rules: its built-in weapon set of the item level, a weighted one, and a living weapon's.</summary>
+    private void AddUnitRuleItems(BattleUnit unit, RuntimeBattleUnitRule unitRule, int itemLevel)
+    {
         if (unitRule.BuiltInWeaponSets.Count != 0)
             AddFixedItems(unit, unitRule.BuiltInWeaponSets[Math.Min(itemLevel, unitRule.BuiltInWeaponSets.Count - 1)]);
         if (unitRule.WeightedBuiltInWeaponSets.Count != 0)
@@ -72,11 +80,20 @@ internal sealed class UnitEquipment
             return null;
         }
         _battle.AddItem(item);
+        _battle.Hooks.CreateItem(_battle, item, unit);
         return item;
     }
 
-    /// <summary>SavedBattleGame::createItemForTile.</summary>
-    public BattleItem CreateItemForTile(string itemType, BattlePosition? tile) => _battle.AddItemOnTile(NewItem(itemType), tile);
+    /// <summary>
+    /// SavedBattleGame::createItemForTile: the item on the ground of a tile and its <c>createItem</c> script. <paramref name="initialize"/> false leaves the script to the caller (a spawned item
+    /// runs it with its owner, after the previous owner is set).
+    /// </summary>
+    public BattleItem CreateItemForTile(string itemType, BattlePosition? tile, bool initialize = true)
+    {
+        var item = _battle.AddItemOnTile(NewItem(itemType), tile);
+        if (initialize) _battle.Hooks.CreateItem(_battle, item, null);
+        return item;
+    }
 
     /// <summary>The ammunition item RuleItem::getVehicleClipAmmo names for a vehicle weapon, or null.</summary>
     public string? VehicleClipAmmo(string vehicleItem)
@@ -164,6 +181,8 @@ internal sealed class UnitEquipment
         item.OwnerUnitId = unit.Id;
         item.IsSpecialWeapon = true;
         _battle.AddItem(item);
+        // initItem runs before the unit keeps the item as a special weapon.
+        _battle.Hooks.CreateItem(_battle, item, unit);
         if (next < unit.SpecialWeaponIds.Count) unit.SpecialWeaponIds[next] = item.Id;
         else unit.SpecialWeaponIds.Add(item.Id);
         next++;

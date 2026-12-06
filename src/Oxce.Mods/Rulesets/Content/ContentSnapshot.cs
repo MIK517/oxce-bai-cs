@@ -328,6 +328,7 @@ internal sealed class ContentScriptCompiler
             ["armors"] = "unit",
             ["skills"] = "skill",
             ["soldiers"] = "soldier",
+            ["soldierBonuses"] = "soldier",
             ["units"] = "unit",
             ["crafts"] = "craft",
             ["ufos"] = "ufo",

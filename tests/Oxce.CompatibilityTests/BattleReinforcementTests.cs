@@ -87,6 +87,18 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
+    public void AWavesAliensRunTheirArmorsCreateUnitScript()
+    {
+        // addReinforcement's initUnit: the armor's script runs for each unit the wave brings (the arena's own aliens run it too, at the generation).
+        var arena = OpenWith(Wave(Aliens(2)), static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n", "  - type: SMALL_VEHICLE_ARMOR\n    scripts:\n      createUnit: |\n        unit.setMorale 37; return;\n"));
+        var before = arena.Battle.Units.Count;
+        Run(arena, 0, 0, 1, 4, 3, 5, 3, 0, 1, 0, 1, 1, 6, 0);
+        var units = Added(arena, before);
+        Assert.Equal(2, units.Length);
+        Assert.All(units, static unit => Assert.Equal(37, unit.Morale));
+    }
+
+    [Fact]
     public void TheAlertTellsWhetherAWaveThatDeployedHasACustomBriefing()
     {
         // NextTurnState shows its "tell me more" button when a wave that deployed has a briefing with a title (_showBriefing); an empty title is none.
@@ -377,15 +389,6 @@ public sealed class BattleReinforcementTests
         Assert.Equal((0, 1, 1), (picks.Calls[2].Minimum, picks.Calls[2].Maximum, picks.Calls[2].Result));
         Assert.Equal(("CIVILIAN", 2), (Assert.Single(Added(random, count)).UnitType, Added(random, count)[0].Rank));
         Assert.Equal(9, picks.Calls.Count);
-    }
-
-    [Fact]
-    public void AWavesUnitTypesAndItemsAreReachableForTheScriptGatesWhateverTheWavesTurn()
-    {
-        var arena = Open(Wave("{customUnitType: ALIEN, lowQty: 1, highQty: 1, itemSets: [[VEHICLE_B]]}").Replace("turns: [1]", "turns: [99]", StringComparison.Ordinal));
-        Assert.Contains("VEHICLE_B", arena.Battle.ReachableRules(arena.Rules).Items);
-        var plain = Open(Wave(Aliens(1)).Replace("turns: [1]", "turns: [99]", StringComparison.Ordinal));
-        Assert.DoesNotContain("VEHICLE_B", plain.Battle.ReachableRules(plain.Rules).Items);
     }
 
     // ---- the command ----

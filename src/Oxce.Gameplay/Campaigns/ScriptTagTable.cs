@@ -61,6 +61,8 @@ internal sealed class ScriptTagTable
                 owner = rules.Armors[armor].Value;
             if (initial.OwnerSection == "soldiers" && rules.Soldiers.TryGet(initial.OwnerId, out var soldier))
                 owner = rules.Soldiers[soldier].Value;
+            if (initial.OwnerSection == "soldierBonuses" && rules.SoldierBonuses.TryGet(initial.OwnerId, out var bonus))
+                owner = rules.SoldierBonuses[bonus].Value;
             if (initial.OwnerSection == "skills" && rules.Skills.TryGet(initial.OwnerId, out var skill))
                 owner = rules.Skills[skill].Value;
             if (initial.OwnerSection == "countries" && rules.Countries.TryGet(initial.OwnerId, out var country))

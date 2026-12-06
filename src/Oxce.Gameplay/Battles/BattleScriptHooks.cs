@@ -57,9 +57,6 @@ internal sealed partial class BattleScriptHooks : IBattleHooks
     private static bool Binds(BattleScriptRunner runner, string parser, string section) =>
         runner.Plan(parser) is not null || runner.Content.Scripts.Any(artifact => artifact.OwnerSection == section && artifact.ParserName == parser);
 
-    /// <summary>Every program of the content that can run for a unit of <paramref name="armors"/> (the reachable armors' scripts and the events'), with what it came from, for a message.</summary>
-    public static IEnumerable<BattleScriptProgramRef> Programs(RuntimeContent content, HashSet<string> armors) => BattleScriptRunner.Programs(content, Parser, "armors", armors);
-
     public int VisibilityUnit(in BattleVisibilityInputs inputs, int quality)
     {
         var viewer = inputs.Viewer;

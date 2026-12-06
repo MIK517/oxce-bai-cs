@@ -491,6 +491,27 @@ public sealed class BattleGravityTests
     }
 
     [Fact]
+    public void ADeathTrapItemMadeOnTheTileRunsItsCreateItemScriptOnceAndOneAlreadyThereRunsNone()
+    {
+        const string Counter = "\n    scripts:\n      createItem: |\n        var int n; battle_game.getTag n Tag.CALLS; add n 1; battle_game.setTag Tag.CALLS n; return;";
+        static int Calls(Arena arena) => arena.Battle.ScriptValues?.Capture().Sum(static entry => entry.Value) ?? 0;
+        Arena Trapped(bool lying)
+        {
+            var arena = Tall(walkingSoldier: true, more: rules => Replaced(rules, PlainGrenade, PlainGrenade + TrapMelee + Counter) + "\nextended:\n  tags:\n    BattleGame: {CALLS: int}\n");
+            arena.Put(12, 12, 0, BattleTilePart.Floor, DeathTrapFloor);
+            Raise(arena, arena.Soldier, 12, 12, 2);
+            arena.Battle.ApplyGravity(arena.Soldier.Position);
+            if (lying) Drop(arena, "STR_DEATH_TRAP_200", At(12, 12, 0));
+            Assert.Equal(0, Calls(arena));
+            arena.Battle.ResolveFalls();
+            return arena;
+        }
+        // BattlescapeGame::checkForProximityGrenades makes the trap's item on the tile through createItemForTile, whose script runs; an item that lay there is not made again.
+        Assert.Equal(1, Calls(Trapped(lying: false)));
+        Assert.Equal(0, Calls(Trapped(lying: true)));
+    }
+
+    [Fact]
     public void ABigUnitTriggersTheDeathTrapOfAnyOfItsTilesAndTheItemsAroundAllOfThem()
     {
         var trapped = Tall(walkingSoldier: true, bigAlien: true, more: rules => Replaced(rules, PlainGrenade, PlainGrenade + TrapProximity));

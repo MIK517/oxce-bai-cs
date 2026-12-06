@@ -665,6 +665,7 @@ internal sealed partial class BattleState
                 {
                     var item = AddItemOnTile(ConstructItem(RequiredRules, TakeItemId(), corpseType), null);
                     item.CorpseUnitId = unit.Id;
+                    Hooks.CreateItem(this, item, null);
                     ItemDrop(new BattlePosition(last.Value.X + x, last.Value.Y + y, last.Value.Z), item, updateLight: true);
                 }
                 index--;

@@ -146,6 +146,20 @@ public sealed class RuntimeRuleLinkerTests
             diagnostic.Context.RelatedId == "MISSING");
     }
 
+    [Theory]
+    [InlineData("{name: BONUS_A, listOrder: 5}, {name: BONUS_B, listOrder: 5}", false)]
+    [InlineData("{name: BONUS_A, listOrder: 5}, {name: BONUS_B, listOrder: 6}", true)]
+    [InlineData("{name: BONUS_A}, {name: BONUS_B}", true)]
+    public void TwoSoldierBonusesOfOneListOrderAreRefusedAsTheReferenceRefusesThem(string bonuses, bool linked)
+    {
+        // Mod::loadAll's "check unique listOrder" throws "List order for soldier bonus types must be unique!"; an unwritten order is the rule's own (a hundred times its position).
+        using var fixture = new TemporaryModFixture($"soldierBonuses: [{bonuses}]\n");
+        var snapshot = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root));
+        Assert.Equal(linked, snapshot.Capabilities.Has(ContentLoadStage.RuntimeLinked));
+        Assert.Equal(!linked, snapshot.Diagnostics.Any(static diagnostic => diagnostic.Code == ModDiagnosticCodes.InvalidRuntimeRuleLink &&
+            diagnostic.Message.Contains("List order for soldier bonus types must be unique!", StringComparison.Ordinal) && diagnostic.Context.RuleId == "BONUS_B"));
+    }
+
     [Fact]
     public void EagerAndRuntimeResearchReferencesKeepReferenceTiming()
     {

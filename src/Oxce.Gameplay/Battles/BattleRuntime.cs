@@ -58,13 +58,16 @@ internal sealed class BattleRuntime
     internal void Adopt(BattleState copy)
     {
         copy.Random = Random;
-        copy.CampaignLink = Link is null ? null : new TrialLink(Link);
+        copy.CampaignLink = TrialLinkOf(Link);
         copy.Hooks = State.Hooks;
         // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own (the content's one tag table is shared, so the copy's mod and skill tag writes are not kept).
         copy.ScriptHost = null;
         copy.Options = State.Options;
         copy.IsTrialCopy = true;
     }
+
+    /// <summary>The link a trial copy of a battle with <paramref name="live"/> has: it reads what the live link reads and changes nothing.</summary>
+    internal static IBattleCampaignLink? TrialLinkOf(IBattleCampaignLink? live) => live is null ? null : new TrialLink(live);
 
     /// <summary>The live link for a copy: the campaign's values, with the memorial left alone (a death in a trial must not reach the campaign).</summary>
     private sealed class TrialLink(IBattleCampaignLink live) : IBattleCampaignLink

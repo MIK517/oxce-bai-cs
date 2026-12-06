@@ -53,8 +53,8 @@ internal readonly record struct BattleBonusContext(BattleUnit? Unit, BattleItem?
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
 /// function calls the hook where the reference calls the script. The visibility family, the const combat hooks (reactions, target weight, experience, melee and psi
-/// tries), the hit family, the stat bonus and recovery parsers and the heal and skill hooks run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleHitHooks.cs</c>, <c>BattleBonusHooks.cs</c>,
-/// <c>BattleHealSkillHooks.cs</c>).
+/// tries), the hit family, the stat bonus and recovery parsers, the heal and skill hooks, the new-turn scripts and the creation scripts run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleHitHooks.cs</c>, <c>BattleBonusHooks.cs</c>,
+/// <c>BattleHealSkillHooks.cs</c>, <c>BattleNewTurnHooks.cs</c>, <c>BattleCreationHooks.cs</c>).
 /// </summary>
 internal interface IBattleHooks
 {
@@ -136,6 +136,21 @@ internal interface IBattleHooks
 
     /// <summary><c>ModScript::NewTurnItem</c> (<c>SavedBattleGame::newTurnUpdateScripts</c>, run on the rules of each item whose owner is in play).</summary>
     void NewTurnItem(BattleState battle, BattleItem item, int turn, int side)
+    {
+    }
+
+    /// <summary><c>ModScript::CreateUnit</c> (<c>SavedBattleGame::initUnit</c>, run on the armor of the unit after its built-in items): the script acts by writing the battle.</summary>
+    void CreateUnit(BattleState battle, BattleUnit unit)
+    {
+    }
+
+    /// <summary><c>ModScript::ApplySoldierBonuses</c> (<c>SavedBattleGame::initUnit</c>, run on each soldier bonus of a soldier's unit after <see cref="CreateUnit"/>).</summary>
+    void ApplySoldierBonuses(BattleState battle, BattleUnit unit)
+    {
+    }
+
+    /// <summary><c>ModScript::CreateItem</c> (<c>SavedBattleGame::initItem</c>, run on the rules of an item just made, for <paramref name="unit"/> when it has one).</summary>
+    void CreateItem(BattleState battle, BattleItem item, BattleUnit? unit)
     {
     }
 

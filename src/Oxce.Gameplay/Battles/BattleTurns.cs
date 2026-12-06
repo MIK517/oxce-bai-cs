@@ -81,10 +81,8 @@ internal sealed partial class BattleState
         if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
-        var reachable = ReachableRules(content.RuntimeRules);
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
-        if (EnvironmentalConditionRefusal() is { } environment) return environment;
-        return CreationScriptRefusal(content, reachable);
+        return EnvironmentalConditionRefusal();
     }
 
     /// <summary>

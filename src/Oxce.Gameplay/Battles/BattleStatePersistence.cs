@@ -247,7 +247,7 @@ internal sealed partial class BattleState
     /// branch 4's.
     /// </summary>
     public static BattleState Restore(BattleSnapshot snapshot, RuntimeContent content, BattleTerrainLoader terrain,
-        string ufoInBattlescape = "", BattleRestoreCampaign? campaign = null)
+        string ufoInBattlescape = "", BattleRestoreCampaign? campaign = null, IBattleCampaignLink? link = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(content);
@@ -324,6 +324,9 @@ internal sealed partial class BattleState
             // The units (S3), with the selected and undo units resolved against them, the items (S4) with the units'
             // special built-in items, then the restored battle's checks.
             battle.RestoreUnits(snapshot, content, campaign);
+            // The special weapons a unit lacks are made as the load's second pass makes them (setSpecialWeapon), with the items' creation scripts, which read the campaign.
+            if (BattleScriptHooks.For(content) is { } creators) battle.Hooks = creators;
+            battle.CampaignLink = link;
             battle.RestoreItems(snapshot, content);
             battle.Validate(placement: false);
             // The line of fire templates sight reads; a template past the file's end is where the reference's vector::at throws.

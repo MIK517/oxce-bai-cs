@@ -139,8 +139,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // FinishBattle consumes the outcome: the battle's script gates below are for a battle that goes on.
             if (command is FinishBattle) return null;
             if (_battle is not { Phase: BattlePhase.InProgress } running) return null;
-            // A visibility script that calls a binding the script host lacks is refused, as are the combat hooks still unbound (branch 8's).
-            if (command is IBattleCommand && running.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
+            // A visibility script that calls a binding the script host lacks is refused.
+            if (command is IBattleCommand && BattleState.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
             // The abort ends the battle, and the debriefing runs the soldiers' returnFromMissionUnit scripts.
             if (command is AbortMission && running.ReturnFromMissionScriptRefusal(campaign.Content) is { } returning) return Blocked(returning);
             return null;
@@ -197,7 +197,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         if (snapshot.Battle is not { } saved) return;
         var files = campaign.BattleTerrainFiles ?? throw new InvalidDataException(RestoreNeedsTerrainFiles);
         var ufo = campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape;
-        SetBattle(BattleState.Restore(saved, campaign.Content, Loader(files), ufo, BattleRestoreCampaign.From(campaign)));
+        SetBattle(BattleState.Restore(saved, campaign.Content, Loader(files), ufo, BattleRestoreCampaign.From(campaign), _link));
         if (_battle!.Phase == BattlePhase.InProgress)
         {
             OpenLoadedBattlescape(_battle);
@@ -241,7 +241,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (battle.ScriptRefusal(campaign.Content) is not null || battle.VoxelDataFault() is not null) return;
+        if (BattleState.ScriptRefusal(campaign.Content) is not null || battle.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {
@@ -294,7 +294,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         BattleState battle;
         try
         {
-            battle = BattleGenerator.Generate(campaign, request, loader);
+            battle = BattleGenerator.Generate(campaign, request, loader, _link);
         }
         catch (Generation.MapGenerationException failure)
         {
@@ -451,7 +451,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// The primed items' spawns, run on a copy of the battle with the campaign's stream put back afterwards, so that a refusal
-    /// changes nothing: a unit or item they bring that <see cref="BattleState.FirstTurnRefusal"/> refuses (a creation script of its own).
+    /// changes nothing: a unit or item they bring that <see cref="BattleState.FirstTurnRefusal"/> refuses.
     /// </summary>
     private CampaignReason? TrialSpawnRefusal(BattleState battle, RuntimeContent content)
     {

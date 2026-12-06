@@ -523,86 +523,22 @@ public sealed class BattleCombatGroundworkTests
     }
 
     [Fact]
-    public void AnArmorOrItemOnlyACommandCanCreateIsCheckedForScriptsLikeOneInTheBattle()
-    {
-        // FLOAT_SUIT is worn by no unit of the battle; VEHICLE_B is a unit type that no unit has and whose fixed weapon is no item in it.
-        const string FloatSuitText = "- type: FLOAT_SUIT\n    movementType: 3";
-        const string TankText = "- type: VEHICLE_B\n    armor: SMALL_VEHICLE_ARMOR";
-        var creation = Replaced(Replaced(Rules, TankText, "- type: VEHICLE_B\n    armor: FLOAT_SUIT"), FloatSuitText,
-            FloatSuitText + "\n    scripts:\n      createUnit: |\n        return;\n");
-        var visible = Replaced(Replaced(Rules, TankText, "- type: VEHICLE_B\n    armor: FLOAT_SUIT"), FloatSuitText,
-            FloatSuitText + "\n    scripts:\n      visibilityUnit: |\n        rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n");
-        var (campaign, _) = Requested(creation, "UFO_SUITED");
-        Started(campaign);
-        campaign.Execute(new BeginBriefing("T", "C"));
-        // Nothing can bring the scripted armor in: the briefing is confirmed.
-        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-
-        // An item of the battle that spawns that unit, or infects into it, or an ammunition the weapon takes, brings the armor's creation script in: refused at the briefing.
-        Assert.Equal("battle.creation-script-unsupported", Confirmed(Replaced(creation, GunText, GunText + "\n    spawnUnit: VEHICLE_B")).Code);
-        Assert.Equal("battle.creation-script-unsupported", Confirmed(Replaced(creation, GunText, GunText + "\n    zombieUnit: VEHICLE_B")).Code);
-        // A visibility script is bound now: the same reach confirms the briefing.
-        AssertConfirms(Replaced(visible, GunText, GunText + "\n    spawnUnit: VEHICLE_B"));
-        // A unit type another spawns, and the items a spawn item or a creatable unit's weapon brings: the reach is transitive.
-        var chained = Replaced(Replaced(creation, GunText, GunText + "\n    spawnUnit: ALIEN"), "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR", "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n    spawnUnit: VEHICLE_B");
-        Assert.Equal("battle.creation-script-unsupported", Confirmed(chained).Code);
-        // (The ammunition forms of the hit family run now: an item that carries one brings no refusal in.)
-    }
-
-    [Fact]
-    public void TheSpawnUnitOfAUnitInTheBattleBringsItsArmorsScriptsIn()
-    {
-        // The battle's aliens turn into VEHICLE_B when they die (their rule's spawnUnit, which the unit keeps); no item names that unit type.
-        const string FloatSuitText = "- type: FLOAT_SUIT\n    movementType: 3";
-        const string AlienText = "- type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR";
-        static string Spawning(string parser) => Replaced(Replaced(Replaced(Rules, "- type: VEHICLE_B\n    armor: SMALL_VEHICLE_ARMOR", "- type: VEHICLE_B\n    armor: FLOAT_SUIT"),
-            FloatSuitText, FloatSuitText + "\n    scripts:\n      " + parser + ": |\n        " + (parser == "visibilityUnit" ? "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;" : "return;") + "\n"), AlienText, AlienText + "\n    spawnUnit: VEHICLE_B");
-        Assert.Equal("battle.creation-script-unsupported", Confirmed(Spawning("createUnit")).Code);
-        AssertConfirms(Spawning("visibilityUnit"));
-    }
-
-    [Fact]
-    public void AUnitACommandCanCreateIsCheckedInTheArmorTheEnvironmentTransformsItsOwnInto()
-    {
-        // UFO_SUITED's environment turns VEHICLE_ARMOR into FLOAT_SUIT here: the VEHICLE the gun spawns wears the scripted FLOAT_SUIT, never VEHICLE_ARMOR.
-        const string FloatSuitText = "- type: FLOAT_SUIT\n    movementType: 3";
-        var rules = Replaced(Replaced(Replaced(Rules, "armorTransformations: {ARMOR: SUIT}", "armorTransformations: {ARMOR: SUIT, VEHICLE_ARMOR: FLOAT_SUIT}"),
-            FloatSuitText, FloatSuitText + "\n    scripts:\n      createUnit: |\n        return;\n"), GunText, GunText + "\n    spawnUnit: VEHICLE");
-        Assert.Equal("battle.creation-script-unsupported", Confirmed(rules).Code);
-        // The untransformed armor is not reachable: its hooks bring nothing in when the environment replaces it.
-        var untransformed = Replaced(Replaced(Rules, "armorTransformations: {ARMOR: SUIT}", "armorTransformations: {ARMOR: SUIT, VEHICLE_ARMOR: FLOAT_SUIT}"),
-            "- type: VEHICLE_ARMOR\n    size: 2", "- type: VEHICLE_ARMOR\n    size: 2\n    scripts:\n      createUnit: |\n        return;\n");
-        var (campaign, _) = Requested(Replaced(untransformed, GunText, GunText + "\n    spawnUnit: VEHICLE"), "UFO_SUITED");
-        Started(campaign);
-        campaign.Execute(new BeginBriefing("T", "C"));
-        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-    }
-
-    [Fact]
     public void AFirearmThatTakesAPsiAmplifierAsAmmunitionIsNoLongerRefused()
     {
         // ExplosionBState's psi form is ported (Phase 7 branch 6 S13): the shot is a psi attack, so the briefing opens and every command may run.
         var rules = Replaced(Rules, GunText, "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP, AMP]\n    weight: 1");
         var (campaign, _) = Requested(rules, "UFO_SUITED");
         Started(campaign);
-        Assert.Null(Battle(campaign).ScriptRefusal(campaign.Content));
+        Assert.Null(BattleState.ScriptRefusal(campaign.Content));
         campaign.Execute(new BeginBriefing("T", "C"));
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
     }
 
     [Fact]
-    public void ARemovedUnitsCreationScriptIsHandledAsItIs()
+    public void AStatBonusWrittenAsCodeOnAnyItemKeyIsConfirmed()
     {
-        // A code bonus on any of the item keys is confirmed.
         foreach (var key in new[] { "meleeBonus", "meleeMultiplier", "throwMultiplier", "closeQuartersMultiplier" })
             AssertConfirms(WithGun(key + ": return bonus;"));
-        // A unit that is removed from the game (IgnoreMe) no longer brings its armor's creation script.
-        var (campaign, _) = Requested(WithArmorScript("createUnit"), "UFO_SUITED");
-        Started(campaign);
-        var battle = Battle(campaign);
-        Assert.NotNull(battle.ScriptRefusal(campaign.Content));
-        foreach (var unit in battle.Units.Where(static unit => unit.Faction != BattleFaction.Player)) unit.Status = BattleUnitStatus.IgnoreMe;
-        Assert.Null(battle.ScriptRefusal(campaign.Content));
     }
 
     [Fact]

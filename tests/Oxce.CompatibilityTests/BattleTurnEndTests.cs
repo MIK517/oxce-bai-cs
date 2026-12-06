@@ -438,13 +438,13 @@ public sealed class BattleTurnEndTests
     }
 
     [Fact]
-    public void TheVisibilityLineOfFireAndCreationGatesAreTheTurnEndsToo()
+    public void TheVisibilityLineOfFireAndFixedOptionGatesAreTheTurnEndsToo()
     {
         const string Event = "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          CODE\n";
         var visibility = Event.Replace("PARSER", "visibilityUnit", StringComparison.Ordinal)
             .Replace("CODE", "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;", StringComparison.Ordinal);
         var creation = Event.Replace("PARSER", "createUnit", StringComparison.Ordinal).Replace("CODE", "return;", StringComparison.Ordinal);
-        foreach (var (extra, code) in new (string, string?)[] { (visibility, null), (creation, "battle.creation-script-unsupported") })
+        foreach (var (extra, code) in new (string, string?)[] { (visibility, null), (creation, null), ("\nfixedUserOptions:\n  autoCombat: true\n", "battle.auto-combat-unsupported") })
         {
             var (scripted, _) = Requested(SightRules(0) + extra, "UFO_SUITED");
             Started(scripted);

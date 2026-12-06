@@ -303,8 +303,10 @@ internal sealed partial class BattleState
     private (BattleItem Created, BattlePosition? Landed) PlaceSpawnedItem(RuntimeBattleItem rule, BattleUnit? owner, BattlePosition? tile,
         UnitEquipment equipment)
     {
-        var created = equipment.CreateItemForTile(rule.SpawnItem, tile);
+        // spawnNewItem initializes the item with its owner, after the previous owner is set (createTempItem, then initItem).
+        var created = equipment.CreateItemForTile(rule.SpawnItem, tile, initialize: false);
         created.PreviousOwnerUnitId = owner?.Id;
+        Hooks.CreateItem(this, created, owner);
         return (created, ApplyGravity(created.Tile));
     }
 
@@ -342,16 +344,14 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// What stops <see cref="StartFirstTurn"/> before it changes anything: a script family the battle does not run yet (the
-    /// return-from-mission and creation scripts) and the script families a running battle's commands refuse (<see cref="ScriptRefusal"/>).
+    /// return-from-mission scripts) and the script families a running battle's commands refuse (<see cref="ScriptRefusal"/>).
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
-        var reachable = ReachableRules(content.RuntimeRules);
-        if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
-        return CreationScriptRefusal(content, reachable);
+        return VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null;
     }
 
     /// <summary>A mod that fixes <c>autoCombat</c> on hands the player's units to the AI, which the battle does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>).</summary>

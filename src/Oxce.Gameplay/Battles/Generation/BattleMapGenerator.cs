@@ -60,11 +60,13 @@ internal sealed class BattleMapGenerator
     private RuntimeTerrain? _alternateTerrain;
     private readonly List<BattlePosition> _backupInventoryTiles = [];
     private readonly List<BattleMapItem> _items = [];
+    private readonly IBattleMapItemSink? _sink;
     private bool _generateFuel = true;
     private string _scriptId = "";
 
     private BattleMapGenerator(RuntimeRuleCatalog rules, BattleTerrainLoader loader, IRandomSource random, string missionType,
-        RuntimeTerrain terrain, RuntimeTerrain globeTerrain, int width, int length, int height, BattleMapInputs inputs)
+        RuntimeTerrain terrain, RuntimeTerrain globeTerrain, int width, int length, int height, BattleMapInputs inputs,
+        Func<BattleMap, IBattleMapItemSink>? items)
     {
         _inputs = inputs;
         _craftRuleId = inputs.CraftId;
@@ -78,16 +80,17 @@ internal sealed class BattleMapGenerator
         _globeTerrain = globeTerrain;
         _baseTerrain = inputs.BaseTerrain ?? terrain;
         _map = new BattleMap(width, length, height);
+        _sink = items?.Invoke(_map);
     }
 
     /// <summary>Generates the terrain map for a battle, or throws <see cref="MapGenerationException"/> with the reason.</summary>
     public static BattleMapResult Generate(RuntimeRuleCatalog rules, BattleTerrainLoader loader, IRandomSource random, string missionType,
         RuntimeTerrain terrain, RuntimeTerrain globeTerrain, RuntimeMapScript script, int width, int length, int height,
-        BattleMapInputs inputs)
+        BattleMapInputs inputs, Func<BattleMap, IBattleMapItemSink>? items = null)
     {
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(inputs);
-        var generator = new BattleMapGenerator(rules, loader, random, missionType, terrain, globeTerrain, width, length, height, inputs);
+        var generator = new BattleMapGenerator(rules, loader, random, missionType, terrain, globeTerrain, width, length, height, inputs, items);
         generator.Run(script);
         return new BattleMapResult(generator._map, generator._craftDeployed, generator._craftPosition.X, generator._craftPosition.Y,
             generator._craftZ, generator._craftRuleId, generator._backupInventoryTiles.AsReadOnly())
@@ -1257,7 +1260,7 @@ internal sealed class BattleMapGenerator
             Rule(item.Type, "Item");
             var fuse = items.FuseTimers.GetValueOrDefault(item.Type);
             foreach (var position in item.Positions)
-                _items.Add(new(item.Type, Tile(position, "Item", item.Type), fuse is null ? null : Fuse(fuse.Minimum, fuse.Maximum)));
+                Place(item.Type, Tile(position, "Item", item.Type), () => fuse is null ? null : Fuse(fuse.Minimum, fuse.Maximum));
         }
         foreach (var random in items.RandomizedItems)
         {
@@ -1274,10 +1277,10 @@ internal sealed class BattleMapGenerator
                 }
                 else Rule(type, "Item");
                 var tile = Tile(random.Position, "Random item", type);
-                int? fuse = _catalog.BattleItem(type).FuseType != NoFuse && random.FuseTimerMinimum > -1 &&
+                var fuseType = _catalog.BattleItem(type).FuseType;
+                Place(type, tile, () => fuseType != NoFuse && random.FuseTimerMinimum > -1 &&
                     random.FuseTimerMaximum > -1 && random.FuseTimerMinimum <= random.FuseTimerMaximum
-                    ? _random.NextInclusive(random.FuseTimerMinimum, random.FuseTimerMaximum) : null;
-                _items.Add(new(type, tile, fuse));
+                    ? _random.NextInclusive(random.FuseTimerMinimum, random.FuseTimerMaximum) : null);
             }
         }
         foreach (var extended in items.ExtendedItems)
@@ -1287,18 +1290,16 @@ internal sealed class BattleMapGenerator
             foreach (var position in extended.Positions)
             {
                 var tile = Tile(position, "Extended item", extended.Type);
-                int? fuse = extended.FuseTimerMinimum > -1 && extended.FuseTimerMaximum > -1 && extended.FuseTimerMinimum <= extended.FuseTimerMaximum
-                    ? _random.NextInclusive(extended.FuseTimerMinimum, extended.FuseTimerMaximum) : null;
-                var weapon = _items.Count;
-                _items.Add(new(extended.Type, tile, fuse));
+                var weapon = Place(extended.Type, tile, () => extended.FuseTimerMinimum > -1 && extended.FuseTimerMaximum > -1 && extended.FuseTimerMinimum <= extended.FuseTimerMaximum
+                    ? _random.NextInclusive(extended.FuseTimerMinimum, extended.FuseTimerMaximum) : null);
                 var loaded = new HashSet<int>();
                 foreach (var ammo in extended.Ammo)
                 {
                     var ammoRule = Rule(ammo.Type, "Ammo item");
-                    var placed = new BattleMapItem(ammo.Type, tile, null)
-                    {
-                        AmmoQuantity = ammo.Quantity > 0 && ammo.Quantity < ammoRule.ClipSize ? ammo.Quantity : null,
-                    };
+                    var ammoItem = Place(ammo.Type, tile, () => null);
+                    var quantity = ammo.Quantity > 0 && ammo.Quantity < ammoRule.ClipSize ? ammo.Quantity : (int?)null;
+                    if (quantity is { } kept) _sink?.SetAmmoQuantity(ammoItem, kept);
+                    var placed = _items[ammoItem] with { AmmoQuantity = quantity };
                     if (weaponWithAmmo)
                     {
                         var slot = UnitEquipment.SlotForAmmo(_catalog, rule, ammo.Type);
@@ -1307,11 +1308,25 @@ internal sealed class BattleMapGenerator
                         if (!loaded.Add(slot))
                             throw new MapGenerationException($"Weapon is already loaded. Weapon: {extended.Type}, ammo: {ammo.Type}, map block: {block.Name}");
                         placed = placed with { LoadInto = weapon, Slot = slot };
+                        _sink?.Load(weapon, slot, ammoItem);
                     }
-                    _items.Add(placed);
+                    _items[ammoItem] = placed;
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// loadMAP's <c>createItemForTile</c> and then the fuse timer's draw, in that order: the item's script runs before the draw. Returns the item's place in the creation order.
+    /// </summary>
+    private int Place(string type, BattlePosition tile, Func<int?> fuse)
+    {
+        var index = _items.Count;
+        _sink?.Create(type, tile);
+        var timer = fuse();
+        if (timer is { } set) _sink?.SetFuseTimer(index, set);
+        _items.Add(new(type, tile, timer));
+        return index;
     }
 
     /// <summary>One MAP tile part: RuleTerrain::getMapData across the terrain's data sets, BLANKS 0 when past them.</summary>
@@ -1562,6 +1577,20 @@ internal sealed record BattleMapItem(string ItemType, BattlePosition Tile, int? 
     public int? AmmoQuantity { get; init; }
     public int LoadInto { get; init; } = -1;
     public int Slot { get; init; }
+}
+
+/// <summary>
+/// What loadMAP's items are made on as the map blocks are laid down (the battle's own items, in the generator): each item is created when its block places it, between the draws of the
+/// map generation, as <c>createItemForTile</c> does. An item is named by its place in the creation order.
+/// </summary>
+internal interface IBattleMapItemSink
+{
+    void Create(string itemType, BattlePosition tile);
+    void SetFuseTimer(int item, int fuse);
+    void SetAmmoQuantity(int item, int quantity);
+
+    /// <summary>BattleItem::setAmmoForSlot: the ammunition leaves its tile and goes into the weapon.</summary>
+    void Load(int weapon, int slot, int ammo);
 }
 
 /// <summary>A reason battle generation stopped (the reference throws or crashes there).</summary>

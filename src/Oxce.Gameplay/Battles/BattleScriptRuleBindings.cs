@@ -207,7 +207,11 @@ internal static partial class BattleScriptBindings
         Int<BattleScriptSoldier>("GeoscapeSoldier.getWoundRecovery", (_, s, _) => Truncate(Math.Ceiling(s.Soldier.Personal.Recovery)));
         Ref<BattleScriptSoldier>("GeoscapeSoldier.getRuleSoldier", (_, s, _) => s.Rule);
         foreach (var (name, key) in SoldierStatKeys)
+        {
             Int<BattleScriptSoldier>("GeoscapeSoldier.Stats.get" + name, (_, s, _) => s.Soldier.Personal.CurrentStats.GetValueOrDefault(key));
+            // The soldier bonus's own stats (applySoldierBonuses' soldier_bonus).
+            Int<RuntimeSoldierBonusRule>("RuleSoldierBonus.Stats.get" + name, (_, bonus, _) => bonus.Stats.GetValueOrDefault(key));
+        }
 
         // A unit's soldier, rule and look: null, null and 0 for a unit that is no soldier.
         Ref<BattleUnit>("BattleUnit.getGeoscapeSoldier", (h, u, _) => h.Soldier(u));
