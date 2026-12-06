@@ -341,12 +341,11 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// What stops <see cref="StartFirstTurn"/> before it changes anything: a new-turn script the rules bind (the
-    /// reference runs it; script bindings in battle are branch 8's), with the script families a running battle's commands refuse (<see cref="ScriptRefusal"/>).
+    /// What stops <see cref="StartFirstTurn"/> before it changes anything: a script family the battle does not run yet (the
+    /// return-from-mission and creation scripts) and the script families a running battle's commands refuse (<see cref="ScriptRefusal"/>).
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
         if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
@@ -364,25 +363,18 @@ internal sealed partial class BattleState
         BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
 
     /// <summary>
-    /// <c>newTurnUpdateScripts</c>' scripts (the armor's <c>newTurnUnit</c> of a unit still in play, an item's <c>newTurnItem</c> unless its owner is out of
-    /// the game, and the global events of those names) run at the first turn and at every side change; the reference runs them, and script bindings in
-    /// battle are branch 8's.
+    /// <c>SavedBattleGame::newTurnUpdateScripts</c> (<c>SavedBattleGame.cpp:1256</c>), at the first turn and at every side change: the armor's <c>newTurnUnit</c> script for each unit still in play,
+    /// the rules' <c>newTurnItem</c> script for each item unless its owner is out of the game (each with the global events around it, the turn and the side whose turn it is), then the
+    /// unconscious that wake up and the infected that turn. A battle with no such script binding runs only the last two. The units and items are visited as they stood when the loop began.
     /// </summary>
-    internal CampaignReason? NewTurnScriptRefusal(RuntimeContent content)
+    internal void NewTurnUpdateScripts(BattleRestoreCampaign campaign)
     {
-        if (HasEventPlan(content, "newTurnUnit") || HasEventPlan(content, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        foreach (var unit in _units)
-        {
-            if (unit.Status == BattleUnitStatus.IgnoreMe) continue;
-            if (HasRuleScript(content, "armors", unit.ArmorId, "newTurnUnit")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        }
-        foreach (var item in _items)
-        {
-            var owner = item.OwnerUnitId is { } id ? UnitById(id) : null;
-            if (owner?.Status == BattleUnitStatus.IgnoreMe) continue;
-            if (HasRuleScript(content, "items", item.ItemType, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        }
-        return null;
+        foreach (var unit in _units.ToArray())
+            if (unit.Status != BattleUnitStatus.IgnoreMe) Hooks.NewTurnUnit(this, unit, Turn, (int)Side);
+        foreach (var item in _items.ToArray())
+            if (!OwnerIgnored(item)) Hooks.NewTurnItem(this, item, Turn, (int)Side);
+        ReviveUnconsciousUnits(noTU: false, campaign);
+        ConvertInfected();
     }
 
     /// <summary>
@@ -409,7 +401,7 @@ internal sealed partial class BattleState
     /// SavedBattleGame::startFirstTurn: the ground items of the selected unit's tile (the craft inventory tile, <see cref="TileOf"/>)
     /// go to random storage tiles (a base defense), the units are put back on their tiles, the unit standing on that tile is selected, every live X-COM
     /// unit prepares its first turn, the turn is 1, and the unconscious that wake up revive and the infected turn into their spawn units. The
-    /// new-turn scripts are refused beforehand (<see cref="FirstTurnRefusal"/>). Without a selected unit on the map (a null dereference in the reference) the
+    /// new-turn scripts run first (<see cref="NewTurnUpdateScripts"/>). Without a selected unit on the map (a null dereference in the reference) the
     /// inventory-tile steps are skipped (ADR 0039).
     /// </summary>
     internal void StartFirstTurn(RuntimeContent content, BattleRestoreCampaign campaign)
@@ -426,9 +418,7 @@ internal sealed partial class BattleState
             if (unit.OriginalFaction == BattleFaction.Player && !unit.IsOut) PrepareNewTurn(unit, equipment, campaign, fullProcess: false);
         Turn = 1;
         Phase = BattlePhase.InProgress;
-        // newTurnUpdateScripts (the scripts themselves are refused beforehand): the unconscious that wake up, and the infected that turn.
-        ReviveUnconsciousUnits(noTU: false, campaign);
-        ConvertInfected();
+        NewTurnUpdateScripts(campaign);
         // The falls the spawns and the inventory's gravity started run when the battlescape first thinks.
         RequeueFallingUnits();
         CloseInventory();

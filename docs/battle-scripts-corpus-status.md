@@ -18,8 +18,8 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S4 the const combat hooks | Done (committed) |
 | S5 stat bonus and recovery scripts | Done (committed) |
 | S6 the hit family | Done (committed) |
-| S7 `healUnit` and `skillUseUnit` | Done (uncommitted; awaiting audit) |
-| S8 the new-turn family | Not started |
+| S7 `healUnit` and `skillUseUnit` | Done (committed) |
+| S8 the new-turn family | Done (uncommitted; awaiting audit) |
 | S9 the creation scripts | Not started |
 | S10 `returnFromMissionUnit` and the reserved craft equipment | Not started |
 | S11 Rosigma: the first acceptance scenario and the timings | Not started |
@@ -137,7 +137,7 @@ closed in the plan's branch decisions and slices, and in this record:
 | `battle.combat-script-unsupported` (the hit, damage, special, melee, psi, reaction, target weight, experience, heal and skill scripts, checked over `ReachableRules`) | branch 5 S1, with branch 6 S13–S15's additions | S4 (the const hooks), S6 (the hit family), S7 (heal and skill; retired) |
 | `battle.stat-bonus-script-unsupported` (with branch 4's `battle.flare-power-bonus-unsupported`, merged into it) | branch 5 S1, branch 4 S3 | S5 (retired) |
 | `battle.turn-recovery-script-unsupported` (the scripted recovery, narrowed by branch 6 S10; a mind control asks it too) | branch 3 S3 | S5 (retired) |
-| `battle.new-turn-script-unsupported` (keeps the three Rosigma battles at the briefing) | branch 3 S3 | S8 |
+| `battle.new-turn-script-unsupported` (kept the three Rosigma battles at the briefing; they now stop at `battle.return-from-mission-script-unsupported`, S10's) | branch 3 S3 | S8 (retired) |
 | `battle.visibility-script-binding-unsupported` (the `RuleMod` offsets and the soldier's own tags) | branch 6 S8 | S3 (retired) |
 | `battle.return-from-mission-script-unsupported` | branch 7 S5a | S10 |
 | `OxceBattleSave.UnsupportedTagType` (battle tags of the `RuleList` type) | branch 2 S1 | S2 |
@@ -385,13 +385,27 @@ event around the skill's script and alone, a script of another skill not running
 `healUnit` as the refused example use `createUnit` and `battle.creation-script-unsupported`), `PrivateBattleSaveTests.EveryRosigmaSkillScriptRunsOnTheHooksOfALoadedBattle` (every Rosigma skill
 used by a unit of a loaded battle, which runs the global skillUseUnit events Rosigma binds; skipping without the private fixtures). `PrivateBattleOutcomeAcceptanceTests` now ends Rosigma's saves at `battle.creation-script-unsupported`.
 
+## S8: the new-turn family (2026-12-06)
+
+Ported (reference: `SavedBattleGame.cpp:1256` `newTurnUpdateScripts`, called at `:1250` (`startFirstTurn`) and `:1638` (`endTurn`); the parsers at `BattleUnit.cpp:7859` and `BattleItem.cpp:1704`):
+- **`BattleNewTurnHooks.cs`** (new, a partial of `BattleScriptHooks`): `NewTurnUnit` runs the armor's `newTurnUnit` script and `NewTurnItem` the item rules' `newTurnItem` script, each with the global events of its parser around it
+  (an owner with none runs the events alone). Inputs by the catalog's names: `unit` or `item`, `battle_game`, `turn`, `side` (the side whose turn begins, after the change), `rules`; no outputs, so a script acts by writing the battle. Both parsers join `CombatFamilies`.
+- **`BattleState.NewTurnUpdateScripts`** (in `BattleFirstTurn.cs`): each unit not out of the game (`IgnoreMe`), then each item whose owner is not (`OwnerIgnored`), then `ReviveUnconsciousUnits(false)` and `ConvertInfected`. `StartFirstTurn` and `ChangeSide` call it where they ran the last two before (ChangeSide's casualty check follows in `EndTurn`, as `BattlescapeGame::endTurn`'s does).
+- **Gate**: `NewTurnScriptRefusal` and `BattleFlowReasons.NewTurnScriptUnsupported` are deleted: `battle.new-turn-script-unsupported` is retired at the briefing, `StartFirstTurn` and `EndTurn`. `FirstTurnRefusal` and `TurnEndRefusal` keep the return-from-mission, auto combat, fixed option, line of fire and creation checks.
+- **`IBattleHooks`**: `NewTurnUnit` and `NewTurnItem` (no-ops by default). ADR 0045 has the section "The new-turn scripts (S8)": the snapshot of the units and items, no preview, no outputs.
+
+Tests: `BattleNewTurnScriptTests` (8: an armor's script at each side change with the turn and the side, a unit out of the game skipped and an unconscious one not, an item's script for a ground item and a carried one with the owner out of the game skipping the carried, global events before and after the armor's script, the units run before the items and both before the wake-up, a script killing a unit at turn 2 reported as a casualty of the turn's end, the first turn running the scripts at turn 1 and side 0, a saved and loaded battle playing the next three side changes like the never-saved one). `BattleFirstTurnTests` (a spawned unit's script, a bound armor or item script and a global event now confirm and run), `BattleTurnEndTests` (no refusal at any side), `BattleCreationScriptTests` (a new-turn script no longer stands ahead of the creation gate).
+The content cache check (`StrategicReadinessTestContent.AssertSameContent`) differs for two global events of one parser declared in the order offset 1 then -1 (the cached sequence numbers follow the sorted order, the fresh ones the declaration order): the tests declare them in offset order. Left as found; it is a cache round-trip defect in a field nothing reads (`ScriptGlobalEvent.Sequence` is the declaration index fresh and the sorted position restored, `CompiledContentCache.cs` `CachedScriptEventPlan.Restore`; run order and programs are the same). Owner: a one-line renumbering of `Sequence` to the sorted position in `ScriptEventComposer.Compose`, or storing it with a cache format bump; neither is done.
+
+`PrivateBattleGenerationTests`: the three Rosigma battles now stop at the briefing with `battle.return-from-mission-script-unsupported` (the 40k master binds a `returnFromMissionUnit` global event; S10 owns it), and the test's three expectations say so. The class takes over 15 minutes in Debug, which is its normal cost.
+
 ## Next
 
-1. **S8–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
+1. **S9–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
    is the model: `ScriptOf`/`ArmorScript` cache a `BattleScript` per owner through `BattleScriptRunner.Find`, `Put` fills an input by the catalog's name, `Run` sets the output and runs), adds the
-   family's parsers to `CombatFamilies` so `For` installs the hooks, and retires its refusal (`CreationScriptRefusal` is the one gate left besides the new-turn and return-from-mission ones). A hook that needs the battle takes it as an argument. A parser with a
+   family's parsers to `CombatFamilies` so `For` installs the hooks, and retires its refusal (`CreationScriptRefusal` is the one gate left besides the return-from-mission one). A hook that needs the battle takes it as an argument. A parser with a
    default script (`Scope.Default` in `Content.Scripts`) runs it for an owner with none once events are bound. `BattleCombatHookScriptTests` is the pattern for a family's tests (`Melee`/`Psi`
-   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); S6 left the hit family's two-script chain (`RunOutputs` carries the outputs from the ammunition's script to the armor's; `HitScripts` finds both). S7 retired `battle.combat-script-unsupported`. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
+   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); S6 left the hit family's two-script chain (`RunOutputs` carries the outputs from the ammunition's script to the armor's; `HitScripts` finds both). S7 retired `battle.combat-script-unsupported`, S8 `battle.new-turn-script-unsupported` (`BattleNewTurnHooks.cs` is the model for a family with no outputs: `ScriptOf`/`ArmorScript`, `Put`, `script.Run(battle)`). S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
    script to the loader with its check).
 2. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check.
 3. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
@@ -402,4 +416,4 @@ used by a unit of a loaded battle, which runs the global skillUseUnit events Ros
 6. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
    branch is reported ready.
 
-Open refusals: `battle.creation-script-unsupported` (owner S9); the others are in the table above (`battle.visibility-script-binding-unsupported` and `battle.combat-script-unsupported` are retired).
+Open refusals: `battle.creation-script-unsupported` (owner S9) and `battle.return-from-mission-script-unsupported` (owner S10); the others are in the table above (`battle.visibility-script-binding-unsupported`, `battle.combat-script-unsupported` and `battle.new-turn-script-unsupported` are retired).

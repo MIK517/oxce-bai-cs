@@ -379,7 +379,7 @@ public sealed class BattleTurnEndTests
     }
 
     [Fact]
-    public void ARefusalStopsASideChangeThatWouldRunANewTurnScript()
+    public void ANewTurnScriptDoesNotRefuseASideChange()
     {
         var (arena, _) = Load();
         // The start of a unit's turn is ported: nothing refuses a plain battle at any side.
@@ -389,13 +389,12 @@ public sealed class BattleTurnEndTests
             Assert.Null(arena.Battle.TurnEndRefusal(arena.Campaign.Content, BattleRestoreCampaign.From(arena.Campaign)));
         }
 
-        // A battle with a new-turn script cannot be confirmed, so this one stops at its briefing; the turn's end checks the same scripts.
+        // A battle with a new-turn script is confirmed and its turns end (Phase 7 branch 8 S8).
         var scripted = SightRules(0).Replace("\narmors:\n", "\narmors:\n  - type: SMALL_VEHICLE_ARMOR\n    scripts:\n      newTurnUnit: |\n        return;\n",
             StringComparison.Ordinal);
         var (campaign, _) = Requested(scripted, "UFO_SUITED");
         Started(campaign);
-        Assert.Equal("battle.new-turn-script-unsupported",
-            BattleStartTests.Battle(campaign).TurnEndRefusal(campaign.Content, BattleRestoreCampaign.From(campaign))!.Code);
+        Assert.Null(BattleStartTests.Battle(campaign).TurnEndRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)));
     }
 
     [Fact]

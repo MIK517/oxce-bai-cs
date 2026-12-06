@@ -73,12 +73,11 @@ internal sealed partial class BattleState
     };
 
     /// <summary>
-    /// What stops <see cref="EndTurn"/> before it changes anything: a new-turn script, a visibility or combat script the battle cannot run, or an environmental condition the battle drew that names no item (the
+    /// What stops <see cref="EndTurn"/> before it changes anything: a script family the battle does not run yet, or an environmental condition the battle drew that names no item (the
     /// environment step after the side change would fail there, <see cref="EnvironmentalConditionRefusal"/>).
     /// </summary>
     internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
         if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
@@ -357,9 +356,7 @@ internal sealed partial class BattleState
         // The danger flags are cleared after each side, as autoplay also sets them.
         for (var tile = 0; tile < Map.TileCount; tile++) Map.SetDangerous(tile, false);
 
-        // newTurnUpdateScripts (the scripts are refused beforehand): the unconscious that wake up, and the infected that turn.
-        ReviveUnconsciousUnits(noTU: false, campaign);
-        ConvertInfected();
+        NewTurnUpdateScripts(campaign);
 
         if (Side != BattleFaction.Player) SelectedUnitId = SelectPlayerUnit(SelectedUnitId is { } chosen ? UnitById(chosen) : null, 1, false, false, false)?.Id;
         Events.Add(new BattleSideChanged(Turn, Side));

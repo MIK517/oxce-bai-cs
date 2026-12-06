@@ -451,7 +451,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// The primed items' spawns, run on a copy of the battle with the campaign's stream put back afterwards, so that a refusal
-    /// changes nothing: a unit or item they bring that <see cref="BattleState.FirstTurnRefusal"/> refuses (a new-turn or recovery script of its own).
+    /// changes nothing: a unit or item they bring that <see cref="BattleState.FirstTurnRefusal"/> refuses (a creation script of its own).
     /// </summary>
     private CampaignReason? TrialSpawnRefusal(BattleState battle, RuntimeContent content)
     {

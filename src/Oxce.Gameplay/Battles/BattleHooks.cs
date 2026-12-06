@@ -129,6 +129,16 @@ internal interface IBattleHooks
     /// </summary>
     BattleSkillUseValues SkillUseUnit(BattleState battle, BattleUnit actor, BattleItem? weapon, RuntimeSkillRule skill, BattleActionType type, bool haveTimeUnits, BattleSkillUseValues values) => values;
 
+    /// <summary><c>ModScript::NewTurnUnit</c> (<c>SavedBattleGame::newTurnUpdateScripts</c>, run on the armor of each unit in play): the turn and the side whose turn begins; the script acts by writing the battle.</summary>
+    void NewTurnUnit(BattleState battle, BattleUnit unit, int turn, int side)
+    {
+    }
+
+    /// <summary><c>ModScript::NewTurnItem</c> (<c>SavedBattleGame::newTurnUpdateScripts</c>, run on the rules of each item whose owner is in play).</summary>
+    void NewTurnItem(BattleState battle, BattleItem item, int turn, int side)
+    {
+    }
+
     /// <summary>
     /// <c>RuleStatBonus::getBonus</c> (a stat bonus parser, such as <c>damageBonusBonusStats</c>): the bonus of <paramref name="owner"/> (the item's type, the armor's type or the soldier
     /// bonus's name) for what <paramref name="context"/> reads, from <paramref name="external"/> (an item's power, a recovery the soldier bonuses summed, else 0). The default

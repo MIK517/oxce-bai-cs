@@ -19,6 +19,7 @@ internal sealed partial class BattleScriptHooks
     [
         (ReactionWeapon, "items"), (ReactionAction, "armors"), (ReactionReaction, "armors"), (TargetWeight, "armors"), (Experience, "armors"), (MeleeItem, "items"), (MeleeUnit, "armors"),
         (PsiItem, "items"), (PsiUnit, "armors"), (HealParser, "armors"), (SkillUseParser, "skills"), (HitArmor, "armors"), (HitAmmo, "items"), (DamageArmor, "armors"), (DamageAmmo, "items"), (SpecialArmor, "armors"), (SpecialAmmo, "items"),
+        (NewTurnUnitParser, "armors"), (NewTurnItemParser, "items"),
     ];
 
     private readonly Dictionary<(string Parser, string Owner), BattleScript?> _owned = [];

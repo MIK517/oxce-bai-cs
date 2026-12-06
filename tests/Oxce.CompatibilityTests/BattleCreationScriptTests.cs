@@ -87,10 +87,11 @@ public sealed class BattleCreationScriptTests
     [Fact]
     public void EveryOlderScriptGateKeepsItsReasonAheadOfTheCreationOne()
     {
+        // A new-turn script is run now (Phase 7 branch 8 S8), so it no longer stands ahead of the creation gate.
         var (newTurn, newTurnBattle) = Briefing("newTurnUnit", Events("createUnit"));
         var link = BattleRestoreCampaign.From(newTurn);
-        Assert.Equal("battle.new-turn-script-unsupported", Code(newTurnBattle.FirstTurnRefusal(newTurn.Content, link)));
-        Assert.Equal("battle.new-turn-script-unsupported", Code(newTurnBattle.TurnEndRefusal(newTurn.Content, link)));
+        Assert.Equal(Reason, Code(newTurnBattle.FirstTurnRefusal(newTurn.Content, link)));
+        Assert.Equal(Reason, Code(newTurnBattle.TurnEndRefusal(newTurn.Content, link)));
         var (returning, returningBattle) = Briefing("returnFromMissionUnit");
         Assert.Equal("battle.return-from-mission-script-unsupported", Code(BattleDebriefing.Refusal(returning, returningBattle)));
     }

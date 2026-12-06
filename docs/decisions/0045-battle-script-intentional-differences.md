@@ -178,3 +178,10 @@ The 20 bonus parsers run on `BattleScriptRunner` like the rest. The decisions of
   (`spend_tu`) with no time units left takes the unit below zero, as `spendCost` does.
 - **Every heal runs the script**, the AI's own heal of itself included, since both go through `medikitUse`.
 
+## The new-turn scripts (S8)
+
+`newTurnUnit` (the armor) and `newTurnItem` (the item's rules) run on `BattleScriptRunner` in `newTurnUpdateScripts` (`BattleNewTurnHooks.cs`, called from `BattleState.NewTurnUpdateScripts`). The decisions:
+
+- **A snapshot of the units and the items.** The reference walks its vectors while a script runs, so a script that added or removed one would invalidate the iterator (undefined behaviour). The port visits the units and the items as they stood when the loop began. A unit or item a script took out of the game stays in the snapshot and is skipped at its visit if it is ignored by then, as the reference's check at the visit does.
+- **No preview.** The reference's early return for a deployment preview (`_isPreview`) has no counterpart: the port has no preview battle.
+- **The scripts have no outputs**, so they act only by writing the battle. A script that takes a unit out is met by the casualty check the end of turn already runs after `newTurnUpdateScripts`; at the first turn the unconscious wake-up and the infection follow the scripts as in the reference.

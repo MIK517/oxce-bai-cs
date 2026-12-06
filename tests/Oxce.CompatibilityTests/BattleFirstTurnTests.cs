@@ -860,11 +860,11 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void ASpawnedUnitOrItemWithANewTurnScriptRefusesTheBriefingsConfirmationAndChangesNothing()
+    public void ASpawnedUnitOrItemWithANewTurnScriptConfirmsTheBriefingAndRunsItAtTheFirstTurn()
     {
         // Rules only the spawn uses: the battle had none of them before its primed grenades spawn.
         var armor = "\narmors:\n  - type: SPAWN_ARMOR\n    size: 1\n    allowInv: false\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]\n" +
-            "    scripts:\n      newTurnUnit: |\n        return;\n";
+            "    scripts:\n      newTurnUnit: |\n        unit.setMorale 44;\n        return;\n";
         var unit = SpawnRules(unit: "SPAWNED").Replace("\narmors:\n", armor, StringComparison.Ordinal)
             .Replace("\nunits:\n", "\nunits:\n  - type: SPAWNED\n    armor: SPAWN_ARMOR\n    stats: {tu: 50}\n", StringComparison.Ordinal);
         var item = SpawnRules().Replace("spawnItem: CLIP", "spawnItem: SPAWN_CLIP", StringComparison.Ordinal)
@@ -874,15 +874,12 @@ public sealed class BattleFirstTurnTests
             Assert.NotEqual(SpawnRules(), rules);
             var (campaign, battle) = Begun(rules, "UFO_ARMORY");
             Event<BriefingOpened>(campaign, new BeginBriefing("UFO-1", "SHIP"));
-            var before = (campaign.Capture(), campaign.Random.State);
-            Assert.Equal("battle.new-turn-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
-            Assert.Equal(before.Item2, campaign.Random.State);
-            Assert.Equal(BattlePhase.Briefing, battle.Phase);
-            Assert.Equivalent(before.Item1, campaign.Capture(), strict: true);
+            Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
+            Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
+            Assert.Equal(BattlePhase.InProgress, battle.Phase);
+            // The spawned unit's armor script ran at the first turn (the spawn of the primed grenade is a unit of the armor).
+            if (rules == unit) Assert.Contains(battle.Units, spawned => spawned.ArmorId == "SPAWN_ARMOR" && spawned.Morale == 44);
         }
-        // The same spawn without the scripts confirms.
-        var (plain, _) = Begun(SpawnRules(), "UFO_ARMORY");
-        Event<BriefingConfirmed>(plain, new ConfirmBriefing());
     }
 
     [Fact]
@@ -915,35 +912,22 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void ABoundNewTurnScriptRefusesTheBriefingsConfirmationAndChangesNothing()
+    public void ABoundNewTurnScriptRunsAtTheFirstTurn()
     {
         foreach (var (section, script) in new[]
         {
-            ("armors", "  - type: SMALL_VEHICLE_ARMOR\n    scripts:\n      newTurnUnit: |\n        return;"),
+            ("armors", "  - type: SMALL_VEHICLE_ARMOR\n    scripts:\n      newTurnUnit: |\n        unit.setMorale 44;\n        return;"),
             ("items", "  - type: GUN\n    scripts:\n      newTurnItem: |\n        return;"),
         })
         {
             var rules = Rules.Replace($"\n{section}:\n", $"\n{section}:\n{script}\n", StringComparison.Ordinal);
             Assert.NotEqual(Rules, rules);
             var (campaign, battle) = Begun(rules, "UFO_ALIENS");
-            var before = (campaign.Capture(), campaign.Random.State);
-            Assert.Equal("battle.new-turn-script-unsupported", Refusal(campaign, new ConfirmBriefing()));
-            Assert.Equal(before.Item2, campaign.Random.State);
-            Assert.Equal(BattlePhase.Briefing, battle.Phase);
-            Assert.Equivalent(before.Item1, campaign.Capture(), strict: true);
-            // The first turn checks the same, should a script bind after the confirmation.
-            battle.EnterInventory();
-            Assert.Equal("battle.new-turn-script-unsupported", Refusal(campaign, new StartFirstTurn()));
-            Assert.Equal(0, battle.Turn);
+            Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
+            Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
+            Assert.Equal((BattlePhase.InProgress, 1), (battle.Phase, battle.Turn));
+            if (section == "armors") Assert.Contains(battle.Units, unit => unit.ArmorId == "SMALL_VEHICLE_ARMOR" && unit.Morale == 44);
         }
-    }
-
-    [Fact]
-    public void ABoundNewTurnScriptOnAnUnusedRuleDoesNotStopTheBattle()
-    {
-        var rules = Rules.Replace("\narmors:\n", "\narmors:\n  - type: UNUSED_ARMOR\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]\n    scripts:\n      newTurnUnit: |\n        return;\n", StringComparison.Ordinal);
-        Assert.NotEqual(Rules, rules);
-        Event<BattleFirstTurnStarted>(ToInventory(rules), new StartFirstTurn());
     }
 
     [Fact]
@@ -1238,7 +1222,7 @@ public sealed class BattleFirstTurnTests
     }
 
     [Fact]
-    public void AGlobalEventForTheNewTurnUnitsRefusesTheConfirmationWhereASoldierBonusRecoveryScriptDoesNot()
+    public void AGlobalEventForTheNewTurnUnitsAndASoldierBonusRecoveryScriptBothConfirm()
     {
         // A soldier bonus the soldier has, with a scripted time recovery, confirms: the first turn runs it.
         var rules = Rules + "\nsoldierBonuses:\n  - name: BONUS_TEST\n    recovery: {time: \"return bonus;\"}\n";
@@ -1254,6 +1238,6 @@ public sealed class BattleFirstTurnTests
         // A global event script for the new-turn units.
         var events = Rules + "\nextended:\n  scripts:\n    newTurnUnit:\n      - new: global-turn\n        offset: 1\n        code: |\n          return;\n";
         var (global, _) = Begun(events);
-        Assert.Equal("battle.new-turn-script-unsupported", Refusal(global, new ConfirmBriefing()));
+        Event<BriefingConfirmed>(global, new ConfirmBriefing());
     }
 }
