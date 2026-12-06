@@ -73,8 +73,8 @@ public sealed class PrivateBattleSaveTests
         // campaign may save (past its first turn), and its rewrite holds the battle as the module writes it.
         var held = BattleStartTests.Battle(loaded.Campaign);
         // Phase 7 branch 6 S8: the content's visibility scripts run in the load's sight.
-        var runsScripts = BattleVisibilityScripts.For(content) is not null;
-        Assert.Equal(runsScripts, held.Hooks is BattleVisibilityScripts);
+        var runsScripts = BattleScriptHooks.For(content) is not null;
+        Assert.Equal(runsScripts, held.Hooks is BattleScriptHooks);
         // Rosigma binds visibilityUnit scripts and events, so its battles run them on the load.
         if (scriptedVisibility) Assert.True(runsScripts, name);
         AssertFreeUnitWalks(path, content, options);

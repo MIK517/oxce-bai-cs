@@ -12,7 +12,7 @@ internal readonly record struct BattleScriptProgramRef(ScriptProgram Program, st
 
 /// <summary>
 /// The one runner of every tactical script (Phase 7 branch 8 S1, <c>ScriptWorker::execute</c> with global events, <c>Script.h:781-807</c>): the owner's script of a
-/// parser (an armor's, an item's, a skill's or a soldier bonus's) or the identity when only events are bound, the mods' global events of the parser before and
+/// parser (an armor's, an item's, a skill's or a soldier bonus's) or the parser's default script (the identity when it has none) when only events are bound, the mods' global events of the parser before and
 /// after it in offset order, the parser's inputs by the catalog's register names and the output registers set, carried from program to program and read back.
 /// A family keeps one <see cref="BattleScript"/> per owner (programs are built once, so a run allocates nothing), fills <see cref="BattleScript.Inputs"/> by
 /// <see cref="InputIndex"/> and <see cref="BattleScript.Outputs"/> by the parser's output order, and reads the outputs after <see cref="BattleScript.Run"/>.
@@ -51,7 +51,7 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
             ? declaration! : throw new ArgumentException($"Unknown script parser {parser}.", nameof(parser));
 
     /// <summary>
-    /// The script a parser runs for an owner: the owner's program with the events around it, or the identity between the events when the owner has none; null
+    /// The script a parser runs for an owner: the owner's program with the events around it, or the parser's default script (the identity when it has none) between the events when the owner has none; null
     /// when the parser binds neither. <paramref name="section"/> and <paramref name="ownerId"/> name the owner (<c>armors</c> and the armor's type).
     /// </summary>
     public BattleScript? Find(string parser, string section, string ownerId)
@@ -59,7 +59,7 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
         var plan = Plan(parser);
         var artifact = Content.Scripts.FirstOrDefault(candidate => candidate.OwnerSection == section && candidate.OwnerId == ownerId && candidate.ParserName == parser);
         if (artifact is null && plan is null) return null;
-        return new BattleScript(this, parser, plan, artifact?.Program ?? IdentityOf(parser));
+        return new BattleScript(this, parser, plan, artifact?.Program ?? DefaultOf(parser) ?? IdentityOf(parser));
     }
 
     /// <summary>The global events of a parser, or null when it has none.</summary>
@@ -83,6 +83,10 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
             if (artifact.OwnerSection == section && artifact.ParserName == parser && owners.Contains(artifact.OwnerId))
                 yield return new(artifact.Program, $"the script of {artifact.OwnerId} ({section})");
     }
+
+    /// <summary>The parser's default script (<c>setDefault</c>, such as the item's roll of <c>tryMeleeAttackItem</c>), which the reference runs for an owner with no script of its own; null when it has none.</summary>
+    private ScriptProgram? DefaultOf(string parser) =>
+        Content.Scripts.FirstOrDefault(candidate => candidate.Scope == ContentScriptScope.Default && candidate.ParserName == parser)?.Program;
 
     /// <summary>The identity of a parser, compiled once for every owner that has no script.</summary>
     private ScriptProgram IdentityOf(string parser) => _identities.TryGetValue(parser, out var program) ? program : _identities[parser] = Identity(parser);

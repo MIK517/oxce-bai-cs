@@ -343,7 +343,7 @@ internal sealed partial class BattleState
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
             if (sees)
             {
-                if (BattleVisibilityScripts.For(content) is { } scripts) battle.Hooks = scripts;
+                if (BattleScriptHooks.For(content) is { } scripts) battle.Hooks = scripts;
                 battle.RecalculateFov();
             }
         }

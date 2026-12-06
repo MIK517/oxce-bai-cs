@@ -1259,6 +1259,6 @@ public sealed class BattleReactionTests
 
     private sealed class WeightHook(int weight) : IBattleHooks
     {
-        public int AiCalculateTargetWeight(BattleUnit unit, BattleUnit target, int original) => weight;
+        public int AiCalculateTargetWeight(BattleState battle, BattleUnit unit, BattleUnit target, int original) => weight;
     }
 }

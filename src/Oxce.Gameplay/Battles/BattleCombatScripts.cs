@@ -13,17 +13,11 @@ namespace Oxce.Gameplay.Battles;
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary>The unit-side combat hooks, owned by armors: <c>ModScript</c>'s hit, damage, melee, reaction and experience parsers.</summary>
-    private static readonly string[] CombatUnitHooks =
-    [
-        "hitUnit", "damageUnit", "damageSpecialUnit", "tryMeleeAttackUnit", "tryPsiAttackUnit", "reactionUnitAction", "reactionUnitReaction", "aiCalculateTargetWeight", "awardExperience", "healUnit",
-    ];
+    /// <summary>The unit-side combat hooks still unbound, owned by armors: <c>ModScript</c>'s hit, damage and heal parsers (S4 bound the melee, psi, reaction, weight and experience parsers).</summary>
+    private static readonly string[] CombatUnitHooks = ["hitUnit", "damageUnit", "damageSpecialUnit", "healUnit"];
 
-    /// <summary>The item-side combat hooks, owned by items: the ammunition forms of the hit and damage hooks, the melee attack and the reaction weapon.</summary>
-    private static readonly string[] CombatItemHooks =
-    [
-        "hitUnitAmmo", "damageUnitAmmo", "damageSpecialUnitAmmo", "tryMeleeAttackItem", "tryPsiAttackItem", "reactionWeaponAction",
-    ];
+    /// <summary>The item-side combat hooks still unbound, owned by items: the ammunition forms of the hit and damage hooks.</summary>
+    private static readonly string[] CombatItemHooks = ["hitUnitAmmo", "damageUnitAmmo", "damageSpecialUnitAmmo"];
 
     /// <summary>The stat bonus parsers of an item (<c>RuleItem</c>) and of an armor (<c>psiDefence</c> and <c>meleeDodge</c>).</summary>
     private static readonly string[] ItemBonusParsers =

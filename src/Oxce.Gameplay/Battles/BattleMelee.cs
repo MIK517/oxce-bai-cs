@@ -60,11 +60,13 @@ internal sealed partial class BattleState
         var arc = ArcDirection(BattleGeometry.DirectionTo(CentreVoxel(victim), CentreVoxel(attacker)), victim.Direction);
         var defenseStrengthPenalty = Math.Clamp((int)(defenseStrength * (arc * ArmorOf(victim).MeleeDodgeBackPenalty / 4.0f)), 0, Math.Max(0, defenseStrength));
 
-        // The item's default script: a roll of 0 to 99 against the strengths.
-        var roll = Random.NextInclusive(0, 99);
-        var result = -roll + attackStrength - defenseStrength + defenseStrengthPenalty;
-        result = Hooks.TryMeleeAttackItem(attack, victim, attackStrength, defenseStrength, roll, arc, defenseStrengthPenalty, result);
-        return Hooks.TryMeleeAttackUnit(attack, victim, attackStrength, defenseStrength, result);
+        // The item's default script: a roll of 0 to 99 against the strengths. A weapon with a script of its own (or events around the default) runs that instead and draws
+        // for itself, so no native roll is drawn then.
+        var scripted = Hooks.HasItemAttackScript(weapon, psi: false);
+        var roll = scripted ? 0 : Random.NextInclusive(0, 99);
+        var result = scripted ? 0 : -roll + attackStrength - defenseStrength + defenseStrengthPenalty;
+        result = Hooks.TryMeleeAttackItem(this, attack, victim, attackStrength, defenseStrength, roll, arc, defenseStrengthPenalty, result);
+        return Hooks.TryMeleeAttackUnit(this, attack, victim, attackStrength, defenseStrength, result);
     }
 
     /// <summary>

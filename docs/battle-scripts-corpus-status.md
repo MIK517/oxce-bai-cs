@@ -15,7 +15,7 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S1 battle script runner | Done (uncommitted; awaiting audit) |
 | S2 write side: units, items, tiles | Done (uncommitted; awaiting audit) |
 | S3 write side: the battle game and the soldier | Done (uncommitted; awaiting audit) |
-| S4 the const combat hooks | Not started |
+| S4 the const combat hooks | Done (uncommitted; awaiting audit) |
 | S5 stat bonus and recovery scripts | Not started |
 | S6 the hit family | Not started |
 | S7 `healUnit` and `skillUseUnit` | Not started |
@@ -50,7 +50,7 @@ Reference studied:
   `TransferItemsState`, `ConfirmDestinationState`), and the call sites of the strategic scripts (`Base::detect`'s and
   `Craft`'s detection, `RuleItem`'s buy and sell cost, `Country::newMonth`).
 - In the port:
-  - `IBattleHooks` and `DefaultBattleHooks`, `BattleVisibilityScripts`, `BattleScriptBindings` and its rule, inventory and tag
+  - `IBattleHooks` and `DefaultBattleHooks`, `BattleScriptHooks`, `BattleScriptBindings` and its rule, inventory and tag
     parts;
   - the script gates (`BattleCombatScripts.cs`, `BattleFirstTurn.cs`' briefing and first-turn checks, `BattleTurns.cs`'
     end-turn check);
@@ -178,7 +178,7 @@ Ported (reference: `Script.h` `ScriptWorker::execute` and `set`, `reset`, `get`;
   ammunition's script before the armor's, S6) calls two scripts and carries the outputs.
 - **The reference's error mode in the VM**: `ScriptExecutionOptions.ContinueOnRuntimeError`, set by `BattleScriptRunner.Options`
   (ADR 0045). The step bound still throws and faults the battle.
-- **The visibility family on the runner**: `BattleVisibilityScripts` keeps its hooks, its `Programs` gate list and its per-armor cache,
+- **The visibility family on the runner**: `BattleScriptHooks` keeps its hooks, its `Programs` gate list and its per-armor cache,
   and drops its own invocation code. Its only behaviour change is the error mode (a visibility script that divides by zero keeps its
   outputs and the chain goes on, instead of faulting the battle).
 - **The const getters of `BattleGame`, `GeoscapeGame`, `Time`, `Country` and `RuleCountry`** (`BattleScriptGameBindings.cs`, 37
@@ -284,22 +284,55 @@ range, the soldier following the campaign, the symmetric range, the audience, th
 Unbound and not S3's: the battle screen's reads (`BattleGame.getSelectedUnit`, `isAltPressed`, `isCtrlPressed`, `isShiftPressed`, `isNightVisionEnabled`, `isPersonalLightEnabled`,
 `getDebugVisionMode`, `getNightVisionColor`; sprite parsers only), for S11's coverage check to place.
 
+## S4: the const combat hooks (2026-12-06)
+
+Ported (reference: `TileEngine.cpp:3308-3326`, `:3557`, `:5162-5169`, `:5329-5336`, `AIModule.cpp:2996`, `BattleItem.cpp:1711-1760`, `BattleUnit.cpp:7643-7900`):
+- **`BattleCombatHooks.cs`** (new, a partial of `BattleScriptHooks`, the class `BattleScriptHooks` was renamed to in the S4 audit's closing, so one set of hooks serves a battle whatever it binds; `For(content)` installs it when any of the ten parsers is bound):
+  `reactionWeaponAction` (the original action's weapon rules), `reactionUnitAction` (the armor of the unit that drew the reaction), `reactionUnitReaction` (the reactor's armor),
+  `aiCalculateTargetWeight` (the weighing unit's armor), `awardExperience` (the target's armor, `attacker` the experience's unit), `tryMeleeAttackItem` and `tryPsiAttackItem` (the weapon's
+  rules, with `random` the battle's stream) and `tryMeleeAttackUnit` and `tryPsiAttackUnit` (the victim's armor, on the item's result). Inputs by the catalog's names; the output starts at
+  the engine's value (0 for a try's item script, whose default script draws the roll).
+- **`IBattleHooks`**: `HasItemAttackScript(weapon, psi)` (new): the melee and psi calculations draw no native roll when the weapon has a script or events around the default
+  (`BattleMelee.cs`, `BattlePsi.cs`); the hooks of the tries, the target weight and the experience take the battle as their first argument, and `BattleReactionHookContext` carries it.
+  `BattleScriptRunner.Find` runs the parser's default script (the content's compiled `Default` artifact) between the events of an owner with no script, instead of the identity.
+- **Skill, original target, move type**: `BattleState.ActionSkillOf(unit)` (the skill of the unit's action in the running command) is `skill`. A reaction's `action_target` is the unit on the
+  original action's target tile and `move` its move type (`BattleReactionFire.TryReaction`). A player's walk or up and down move is the reference's `_currentAction` of the client, an action of
+  none (`BA_NONE`; only the AI's walk is `BA_WALK`) whose target is the walk's destination: its origin is `BattleActionType.None` with `Target` the destination and `Move` the move type
+  (`RunWalk`'s `playerTarget`); its weapon is null (ADR 0045). `MoveUpDown` walks with the move type of the player's last walk command (`_currentActionMoves`, one per commanding player, the unit's
+  controller; not saved) and a turn command clears a strafe, as `secondaryAction` sets the strafe flag again.
+- **Gate**: the nine parsers leave `CombatScriptRefusal`'s lists (`hitUnit`, `damageUnit`, `damageSpecialUnit`, `healUnit` and the three ammunition forms stay). `ReachableRules` stays.
+- ADR 0045 has the section "The const combat hooks (S4)": the tries' roll as the default script's, `skill`, and `moveUpDown`'s move type.
+
+Tests: `BattleCombatHookScriptTests` (24: the melee and psi item scripts replacing the default and drawing from the stream, the global event around the default drawing once, the
+victim's armor script on the result, every input of the melee, psi and reaction parsers, the three reaction scripts on their owners with the distance an input only, a reaction stopped by
+a unit script, a weapon script reading the original target, the weight and experience scripts on their armors, a saved and loaded battle running its script, the move type of
+`moveUpDown`), `BattleCombatGroundworkTests` (the nine parsers now confirmed at the briefing, with a global event of each, the others still refused). Checked to fail with the line changed: the native roll
+drawn for a scripted weapon, the default script for an events-only owner, `moveUpDown`'s move type. The test hooks of `BattleMeleeTests`, `BattlePsiTests`, `BattleReactionTests` and
+`BattleRuntimeTests` take the battle argument.
+
+The S4 audit's findings (2 High, 5 Medium, 3 Low) are closed, each with a test checked to fail on the line it pins: a player's walk draws its reactions with an action of none and the
+destination as target, as the client's current action does (S4-H1, `AScriptReadsTheMoveTypeTheActionAndTheTargetOfTheWalkThatDrewTheReaction`; the reference's stale last-clicked weapon is not
+copied, ADR 0045); a turn command clears a strafe (S4-H2); the skill read by the three reaction scripts, the melee and psi tries on a skill's hit, psi and aimed shot (S4-M1); `battle_game`, the
+reaction count against the arc and the attack against the defense strength (S4-M2); a move type the armor refuses resets to normal (S4-M3; the `strafeAction` argument of a vertical walk has no
+observable effect, a vertical step never turns the unit); the move type kept per controller (S4-M4); this record and ADR 0045's trial-copy sentence removed, since a trial copy runs only the
+briefing's spawn (S4-M5); the class renamed `BattleScriptHooks` and `ScriptHooksOf` (S4-L1); a script reading `move` on a real walk (S4-L2); a global event of each of the nine parsers confirmed at the
+briefing (S4-L3).
+
 ## Next
 
-1. **S4**: the const combat hooks (`origTarg`, `skillRules` and `moveUpDown`'s move type for the reaction scripts; the psi roll in the default script; the plan's S4 row). S1 left it
-   the runner, S2 and S3 the object model: every receiver a hook reaches is bound for reading and writing except the battle screen's reads above. A family builds its
-   `BattleScript`s through `BattleScriptRunner.Find`, caches them by owner as `BattleVisibilityScripts` does, and gates them with `Programs`.
-   `BattleScriptGameWriteBindingTests.Run` (a `createUnit` script on the arena's soldier with `battle_game`) and `CallOverload` (one overload by its value count) are the patterns for a
-   script test; `BattleScriptWriteBindingTests.Call` and `Read` are internal for the single-overload bindings.
-2. **S5–S10**: the families in the plan's order, each retiring its refusal with its tests. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
+1. **S5–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
+   is the model: `ScriptOf`/`ArmorScript` cache a `BattleScript` per owner through `BattleScriptRunner.Find`, `Put` fills an input by the catalog's name, `Run` sets the output and runs), adds the
+   family's parsers to `CombatFamilies` so `For` installs the hooks, and removes them from `CombatScriptRefusal`'s lists. A hook that needs the battle takes it as an argument. A parser with a
+   default script (`Scope.Default` in `Content.Scripts`) runs it for an owner with none once events are bound. `BattleCombatHookScriptTests` is the pattern for a family's tests (`Melee`/`Psi`
+   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); the S6 hit scripts' `random` is the battle's stream like the tries'. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
    script to the loader with its check).
-3. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check.
-4. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
+2. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check.
+3. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
    and the plan records it.
-5. **S19**: the representative deployments of the exit gate. The maintainer's answers to the open questions above may change S10,
+4. **S19**: the representative deployments of the exit gate. The maintainer's answers to the open questions above may change S10,
    S18 and S19 before they start.
-6. **S20**: Phase 7 closure (`docs/phase-7-status.md`).
-7. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
+5. **S20**: Phase 7 closure (`docs/phase-7-status.md`).
+6. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
    branch is reported ready.
 
 Open refusals: `battle.creation-script-unsupported` (owner S9); the others are in the table above (`battle.visibility-script-binding-unsupported` is retired).

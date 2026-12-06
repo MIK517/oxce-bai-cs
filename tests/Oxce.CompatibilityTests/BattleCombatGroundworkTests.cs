@@ -445,11 +445,6 @@ public sealed class BattleCombatGroundworkTests
     [InlineData("hitUnit")]
     [InlineData("damageUnit")]
     [InlineData("damageSpecialUnit")]
-    [InlineData("tryMeleeAttackUnit")]
-    [InlineData("reactionUnitAction")]
-    [InlineData("reactionUnitReaction")]
-    [InlineData("aiCalculateTargetWeight")]
-    [InlineData("awardExperience")]
     [InlineData("healUnit")]
     public void AnArmorInTheBattleWithACombatHookIsRefusedAtTheBriefing(string parser) =>
         Assert.Equal("battle.combat-script-unsupported", Confirmed(WithArmorScript(parser)).Code);
@@ -458,10 +453,37 @@ public sealed class BattleCombatGroundworkTests
     [InlineData("hitUnitAmmo")]
     [InlineData("damageUnitAmmo")]
     [InlineData("damageSpecialUnitAmmo")]
-    [InlineData("tryMeleeAttackItem")]
-    [InlineData("reactionWeaponAction")]
     public void AnItemInTheBattleWithACombatHookIsRefusedAtTheBriefing(string parser) =>
         Assert.Equal("battle.combat-script-unsupported", Confirmed(WithGun("scripts:\n      " + parser + ": |\n        return;\n")).Code);
+
+    [Theory]
+    [InlineData("tryMeleeAttackUnit")]
+    [InlineData("tryPsiAttackUnit")]
+    [InlineData("reactionUnitAction")]
+    [InlineData("reactionUnitReaction")]
+    [InlineData("aiCalculateTargetWeight")]
+    [InlineData("awardExperience")]
+    public void AnArmorInTheBattleWithAConstCombatHookIsConfirmedAtTheBriefing(string parser) => AssertConfirms(WithArmorScript(parser));
+
+    [Theory]
+    [InlineData("tryMeleeAttackItem")]
+    [InlineData("tryPsiAttackItem")]
+    [InlineData("reactionWeaponAction")]
+    public void AnItemInTheBattleWithAConstCombatHookIsConfirmedAtTheBriefing(string parser) =>
+        AssertConfirms(WithGun("scripts:\n      " + parser + ": |\n        return;\n"));
+
+    [Theory]
+    [InlineData("tryMeleeAttackItem")]
+    [InlineData("tryMeleeAttackUnit")]
+    [InlineData("tryPsiAttackItem")]
+    [InlineData("tryPsiAttackUnit")]
+    [InlineData("reactionWeaponAction")]
+    [InlineData("reactionUnitAction")]
+    [InlineData("reactionUnitReaction")]
+    [InlineData("aiCalculateTargetWeight")]
+    [InlineData("awardExperience")]
+    public void AGlobalEventForAConstCombatHookIsConfirmedAtTheBriefing(string parser) =>
+        AssertConfirms(Rules + "\nextended:\n  scripts:\n    " + parser + ":\n      - new: global-" + parser + "\n        offset: 1\n        code: |\n          return;\n");
 
     [Fact]
     public void AGlobalEventForACombatHookOrAStatBonusIsRefused()
@@ -553,15 +575,6 @@ public sealed class BattleCombatGroundworkTests
         campaign.Execute(new BeginBriefing("T", "C"));
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
     }
-
-    [Theory]
-    [InlineData("tryPsiAttackUnit")]
-    public void AnArmorInTheBattleWithAPsiHookIsRefusedAtTheBriefing(string parser) =>
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(WithArmorScript(parser)).Code);
-
-    [Fact]
-    public void AnItemInTheBattleWithAPsiHookIsRefusedAtTheBriefing() =>
-        Assert.Equal("battle.combat-script-unsupported", Confirmed(WithGun("scripts:\n      tryPsiAttackItem: |\n        return psi_attack_success;\n")).Code);
 
     [Fact]
     public void ARemovedUnitsArmorHooksAndAnyOfTheItemKeysCodeAreHandledAsTheyAre()

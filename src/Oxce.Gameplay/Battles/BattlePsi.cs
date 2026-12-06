@@ -54,11 +54,13 @@ internal sealed partial class BattleState
         var distance = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
         var reduction = (int)weapon.BattleRule.Combat.PsiAccuracyRangeReductionAt(distance);
 
-        // The item's default script: a roll of 0 to 55 added to the attacker's strength, less the defence and the distance.
-        var roll = Random.NextInclusive(0, 55);
-        var result = attackStrength + roll - defenseStrength - reduction;
-        result = Hooks.TryPsiAttackItem(attack, victim, attackStrength, defenseStrength, roll, (int)distance, reduction, result);
-        return Hooks.TryPsiAttackUnit(attack, victim, attackStrength, defenseStrength, result);
+        // The item's default script: a roll of 0 to 55 added to the attacker's strength, less the defence and the distance. A weapon with a script of its own (or events around the
+        // default) runs that instead and draws for itself, so no native roll is drawn then.
+        var scripted = Hooks.HasItemAttackScript(weapon, psi: true);
+        var roll = scripted ? 0 : Random.NextInclusive(0, 55);
+        var result = scripted ? 0 : attackStrength + roll - defenseStrength - reduction;
+        result = Hooks.TryPsiAttackItem(this, attack, victim, attackStrength, defenseStrength, roll, (int)distance, reduction, result);
+        return Hooks.TryPsiAttackUnit(this, attack, victim, attackStrength, defenseStrength, result);
     }
 
     private static BattleAimKind AimKindOf(BattleActionType type) => type switch

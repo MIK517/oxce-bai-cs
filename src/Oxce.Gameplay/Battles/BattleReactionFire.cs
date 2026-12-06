@@ -132,7 +132,7 @@ internal sealed partial class BattleState
         var dist = (int)Math.Ceiling(Math.Sqrt((from.X - to.X) * (from.X - to.X) + (from.Y - to.Y) * (from.Y - to.Y)));
         var arc = ArcDirection(BattleGeometry.DirectionTo(from, to), unit.Direction);
         var originalTarget = original.Target is { } at && Contains(at) ? UnitOnTile(Map.TileIndex(at)) : null;
-        var context = new BattleReactionHookContext(target, unit, weapon, type, reaction.Count, original.Weapon, original.Type, originalTarget, (int)original.Move, arc);
+        var context = new BattleReactionHookContext(this, target, unit, weapon, type, reaction.Count, original.Weapon, original.Type, originalTarget, (int)original.Move, arc);
         var values = new BattleReactionHookValues(reactionChance, dist);
         if (original.Weapon is not null) values = Hooks.ReactionWeaponAction(context, values);
 

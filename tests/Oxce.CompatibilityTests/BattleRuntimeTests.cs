@@ -247,7 +247,7 @@ public sealed class BattleRuntimeTests
             return OnSpecial?.Invoke(values) ?? values;
         }
 
-        public int AwardExperience(BattleUnit attacker, BattleUnit target, BattleItem weapon, BattleActionType type, int multiplier, int trainingMode)
+        public int AwardExperience(BattleState battle, BattleUnit attacker, BattleUnit target, BattleItem weapon, BattleActionType type, int multiplier, int trainingMode)
         {
             Calls.Add("experience:" + attacker.Id + ":" + target.Id + ":" + multiplier + ":" + trainingMode);
             return Experience ?? multiplier;

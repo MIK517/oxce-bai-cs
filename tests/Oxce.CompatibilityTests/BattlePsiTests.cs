@@ -111,13 +111,13 @@ public sealed class BattlePsiTests
 
         public int UnitResult { get; set; } = int.MinValue;
 
-        public int TryPsiAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result)
+        public int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result)
         {
             Calls.Add($"item {attackStrength} {defenseStrength} {roll} {distance} {distanceReduction} {result}");
             return ItemResult == int.MinValue ? result : ItemResult;
         }
 
-        public int TryPsiAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
+        public int TryPsiAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
         {
             Calls.Add($"unit {result}");
             return UnitResult == int.MinValue ? result : UnitResult;

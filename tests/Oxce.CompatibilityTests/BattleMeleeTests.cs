@@ -47,13 +47,13 @@ public sealed class BattleMeleeTests
 
         public int UnitResult { get; set; } = int.MinValue;
 
-        public int TryMeleeAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int defenseStrengthPenalty, int result)
+        public int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int defenseStrengthPenalty, int result)
         {
             Calls.Add($"item {attackStrength} {defenseStrength} {roll} {arc} {defenseStrengthPenalty} {result}");
             return ItemResult == int.MinValue ? result : ItemResult;
         }
 
-        public int TryMeleeAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
+        public int TryMeleeAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
         {
             Calls.Add($"unit {result}");
             return UnitResult == int.MinValue ? result : UnitResult;

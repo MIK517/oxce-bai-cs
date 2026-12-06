@@ -20,7 +20,7 @@ internal readonly record struct BattleReactionHookValues(int Chance, int Distanc
 /// action, how many times it has reacted in this check, the action that drew the reaction (its weapon, type, the unit on its target tile and the move type of a walk:
 /// 0 normal, 1 run, 2 strafe, 3 sneak) and the angle of the reacting unit to the target (0 in front to 4 behind).
 /// </summary>
-internal readonly record struct BattleReactionHookContext(BattleUnit Target, BattleUnit Unit, BattleItem Weapon, BattleActionType Type, int Count, BattleItem? OriginalWeapon,
+internal readonly record struct BattleReactionHookContext(BattleState Battle, BattleUnit Target, BattleUnit Unit, BattleItem Weapon, BattleActionType Type, int Count, BattleItem? OriginalWeapon,
     BattleActionType OriginalType, BattleUnit? OriginalTarget, int MoveType, int Arc);
 
 /// <summary>
@@ -40,8 +40,9 @@ internal enum BattleStatBonusKind { Damage, Accuracy, MeleeMultiplier, Throw, Cl
 /// Where the battle's rules would run a tactical script (<c>ModScript</c>), as one method per script. Each method gets what the script reads and the
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
-/// function calls the hook where the reference calls the script. A battle whose content binds a combat or stat bonus script is still refused (their
-/// script refusals) until branch 8 binds the hooks; the visibility family runs (<c>BattleVisibilityScripts.cs</c>).
+/// function calls the hook where the reference calls the script. A battle whose content binds a hit, damage, heal or stat bonus
+/// script is still refused (their script refusals) until branch 8 binds the hooks; the visibility family and the const combat hooks (reactions, target weight, experience, melee and psi
+/// tries) run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>).
 /// </summary>
 internal interface IBattleHooks
 {
@@ -57,10 +58,10 @@ internal interface IBattleHooks
         RuntimeItemDamageRule type, BattleSpecialHookValues values) => values;
 
     /// <summary><c>ModScript::AwardExperience</c> (<c>TileEngine::awardExperience</c>): the experience multiplier, in percent, for the training mode.</summary>
-    int AwardExperience(BattleUnit attacker, BattleUnit target, BattleItem weapon, BattleActionType type, int multiplier, int trainingMode) => multiplier;
+    int AwardExperience(BattleState battle, BattleUnit attacker, BattleUnit target, BattleItem weapon, BattleActionType type, int multiplier, int trainingMode) => multiplier;
 
     /// <summary><c>ModScript::AiCalculateTargetWeight</c> (<c>AIModule::getTargetAttackWeight</c>, run on the armor of the unit that weighs): the weight of the target for the unit.</summary>
-    int AiCalculateTargetWeight(BattleUnit unit, BattleUnit target, int weight) => weight;
+    int AiCalculateTargetWeight(BattleState battle, BattleUnit unit, BattleUnit target, int weight) => weight;
 
     /// <summary>
     /// <c>ModScript::ReactionWeaponAction</c> (<c>TileEngine::tryReaction</c>, run on the rules of the weapon of the action that drew the reaction, when it has one): the chance
@@ -85,20 +86,27 @@ internal interface IBattleHooks
     /// works out from the roll (0 to 99 drawn for it), the attacker's accuracy, the victim's dodge and its penalty for an attack from behind; a result above 0 hits.
     /// <paramref name="arc"/> is the attacker's angle to the victim's facing (0 in front to 4 behind).
     /// </summary>
-    int TryMeleeAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int defenseStrengthPenalty, int result) => result;
+    int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int defenseStrengthPenalty, int result) => result;
+
+    /// <summary>
+    /// Whether the weapon's <c>tryMeleeAttackItem</c> (<paramref name="psi"/> false) or <c>tryPsiAttackItem</c> runs a script (the weapon's own or the global events around the default). The
+    /// default script draws the roll itself, so a battle that runs one asks first and draws no native roll: the hook then gets 0 for the roll and for the result, and its script draws from the
+    /// <c>random</c> it is handed (the battle's stream, ADR 0045).
+    /// </summary>
+    bool HasItemAttackScript(BattleItem weapon, bool psi) => false;
 
     /// <summary><c>ModScript::TryMeleeAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
-    int TryMeleeAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
+    int TryMeleeAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
 
     /// <summary>
     /// <c>ModScript::TryPsiAttackItem</c> (<c>TileEngine::psiAttackCalculate</c>, run on the weapon's rules): the success of a psi attack, which the default script works
     /// out from the attacker's psi accuracy, the roll (0 to 55 drawn for it), the victim's defence (30 plus its armor's psi defence) and the accuracy lost to the
     /// distance (<paramref name="distance"/> in voxels, <paramref name="distanceReduction"/> the weapon's psi accuracy range reduction); a result above 0 succeeds.
     /// </summary>
-    int TryPsiAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result) => result;
+    int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result) => result;
 
     /// <summary><c>ModScript::TryPsiAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
-    int TryPsiAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
+    int TryPsiAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;
 
     /// <summary><c>ModScript::HealUnit</c> (the target's armor, <c>TileEngine::medikitUse</c>): the values the use applies, as the medikit's rules gave them.</summary>
     BattleHealing HealUnit(in BattleAttack attack, BattleUnit target, BattleHealing healing) => healing;

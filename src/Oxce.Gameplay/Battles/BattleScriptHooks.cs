@@ -17,9 +17,10 @@ internal readonly record struct BattleVisibilityInputs(BattleState Battle, Battl
 /// bind none keeps <see cref="DefaultBattleHooks"/> (<see cref="For"/> is null). The script host binds every binding of the parser's group (Phase 7 branch 8
 /// S3 closed the last ones, and <c>BattleScriptGameWriteBindingTests</c> checks it), so a script that runs never meets a binding the host lacks; a script
 /// that runs too long is a defect and faults the battle. It runs on <see cref="BattleScriptRunner"/>, so an error of the script's own (a zero divisor) ends that
-/// program only and the outputs stand (ADR 0045).
+/// program only and the outputs stand (ADR 0045). The const combat hooks (Phase 7 branch 8 S4: the reactions, the target weight, the experience and the melee and
+/// psi tries) run in the same class, <c>BattleCombatHooks.cs</c>, so one set of hooks serves a battle whatever families its content binds.
 /// </summary>
-internal sealed class BattleVisibilityScripts : IBattleHooks
+internal sealed partial class BattleScriptHooks : IBattleHooks
 {
     internal const string Parser = "visibilityUnit";
 
@@ -39,16 +40,18 @@ internal sealed class BattleVisibilityScripts : IBattleHooks
     private readonly BattleScriptRunner _runner;
     private readonly Dictionary<string, BattleScript?> _byArmor = new(StringComparer.Ordinal);
 
-    private BattleVisibilityScripts(BattleScriptRunner runner) => _runner = runner;
+    private BattleScriptHooks(BattleScriptRunner runner) => _runner = runner;
 
     /// <summary>The hooks that run the content's visibility scripts, or null when it has none.</summary>
-    public static BattleVisibilityScripts? For(RuntimeContent content)
+    public static BattleScriptHooks? For(RuntimeContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
         var runner = new BattleScriptRunner(content);
-        return runner.Plan(Parser) is not null || content.Scripts.Any(static artifact => artifact.OwnerSection == "armors" && artifact.ParserName == Parser)
-            ? new BattleVisibilityScripts(runner) : null;
+        return Binds(runner, Parser, "armors") || CombatFamilies.Any(family => Binds(runner, family.Parser, family.Section)) ? new BattleScriptHooks(runner) : null;
     }
+
+    private static bool Binds(BattleScriptRunner runner, string parser, string section) =>
+        runner.Plan(parser) is not null || runner.Content.Scripts.Any(artifact => artifact.OwnerSection == section && artifact.ParserName == parser);
 
     /// <summary>Every program of the content that can run for a unit of <paramref name="armors"/> (the reachable armors' scripts and the events'), with what it came from, for a message.</summary>
     public static IEnumerable<BattleScriptProgramRef> Programs(RuntimeContent content, HashSet<string> armors) => BattleScriptRunner.Programs(content, Parser, "armors", armors);

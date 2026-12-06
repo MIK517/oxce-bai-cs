@@ -118,3 +118,25 @@ the port holds it differently:
 - **Random draws.** Every `randomChance`, `randomRange` and `randomRangeSymmetric` of the battle game and of a `RandomState` draws from the one
   battle stream, in call order, and `randomChance` draws even for a chance of 0 or 100 (`RNG::percent`). The reference's global stream and the
   sub-sequences of a `RandomState` are one here (the second source of the section above).
+
+## The const combat hooks (S4)
+
+The reactions, the target weight, the experience and the melee and psi tries run scripts on `BattleScriptRunner` (the runner's error mode and the
+bound step limit of the first section apply). The decisions of the slice:
+
+- **The tries' roll is the default script's.** The reference runs `tryMeleeAttackItem` and `tryPsiAttackItem` on the weapon's rules, and the
+  parser's default script draws the roll (`BattleItem.cpp`, `random.randomRange r 0 99` and `0 55`). A weapon with a script of its own, or with
+  global events around the default, runs that program instead, and the engine draws nothing before it (branch 6 S13's native roll is the default's
+  place only for a weapon with neither). The default is the content's compiled default script, so an event around it sees the same output the
+  reference's would. The `random` the script is handed is the battle's stream (the section above): the reference seeds a local state from one draw
+  of the global stream on every try, scripted or not, and the port draws nothing extra.
+- **The skill and the original action.** `skill` is the skill of the unit's action in the running command (`BattleState.ActionSkillOf`), null for
+  an action no skill chose. A reaction's `skill` is the skill of the unit that drew it, its `action_target` the unit on the original action's target
+  tile and its `move` the original action's move type.
+- **`moveUpDown`'s move type.** The reference walks up and down with the current action's flags, which keep what the last walk command set. The
+  battle keeps the move type of each player's last walk command (a command the armor does not allow resets it to normal, a turn command clears a strafe, as
+  `secondaryAction` sets the flag again) and `MoveUpDown` plans and walks with it. The reference has one client and one such action; the port keeps one per commanding player (the unit's
+  controller), as the host-authoritative design asks. It is not saved: a loaded battle starts normal, as a restarted client's current action would.
+- **The action of a player's walk.** The reference's walk state keeps the client's current action: its type is none (only the AI's walk is `BA_WALK`), its target the walk's destination, its
+  weapon the last item the player clicked and its skill whatever was left there. The port gives the reaction scripts the type none, the destination as `action_target` and the move type, but a
+  null `weapon` and `skill`, so `reactionWeaponAction` does not run for a player's walk: the stale weapon may belong to another unit and the client's last click is no host state.

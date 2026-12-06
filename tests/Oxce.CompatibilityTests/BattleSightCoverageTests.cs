@@ -164,7 +164,7 @@ public sealed class BattleSightCoverageTests
         var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles());
         Assert.True(Battle(restored).IsBeforeGame is false);
         // The load installs the content's visibility scripts (this one calls RuleMod.getSoundOffsetBattle) and runs them in its sight.
-        Assert.IsType<BattleVisibilityScripts>(Battle(restored).Hooks);
+        Assert.IsType<BattleScriptHooks>(Battle(restored).Hooks);
         Assert.All(Battle(restored).Units, static unit => Assert.Empty(unit.VisibleUnits));
     }
 
@@ -175,7 +175,7 @@ public sealed class BattleSightCoverageTests
         var (scripted, _) = Requested(events);
         Started(scripted);
         Assert.Null(Battle(scripted).FirstTurnRefusal(scripted.Content, BattleRestoreCampaign.From(scripted)));
-        Assert.IsType<BattleVisibilityScripts>(Battle(scripted).Hooks);
+        Assert.IsType<BattleScriptHooks>(Battle(scripted).Hooks);
 
         var (campaign, battle, _, _) = Open(SightRules(0), Terrain);
         battle.VoxelData = new BattleVoxelData(new ushort[16]);

@@ -28,6 +28,9 @@ internal sealed partial class BattleState
     /// </summary>
     private bool SkillRuns(BattleUnit unit) => _actionSkill is { } active && active.Unit == unit;
 
+    /// <summary>The skill of the unit's action in the running command (<c>BattleAction::skillRules</c>, which the combat scripts read), or null for an action that is no skill's.</summary>
+    internal RuntimeSkillRule? ActionSkillOf(BattleUnit? unit) => _actionSkill is { } active && active.Unit == unit ? active.Skill : null;
+
     /// <summary>
     /// <c>Soldier::hasAllRequiredBonusesForSkill</c> with the menu's other tests: the soldier has every bonus the skill needs, the skill costs time units or mana, and a psi skill is there when needed.
     /// </summary>

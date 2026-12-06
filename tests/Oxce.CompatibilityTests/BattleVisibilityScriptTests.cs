@@ -111,7 +111,7 @@ public sealed class BattleVisibilityScriptTests
         Assert.True(Arena.Sees(plain.Soldier, plain.Alien));
         // An armor with a script that changes nothing sees as the plain one does.
         var identity = Scripted(Done, distance: 5);
-        Assert.IsType<BattleVisibilityScripts>(identity.Battle.Hooks);
+        Assert.IsType<BattleScriptHooks>(identity.Battle.Hooks);
         Assert.True(Arena.Sees(identity.Soldier, identity.Alien));
         Assert.Equal(plain.Soldier.VisibleTiles.OrderBy(static tile => tile), identity.Soldier.VisibleTiles.OrderBy(static tile => tile));
     }
@@ -182,7 +182,7 @@ public sealed class BattleVisibilityScriptTests
         Assert.Equal(206, Hook(arena, 77));
         // An armor with no script still gets the events: the identity stands between them.
         var plain = Flat(distance: 5, edit: rules => rules + events);
-        Assert.IsType<BattleVisibilityScripts>(plain.Battle.Hooks);
+        Assert.IsType<BattleScriptHooks>(plain.Battle.Hooks);
         Assert.Equal(6, Hook(plain, 77));
     }
 
@@ -273,7 +273,7 @@ public sealed class BattleVisibilityScriptTests
             var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), TerrainFiles(Terrain));
             var battle = Battle(restored);
             var loaded = arena with { Campaign = restored, Battle = battle, Soldier = battle.Units.Single(unit => unit.Id == arena.Soldier.Id), Alien = battle.Units.Single(unit => unit.Id == arena.Alien.Id) };
-            Assert.IsType<BattleVisibilityScripts>(battle.Hooks);
+            Assert.IsType<BattleScriptHooks>(battle.Hooks);
             Assert.Equal(expected, Hook(loaded));
         }
     }
@@ -295,7 +295,7 @@ public sealed class BattleVisibilityScriptTests
             foreach (var faction in Enum.GetValues<BattleFaction>()) Assert.Equal(unit.IsSpottedBy(faction), other.IsSpottedBy(faction));
         }
         // The loaded battle's hooks are the content's: moving the alien out of range and seeing again hides it in the loaded battle too.
-        Assert.IsType<BattleVisibilityScripts>(loaded.Hooks);
+        Assert.IsType<BattleScriptHooks>(loaded.Hooks);
         var alien = loaded.Units.Single(unit => unit.Id == arena.Alien.Id);
         var soldier = loaded.Units.Single(unit => unit.Id == arena.Soldier.Id);
         loaded.SetTile(alien, new BattlePosition(15, 10, 0));

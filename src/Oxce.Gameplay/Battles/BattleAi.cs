@@ -53,7 +53,7 @@ internal sealed partial class BattleState
                 : armor.AiTargetWeightAsHostileCivilians ?? combat.AiTargetWeightAsHostileCivilians;
         else if (target.Faction == BattleFaction.Neutral || unit.Faction == BattleFaction.Neutral) weight = armor.AiTargetWeightAsNeutral ?? combat.AiTargetWeightAsNeutral;
         else weight = 0;
-        return Hooks.AiCalculateTargetWeight(unit, target, weight);
+        return Hooks.AiCalculateTargetWeight(this, unit, target, weight);
     }
 
     /// <summary>AIModule::isEnemy (without the mind control argument, which changes nothing: a unit that did not change sides has its original one): another unit the AI does not ignore, of a side the unit fights.</summary>

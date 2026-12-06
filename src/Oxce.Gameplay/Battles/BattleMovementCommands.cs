@@ -26,6 +26,7 @@ internal sealed partial class BattleState
         result = default;
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
         var unit = found!;
+        ClearStrafeOf(unit.Controller);
         if (unit.Position is not { } position) return BattleSelectionReasons.UnitUnknown;
         if (!Contains(target)) return BattleMovementReasons.TurnTargetOutside;
 

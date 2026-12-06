@@ -57,7 +57,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void SetBattle(BattleState? battle)
     {
         _battle = battle;
-        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, VisibilityHooksOf(battle),
+        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, ScriptHooksOf(battle),
             // The options at their defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
             // its victim's psi strength as the labs do.
             BattleOptions.Default.WithFixedUserOptions(campaign.Content.RuntimeRules.Campaign.FixedUserOptions) with
@@ -69,8 +69,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// <summary>
     /// The visibility hooks a battle runs: the ones a load already installed, or the content's.
     /// </summary>
-    private IBattleHooks? VisibilityHooksOf(BattleState battle) =>
-        battle.Hooks as BattleVisibilityScripts ?? BattleVisibilityScripts.For(campaign.Content);
+    private IBattleHooks? ScriptHooksOf(BattleState battle) =>
+        battle.Hooks as BattleScriptHooks ?? BattleScriptHooks.For(campaign.Content);
 
     /// <summary>Hands a battle command to the battle's runtime; with no battle it is refused with <paramref name="unavailable"/>.</summary>
     private CampaignCommandResult Forward(IBattleCommand command, CampaignReason unavailable) =>

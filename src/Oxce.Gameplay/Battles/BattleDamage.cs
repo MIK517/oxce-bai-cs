@@ -509,7 +509,7 @@ internal sealed partial class BattleState
             TrainingKind.Throwing => 7,
             _ => mode,
         };
-        multiply = Hooks.AwardExperience(unit, target, weapon, attack.Type, multiply, trainingMode);
+        multiply = Hooks.AwardExperience(this, unit, target, weapon, attack.Type, multiply, trainingMode);
 
         for (var i = multiply / 100; i > 0; i--)
         {
