@@ -420,9 +420,9 @@ identity is deterministic across hosts, and managed-extension API `0.2` exposes
 separately versioned campaign query, command, and event capabilities.
 
 1. Implement [Phase 7 branch 8](phase-7-plan.md#branch-8--battle-scripts-and-the-corpus) (the remaining tactical
-   script families, the first acceptance scenario on Rosigma, the named restrictions by shadow promotion, the
-   representative deployments and Phase 7 closure). Keep it integrated across commands, script providers, saves and
-   UI actions.
+   script families, the first acceptance scenario on Rosigma, the named restrictions by shadow promotion, the user
+   options, a captured reference battle oracle with the representative deployments compared against it, and Phase 7
+   closure). Keep it integrated across commands, script providers, saves and UI actions.
 2. Continue adding focused executable C++ probes, compatibility matrix entries, and
    controlled benchmarks with every compatibility-sensitive slice.
 

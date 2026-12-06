@@ -1494,18 +1494,24 @@ Planned 2026-12-05 from `main` at `42f81399` (branch 7 merged, PR #84). Status r
 [battle scripts and corpus status](battle-scripts-corpus-status.md). Its S0 section lists every item the delivery row, this plan,
 the earlier branches' records and the Phase 6 refusal inventory hand to this branch, each with the slice that closes it.
 
-The branch has five parts:
+The branch has six parts (re-cut on 2026-12-06 by the maintainer's decisions below):
 - the tactical script families left after branch 6 S8 (audit C2), bound at the call sites branches 5–7 left, with the write side
   of the battle object model (S1–S10);
 - the first acceptance scenario on Rosigma and the timings on the largest map that branches 4–6 left (S11);
-- the Phase 6 named restrictions by shadow promotion (ADR 0038), with the strategic script bindings they name and
-  `canTransferCraftsWhileAirborne` (S12–S18);
+- the Phase 6 named restrictions by shadow promotion (ADR 0038), with the strategic script bindings they name (S12–S18), then
+  the user options with the first load's recommended options and `canTransferCraftsWhileAirborne` (S18a1, S18a2, S18b);
+- a captured reference battle oracle: a build of the C++ reference with a capture harness that records a battle's state, legal
+  actions and rule-driven transitions, and the port's comparison against it (S19a–S19d);
 - the representative deployments of the [exit gate](implementation-plan.md#phase-7--playable-battlescape-vertical-slice),
-  completed on the corpus (S19);
+  completed on the corpus and compared with the oracle (S19e, S19f);
 - Phase 7 closure (S20).
 
-The strategic part does not depend on the battle and may be moved before S1 if the maintainer prefers. S19 and S20 come
-after it, so the acceptance and the closure run on the final code.
+The strategic part does not depend on the battle and may be moved before S1 if the maintainer prefers. S19a–S20 come
+after it, so the acceptance, the oracle and the closure run on the final code. The oracle and the deployments take six slices
+where the plan had one (S19a–S19f), and S18a1, S18a2 and S18b take three where it had part of S18. That makes 29 slices with
+S0, plus the branch audit; branch 6 had 30. The maintainer kept S19a–S20 in this branch (2026-12-06), so branch 8 closes
+Phase 7 and no branch 9 is planned. A slice of S19a–S19f that finds more disagreements than it can fix names a follow-up slice
+(the oracle's decision below), which joins this table as S12's re-cut of S13–S18 would.
 
 Reference (`../oxce-bai/src`):
 - Scripts: `Engine/Script.h` and `Script.cpp` (`ScriptWorker::execute` with events, `set`, `reset`, `get`, `executeBase`'s
@@ -1535,10 +1541,50 @@ Reference (`../oxce-bai/src`):
   `Savegame/Country.cpp:233-235` (`newMonthCountry`), `Basescape/TransferItemsState.cpp` (`:171`, `:974`, `:1059`) and
   `Geoscape/ConfirmDestinationState.cpp:69` (airborne transfers), `Engine/Options.cpp:247`; each family slice names the reference
   functions its forecasts stood for.
-- Deployments: `Geoscape/ConfirmCydoniaState.cpp` and the generator's entry points ported in branch 1.
+- User options: `Mod/Mod.cpp:2443-2458` (`recommendedUserOptions` at the first load, under `oxceRecommendedOptionsWereSet`),
+  `:2461-2479` (`fixedUserOptions`, its six removed keys `:2464-2469` and its own `Options::save` `:2478`), `:3410-3411` (both
+  read with `loadUnorderedNamesToNames`), `Engine/Options.cpp` (`OptionInfo` with its category `:150-500`, the `__MOBILE__`
+  and platform branches of some defaults `:153-267`, `:372` the flag, `resetDefault` `:687`, `save`),
+  `Engine/OptionInfo.cpp` (`load`), `Menu/OptionsDefaultsState.cpp:93` (the defaults screen clears the flag),
+  `Savegame/SavedGame.cpp:895-899` (every option written to a save as a debugging snapshot, which `load` never reads).
+- The reference battle oracle: the reference's build lists (`src/CMakeLists.txt`, `src/OpenXcom.2010.vcxproj`) and `deps/`;
+  `Engine/Game.cpp` (`Game::Game`, `run` `:143`, `pushState`, `popState`, `loadMods` `:503`), `Engine/Game.h:46-51` (the
+  private `_states`, with no accessor), `Engine/Options.cpp` (`init`),
+  `Savegame/SavedGame.cpp` (`load` `:382`, `save` `:753`), `Battlescape/BattlescapeState.cpp` (constructor `:101`, `init`
+  `:779`, `think` `:873`, `finishBattle` `:3537`), `Battlescape/BattlescapeGame.cpp` (`think`, `handleState`, `statePushBack`,
+  `getCurrentAction`, `primaryAction`, `moveUpDown`, `requestEndTurn`, `isBusy`), `Battlescape/Pathfinding.cpp` (`calculate`
+  `:91`, `validateUpDown` `:1169`, `previewPath` `:1219`, `findReachable` `:1503`, `findReachablePathFindingNodes` `:1524`),
+  `Battlescape/ActionMenuState.cpp` (constructor `:59`, `addItem` `:220`), `Battlescape/SkillMenuState.cpp` (`:46`, `addItem`
+  `:118`), `Battlescape/NextTurnState.cpp` (`:310-316`: it closes itself only with `skipNextTurnScreen` and no message;
+  `close`, public; the win at the turn's end `:549-552`), `Battlescape/DebriefingState.cpp` (`init` `:394`, `btnOkClick`
+  `:877`, the states it pushes `:895-921`, `prepareDebriefing` `:1002`, `success` `:1041-1042`),
+  `Battlescape/BattlescapeGenerator.cpp` (`run` `:774`), `Engine/RNG.cpp` (`setSeed` `:123`), `Savegame/BattleUnit.cpp`
+  (`instaKill` `:5077`, `killedBy`).
+- Deployments: the generator's callers, whose setup the harness reproduces before `BattlescapeGenerator::run`:
+  `Geoscape/ConfirmLandingState.cpp:243-305` (`btnYesClick`: the mission type, craft, UFO with its custom and underwater
+  deployments, mission site, alien base, alien race, world texture and shade), `Geoscape/GeoscapeState.cpp:3696-3708` (the base
+  defense: base, the UFO's custom deployment, race, shade, texture, the UFO's damage) and
+  `Geoscape/ConfirmCydoniaState.cpp:88-102` (the final destination's deployment and race, the craft); the generator's entry
+  points ported in branch 1.
 
 ### Branch decisions
 
+- **The maintainer's answers (2026-12-06)** to the five questions S0 asked
+  ([status record](battle-scripts-corpus-status.md#maintainer-decisions-2026-12-06)) are part of the decisions below:
+  - a captured reference oracle closes Phase 7 (the reference battle oracle, S19a–S19d);
+  - "custom" deployments are mod-defined (representative deployments);
+  - an aborted or force-won deployment that reaches its debriefing counts as completed (representative deployments);
+  - the reserved craft equipment moves to S10 and ADR 0044 is amended (the debriefing's reserved craft equipment);
+  - the recommended user options are applied at the first load (S18a1, S18a2, with S18b's airborne transfers).
+
+  The maintainer then accepted the defaults of the four questions the re-plan left open (2026-12-06; same record):
+  - the oracles and their manifests live under `fixtures/private/`, and their tests skip without the corpus (the reference
+    battle oracle);
+  - Final Mod Pack Extended's first-load battle options (`oxceEnableOffCentreShooting`, `battleAutoEnd`) stay refused with
+    `battle.fixed-option-unsupported` until Phase 8 (recommended user options);
+  - a loaded save keeps its recorded campaign options, and only the battle options follow the user options (recommended user
+    options);
+  - the oracle slices S19a–S20 stay in this branch (above).
 - **One runner for every tactical parser (S1).** `BattleVisibilityScripts`' invocation becomes a battle script runner for any
   battle parser. It finds the owner's script (an armor's, an item's, a skill's, a soldier bonus's) and runs it the reference's
   way. The global events run before and after the script (`ScriptWorker::execute`, `Script.h:781-807`). The ammunition's
@@ -1607,7 +1653,8 @@ Reference (`../oxce-bai/src`):
   `recolorItemSprite`, `selectItemSprite`, `vaporParticleAmmo`, `vaporParticleWeapon` and the `statsForNerds*` parsers. Their
   parsers are const and change no battle state (branch 4 S8 checked `selectMoveSoundUnit`), so they need no refusal. Their
   bindings are bound anyway, since they share the groups.
-- **The debriefing's reserved craft equipment (plan change, S10).** The corpus campaigns, Rosigma's `Early.sav` included, play
+- **The debriefing's reserved craft equipment (plan change, accepted by the maintainer on 2026-12-06; S10).** The move from
+  Phase 8 to this branch stands, so the scenario runs with the option on and ADR 0044 is amended. The corpus campaigns, Rosigma's `Early.sav` included, play
   with `oxceAlternateCraftEquipmentManagement` on. Branch 7 refuses their debriefing with `battle.debriefing-unsupported` when
   a wounded soldier with a layout would leave his craft. The first acceptance scenario needs that debriefing, so S10 ports the
   rule part, `Soldier::setCraftAndMoveEquipment` as the debriefing calls it (`DebriefingState.cpp:927`), with
@@ -1641,15 +1688,141 @@ Reference (`../oxce-bai/src`):
   `CampaignPriceScripts.cs`), where there is no shadow: they run there before the command's first change, with the same error
   rule. The VM's step bound, which the reference does not have, refuses the command there and throws the typed unsupported
   exception in a promoted tick, so the tick is refused with the campaign untouched; ADR 0045 records it.
-- **Airborne craft transfers (S18).** `canTransferCraftsWhileAirborne` is a user option (`Options.cpp:247`, off by default).
-  Final Mod Pack Extended recommends it on (`recommendedUserOptions` in `vars_FMPE.rul`); no corpus mod fixes it. S18 ports the
-  rule: the transfer screen's airborne craft with the fuel check, and the destination's transfer. The option is read as the
-  battle reads its options, with a mod's fixed value over the default. With the option off, the transfer stays refused as the
-  reference refuses it, as a player refusal. Phase 8's options screen sets it. The reference applies a mod's
-  `recommendedUserOptions` once, on the first load of a mod that has them (`Mod.cpp:2443-2458`, under
-  `oxceRecommendedOptionsWereSet`, saved in the user's options); whether the port does so is an open question for the
-  maintainer (S0 record).
-- **Representative deployments (S19).** These are the exit gate's kinds, each from the corpus or staged from a corpus campaign
+- **Recommended user options are applied at the first load (maintainer, 2026-12-06; S18a1, S18a2).** The reference applies the
+  loaded mods' `recommendedUserOptions` once (`Mod.cpp:2443-2458`). It does so when the merged map is not empty and the user's
+  `oxceRecommendedOptionsWereSet` is false. It drops `maximizeInfoScreens` and `oxceModValidationLevel`, loads every option that
+  has a category and is not a key binding (`OptionInfo::load` on the map; a key the catalog lacks is ignored), sets the flag and
+  saves the user's options. The fixed options follow at every load (`:2461-2479`, the same category filter). That pass drops six
+  keys (`:2464-2469`): the recommended pass's two, plus `oxceLinks`, `oxceUpdateCheck`, `oxceAutoNightVisionThreshold` and
+  `oxceAlternateCraftEquipmentManagement`. So a mod can recommend these four but not fix them. The pass then saves the user's
+  options again (`:2478`), so a mod's fixed values stay in the user's `options.cfg` after the mod is removed. Only the defaults
+  screen clears the flag again (`OptionsDefaultsState.cpp:93`, `resetDefault`). The port has no user options yet: a battle reads
+  the defaults with the fixed options over them (`BattleOptions.WithFixedUserOptions`), and a new campaign reads the request's
+  options with the fixed ones over them (`CampaignFactory`). `CampaignOptions.WithFixedUserOptions` (`CampaignContracts.cs:71-80`) applies a fixed
+  `oxceAlternateCraftEquipmentManagement`, which the reference ignores. S10, which ports that option's rule, makes the port's
+  fixed pass drop the six keys (`BattleOptions` reads none of them). S18a1 and S18a2 add the user options:
+  - **S18a1, the catalog and the store.** The user options are host state, not campaign state. They are the reference catalog's
+    options that have a category (key, type, default; 268 of the 416 `OptionInfo` entries), each kept as its text so Phase 8
+    reads the presentation ones, and the flag. The defaults are desktop Windows' (the `#else` of `__MOBILE__` and the `_WIN32`
+    branches, `Options.cpp:153-267`), the ones the excerpt probe compiles. A store the host gives them to (the app's file in the user folder, in memory
+    in tests) persists them. Phase 8's options screen edits them. The catalog is captured as a public oracle by an excerpt probe
+    (`capture-user-options-reference.ps1`), the way the strategic probes capture theirs. S18a1 creates ADR 0046 (user options) with
+    their place and persistence;
+  - **S18a2, the first load and the readers.** The content reads `recommendedUserOptions` as it reads `fixedUserOptions` (merged
+    across mods by `loadUnorderedNamesToNames`), and the compiled content cache carries it, with a format bump. After the content
+    loads, the host applies the recommended options under the flag as the reference does, and saves the store. It then lays the
+    fixed options over the result, without their six removed keys, and saves the store again, as `:2478` does. The category filter
+    is checked against every key the port reads, for the fixed options too. The probe adds the first-load block to its oracle;
+  - a new campaign's options and every battle's options are read from the user options, which hold the fixed ones after the
+    load (S18a2). A loaded save keeps the campaign options it records, with the fixed ones over them (`CampaignState.cs:439`;
+    the port's existing choice, [interception record](strategic-interception-status.md#options); maintainer, 2026-12-06). A
+    battle's options follow the user options: the port's save does not hold them, and the reference does not read them back
+    from its snapshot (`SavedGame.cpp:895-899`);
+  - a battle option the rules model at one value only (`BattleOptions.UnportedFixed`) is checked on the applied options
+    too. Final Mod Pack Extended's first load turns on `oxceEnableOffCentreShooting` and `battleAutoEnd` (`vars_FMPE.rul:28-56`).
+    Its battles therefore stay refused with `battle.fixed-option-unsupported` (Phase 8's) until those rules are ported
+    (maintainer, 2026-12-06). No acceptance run plays an FMPE battle, so no run changes. Rosigma's and 40k's recommended options
+    are presentation options and `oxceAutomaticPromotions` (already on by default), so no rule changes for them either.
+
+  S19a's harness also records the reference's options after a first load and after a later one.
+- **Airborne craft transfers (S18b).** `canTransferCraftsWhileAirborne` is a user option (`Options.cpp:247`, off by default).
+  Final Mod Pack Extended recommends it on (`recommendedUserOptions` in `vars_FMPE.rul`), so after S18a2 its first load turns it
+  on; no corpus mod fixes it. S18b ports the rule:
+  - the transfer screen lists an airborne craft only with the fuel to reach the destination (`TransferItemsState.cpp:171`), and
+    charges no transfer cost for it (`:974`, `:1059`);
+  - the transfer itself moves the craft to the destination base and sends it home there (`completeTransfer` `:554-640`);
+  - the destination screen's transfer of a single craft with its pilots on board (`ConfirmDestinationState.cpp:69`,
+    `btnTransferClick` `:425-480`).
+
+  The option becomes a campaign option and a user option: a reference save records it, a new campaign takes it from the user
+  options, and a mod's fixed value wins over both. With the option off, the transfer stays refused as the reference refuses it,
+  as a player refusal and no longer a named restriction.
+- **A captured reference battle oracle closes Phase 7 (maintainer, 2026-12-06; S19a–S19d).** The exit gate's "scenario snapshots
+  agree on legal actions and rule-driven transitions" is checked against the C++ reference, not only against the port's
+  pinned snapshots. The repository's reference probes compile excerpts of reference methods over stubs (`tools/capture-*-reference.ps1`,
+  `fixtures/reference-probes/`). A battle needs the whole engine: the mod load, the save load, the map, pathfinding, the
+  battle states and the debriefing. So the oracle is a build of the pinned reference with a capture harness:
+  - **The build** (S19a). `tools/capture-battle-oracle-reference.ps1` checks the pinned commit, as the other capture scripts
+    do. It compiles every source of the reference's build list except `main.cpp` out of tree, with the reference's own
+    `deps/` (SDL 1.2, SDL_mixer, SDL_image, SDL_gfx) and `libs/` (rapidyaml, miniz), into
+    `artifacts/reference-battle-oracle/`, and links the harness `fixtures/reference-probes/battle/battle_oracle_probe.cpp`.
+    The object files are reused while the commit and flags match, and the reference tree is not written. MSVC is the
+    compiler the probes already use. If the reference does not build with it, the slice copies the tree into `artifacts/`
+    and uses the reference's Docker MinGW build (`scripts/build-windows-x64.ps1`) with the harness added there.
+  - **The harness** runs headless with SDL's dummy video and audio drivers. It runs on the staged private installation
+    (`tools/stage-private-install.ps1`) with a temporary user and config folder (`Options::init`'s `-data`, `-user`, `-cfg`), and
+    a scenario file names the mods, the save, the seed, the options and the steps. Both sides must play a save with the same
+    options. The reference never reads a save's `options` node, which it writes as a debugging snapshot
+    (`SavedGame.cpp:895-899`), so it plays a save with the user's `options.cfg` and the mods' fixed options. The port plays a
+    loaded save with the campaign options the save records and the battle options from the user options, each with the fixed
+    ones over them. So the options are a named, recorded step:
+    - the capture script fills the scenario's options from the save's `options` snapshot (every corpus save has one). For a
+      port-written save (S19e, S19f) it takes the user options the port played with;
+    - the harness writes them into the temporary `options.cfg` before `Options::init` reads it, with `oxceRecommendedOptionsWereSet`
+      true unless the scenario is a first load;
+    - it adds its own overrides, all presentation options the port does not read: the fastest animation speeds
+      (`battleXcomSpeed`, `battleAlienSpeed`) and `skipNextTurnScreen`. The oracle lists them;
+    - `loadMods` lays the fixed options over them, as the port's load does;
+    - the port's side gives its user option store the scenario's options before it loads the save.
+
+    It builds `Game`, loads the mods (`Game::loadMods`) and the save (`SavedGame::load`, whose `rng` seeds the reference's
+    stream), and builds and initialises `BattlescapeState`. It drives the state stack with its own loop over `Game::run`'s
+    initialisation and think steps, without event polling. `Game::_states` is private and has no accessor (`Game.h:46-51`).
+    The harness reads it through a pointer to member taken in an explicit template instantiation, where access is not checked
+    ([temp.spec]), so neither the tree nor the class layout changes. It does not use `#define private public`, because MSVC
+    decorates member access into function names. The loop never waits for a click or a timer:
+    - a `NextTurnState` on top is closed through its public `close` whatever its message (`NextTurnState.cpp:310-316` closes it
+      by itself only with `skipNextTurnScreen` and no message);
+    - the states that `DebriefingState::btnOkClick` pushes (`:895-921`: `GeoscapeEventState`, `CommendationLateState`,
+      `CommendationState`, `PromotionsState`, `CannotReequipState`) are recorded by type and popped;
+    - any other state the loop meets on top that the scenario does not name stops the capture with its type.
+
+    Where a state keeps what the oracle reads in its UI (the action and skill menus), the capture script inserts the reference's
+    method body over a recording stub, as the strategic probes do. The same is done for the generator's callers (S19e).
+  - **The records**, in canonical JSON. The battle (S19a): turn, side, units with their rule, faction, position, direction,
+    time units, energy, health, stun, morale, armor and the units each faction sees; items with their rule, owner and slot;
+    the discovered tiles. The legal actions (S19b): for each player unit in selection order, the reachable tiles with their
+    time unit cost, the paths to the scenario's targets, kneel and up and down, the action menu of each hand, the skill menu,
+    and the aim's accuracy and cost at the scenario's targets. The transitions (S19c): the battle record again after each
+    deterministic command of the scenario (walk with its move type, turn, kneel, up and down, a door, priming, reserve, the end
+    of the player's turn through the hostile turn), and a reference save after each. The debriefing (S19d): from the same
+    state, an abort and a forced win through `BattlescapeState::finishBattle` and `DebriefingState`. It records the report's
+    rows, the mission statistics, the recovered items in the base, the soldiers' missions, kills and deaths, the score and
+    the funds, and the reference save after `btnOkClick`. The forced win is one step defined for both sides. Each hostile unit
+    still in play is killed by the player: health 0, dead, killed by the player's faction. The harness does it with
+    `BattleUnit::instaKill` and `killedBy(FACTION_PLAYER)`. The port does it with the kill of
+    `BattleMultiStageAcceptanceTests.WinTheStage`, moved into a shared helper `BattleAcceptanceFinish.ForceWin` with health 0
+    added. The player then ends the turn, so each side records the win at the turn's end (`NextTurnState.cpp:549-552`; the
+    port's `EndTurn`). `finishBattle(false, …)` with live aliens is not used, since it recovers and counts them unlike killed
+    ones. A battle where killing the hostiles is not enough (`MUST_DESTROY`, or VIPs that must escape, `:549`) has no forced win
+    in S19d. S19f's final stages also destroy the objectives in the same step.
+  - **What is compared.** Only what does not depend on a random outcome (testing strategy, "Differential tests"). A record
+    field a draw decides is masked by a named rule: a unit the hostile turn touched, a stat gain, a reaction's hit, the hostile
+    turn's moves. The hostile turn is compared by its invariants: the turn and side order, the recovery of the units no event
+    touched, and no unit gained or lost but by a recorded event.
+  - **The port's side.** A test helper builds the same records from the port's host queries (`QueryLegalActions`,
+    `QueryReachable`, `QueryPath`, `QueryAimMenu`, `QuerySkillMenu`, `QueryAim`, the selection), runs the same commands and
+    `FinishBattle`, and compares with `TestFixtures.AssertJsonEqual` after the same masks. It runs on the same save: a
+    reference save of the corpus (the eight active-battle saves of UFO, TFTD and Rosigma), or a save the port wrote that the
+    reference loads (S19e, S19f).
+  - **The oracles are pinned.** Each oracle records the reference commit and the hashes of its inputs (the save, the scenario,
+    the harness, the capture script, the mods). The oracles come from non-redistributable mods and owned data. So they and their
+    manifests live under `fixtures/private/` (`fixtures/private/manifests/<name>.json`), and the tests skip without them, as
+    every corpus test does (maintainer, 2026-12-06). AGENTS.md makes `ReadVerifiedExpected` and `VerifiedExpectedPath` "the only
+    way to read an oracle", and `LoadVerifiedManifest` reads only `fixtures/manifests/` (`tests/Shared/TestFixtures.cs:84-93`).
+    So S19a adds no second reader. It extends these three helpers with a private manifest root that skips when absent, the
+    pinned inputs checked the same way, and updates AGENTS.md's test conventions to name it.
+  - **A disagreement** is a port defect, fixed in the slice that finds it up to a set size. Where the reference's behaviour is a
+    crash or undefined behaviour, ADR 0045 records a deterministic choice. A port-written save the reference cannot load is a
+    save-writer defect: this is the first C++ reload of a port battle save ([branch 2's proxy](#branch-decisions)). A slice
+    of S19a–S19f spends at most about 300 added lines on fixes, beyond its own scope (the port's defect and its regression
+    test, or the save writer). It stops fixing at that size or when a disagreement needs a rule ported, whichever comes first. Each disagreement left is then entered in the test's
+    known-disagreement list, which names the record, the field, the cause and the follow-up slice. That list is not a mask:
+    - an entry that no longer disagrees fails the test, so the list cannot go stale;
+    - the status record names the follow-up slice (S19a2, S19b2 and so on, each about 800 lines), and this plan's slice table
+      adds it, as S12's re-cut of S13–S18 would;
+    - S20 requires the list to be empty.
+- **Representative deployments (S19e, S19f).** These are the exit gate's kinds, each from the corpus or staged from a corpus campaign
   as branch 1 staged its base defenses:
   - UFO: the vanilla farm landing and the staged crashed UFO;
   - terror: TFTD's island and port sites and Rosigma's terror site (S11);
@@ -1658,31 +1831,48 @@ Reference (`../oxce-bai/src`):
   - final: Cydonia generated from `STR_MARS_CYDONIA_LANDING` on the corpus' own maps (branch 7 renamed the farm map), and
     TFTD's T'leth;
   - underwater: TFTD's sunk UFO landing and its base defense;
-  - custom: Rosigma's mod-defined deployments (its terror site and a `customUfo` deployment).
+  - custom: Rosigma's mod-defined deployments (its terror site and a `customUfo` deployment). "Custom" means mod-defined
+    (maintainer, 2026-12-06: "for now"); a craft's custom deployment and the new battle menu are not part of the gate.
 
-  "Completed" means the deployment ends in a debriefing. The acceptance driver plays it to its outcome or, after ten turns,
-  aborts it, then finishes it (`BattleAcceptanceTurns.Play`, `BattleAcceptanceFinish.Finish`). The final missions are won (a
-  forced win in a stage the driver does not win, as branch 7 S11 did) and end the campaign. The exit gate's "scenario
-  snapshots" are pinned under fixed seeds for each deployment: the first turn's legal actions for the selected unit (the
-  legal-action display query) and the rule-driven transitions of its end (the report's rows and the campaign changes `Finish`
-  checks).
+  "Completed" means the deployment ends in a debriefing (maintainer, 2026-12-06: kept as the plan read it). The acceptance
+  driver plays it to its outcome or, after ten turns, aborts it, then finishes it (`BattleAcceptanceTurns.Play`,
+  `BattleAcceptanceFinish.Finish`). The final missions are won (a forced win in a stage the driver does not win, as branch 7
+  S11 did) and end the campaign. Each deployment's battle is generated by the port under a fixed seed and saved at its first
+  player turn. The reference harness loads that save, and the oracle's records (S19a–S19d) are captured from it and pinned. In
+  the other direction, the harness generates the same deployment from the pre-battle campaign save and saves it.
+  `BattlescapeGenerator::run` runs after `RNG::setSeed`, on the state its caller sets up. The harness reproduces that caller's
+  body, inserted by the capture script without the state's window:
+  - a landing (UFO, crashed or landed, with its custom and underwater deployments; a mission site; an alien base):
+    `ConfirmLandingState::btnYesClick` (`ConfirmLandingState.cpp:243-305`);
+  - a base defense: `GeoscapeState.cpp:3696-3708`;
+  - the final mission: `ConfirmCydoniaState.cpp:88-102`.
+
+  The port loads that save and compares the battle and legal-action records, with the positions and the other drawn fields
+  masked, so the generator's rules (the deployment's units, ranks, items and the craft's pile) are compared too. S19e covers
+  UFO, terror, base defense and custom. S19f covers alien base, final and underwater, the deployments that are staged. The
+  disagreement rule above bounds the fixes, the save writer's included.
 - **Phase 7 closure (S20).** As Phase 6 closed ([Phase 6 status](phase-6-status.md)), a new `docs/phase-7-status.md` records:
-  - the outcome and the compatibility evidence against each exit gate bullet;
-  - the costs;
+  - the outcome and the compatibility evidence against each exit gate bullet. "Scenario snapshots agree" is answered by the
+    reference oracle's agreement on every corpus battle save and every representative deployment, with the oracles' reference
+    commit and input hashes and each mask rule, with every known-disagreement list empty;
+  - the costs, the oracle's capture time included;
   - the validation at the closure: the root `dotnet test` with the private corpus, `dotnet format --verify-no-changes`,
     `generate-code-map.py --check`, `generate-refusal-inventory.py --check` and the SDL smoke;
   - the refusal inventory per class with owners. No string names a Phase 7 branch as its owner;
-  - the intentional differences (ADR 0038–0045);
+  - the intentional differences (ADR 0038–0045) and the user options (ADR 0046);
   - what Phase 8 inherits, gathered from every branch record's "Next";
-  - what is not covered.
+  - what is not covered: what the masks leave out, not the missing oracle.
 
-  `implementation-plan.md`, this plan's status line, the compatibility matrices and AGENTS.md's documentation ownership are
-  updated. The branch audit follows S20, and its closures update the Phase 7 status record before the branch is reported ready.
+  `implementation-plan.md`, this plan's status line, the compatibility matrices, `testing-strategy.md` and `fixtures/README.md`
+  (the battle oracle and its private storage) are updated. So are AGENTS.md's documentation ownership and its test conventions:
+  S19a's change to the oracle helpers is checked against the closure. The branch audit follows S20, and its closures update the
+  Phase 7 status record before the branch is reported ready.
 - **Out of scope.** These belong to Phase 8: the presentation scripts' effects (above), the craft equipment and inventory
   screens, the minimap and the extended-battlescape link screens (`ExtendedBattlescapeLinksState`,
-  `ExtendedInventoryLinksState` under the user option `oxceLinks`, which a mod cannot fix, `Mod.cpp:2463`; branch 3 left
-  them to "Phase 8 or branch 8"), `battle.fixed-option-unsupported`, `battle.auto-combat-unsupported` and the other Phase 8 owners of branches 6 and 7.
-  The permanent refusals of branches 6 and 7 stay.
+  `ExtendedInventoryLinksState` under the user option `oxceLinks`, which a mod cannot fix, `Mod.cpp:2464`; branch 3 left
+  them to "Phase 8 or branch 8"), `battle.fixed-option-unsupported` (the applied recommended options included, S18a2;
+  maintainer, 2026-12-06), `battle.auto-combat-unsupported` and the other Phase 8 owners of branches 6 and 7, and the options
+  screen that edits the user options S18a1 adds. The permanent refusals of branches 6 and 7 stay.
 
 ### Slices
 
@@ -1700,7 +1890,7 @@ Each slice is sized for one worker: about 800 added source lines, working and te
 | S7 | `healUnit` and `skillUseUnit` bound (writable); `battle.combat-script-unsupported` retires with `CombatScriptRefusal` and the plumbing only it used. Reference: `TileEngine.cpp` (`medikitUse` `:5421-5435`, `skillUse` `:5531-5534`), `BattleUnit.cpp` (the parsers) | a scripted heal changing each recovery; a skill script stopping and continuing its action and spending its cost now or later; a Rosigma skill compiled and run (private, skipping) |
 | S8 | The new-turn family: `newTurnUnit` and `newTurnItem` in `newTurnUpdateScripts` (units, then items, with the turn and side) at `startFirstTurn` and every side's end of turn, with what follows them in the reference (the casualty check of the end of turn); `battle.new-turn-script-unsupported` retires at the briefing, the first turn and `EndTurn`. Reference: `SavedBattleGame.cpp` (`newTurnUpdateScripts` `:1256`, `startFirstTurn` `:1250`, `endTurn` `:1638`), `BattlescapeGame.cpp` (`endTurn`) | a unit script at the first turn and at each side's turn; an item script on the ground and in an inventory; a script that takes a unit out and its casualty; a scripted battle reloaded at a player turn continuing alike |
 | S9 | The creation scripts: `initUnit`'s `createUnit` and `applySoldierBonuses` and `initItem`'s `createItem` at every reference caller, each of which has its own path in the port: the generator's X-COM, vehicle, alien and civilian deployment, the craft's inventory tile, the map blocks' and random items, the alien fuel and the next stage's corpses; `createItemForUnit` and `createItemForTile`; the special built-in weapons (`setSpecialWeapon` through `createItemForUnitSpecialBuiltin`, at `initUnit` and at a next stage's armor change); `spawnNewUnit`, `spawnNewItem`, the death trap's item; `convertUnit` (in battle and in the debriefing); the corpses at a death and in the debriefing; the pre-battle inventory's armor change; the reinforcements; with the battle's turn, in the generator's draw order. `battle.creation-script-unsupported` retires. Reference: `SavedBattleGame.cpp` (`initUnit` `:1949`, `initItem` `:2014`, `createItemForUnit` `:2027`, `createItemForUnitSpecialBuiltin` `:2051`, `createItemForTile` `:2068-2088`, `convertUnit` `:2143`), `BattleUnit.cpp:5844` (`setSpecialWeapon`), `BattlescapeGenerator.cpp` (`:285`, `:578`, `:1250-1301`, `:1496`, `:1535-1835`, `:2280-2359`, `:2579`, `:2720`), `BattlescapeGame.cpp` (`:2380`, `:2443`, `:3269`), `UnitDieBState.cpp:355`, `DebriefingState.cpp` (`:1269`, `:1551`), `InventoryState.cpp:496`, `NextTurnState.cpp:921`, `RuleSoldierBonus.cpp` | a created unit's and item's script at generation, at a spawn, at a conversion, in a wave and at a next stage; a corpse's `createItem` at a death and in the debriefing; a special built-in weapon's and the death trap's item's script; a soldier bonus script; the generation's draws in order with a script that draws |
-| S10 | `returnFromMissionUnit` in `postMissionProcedures` (the soldier, `StatAdjustment`'s difference and old values, the outputs) and the debriefing's reserved craft equipment (`setCraftAndMoveEquipment` and `autoMoveEquipment` for the wounded with `oxceAlternateCraftEquipmentManagement`, plan change; the reserved list derived, no saved state added); `battle.return-from-mission-script-unsupported` retires at the briefing, the end of turn, the abort and the debriefing, `battle.debriefing-unsupported` loses the equipment reason, and ADR 0044's entry for it is amended to point at the port. Reference: `BattleUnit.cpp` (`postMissionProcedures` `:4411-4506`), `ModScript.h` (`ReturnFromMissionUnitParser`), `Soldier.cpp` (`autoMoveEquipment` `:491-545`, `setCraftAndMoveEquipment` `:569-590`), `Craft.cpp` (`getSoldierItems` `:638`, `calculateTotalSoldierEquipment` `:665`), `DebriefingState.cpp:927` | a script changing a returning soldier's growth and recovery; the aliens' crash with a bound script; a wounded soldier's reserved equipment moved; the debriefed save reloaded like a never-saved control |
+| S10 | `returnFromMissionUnit` in `postMissionProcedures` (the soldier, `StatAdjustment`'s difference and old values, the outputs) and the debriefing's reserved craft equipment (`setCraftAndMoveEquipment` and `autoMoveEquipment` for the wounded with `oxceAlternateCraftEquipmentManagement`; plan change, accepted by the maintainer on 2026-12-06; the reserved list derived, no saved state added); `battle.return-from-mission-script-unsupported` retires at the briefing, the end of turn, the abort and the debriefing, `battle.debriefing-unsupported` loses the equipment reason, and ADR 0044's entry for it is amended to point at the port; the port's fixed pass (`CampaignOptions.WithFixedUserOptions`) drops the six keys the reference's fixed pass drops (`Mod.cpp:2464-2469`), so a mod cannot fix `oxceAlternateCraftEquipmentManagement` (no corpus mod fixes any of the six). Reference: `BattleUnit.cpp` (`postMissionProcedures` `:4411-4506`), `ModScript.h` (`ReturnFromMissionUnitParser`), `Soldier.cpp` (`autoMoveEquipment` `:491-545`, `setCraftAndMoveEquipment` `:569-590`), `Craft.cpp` (`getSoldierItems` `:638`, `calculateTotalSoldierEquipment` `:665`), `DebriefingState.cpp:927`, `Mod.cpp:2461-2479` | a script changing a returning soldier's growth and recovery; the aliens' crash with a bound script; a wounded soldier's reserved equipment moved; the debriefed save reloaded like a never-saved control; a mod fixing `oxceAlternateCraftEquipmentManagement` (and each of the other five keys) leaving a new campaign's and a loaded save's value unchanged |
 | S11 | Rosigma: the first acceptance scenario closed (`early/Early.sav` to its terror landing at tick 6290, the battle played to an outcome, `FinishBattle`, the statistics, diaries, research and score, on to the next monthly report, saved and reloaded on both sides of the battle); the three Rosigma battles and the Rosigma active-battle saves played and finished (they are no longer "not finishable"); branch 7's corpus runs with `oxceAlternateCraftEquipmentManagement` on again (`WithoutAlternateEquipment` removed, the artifacts' Phase 8 equipment reason gone); a named restriction that stops a run between the battle and the report is recorded here, and the run is completed by that restriction's family slice (S13–S18); the coverage test finding no battle binding unbound and no script refusal in the code; on the largest map, the timings the earlier branches left (the field of view at a load with the visibility script, attacks and explosions, the AI turn) and each script family's cost in the performance baselines. Reference: none new | none beyond acceptance |
 | S12 | Shadow promotion, the mechanism: the preflight's unproven mark, the promoted tick on a shadow, adoption of capability, random and notification state, the typed unsupported exception, ADR 0035's "Promotion" section; adoption measured on the largest staged saves; the 137 strings triaged (misfiled ones reclassified with generator overrides) and the family list of S13–S18 fixed. No forecast is deleted yet. Reference: `GeoscapeState.cpp` (the time handlers) | a test-only restriction promoted, adopted, saved and reloaded like a never-saved control; a promoted tick whose shadow meets an unsupported case refused with nothing changed and the stream put back; the adoption cost recorded |
 | S13 | Promotion, the strategic scripts: the detection (`detectUfoFromBase`, `detectUfoFromCraft`), price (`sellCostItem`, `buyCostItem`) and country (`newMonthCountry`) scripts run under promotion with the reference's error rule; the price scripts in the purchase and sale commands with the same rule before the command's first change; the step bound refusing a command and throwing the typed unsupported exception in a promoted tick (ADR 0045); their missing strategic bindings ported; their safety forecasts deleted with their variant tests. Reference: `Base.cpp:567-570`, `Craft.cpp:1215-1218`, `RuleItem.cpp:970`, `:999`, `Country.cpp:233-235`, the `ScriptRegister` of their inputs | a script with an unbounded loop and a zero divisor running as the reference; a price script in a purchase and a sale command; a tick and a command meeting the step bound, refused with nothing changed; each formerly unsupported binding; a reload like a never-saved control |
@@ -1708,16 +1898,26 @@ Each slice is sized for one worker: about 800 added source lines, working and te
 | S15 | Promotion, UFOs, missions and waves: world simulation of wave spawns, UFO destinations and states, mission links and scripts, newborn escorts and leaders, craft removal and hunting forecasts. Reference: S12's list (`AlienMission`, `Ufo`, `GeoscapeState::time5Seconds`, `time30Minutes`) | as S14 |
 | S16 | Promotion, mission sites, objective and operation bases, markers: site spawning, expiry and research forecasts, marker namespaces and counters, latitude domains, ambiguous identities. Reference: S12's list (`AlienMission::spawnMissionSite`, `spawnAlienBase`, `MissionSite`) | as S14 |
 | S17 | Promotion, alien bases and retaliation: alien base generation, hunting, monthly upgrades, self-destruction and cleanup, retaliation spawning, country activity forecasts. Reference: S12's list (`AlienBase`, `GeoscapeState::time1Day`, `time1Month`) | as S14 |
-| S18 | Promotion, the remainder: logistics, servicing, recruitment, transformations, arc research, events, monthly context and script selection; airborne craft transfers (`canTransferCraftsWhileAirborne`) ported; the inventory's restriction class left with no Phase 7 owner. Reference: S12's list, `TransferItemsState.cpp` (`:171`, `:974`, `:1059`), `ConfirmDestinationState.cpp:69` | an airborne craft transferred with the option on, refused with it off and refused without the fuel to reach the base; each remaining restriction reached and completed |
-| S19 | Representative deployments (the decision above): each completed on the corpus, saved and reloaded before, during and after the battle, with its scenario snapshot pinned; Cydonia from its own deployment and maps; the costs in the performance baselines. Reference: none new | none beyond acceptance |
-| S20 | Phase 7 closure (the decision above): `docs/phase-7-status.md`, the regenerated refusal inventory with every class's owners, the matrices, `implementation-plan.md` and this plan's status, the full validation | none |
+| S18 | Promotion, the remainder: logistics, servicing, recruitment, transformations, arc research, events, monthly context and script selection (airborne transfers moved to S18b). Reference: S12's list | each remaining restriction reached and completed |
+| S18a1 | The user options, the catalog and the store (the decision above; maintainer, 2026-12-06): the user options as host state (every categorized option of the reference catalog, 268 of 416, as text with its key, type and desktop Windows default, and `oxceRecommendedOptionsWereSet`) with a store the host gives them to (the app's file in the user folder, in memory in tests); ADR 0046 (user options) created; a public oracle of the reference's option catalog captured by an excerpt probe (`capture-user-options-reference.ps1`, compiled for desktop Windows: the `#else` of `__MOBILE__` and the `_WIN32` branches). No reader changes yet. About 650 lines (the catalog table about 300). Reference: `Options.cpp` (the catalog `:150-500`, the platform branches `:153-267`, `:372`, `save`), `OptionInfo.cpp` (`load` `:124`, `save`) | the catalog against the oracle (every key, type, default and category); the store's round trip through the file and in memory; an unknown key in the file ignored and a malformed value read as `OptionInfo::load` reads it |
+| S18a2 | The recommended user options at the first load (the decision above; maintainer, 2026-12-06): `recommendedUserOptions` read and merged as `fixedUserOptions` are, carried by the compiled content cache (format bump); the first load's application under the flag (`maximizeInfoScreens` and `oxceModValidationLevel` dropped, key bindings and uncategorized options skipped, the store saved), then the fixed options over it with the same category filter and the fixed pass's six removed keys dropped (S10's list), the store saved again so a fixed value persists after its mod is removed, as `Mod.cpp:2478` does; a new campaign's and every battle's options read from the user options (`CampaignFactory` and the four battle sites: `BattleGenerator.cs:48`, `BattleStatePersistence.cs:344`, `CampaignBattles.cs:63`, `BattleFirstTurn.FixedOptionRefusal`; a loaded save keeps its recorded campaign options with the fixed ones over them); `BattleOptions.UnportedFixed` checked on the applied options (FMPE's battles refused with `battle.fixed-option-unsupported` until Phase 8); ADR 0046's first-load section; the probe's oracle extended with the first-load block. About 550 lines. Reference: `Mod.cpp` (`:2443-2479`, `:3410-3411`, `loadUnorderedNamesToNames` `:2031`), `Options.cpp` (`resetDefault` `:687`, `save`), `OptionInfo.cpp` (`load` `:124`), `OptionsDefaultsState.cpp:93` | a first load applying a mod's recommended options once, a second load and a later mod not applying them, the defaults clearing the flag; the recommended pass's two dropped keys, a key binding, an uncategorized option and an unknown key ignored; a mod recommending `oxceAlternateCraftEquipmentManagement` applying it where fixing it does not; two mods' maps merged in load order; a fixed option winning over a recommended one and still in the store after its mod is removed; a new campaign and a battle reading the applied values; a loaded save keeping its options; FMPE's first load (private, skipping) turning on its options and its battle refused with the reason; the cache round trip |
+| S18b | Airborne craft transfers (the decision above): `canTransferCraftsWhileAirborne` a campaign and user option (saved, read from a reference save's options, taken by a new campaign from the user options, a mod's fixed value over both); the transfer screen's airborne craft with the fuel check and no transfer cost, the transfer moving the craft to the destination base and sending it home there, the destination screen's transfer of a single craft with its pilots (its refusals: no free hangar, quarters for the crew, store space with `storageLimitsEnforced`, fuel to reach the base; its effects: the crew's psi training and training stopped, `setReturnToTrainingWhenHealed` for a soldier in training, the craft `STR_OUT` and its low-fuel flag); with the option off a player refusal as the reference's, so the named restriction goes and the inventory's restriction class is left with no Phase 7 owner. About 450 lines. Reference: `TransferItemsState.cpp` (`:171`, `:554-640` `completeTransfer`, `:974`, `:1059`), `ConfirmDestinationState.cpp` (`:69`, `btnTransferClick` `:425-485`), `Craft.cpp` (`getFuelLimit`, `returnToBase`, `setBase`) | an airborne craft transferred with the option on, refused with it off and refused without the fuel to reach the base; the free cost; a wing refused; a craft with no pilot on board refused at the destination screen; each of the destination screen's four refusals (hangar, quarters, stores with and without `storageLimitsEnforced`, fuel); the crew moved with psi training and training stopped and a soldier in training marked to return when healed; the craft out and flagged low on fuel at the limit; the option from FMPE's first load (S18a2) and from a reference save; a transferred craft saved and reloaded like a never-saved control |
+| S19a | The reference battle oracle, the build and the battle record (the decision above; maintainer, 2026-12-06): `tools/capture-battle-oracle-reference.ps1` (the pinned commit, the reference's sources but `main.cpp` compiled out of tree into `artifacts/reference-battle-oracle/` with its `deps/` and `libs/`, the objects reused, the run with SDL's dummy drivers on the staged private installation and a temporary user folder); the harness `fixtures/reference-probes/battle/battle_oracle_probe.cpp` (`Options::init`, `Game`, `loadMods`, `SavedGame::load`, `BattlescapeState` built and initialised, the scenario file with its options written into the temporary `options.cfg` (the save's `options` snapshot, `oxceRecommendedOptionsWereSet`, the named presentation overrides) and the same options given to the port's user option store, its own loop over the state stack read through an explicit-instantiation member pointer to `Game::_states`, `NextTurnState` closed through `close` and the debriefing's pushed states popped and recorded, an unknown state on top stopping the capture, the battle record, the options after the load for S18a2); the private oracle manifest (commit, input hashes) under `fixtures/private/manifests/`, read by `LoadVerifiedManifest`, `VerifiedExpectedPath` and `ReadVerifiedExpected` extended with a private root that skips when absent (no second reader), and AGENTS.md's test conventions updated to say so; the known-disagreement list and its test; the port's battle record from its host queries and the comparison with the masks; the record captured and compared for the eight corpus battle saves. About 800 lines (harness 350, script 200, port 250); the risks it names first: the MSVC build (the Docker MinGW fallback) and a state that needs a display; fixes beyond about 300 lines go to a follow-up slice (the disagreement rule). Reference: `Game.cpp` (`Game::Game`, `run`, `pushState`, `popState`, `loadMods`), `Game.h:46-51`, `NextTurnState.cpp:310-316`, `SavedGame.cpp:895-899` (the options snapshot), `Options.cpp` (`init`), `SavedGame.cpp` (`load`, `save`), `BattlescapeState.cpp` (constructor, `init`, `think`), `SavedBattleGame.cpp` (`load`, the unit and item lists), `TileEngine.cpp` (`calculateFOV`, `calculateLighting`) | the reader refusing an oracle whose input hash changed, and skipping when the private manifest is absent; the scenario's options equal to the save's snapshot, and a save whose snapshot differs from the defaults in a campaign and a battle option (Rosigma's `oxceAlternateCraftEquipmentManagement`) played with it on both sides; a known disagreement that no longer disagrees failing the test; the record of a corpus battle save equal to the port's after the masks (private, skipping); a mask rule failing when it hides a field no draw decides |
+| S19b | The oracle, legal actions: the harness's record for each player unit in selection order (`selectNextPlayerUnit`): the reachable tiles with their cost (`findReachablePathFindingNodes`), the paths to the scenario's targets (`calculate`, `previewPath`'s time units and energy), kneel and up and down (`validateUpDown`), the action menu of each hand (`ActionMenuState`'s body inserted over a recording `addItem`), the skill menu (`SkillMenuState`), the aim's accuracy and cost at the scenario's targets; the port's record from `QueryLegalActions`, `QueryReachable`, `QueryPath`, `QueryAimMenu`, `QuerySkillMenu`, `QueryAim`; compared for the corpus battle saves. About 800 lines. Reference: `Pathfinding.cpp` (`:91`, `:1169`, `:1219`, `:1503`, `:1524`), `ActionMenuState.cpp` (`:59`, `:220`), `SkillMenuState.cpp` (`:46`, `:118`), `SavedBattleGame.cpp` (`selectNextPlayerUnit`), `BattleUnit.cpp` (`getFiringAccuracy`), `BattleItem.cpp` and `RuleItem.cpp` (the action costs) | the legal actions of every player unit of the corpus battle saves equal to the reference's (private, skipping); a disagreement fixed in the port with its own regression test, or entered in the known-disagreement list with its follow-up slice |
+| S19c | The oracle, rule-driven transitions: the scenario's deterministic commands in the harness (a walk with its move type through `getCurrentAction` and `UnitWalkBState`, a turn, kneel, `moveUpDown`, a door, priming, reserve, `requestEndTurn` through the hostile turn and `NextTurnState`), the state loop run until `isBusy` is false (`NextTurnState` closed through `close` whatever its message, `skipNextTurnScreen` in the harness's options), the battle record and a reference save after each; the port's same commands through the host; the hostile turn compared by its invariants (turn and side order, the recovery of the units no event touched, no unit gained or lost but by a recorded event). About 800 lines. Reference: `BattlescapeGame.cpp` (`think`, `handleState`, `statePushBack`, `primaryAction`, `moveUpDown`, `requestEndTurn`, `endTurn`), `UnitWalkBState.cpp`, `UnitTurnBState.cpp`, `NextTurnState.cpp`, `SavedBattleGame.cpp` (`endTurn`) | each command's record equal to the reference's on the corpus battle saves (private, skipping); a reloaded reference save after the commands equal to the port's after the masks |
+| S19d | The oracle, the debriefing: from the same state, an abort and the forced win the decision above defines (each hostile unit in play killed by the player, `instaKill` and `killedBy` in the harness, the port's `BattleAcceptanceFinish.ForceWin` moved out of `BattleMultiStageAcceptanceTests.WinTheStage` with health 0, then the player's end of turn; none for a battle where killing the hostiles is not enough), through `finishBattle`, `DebriefingState::init` and `btnOkClick` (the states it pushes popped and recorded); the record of the report's rows, the mission statistics, the recovered items in the base, the soldiers' missions, kills and deaths, the dead soldiers, the score and the funds, with the stat gains masked; the reference save after the debriefing; the port's `FinishBattle` and its save compared. About 700 lines. Reference: `BattlescapeState.cpp:3537` (`finishBattle`), `DebriefingState.cpp` (`:394`, `:877`, the pushed states `:895-921`, `prepareDebriefing` `:1002`, `success` `:1041-1042`), `NextTurnState.cpp:549-552`, `BattleUnit.cpp` (`instaKill` `:5077`, `killedBy`), `BattleUnit.cpp` (`postMissionProcedures`), `SavedGame.cpp` (`save`) | the abort and the win of every corpus battle save equal to the reference's after the masks (private, skipping); the shared forced win recording the win at the end of turn in the multi-stage test it came from |
+| S19e | Representative deployments, UFO, terror, base defense and custom (the decision above): each generated by the port under a fixed seed, completed on the corpus, saved and reloaded before, during and after the battle; its first-turn save loaded by the harness and the S19a–S19d records captured and pinned; the harness's generation entry (the caller's setup inserted without its window: `ConfirmLandingState::btnYesClick` for the landings, `GeoscapeState`'s base defense, then `BattlescapeGenerator::run` after `RNG::setSeed` from the pre-battle campaign save) and the port's load of its battle compared with the drawn fields masked; a port-written save the reference cannot load fixed in the save writer, under the disagreement rule's bound; the costs in the performance baselines. About 800 lines. Reference: `ConfirmLandingState.cpp:243-305` (`btnYesClick`: the mission type, craft, UFO with its custom and underwater deployments, mission site, race, texture and shade), `GeoscapeState.cpp:3696-3708` (the base defense), `BattlescapeGenerator.cpp` (`run` `:774`), `RNG.cpp` (`setSeed`), `SavedGame.cpp` (`load`) | none beyond acceptance and the oracle |
+| S19f | Representative deployments, alien base, final and underwater: the staged alien base assaults (vanilla and TFTD), Cydonia from `STR_MARS_CYDONIA_LANDING` on its own maps and T'leth (the final stage's forced win, which also destroys the objectives), TFTD's sunk UFO landing and base defense; each completed, saved, reloaded and compared with the oracle as in S19e. About 700 lines. Reference: `ConfirmLandingState.cpp:292-300` (the alien base's setup), `ConfirmCydoniaState.cpp:88-102` (the final destination's deployment, race and craft), `BattlescapeGenerator.cpp` (`nextStage` `:237`) | none beyond acceptance and the oracle |
+| S20 | Phase 7 closure (the decision above): `docs/phase-7-status.md` with the oracle's agreement as the evidence for "scenario snapshots agree", the regenerated refusal inventory with every class's owners, the matrices, `implementation-plan.md`, `testing-strategy.md`, `fixtures/README.md`, AGENTS.md's documentation ownership and test conventions and this plan's status, every known-disagreement list empty, the full validation with the oracle recaptured at the pinned commit | none |
 | — | Branch audit (`git diff main...HEAD`) | — |
 
 Acceptance: every battle of branches 1–7's acceptance runs. The Rosigma ones are included: its generated battles and its
 active-battle saves are played to their outcome or aborted after ten turns, then debriefed. The first acceptance scenario
 closes on Rosigma `early/Early.sav`. A battle whose mods bind any tactical script runs it, so no battle is refused for a
 script. No named restriction of the Phase 6 inventory is left with a Phase 7 owner. Each representative deployment of the
-exit gate is completed on the corpus, with its scenario snapshot pinned. The Phase 7 status record publishes the closure.
+exit gate is completed on the corpus. The port's battle, legal-action, transition and debriefing records agree with the captured
+reference oracle on every corpus battle save and every representative deployment, after the named masks and with no known
+disagreement left (maintainer, 2026-12-06). The Phase 7 status record publishes the closure.
 
 ## Inherited refusals
 
@@ -1732,7 +1932,7 @@ The Phase 6 [refusal inventory](phase-6-refusal-inventory.md) assigns two classe
   a tick whose preflight would stop on a named restriction runs on a shadow copy and the shadow's result is adopted
   if it completes, so the forecast and its variant tests can be deleted. Each retirement deletes its forecast in the
   same commit (audit D1, option 2). The remainder are unsupported script bindings, which the bindings work in
-  branch 8 retires, and `canTransferCraftsWhileAirborne`, which branch 8 implements or reclassifies with a reason.
+  branch 8 retires, and `canTransferCraftsWhileAirborne`, which branch 8 implements (S18b).
 
 A restriction a branch cannot retire names its new owner in that branch's status record.
 
