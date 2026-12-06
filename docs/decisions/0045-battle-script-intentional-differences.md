@@ -45,7 +45,7 @@ The reference has two sources of script-visible randomness:
   makes there do not move the game's stream.
 
 The port draws all of them from the battle's stream in call order, with no extra draw, as ADR 0041 decided for the hit's own rolls
-(exact streams are out of scope there). The script-visible `RandomState` of the hit family (S6) and of the tries (S4) is the battle's
+(exact streams are out of scope there). The script-visible `RandomState` of the tries (S4) is the battle's
 stream too. A script that draws from the sub-sequence therefore moves the stream the reference leaves alone, and a corpus run
 cannot be compared to a reference run draw for draw after one. Branch 6 S13's psi roll, drawn outside the item hook, has no
 sub-sequence either; S4 moves it into the default item script's place with this entry as its record.
@@ -157,3 +157,13 @@ The 20 bonus parsers run on `BattleScriptRunner` like the rest. The decisions of
   way `UpdateAmmo` does for the weapon (its own for a grenade, a proximity grenade or a psi amplifier, else the clip the action uses), so a script that reads `ammo` after the last round was spent
   sees null where the reference keeps the clip, and a thrown psi amplifier sees itself. The values the script returns are not affected unless it reads `ammo`.
 - **Generation and a loaded battle** install the content's hooks before the map is lit and before the generator's explosions, as the reference's one container runs wherever a bonus is read.
+
+## The hit family (S6)
+
+`hitUnit`, `damageUnit` and `damageSpecialUnit`, each with its ammunition form, run on `BattleScriptRunner` where `BattleUnit::damage` calls them (`BattleHitHooks.cs`). The decisions of the slice:
+
+- **The ammunition's script runs first on the same outputs.** With a damage item the attack runs the item's script of the `*Ammo` parser and then the victim's armor's script of the plain parser, each with the global events of its own parser around it; the armor's script reads what the ammunition's left. An attack with no damage item runs no ammunition script and none of the `*Ammo` events.
+- **The side is reset from 5.** A hit script's side is cut to its low byte first (the reference's `UnitSide` is a `Uint8` enum, so 256 is the front, 257 the left and 260 the under side), and a byte of 5 or more is the front (ADR 0041 decided it for the port's five sides; the reference resets from `SIDE_MAX` 9 and indexes its armor array past the end for 5 to 8, which is undefined). A body part of 6 or more is the head, as the reference resets it; a negative body part passes the reference's check and indexes `_fatalWounds` before its start (undefined), and the port's deterministic choice is the head too. The environment's overrides come after the script.
+- **`skill` is the skill of the attacker's running action** (`BattleState.ActionSkillOf`, S4), null for an attack no skill chose, such as fire, a fall or a self-destruct, and for every attack of the type none (a chain explosion or fire the skill user's shot set off, `ExplosionBState.cpp:480`), which the reference gives no skill rules. `battle_action` is the attack's action type, `damaging_type` the damage type's resistance type.
+- **`transform` and `self_destruct` are inputs.** The catalog has these two of the special parser's names as writable inputs and the other six as outputs. They start as whether the damage item could convert this victim and whether the unit explodes by its ability; a script's write to them is not read back, as the reference reads only the chances.
+- **No `RandomState`.** None of the six parsers binds one (the reference's local sub-sequence in `BattleUnit::damage` is the engine's own, drawn from the battle's stream in call order), so D7 changes nothing for them.

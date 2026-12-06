@@ -6,8 +6,8 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// <c>BattleActionAttack</c>: the kind of action, the unit that attacks, the weapon that causes the damage and the item whose damage it is (the
-/// ammunition of a firearm, or the weapon or grenade itself). The reference's skill rule is not carried: only the combat and stat bonus scripts read
-/// it from here (<c>HitUnit</c>, <c>DamageUnit</c>, the psi attack scripts; branch 8's, refused until then), and the skills keep their own (<c>BattleSkills.cs</c>).
+/// ammunition of a firearm, or the weapon or grenade itself). The reference's skill rule is not carried: the scripts read it as the skill of the
+/// attacker's running action (<see cref="BattleState.ActionSkillOf"/>), and the skills keep their own (<c>BattleSkills.cs</c>).
 /// </summary>
 internal readonly record struct BattleAttack(BattleActionType Type, BattleUnit? Attacker = null, BattleItem? Weapon = null, BattleItem? DamageItem = null);
 
@@ -22,8 +22,8 @@ internal readonly record struct BattleDamageResult(int Damage);
 /// <summary>
 /// Damage to units (Phase 7 branch 5 S3): <c>BattleUnit::damage</c> (the side and body part of the hit, the armor, every conversion to health, stun,
 /// morale, time, energy, mana, wounds and armor, pain immunity, overkill, fire and the extinguisher, infection, the attacker's spotting and the AI's
-/// <c>wasHitBy</c>, the self-destruct), <c>TileEngine::hitUnit</c> and <c>awardExperience</c>. The combat script hooks (<c>hitUnit</c>,
-/// <c>damageUnit</c>, <c>damageSpecialUnit</c> and the experience hook) are refused at the briefing (branch 8), so none runs. The hit log
+/// <c>wasHitBy</c>, the self-destruct), <c>TileEngine::hitUnit</c> and <c>awardExperience</c>. The hit family's scripts (<c>hitUnit</c>,
+/// <c>damageUnit</c> and <c>damageSpecialUnit</c>, <c>BattleHitHooks.cs</c>) and the experience hook run where the reference calls them. The hit log
 /// (<c>appendToHitLog</c>) is runtime text for the next turn's screen and the statistics counters are <c>ProjectileFlyBState</c>'s (S7).
 /// </summary>
 internal sealed partial class BattleState
@@ -165,11 +165,12 @@ internal sealed partial class BattleState
 
         // The hit script (the ammunition's, then the armor's) may change the damage, the body part and the side.
         var originalDamage = damage;
-        var hit = Hooks.HitUnit(unit, attack, originalDamage, type, new(damage, bodyPart, side));
+        var hit = Hooks.HitUnit(this, unit, attack, originalDamage, type, new(damage, bodyPart, side));
         damage = hit.Damage;
         bodyPart = (uint)hit.BodyPart >= BattleUnit.BodyParts ? BattleUnit.BodyPartHead : hit.BodyPart;
         // (The reference resets a side at SIDE_MAX, 9; the port keeps five sides, so it resets at 5: ADR 0041, "The hit script's side".)
-        side = (uint)hit.Side >= BattleUnit.SideUnder + 1 ? BattleUnit.SideFront : hit.Side;
+        // (The side is a Uint8 enum there, so a script's value is cut to its low byte first.)
+        side = (byte)hit.Side >= BattleUnit.SideUnder + 1 ? BattleUnit.SideFront : (byte)hit.Side;
         // The environment's overrides.
         if (sideOverride != -1) side = sideOverride;
         if (bodyPartOverride != -1) bodyPart = bodyPartOverride;
@@ -219,7 +220,7 @@ internal sealed partial class BattleState
             }
 
             // The damage script (the ammunition's, then the armor's) may change what the hit takes.
-            var taken = Hooks.DamageUnit(unit, attack, damage, originalDamage, bodyPart, side, type,
+            var taken = Hooks.DamageUnit(this, unit, attack, damage, originalDamage, bodyPart, side, type,
                 new(toHealth, toArmor, toStun, toTime, toEnergy, toMorale, toWound, toTransform, toMana));
             (toHealth, toArmor, toStun, toTime, toEnergy, toMorale, toWound, toTransform, toMana) =
                 (taken.Health, taken.Armor, taken.Stun, taken.Time, taken.Energy, taken.Morale, taken.Wound, taken.Transform, taken.Mana);
@@ -295,7 +296,7 @@ internal sealed partial class BattleState
         }
 
         // The special damage script (the ammunition's, then the armor's) may change the effects that follow the damage.
-        var special = Hooks.DamageSpecialUnit(unit, attack, damage, originalDamage, bodyPart, side, type,
+        var special = Hooks.DamageSpecialUnit(this, unit, attack, damage, originalDamage, bodyPart, side, type,
             new(transforms, transformChance, selfDestruct, selfDestructChance, moraleLoss, fire, attackerTurnsSinceSpotted, attackerTurnsLeftSpottedForSnipers));
         // The script's Transform and SelfDestruct outputs are never read back (the reference gates the conversion on the ammunition's zombie unit and
         // the self-destruct on its chance alone), so only the rest is taken.

@@ -16,7 +16,7 @@ public sealed class BattleSkillTests
 {
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
-    private const string Aim = "  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 7}\n";
+    internal const string Aim = "  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 7}\n";
     private const string Prime = "  - type: SKILL_PRIME\n    targetMode: 4\n    battleType: 1\n    costUse: {time: 7}\n";
     private const string Unprime = "  - type: SKILL_UNPRIME\n    targetMode: 5\n    battleType: 1\n    costUse: {time: 7}\n";
     private const string Modes = "  - type: SKILL_TURN\n    targetMode: 1\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_WALK\n    targetMode: 2\n    battleType: 1\n    costUse: {time: 7}\n" +

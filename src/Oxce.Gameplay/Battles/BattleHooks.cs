@@ -52,21 +52,21 @@ internal readonly record struct BattleBonusContext(BattleUnit? Unit, BattleItem?
 /// Where the battle's rules would run a tactical script (<c>ModScript</c>), as one method per script. Each method gets what the script reads and the
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
-/// function calls the hook where the reference calls the script. A battle whose content binds a hit, damage or heal
-/// script is still refused (their script refusals) until branch 8 binds the hooks; the visibility family, the const combat hooks (reactions, target weight, experience, melee and psi
-/// tries) and the stat bonus and recovery parsers run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleBonusHooks.cs</c>).
+/// function calls the hook where the reference calls the script. A battle whose content binds a heal
+/// script is still refused until branch 8 S7 binds the hook; the visibility family, the const combat hooks (reactions, target weight, experience, melee and psi
+/// tries), the hit family and the stat bonus and recovery parsers run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleHitHooks.cs</c>, <c>BattleBonusHooks.cs</c>).
 /// </summary>
 internal interface IBattleHooks
 {
     /// <summary><c>ModScript::HitUnit</c> (<c>BattleUnit::damage</c>, after the side and the body part are picked).</summary>
-    BattleHitHookValues HitUnit(BattleUnit unit, in BattleAttack attack, int originalDamage, RuntimeItemDamageRule type, BattleHitHookValues values) => values;
+    BattleHitHookValues HitUnit(BattleState battle, BattleUnit unit, in BattleAttack attack, int originalDamage, RuntimeItemDamageRule type, BattleHitHookValues values) => values;
 
     /// <summary><c>ModScript::DamageUnit</c> (what the hit does to the unit's stats, before it is applied).</summary>
-    BattleDamageHookValues DamageUnit(BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side, RuntimeItemDamageRule type,
+    BattleDamageHookValues DamageUnit(BattleState battle, BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side, RuntimeItemDamageRule type,
         BattleDamageHookValues values) => values;
 
     /// <summary><c>ModScript::DamageSpecialUnit</c> (the effects that follow the damage, before they are applied).</summary>
-    BattleSpecialHookValues DamageSpecialUnit(BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side,
+    BattleSpecialHookValues DamageSpecialUnit(BattleState battle, BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side,
         RuntimeItemDamageRule type, BattleSpecialHookValues values) => values;
 
     /// <summary><c>ModScript::AwardExperience</c> (<c>TileEngine::awardExperience</c>): the experience multiplier, in percent, for the training mode.</summary>

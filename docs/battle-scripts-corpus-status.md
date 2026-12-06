@@ -12,12 +12,12 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-05); audited, findings closed |
-| S1 battle script runner | Done (uncommitted; awaiting audit) |
-| S2 write side: units, items, tiles | Done (uncommitted; awaiting audit) |
-| S3 write side: the battle game and the soldier | Done (uncommitted; awaiting audit) |
-| S4 the const combat hooks | Done (uncommitted; awaiting audit) |
-| S5 stat bonus and recovery scripts | Done (uncommitted; awaiting audit) |
-| S6 the hit family | Not started |
+| S1 battle script runner | Done (committed) |
+| S2 write side: units, items, tiles | Done (committed) |
+| S3 write side: the battle game and the soldier | Done (committed) |
+| S4 the const combat hooks | Done (committed) |
+| S5 stat bonus and recovery scripts | Done (committed) |
+| S6 the hit family | Done (uncommitted; audit findings closed) |
 | S7 `healUnit` and `skillUseUnit` | Not started |
 | S8 the new-turn family | Not started |
 | S9 the creation scripts | Not started |
@@ -117,7 +117,7 @@ closed in the plan's branch decisions and slices, and in this record:
 |---|---|
 | H1 the creation-script gap with no refusal, widened by S7 and S8 before S9 | S1 adds `battle.creation-script-unsupported` over `ReachableRules` at the briefing, the first turn, `EndTurn`, the command gate, the next stage and the debriefing, after the existing gates so today's reasons stay; S9 retires it; S1's tests include a synthetic mod with no new-turn script and a loaded save's first command |
 | M1 S9's caller list | Every reference caller listed with its line (`UnitDieBState.cpp:355`, `DebriefingState.cpp:1269`, `:1551`, `BattlescapeGame.cpp:3269`, `BattlescapeGenerator.cpp:285`, `:578`, `:1250-1301`, `:2280-2359`, `:2579`, `InventoryState.cpp:496`, `setSpecialWeapon`); S9 tests a corpse's `createItem` at a death and in the debriefing, a special built-in weapon and the death trap |
-| M2 the random streams | D7 states both sources (`SavedBattleGame.cpp:3489-3510`, `SavedGame.cpp:3486-3491` global; `BattleUnit.cpp:1759`, `TileEngine.cpp:5159`, `:5325` sub-sequences, `RNG.h:57-60`); the port keeps the battle's stream as ADR 0041 decided, and ADR 0045 records it for the script-visible `RandomState` (S4, S6), branch 6 S13's psi roll included |
+| M2 the random streams | D7 states both sources (`SavedBattleGame.cpp:3489-3510`, `SavedGame.cpp:3486-3491` global; `TileEngine.cpp:5159`, `:5325` sub-sequences, `RNG.h:57-60`); the port keeps the battle's stream as ADR 0041 decided, and ADR 0045 records it for the script-visible `RandomState` (S4; the hit parsers of S6 bind none), branch 6 S13's psi roll included |
 | M3 S10 against ADR 0044 and branch 7's hand-over | S10 amends ADR 0044's entry; S11 runs branch 7's corpus runs with the option on (`WithoutAlternateEquipment` removed); both are in the table below |
 | M4 the recommended options question | It cites `Mod.cpp:2443-2458` and states the reach (`oxceEnableOffCentreShooting`, `battleAutoEnd`, `alienBleeding` and strategic options) |
 | M5 the extended-battlescape links' owner | Phase 8, in the plan's out of scope and the table below |
@@ -346,13 +346,32 @@ difference and the float-to-int conversion recorded in ADR 0045 (S5-L2, S5-L5); 
 the recovery tests tightened (S5-L6). S5-L7 stays: the cached artifact of a coefficient bonus and `NativeSource` are two generators of one text, and the hooks never run the artifact; the scaling test
 runs it once, so a drift in its scaling shows.
 
+## S6: the hit family (2026-12-06)
+
+Ported (reference: `BattleUnit.cpp:1837-2104`, the parsers at `:7705-7800`):
+- **`BattleHitHooks.cs`** (new, a partial of `BattleScriptHooks`): `HitUnit`, `DamageUnit` and `DamageSpecialUnit` run the damage item's script of the `*Ammo` parser (when the attack has a damage item) and then the
+  victim's armor's script, each with the global events of its own parser around it, on the same outputs (3, 9 and 6 registers), so the armor's script reads what the ammunition's left. The inputs are the
+  catalog's names (`unit`, `damaging_item`, `weapon_item`, `attacker`, `battle_game`, `skill` as `ActionSkillOf(attacker)`, null for an attack of the type none, `orig_power`, `damaging_type`, `battle_action`, `rules`, and `currPower` or `health_damage`, `part`, `side`
+  for the other two; `transform` and `self_destruct` are writable inputs, not read back). The six parsers join `CombatFamilies`, so `For` installs the hooks for them.
+- **`IBattleHooks`**: the three methods take the battle as their first argument (`BattleDamage.DamageUnit` passes `this`); nothing else of `BattleState.DamageUnit` changed, since the hooks were already called at the reference's points
+  (the side reset from 5 is ADR 0041's; the damage and special hooks run only for a hit with damage and with a battlescape).
+- **Gate**: `CombatScriptRefusal` now lists only `healUnit` (armors) and the skill script; the item-side list is gone. `battle.combat-script-unsupported` stays for S7.
+- ADR 0045 has the section "The hit family (S6)": the order of the two scripts, the side reset, `skill`, the two writable inputs and the absence of a `RandomState`.
+
+Audit fixes: a hit script's side is cut to its low byte before the reset (the reference's `Uint8` enum), a negative body part is the head (recorded as the port's choice in ADR 0045), a chain explosion or fire of an attack of none gets no skill, the refusal's text names `healUnit` and `skillUseUnit`; the tests give the victim armor and a hit script so `currPower`, `orig_power`, `health_damage`, `part` and `side` all differ, read the engine-seeded special outputs (morale loss, fire, 255 turns with no attacker), `self_destruct`, `to_transform`, the ammunition's damage and special events, and a skill's shot; the save test shoots both a loaded and a never-saved battle through `ShootAction` and compares them.
+
+Tests: `BattleHitScriptTests` (23: the default hooks with no script, each output of the three parsers, the side and part resets, the environment's overrides after the script, every input of the three parsers, an attack with no damage
+item, the ammunition's script before the armor's for each family, a global event before and after the armor's script and the ammunition event only with a damage item, the transform chance and the self-destruct chance from the special
+script, a script writing the victim's stun and health during the hit, a skill's hit against a chain explosion's, a scripted battle saved and loaded against a never-saved one). `BattleCombatGroundworkTests` has the three hit parsers, their ammunition forms and their events confirmed at the briefing;
+the tests that used `hitUnit` as an example of a refused hook (`BattleCreationScriptTests`, `BattleEndTurnTests`, `BattleTurnEndTests`, `BattleCombatGroundworkTests`) use `healUnit`. The test hooks of `BattleRuntimeTests` take the battle argument.
+
 ## Next
 
-1. **S6–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
+1. **S7–S10**: the families in the plan's order, each retiring its refusal with its tests. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
    is the model: `ScriptOf`/`ArmorScript` cache a `BattleScript` per owner through `BattleScriptRunner.Find`, `Put` fills an input by the catalog's name, `Run` sets the output and runs), adds the
    family's parsers to `CombatFamilies` so `For` installs the hooks, and removes them from `CombatScriptRefusal`'s lists. A hook that needs the battle takes it as an argument. A parser with a
    default script (`Scope.Default` in `Content.Scripts`) runs it for an owner with none once events are bound. `BattleCombatHookScriptTests` is the pattern for a family's tests (`Melee`/`Psi`
-   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); the S6 hit scripts' `random` is the battle's stream like the tries'. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
+   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); S6 left the hit family's two-script chain (`RunOutputs` carries the outputs from the ammunition's script to the armor's; `HitScripts` finds both). S7's `healUnit` is the one armor-owned refusal left in `CombatUnitHooks`. S9 retires `battle.creation-script-unsupported` (and adds the soldier bonus owner
    script to the loader with its check).
 2. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check.
 3. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,

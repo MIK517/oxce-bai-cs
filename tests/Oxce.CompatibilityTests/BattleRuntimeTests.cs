@@ -228,20 +228,20 @@ public sealed class BattleRuntimeTests
 
         public int BonusAdded { get; init; }
 
-        public BattleHitHookValues HitUnit(BattleUnit unit, in BattleAttack attack, int originalDamage, RuntimeItemDamageRule type, BattleHitHookValues values)
+        public BattleHitHookValues HitUnit(BattleState battle, BattleUnit unit, in BattleAttack attack, int originalDamage, RuntimeItemDamageRule type, BattleHitHookValues values)
         {
             Calls.Add("hit:" + unit.Id + ":" + originalDamage);
             return DamageToSet >= 0 ? values with { Damage = DamageToSet } : values;
         }
 
-        public BattleDamageHookValues DamageUnit(BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side,
+        public BattleDamageHookValues DamageUnit(BattleState battle, BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side,
             RuntimeItemDamageRule type, BattleDamageHookValues values)
         {
             Calls.Add("damage:" + unit.Id + ":" + damage);
             return OnDamage?.Invoke(values) ?? values;
         }
 
-        public BattleSpecialHookValues DamageSpecialUnit(BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side,
+        public BattleSpecialHookValues DamageSpecialUnit(BattleState battle, BattleUnit unit, in BattleAttack attack, int damage, int originalDamage, int bodyPart, int side,
             RuntimeItemDamageRule type, BattleSpecialHookValues values)
         {
             Calls.Add("special:" + unit.Id);

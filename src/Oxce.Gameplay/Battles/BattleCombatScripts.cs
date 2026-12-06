@@ -8,16 +8,13 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// What the combat code (Phase 7 branch 5) would run scripts for. The stat bonuses of items and armors run on the hooks since Phase 7 branch 8 S5 (<see cref="BattleScriptHooks.StatBonus"/>);
-/// the combat hooks still unbound are tactical script bindings (Phase 7 branch 8), so a battle that binds one is refused at the briefing, at the first turn and for every command of a
+/// the combat hooks still unbound (the heal hook, S7) are tactical script bindings (Phase 7 branch 8), so a battle that binds one is refused at the briefing, at the first turn and for every command of a
 /// running battle (a loaded battle still loads).
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary>The unit-side combat hooks still unbound, owned by armors: <c>ModScript</c>'s hit, damage and heal parsers (S4 bound the melee, psi, reaction, weight and experience parsers).</summary>
-    private static readonly string[] CombatUnitHooks = ["hitUnit", "damageUnit", "damageSpecialUnit", "healUnit"];
-
-    /// <summary>The item-side combat hooks still unbound, owned by items: the ammunition forms of the hit and damage hooks.</summary>
-    private static readonly string[] CombatItemHooks = ["hitUnitAmmo", "damageUnitAmmo", "damageSpecialUnitAmmo"];
+    /// <summary>The unit-side combat hook still unbound, owned by armors: <c>ModScript</c>'s heal parser (S4 bound the melee, psi, reaction, weight and experience parsers, S6 the hit family).</summary>
+    private static readonly string[] CombatUnitHooks = ["healUnit"];
 
     /// <summary>
     /// The armors and item types a command of the battle can bring into play, computed from the rules: the armors and spawn units (<c>BattleUnit::_spawnUnit</c>,
@@ -133,22 +130,14 @@ internal sealed partial class BattleState
     /// <summary><see cref="CombatScriptRefusal(RuntimeContent)"/> for the reachable armors and items the caller already computed.</summary>
     internal CampaignReason? CombatScriptRefusal(RuntimeContent content, (HashSet<string> Armors, HashSet<string> Items) reachable)
     {
-        if (CombatUnitHooks.Concat(CombatItemHooks).Any(parser => HasEventPlan(content, parser))) return BattleFlowReasons.CombatScriptUnsupported;
+        if (CombatUnitHooks.Any(parser => HasEventPlan(content, parser))) return BattleFlowReasons.CombatScriptUnsupported;
         if (SkillScriptRefusal(content)) return BattleFlowReasons.CombatScriptUnsupported;
         var unitHooks = new HashSet<string>(CombatUnitHooks, StringComparer.Ordinal);
-        var itemHooks = new HashSet<string>(CombatItemHooks, StringComparer.Ordinal);
         var armorsWithHooks = new HashSet<string>(StringComparer.Ordinal);
-        var itemsWithHooks = new HashSet<string>(StringComparer.Ordinal);
         foreach (var artifact in content.Scripts)
-        {
             if (artifact.OwnerSection == "armors" && unitHooks.Contains(artifact.ParserName)) armorsWithHooks.Add(artifact.OwnerId);
-            else if (artifact.OwnerSection == "items" && itemHooks.Contains(artifact.ParserName)) itemsWithHooks.Add(artifact.OwnerId);
-        }
-        var (armorIds, itemTypes) = reachable;
-        foreach (var armorId in armorIds)
+        foreach (var armorId in reachable.Armors)
             if (armorsWithHooks.Contains(armorId)) return BattleFlowReasons.CombatScriptUnsupported;
-        foreach (var itemType in itemTypes)
-            if (itemsWithHooks.Contains(itemType)) return BattleFlowReasons.CombatScriptUnsupported;
         return null;
     }
 
