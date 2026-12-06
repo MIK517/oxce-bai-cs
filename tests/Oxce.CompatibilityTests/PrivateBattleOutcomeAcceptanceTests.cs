@@ -235,8 +235,8 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
                 var battle = BattleStartTests.Battle(campaign);
                 var outcome = BattleAcceptanceFinish.Finish($"{family}/{name}", campaign, battle, live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source),
                     text => OxceSaveAdapter.Load(text, name, content, new SplitMix64RandomSource(1), options).Campaign);
-                // Each save ends as it does today: the vanilla ones debrief, Rosigma's refuse the abort by branch 8's returnFromMissionUnit script (S10).
-                Assert.Equal(family.StartsWith("vanilla", StringComparison.Ordinal) ? "debriefed" : "not finishable: battle.return-from-mission-script-unsupported", outcome.Ended);
+                // Each save ends in its debriefing (Rosigma's returnFromMissionUnit event runs there, S10).
+                Assert.Equal("debriefed", outcome.Ended);
                 debriefed += outcome.Ended == "debriefed" ? 1 : 0;
             }
         }

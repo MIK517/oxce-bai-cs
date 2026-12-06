@@ -67,7 +67,7 @@ internal static class BattleAcceptanceFinish
         if (result.Events.OfType<CampaignActionBlocked>().SingleOrDefault() is { } refused)
         {
             // A refusal changes nothing and names the rule: what the port cannot run, or a stage the reference cannot generate.
-            Assert.True(refused.Code is "battle.debriefing-unsupported" or "battle.generation-failed" or "battle.return-from-mission-script-unsupported", $"{label}: {refused.Code}");
+            Assert.True(refused.Code is "battle.debriefing-unsupported" or "battle.generation-failed", $"{label}: {refused.Code}");
             Assert.Equal(stream, campaign.Random.State);
             Assert.Equivalent(before, campaign.Capture(), strict: true);
             Assert.NotNull(battle.PendingOutcome);

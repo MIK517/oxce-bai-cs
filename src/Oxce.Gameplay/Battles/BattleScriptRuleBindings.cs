@@ -211,6 +211,8 @@ internal static partial class BattleScriptBindings
             Int<BattleScriptSoldier>("GeoscapeSoldier.Stats.get" + name, (_, s, _) => s.Soldier.Personal.CurrentStats.GetValueOrDefault(key));
             // The soldier bonus's own stats (applySoldierBonuses' soldier_bonus).
             Int<RuntimeSoldierBonusRule>("RuleSoldierBonus.Stats.get" + name, (_, bonus, _) => bonus.Stats.GetValueOrDefault(key));
+            // The growth a returning soldier's statistics had (returnFromMissionUnit's statChange and statPrevious).
+            Int<BattleScriptStatAdjustment>("StatAdjustment.get" + name, (_, adjustment, _) => adjustment.Get(key));
         }
 
         // A unit's soldier, rule and look: null, null and 0 for a unit that is no soldier.

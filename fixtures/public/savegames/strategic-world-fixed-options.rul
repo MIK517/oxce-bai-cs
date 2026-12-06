@@ -5,3 +5,10 @@ fixedUserOptions:
   oxceUfoLandingAlert: true
   craftLaunchAlways: " \ttrue trailing text"
   canSellLiveAliens: 1
+  # The six keys Mod::loadAll erases before it loads them (Mod.cpp:2464-2469): none of them takes effect.
+  oxceLinks: true
+  oxceUpdateCheck: true
+  maximizeInfoScreens: true
+  oxceModValidationLevel: true
+  oxceAutoNightVisionThreshold: true
+  oxceAlternateCraftEquipmentManagement: true

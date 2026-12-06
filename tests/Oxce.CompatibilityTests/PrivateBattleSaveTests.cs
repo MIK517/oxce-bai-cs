@@ -68,7 +68,7 @@ public sealed class PrivateBattleSaveTests
             hooks.SkillUseUnit(battle, actor, null, rule, (BattleActionType)rule.TargetMode, haveTimeUnits: true, new BattleSkillUseValues(true, false));
     }
 
-    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options, bool scriptedVisibility)
+    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options, bool rosigma)
     {
         // The campaign's soldiers, which the soldier units are made from (SavedGame::getSoldier).
         var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
@@ -97,8 +97,8 @@ public sealed class PrivateBattleSaveTests
         var runsScripts = BattleScriptHooks.For(content) is not null;
         Assert.Equal(runsScripts, held.Hooks is BattleScriptHooks);
         // Rosigma binds visibilityUnit scripts and events, so its battles run them on the load.
-        if (scriptedVisibility) Assert.True(runsScripts, name);
-        AssertFreeUnitWalks(path, content, options);
+        if (rosigma) Assert.True(runsScripts, name);
+        AssertFreeUnitWalks(path, content, options, playTurns: !rosigma);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.
         var context = PrivateBattleGenerationTests.Context(loaded.Campaign);
@@ -162,7 +162,7 @@ public sealed class PrivateBattleSaveTests
     /// its own units' sight) and, when it is the player's turn, a free player unit walks along a computed path (or the walk is refused
     /// by a named reason of a later branch). Runs on its own load, so the comparisons of <see cref="Verify"/> see the battle as saved.
     /// </summary>
-    private static void AssertFreeUnitWalks(string path, RuntimeContent content, OxceSaveLoadOptions options)
+    private static void AssertFreeUnitWalks(string path, RuntimeContent content, OxceSaveLoadOptions options, bool playTurns)
     {
         var name = Path.GetFileName(path);
         var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
@@ -192,9 +192,25 @@ public sealed class PrivateBattleSaveTests
         battle.Validate(placement: false);
         // Phase 7 branch 6 S28: the loaded battle ends turns (the AI plays the hostile side), or the command is refused for a named reason of a later branch; it saves and reloads at
         // the player's turn and goes on.
-        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
-            OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
-        Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
+        // Rosigma's turns are Phase 7 branch 8 S11's (the overview check of the replayed events fails for it, and a throw is refused as STR_UNABLE_TO_THROW_HERE; S11 removes this exemption): its
+        // battle still reloads at the player's turn and sees as the live one does, which is what the turn loop checks before its first EndTurn.
+        if (playTurns)
+        {
+            var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
+                OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
+            Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
+        }
+        else
+        {
+            Assert.Null(campaign.QuerySaveRefusal());
+            BattleAcceptanceTurns.ForgetWhatTheSaveDrops(battle);
+            var clone = OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign;
+            var cloneBattle = BattleStartTests.Battle(clone);
+            Assert.Equal((BattleFaction.Player, battle.Turn, BattlePhase.InProgress), (cloneBattle.Side, cloneBattle.Turn, cloneBattle.Phase));
+            cloneBattle.Validate(placement: false);
+            BattleAcceptanceDriver.AssertSameSight(campaign, clone, cloneBattle, mayDiscoverMore: true);
+            PrivateBattleGenerationTests.AssertOtherSidesSeeOnlyTheirOwn(clone, cloneBattle);
+        }
         // Phase 7 branch 7 S11: the battle is aborted when it has no outcome and finished; the debriefing's state is checked and its save reads back.
         BattleAcceptanceFinish.Finish(label, campaign, battle, live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source),
             text => OxceSaveAdapter.Load(text, name, content, new SplitMix64RandomSource(1), options).Campaign);

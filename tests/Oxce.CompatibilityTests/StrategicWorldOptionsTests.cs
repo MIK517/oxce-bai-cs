@@ -24,13 +24,28 @@ public sealed class StrategicWorldOptionsTests
         var snapshot = created.Capture() with
         {
             Options = new CampaignOptions(CanSellLiveAliens: true, UfoLandingAlert: false,
-                AggressiveRetaliation: true, CraftLaunchAlways: false, AllowBuildingQueue: true),
+                AggressiveRetaliation: true, CraftLaunchAlways: false, AllowBuildingQueue: true, AlternateCraftEquipmentManagement: false),
         };
         var restored = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(1));
-        Assert.Equal(expected with { AllowBuildingQueue = true }, restored.Options);
+        // The fixture also fixes oxceAlternateCraftEquipmentManagement (and the five other keys the reference's pass erases): the loaded save keeps its own value (false, where the fixture says true), a new campaign its default.
+        Assert.Equal(expected with { AllowBuildingQueue = true, AlternateCraftEquipmentManagement = false }, restored.Options);
         var loaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot), content,
             name: "fixed-options.sav").Campaign;
         Assert.Equal(restored.Options, loaded.Options);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSixKeysTheReferencesFixedPassErasesLeaveEveryCampaignsOptionsAlone(bool initial)
+    {
+        // Mod.cpp:2464-2469: oxceLinks, oxceUpdateCheck, maximizeInfoScreens, oxceModValidationLevel, oxceAutoNightVisionThreshold and oxceAlternateCraftEquipmentManagement are not loaded from a mod.
+        var fixedOptions = CampaignOptions.RemovedFixedUserOptions.ToDictionary(static key => key, _ => initial ? "false" : "true", StringComparer.Ordinal);
+        Assert.Equal(6, fixedOptions.Count);
+        var options = new CampaignOptions(AlternateCraftEquipmentManagement: initial);
+        Assert.Equal(options, options.WithFixedUserOptions(fixedOptions));
+        // The key is a user option all the same: the pass without the erasure would have set it.
+        Assert.Contains(CampaignOptions.Fields, static field => field.IsUserOption && field.Key == "oxceAlternateCraftEquipmentManagement");
     }
 
     [Fact]

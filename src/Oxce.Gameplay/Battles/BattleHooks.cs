@@ -53,8 +53,8 @@ internal readonly record struct BattleBonusContext(BattleUnit? Unit, BattleItem?
 /// values it may change, and returns the values to carry on with; the default returns them unchanged, which is the unscripted behaviour. The
 /// reference runs the item's ammunition script (<c>*Ammo</c>) before the armor's, so a binding runs both before it answers. A slice that ports a
 /// function calls the hook where the reference calls the script. The visibility family, the const combat hooks (reactions, target weight, experience, melee and psi
-/// tries), the hit family, the stat bonus and recovery parsers, the heal and skill hooks, the new-turn scripts and the creation scripts run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleHitHooks.cs</c>, <c>BattleBonusHooks.cs</c>,
-/// <c>BattleHealSkillHooks.cs</c>, <c>BattleNewTurnHooks.cs</c>, <c>BattleCreationHooks.cs</c>).
+/// tries), the hit family, the stat bonus and recovery parsers, the heal and skill hooks, the new-turn scripts, the creation scripts and the return-from-mission scripts run (<c>BattleScriptHooks.cs</c>, <c>BattleCombatHooks.cs</c>, <c>BattleHitHooks.cs</c>, <c>BattleBonusHooks.cs</c>,
+/// <c>BattleHealSkillHooks.cs</c>, <c>BattleNewTurnHooks.cs</c>, <c>BattleCreationHooks.cs</c>, <c>BattleReturnHooks.cs</c>).
 /// </summary>
 internal interface IBattleHooks
 {
@@ -153,6 +153,13 @@ internal interface IBattleHooks
     void CreateItem(BattleState battle, BattleItem item, BattleUnit? unit)
     {
     }
+
+    /// <summary>
+    /// <c>ModScript::ReturnFromMissionUnit</c> (<c>BattleUnit::postMissionProcedures</c>, run on the armor of a returning soldier's unit): the growth of the statistics so far (<paramref name="change"/>) and
+    /// the statistics before it (<paramref name="previous"/>) by statistic key, the losses of the battle, and the values the script may change.
+    /// </summary>
+    BattleReturnValues ReturnFromMissionUnit(BattleState battle, BattleUnit unit, IReadOnlyDictionary<string, int> change, IReadOnlyDictionary<string, int> previous, int manaLossOriginal,
+        int healthLossOriginal, BattleReturnValues values) => values;
 
     /// <summary>
     /// <c>RuleStatBonus::getBonus</c> (a stat bonus parser, such as <c>damageBonusBonusStats</c>): the bonus of <paramref name="owner"/> (the item's type, the armor's type or the soldier

@@ -138,11 +138,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             if (command is IBattleCommand && _battle.PendingOutcome is not null && command is not FinishBattle) return Blocked(BattleFlowReasons.OutcomePending);
             // FinishBattle consumes the outcome: the battle's script gates below are for a battle that goes on.
             if (command is FinishBattle) return null;
-            if (_battle is not { Phase: BattlePhase.InProgress } running) return null;
+            if (_battle is not { Phase: BattlePhase.InProgress }) return null;
             // A visibility script that calls a binding the script host lacks is refused.
             if (command is IBattleCommand && BattleState.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
-            // The abort ends the battle, and the debriefing runs the soldiers' returnFromMissionUnit scripts.
-            if (command is AbortMission && running.ReturnFromMissionScriptRefusal(campaign.Content) is { } returning) return Blocked(returning);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
@@ -399,8 +397,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // refuses for them is not asked. A trial on a copy tells whether the crash comes.
         if (!battle.SpawnLacksItemLevels() && CrashComes(battle, content))
         {
-            // The crash's battle still ends in a debriefing: the port refuses the battle while it can still be saved when the debriefing would refuse (a soldier's returnFromMissionUnit script, a craft equipment
-            // move, a defended base's hunter). Every input of those checks is fixed at the briefing, so the crash outcome's own refusal (BattleFinish.Refusal) is the one asked now.
+            // The crash's battle still ends in a debriefing: the port refuses the battle while it can still be saved when the debriefing would refuse (a defended base's hunter).
+            // Every input of those checks is fixed at the briefing, so the crash outcome's own refusal (BattleFinish.Refusal) is the one asked now.
             if (BattleDebriefing.Refusal(campaign, battle) is { } returning) return Blocked(returning);
             battle.OpenBattlescape();
             var (crashUnits, crashItems) = battle.SpawnFromPrimedItems(content);

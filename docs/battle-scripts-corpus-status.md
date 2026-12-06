@@ -21,7 +21,7 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S7 `healUnit` and `skillUseUnit` | Done (committed) |
 | S8 the new-turn family | Done (committed) |
 | S9 the creation scripts | Done (committed) |
-| S10 `returnFromMissionUnit` and the reserved craft equipment (the move from Phase 8 accepted 2026-12-06; amends ADR 0044) | Not started |
+| S10 `returnFromMissionUnit` and the reserved craft equipment (the move from Phase 8 accepted 2026-12-06; amends ADR 0044) | Done (uncommitted) |
 | S11 Rosigma: the first acceptance scenario and the timings | Not started |
 | S12 shadow promotion, the mechanism | Not started |
 | S13 promotion, the strategic scripts | Not started |
@@ -484,34 +484,36 @@ Tests: `BattleCreationScriptTests` (24 tests: an armor's script for each generat
 Not tested: the alien fuel's own call and the random items' (both are `CreateItemForTile`, which the map items' and the death trap's tests cover). A creation script cannot write the mod's or a skill's tags (`rules` is read-only in the reference's parser), so the trial's `IsTrialCopy` mark is checked on the copy's flag alone.
 The next stage's `Trial` runs the stage on a copy and runs the creation scripts on it too; the copy has the trial link and the trial mark, so its writes (the campaign's, a soldier's, the mod's and skills' tags) are dropped and the adoption writes them once. S11 deletes the trial (plan A3).
 
+## S10: returnFromMissionUnit and the reserved craft equipment (2026-12-06)
+
+Ported (reference: `BattleUnit.cpp` `postMissionProcedures` `:4411-4506`, `ModScript.h` `ReturnFromMissionUnitParser`, `Soldier.cpp` `autoMoveEquipment` `:491-545` and `setCraftAndMoveEquipment` `:569-590`, `Craft.cpp:665`, `DebriefingState.cpp:921-929`, `Mod.cpp:2461-2479`):
+- **`BattleReturnHooks.cs`** (new, a partial of `BattleScriptHooks`): `ReturnFromMissionUnit` on the returning soldier's armor with the global events around it; inputs `unit`, `battle_game`, `soldier`, `statChange`, `statPrevious`, `health_loss`, `mana_loss`, `rules`; outputs `recovery_time`, `final_mana_loss`, `final_health_loss`. The parser joins `CombatFamilies`; `StatAdjustment`'s twelve getters are bound (`BattleScriptStatAdjustment`). `PostMissionProcedures` writes the grown statistics and rank to the soldier before the script, reads his statistics back after it, then sets the wounds and losses from the outputs. ADR 0045 has the section "The return-from-mission script (S10)".
+- **Refusals retired**: `battle.return-from-mission-script-unsupported` (`ReturnFromMissionScriptRefusal` and its callers at the first turn, the end of turn, the abort and the debriefing) and the equipment reason of `battle.debriefing-unsupported` (`ReservedEquipmentReason`).
+- **The reserved craft equipment**: `RemoveWoundedFromCrafts` moves, with the option on, one piece of each non-fixed layout item and of each loaded ammunition from the craft to the stores before the soldier leaves the craft (`MoveLayoutToStores`); the reserved list is derived and not saved. ADR 0044's entries are amended.
+- **`CampaignOptions.RemovedFixedUserOptions`**: the six keys of `Mod.cpp:2464-2469`; `WithFixedUserOptions` skips them, so a mod cannot fix `oxceAlternateCraftEquipmentManagement` (the other five are not modelled).
+
+Tests: `BattleDebriefingUnitsTests` (a script reading the grown soldier and the growth and changing growth, recovery and losses; `mana_loss` and `health_loss` read as the battle's losses with the replenish switch off; the events around the armor's script and alone; no growth listed for the missing or the dead (the hook is only called for a returning soldier); the outputs overriding direct writes), `BattleFinishTests` (the layout's move with the fixed item and the fixed item's clip, and no move for an unhurt soldier, no layout or before the first month; the debriefed game saved, reloaded and continued like the never-saved one with the moved equipment and a script's growth; the aliens' crash debriefed with the armor's script and refused at the briefing when its debriefing would refuse; the refusal tests now use a failing mission event), `BattleScriptBindingTests` (the twelve getters), `StrategicWorldOptionsTests` (the fixture fixing the six keys leaves a new campaign's and a loaded save's value; the loaded save's own false against the fixture's true). Scratch checks: dropping the key from the set, the fixed-item test, the ammunition loop, the pre-script write and the `statChange` input each fail a test.
+Private tests: the Rosigma saves are no longer refused at the briefing, so `PrivateBattleGenerationTests` meets their play-through, which fails in the acceptance harness (Release run before the exemption: `STR_UNABLE_TO_THROW_HERE` for a battle with a grenade, and a viewer's overview lacking a unit seen at `UnitWalkOpenedDoor` and at `UnitConverted`). That play-through is S11's first acceptance scenario, so `AssertPlaysOrIsRefusedAtTheBriefing` takes `play: false` for the Rosigma family (the briefing's inventory phase is still checked), and the three refusal entries of `AssertShapes` are gone. `PrivateBattleSaveTests` skips the turn loop of `BattleAcceptanceTurns.Play` for the Rosigma family for the same reason (`Player saw unit ... at UnitHit, but never has it in its overviews`), still reloads each save at its player's turn with the validation and sight checks the loop made before its first `EndTurn`, and finishes their battles; `PrivateBattleOutcomeAcceptanceTests` now debriefs all its saves, Rosigma's included. S11 removes both exemptions.
+Left: `PrivateBattleOutcomeAcceptanceTests.WithoutAlternateEquipment` and the long runs' artifacts still carry the old reason: S11 turns the option on again.
+
 ## Next
 
-1. **S10**: `returnFromMissionUnit` and the reserved craft equipment, in the plan's order, retiring its refusal with its tests. The
-   maintainer accepted the move of `setCraftAndMoveEquipment` from Phase 8 to this branch (2026-12-06). S10 ports it with
-   `autoMoveEquipment` for the debriefing, makes the port's fixed pass (`CampaignOptions.WithFixedUserOptions`) drop the six keys
-   the reference's drops (`Mod.cpp:2464-2469`, so a mod cannot fix `oxceAlternateCraftEquipmentManagement`; replan audit R1-M2),
-   takes the equipment reason out of `battle.debriefing-unsupported`, and amends ADR 0044's
-   entry ("A wounded soldier leaving his craft ... is refused") to point at the port. S4 left the pattern: a family adds its hooks to `BattleScriptHooks` (a partial; `BattleCombatHooks.cs`
-   is the model: `ScriptOf`/`ArmorScript` cache a `BattleScript` per owner through `BattleScriptRunner.Find`, `Put` fills an input by the catalog's name, `Run` sets the output and runs), adds the
-   family's parsers to `CombatFamilies` so `For` installs the hooks, and retires its refusal (`ReturnFromMissionScriptRefusal` is the one script gate left). A hook that needs the battle takes it as an argument. A parser with a
-   default script (`Scope.Default` in `Content.Scripts`) runs it for an owner with none once events are bound. `BattleCombatHookScriptTests` is the pattern for a family's tests (`Melee`/`Psi`
-   build the arena, `ArmorScript`/`ItemScript`/`Event` write the rules, `ScriptedDraws` orders the draws); S6 left the hit family's two-script chain (`RunOutputs` carries the outputs from the ammunition's script to the armor's; `HitScripts` finds both). S7 retired `battle.combat-script-unsupported`, S8 `battle.new-turn-script-unsupported` (`BattleNewTurnHooks.cs` is the model for a family with no outputs: `ScriptOf`/`ArmorScript`, `Put`, `script.Run(battle)`). S9 retired `battle.creation-script-unsupported` (`BattleCreationHooks.cs` is the model for a family called from several creation sites: the hook takes the battle, the call sits in `UnitEquipment`, `CreateItemForUnit`/`ForTile` and the corpse sites; a soldier bonus is a script owner of group `soldier`).
-2. **S11**: Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check.
-3. **S12–S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13–S18,
+1. **S11**: first remove S10's two exemptions (`play: family != "modded/rosigma"` and `play: false` in `PrivateBattleGenerationTests`, `playTurns: !rosigma` in `PrivateBattleSaveTests`) and fix what they hide: `STR_UNABLE_TO_THROW_HERE` for a battle with a grenade, and the overview misses (`Player saw unit ... never has it in its overviews`) at `UnitWalkOpenedDoor`, `UnitConverted` and `UnitHit`. Then Rosigma's first acceptance scenario, its battles and saves finished, and the timings on the largest map; the battle screen's reads above are placed by its coverage check. The corpus campaigns run with `oxceAlternateCraftEquipmentManagement` on again (S10 ported the move: `PrivateBattleOutcomeAcceptanceTests.WithoutAlternateEquipment` goes, and the long runs' artifacts lose the Phase 8 equipment reason). S10 left the hook pattern for a debriefing-time script (`BattleReturnHooks.cs`: the hook takes the battle and unit; the soldier is read and written through the campaign link).
+2. **S12-S18**: shadow promotion's mechanism and triage, then the families of named restrictions. S12 may re-cut S13-S18,
    and the plan records it.
-4. **S18a1, S18a2, S18b**: the user options (S18a1: the catalog, the store and ADR 0046; S18a2: the recommended options at the
+3. **S18a1, S18a2, S18b**: the user options (S18a1: the catalog, the store and ADR 0046; S18a2: the recommended options at the
    first load and the fixed pass saved, the readers), then airborne craft transfers reading them; the inventory's restriction
    class is left with no Phase 7 owner. FMPE's battles stay refused with `battle.fixed-option-unsupported` (Phase 8's).
-5. **S19a–S19d**: the reference battle oracle (the out-of-tree build and headless harness, then legal actions, transitions and
+4. **S19a–S19d**: the reference battle oracle (the out-of-tree build and headless harness, then legal actions, transitions and
    the debriefing), compared on the eight corpus battle saves. The harness plays each save with its snapshot's options on both
    sides, the forced win is the plan's shared step, and the oracles and manifests stay under `fixtures/private/`, read by the
    extended verified helpers. Fixes beyond about 300 lines go to a named follow-up slice through the known-disagreement list.
-6. **S19e, S19f**: the representative deployments of the exit gate, completed and compared with the oracle in both directions.
-7. **S20**: Phase 7 closure (`docs/phase-7-status.md`), with the oracle's agreement as the "scenario snapshots agree" evidence
+5. **S19e, S19f**: the representative deployments of the exit gate, completed and compared with the oracle in both directions.
+6. **S20**: Phase 7 closure (`docs/phase-7-status.md`), with the oracle's agreement as the "scenario snapshots agree" evidence
    and every known-disagreement list empty.
-8. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
+7. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the Phase 7 status record before the
    branch is reported ready.
 
-Open refusals: `battle.return-from-mission-script-unsupported` (owner S10); the others are in the table above (`battle.visibility-script-binding-unsupported`, `battle.combat-script-unsupported`, `battle.new-turn-script-unsupported` and `battle.creation-script-unsupported` are retired).
+Open refusals: no script refusal is left (`battle.return-from-mission-script-unsupported` retired by S10); the others are in the table above.
 
 S9 left for the next readers: the next stage's `Trial` runs the creation scripts on its copy with the trial link (S11 deletes the trial); the pre-battle inventory's armor change has no call site in the port (`InitUnit` is the call to make).

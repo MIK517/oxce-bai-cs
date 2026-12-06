@@ -41,9 +41,6 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason LineOfFireDataInvalid = new("battle.line-of-fire-data-invalid",
         "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.");
 
-    internal static readonly CampaignReason ReturnFromMissionScriptUnsupported = new("battle.return-from-mission-script-unsupported",
-        "A soldier's armor, or a global event of the rules, binds a returnFromMissionUnit script, which the debriefing runs for each soldier who comes back; script bindings in battle arrive with Phase 7 branch 8.");
-
     internal static readonly CampaignReason AutoCombatUnsupported = new("battle.auto-combat-unsupported",
         "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");
 

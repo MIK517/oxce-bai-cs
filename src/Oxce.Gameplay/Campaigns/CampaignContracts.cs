@@ -64,8 +64,18 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
     ];
 
     /// <summary>
+    /// The six keys <c>Mod::loadAll</c> erases from <c>fixedUserOptions</c> before it loads them (<c>Mod.cpp:2464-2469</c>), so a mod cannot fix them: the player's own settings
+    /// (<c>oxceLinks</c>, <c>oxceUpdateCheck</c>, <c>maximizeInfoScreens</c>, <c>oxceModValidationLevel</c>, <c>oxceAutoNightVisionThreshold</c>) and the craft equipment management.
+    /// </summary>
+    public static IReadOnlySet<string> RemovedFixedUserOptions { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "oxceLinks", "oxceUpdateCheck", "maximizeInfoScreens", "oxceModValidationLevel", "oxceAutoNightVisionThreshold", "oxceAlternateCraftEquipmentManagement",
+    };
+
+    /// <summary>
     /// Mod::loadAll's fixedUserOptions pass: a loaded mod forces these user options for every
-    /// campaign. OptionInfo::load uses std::boolalpha: skip leading classic-locale whitespace,
+    /// campaign, except the keys the pass removes first (<see cref="RemovedFixedUserOptions"/>).
+    /// OptionInfo::load uses std::boolalpha: skip leading classic-locale whitespace,
     /// read the case-sensitive true/false prefix, and leave any trailing text unread.
     /// </summary>
     public CampaignOptions WithFixedUserOptions(IReadOnlyDictionary<string, string> fixedOptions)
@@ -75,7 +85,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
         var options = this;
         foreach (var field in Fields)
         {
-            if (!field.IsUserOption || !fixedOptions.TryGetValue(field.Key, out var value)) continue;
+            if (!field.IsUserOption || RemovedFixedUserOptions.Contains(field.Key) || !fixedOptions.TryGetValue(field.Key, out var value)) continue;
             options = field.With(options, field.IsInteger ? ReadFixedInteger(value) : ReadFixedBoolean(value) ? 1 : 0);
         }
         return options;

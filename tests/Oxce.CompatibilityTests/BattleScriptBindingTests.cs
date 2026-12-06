@@ -278,6 +278,11 @@ public sealed partial class BattleScriptBindingTests
         Assert.Equal(13, soldierBonus.Length);
         Assert.All(soldierBonus, static binding => Assert.True(BattleScriptBindings.IsBound(binding), binding.Name));
         names.UnionWith(soldierBonus.Select(static binding => binding.Name));
+        // The StatAdjustment getters (S10) belong to returnFromMissionUnit's group, and every one of them is bound.
+        var adjustment = BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, "returnFromMissionUnit").Where(static binding => binding.Name.StartsWith("StatAdjustment.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(12, adjustment.Length);
+        Assert.All(adjustment, static binding => Assert.True(BattleScriptBindings.IsBound(binding), binding.Name));
+        names.UnionWith(adjustment.Select(static binding => binding.Name));
         // Every bound name is a catalog binding a const visibilityUnit script can call, an editable binding of the write side (S2 and later), or the hidden loop start of a bound list.
         var editable = ReferenceScriptApiCatalog.Instance.Bindings.Where(static binding => binding.Parameters.Any(static parameter => parameter.Type.IsEditableReference))
             .Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);

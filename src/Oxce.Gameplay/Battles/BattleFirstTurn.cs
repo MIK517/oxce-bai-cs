@@ -343,12 +343,10 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// What stops <see cref="StartFirstTurn"/> before it changes anything: a script family the battle does not run yet (the
-    /// return-from-mission scripts) and the script families a running battle's commands refuse (<see cref="ScriptRefusal"/>).
+    /// What stops <see cref="StartFirstTurn"/> before it changes anything: the fixed user options the battle does not play (<see cref="ScriptRefusal"/>) and unusable line of fire data.
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
         if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
         return VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null;
@@ -376,23 +374,6 @@ internal sealed partial class BattleState
         ReviveUnconsciousUnits(noTU: false, campaign);
         ConvertInfected();
     }
-
-    /// <summary>
-    /// <c>BattleUnit::postMissionProcedures</c> runs the armor's <c>returnFromMissionUnit</c> script (and the global events of that name) for each soldier who comes back from the battle,
-    /// which ends in any outcome the battle reaches; script bindings in battle are branch 8's. The port ports the procedure with the script's no-op default, so a battle whose soldiers
-    /// wear an armor with such a script, or whose rules bind such an event, is refused where the battle begins, at every end of turn and at an abort, and again by the debriefing.
-    /// The check is deliberately wider than the call site (the reference runs the script only for a soldier who returns): it covers every soldier unit, the dead and missing too, because a refusal must come before the battle's end.
-    /// </summary>
-    internal CampaignReason? ReturnFromMissionScriptRefusal(RuntimeContent content)
-    {
-        if (HasEventPlan(content, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
-        foreach (var unit in _units)
-            if (unit.SoldierId is not null && HasRuleScript(content, "armors", unit.ArmorId, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
-        return null;
-    }
-
-    internal static bool HasRuleScript(RuntimeContent content, string section, string id, string parser) =>
-        content.Scripts.Any(artifact => artifact.OwnerSection == section && artifact.OwnerId == id && artifact.ParserName == parser);
 
     internal static bool HasEventPlan(RuntimeContent content, string parser) =>
         content.EventPlans.Any(plan => plan.ParserName == parser && plan.Plan.Count != 0);
