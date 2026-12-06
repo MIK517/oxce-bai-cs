@@ -73,7 +73,74 @@ OVERRIDES = {
     'The battle is over (its outcome was recorded) and waits for FinishBattle, which runs the debriefing; no other battle command runs and the campaign is not saved until then.': 'hold',
     "A wounded soldier leaving his craft would move the equipment reserved for him (oxceAlternateCraftEquipmentManagement), which arrives with Phase 8's craft equipment screens.": 'restriction',
     "The mission's failure event would run after the defense of the first base was lost, with the base removed: the reference's event reads the first base of the list, which may be none.": 'input',
+    # Phase 7 branch 8 S12's triage of the named restrictions: the generator misfiled save input, extension input, content
+    # checks, state invariants and command refusals the reference also makes. What stays a restriction is given a family below.
+    "Missing required mapping '{key}'.": 'input',
+    "Missing required string '{key}'.": 'input',
+    'Research diary date requires three unsigned values.': 'input',
+    'Campaign creation requires runtime-linked content.': 'input',
+    'Campaign restoration requires runtime-linked content.': 'input',
+    'Unsupported extension manifest schema {manifest.SchemaVersion}.': 'input',
+    "Unsupported extension-state JSON kind '{element.ValueKind}'.": 'input',
+    'Unsupported extension-state document schema.': 'input',
+    'A world mission requires at least one alien race.': 'input',
+    'A world mission requires at least one region.': 'input',
+    'Multiple mission sites reference the same dormant UFO.': 'input',
+    'Undelivered transfer arrival requires positive remaining hours.': 'input',
+    'Initial world entry requires a valid UFO mission and trajectory.': 'input',
+    'UFO hunting or escort state requires a valid original waypoint.': 'input',
+    'UFO base detection requires a valid mission link.': 'input',
+    'UFO forecast requires a mission link.': 'input',
+    'Craft logistics state is required for sale or transfer.': 'input',
+    'Soldier personal state is required for transfer or dismissal.': 'input',
+    'Craft arrival requires complete logistics state.': 'input',
+    'Soldier arrival requires complete personal state.': 'input',
+    'Craft dispatch requires resolved craft state.': 'input',
+    'Craft servicing requires resolved craft state.': 'input',
+    'UFO dispatch requires its stable unique identity.': 'input',
+    "Unsupported campaign command '{command.GetType().Name}'.": 'invariant',
+    'Guaranteed score bounds are inconsistent.': 'invariant',
+    'A globe target reference has an unsupported kind.': 'invariant',
+    'A {what} has an unsupported kind.': 'invariant',
+    'Transfer destination is required.': 'action',
+    'An order must contain a bounded non-empty selection.': 'action',
+    'Soldier stats are outside transformation requirements.': 'action',
+    # The audit's second pass over the triage: content shape and save checks the reference reads without checking.
+    'Retaliation assault spawning requires a source trajectory.': 'input',
+    'Retaliation assault spawning requires a UFO rule.': 'input',
+    'Retaliation assault spawning requires the assault trajectory.': 'input',
+    'A strategic event payload requires a base.': 'input',
+    'Arc research requires a headquarters base.': 'input',
+    'Strategic script listing requires a nonempty timeline.': 'input',
+    'Monthly world accounting requires a known soldier armor rule.': 'input',
+    'Mission site UFO reactivation requires a dormant UFO.': 'input',
+    "A promoted tick's state could not be adopted.": 'invariant',
+    'A promoted tick that starts an interception cannot be adopted yet.': 'restriction',
+    'A promoted tick that opens the base defense window cannot be adopted yet.': 'restriction',
 }
+
+# The family that owns each named restriction (Phase 7 branch 8 S12; plan rows S13-S18): the first pattern that matches the
+# lowered sentence. Every restriction must match one, so a new one cannot be added without an owner.
+FAMILIES = [
+    ('S18b', 'airborne craft cannot be transferred'),
+    ('S15', r'^a promoted tick that '),
+    ('S17', r'^alien base |^retaliation |immediate hunting retaliation'),
+    ('S13', r'^detection |^price |^country script|^production prices'),
+    ('S16', r'marker|latitude domain|mission site|^direct mission|^landing base|^late hunting|^base objective|^mission operation base|'
+            r'^new base|^ufo site conversion|^crashed ufo'),
+    ('S14', r'production|retargeting requires|item flight fuel'),
+    ('S15', r'^ufo |wave|escort|newborn|^mission script|destroyed craft removal|craft target removal|airborne craft coordinates|'
+            r'auto-patrol|a world mission|globe|^immediate generated mission'),
+    ('S18', r'.'),
+]
+
+
+def family(text):
+    lowered = text.lower()
+    for key, pattern in FAMILIES:
+        if re.search(pattern, lowered):
+            return key
+    raise SystemExit('no family for ' + text)
 
 
 def literals():
@@ -117,18 +184,24 @@ def render():
     groups = {key: [] for key, _, _ in CLASSES}
     for text in sorted(places):
         groups[classify(text)].append(text)
+    owners = {text: family(text) for text in groups['restriction']}
+    counts = {}
+    for owner in owners.values():
+        counts[owner] = counts.get(owner, 0) + 1
     lines = ['# Phase 6 refusal inventory', '',
              'Generated by `tools/generate-refusal-inventory.py` for the Phase 6 closure (branch 6 S9,',
              '[plan D5](phase-6-campaign-cycle-plan.md#decisions)): every reason sentence in `src/Oxce.Gameplay`,',
              '`src/Oxce.Savegames` and `src/Oxce.Extensions`, in one class each. The classes and their owners are in',
              '[Phase 6 status](phase-6-status.md#refusal-inventory). Counts: ' +
-             ', '.join(f'{key} {len(groups[key])}' for key, _, _ in CLASSES) + f'; {len(places)} in all.', '']
+             ', '.join(f'{key} {len(groups[key])}' for key, _, _ in CLASSES) + f'; {len(places)} in all. Owners of the restrictions (branch 8 S12): ' +
+             ', '.join(f'{key} {counts[key]}' for key in sorted(counts)) + '.', '']
     for key, title, _ in CLASSES:
         lines += [f'## {title}', '']
         for text in groups[key]:
             first = places[text][0].replace('src/', '')
             more = f' (+{len(places[text]) - 1})' if len(places[text]) > 1 else ''
-            lines.append(f'- "{text}" — `{first}`{more}')
+            owner = f' — {owners[text]}' if key == 'restriction' else ''
+            lines.append(f'- "{text}" — `{first}`{more}{owner}')
         lines.append('')
     return '\n'.join(lines)
 

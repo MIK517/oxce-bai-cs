@@ -35,6 +35,13 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         registry.Validate(Validate);
         registry.Initialize(Initialize);
         registry.Transient("world windows and queues", this, static (source, shadow) => source.CopyTransientTo(shadow));
+        // A shadow shares interceptions (below), which a promoted tick's five-second level would change.
+        registry.PromotionGuard(() => _interceptions.Count != 0 || _pendingInterceptions.Count != 0);
+        // A dogfight is bound to the world that made it, so one started on the shadow cannot be handed over; the base
+        // defense window parks its UFO without a destination, which no snapshot (and so no adoption) can hold.
+        registry.AdoptionGate(() => _interceptions.Count != 0 || _pendingInterceptions.Count != 0
+            ? CampaignState.PromotedInterceptionReason
+            : _baseDefense is not null ? CampaignState.PromotedBaseDefenseReason : null);
         registry.Preflight(CampaignPreflightOrder.WorldSimulation, "world simulation", (_, highest, speed) => LiveWorldReason(highest, speed));
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
@@ -58,10 +65,12 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     internal AlienStrategyState Strategy => _strategy;
 
     /// <summary>
-    /// State that saves drop, for a staged preflight's shadow copy (ADR 0035): open and pending interceptions with
-    /// their UFOs and wait messages, the landing queue and its numbering, the request hand-off flag and ignored
-    /// contacts. Interceptions are shared, not cloned: only five-second handlers and dogfight steps change them, and
-    /// a shadow runs neither. The base-attack notices are set and taken within one five-second handler. Loading also
+    /// State that saves drop, for a shadow copy (ADR 0035) and for a promoted tick's adoption, which runs it from the
+    /// shadow to the campaign: open and pending interceptions with their UFOs and wait messages, the landing queue and
+    /// its numbering and ignored contacts (the request hand-off flag is captured). Interceptions are shared, not
+    /// cloned: a staged shadow runs no five-second handler or dogfight step, and a promoted shadow is refused if its
+    /// tick starts one or opens the base-defense window (the adoption gate above), so the lists are empty when a
+    /// promoted tick adopts. The base-attack notices are set and taken within one five-second handler. Loading also
     /// turns live destinations into what a save can hold (a UFO following a site gets an anonymous waypoint, see
     /// <see cref="NormalizeDestinations"/>), so the shadow takes the live UFO records and craft destinations; both
     /// are immutable records.
@@ -81,12 +90,19 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 if (copy.Logistics is { } logistics && live.Logistics?.Destination != logistics.Destination)
                     shadowBases[baseIndex].Crafts[craftIndex] = copy with { Logistics = logistics with { Destination = live.Logistics!.Destination } };
             }
+        // The target is made equal to this state, so a promoted tick's adoption (shadow to real) can reuse it.
+        shadow._interceptions.Clear();
         shadow._interceptions.AddRange(_interceptions);
+        shadow._pendingInterceptions.Clear();
         shadow._pendingInterceptions.AddRange(_pendingInterceptions);
+        shadow._pendingInterceptionErrors.Clear();
         foreach (var pair in _pendingInterceptionErrors) shadow._pendingInterceptionErrors.Add(pair.Key, pair.Value);
+        shadow._interceptionUfos.Clear();
         foreach (var pair in _interceptionUfos) shadow._interceptionUfos[pair.Key] = pair.Value;
+        shadow._landings.Clear();
         shadow._landings.AddRange(_landings);
         shadow._nextLanding = _nextLanding;
+        shadow._ignoredUfoContacts.Clear();
         shadow._ignoredUfoContacts.UnionWith(_ignoredUfoContacts);
     }
 

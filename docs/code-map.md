@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 350 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 351 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 423 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 425 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -370,7 +370,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 350 files.
+`src/Oxce.Gameplay` - 351 files.
 
 ### `Oxce.Gameplay`
 
@@ -509,6 +509,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignState` (class) [CampaignProductionStaffingForecast.cs](../src/Oxce.Gameplay/Campaigns/CampaignProductionStaffingForecast.cs)
 - `CampaignState` (class) [CampaignProductionStockForecast.cs](../src/Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs)
 - `CampaignState` (class) [CampaignProjectCapacity.cs](../src/Oxce.Gameplay/Campaigns/CampaignProjectCapacity.cs)
+- `CampaignState` (class) [CampaignPromotion.cs](../src/Oxce.Gameplay/Campaigns/CampaignPromotion.cs)
 - `ICampaignQuery` (interface) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
 - `CampaignStoreItem` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
 - `CampaignIncomingTransfer` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
@@ -1496,7 +1497,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 423 files.
+`tests/Oxce.CompatibilityTests` - 425 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1513,7 +1514,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>412 test classes</summary>
+<details><summary>414 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1655,6 +1656,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PrivatePckCorpusTests` ([PrivatePckCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePckCorpusTests.cs))
 - `PrivateResourceBrowserTests` ([PrivateResourceBrowserTests.cs](../tests/Oxce.CompatibilityTests/PrivateResourceBrowserTests.cs))
 - `PrivateStrategicLogisticsTests` ([PrivateStrategicLogisticsTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicLogisticsTests.cs))
+- `PrivateStrategicPromotionTests` ([PrivateStrategicPromotionTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicPromotionTests.cs))
 - `PrivateStrategicWorldTests` ([PrivateStrategicWorldTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicWorldTests.cs))
 - `PrivateTerrainDataCorpusTests` ([PrivateTerrainDataCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateTerrainDataCorpusTests.cs))
 - `PrivateTerrainMapRouteCorpusTests` ([PrivateTerrainMapRouteCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateTerrainMapRouteCorpusTests.cs))
@@ -1710,6 +1712,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicProductionPriceMetadataTests` ([StrategicProductionPriceMetadataTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionPriceMetadataTests.cs))
 - `StrategicProductionPriceMetadataTests` ([StrategicProductionPriceRuleQueriesTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionPriceRuleQueriesTests.cs))
 - `StrategicProductionSiteCounterTests` ([StrategicProductionSiteCounterTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionSiteCounterTests.cs))
+- `StrategicPromotionTests` ([StrategicPromotionTests.cs](../tests/Oxce.CompatibilityTests/StrategicPromotionTests.cs))
 - `StrategicReadinessFixtureTests` ([StrategicReadinessFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessFixtureTests.cs))
 - `StrategicReadinessRegressionTests` ([StrategicReadinessRegressionTests.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessRegressionTests.cs))
 - `StrategicResearchDiaryExecutionTests` ([StrategicResearchDiaryExecutionTests.cs](../tests/Oxce.CompatibilityTests/StrategicResearchDiaryExecutionTests.cs))

@@ -94,6 +94,31 @@ public sealed class StrategicBaseAttackTests
     private static ICampaignBaseDefenseQuery Query(CampaignState campaign) => campaign.GetQuery<ICampaignBaseDefenseQuery>()!;
 
     [Fact]
+    public void APromotedTickThatOpensTheDefenseWindowIsRefusedBecauseASnapshotCannotHoldIt()
+    {
+        // Branch 8 S12 (ADR 0035, "Promotion"): the window parks its UFO with no destination and is not saved, so the
+        // shadow that opened it cannot be adopted and the tick is refused with nothing changed.
+        var (content, original, _) = Create(defended: true);
+        var snapshot = original.Capture();
+        var previous = CampaignState.TestCapabilities.Value;
+        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
+            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
+        CampaignState campaign;
+        try { campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)); }
+        finally { CampaignState.TestCapabilities.Value = previous; }
+        var before = campaign.Capture();
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.Equal(CampaignState.PromotedBaseDefenseReason, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
+        Assert.Empty(result.Events.OfType<BaseDefenseStarted>());
+        Assert.Null(Query(campaign).QueryBaseDefense());
+        Assert.Null(campaign.QuerySaveRefusal());
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Equal(before.RandomState, campaign.Random.State);
+    }
+
+    [Fact]
     public void AMonthlyReportOpenedInTheSameTickIsAnsweredBeforeTheBaseDefense()
     {
         // time1Month queues MonthlyReportState before time5Seconds queues BaseDefenseState; popups show in order.

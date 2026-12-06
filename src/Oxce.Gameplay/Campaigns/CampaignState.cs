@@ -506,8 +506,67 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public CampaignTimeSpeed SelectedSpeed { get; } = selectedSpeed;
         public void Notify(ICampaignEvent notification) => (Events ??= []).Add(notification);
 
-        public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger) =>
-            campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile);
+        /// <summary>The unproven marks of the last preflight (ADR 0035, "Promotion"); null or empty when it had none.</summary>
+        internal List<string>? Marks;
+
+        /// <summary>True on a promoted tick's shadow: a stage recheck that fails refuses the tick instead of faulting the campaign.</summary>
+        private bool _promoting;
+
+        public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger)
+        {
+            Marks?.Clear();
+            return campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile, ref Marks);
+        }
+
+        public bool HasPromotion => Marks is { Count: > 0 };
+
+        // ADR 0035, "Promotion": a tick the preflight could only mark runs on a shadow with every level. If the shadow's
+        // handlers complete, the campaign adopts its state, the random source's state (shared, so already advanced) and its
+        // notifications; otherwise the tick is refused with the reason and the real campaign is untouched.
+        public string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
+        {
+            paused = false;
+            // Interceptions are shared with a shadow, which a five-second level could change: the mark stays a refusal.
+            if (campaign.SharesStateWithShadow) return Marks![0];
+            var randomState = campaign._random.State;
+            var adopted = false;
+            try
+            {
+                var shadow = campaign.CreateShadow();
+                var effects = new TimeEffects(shadow, SelectedSpeed) { _promoting = true };
+                if (effects.Preflight(nextTime, highestTrigger) is { } first)
+                    throw new InvalidOperationException($"A shadow campaign disagreed with its original's preflight: {first}");
+                var stages = effects.StagePoints(nextTime, highestTrigger) & ((2 << (int)highestTrigger) - 2);
+                var shadowPaused = false;
+                try
+                {
+                    for (var trigger = (int)highestTrigger; trigger >= 0; trigger--)
+                    {
+                        shadowPaused |= effects.Apply(nextTime, (CampaignTimeTrigger)trigger);
+                        if ((stages & (1 << trigger)) != 0) effects.Restage(nextTime, (CampaignTimeTrigger)(trigger - 1));
+                    }
+                    // What the tick left that a snapshot or the real campaign cannot take over (the world's gates).
+                    if (shadow._handlers.AdoptionRefusal() is { } refusal) return refusal;
+                    // A shadow that cannot stand as a campaign refuses the tick before anything real changes.
+                    shadow.ValidateState();
+                    shadow._handlers.Validate();
+                }
+                catch (UnsupportedTickException error) { return error.Reason; }
+                catch (Exception error) when (error is InvalidDataException or OverflowException) { return error.Message; }
+                campaign.AdoptFrom(shadow);
+                adopted = true;
+                if (effects.Events is { } notifications)
+                    foreach (var notification in notifications) Notify(notification);
+                AutoPatrolCandidates.AddRange(effects.AutoPatrolCandidates);
+                paused = shadowPaused;
+                PromotedTicksInThisFlow.Value++;
+                return null;
+            }
+            finally
+            {
+                if (!adopted) campaign._random.Restore(randomState);
+            }
+        }
 
         public bool Apply(CampaignTime current, CampaignTimeTrigger trigger)
         {
@@ -551,6 +610,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     if ((stagePoints & (1 << trigger)) == 0) continue;
                     _stagedSnapshots?.Enqueue(StagingVerification.Canonical(shadow.Capture(), campaign._content));
                     if (effects.Preflight(nextTime, (CampaignTimeTrigger)(trigger - 1)) is { } reason) return reason;
+                    // A restriction that only marks, found after the levels above ran, would leave the real tick running
+                    // a case that was never proven: refuse it, as the restriction did before it could mark.
+                    if (effects.HasPromotion) return effects.Marks![0];
                     if ((stagePoints & ((1 << trigger) - 1)) == 0) break;
                 }
                 return null;
@@ -565,8 +627,12 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         {
             if (_stagedSnapshots is { Count: > 0 } snapshots)
                 StagingVerification.AssertSame(snapshots.Dequeue(), campaign.Capture(), campaign._content, "its shadow copy at a stage point");
-            if (Preflight(current, remainingHighestTrigger) is { } reason)
+            var reason = Preflight(current, remainingHighestTrigger);
+            // A mark on the shadow of a promoted tick is expected; on the real tick it is a case the staged preflight missed.
+            if (reason is null && !_promoting && HasPromotion) reason = Marks![0];
+            if (reason is not null)
             {
+                if (_promoting) throw new UnsupportedTickException(reason);
                 // The higher levels already ran, so the campaign is mid-tick: refuse every later command.
                 campaign._faulted = $"A staged time preflight disagreed with its shadow copy: {reason}";
                 throw new InvalidOperationException(campaign._faulted);
@@ -1034,6 +1100,23 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public List<ResearchProjectState> Research { get; } = [];
         public List<ProductionState> Productions { get; } = [];
         public bool IsPlaced => Name.Length != 0;
+
+        /// <summary>A copy with its own lists; the records inside, the item map and the production maps are shared.</summary>
+        public BaseState Clone()
+        {
+            var copy = new BaseState(Id, Name, Longitude, Latitude, Facilities, Crafts, Soldiers, Items, Scientists, Engineers)
+            {
+                FakeUnderwater = FakeUnderwater,
+                RetaliationTarget = RetaliationTarget,
+                RetaliationMissionId = RetaliationMissionId,
+                InBattlescape = InBattlescape,
+            };
+            copy.Transfers.AddRange(Transfers);
+            copy.Research.AddRange(Research);
+            copy.Productions.AddRange(Productions);
+            return copy;
+        }
+
         public bool FakeUnderwater { get; set; }
         public bool RetaliationTarget { get; set; }
         public int? RetaliationMissionId { get; set; }
