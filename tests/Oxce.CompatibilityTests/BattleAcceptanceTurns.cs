@@ -108,7 +108,7 @@ internal static class BattleAcceptanceTurns
                 cloneBattle = BattleStartTests.Battle(clone);
                 Assert.Equal((BattleFaction.Player, battle.Turn, BattlePhase.InProgress), (cloneBattle.Side, cloneBattle.Turn, cloneBattle.Phase));
                 cloneBattle.Validate(placement: false);
-                BattleAcceptanceDriver.AssertSameSight(campaign, clone, cloneBattle, mayDiscoverMore: true);
+                BattleAcceptanceDriver.AssertSameSight(campaign, clone, cloneBattle, mayDiscoverMore: true, where: $"{label}, turn {turn} (battle turn {battle.Turn}): ");
                 PrivateBattleGenerationTests.AssertOtherSidesSeeOnlyTheirOwn(clone, cloneBattle);
                 reloadedAt.Add(turn);
                 // The hostile side as a second player slot, on a load of its own (the turn it hands over and gives back needs no AI turn): the first turn of every battle.
@@ -213,6 +213,21 @@ internal static class BattleAcceptanceTurns
             }
             foreach (var item in order) item.ArrivalOrder = battle.NextArrival();
         }
+        // The sun's shading under a roof that burned away is as the end of turn left it (it recomputes from the fire layer up, BattlescapeGame::endTurn), which a load recomputes from the
+        // ambient layer (BattleLightingTests.ARoofThatBurnsAwayLeavesTheSunShadingUntilTheAmbientLayerIsRecomputed; Rosigma's battlescape 2.sav).
+        // Only the ambient layer may differ, and only by the 2 a roof's shading takes (brighter after the relight); the fire, item and unit layers must already be what a load computes.
+        var layers = Enum.GetValues<BattleLightLayer>();
+        var live = new int[battle.Map.TileCount, layers.Length];
+        for (var tile = 0; tile < battle.Map.TileCount; tile++)
+            foreach (var layer in layers) live[tile, (int)layer] = battle.Map.Light(tile, layer);
+        battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        for (var tile = 0; tile < battle.Map.TileCount; tile++)
+            foreach (var layer in layers)
+            {
+                var difference = battle.Map.Light(tile, layer) - live[tile, (int)layer];
+                Assert.True(layer == BattleLightLayer.Ambient ? difference is 0 or 2 : difference == 0,
+                    $"The live battle's {layer} light of tile {tile} differs from a recomputation by {difference}.");
+            }
         battle.ResetVisibilityCache();
         foreach (var unit in battle.Units)
         {
@@ -312,7 +327,12 @@ internal static class BattleAcceptanceTurns
                     else
                     {
                         Assert.True(own || stamp!.Sees(id, faction), $"{faction} is told {original.GetType().Name} about unit {id}, which it did not see when it happened.");
-                        Assert.True(own || before[faction].Contains(id) || after[faction].Contains(id) || unit.IsSpottedBy(faction) || unit.TileLastSpottedBy[(int)faction] >= 0,
+                        // A unit seen when the event happened that left the battle (killed, knocked out), was converted into another or walked on from then may be out of sight after it.
+                        // (Only what happened at the event or after it counts: a step before it is in the stamp's sight.)
+                        var at = raw.Select((candidate, position) => (candidate, position)).First(entry => ReferenceEquals(entry.candidate, original)).position;
+                        var wentOut = unit.IsOut || raw.Skip(at).Any(candidate => candidate is UnitConverted converted && (converted.UnitId == id || converted.NewUnitId == id)
+                            || candidate is UnitStepped { UnitId: var stepped } && stepped == id);
+                        Assert.True(own || wentOut || before[faction].Contains(id) || after[faction].Contains(id) || unit.IsSpottedBy(faction) || unit.TileLastSpottedBy[(int)faction] >= 0,
                             $"{faction} saw unit {id} at {original.GetType().Name}, but never has it in its overviews or a tile for it.");
                     }
                 }

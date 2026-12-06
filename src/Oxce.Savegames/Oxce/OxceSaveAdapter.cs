@@ -683,13 +683,30 @@ public static partial class OxceSaveAdapter
         ]);
     }
 
+    /// <summary>EquipmentLayoutItem::save: the position and the fuse only when set, the first ammunition as <c>ammoItem</c>, the slots up to the last one with ammunition (NONE for an empty one).</summary>
+    private static YamlMappingNode BuildLayoutItem(SoldierLayoutItem item)
+    {
+        var last = -1;
+        for (var slot = 0; slot < item.AmmoItems.Count; slot++)
+            if (item.AmmoItems[slot].Length != 0) last = slot;
+        return Mapping(
+        [
+            Pair("itemType", Scalar(item.ItemType)), Pair("slot", Scalar(item.Slot)),
+            Pair("slotX", item.SlotX == 0 ? null : Integer(item.SlotX)), Pair("slotY", item.SlotY == 0 ? null : Integer(item.SlotY)),
+            Pair("ammoItem", item.AmmoItems.Count != 0 && item.AmmoItems[0].Length != 0 ? Scalar(item.AmmoItems[0]) : null),
+            Pair("ammoItemSlots", last < 0 ? null : Sequence(item.AmmoItems.Take(last + 1).Select(name => Scalar(name.Length == 0 ? "NONE" : name)))),
+            Pair("fuseTimer", item.FuseTimer >= 0 ? Integer(item.FuseTimer) : null),
+            Pair("fixed", item.Fixed ? Boolean(true) : null),
+        ]);
+    }
+
     private static YamlMappingNode BuildSoldier(SoldierSnapshot value, SaveEntityIndex index)
     {
         var source = MatchingSource(index.Soldiers.GetValueOrDefault(value.Id), value.PreservationKey, $"soldier:{value.Id}");
         var identity = Overlay(source,
             [Pair("type", Scalar(value.RuleId)), Pair("id", Integer(value.Id)), Pair("oxcePortEntityKey", Scalar(value.PreservationKey))]);
         if (value.Personal is not { } personal) return identity;
-        return Overlay(identity,
+        var soldier = Overlay(identity,
         [
             Pair("name", Scalar(personal.Name)), Pair("callsign", personal.Callsign.Length == 0 ? null : Scalar(personal.Callsign)),
             Pair("nationality", Integer(personal.Nationality)), Pair("gender", Integer(personal.Gender)),
@@ -728,6 +745,9 @@ public static partial class OxceSaveAdapter
             Pair("craft", personal.CraftType.Length == 0 ? null : Mapping(
                 [Pair("type", Scalar(personal.CraftType)), Pair("id", Integer(personal.CraftId))])),
         ]);
+        // Soldier::save writes the layout in memory (the one the closing inventory made, or the loaded entries that named existing rules) and no key for an empty one, so a
+        // layout the inventory emptied, or whose entries the load dropped, is not kept from the source node.
+        return Overlay(soldier, [Pair("equipmentLayout", personal.EquipmentLayout.Count == 0 ? null : Sequence(personal.EquipmentLayout.Select(BuildLayoutItem)))]);
     }
 
     private static YamlMappingNode BuildCraft(CraftSnapshot value, SaveEntityIndex index)

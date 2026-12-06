@@ -196,15 +196,20 @@ internal static class BattleAcceptanceFinish
         var now = after.Bases.SelectMany(static owner => owner.Soldiers).Concat(after.Bases.SelectMany(static owner => owner.Transfers).Where(static transfer => transfer.Soldier is not null).Select(static transfer => transfer.Soldier!))
             .ToDictionary(static soldier => soldier.Id);
         var replenish = campaign.Content.RuntimeRules.Campaign.Debriefing.ReplenishHealthAfterMission;
+        var scripted = BattleScriptHooks.For(campaign.Content) is not null;
         var growths = report.SoldierStats.GroupBy(static stats => stats.Name).ToDictionary(static group => group.Key, static group => group.ToArray());
         foreach (var id in fought.Where(now.ContainsKey))
         {
             var personal = now[id].Personal!;
             if (!hurt.TryGetValue(id, out var loss)) continue;
-            if (loss.Loss <= 0) Assert.Equal(0f, personal.Recovery);
-            else if (!loss.Instant) Assert.True(personal.Recovery <= loss.Loss * 1.5f, $"{label}: soldier {id} lost {loss.Loss} health and has {personal.Recovery} days of recovery.");
-            if (loss.Instant) Assert.Equal(0f, personal.Recovery);
-            Assert.Equal(replenish ? 0 : Math.Max(loss.Loss, 0), personal.HealthMissing);
+            // A content with scripts may change the days (Rosigma's infection adds its damage to an unhurt soldier's): the bounds below are the reference's own recovery.
+            if (!scripted)
+            {
+                if (loss.Loss <= 0) Assert.Equal(0f, personal.Recovery);
+                else if (!loss.Instant) Assert.True(personal.Recovery <= loss.Loss * 1.5f, $"{label}: soldier {id} lost {loss.Loss} health and has {personal.Recovery} days of recovery.");
+                if (loss.Instant) Assert.Equal(0f, personal.Recovery);
+            }
+            Assert.True((replenish ? 0 : Math.Max(loss.Loss, 0)) == personal.HealthMissing, $"{label}: soldier {id} {personal.Name} has {personal.HealthMissing} health missing (lost {loss.Loss}, replenish {replenish}, before {then.GetValueOrDefault(id)?.Personal?.HealthMissing}, recovery {personal.Recovery}).");
             if (then.TryGetValue(id, out var was) && growths.TryGetValue(personal.Name, out var named) && named.Length == 1)
                 foreach (var (key, growth) in named[0].Growth)
                     Assert.Equal(was.Personal!.CurrentStats.GetValueOrDefault(key) + growth, personal.CurrentStats.GetValueOrDefault(key));

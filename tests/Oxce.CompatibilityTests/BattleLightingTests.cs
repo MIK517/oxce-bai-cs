@@ -329,6 +329,32 @@ public sealed class BattleLightingTests
         Assert.Equal((2, 0), (objects.Shade(11, 11), objects.Shade(12, 12)));
     }
 
+    /// <summary>
+    /// Phase 7 branch 8 S11: a roof that burns away leaves the sun shading under it as it was, because the end of turn recomputes the layers from the fire up
+    /// (<c>BattlescapeGame::endTurn</c>: <c>calculateLighting(LL_FIRE, invalid, 0, true)</c>) and the sun is the ambient layer before them. Only a load or a
+    /// recomputation from the ambient layer (<c>SavedBattleGame::load</c>, <c>calculateLighting(LL_AMBIENT, ...)</c>) lights the tile again, so a reload of
+    /// a battle may be brighter than the live battle it was saved from (found by Rosigma's <c>battlescape 2.sav</c>).
+    /// </summary>
+    [Fact]
+    public void ARoofThatBurnsAwayLeavesTheSunShadingUntilTheAmbientLayerIsRecomputed()
+    {
+        var arena = Flat(0);
+        arena.Put(11, 11, 1, BattleTilePart.ObjectPart, WallLos);
+        arena.Relight();
+        Assert.Equal(2, arena.Shade(11, 11));
+        Assert.False(arena.Battle.DestroyPart(arena.Tile(11, 11, 1), BattleTilePart.ObjectPart, -1));
+        Assert.Null(arena.Map.MapData(arena.Tile(11, 11, 1), BattleTilePart.ObjectPart));
+        // The end of turn's recomputation from the fire layer keeps the ambient layer.
+        arena.Battle.CalculateLighting(BattleLightLayer.Fire, null, 0, true);
+        Assert.Equal(2, arena.Shade(11, 11));
+        // The turn's end itself recomputes from the fire layer (BattlescapeGame::endTurn), not the ambient one.
+        arena.Battle.EndTurn(BattleRestoreCampaign.From(arena.Campaign));
+        Assert.Equal(2, arena.Shade(11, 11));
+        // What a load does lights it.
+        arena.Relight();
+        Assert.Equal(0, arena.Shade(11, 11));
+    }
+
     // ---- terrain light ----
 
     [Fact]

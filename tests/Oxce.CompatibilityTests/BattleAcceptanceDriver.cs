@@ -216,7 +216,7 @@ internal static class BattleAcceptanceDriver
     /// <paramref name="mayDiscoverMore"/> (only for a battle in which a shot, throw or blow changed the terrain, as the reference's reload of such a battle can find more than a live blast's
     /// local field of view did) lets the load discover tiles the live battle had not; the result is the number of tiles it did, which is always counted.
     /// </summary>
-    internal static int AssertSameSight(CampaignState expected, CampaignState actual, BattleState battle, bool mayDiscoverMore = false)
+    internal static int AssertSameSight(CampaignState expected, CampaignState actual, BattleState battle, bool mayDiscoverMore = false, string? where = null)
     {
         var discovered = 0;
         var before = expected.GetQuery<IBattleViewQuery>()!;
@@ -245,7 +245,7 @@ internal static class BattleAcceptanceDriver
                 var extra = y.Where(t => !x.Any(o => o.Position == t.Position)).ToList();
                 if (!mayDiscoverMore) diff.AddRange(extra.Select(t => $"{t.Position} only after"));
                 discovered += extra.Count;
-                Assert.True(diff.Count == 0, $"{faction} level {level}: {diff.Count} differ: {string.Join("; ", diff.Take(8))}");
+                Assert.True(diff.Count == 0, $"{where}{faction} level {level}: {diff.Count} differ: {string.Join("; ", diff.Take(8))}");
             }
             // The load's field of view looks from every unit at once, so it may spot units that the moves of one soldier had not shown; it never
             // drops one (the same as the generated battle's reload, AssertReloads).

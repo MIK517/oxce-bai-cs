@@ -31,18 +31,6 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
         return restored;
     }
 
-    /// <summary>
-    /// The campaign with <c>oxceAlternateCraftEquipmentManagement</c> off: the corpus' saves have it on, and a debriefing that moves a wounded soldier off his craft with equipment reserved for him is
-    /// Phase 8's (the finish is refused with <c>battle.debriefing-unsupported</c>, as the long acceptance classes record), so the chains here play the debriefing with the option off.
-    /// </summary>
-    private static CampaignState WithoutAlternateEquipment(LoadedFamily loaded, CampaignState campaign)
-    {
-        var snapshot = campaign.Capture();
-        var restored = CampaignState.Restore(snapshot with { Options = snapshot.Options with { AlternateCraftEquipmentManagement = false } }, loaded.Content, new SplitMix64RandomSource(17), loaded.Files);
-        if (Sources.TryGetValue(campaign, out var source)) Sources.AddOrUpdate(restored, source);
-        return restored;
-    }
-
     /// <summary>Advances a day at a time to the monthly report, answering what stops the time (a landing is declined, an interception disengaged, an event acknowledged).</summary>
     private static string RunToTheMonthlyReport(CampaignState campaign)
     {
@@ -74,15 +62,26 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
     }
 
     [Fact]
-    public void AVanillaLandingIsPlayedAbortedAndFinishedAndTheCampaignRunsOnToTheMonthlyReportSavedAtEachStep()
+    public void AVanillaLandingIsPlayedAbortedAndFinishedAndTheCampaignRunsOnToTheMonthlyReportSavedAtEachStep() =>
+        AssertLandingChain("vanilla-ufo", "Begining.sav", dispatch: true, turns: 2);
+
+    /// <summary>
+    /// Phase 7 branch 8 S11, the first acceptance scenario: Rosigma's <c>early/Early.sav</c> runs to its terror landing, the battle is played (the armors' scripts run in it), aborted and finished with the
+    /// craft equipment management on, and the campaign runs on to the monthly report, saved and reloaded before the battle, in it and after the debriefing.
+    /// </summary>
+    [Fact]
+    public void RosigmasEarlyTerrorLandingIsPlayedAndFinishedAndTheCampaignRunsOnToTheMonthlyReportSavedAtEachStep() =>
+        AssertLandingChain("modded/rosigma", "Early.sav", dispatch: false, turns: 3);
+
+    private static void AssertLandingChain(string family, string save, bool dispatch, int turns)
     {
         var installation = TestFixtures.RequirePrivateInstallation();
-        WithFamily(installation, "vanilla-ufo", loaded =>
+        WithFamily(installation, family, loaded =>
         {
-            var staged = LoadSave(loaded, "vanilla-ufo", "Begining.sav");
-            var (_, request, stop) = RunToDeployment(staged, dispatch: true);
-            Assert.True(request is not null, $"The farm landing stopped without a deployment request: {stop}");
-            var landed = WithoutAlternateEquipment(loaded, staged);
+            var staged = LoadSave(loaded, family, save);
+            var (_, request, stop) = RunToDeployment(staged, dispatch);
+            Assert.True(request is not null, $"The landing stopped without a deployment request: {stop}");
+            var landed = staged;
 
             // Saved before the battle, with the request pending: the load holds the same request and the same campaign.
             var campaign = Reloaded(loaded, landed);
@@ -91,7 +90,7 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
 
             // The battle (saved and reloaded in it by the turns' acceptance), aborted and finished; the save after the debriefing is read back there.
             var battle = Start(campaign);
-            Assert.Null(AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle, turns: 2));
+            Assert.Null(AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle, turns: turns));
             Assert.Null(campaign.Capture().Battle);
             var fought = campaign.Capture().MissionStatistics.Count;
             Assert.True(fought > 0);
@@ -130,7 +129,7 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
             var staged = LoadSave(loaded, "vanilla-ufo", "Begining.sav");
             var (_, request, stop) = RunToDeployment(staged, dispatch: true);
             Assert.True(request is not null, $"The farm landing stopped without a deployment request: {stop}");
-            var campaign = WithoutAlternateEquipment(loaded, staged);
+            var campaign = staged;
             var battle = Start(campaign);
             battle.MissionType = "STR_MARS_CYDONIA_LANDING";
             Assert.DoesNotContain(campaign.Execute(new ConfirmBriefing()).Events, static raised => raised is CampaignActionBlocked);
@@ -189,7 +188,7 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
             var staged = LoadSave(loaded, "vanilla-ufo", "Begining.sav");
             var (_, request, stop) = RunToDeployment(staged, dispatch: true);
             Assert.True(request is not null, $"The farm landing stopped without a deployment request: {stop}");
-            var campaign = WithoutAlternateEquipment(loaded, staged);
+            var campaign = staged;
             Start(campaign);
             Assert.DoesNotContain(campaign.Execute(new ConfirmBriefing()).Events, static raised => raised is CampaignActionBlocked);
             Assert.DoesNotContain(campaign.Execute(new StartFirstTurn()).Events, static raised => raised is CampaignActionBlocked);
@@ -212,8 +211,8 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
     }
 
     /// <summary>
-    /// Each private active-battle save is aborted where it stands and finished, with the corpus' option for craft equipment management off (the long acceptance of <see cref="PrivateBattleSaveTests"/> finishes them with it on and records
-    /// the Phase 8 refusal where a wounded soldier's equipment would move): the campaign validates after the debriefing, the mission statistics hold the battle, and the save after it reads back and advances alike. A save whose battle is not
+    /// Each private active-battle save is aborted where it stands and finished with its own options, craft equipment management on (a wounded soldier's reserved equipment moves to the stores, as the long acceptance of <see cref="PrivateBattleSaveTests"/> also finishes them): the campaign
+    /// validates after the debriefing, the mission statistics hold the battle, and the save after it reads back and advances alike. A save whose battle is not
     /// at X-COM's turn, or is refused by a later branch's script, is recorded as not finishable.
     /// </summary>
     [Fact]
@@ -225,13 +224,12 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
         var debriefed = 0;
         foreach (var (master, addOn, family) in new[] { ("xcom1", "-", "vanilla-ufo"), ("xcom2", "-", "vanilla-tftd"), ("40k", "40k_ROSIGMA_edits", "modded/rosigma") })
         {
-            var (content, files, options) = PrivateBattleSaveTests.Load(installation, master, addOn);
+            var (content, _, options) = PrivateBattleSaveTests.Load(installation, master, addOn);
             foreach (var path in Directory.EnumerateFiles(Path.Combine(saves, family.Replace('/', Path.DirectorySeparatorChar), "battlescape")).Where(static path => path.EndsWith("sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
             {
                 var name = Path.GetFileName(path);
                 var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
-                var snapshot = loadedFile.Campaign.Capture();
-                var campaign = CampaignState.Restore(snapshot with { Options = snapshot.Options with { AlternateCraftEquipmentManagement = false } }, content, new SplitMix64RandomSource(1), files);
+                var campaign = loadedFile.Campaign;
                 var battle = BattleStartTests.Battle(campaign);
                 var outcome = BattleAcceptanceFinish.Finish($"{family}/{name}", campaign, battle, live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source),
                     text => OxceSaveAdapter.Load(text, name, content, new SplitMix64RandomSource(1), options).Campaign);

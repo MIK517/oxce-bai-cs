@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Random;
 using Oxce.Engine.Battlescape;
@@ -45,6 +46,69 @@ public sealed class PrivateBattleSaveTests
             Assert.Equal(count, paths.Length);
             foreach (var path in paths) Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options, family == "modded/rosigma");
         }
+    }
+
+    /// <summary>
+    /// Phase 7 branch 8 S11: the cost of each script family on the largest map (Rosigma, 60x60x8) the baselines record: the median of several rounds over every unit or item of the first
+    /// loaded battle, per call, with the field of view of the load (the visibility script's cost) beside them. The figures go to <c>artifacts/private-battle-script-family-timings.json</c>.
+    /// </summary>
+    [Fact]
+    public void EachRosigmaScriptFamilyRunsOnTheLargestMapAndItsCostIsRecorded()
+    {
+        var installation = TestFixtures.RequirePrivateInstallation();
+        var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves", "modded", "rosigma", "battlescape");
+        Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
+        var (content, _, options) = Load(installation, "40k", "40k_ROSIGMA_edits");
+        var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
+        var battle = BattleStartTests.Battle(OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign);
+        var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
+        var units = battle.Units.Where(static unit => !unit.IsOut && unit.Position is not null).ToArray();
+        var soldiers = units.Where(static unit => unit.Faction == BattleFaction.Player && unit.SoldierId is not null).ToArray();
+        var items = battle.Items.ToArray();
+        var actor = units.First(static unit => unit.Faction == BattleFaction.Player);
+        var skills = content.RuntimeRules.Skills.Rules.Select(static rule => rule.Value).ToArray();
+        var turn = battle.Turn;
+        var results = new Dictionary<string, double>();
+        void Measure(string family, int calls, Action round)
+        {
+            Assert.True(calls > 0, family);
+            round();
+            var samples = new List<double>();
+            for (var repeat = 0; repeat < 7; repeat++)
+            {
+                var start = Stopwatch.GetTimestamp();
+                round();
+                samples.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds / calls);
+            }
+            samples.Sort();
+            results[family] = Math.Round(samples[samples.Count / 2], 2);
+        }
+        Measure("newTurnUnit", units.Length, () => { foreach (var unit in units) hooks.NewTurnUnit(battle, unit, turn, 0); });
+        Measure("newTurnItem", items.Length, () => { foreach (var item in items) hooks.NewTurnItem(battle, item, turn, 0); });
+        Measure("createUnit", units.Length, () => { foreach (var unit in units) hooks.CreateUnit(battle, unit); });
+        Measure("createItem", items.Length, () => { foreach (var item in items) hooks.CreateItem(battle, item, null); });
+        Measure("applySoldierBonuses", soldiers.Length, () => { foreach (var unit in soldiers) hooks.ApplySoldierBonuses(battle, unit); });
+        Measure("healUnit", units.Length, () =>
+        {
+            foreach (var unit in units) hooks.HealUnit(battle, new BattleAttack(BattleActionType.Use, actor), unit, new BattleHealing(0, 0, 1, 1, 1, 1, 1, 1, 0));
+        });
+        Measure("skillUseUnit", skills.Length, () =>
+        {
+            foreach (var rule in skills) hooks.SkillUseUnit(battle, actor, null, rule, (BattleActionType)rule.TargetMode, haveTimeUnits: true, new BattleSkillUseValues(true, false));
+        });
+        // The visibility script runs in every unit's field of view: the whole map's, which the load itself makes.
+        var fov = new List<double>();
+        for (var repeat = 0; repeat < 3; repeat++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            battle.Sight().RecalculateFov();
+            fov.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        fov.Sort();
+        results["recalculateFov (ms, whole map, visibility script on)"] = Math.Round(fov[1], 1);
+        Directory.CreateDirectory(TestFixtures.RepositoryPath("artifacts"));
+        BattleAcceptanceTurns.RecordOutcome(TestFixtures.RepositoryPath("artifacts", "private-battle-script-family-timings.json"),
+            $"{Path.GetFileName(path)} ({battle.Width}x{battle.Length}x{battle.Height}, {units.Length} units, {items.Length} items, {BattleAcceptanceTurns.Build}; microseconds per call)", results);
     }
 
     [Fact]
@@ -98,7 +162,7 @@ public sealed class PrivateBattleSaveTests
         Assert.Equal(runsScripts, held.Hooks is BattleScriptHooks);
         // Rosigma binds visibilityUnit scripts and events, so its battles run them on the load.
         if (rosigma) Assert.True(runsScripts, name);
-        AssertFreeUnitWalks(path, content, options, playTurns: !rosigma);
+        AssertFreeUnitWalks(path, content, options);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.
         var context = PrivateBattleGenerationTests.Context(loaded.Campaign);
@@ -162,7 +226,7 @@ public sealed class PrivateBattleSaveTests
     /// its own units' sight) and, when it is the player's turn, a free player unit walks along a computed path (or the walk is refused
     /// by a named reason of a later branch). Runs on its own load, so the comparisons of <see cref="Verify"/> see the battle as saved.
     /// </summary>
-    private static void AssertFreeUnitWalks(string path, RuntimeContent content, OxceSaveLoadOptions options, bool playTurns)
+    private static void AssertFreeUnitWalks(string path, RuntimeContent content, OxceSaveLoadOptions options)
     {
         var name = Path.GetFileName(path);
         var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
@@ -192,25 +256,9 @@ public sealed class PrivateBattleSaveTests
         battle.Validate(placement: false);
         // Phase 7 branch 6 S28: the loaded battle ends turns (the AI plays the hostile side), or the command is refused for a named reason of a later branch; it saves and reloads at
         // the player's turn and goes on.
-        // Rosigma's turns are Phase 7 branch 8 S11's (the overview check of the replayed events fails for it, and a throw is refused as STR_UNABLE_TO_THROW_HERE; S11 removes this exemption): its
-        // battle still reloads at the player's turn and sees as the live one does, which is what the turn loop checks before its first EndTurn.
-        if (playTurns)
-        {
-            var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
-                OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
-            Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
-        }
-        else
-        {
-            Assert.Null(campaign.QuerySaveRefusal());
-            BattleAcceptanceTurns.ForgetWhatTheSaveDrops(battle);
-            var clone = OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign;
-            var cloneBattle = BattleStartTests.Battle(clone);
-            Assert.Equal((BattleFaction.Player, battle.Turn, BattlePhase.InProgress), (cloneBattle.Side, cloneBattle.Turn, cloneBattle.Phase));
-            cloneBattle.Validate(placement: false);
-            BattleAcceptanceDriver.AssertSameSight(campaign, clone, cloneBattle, mayDiscoverMore: true);
-            PrivateBattleGenerationTests.AssertOtherSidesSeeOnlyTheirOwn(clone, cloneBattle);
-        }
+        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
+            OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
+        Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
         // Phase 7 branch 7 S11: the battle is aborted when it has no outcome and finished; the debriefing's state is checked and its save reads back.
         BattleAcceptanceFinish.Finish(label, campaign, battle, live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source),
             text => OxceSaveAdapter.Load(text, name, content, new SplitMix64RandomSource(1), options).Campaign);

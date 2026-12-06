@@ -488,8 +488,9 @@ public sealed class BattleFinishTests
         var kept = DebriefedArena(option: false, hurt: true).Campaign.Capture().Bases[0].Items;
         Assert.Equal(("", 1), (snapshot.Bases[0].Soldiers[0].Personal!.CraftType, snapshot.Bases[0].Items.GetValueOrDefault("GUN") - kept.GetValueOrDefault("GUN")));
 
-        // The save writer of a new campaign leaves the soldier's equipmentLayout out (a gap of the writer, not of the debriefing): the layout is cleared on both sides of the comparison.
-        var stripped = WithSoldier(static personal => personal with { EquipmentLayout = [] })(snapshot);
+        // The save writer writes the soldier's equipmentLayout (S11), so the layout the debriefing left is compared as it is.
+        // (The load pads a layout item's ammunition to four slots as EquipmentLayoutItem's constructor does, so the compared layout is padded the same.)
+        var stripped = WithSoldier(static personal => personal with { EquipmentLayout = [.. personal.EquipmentLayout.Select(static item => item with { AmmoItems = [.. item.AmmoItems, .. Enumerable.Repeat("", Math.Max(0, 4 - item.AmmoItems.Count))] })] })(snapshot);
         var never = CampaignState.Restore(stripped, control.Content, new SplitMix64RandomSource(5));
         var text = OxceSaveAdapter.EmitNewCampaign(stripped);
         var options = new OxceSaveLoadOptions(control.Identity.MasterId, control.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = TerrainFiles() };

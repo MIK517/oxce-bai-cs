@@ -79,8 +79,8 @@ public sealed class PrivateBattleGenerationTests
             Assert.Equal(BattleHostReasons.BattleInProgress.Text, Blocked(campaign.Execute(new AdvanceCampaignTime(1))));
             Assert.Null(campaign.QuerySaveRefusal());
             AssertReloads(loaded, campaign, battle);
-            // Its play-through is S11's (the first acceptance scenario): only the briefing is checked here.
-            Assert.Null(AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle, play: false));
+            // The first acceptance scenario's battle plays ten turns and is aborted (S11; the outcome itself is the ADR-recorded oracle's work, see the status doc's "Not done").
+            Assert.Null(AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle));
         });
     }
 
@@ -330,8 +330,7 @@ public sealed class PrivateBattleGenerationTests
     /// (the first-turn restriction is retired) and reloaded into the battlescape directly. A client of another faction sees
     /// only its own side's units and the units its side spotted.
     /// </summary>
-    /// <param name="play">False for the Rosigma battles until Phase 7 branch 8 S11, which owns their first acceptance scenario (their play-through meets harness gaps S10 did not touch): the briefing's inventory phase is all that is checked.</param>
-    internal static string? AssertPlaysOrIsRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, string staged = "", int turns = 10, bool play = true)
+    internal static string? AssertPlaysOrIsRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, string staged = "", int turns = 10)
     {
         var label = battle.TerrainId + "/" + battle.MapScriptId + staged;
         var context = Context(campaign);
@@ -351,7 +350,6 @@ public sealed class PrivateBattleGenerationTests
         }
         if (context.Screens.Top is BattleBriefingScreen refused) return AssertRefusedAtTheBriefing(loaded, campaign, battle, refused);
         Assert.Equal(BattlePhase.Inventory, battle.Phase);
-        if (!play) return null;
         Press(context.Screens, 27);
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.Equal((BattlePhase.InProgress, 1), (battle.Phase, battle.Turn));
@@ -377,7 +375,7 @@ public sealed class PrivateBattleGenerationTests
         Assert.True(fight.Shot is null || fight.ShotCount > 0);
         // A grenade is thrown; only a refusal that names a later branch's rule (not the harness's own "no prime line" or "no discovered tile") excuses a battle that threw none.
         Assert.True(fight.Throw is not null || !hadGrenade || fight.ThrowRefusal is { } later && later.StartsWith("battle.", StringComparison.Ordinal) && later.EndsWith("-unsupported", StringComparison.Ordinal),
-            $"A battle with a grenade threw none: {fight.ThrowRefusal}");
+            $"{label}: a battle with a grenade threw none: {fight.ThrowRefusal}");
         battle.Validate();
         AssertOtherSidesSeeOnlyTheirOwn(campaign, battle);
         // The battle is saved as it is on turn 1 and reloads straight into the battlescape.
@@ -548,7 +546,7 @@ public sealed class PrivateBattleGenerationTests
                     var battle = Start(campaign);
                     measured[(family, save)] = Shape(request, battle);
                     AssertReloads(loaded, campaign, battle);
-                    refused[(family, save)] = AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle, play: family != "modded/rosigma");
+                    refused[(family, save)] = AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle);
                 }
             });
         var path = TestFixtures.RepositoryPath("artifacts", record);

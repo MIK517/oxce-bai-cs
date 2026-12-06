@@ -3,6 +3,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Scripting.Api;
 using Oxce.Scripting.Compilation;
 using Oxce.Scripting.Runtime;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleSightTests;
 
@@ -292,5 +293,41 @@ public sealed partial class BattleScriptBindingTests
         Assert.Equal(382, reachable.Count);
         // The host leaves nothing out of the visibility group (S3 bound the mod's sound and sprite offsets and the geoscape soldier's own tags).
         Assert.Empty(unbound);
+    }
+
+    /// <summary>
+    /// Phase 7 branch 8 S11: no binding of any battle parser group is unbound (the reads and the writes of every group the battle runs: the visibility, combat, reaction, AI-weight, experience, new-turn, creation,
+    /// soldier-bonus and return-from-mission scripts and the bonus stats). The battle screen's reads (<c>BattleGame.getSelectedUnit</c>, <c>isAltPressed</c> and the like) belong to the sprite
+    /// parsers' groups alone, so no battle parser calls them.
+    /// </summary>
+    [Fact]
+    public void NoBindingOfABattleParserGroupIsUnbound()
+    {
+        var catalog = ReferenceScriptApiCatalog.Instance;
+        string[] groups =
+        [
+            "visibilityUnit", "healUnit", "skillUseUnit", "newTurnUnit", "newTurnItem", "createUnit", "createItem", "applySoldierBonuses", "returnFromMissionUnit",
+            "hitUnit", "damageUnit", "damageSpecialUnit", "tryPsiAttackUnit", "tryPsiAttackItem", "tryMeleeAttackUnit", "tryMeleeAttackItem",
+            "reactionWeaponAction", "reactionUnitAction", "reactionUnitReaction", "aiCalculateTargetWeight", "awardExperience",
+            .. catalog.Parsers.Select(static parser => parser.Name).Where(static name => name.EndsWith("BonusStats", StringComparison.Ordinal)),
+        ];
+        var parsers = groups.Where(group => catalog.TryGetParser(group, out _)).ToArray();
+        Assert.Equal("", string.Join(",", groups.Except(parsers)));
+        Assert.Contains("visibilityUnit", parsers);
+        Assert.Contains("returnFromMissionUnit", parsers);
+        var unbound = catalog.Bindings
+            .Where(binding => binding.ParserGroups.Any(parsers.Contains) && !ScriptCompiler.ReferenceUncallableBindings.Contains(binding.Name) && !BattleScriptBindings.IsBound(binding))
+            .Select(static binding => binding.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal("", string.Join(",", unbound));
+    }
+
+    /// <summary>Phase 7 branch 8 S11: no script refusal is left in the code (the retired codes <c>battle.*-script-unsupported</c> are named nowhere in the port's sources).</summary>
+    [Fact]
+    public void NoScriptRefusalCodeIsLeftInTheSources()
+    {
+        var found = Directory.EnumerateFiles(TestFixtures.RepositoryPath("src"), "*.cs", SearchOption.AllDirectories)
+            .Where(static file => File.ReadAllText(file).Contains("-script-unsupported", StringComparison.Ordinal))
+            .Select(static file => Path.GetFileName(file)).ToArray();
+        Assert.Empty(found);
     }
 }
