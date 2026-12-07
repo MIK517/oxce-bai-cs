@@ -263,18 +263,46 @@ public sealed class StrategicRandomProductionSaleTests
     }
 
     [Fact]
-    public void ACommandCannotNameOneOfSeveralProjectsOfARuleAndTheStartListOffersNoRuleInProduction()
+    public void ACommandNamesOneOfSeveralProjectsOfARuleByPlaceAndTheStartListOffersNoRuleInProduction()
     {
-        // The manufacture screen opens a project by row; ConfigureProductionProject names it by rule, so it refuses to edit or
-        // cancel the first of two, and changes nothing.
+        // The manufacture screen opens the selected project row; the command names it by place: an edit changes that project
+        // and a cancel removes it, and the other keeps its place and values.
         var campaign = Start(Load(""), [Project("SALE_PRODUCT", 1), Project("SALE_PRODUCT", 2)]);
         var before = campaign.Capture();
         var baseId = before.Bases[0].Id;
+        IEnumerable<int> Amounts() => campaign.Capture().Bases[0].Productions.Select(static project => project.Amount);
+        // Without a place the first project of the rule is meant.
+        var first = Assert.IsType<CampaignProductionChanged>(Assert.Single(campaign.Execute(
+            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 7)).Events));
+        Assert.Equal((0, 7), (first.ProjectIndex, first.Amount));
+        Assert.Equal([7, 2], Amounts());
+        var edited = Assert.IsType<CampaignProductionChanged>(Assert.Single(campaign.Execute(
+            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 5, ProjectIndex: 1)).Events));
+        Assert.Equal((1, 5), (edited.ProjectIndex, edited.Amount));
+        Assert.Equal([7, 5], Amounts());
+        // A cancel of the second leaves the first with its values.
+        var removed = Assert.IsType<CampaignProductionChanged>(Assert.Single(campaign.Execute(
+            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 1, Cancel: true, ProjectIndex: 1)).Events));
+        Assert.Equal((1, true), (removed.ProjectIndex, removed.Removed));
+        Assert.Equal([7], Amounts());
+        // A start of another rule is added after the existing project and its event names that place.
+        var started = Assert.IsType<CampaignProductionChanged>(Assert.Single(campaign.Execute(
+            new ConfigureProductionProject(baseId, "SALE_PRODUCT_B", 0, 3, Start: true)).Events));
+        Assert.Equal((1, false), (started.ProjectIndex, started.Removed));
+        Assert.Equal([7, 3], Amounts());
+        // A place outside the list, or holding another rule, names no project and changes nothing.
+        var kept = campaign.Capture();
         Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(
-            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 5)).Events));
+            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 1, Cancel: true, ProjectIndex: 1)).Events));
         Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(
-            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 1, Cancel: true)).Events));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 1, Cancel: true, ProjectIndex: 2)).Events));
+        Assert.Equivalent(kept, campaign.Capture(), strict: true);
+        // A cancel of the first removes it and the other moves up.
+        var gone = Assert.IsType<CampaignProductionChanged>(Assert.Single(campaign.Execute(
+            new ConfigureProductionProject(baseId, "SALE_PRODUCT", 0, 1, Cancel: true, ProjectIndex: 0)).Events));
+        Assert.Equal((0, true), (gone.ProjectIndex, gone.Removed));
+        Assert.Equal([3], Amounts());
+        campaign = Start(Load(""), [Project("SALE_PRODUCT", 1), Project("SALE_PRODUCT", 2)]);
         // The start screen lists no rule with an ongoing project (SavedGame::getAvailableProductions), and a start of one is refused.
         Assert.Equal("Production is already in progress.", campaign.QueryResearchProduction(0)
             .ProductionChoices.Single(choice => choice.RuleId == "SALE_PRODUCT").UnavailableReason);

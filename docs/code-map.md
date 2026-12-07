@@ -538,10 +538,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ResearchDiaryEntrySnapshot` (record) [CampaignResearchDiary.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs) - One ordered discovery occurrence, including repeatable research.
 - `CampaignState` (class) [CampaignResearchDiary.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs)
 - `ConfigureResearchProject` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
-- `ConfigureProductionProject` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
+- `ConfigureProductionProject` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs) - `ProjectIndex` names the project by its place in the base's production list (the manufacture screen's selected row); a place outside the...
 - `CampaignResearchChanged` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
 - `CampaignResearchCompleted` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
-- `CampaignProductionChanged` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
+- `CampaignProductionChanged` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs) - `ProjectIndex` is the project's place in the base's production list: where it was before a removal, where it was added for a start.
 - `CampaignProductionProgress` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs) - One hour of a project; `ProjectIndex` is its place in the base's production list as the advance found it (a base can hold several project...
 - `CampaignStrategicEventRequested` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
 - `ICampaignResearchProductionQuery` (interface) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)

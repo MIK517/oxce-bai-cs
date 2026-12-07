@@ -38,6 +38,8 @@ CLASSES = [
 
 # Hand-reviewed exceptions to the patterns (closure audit, branch 6 S9).
 OVERRIDES = {
+    # A command naming a project by a place that is outside the list or holds another rule (S14d audit L2): player-reachable.
+    'Production queue was not found.': 'action',
     'Airborne craft cannot be transferred (canTransferCraftsWhileAirborne is not supported).': 'restriction',
     "Alien base upgrades can collide with another world target's marker identity.": 'restriction',
     'Crashed UFO cannot expire while a mission site references it.': 'restriction',

@@ -5,14 +5,19 @@ namespace Oxce.Gameplay.Campaigns;
 
 public sealed record ConfigureResearchProject(
     int BaseId, string RuleId, int AssignedScientists, bool Cancel = false) : ICampaignCommand;
+/// <summary><paramref name="ProjectIndex"/> names the project by its place in the base's production list (the manufacture screen's
+/// selected row); a place outside the list or of another rule is blocked. Null means the first project of the rule. A place is not
+/// a project identity: a list that shifted between the query and the command is not detected.</summary>
 public sealed record ConfigureProductionProject(
     int BaseId, string RuleId, int AssignedEngineers, int Amount,
-    bool Infinite = false, bool Sell = false, bool Cancel = false, bool Start = false) : ICampaignCommand;
+    bool Infinite = false, bool Sell = false, bool Cancel = false, bool Start = false, int? ProjectIndex = null) : ICampaignCommand;
 public sealed record CampaignResearchChanged(int BaseId, string RuleId, int Assigned, bool Removed) : ICampaignEvent;
 public sealed record CampaignResearchCompleted(
     int BaseId, string RuleId, IReadOnlyList<string> Discoveries) : ICampaignEvent;
+/// <summary><paramref name="ProjectIndex"/> is the project's place in the base's production list: where it was before a removal,
+/// where it was added for a start.</summary>
 public sealed record CampaignProductionChanged(
-    int BaseId, string RuleId, int Assigned, int Amount, bool Removed) : ICampaignEvent;
+    int BaseId, string RuleId, int ProjectIndex, int Assigned, int Amount, bool Removed) : ICampaignEvent;
 /// <summary>One hour of a project; <paramref name="ProjectIndex"/> is its place in the base's production list as the advance found it
 /// (a base can hold several projects of one rule, as <c>Base::load</c> accepts), the one <c>SellRandomProducedItems</c> names.</summary>
 public sealed record CampaignProductionProgress(
@@ -320,14 +325,17 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         var owner = FindBase(command.BaseId);
         if (FacilityActionRestriction(owner) is { } restriction) return Blocked(restriction);
         var handle = _content.RuntimeRules.Manufacture.GetRequired(command.RuleId);
-        var index = owner.Productions.FindIndex(project => project.Rule == handle);
+        // A base can hold several projects of one rule (Base::load); the manufacture screen opens the selected row
+        // (ManufactureState.cpp:236-240), which the command names by its place. Without a place the first project of the
+        // rule is meant, which is the only one unless the save holds several.
+        var index = command.ProjectIndex is { } place
+            ? (place >= 0 && place < owner.Productions.Count && owner.Productions[place].Rule == handle ? place : -2)
+            : owner.Productions.FindIndex(project => project.Rule == handle);
+        if (index == -2) return Blocked("Production queue was not found.");
         var rule = _content.RuntimeRules.Manufacture[handle].Value;
-        // A base can hold several projects of one rule (Base::load), which the manufacture screen opens by row; this
-        // command names a project by rule alone, so it refuses rather than edit or cancel the first of them.
-        if (index >= 0 && owner.Productions.FindIndex(index + 1, project => project.Rule == handle) >= 0)
-            return Blocked("Several projects of this production rule are in the base; a command cannot name one of them.");
         // The start screen lists no rule with an ongoing project (SavedGame::getAvailableProductions).
-        if (command.Start && index >= 0) return Blocked("Production is already in progress.");
+        if (command.Start && owner.Productions.Any(project => project.Rule == handle))
+            return Blocked("Production is already in progress.");
         if (command.Cancel)
         {
             if (index < 0) return Blocked("Production queue was not found.");
@@ -338,7 +346,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             owner.Engineers = checked(owner.Engineers + project.Assigned);
             if (rule.Refund) RefundProductionUnit(owner, rule, refundAccounting);
             owner.Productions.RemoveAt(index);
-            return new([new CampaignProductionChanged(owner.Id, command.RuleId, 0, project.Amount, true)]);
+            return new([new CampaignProductionChanged(owner.Id, command.RuleId, index, 0, project.Amount, true)]);
         }
         var isNew = index < 0;
         if (isNew)
@@ -384,7 +392,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         };
         if (isNew) owner.Productions.Add(updated);
         else owner.Productions[index] = updated;
-        return new([new CampaignProductionChanged(owner.Id, command.RuleId,
+        return new([new CampaignProductionChanged(owner.Id, command.RuleId, isNew ? owner.Productions.Count - 1 : index,
             command.AssignedEngineers, nextAmount, false)]);
     }
 
