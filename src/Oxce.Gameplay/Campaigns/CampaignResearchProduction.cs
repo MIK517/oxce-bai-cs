@@ -818,11 +818,15 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             }
             // GeoscapeState::time1Hour removes projects after every step in this base.
             // Released staff and workshop space cannot feed a later fallback this hour.
-            foreach (var production in removals)
+            // A project's place in the base's list as the advance found it names its summary window.
+            if (removals.Count == 0) continue;
+            var places = new int[removals.Count];
+            for (var i = 0; i < places.Length; i++) places[i] = owner.Productions.IndexOf(removals[i]);
+            for (var i = 0; i < removals.Count; i++)
             {
-                owner.Engineers = checked(owner.Engineers + production.Assigned);
-                owner.Productions.Remove(production);
-                OfferRandomProduction(owner, production);
+                owner.Engineers = checked(owner.Engineers + removals[i].Assigned);
+                owner.Productions.Remove(removals[i]);
+                OfferRandomProduction(owner, removals[i], places[i]);
             }
         }
     }
