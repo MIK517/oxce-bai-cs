@@ -1,5 +1,6 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Mods.Rulesets.Content;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -99,6 +100,70 @@ public sealed partial class StrategicWorldHuntingTests
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "retargeting-research-before.sav");
         AssertTimePromoted(campaign);
         Reload(content, campaign, 17, "retargeting-research-after.sav");
+    }
+
+    [Fact]
+    public void AnAutoPatrolRelaunchFromAnUnnamedBaseIsForecastLikeANamedOne()
+    {
+        // The hunting forecast refused a relaunching craft of an unnamed base; the reference reads no base name, so the forecast
+        // no longer asks for one and the tick completes as it does for a named base.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
+            ufos: [{type: UFO_HUNTER, radarRange: 20000}]
+            """, extraRulesAfterOverlays: true);
+        var initial = StrategicWorldResearchStockAlternativesTests.Snapshot(content, 17);
+        var owner = initial.Bases[0];
+        initial = initial with
+        {
+            Bases = [owner with
+            {
+                Research = [],
+                Facilities = [.. owner.Facilities.Where(facility => facility.RuleId != "EQUIV_LAB")],
+            }],
+        };
+        var named = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }] }, content, new SplitMix64RandomSource(17));
+        var promoted = CampaignState.PromotedTicks;
+        var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.DoesNotContain(events, static e => e is CampaignActionBlocked);
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(events[0]).Summary.TickCount);
+        Assert.Contains(events, static e => e is UfoStartedHunting);
+        Assert.Equal(expected.Select(static e => e.GetType()), events.Select(static e => e.GetType()));
+        var adopted = unnamed.Capture();
+        Assert.Equivalent(named.Capture() with { Bases = [named.Capture().Bases[0] with { Name = "" }] }, adopted, strict: true);
+        Reload(content, unnamed, 17, "retargeting-unnamed-after.sav");
+        // The relaunched craft is airborne from an unnamed base, which the craft movement preflight still refuses as input
+        // ("An airborne craft belongs to a base that is not placed."): the same refusal the named control does not meet.
+        AssertTimeBlocked(unnamed, "An airborne craft belongs to a base that is not placed.");
+        Assert.DoesNotContain(named.Execute(new AdvanceCampaignTime(1)).Events, static e => e is CampaignActionBlocked);
+    }
+
+    [Fact]
+    public void ADockedAutoPatrolCraftAtAnUnnormalizedPositionIsMarkedAndTheShadowsHuntRefusesItsPosition()
+    {
+        // The hunter has no craft destination yet, so nothing validates the docked craft's own position before the hunting
+        // forecast reads it; the forecast cannot bound it (the mark, not a refusal string) and the shadow plays the craft, but
+        // the hunter's destination at that position is refused by the world's validation (CampaignWorld.ValidateReference),
+        // which blocks the tick with the campaign untouched. The reference flies the craft; the validation is the gap.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
+            ufos: [{type: UFO_HUNTER, radarRange: 20000}]
+            """, extraRulesAfterOverlays: true);
+        var initial = StrategicWorldResearchStockAlternativesTests.Snapshot(content, 17);
+        var owner = initial.Bases[0];
+        initial = initial with
+        {
+            Bases = [owner with
+            {
+                Research = [],
+                Facilities = [.. owner.Facilities.Where(facility => facility.RuleId != "EQUIV_LAB")],
+                Crafts = [owner.Crafts[0] with { Logistics = owner.Crafts[0].Logistics! with { Longitude = 7.0 } }],
+            }],
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        AssertTimeBlocked(campaign, "A UFO destination position is outside the globe coordinate range.");
     }
 
     private static (RuntimeContent Content, CampaignSnapshot Snapshot) RetargetingProductionScenario(string site)

@@ -172,8 +172,9 @@ internal sealed partial class CampaignWorld
                         BaseDestroyedAfterDailyResearch(alienBase, _pass.DailyResearchForecast));
                 }
                 if (state.Status != "STR_OUT" && !returnHome) continue;
-                if (!owner.IsPlaced || !new WorldPosition(state.Longitude, state.Latitude).IsNormalized)
-                    return "Airborne craft coordinates require a placed base and normalized positions.";
+                // The reference reads no base name and no normalization. A position the forecast cannot bound leaves the craft to the shadow;
+                // an STR_OUT craft is refused earlier by CraftMovementReason, so this is reached by a craft returning home from a site or base.
+                if (!new WorldPosition(state.Longitude, state.Latitude).IsNormalized) return ForecastLimits.RetargetingInputsUnproven;
                 work += state.Weapons.Count * 5L;
                 if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value, state.Weapons, rules, out var maximum))
@@ -219,9 +220,9 @@ internal sealed partial class CampaignWorld
         }
         state = result.State;
         if (result.MissingFuel || state.Status != "STR_READY" || !state.IsAutoPatrolling || !rule.AutoPatrol) return null;
-        if (!owner.IsPlaced || !new WorldPosition(state.Longitude, state.Latitude).IsNormalized ||
+        if (!new WorldPosition(state.Longitude, state.Latitude).IsNormalized ||
             !new WorldPosition(state.AutoPatrolLongitude, state.AutoPatrolLatitude).IsNormalized)
-            return "Auto-patrol hunting coordinates require a placed base and normalized positions.";
+            return ForecastLimits.RetargetingInputsUnproven;
         if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, rules, out var maximum)) return SpeedRangeReason;
         // The temporary destination supplies coordinates only; preflight allocates no waypoint identity.
         state = SetDestination(state, maximum, WorldTargetReference.ForWaypoint(0,

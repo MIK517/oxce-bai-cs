@@ -302,9 +302,7 @@ internal sealed partial class CampaignWorld
 
     private string? CraftConditionReason(CraftLogisticsState state, RuntimeCraftRule rule)
     {
-        // A craft arriving by transfer is only lost by a later craft pass after it lands.
-        if (IsLostCraft(state, rule))
-            return "Destroyed craft removal requires world simulation.";
+        // A craft arriving by transfer lands in STR_REPAIRS (a destroyed craft has damage) and the same tick's craft pass removes it.
         if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, campaign.Content.RuntimeRules,
                 out _, out _))
             return "Craft geoscape shield stats exceed the supported range.";
