@@ -46,7 +46,8 @@ internal sealed partial class CampaignWorld
         {
             var rules = campaign.Content.RuntimeRules;
             var rule = rules.Ufos.GetRequiredValue(source.RuleId);
-            if (FindMission(source.MissionId) is not { } mission) return "UFO mission link requires world simulation.";
+            // Both callers have found the source's mission (S15b).
+            var mission = FindMission(source.MissionId) ?? throw new UnsupportedTickException(UfoMissionLinkReason);
             var maximum = (long)rule.Stats.SpeedMaximum + rule.RaceBonus(mission.Race).SpeedMaximum;
             if (maximum is < 0 or > int.MaxValue) return ForecastLimits.UfoHuntingStatsRange;
             // A probabilistic birth may leave the escort idle. Attachment restores

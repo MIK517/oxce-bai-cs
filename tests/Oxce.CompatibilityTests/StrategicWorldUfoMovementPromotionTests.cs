@@ -87,4 +87,103 @@ public sealed class StrategicWorldUfoMovementPromotionTests
         var reloaded = Reload(promoted.Content, promoted, seed, "ufo-battle-promoted.sav");
         AssertContinuesLike(control, reloaded, 1);
     }
+
+    private const string MissionLinkReason = "UFO mission link requires world simulation.";
+
+    /// <summary>
+    /// A UFO as a save before the first month carries it: <c>Ufo::load</c> reads no mission, trajectory or trajectory point
+    /// then, so the UFO has mission 0 (no such mission here), no trajectory and point 0.
+    /// </summary>
+    private static CampaignState BuildWithoutMission(Func<UfoSnapshot, UfoSnapshot> change, CampaignTime time, ulong seed)
+    {
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateUfoTransitCampaign(content, time).Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos);
+        return CampaignState.Restore(snapshot with
+        {
+            MonthsPassed = -1,
+            World = snapshot.World with
+            {
+                Missions = [],
+                Ufos = [change(ufo) with { MissionId = 0, TrajectoryId = "", TrajectoryPoint = 0 }],
+            },
+        }, content, new SplitMix64RandomSource(seed));
+    }
+
+    private static UfoSnapshot Land(UfoSnapshot ufo, int seconds) => ufo with
+    {
+        Status = UfoStatus.Landed,
+        Altitude = WorldAltitudes.Ground,
+        SecondsRemaining = seconds,
+    };
+
+    private static readonly CampaignTime Start = new(1, 1, 1, 1999, 1, 0, 0);
+
+    private static void AssertPromotedAndContinuesAfterReload(CampaignState promoted, CampaignState control, ulong seed, string name)
+    {
+        var ticks = CampaignState.PromotedTicks;
+        AdvanceUnblocked(promoted, 1);
+        Assert.Equal(ticks + 1, CampaignState.PromotedTicks);
+        AdvanceUnblocked(control, 1);
+        Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
+        var reloaded = Reload(promoted.Content, promoted, seed, name);
+        AssertContinuesLike(control, reloaded, 1);
+    }
+
+    [Fact]
+    public void ALandedUfoWithNoMissionCountsDownOnAShadowAndTheSaveContinuesLikeTheControl()
+    {
+        // Ufo::load reads the mission link only after the first month and Ufo::think for a landed UFO reads only its
+        // timer, so the reference plays such a tick; the forecast used to refuse it (S15b).
+        var promoted = BuildWithoutMission(static ufo => Land(ufo, 20), Start, 60);
+        var control = BuildWithoutMission(static ufo => Land(ufo, 20), Start, 60);
+        AssertPromotedAndContinuesAfterReload(promoted, control, 60, "ufo-no-mission-landed.sav");
+        Assert.Equal(15, Assert.Single(promoted.Capture().World.Ufos).SecondsRemaining);
+    }
+
+    [Fact]
+    public void AFlyingUfoWithNoMissionMovesAndRechargesWithNoRaceBonusOnAShadow()
+    {
+        // The shield recharge reads the UFO's own stats, loaded without a race bonus (Ufo.cpp:62, :148).
+        var promoted = BuildWithoutMission(static ufo => ufo, Start, 64);
+        var control = BuildWithoutMission(static ufo => ufo, Start, 64);
+        var before = promoted.Capture().World.Ufos[0];
+        AssertPromotedAndContinuesAfterReload(promoted, control, 64, "ufo-no-mission-flying.sav");
+        Assert.NotEqual(before.Position, promoted.Capture().World.Ufos[0].Position);
+    }
+
+    [Fact]
+    public void AFlyingHunterKillerWithNoMissionRetargetsOnAShadowWithItsOwnStats()
+    {
+        var promoted = BuildWithoutMission(static ufo => ufo with { HunterKiller = true },
+            new CampaignTime(1, 1, 1, 1999, 1, 9, 55), 63);
+        var control = BuildWithoutMission(static ufo => ufo with { HunterKiller = true },
+            new CampaignTime(1, 1, 1, 1999, 1, 9, 55), 63);
+        AssertPromotedAndContinuesAfterReload(promoted, control, 63, "ufo-no-mission-hunter.sav");
+    }
+
+    [Fact]
+    public void AMissionlessUfoIsRefusedWhereTheReferenceReadsTheLink()
+    {
+        // The lift and the arrival read the mission (and the trajectory, which such a UFO has none of): refused with the
+        // reason and the campaign untouched, not an exception from a forecast.
+        AssertTimeBlocked(BuildWithoutMission(static ufo => Land(ufo, 5), Start, 61), MissionLinkReason);
+        AssertTimeBlocked(BuildWithoutMission(static ufo => ufo with
+        {
+            Longitude = ufo.Destination!.Longitude,
+            Latitude = ufo.Destination.Latitude,
+        }, Start, 65), MissionLinkReason);
+    }
+
+    [Theory]
+    [InlineData(UfoStatus.Landed)]
+    [InlineData(UfoStatus.Flying)]
+    [InlineData(UfoStatus.Crashed)]
+    public void AMissionlessUfoOfAnyStatusIsRefusedAtTheHalfHourWhereTheReferenceReadsItsMission(UfoStatus status)
+    {
+        // GeoscapeState::time30Minutes reads each UFO's mission before the status switch, a crashed UFO's included.
+        var halfHour = BuildWithoutMission(ufo => status == UfoStatus.Landed ? Land(ufo, 100) : ufo with { Status = status },
+            new CampaignTime(1, 1, 1, 1999, 1, 29, 55), 62);
+        AssertTimeBlocked(halfHour, MissionLinkReason);
+    }
 }

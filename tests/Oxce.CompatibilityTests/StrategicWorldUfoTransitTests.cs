@@ -593,22 +593,6 @@ public sealed class StrategicWorldUfoTransitTests
     }
 
     [Fact]
-    public void MissingMissionLinkInPreCampaignStateReportsItsPreflightReason()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0));
-        var snapshot = campaign.Capture();
-        var ufo = Assert.Single(snapshot.World.Ufos);
-        var restored = CampaignState.Restore(snapshot with
-        {
-            MonthsPassed = -1,
-            World = snapshot.World with { Ufos = [ufo with { MissionId = 999 }] },
-        }, content, new SplitMix64RandomSource(53));
-
-        AssertTimeBlocked(restored, "UFO mission link requires world simulation.");
-    }
-
-    [Fact]
     public void DestroyedUfoReleasesItsMissionAndCompletedMissionExpires()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");

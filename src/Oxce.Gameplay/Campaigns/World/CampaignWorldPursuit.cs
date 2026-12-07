@@ -106,7 +106,7 @@ internal sealed partial class CampaignWorld
                     campaign.Content.RuntimeRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value.Speed(
                         ufo.TrajectoryPoint, campaign.Content.RuntimeRules.Ufos[
                             campaign.Content.RuntimeRules.Ufos.GetRequired(ufo.RuleId)].Value.StatsForRace(
-                                FindMission(ufo.MissionId)!.Race).SpeedMaximum)) : (ufo.Position, ufo.Status, ufo.Speed);
+                                FindMission(ufo.MissionId)?.Race ?? "").SpeedMaximum)) : (ufo.Position, ufo.Status, ufo.Speed);
         if (ufo.Status != UfoStatus.Flying) return (ufo.Position, ufo.Status, ufo.Speed);
         var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
         var distance = knownDistance ?? UfoDestinationDistance(ufo);

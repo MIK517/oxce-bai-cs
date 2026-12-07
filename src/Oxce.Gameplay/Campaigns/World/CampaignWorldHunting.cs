@@ -83,9 +83,16 @@ internal sealed partial class CampaignWorld
         work += _missions.Count;
         if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
         var mission = missionForecast ?? FindMission(ufo.MissionId);
-        if (mission is null) return "UFO mission link requires world simulation.";
-        var maximum = (long)rule.Stats.SpeedMaximum + rule.RaceBonus(mission.Race).SpeedMaximum;
-        var radar = (long)rule.Stats.RadarRange + rule.RaceBonus(mission.Race).RadarRange;
+        // A UFO without a mission loads only before the first month, with the stats of its rule and no race bonus
+        // (Ufo.cpp:62); only the escort search reads the mission in the reference (GeoscapeState.cpp:1707) (S15b).
+        var bonus = mission is null ? Oxce.Mods.Rulesets.Runtime.RuntimeUfoStats.Empty : rule.RaceBonus(mission.Race);
+        if (mission is null && ufo.Escort && !ufo.Hunting && !ufo.Escorting)
+        {
+            if (!forecastFuel) return UfoMissionLinkReason;
+            MarkUfoMovement(UfoMissionLinkReason);
+        }
+        var maximum = (long)rule.Stats.SpeedMaximum + bonus.SpeedMaximum;
+        var radar = (long)rule.Stats.RadarRange + bonus.RadarRange;
         if (maximum is < 0 or > int.MaxValue || radar is < int.MinValue or > int.MaxValue)
             return ForecastLimits.UfoHuntingStatsRange;
         var crafts = forecastFuel ? _pass.HuntingCandidates : _huntingCandidates;

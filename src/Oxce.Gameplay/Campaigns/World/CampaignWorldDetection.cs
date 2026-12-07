@@ -24,6 +24,12 @@ internal sealed partial class CampaignWorld
     private string? UfoHalfHourReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
     {
         var halfHour = highest >= CampaignTimeTrigger.ThirtyMinutes;
+        // time30Minutes reads each UFO's mission before its status switch, so a UFO of any status without one crashes the
+        // reference there; a shadow runs the tick and ProcessUfoHalfHour stops it (S15b).
+        if (halfHour)
+            foreach (var any in _ufos)
+                if (FindMission(any.MissionId) is null)
+                    MarkUfoMovement(UfoMissionLinkReason);
         var hasUfoWork = false;
         for (var index = 0; index < _ufos.Count; index++)
         {
@@ -94,7 +100,11 @@ internal sealed partial class CampaignWorld
             if (ufo.Status is not (UfoStatus.Flying or UfoStatus.Landed)) continue;
             var mission = FindMission(ufo.MissionId);
             if (mission is null)
-                return "UFO mission link requires world simulation.";
+            {
+                // Only a save before the first month loads such a UFO; the half-hour execution stops there (S15b).
+                MarkUfoMovement(UfoMissionLinkReason);
+                continue;
+            }
             var rule = campaign.Content.RuntimeRules.Ufos[
                 campaign.Content.RuntimeRules.Ufos.GetRequired(ufo.RuleId)].Value;
             // GeoscapeState::time30Minutes skips instant retaliation UFOs before
@@ -384,9 +394,8 @@ internal sealed partial class CampaignWorld
         for (var index = 0; index < _ufos.Count; index++)
         {
             var ufo = _ufos[index];
+            var mission = RequireUfoMission(ufo);
             if (ufo.Status is not (UfoStatus.Flying or UfoStatus.Landed)) continue;
-            var mission = FindMission(ufo.MissionId) ??
-                throw new UnsupportedTickException("UFO mission link changed after world preflight.");
             if (IsInstantRetaliation(mission)) continue;
             if (craftRadars is null)
             {
