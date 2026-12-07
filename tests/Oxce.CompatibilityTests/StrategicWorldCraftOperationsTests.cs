@@ -288,17 +288,43 @@ public sealed class StrategicWorldCraftOperationsTests
     }
 
     [Fact]
-    public void AirborneCraftAtUnplacedBaseReportsItsPreflightReason()
+    public void AnAirborneCraftOfAnUnnamedBaseFliesLikeANamedBasesCraft()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = ReadyCampaign(content);
         var snapshot = campaign.Capture();
         var craft = Ship(snapshot);
-        var airborne = snapshot.WithCraft("SHIP", _ => craft with { Logistics = craft.Logistics! with { Status = "STR_OUT" } });
+        var airborne = snapshot.WithCraft("SHIP", _ => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Speed = 1000,
+                Longitude = 1,
+                Latitude = 0.6,
+                Destination = new WorldTargetReference(WorldTargetKind.Base, "", snapshot.Bases[0].Id,
+                    snapshot.Bases[0].Longitude, snapshot.Bases[0].Latitude),
+            },
+        });
         var unplaced = CampaignState.Restore(airborne with { Bases = [airborne.Bases[0] with { Name = "" }] },
             content, new SplitMix64RandomSource(49));
 
-        AssertTimeBlocked(unplaced, "An airborne craft belongs to a base that is not placed.");
+        // The reference never reads a base's name for a flying craft, so the tick is not refused and plays as the named base's does.
+        var named = CampaignState.Restore(airborne, content, new SplitMix64RandomSource(49));
+        var before = Ship(unplaced.Capture()).Logistics!;
+        var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var events = unplaced.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.DoesNotContain(events, static e => e is CampaignActionBlocked);
+        Assert.Equal(expected.Select(static e => e.GetType()), events.Select(static e => e.GetType()));
+        var after = named.Capture();
+        Assert.Equivalent(after with { Bases = [after.Bases[0] with { Name = "" }] }, unplaced.Capture(), strict: true);
+        var moved = Ship(unplaced.Capture()).Logistics!;
+        Assert.NotEqual((before.Longitude, before.Latitude), (moved.Longitude, moved.Latitude));
+        var reloaded = Reload(content, unplaced, 49, "unnamed-base-airborne-craft.sav");
+        named.Execute(new AdvanceCampaignTime(1));
+        reloaded.Execute(new AdvanceCampaignTime(1));
+        var next = named.Capture();
+        Assert.Equivalent(next with { Bases = [next.Bases[0] with { Name = "" }] }, reloaded.Capture(), strict: true);
     }
 
     [Theory]

@@ -103,7 +103,6 @@ internal sealed partial class CampaignWorld
                 return "Alien base self-destruction requires craft speed alternatives for uncertain research.";
             var from = new WorldPosition(state.Longitude, state.Latitude);
             if (!from.IsNormalized) return "Airborne craft coordinates are invalid.";
-            if (!owner.IsPlaced) return "An airborne craft belongs to a base that is not placed.";
             var firstBurn = WorldFlight.FuelConsumption(rule.RefuelItem is not null, maximum, state.Speed, 0);
             var secondBurn = WorldFlight.FuelConsumption(rule.RefuelItem is not null, maximum, maximum, 0);
             if (CraftFuelAlternativeReason(owner, state, rule, maximum, firstBurn, secondBurn,

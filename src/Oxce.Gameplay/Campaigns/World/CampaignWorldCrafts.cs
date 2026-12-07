@@ -241,7 +241,6 @@ internal sealed partial class CampaignWorld
                 if (state.Status == "STR_OUT" || highest >= CampaignTimeTrigger.ThirtyMinutes && state.IsAutoPatrolling && rule.AutoPatrol)
                     _possibleCraftReturns.Add((campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id));
                 if (state.Status != "STR_OUT") continue;
-                if (!owner.IsPlaced) return "An airborne craft belongs to a base that is not placed.";
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                         campaign.Content.RuntimeRules, out _))
                     return SpeedRangeReason;

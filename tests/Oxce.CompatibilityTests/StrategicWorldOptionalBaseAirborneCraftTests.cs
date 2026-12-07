@@ -69,6 +69,34 @@ public sealed class StrategicWorldOptionalBaseAirborneCraftTests
     }
 
     [Fact]
+    public void AnAirborneCraftOfAnUnnamedBaseIsForecastLikeANamedOneUnderUncertainResearch()
+    {
+        // UncertainCraftBaseReturnReason refused an airborne craft of an unnamed base; the reference never reads the name.
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-cleanup");
+        TestFixtures.LoadVerifiedManifest("strategic-world");
+        var content = StrategicWorldOptionalBaseCraftTests.Content();
+        HashSet<bool> outcomes = [];
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var initial = Snapshot(content, seed, 0, false, false);
+            var named = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }] }, content,
+                new SplitMix64RandomSource(seed));
+            AdvanceUnblocked(named, 1);
+            AdvanceUnblocked(unnamed, 1);
+            var expected = named.Capture();
+            outcomes.Add(expected.CompletedResearch.Contains("BONUS"));
+            Assert.Equivalent(expected with { ResearchDiary = [.. expected.ResearchDiary.Select(entry => entry.SourceName == expected.Bases[0].Name ? entry with { SourceName = "" } : entry)], Bases = [expected.Bases[0] with { Name = "" }] }, unnamed.Capture(), strict: true);
+            var reloaded = ReloadRepeatedly(content, unnamed, seed, "optional-base-unnamed-airborne.sav", 2, unnamed.Capture());
+            AdvanceUnblocked(named, 1);
+            AdvanceUnblocked(reloaded, 1);
+            var next = named.Capture();
+            Assert.Equivalent(next with { ResearchDiary = [.. next.ResearchDiary.Select(entry => entry.SourceName == next.Bases[0].Name ? entry with { SourceName = "" } : entry)], Bases = [next.Bases[0] with { Name = "" }] }, reloaded.Capture(), strict: true);
+        }
+        Assert.Equal(2, outcomes.Count);
+    }
+
+    [Fact]
     public void ChangedSpeedArrivalAndMalformedTakeoffKeepPreciseAtomicBoundaries()
     {
         var content = StrategicWorldOptionalBaseCraftTests.Content();

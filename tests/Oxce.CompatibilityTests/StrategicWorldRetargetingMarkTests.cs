@@ -134,10 +134,16 @@ public sealed partial class StrategicWorldHuntingTests
         var adopted = unnamed.Capture();
         Assert.Equivalent(named.Capture() with { Bases = [named.Capture().Bases[0] with { Name = "" }] }, adopted, strict: true);
         Reload(content, unnamed, 17, "retargeting-unnamed-after.sav");
-        // The relaunched craft is airborne from an unnamed base, which the craft movement preflight still refuses as input
-        // ("An airborne craft belongs to a base that is not placed."): the same refusal the named control does not meet.
-        AssertTimeBlocked(unnamed, "An airborne craft belongs to a base that is not placed.");
-        Assert.DoesNotContain(named.Execute(new AdvanceCampaignTime(1)).Events, static e => e is CampaignActionBlocked);
+        // The relaunched craft is airborne from an unnamed base; the craft movement preflight no longer refuses it (the reference
+        // never reads the base's name), so the next tick runs like the named control's.
+        var nextExpected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var next = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.DoesNotContain(nextExpected, static e => e is CampaignActionBlocked);
+        Assert.DoesNotContain(next, static e => e is CampaignActionBlocked);
+        Assert.Equal(nextExpected.Select(static e => e.GetType()), next.Select(static e => e.GetType()));
+        var nextNamed = named.Capture();
+        Assert.Equivalent(nextNamed with { Bases = [nextNamed.Bases[0] with { Name = "" }] }, unnamed.Capture(), strict: true);
+        Reload(content, unnamed, 17, "retargeting-unnamed-next.sav");
     }
 
     [Fact]
