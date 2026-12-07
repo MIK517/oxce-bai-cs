@@ -115,4 +115,109 @@ public sealed class StrategicMissionScriptTests
         Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
         Assert.Equivalent(initial, campaign.Capture(), strict: true);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AScriptWhoseRegionOrMissionWeightsTotalZeroFailsWhereItChoosesAndDrawsNothingMore(bool zeroRegion)
+    {
+        // WeightedOptions::choose of an empty total returns "" without a draw; processCommand returns false at the empty
+        // region and at the empty mission (GeoscapeState.cpp:4752-4790), before a race is asked for, so no mission and no run
+        // are made and the tick goes on. The forecast refused such a script as a boundary (S15f).
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$$"""
+            missionScripts:
+              - type: ZERO_WEIGHTS
+                firstMonth: 0
+                varName: ZERO_RUN
+                label: 1
+                missionWeights: {0: {MISSION_SCOUT: {{{(zeroRegion ? 1 : 0)}}}}}
+                regionWeights: {0: {REGION: {{{(zeroRegion ? 0 : 1)}}}}}
+                raceWeights: {0: {RACE_A: 1}}
+              - type: AFTER_FAILURE
+                firstMonth: 0
+                label: 2
+                conditionals: [-1]
+                executionOdds: 0
+                missionWeights: {0: {MISSION_SCOUT: 1}}
+                regionWeights: {0: {REGION: 1}}
+                raceWeights: {0: {RACE_A: 1}}
+            """);
+        var initial = CreateSnapshot(content, "Zero weights") with { MonthsPassed = 30, RandomState = 17 };
+        var expected = new SplitMix64RandomSource(17);
+        expected.NextInclusive(0, 99); // execution odds
+        expected.NextInclusive(0, 99); // target-base odds
+        if (!zeroRegion) expected.NextInclusive(1, 1); // the region is chosen, the mission is not
+        expected.NextInclusive(0, 99); // the later script's execution odds (0, so it fails there)
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+
+        var after = campaign.Capture();
+        Assert.Empty(after.World.Missions);
+        Assert.DoesNotContain(after.World.Strategy.MissionRuns, pair => pair.Key == "ZERO_RUN");
+        Assert.Equal(expected.State, after.RandomState);
+        Reload(content, campaign, 17, "mission-script-zero-weights.sav");
+    }
+
+    [Theory]
+    [InlineData("base", 100)]
+    [InlineData("strategy-region", 0)]
+    [InlineData("both-branches", 50)]
+    [InlineData("both-lists", 50)]
+    public void AScriptThatFailsInEveryBranchCountsNeitherItsRaceNorItsRunNorItsMissionId(string shape, int baseOdds)
+    {
+        // The base branch of a mission list that totals zero prunes the base regions, draws one and fails the script at the
+        // empty mission (GeoscapeState.cpp:4667-4689, :4772-4776); the ordinary branch fails at the empty list; neither
+        // asks for a race or counts a run (:4787-4816). A race list the content cannot resolve and an exhausted run counter
+        // therefore refuse nothing, and a later script runs on the world that stays. The shapes: the base branch alone, a
+        // strategy-chosen region with a zero mission list, odds that take either branch with the mission list zero, and
+        // with both lists zero.
+        var regions = shape == "strategy-region" ? "" : $"regionWeights: {{0: {{REGION: {(shape == "both-lists" ? 0 : 1)}}}}}";
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$$"""
+            missionScripts:
+              - type: ZERO_WEIGHTS
+                firstMonth: 0
+                varName: ZERO_RUN
+                label: 1
+                targetBaseOdds: {{{baseOdds}}}
+                missionWeights: {0: {MISSION_SCOUT: 0}}
+                {{{regions}}}
+                raceWeights: {0: {RACE_A: 0}}
+              - type: AFTER_FAILURE
+                firstMonth: 0
+                label: 2
+                conditionals: [-1]
+                executionOdds: 0
+                missionWeights: {0: {MISSION_SCOUT: 1}}
+                regionWeights: {0: {REGION: 1}}
+                raceWeights: {0: {RACE_A: 1}}
+            """);
+        var initial = CreateSnapshot(content, "Every branch fails") with { MonthsPassed = 30, RandomState = 17 };
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Strategy = initial.World.Strategy with
+                {
+                    MissionRuns = [.. initial.World.Strategy.MissionRuns, new("ZERO_RUN", int.MaxValue)],
+                },
+            },
+        };
+        var expected = new SplitMix64RandomSource(17);
+        expected.NextInclusive(0, 99); // execution odds
+        var baseBranch = expected.NextInclusive(0, 99) < baseOdds; // target-base odds
+        if (baseBranch) expected.NextInclusive(0, 0); // one base region, pruned to those with a mission table
+        else if (shape == "strategy-region") expected.NextInclusive(1, 1);
+        else if (shape == "both-branches") expected.NextInclusive(1, 1); // the region is chosen, the mission is not
+        expected.NextInclusive(0, 99); // the later script's execution odds
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+
+        var after = campaign.Capture();
+        Assert.Empty(after.World.Missions);
+        Assert.Equal(int.MaxValue, after.World.Strategy.MissionRuns.Single(pair => pair.Key == "ZERO_RUN").Value);
+        Assert.Equal(expected.State, after.RandomState);
+        Reload(content, campaign, 17, "mission-script-every-branch-fails.sav");
+    }
 }

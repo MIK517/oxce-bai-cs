@@ -27,12 +27,19 @@ internal sealed partial class CampaignWorld
             WorldUfoShields.IsValid(ufo.Shield, (int)capacity, (int)recharge);
     }
 
+    /// <summary>
+    /// The race bonus of a UFO's stats: a UFO with no mission (a save before the first month) has the rule's stats alone,
+    /// as <c>Ufo::load</c> adds the bonus only with a mission (<c>Ufo.cpp:62</c>, <c>:148</c>), not the unnamed race's bonus.
+    /// </summary>
+    private RuntimeUfoStats UfoRaceBonus(RuntimeUfoRule rule, UfoSnapshot ufo) =>
+        FindMission(ufo.MissionId) is { } mission ? rule.RaceBonus(mission.Race) : RuntimeUfoStats.Empty;
+
     private UfoSnapshot RechargeUfoShield(UfoSnapshot ufo)
     {
         var rules = campaign.Content.RuntimeRules.Ufos;
         var rule = rules.GetRequiredValue(ufo.RuleId);
         // A UFO loaded before the first month without its mission has the stats without a race bonus (Ufo.cpp:62, :148).
-        var bonus = FindMission(ufo.MissionId) is { } mission ? rule.RaceBonus(mission.Race) : RuntimeUfoStats.Empty;
+        var bonus = UfoRaceBonus(rule, ufo);
         var shield = WorldUfoShields.Recharge(ufo.Shield,
             checked(rule.Stats.ShieldCapacity + bonus.ShieldCapacity),
             checked(rule.Stats.ShieldRechargeInGeoscape + bonus.ShieldRechargeInGeoscape), campaign.Random);

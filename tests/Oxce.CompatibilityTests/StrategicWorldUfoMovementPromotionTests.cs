@@ -186,4 +186,38 @@ public sealed class StrategicWorldUfoMovementPromotionTests
             new CampaignTime(1, 1, 1, 1999, 1, 29, 55), 62);
         AssertTimeBlocked(halfHour, MissionLinkReason);
     }
+
+    [Fact]
+    public void AUfoWithNoMissionIsReadWithItsRuleStatsAndNotTheUnnamedRacesBonus()
+    {
+        // Ufo::load adds the mission's race bonus only with a mission (Ufo.cpp:148), so a UFO of a save before the first
+        // month has the rule's radar range, where RuleUfo::getRaceBonus("") would add the unnamed bonus (S15f).
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            ufos:
+              - type: UFO_UNNAMED_BONUS
+                speedMax: 2200
+                damageMax: 50
+                radarRange: 100
+                raceBonus:
+                  "": {radarRange: 300}
+            """);
+        var snapshot = CreateUfoTransitCampaign(content, Start, "UFO_UNNAMED_BONUS", 2200).Capture();
+        var rule = content.RuntimeRules.Ufos[content.RuntimeRules.Ufos.GetRequired("UFO_UNNAMED_BONUS")].Value;
+        Assert.Equal(400, rule.StatsForRace("").RadarRange);
+        var ufo = Assert.Single(snapshot.World.Ufos);
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            MonthsPassed = -1,
+            World = snapshot.World with
+            {
+                Missions = [],
+                Ufos = [ufo with { Detected = true, MissionId = 0, TrajectoryId = "", TrajectoryPoint = 0 }],
+            },
+        }, content, new SplitMix64RandomSource(65));
+
+        var target = Assert.Single(campaign.GetQuery<ICampaignWorldQuery>()!.QueryWorld().Targets,
+            static target => target.Kind == WorldTargetKind.Ufo);
+
+        Assert.Equal(100, target.RadarRange);
+    }
 }

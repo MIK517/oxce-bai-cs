@@ -101,12 +101,14 @@ internal sealed partial class CampaignWorld
         CampaignTimeTrigger highest, bool needPosition = true, double? knownDistance = null)
     {
         if (ufo.Status == UfoStatus.Landed)
-            return ufo.SecondsRemaining == 5 ? (ufo.Position, UfoStatus.Flying,
-                campaign.Content.RuntimeRules.UfoTrajectories[
-                    campaign.Content.RuntimeRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value.Speed(
-                        ufo.TrajectoryPoint, campaign.Content.RuntimeRules.Ufos[
-                            campaign.Content.RuntimeRules.Ufos.GetRequired(ufo.RuleId)].Value.StatsForRace(
-                                FindMission(ufo.MissionId)?.Race ?? "").SpeedMaximum)) : (ufo.Position, ufo.Status, ufo.Speed);
+        {
+            if (ufo.SecondsRemaining != 5) return (ufo.Position, ufo.Status, ufo.Speed);
+            var liftRules = campaign.Content.RuntimeRules;
+            var ufoRule = liftRules.Ufos.GetRequiredValue(ufo.RuleId);
+            var maximum = ufoRule.Stats.WithBonus(UfoRaceBonus(ufoRule, ufo)).SpeedMaximum;
+            return (ufo.Position, UfoStatus.Flying,
+                liftRules.UfoTrajectories[liftRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value.Speed(ufo.TrajectoryPoint, maximum));
+        }
         if (ufo.Status != UfoStatus.Flying) return (ufo.Position, ufo.Status, ufo.Speed);
         var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
         var distance = knownDistance ?? UfoDestinationDistance(ufo);

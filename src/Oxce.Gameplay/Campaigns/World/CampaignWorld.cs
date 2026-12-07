@@ -281,8 +281,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         var rules = campaign.Content.RuntimeRules;
         if (!rules.Ufos.TryGet(ufo.RuleId, out var handle)) return 0;
         var rule = rules.Ufos[handle].Value;
-        var race = FindMission(ufo.MissionId)?.Race ?? string.Empty;
-        return (int)Math.Clamp((long)rule.Stats.RadarRange + rule.RaceBonus(race).RadarRange, 0, int.MaxValue);
+        return (int)Math.Clamp((long)rule.Stats.RadarRange + UfoRaceBonus(rule, ufo).RadarRange, 0, int.MaxValue);
     }
 
     private CampaignSnapshot CaptureWorldState(CampaignSnapshot snapshot) => snapshot with

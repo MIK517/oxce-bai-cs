@@ -308,7 +308,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery
     {
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Ufos.GetRequiredValue(snapshot.RuleId);
-        var stats = rule.StatsForRace(FindMission(snapshot.MissionId)?.Race ?? "");
+        var stats = rule.Stats.WithBonus(UfoRaceBonus(rule, snapshot));
         var ufo = new DogfightUfo
         {
             Key = snapshot.UniqueId,

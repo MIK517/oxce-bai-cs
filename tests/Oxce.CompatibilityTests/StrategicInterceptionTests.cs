@@ -184,6 +184,40 @@ public sealed class StrategicInterceptionTests
     }
 
     [Fact]
+    public void AUfoWithNoMissionFightsWithTheRulesStatsAndNotTheUnnamedRacesBonus()
+    {
+        // Ufo::load adds the mission's race bonus only with a mission (Ufo.cpp:148), so a UFO of a save before the first
+        // month has the rule's avoid bonus of 0 in a dogfight, where RuleUfo::getRaceBonus("") would add the unnamed 1000 and
+        // no shot would ever hit it. The first hit reaches the mission the UFO does not have (the wave interrupt chance of
+        // SetUfoDamage), which the reference dereferences as null and the port stops on.
+        var (content, original, _) = Create(ufoDamage: 24,
+            extraRules: """
+
+                ufos:
+                  - type: UFO_SCOUT
+                    raceBonus:
+                      "": {avoidBonus: 1000}
+                """);
+        var snapshot = original.Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos);
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            MonthsPassed = -1,
+            World = snapshot.World with
+            {
+                Missions = [],
+                Ufos = [ufo with { MissionId = 0, TrajectoryId = "", TrajectoryPoint = 0 }],
+            },
+        }, content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+
+        var number = Start(campaign, world);
+
+        var error = Assert.Throws<InvalidOperationException>(() => FightToTheEnd(campaign, world, number));
+        Assert.Equal("An intercepted UFO has no mission.", error.Message);
+    }
+
+    [Fact]
     public void AScoutShotDownOverLandCrashesWithACrashSiteAndCraftsThatCannotLandGoHome()
     {
         var (content, campaign, world) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);

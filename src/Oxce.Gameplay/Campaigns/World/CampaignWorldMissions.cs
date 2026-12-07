@@ -34,8 +34,8 @@ internal sealed partial class CampaignWorld
     /// A forecast of what a same-tick newborn leader does to the saved escorts that cannot be proven is left to a shadow run:
     /// the execution moves, retargets and pursues every UFO as the reference does (S15e). It marks and returns null, so the
     /// caller goes on checking everything else; any other reason is returned and stays a refusal. The new-escort and regional
-    /// follower reasons stay refusals: no tick of theirs is one the shadow plays (a follower they flag is one the execution
-    /// itself refuses), so a mark would only move the reported reason.
+    /// follower reasons stay refusals of ticks the reference plays: their proofs give the origin and follower positions the
+    /// forecast needs, which a mark has no value for (ADR 0045, "Open, not decided").
     /// </summary>
     private string? LeaveToShadow(string reason) =>
         reason is NewLeaderPursuitReason or LoadedEscortWaypointReason

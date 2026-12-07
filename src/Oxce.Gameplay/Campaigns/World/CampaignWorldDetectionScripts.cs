@@ -110,7 +110,7 @@ internal sealed partial class CampaignWorld
         if (script.Unavailable is not null) throw new UnsupportedTickException(script.Unavailable);
         var rules = campaign.Content.RuntimeRules;
         var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
-        var bonus = ufoRule.RaceBonus(FindMission(ufo.MissionId)?.Race ?? "");
+        var bonus = UfoRaceBonus(ufoRule, ufo);
         _detectionUfoStats = ufoRule.Stats;
         _detectionUfoBonus = bonus;
         _detectionDamageMaximum = unchecked(ufoRule.Stats.DamageMaximum + bonus.DamageMaximum);

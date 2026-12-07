@@ -82,12 +82,14 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 }
                 else
                 {
+                    // Weights that total zero choose nothing and draw nothing, and the reference fails the script at the
+                    // empty region and at the empty mission (GeoscapeState.cpp:4752-4790) without a race or a mission.
                     region = script.Regions.Count == 0
                         ? _strategy.ChooseRandomRegion(campaign.Random, StrategyRegions())
-                        : WorldScriptSelection.Generate(script.Regions, selectionMonth, campaign.Random)!.Id;
-                    mission = script.Missions.Count == 0
+                        : WorldScriptSelection.Generate(script.Regions, selectionMonth, campaign.Random)?.Id ?? "";
+                    mission = region.Length == 0 ? "" : script.Missions.Count == 0
                         ? _strategy.ChooseRandomMission(region, campaign.Random)
-                        : WorldScriptSelection.Generate(script.Missions, selectionMonth, campaign.Random)!.Id;
+                        : WorldScriptSelection.Generate(script.Missions, selectionMonth, campaign.Random)?.Id ?? "";
                     if (mission.Length == 0)
                     {
                         if (script.Label > 0) conditions.Add(script.Label, false);
@@ -192,8 +194,8 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 work += Math.Max(1L, types.Count) * campaign.BaseStates.Count * (1L + _missions.Count + available.Length);
                 work += (long)campaign.BaseStates.Count * campaign.RegionStates.Count;
                 if (work > MaximumMissionScriptChecks) return MissionScriptWorkReason;
-                if (script.Missions.Count != 0 && (types.Count == 0 || types.Any(choice => choice.Rule.Handle is not { } handle ||
-                        !ValidMission(handle, script.Races.Count == 0)))) return missionFailureReason ?? MissionScriptBoundary;
+                if (script.Missions.Count != 0 && types.Any(choice => choice.Rule.Handle is not { } handle ||
+                        !ValidMission(handle, script.Races.Count == 0))) return missionFailureReason ?? MissionScriptBoundary;
                 foreach (var owner in campaign.BaseStates)
                 {
                     if (LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) is not { } region ||
@@ -215,9 +217,19 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                     }
                 }
             }
-            if (!script.SiteType && script.TargetBaseOdds < 100)
+            // A region or mission list whose weights total zero fails the script where it chooses (a played case, see
+            // RunMissionScriptCommands), so what follows the choice is not checked.
+            var noRegion = !script.SiteType && script.TargetBaseOdds < 100 && script.Regions.Count != 0 &&
+                           NoWeight(WorldScriptSelection.ForMonth(script.Regions, unchecked((ulong)month), false));
+            // The base branch reads getMissionTypes, which falls back to the first entry before it (Available); the
+            // ordinary branch generates, which has no entry before the first month (the reference crashes, ForMonth throws).
+            var missionsTotalZero = !script.SiteType && script.TargetBaseOdds > 0 && script.Missions.Count != 0 &&
+                                    NoWeight(WorldScriptSelection.Available(script.Missions, month));
+            var noMission = !noRegion && !script.SiteType && script.TargetBaseOdds < 100 && script.Missions.Count != 0 &&
+                            NoWeight(WorldScriptSelection.ForMonth(script.Missions, unchecked((ulong)month), false));
+            if (!script.SiteType && script.TargetBaseOdds < 100 && !noRegion)
             {
-                if (script.Missions.Count != 0 && Choices(script.Missions, month, choice =>
+                if (script.Missions.Count != 0 && !noMission && Choices(script.Missions, month, choice =>
                         choice.Handle is { } handle && ValidMission(handle, script.Races.Count == 0)) is { } missionReason)
                     return missionFailureReason ?? missionReason;
                 var regions = new List<string>();
@@ -251,7 +263,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 {
                     if (!campaign.Content.RuntimeRules.Regions.TryGet(region, out var regionHandle) || !ValidRegion(regionHandle))
                         return "Mission script strategy references an unavailable region.";
-                    if (script.Missions.Count != 0)
+                    if (script.Missions.Count != 0 && !noMission)
                         foreach (var choice in WorldScriptSelection.ForMonth(script.Missions, unchecked((ulong)month), false))
                             if (choice.Weight != 0 && !ValidMission(choice.Rule.Handle!.Value, script.Races.Count == 0, region))
                                 return missionFailureReason ?? MissionScriptBoundary;
@@ -268,7 +280,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                             StrategyMissionReason(region, initialOptions, script, creditedRegions, explicitRegion: false) is { } resetReason)
                             return resetReason;
                     }
-                    else if (script.UseTable)
+                    else if (script.UseTable && !noMission)
                     {
                         var choices = WorldScriptSelection.ForMonth(script.Missions, unchecked((ulong)month), false);
                         work += choices.Count;
@@ -276,6 +288,16 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                         foreach (var choice in choices) RecordRemoval(region, choice.Rule.Id, creditedRegions);
                     }
                 }
+            }
+            // Every branch the odds can take fails the script before a race, a mission or a run is made (the base branch
+            // at its empty mission list, GeoscapeState.cpp:4667-4689, :4772-4776), so the script counts for none of them.
+            var baseFails = script.TargetBaseOdds > 0 && missionsTotalZero;
+            var ordinaryFails = script.TargetBaseOdds < 100 && (noRegion || noMission);
+            if (!script.SiteType && (script.TargetBaseOdds == 0 ? ordinaryFails :
+                    script.TargetBaseOdds >= 100 ? baseFails : baseFails && ordinaryFails))
+            {
+                possible--;
+                continue;
             }
             if (creationChoices.Count != 0)
             {
@@ -416,6 +438,18 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
             var steps = timer / 30;
             return timer <= int.MaxValue && (steps / 2 + steps) * 30 <= int.MaxValue;
         }
+    }
+
+    private static bool NoWeight<TFamily>(IReadOnlyList<RuntimeScriptWeight<TFamily>> choices)
+    {
+        ulong total = 0;
+        foreach (var choice in choices)
+        {
+            if (choice.Weight > (ulong)int.MaxValue - total)
+                throw new InvalidDataException(ForecastLimits.StrategicScriptWeightsRange);
+            total += choice.Weight;
+        }
+        return total == 0;
     }
 
     private static string? Choices<TFamily>(IReadOnlyList<RuntimeScriptTimeline<TFamily>> timeline,
