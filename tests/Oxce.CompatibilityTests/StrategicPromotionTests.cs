@@ -273,8 +273,10 @@ public sealed class StrategicPromotionTests
     }
 
     [Fact]
-    public void ATickThatStartsAnInterceptionIsRefusedBecauseTheShadowWouldOwnIt()
+    public void ATickThatStartsAnInterceptionIsAdoptedWithTheWindowBoundToTheCampaign()
     {
+        // A dogfight is bound to the world that made it, which here is the shadow's; the campaign rebinds it when it takes
+        // the shadow over (S15e), so the window steps against the campaign's craft and UFO and not the discarded shadow's.
         var (content, original, _) = StrategicInterceptionTests.Create();
         var snapshot = original.Capture();
         var previous = CampaignState.TestCapabilities.Value;
@@ -283,15 +285,34 @@ public sealed class StrategicPromotionTests
         CampaignState campaign;
         try { campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7)); }
         finally { CampaignState.TestCapabilities.Value = previous; }
-        var before = campaign.Capture();
+        var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        var promoted = CampaignState.PromotedTicks;
 
         var result = campaign.Execute(new AdvanceCampaignTime(1));
+        var expected = control.Execute(new AdvanceCampaignTime(1));
 
-        Assert.Equal(CampaignState.PromotedInterceptionReason, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-        Assert.Empty(result.Events.OfType<InterceptionStarted>());
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Single(result.Events.OfType<InterceptionStarted>());
+        Assert.Equal(expected.Events.Select(static e => e.GetType()), result.Events.Select(static e => e.GetType()));
+        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        var window = Assert.Single(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
+        Assert.Equivalent(Assert.Single(control.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions()), window, strict: true);
+        // The adopted window plays like the control's: its steps change the campaign, which only a rebound window does.
+        Assert.Empty(campaign.Execute(new SetInterceptionMode(window.Number, InterceptionMode.Aggressive)).Events);
+        Assert.Empty(control.Execute(new SetInterceptionMode(window.Number, InterceptionMode.Aggressive)).Events);
+        var ended = false;
+        for (var step = 0; step < 5000 && !ended; step++)
+        {
+            var played = campaign.Execute(new AdvanceInterceptions()).Events;
+            var expectedStep = control.Execute(new AdvanceInterceptions()).Events;
+            Assert.Equal(expectedStep.Select(static e => e.GetType()), played.Select(static e => e.GetType()));
+            ended = played.Any(static e => e is InterceptionEnded);
+        }
+        Assert.True(ended);
         Assert.Empty(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(before.RandomState, campaign.Random.State);
+        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        Assert.Equal(control.Random.State, campaign.Random.State);
     }
 
     [Fact]

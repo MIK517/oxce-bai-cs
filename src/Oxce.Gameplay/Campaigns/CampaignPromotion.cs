@@ -17,16 +17,6 @@ public sealed partial class CampaignState
     internal static long PromotedTicks => PromotedTicksInThisFlow.Value;
 
     /// <summary>
-    /// A promoted tick that started an interception is refused: a dogfight is bound to the world that created it, which
-    /// here is the shadow's, so it cannot be handed to the campaign (ADR 0035, "Promotion"). The first family that needs
-    /// such a tick (S15) rebinds interceptions to the adopting world.
-    /// </summary>
-    internal const string PromotedInterceptionReason = "A promoted tick that starts an interception cannot be adopted yet.";
-
-    /// <summary>The base-defense window parks its UFO without a destination, which no snapshot can hold (the window is not saved).</summary>
-    internal const string PromotedBaseDefenseReason = "A promoted tick that opens the base defense window cannot be adopted yet.";
-
-    /// <summary>
     /// Makes this campaign's state the shadow's after a promoted tick that completed on it (ADR 0035, "Promotion").
     /// The random source is shared, so its state is already the shadow's. Nothing real is undone: the real campaign
     /// never ran the tick.
@@ -63,6 +53,7 @@ public sealed partial class CampaignState
         {
             _handlers.Restore(snapshot);
             shadow._handlers.CopyTransientTo(_handlers);
+            _handlers.AfterAdoption();
         }
         catch
         {

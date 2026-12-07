@@ -96,6 +96,34 @@ public sealed class StrategicWorldOptionalBaseAirborneCraftTests
         Assert.Equal(2, outcomes.Count);
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(5, false)]
+    [InlineData(0, true)]
+    [InlineData(5, true)]
+    public void AnAirborneCraftOfAnUnnamedBaseWithDifferentFuelBurnsIsForecastLikeANamedOnes(int takeoff, bool escort)
+    {
+        // UncertainEscortFuelReason also refused an unnamed base once the two research outcomes burn different fuel; the
+        // reference never reads the name (S15e).
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-cleanup");
+        TestFixtures.LoadVerifiedManifest("strategic-world");
+        var content = StrategicWorldOptionalBaseCraftTests.Content();
+        for (ulong seed = 1; seed <= 4; seed++)
+        {
+            var initial = Snapshot(content, seed, takeoff, escort, false).WithCraft("SHIP", craft => craft with
+            { Logistics = craft.Logistics! with { Longitude = 0.2, Latitude = 0.1, Speed = 3000 } });
+            var named = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }] }, content,
+                new SplitMix64RandomSource(seed));
+            var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+            var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
+            Assert.Equal(expected.Select(static e => e.GetType()), events.Select(static e => e.GetType()));
+            Assert.Equal(expected.OfType<CampaignActionBlocked>().Select(static e => e.Reason),
+                events.OfType<CampaignActionBlocked>().Select(static e => e.Reason));
+            Assert.Empty(events.OfType<CampaignActionBlocked>());
+        }
+    }
+
     [Fact]
     public void ChangedSpeedArrivalAndMalformedTakeoffKeepPreciseAtomicBoundaries()
     {

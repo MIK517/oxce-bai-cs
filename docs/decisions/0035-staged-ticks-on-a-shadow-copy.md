@@ -118,8 +118,11 @@ named restrictions that a forecast cannot prove.
   level), so a capability that holds such state registers `PromotionGuard`: while it is in use the mark stays a refusal, as it
   was before promotion. The world registers its interceptions. A slice that promotes ticks with an interception in use clones
   them first. A tick that leaves something on the shadow that adoption cannot hand over registers `AdoptionGate`, which refuses
-  the tick after it ran: the world refuses an interception the tick started (a dogfight is bound to its world) and the
-  base-defense window (no snapshot holds it). A mark found after a stage point of a tick that had none is a refusal, as before.
+  the tick after it ran; the world registers none since S15e. A dogfight a promoted tick started is bound to the shadow's world,
+  so the campaign rebinds it after adopting it (`registry.AfterAdoption`; `Dogfight.Rebind`), and the base-defense window,
+  which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`CopyTransientTo` copies
+  the window; the shadow's validation lets that one UFO have no destination). A mark found after a stage point of a tick that
+  had none is a refusal, as before.
   Adoption gives the campaign its own copy of each base so the capabilities' restore does not rewrite the shadow's live craft
   destinations before the transient copy puts them back.
 - **Forecasts kept (S14).** The production stock, craft and staffing forecasts stay, with their refusals for what they bound

@@ -131,7 +131,17 @@ internal sealed partial class CampaignWorld
         var rule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         var landing = trajectory.Altitude(ufo.TrajectoryPoint + 1) == 0;
         return (position, landing ? UfoStatus.Landed : UfoStatus.Flying,
-            landing ? 0 : trajectory.Speed(ufo.TrajectoryPoint + 1, rule.StatsForRace(mission.Race).SpeedMaximum));
+            landing ? 0 : ArrivalSpeed(trajectory, ufo.TrajectoryPoint + 1, rule.StatsForRace(mission.Race).SpeedMaximum));
+    }
+
+    /// <summary>
+    /// The speed a UFO takes at its next waypoint. The reference's int product wraps; a product outside the range is read as 0
+    /// here and the arrival's own check (<see cref="CanAdvanceOrdinaryWaypoint"/>) refuses the tick with a named reason (S15e).
+    /// </summary>
+    private static int ArrivalSpeed(RuntimeUfoTrajectoryRule trajectory, int waypoint, int baseSpeed)
+    {
+        try { return trajectory.Speed(waypoint, baseSpeed); }
+        catch (OverflowException) { return 0; }
     }
 
     /// <summary>Whether the saved UFO at <paramref name="index"/> ends this tick's flight pass (its arrival

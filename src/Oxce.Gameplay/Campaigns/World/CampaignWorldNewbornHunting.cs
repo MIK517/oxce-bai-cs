@@ -80,7 +80,9 @@ internal sealed partial class CampaignWorld
                 if (wave.Escort)
                 {
                     if (NewbornEscortOriginsReason(mission, missionRule, positions, ref _pass.HuntingForecastWork,
-                            out positions, out initializedEscort, out canRemainIdle, creationMission) is { } escortReason) return escortReason;
+                            out positions, out initializedEscort, out canRemainIdle, creationMission) is { } escortReason &&
+                        LeaveToShadow(escortReason) is { } escortRefusal)
+                        return escortRefusal;
                 }
                 if (NewbornRadarSeparationReason(positions, (int)radar, ref _pass.HuntingForecastWork, out var separated) is { } separationReason)
                     return separationReason;

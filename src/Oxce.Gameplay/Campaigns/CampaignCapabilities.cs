@@ -118,6 +118,7 @@ internal sealed class CampaignCapabilityRegistry
     private readonly List<CampaignTransientCopy> _transients = [];
     private readonly List<Func<bool>> _promotionGuards = [];
     private readonly List<Func<string?>> _adoptionGates = [];
+    private readonly List<Action> _afterAdoption = [];
 
     internal const int TriggerCount = (int)CampaignTimeTrigger.OneMonth + 1;
 
@@ -189,6 +190,16 @@ internal sealed class CampaignCapabilityRegistry
     {
         ArgumentNullException.ThrowIfNull(refusal);
         _adoptionGates.Add(refusal);
+    }
+
+    /// <summary>
+    /// Runs on the real campaign after it has taken over a promoted tick's shadow (S15e): state the shadow's objects hold that is
+    /// bound to the shadow (an interception's world) is bound to this campaign.
+    /// </summary>
+    public void AfterAdoption(Action rebind)
+    {
+        ArgumentNullException.ThrowIfNull(rebind);
+        _afterAdoption.Add(rebind);
     }
 
     public void Timed(CampaignTimeTrigger trigger, int order, string name, Action<CampaignState.TimeEffects> handler)
@@ -277,7 +288,8 @@ internal sealed class CampaignCapabilityRegistry
         [.. _stagePoints],
         [.. _transients],
         [.. _promotionGuards],
-        [.. _adoptionGates]);
+        [.. _adoptionGates],
+        [.. _afterAdoption]);
 
     /// <summary>Internal operations run only within the caller's existing campaign transaction.</summary>
     public void Operation<TOperation>(TOperation implementation) where TOperation : class
@@ -323,8 +335,15 @@ internal sealed class CampaignHandlerTable(
     CampaignStagePoint[] stagePoints,
     CampaignTransientCopy[] transients,
     Func<bool>[] promotionGuards,
-    Func<string?>[] adoptionGates)
+    Func<string?>[] adoptionGates,
+    Action[] afterAdoption)
 {
+    /// <summary>Binds what a taken-over shadow left bound to itself to this campaign (S15e).</summary>
+    public void AfterAdoption()
+    {
+        foreach (var rebind in afterAdoption) rebind();
+    }
+
     /// <summary>The first reason a promoted tick's shadow cannot be adopted, or null.</summary>
     public string? AdoptionRefusal()
     {

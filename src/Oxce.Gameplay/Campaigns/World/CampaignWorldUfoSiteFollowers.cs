@@ -30,7 +30,7 @@ internal sealed partial class CampaignWorld
                 work += 1L + owner.Soldiers.Count;
                 if (work > MaximumWorldWork) return ForecastLimits.UfoSiteConversionWork;
                 if (craft.Logistics is not { } state || !FollowsUfo(state.Destination, ufo)) continue;
-                if (state.Status != "STR_OUT" || !owner.IsPlaced)
+                if (state.Status != "STR_OUT")
                     return "UFO site follower craft cannot change destination.";
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
                         state.Weapons, campaign.Content.RuntimeRules, out _)) return SpeedRangeReason;

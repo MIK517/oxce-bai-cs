@@ -118,7 +118,7 @@ public sealed class StrategicWorldConditionalLeaderArrivalTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             if (close)
             {
-                AssertTimeBlocked(campaign, "Loaded idle escorts require same-tick newborn craft pursuit forecasts.");
+                AssertPromotedInterceptionStarts(campaign);
                 continue;
             }
             AdvanceUnblocked(campaign, 1);

@@ -88,8 +88,7 @@ public sealed class StrategicWorldOptionalSupplyEscortFollowerTests
     {
         var content = StrategicWorldOptionalSupplySourceTests.Content(0);
         var initial = Pursuit(Snapshot(content, 17, false, 0), content, 17, true);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Loaded idle escorts require same-tick newborn craft pursuit forecasts.");
+        AssertPromotedInterceptionStarts(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
         initial = Snapshot(content, 17, false, 10);
         initial = initial with { World = initial.World with { Ufos = initial.World.Ufos.Select(ufo => ufo.UniqueId == 10 ? ufo with { SecondsRemaining = 0 } : ufo).ToArray() } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),

@@ -427,6 +427,27 @@ public sealed class StrategicWorldUfoSiteConversionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void AFollowerOfAnUnnamedBaseIsRedirectedLikeANamedBasesFollower(bool respawn)
+    {
+        // UfoSiteFollowersReason refused a follower of an unnamed base; the reference never reads the base's name (S15e).
+        var content = Load();
+        var initial = Following(Snapshot(content, respawn: respawn), 1, new(1, 0.6));
+        var named = CampaignState.Restore(initial, content, new QuarterChoices());
+        var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }, .. initial.Bases.Skip(1)] },
+            content, new QuarterChoices());
+        var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.DoesNotContain(events, static item => item is CampaignActionBlocked);
+        Assert.Equal(expected.Select(static item => item.GetType()), events.Select(static item => item.GetType()));
+        var capture = named.Capture();
+        Assert.Equivalent(capture with { Bases = [capture.Bases[0] with { Name = "" }, .. capture.Bases.Skip(1)] }, unnamed.Capture(), strict: true);
+        Assert.Equal(WorldTargetKind.MissionSite, unnamed.Capture().Bases[0].Crafts.Single(craft => craft.RuleId == "SHIP").Logistics!.Destination!.Kind);
+        Reload(content, unnamed, 17, "unnamed-follower-conversion.sav");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void DormantFollowerLandingStopsBeforeConversionButTerminalTransferProceeds(bool respawn)
     {
         var content = Load();

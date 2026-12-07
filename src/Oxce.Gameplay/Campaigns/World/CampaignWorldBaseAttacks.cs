@@ -92,7 +92,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         static bool Same(double left, double right) =>
             Math.Abs(left - right) <= DoubleEpsilon * Math.Max(1.0, Math.Max(Math.Abs(left), Math.Abs(right)));
         foreach (var owner in campaign.BaseStates)
-            if (owner.IsPlaced && Same(owner.Longitude, position.Longitude) && Same(owner.Latitude, position.Latitude)) return owner;
+            if (Same(owner.Longitude, position.Longitude) && Same(owner.Latitude, position.Latitude)) return owner;
         return null;
     }
 

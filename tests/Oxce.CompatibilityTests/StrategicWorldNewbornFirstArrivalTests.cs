@@ -126,8 +126,9 @@ public sealed class StrategicWorldNewbornFirstArrivalTests
     public void NewbornReplacementSpeedOverflowRefusesTheTickAtomically()
     {
         var content = Content(false, nextSpeedPercentage: 100_000_000);
+        // The newborn's arrival is played by a shadow, whose execution stops at the replacement speed (S15e).
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17)),
-            "Alien mission wave spawning requires world simulation.");
+            "UFO waypoint arrival requires mission simulation.");
     }
 
     [Fact]

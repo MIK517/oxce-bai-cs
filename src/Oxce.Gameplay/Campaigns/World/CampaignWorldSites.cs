@@ -96,7 +96,7 @@ internal sealed partial class CampaignWorld
                     foreach (var craft in owner.Crafts)
                     {
                         if (!FollowsSite(craft.Logistics?.Destination, site)) continue;
-                        if (craft.Logistics is not { } state || !owner.IsPlaced)
+                        if (craft.Logistics is not { } state)
                             return "A mission site follower craft cannot return to its base.";
                         if (!CraftLogistics.TryEffectiveSpeedMaximum(
                                 rules.Crafts[craft.Rule].Value, state.Weapons, rules, out _))

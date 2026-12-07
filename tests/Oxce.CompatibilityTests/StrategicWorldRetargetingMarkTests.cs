@@ -147,12 +147,12 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void ADockedAutoPatrolCraftAtAnUnnormalizedPositionIsMarkedAndTheShadowsHuntRefusesItsPosition()
+    public void ADockedAutoPatrolCraftAtAnUnnormalizedPositionIsMarkedAndTheShadowFliesTheHunterToIt()
     {
         // The hunter has no craft destination yet, so nothing validates the docked craft's own position before the hunting
-        // forecast reads it; the forecast cannot bound it (the mark, not a refusal string) and the shadow plays the craft, but
-        // the hunter's destination at that position is refused by the world's validation (CampaignWorld.ValidateReference),
-        // which blocks the tick with the campaign untouched. The reference flies the craft; the validation is the gap.
+        // forecast reads it; the forecast cannot bound it (the mark, not a refusal string) and the shadow plays the craft and the
+        // hunter. A craft's position is as the save recorded it (Target::load does not normalize it) and the hunter's destination
+        // follows it, so the world's validation no longer refuses it (S15e); the tick completes and the save reloads.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
             ufos: [{type: UFO_HUNTER, radarRange: 20000}]
@@ -169,7 +169,8 @@ public sealed partial class StrategicWorldHuntingTests
             }],
         };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "A UFO destination position is outside the globe coordinate range.");
+        AssertTimePromoted(campaign);
+        Reload(content, campaign, 17, "retargeting-unnormalized-after.sav");
     }
 
     private static (RuntimeContent Content, CampaignSnapshot Snapshot) RetargetingProductionScenario(string site)

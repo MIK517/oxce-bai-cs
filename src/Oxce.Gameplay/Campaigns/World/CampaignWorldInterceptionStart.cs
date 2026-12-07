@@ -37,6 +37,14 @@ internal sealed partial class CampaignWorld
             "interception waits", CheckInterceptionWaits);
     }
 
+    /// <summary>Binds the windows a promoted tick's shadow started to this world, the one that adopted them (S15e).</summary>
+    private void RebindInterceptions()
+    {
+        foreach (var dogfight in _interceptions.Concat(_pendingInterceptions))
+            if (dogfight.World is InterceptionWorld { } bound && !ReferenceEquals(bound.Owner, this))
+                dogfight.Rebind(bound.RebindTo(this));
+    }
+
     private IEnumerable<Dogfight> OpenAndPendingInterceptions => _interceptions.Concat(_pendingInterceptions);
 
     /// <summary>

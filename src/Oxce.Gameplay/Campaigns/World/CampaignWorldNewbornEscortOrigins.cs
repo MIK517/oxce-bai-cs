@@ -23,7 +23,7 @@ internal sealed partial class CampaignWorld
             return null;
         }
         var saved = creationMission ?? FindMission(mission.Id);
-        if (saved is null) return "New UFO escorts require craft retarget forecasts.";
+        if (saved is null) return NewEscortForecastReason;
         var rules = campaign.Content.RuntimeRules;
         List<SpawnArea>? possible = null;
         foreach (var earlier in DueWaveSteps(saved, missionRule))
@@ -55,7 +55,7 @@ internal sealed partial class CampaignWorld
             if (percentage >= 100) continue;
             if (wave.Trajectory is not { } path || !TryOrdinarySpawnPositions(earlier, missionRule,
                     rules.UfoTrajectories[path].Value, region, out var origins))
-                return "New UFO escorts require craft retarget forecasts.";
+                return NewEscortForecastReason;
             work += origins.Count + (long)_alienBases.Count;
             if (work > MaximumWorldWork) return NewbornEscortOriginWorkReason;
             (possible ??= []).AddRange(origins);
@@ -73,6 +73,6 @@ internal sealed partial class CampaignWorld
                 return null;
             }
         }
-        return "New UFO escorts require craft retarget forecasts.";
+        return NewEscortForecastReason;
     }
 }

@@ -46,8 +46,9 @@ internal sealed partial class CampaignWorld
             if (alert && ufo.Id == 0) _pass.PossibleHuntMarkerIds++;
         }
         foreach (var saved in _ufos)
-            if (ForecastNewLeaderFlight(UfoForFlight(saved, highest), highest, ref work) is { } leaderReason)
-                return leaderReason;
+            if (ForecastNewLeaderFlight(UfoForFlight(saved, highest), highest, ref work) is { } leaderReason &&
+                LeaveToShadow(leaderReason) is { } leaderRefusal)
+                return leaderRefusal;
         // Each prefix actor and target lookup is visited at most once per tick.
         // Refuse before building the ordered position cache, never during mutation.
         foreach (var saved in _ufos)

@@ -152,6 +152,39 @@ internal static class StrategicWorldTestSupport
     /// Branch 5 S4: the tick where a craft and a UFO meet runs and opens an interception, which pauses
     /// time. This replaces the earlier atomic interception guard at the same tick.
     /// </summary>
+    /// <summary>
+    /// The control of a promoted wave (S15e): a tick the forecast proves plays the same on a shadow as in place. One campaign
+    /// is restored with a capability that marks every tick, the other plain; after each tick their captures are equal.
+    /// </summary>
+    public static void AssertShadowPlaysLikeThePlainTick(RuntimeContent content, CampaignSnapshot snapshot, ulong seed, int ticks)
+    {
+        var previous = CampaignState.TestCapabilities.Value;
+        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
+            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
+        CampaignState forced;
+        try { forced = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed)); }
+        finally { CampaignState.TestCapabilities.Value = previous; }
+        var plain = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            var promoted = CampaignState.PromotedTicks;
+            plain.Execute(new AdvanceCampaignTime(1));
+            Assert.Equal(promoted, CampaignState.PromotedTicks);
+            forced.Execute(new AdvanceCampaignTime(1));
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equivalent(plain.Capture(), forced.Capture(), strict: true);
+        }
+    }
+
+    /// <summary>The tick plays on a shadow (one promoted tick, S15e) and ends by starting an interception.</summary>
+    public static InterceptionStarted AssertPromotedInterceptionStarts(CampaignState campaign, bool? ufoAttacking = null)
+    {
+        var promoted = CampaignState.PromotedTicks;
+        var started = AssertInterceptionStarts(campaign, ufoAttacking);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        return started;
+    }
+
     public static InterceptionStarted AssertInterceptionStarts(CampaignState campaign, bool? ufoAttacking = null)
     {
         var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -254,6 +287,28 @@ internal static class StrategicWorldTestSupport
             adopted.Bases.Select(static b => (b.Items, b.Transfers, b.Productions, b.Research)), strict: true);
         var restored = CampaignState.Restore(adopted, campaign.Content, new SplitMix64RandomSource(1));
         Assert.Equivalent(adopted, restored.Capture(), strict: true);
+        return result.Events;
+    }
+
+    /// <summary>
+    /// Asserts that the next tick, whose newborn waves or escorts a forecast cannot follow (S15e), runs on a shadow and is adopted:
+    /// it advances, nothing blocks it, the adopted campaign restores to the same state, and a tick later it plays like the
+    /// restored copy. The shadow's execution is the same code the plain ticks run, so the tick is judged by its round trip.
+    /// </summary>
+    public static IReadOnlyList<ICampaignEvent> AssertWaveTickPromoted(CampaignState campaign)
+    {
+        var promoted = CampaignState.PromotedTicks;
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        var adopted = campaign.Capture();
+        var restored = CampaignState.Restore(adopted, campaign.Content, new SplitMix64RandomSource(1));
+        Assert.Equivalent(adopted, restored.Capture(), strict: true);
+        var next = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        var nextRestored = restored.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(next.Select(static e => e.GetType()), nextRestored.Select(static e => e.GetType()));
+        Assert.Equivalent(campaign.Capture(), restored.Capture(), strict: true);
         return result.Events;
     }
 

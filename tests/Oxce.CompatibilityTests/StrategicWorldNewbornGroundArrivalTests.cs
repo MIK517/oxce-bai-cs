@@ -101,10 +101,11 @@ public sealed class StrategicWorldNewbornGroundArrivalTests
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(429496730)]
-    public void InvalidNewbornLandingTimerRefusesBeforeWaveAndDetectionMutation(int timer)
+    public void InvalidNewbornLandingTimerRefusesAtTheNewbornsArrivalWithTheCampaignUntouched(int timer)
     {
+        // The newborn arrives at its ground waypoint in the same tick; the shadow's execution stops there (S15e).
         var content = StrategicWorldNewbornFirstArrivalTests.Content(false, groundTimer: timer, arrivalAltitude: 0);
         AssertTimeBlocked(CampaignState.Restore(StrategicWorldNewbornFirstArrivalTests.Snapshot(content, 17), content,
-            new SplitMix64RandomSource(17)), "Alien mission wave spawning requires world simulation.");
+            new SplitMix64RandomSource(17)), "UFO waypoint arrival requires mission simulation.");
     }
 }

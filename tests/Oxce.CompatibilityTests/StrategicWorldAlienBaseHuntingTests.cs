@@ -74,7 +74,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [InlineData("live")]
     [InlineData("overflow")]
     [InlineData("future")]
-    public void UnsafeHuntingBlocksBeforeTickMutation(string kind)
+    public void UnsafeHuntingBlocksBeforeTickMutationOrLeavesTheWaveToAShadow(string kind)
     {
         var content = Load();
         var snapshot = Snapshot(content, deployment: kind == "future" ? "HUNT_FUTURE" : "HUNT_UNSAFE");
@@ -83,17 +83,21 @@ public sealed class StrategicWorldAlienBaseHuntingTests
             World = snapshot.World with
             { AlienBases = [snapshot.World.AlienBases[0] with { MinutesSinceLastHuntMissionGeneration = int.MaxValue - 5 }] }
         };
-        var reason = kind switch
+        if (kind == "live")
         {
-            "overflow" => "Alien base hunting timer exceeds the supported range.",
-            "future" => "Alien base hunting timeline has no entry for the current month.",
-            _ => "Immediate generated mission waves require creation-tick lifecycle forecasts.",
-        };
+            // The generated mission's first wave is one the forecast cannot follow; the reference creates and plays it, so a
+            // shadow does (S15e).
+            AssertWaveTickPromoted(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
+            return;
+        }
+        var reason = kind == "overflow"
+            ? "Alien base hunting timer exceeds the supported range."
+            : "Alien base hunting timeline has no entry for the current month.";
         AssertTimeBlocked(CampaignState.Restore(snapshot, content, new MinimumChoices()), reason);
     }
 
     [Fact]
-    public void AutoPatrolRelaunchCannotEnterHuntingAfterMutatingEarlierHandlers()
+    public void AutoPatrolRelaunchEntersHuntingOnAShadowWhenTheForecastCannotFollowIt()
     {
         var content = Load();
         var snapshot = Snapshot(content, "grounded", "HUNT_UNSAFE") with { Time = new(1, 1, 1, 1999, 0, 29, 55) };
@@ -102,8 +106,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
             Logistics = craft.Logistics! with
             { Status = "STR_REFUELLING", Fuel = 99, IsAutoPatrolling = true }
         });
-        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new MinimumChoices()),
-            "Immediate generated mission waves require creation-tick lifecycle forecasts.");
+        AssertWaveTickPromoted(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
     }
 
     [Fact]
@@ -282,7 +285,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
             var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "base-refuel-before.sav");
             if (row[6].GetString() == "STR_OUT")
             {
-                AssertTimeBlocked(campaign, "Immediate generated mission waves require creation-tick lifecycle forecasts.");
+                AssertWaveTickPromoted(campaign);
                 continue;
             }
             AdvanceUnblocked(campaign, 1);
@@ -333,7 +336,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
                 var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "base-incoming-before.sav");
                 if (hours == 1 && fuel == 60)
                 {
-                    AssertTimeBlocked(campaign, "Immediate generated mission waves require creation-tick lifecycle forecasts.");
+                    AssertWaveTickPromoted(campaign);
                     continue;
                 }
                 AdvanceUnblocked(campaign, 1);
@@ -356,7 +359,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [InlineData(true)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void HiddenRelaunchLeaderSpeedCannotBypassBaseHuntingPreflight(bool consumed, bool independent = false)
+    public void HiddenRelaunchLeaderSpeedIsLeftToAShadowWhenTheForecastCannotFollowIt(bool consumed, bool independent = false)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         Assert.Contains(TestFixtures.Rows(oracle.RootElement, "escortFuelRows"), row => row[0].GetBoolean() && row[2].GetInt32() == 20 && !row[3].GetBoolean());
@@ -407,7 +410,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
                 Productions = [new("CONSUME_BASE_ESCORT", 1, 0, 2, false, false, false, new Dictionary<string, int>())] }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "base-escort-before.sav");
-        if (!consumed) AssertTimeBlocked(campaign, "Immediate generated mission waves require creation-tick lifecycle forecasts.");
+        if (!consumed) AssertWaveTickPromoted(campaign);
         else
         {
             using var deleted = TestFixtures.ReadVerifiedExpected("strategic-hunting");

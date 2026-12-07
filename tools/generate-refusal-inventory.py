@@ -117,8 +117,6 @@ OVERRIDES = {
     'Monthly world accounting requires a known soldier armor rule.': 'input',
     'Mission site UFO reactivation requires a dormant UFO.': 'input',
     "A promoted tick's state could not be adopted.": 'invariant',
-    'A promoted tick that starts an interception cannot be adopted yet.': 'restriction',
-    'A promoted tick that opens the base defense window cannot be adopted yet.': 'restriction',
     # Phase 7 branch 8 S14: a production rule with a negative value is content the reference reads without checking, and the
     # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
     'Production rule contains an unsupported negative value.': 'input',
@@ -129,7 +127,6 @@ OVERRIDES = {
 # lowered sentence. Every restriction must match one, so a new one cannot be added without an owner.
 FAMILIES = [
     ('S18b', 'airborne craft cannot be transferred'),
-    ('S15', r'^a promoted tick that '),
     ('S17', r'^alien base |^retaliation |immediate hunting retaliation'),
     ('S13', r'^detection |^price |^country script|^production prices|^production price scripts|^\{caller\} random damage'),
     ('S16', r'marker|latitude domain|mission site|^direct mission|^landing base|^late hunting|^base objective|^mission operation base|'

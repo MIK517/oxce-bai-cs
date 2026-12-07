@@ -411,6 +411,7 @@ public sealed class StrategicWorldEscortSpawnTests
                 }],
             },
         };
+        AssertShadowPlaysLikeThePlainTick(content, initial, 81, 3);
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
         AdvanceOne(campaign);
         var world = campaign.Capture().World;
@@ -540,7 +541,7 @@ public sealed class StrategicWorldEscortSpawnTests
     }
 
     [Fact]
-    public void ClosePursuitStillRequiresForecastForAProbabilisticLeader()
+    public void ClosePursuitOfAProbabilisticLeaderPromotes()
     {
         var content = Load("""
             alienMissions:
@@ -562,8 +563,10 @@ public sealed class StrategicWorldEscortSpawnTests
                 Destination = new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 9, 0.4, 0.2) { UniqueId = 9 },
             },
         });
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Loaded idle escorts require same-tick newborn craft pursuit forecasts.");
+        AssertPromotedInterceptionStarts(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
+        // The mark goes on checking what the rest of the preflight refuses: the births still reserve their unique IDs.
+        AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content, new SplitMix64RandomSource(81)),
+            "UFO unique IDs are exhausted or collide with a saved UFO.");
     }
 
     [Theory]
@@ -599,7 +602,7 @@ public sealed class StrategicWorldEscortSpawnTests
             if (!same || fast)
             {
                 if (fast) AssertInterceptionStarts(campaign);
-                else AssertTimeBlocked(campaign, "Loaded idle escorts require same-tick newborn craft pursuit forecasts.");
+                else AssertWaveTickPromoted(campaign);
                 continue;
             }
             AdvanceUnblocked(campaign, 1);
@@ -952,7 +955,7 @@ public sealed class StrategicWorldEscortSpawnTests
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
         if (!regional)
         {
-            AssertTimeBlocked(campaign, "Loaded idle escorts require same-tick newborn waypoint forecasts.");
+            AssertWaveTickPromoted(campaign);
             return;
         }
         AdvanceUnblocked(campaign, 1);

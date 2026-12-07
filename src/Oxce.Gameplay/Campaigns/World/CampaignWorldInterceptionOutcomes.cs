@@ -32,6 +32,12 @@ internal sealed partial class CampaignWorld
 
         public string? Reason { get; private set; }
 
+        internal CampaignWorld Owner => world;
+
+        /// <summary>The same step view over another world; the open windows are that world's own list (S15e).</summary>
+        internal InterceptionWorld RebindTo(CampaignWorld target) =>
+            new(target, forecast, ReferenceEquals(windows, world._interceptions) ? target._interceptions : windows);
+
         public IRandomSource Random => world.Campaign.Random;
         public CampaignInterceptionSettings Settings => Rules.Campaign.Interception;
         public int Difficulty => (int)world.Campaign.Difficulty;

@@ -423,7 +423,9 @@ internal sealed partial class CampaignWorld
             if (!conversion && LandingAllowed(ufo.Destination!.Position, ufoRule) &&
                 (trajectory.GroundTimer <= 0 || trajectory.GroundTimer > int.MaxValue / 5)) return false;
         }
-        return trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum) >= 0;
+        // The reference's int product wraps; the port stops at a speed outside the range instead of overflowing (S15e).
+        try { return trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum) >= 0; }
+        catch (OverflowException) { return false; }
     }
 
     /// <summary>

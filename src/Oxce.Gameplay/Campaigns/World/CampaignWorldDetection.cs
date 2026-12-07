@@ -167,7 +167,11 @@ internal sealed partial class CampaignWorld
                 var trajectory = rules.UfoTrajectories[wave.Trajectory!.Value].Value;
                 var region = rules.Regions.GetRequiredValue(mission.RegionId);
                 if (!TryOrdinarySpawnPositions(step, missionRule, trajectory, region, out var positions))
-                    return "Alien mission wave spawning requires world simulation.";
+                {
+                    // CanSpawnOrdinaryUfoWave tested these positions already; a shadow plays the wave if they fail here.
+                    MarkUfoWave(WaveSpawnReason);
+                    continue;
+                }
                 var ordinaryOrigins = positions;
                 var percentage = missionRule.Objective == RuntimeMissionObjective.Supply && wave.Objective
                     ? 0 : wave.HunterKillerPercentage == -1

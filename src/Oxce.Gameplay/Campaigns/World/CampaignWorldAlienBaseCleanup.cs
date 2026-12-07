@@ -190,7 +190,7 @@ internal sealed partial class CampaignWorld
         var firstBurn = WorldFlight.FuelConsumption(false, maximum, state.Speed, oldSpeed);
         var secondBurn = WorldFlight.FuelConsumption(false, maximum, state.Speed, returnSpeed);
         if (firstBurn == secondBurn) return null;
-        if (!owned || state.Speed < 0 || !position.IsNormalized || !owner.IsPlaced)
+        if (!owned || state.Speed < 0 || !position.IsNormalized)
             return "Alien base self-destruction requires craft escort speed alternatives for uncertain research.";
         return CraftFuelAlternativeReason(owner, state, rule, maximum, firstBurn, secondBurn,
             "Alien base self-destruction requires craft escort speed alternatives for uncertain research.", ref work);

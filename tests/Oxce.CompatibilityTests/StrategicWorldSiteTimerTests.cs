@@ -127,9 +127,10 @@ public sealed class StrategicWorldSiteTimerTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("Site")]
-    public void ForcedExpiryReturnsFollowerBeforeLandingAndPersists(string customName)
+    [InlineData("", false)]
+    [InlineData("Site", false)]
+    [InlineData("", true)]
+    public void ForcedExpiryReturnsFollowerBeforeLandingAndPersists(string customName, bool unnamedBase)
     {
         TestFixtures.LoadVerifiedManifest("strategic-site-timer");
         var content = StrategicReadinessTestContent.Load(
@@ -151,6 +152,8 @@ public sealed class StrategicWorldSiteTimerTests
         {
             Bases = [owner with
             {
+                // The reference never reads a base's name when a follower returns to it (S15e).
+                Name = unnamedBase ? "" : owner.Name,
                 Crafts = [owner.Crafts[0] with { Logistics = owner.Crafts[0].Logistics! with
                 {
                     Status = "STR_OUT", Takeoff = 0, Fuel = 50, Speed = 6000,
