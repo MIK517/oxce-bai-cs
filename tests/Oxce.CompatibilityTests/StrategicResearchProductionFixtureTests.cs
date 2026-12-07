@@ -866,14 +866,18 @@ public sealed class StrategicResearchProductionFixtureTests
         });
 
         Reject(owner with { Research = [new("UNLOCK", 0, 0, 1), new("UNLOCK", 0, 0, 1)] });
-        Reject(owner with
+        // Several projects of one production rule are not invalid: Base::load accepts them (S14c).
+        Assert.Equal(2, CampaignState.Restore(snapshot with
         {
-            Productions =
-            [
-                new("PRODUCT", 0, 0, 1, false, false, false, NoRandomOutput()),
-                new("PRODUCT", 0, 0, 2, false, false, false, NoRandomOutput()),
-            ],
-        });
+            Bases = [owner with
+            {
+                Productions =
+                [
+                    new("PRODUCT", 0, 0, 1, false, false, false, NoRandomOutput()),
+                    new("PRODUCT", 0, 0, 2, false, false, false, NoRandomOutput()),
+                ],
+            }],
+        }, content, new SplitMix64RandomSource(snapshot.RandomState)).Capture().Bases[0].Productions.Count);
 
         void Reject(BaseSnapshot invalidBase) => Assert.Throws<InvalidDataException>(() =>
             CampaignState.Restore(snapshot with { Bases = [invalidBase] }, content,

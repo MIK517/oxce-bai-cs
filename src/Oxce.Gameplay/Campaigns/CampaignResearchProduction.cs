@@ -7,14 +7,16 @@ public sealed record ConfigureResearchProject(
     int BaseId, string RuleId, int AssignedScientists, bool Cancel = false) : ICampaignCommand;
 public sealed record ConfigureProductionProject(
     int BaseId, string RuleId, int AssignedEngineers, int Amount,
-    bool Infinite = false, bool Sell = false, bool Cancel = false) : ICampaignCommand;
+    bool Infinite = false, bool Sell = false, bool Cancel = false, bool Start = false) : ICampaignCommand;
 public sealed record CampaignResearchChanged(int BaseId, string RuleId, int Assigned, bool Removed) : ICampaignEvent;
 public sealed record CampaignResearchCompleted(
     int BaseId, string RuleId, IReadOnlyList<string> Discoveries) : ICampaignEvent;
 public sealed record CampaignProductionChanged(
     int BaseId, string RuleId, int Assigned, int Amount, bool Removed) : ICampaignEvent;
+/// <summary>One hour of a project; <paramref name="ProjectIndex"/> is its place in the base's production list as the advance found it
+/// (a base can hold several projects of one rule, as <c>Base::load</c> accepts), the one <c>SellRandomProducedItems</c> names.</summary>
 public sealed record CampaignProductionProgress(
-    int BaseId, string RuleId, int Produced, string? StopReason) : ICampaignEvent;
+    int BaseId, string RuleId, int ProjectIndex, int Produced, string? StopReason) : ICampaignEvent;
 public sealed record CampaignStrategicEventRequested(string RuleId, string Source) : ICampaignEvent;
 
 public interface ICampaignResearchProductionQuery
@@ -320,6 +322,12 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         var handle = _content.RuntimeRules.Manufacture.GetRequired(command.RuleId);
         var index = owner.Productions.FindIndex(project => project.Rule == handle);
         var rule = _content.RuntimeRules.Manufacture[handle].Value;
+        // A base can hold several projects of one rule (Base::load), which the manufacture screen opens by row; this
+        // command names a project by rule alone, so it refuses rather than edit or cancel the first of them.
+        if (index >= 0 && owner.Productions.FindIndex(index + 1, project => project.Rule == handle) >= 0)
+            return Blocked("Several projects of this production rule are in the base; a command cannot name one of them.");
+        // The start screen lists no rule with an ongoing project (SavedGame::getAvailableProductions).
+        if (command.Start && index >= 0) return Blocked("Production is already in progress.");
         if (command.Cancel)
         {
             if (index < 0) return Blocked("Production queue was not found.");
@@ -348,7 +356,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             return Blocked("Production amount cannot be less than completed units.");
         // ManufactureInfoState::moreEngineer starts counting the required space once staff is assigned.
         var occupiesSpace = command.AssignedEngineers > 0 || current.Spent > 0;
-        var workshopCapacity = AvailableWorkshops(owner) - (long)UsedWorkshopSpace(owner, current) -
+        var workshopCapacity = AvailableWorkshops(owner) - (long)UsedWorkshopSpace(owner, isNew ? -1 : index) -
             (occupiesSpace ? rule.Space : 0);
         if (!TryReassignProjectStaff(command.AssignedEngineers, current.Assigned, owner.Engineers,
             workshopCapacity, out var remainingEngineers))
@@ -394,7 +402,9 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             var manufacture = _content.RuntimeRules.Manufacture.Rules
                 .OrderBy(rule => rule.Value.ListOrder).ThenBy(rule => rule.Id, StringComparer.Ordinal)
                 .Select(rule => new CampaignProductionChoice(rule.Id, rule.Value.Time, rule.Value.Cost, rule.Value.Space,
-                    ProductionUnavailable(owner, _content.RuntimeRules.Manufacture.GetRequired(rule.Id))))
+                    ProductionUnavailable(owner, _content.RuntimeRules.Manufacture.GetRequired(rule.Id)) ??
+                    (owner.Productions.Any(project => _content.RuntimeRules.Manufacture.GetExternalId(project.Rule) == rule.Id)
+                        ? "Production is already in progress." : null)))
                 .ToArray();
             return new(owner.Scientists, FreeLaboratories(owner), owner.Engineers,
                 Math.Max(0, AvailableWorkshops(owner) - UsedWorkshopSpace(owner)),
@@ -775,10 +785,11 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         foreach (var owner in _bases)
         {
             if (owner.Productions.Count == 0) continue;
-            List<ProductionState> removals = [];
-            foreach (var original in owner.Productions.ToArray())
+            List<int> removals = [];
+            // Projects are told apart by place: several of one rule can stand in a base's list.
+            for (var place = 0; place < owner.Productions.Count; place++)
             {
-                var production = original;
+                var production = owner.Productions[place];
                 if (production.IsFallback)
                 {
                     var additional = checked((int)ProductionProgress.FallbackAdditional(production.Spent,
@@ -788,7 +799,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                     {
                         production = production with { Assigned = checked(production.Assigned + additional) };
                         owner.Engineers -= additional;
-                        owner.Productions[owner.Productions.IndexOf(original)] = production;
+                        owner.Productions[place] = production;
                     }
                 }
                 var before = Produced(production);
@@ -808,25 +819,23 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                     if (stop is not null) break;
                 }
                 var complete = !progressed.Infinite && after >= progressed.Amount;
-                var index = owner.Productions.IndexOf(production);
-                owner.Productions[index] = progressed;
-                if (complete || stop is not null) removals.Add(progressed);
+                owner.Productions[place] = progressed;
+                if (complete || stop is not null) removals.Add(place);
                 if (made != 0 || stop is not null || complete)
                     effects.Notify(new CampaignProductionProgress(owner.Id,
-                        _content.RuntimeRules.Manufacture.GetExternalId(progressed.Rule), made,
+                        _content.RuntimeRules.Manufacture.GetExternalId(progressed.Rule), place, made,
                         stop ?? (complete ? "STR_PRODUCTION_COMPLETE" : null)));
             }
             // GeoscapeState::time1Hour removes projects after every step in this base.
             // Released staff and workshop space cannot feed a later fallback this hour.
             // A project's place in the base's list as the advance found it names its summary window.
             if (removals.Count == 0) continue;
-            var places = new int[removals.Count];
-            for (var i = 0; i < places.Length; i++) places[i] = owner.Productions.IndexOf(removals[i]);
             for (var i = 0; i < removals.Count; i++)
             {
-                owner.Engineers = checked(owner.Engineers + removals[i].Assigned);
-                owner.Productions.Remove(removals[i]);
-                OfferRandomProduction(owner, removals[i], places[i]);
+                var removed = owner.Productions[removals[i] - i];
+                owner.Engineers = checked(owner.Engineers + removed.Assigned);
+                owner.Productions.RemoveAt(removals[i] - i);
+                OfferRandomProduction(owner, removed, removals[i]);
             }
         }
     }

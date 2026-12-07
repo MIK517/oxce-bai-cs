@@ -302,7 +302,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                         var choice = state.ProductionChoices[_row];
                         Feedback(_session.Commands.Execute(new ConfigureProductionProject(baseId,
                             choice.RuleId, Math.Min(state.EngineersAvailable,
-                                Math.Max(0, state.WorkshopsAvailable - choice.Space)), 1)));
+                                Math.Max(0, state.WorkshopsAvailable - choice.Space)), 1, Start: true)));
                     }
                     else
                     {

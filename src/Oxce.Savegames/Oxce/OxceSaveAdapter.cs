@@ -633,9 +633,24 @@ public static partial class OxceSaveAdapter
         EnsureUnique(value.Facilities.Select(FacilityIdentity), "facility identity");
         var oldFacilities = Maps(source, "facilities").ToDictionary(FacilityIdentity);
         EnsureUnique(value.Research.Select(static project => project.RuleId), "research project");
-        EnsureUnique(value.Productions.Select(static production => production.RuleId), "production project");
         var oldResearch = FirstByKey(Maps(source, "research"), static project => RequiredString(project, "project"));
-        var oldProductions = FirstByKey(Maps(source, "productions"), static production => RequiredString(production, "item"));
+        // Base::load accepts several projects of one rule: the nth project of a rule overlays the nth saved one of it (the port has no project identity, so the opaque keys follow the position within the rule and move if an earlier project of the rule has ended).
+        var oldProductions = new Dictionary<(string Rule, int Nth), YamlMappingNode>();
+        var savedPerRule = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var saved in Maps(source, "productions"))
+        {
+            var rule = RequiredString(saved, "item");
+            var nth = savedPerRule.GetValueOrDefault(rule);
+            savedPerRule[rule] = nth + 1;
+            oldProductions[(rule, nth)] = saved;
+        }
+        var writtenPerRule = new Dictionary<string, int>(StringComparer.Ordinal);
+        var productionSources = value.Productions.Select(production =>
+        {
+            var nth = writtenPerRule.GetValueOrDefault(production.RuleId);
+            writtenPerRule[production.RuleId] = nth + 1;
+            return oldProductions.GetValueOrDefault((production.RuleId, nth));
+        }).ToArray();
         var facilities = value.Facilities.Select(facility => Overlay(
             oldFacilities.GetValueOrDefault(FacilityIdentity(facility)),
             [
@@ -669,8 +684,8 @@ public static partial class OxceSaveAdapter
                 Pair("project", Scalar(project.RuleId)), Pair("assigned", Integer(project.Assigned)),
                 Pair("spent", Integer(project.Spent)), Pair("cost", Integer(project.Cost)),
             ])))),
-            Pair("productions", value.Productions.Count == 0 ? null : Sequence(value.Productions.Select(production => Overlay(
-                oldProductions.GetValueOrDefault(production.RuleId),
+            Pair("productions", value.Productions.Count == 0 ? null : Sequence(value.Productions.Select((production, place) => Overlay(
+                productionSources[place],
             [
                 Pair("item", Scalar(production.RuleId)), Pair("assigned", Integer(production.Assigned)),
                 Pair("spent", Integer(production.Spent)), Pair("amount", Integer(production.Amount)),
