@@ -3062,7 +3062,7 @@ public sealed partial class StrategicWorldHuntingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InvalidGroundedFollowerBaseStopsBeforePaidProductionOutput(bool arriving)
+    public void AFollowerOfAnUnplacedBaseReturnsToItWhenItsLeaderIsConsumed(bool arriving)
     {
         var content = Load("crafts: [{type: UNPLACED_FOLLOWER, speedMax: 2000, damageMax: 100, fuelMax: 100}]\nmanufacture: [{name: UNPLACED_DELETE, time: 1, requiredItems: {SHIP: 0}, producedItems: {SUPPLY: 1}}]\nfacilities: [{type: UNPLACED_DELETE_WORKSHOP, mapName: LOGISTICS, workshops: 1}]\n");
         var initial = HuntingSnapshot(content) with { World = new(), Time = new(1, 1, 1, 1999, 1, 59, 55) };
@@ -3095,7 +3095,17 @@ public sealed partial class StrategicWorldHuntingTests
         }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "unplaced-follower-before.sav");
-        AssertTimeBlocked(campaign, "Craft target removal requires placed follower bases.");
+        // Craft::returnToBase does not read whether the base is named: the follower goes to the base's coordinates.
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        var after = campaign.Capture();
+        Assert.DoesNotContain(after.Bases[0].Crafts, craft => craft.RuleId == "SHIP");
+        // The follower, in the hangar or still in its transfer, goes to the base (Craft::returnToBase).
+        var returned = after.Bases[0].Crafts.Concat(after.Bases[0].Transfers.Select(transfer => transfer.Craft))
+            .Single(craft => craft is { RuleId: "UNPLACED_FOLLOWER" })!;
+        Assert.Equal(WorldTargetKind.Base, returned.Logistics!.Destination!.Kind);
+        Reload(content, campaign, 81, "unplaced-follower-after.sav");
     }
 
     [Fact]

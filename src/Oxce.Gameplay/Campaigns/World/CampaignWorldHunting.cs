@@ -14,6 +14,10 @@ internal sealed partial class CampaignWorld
         // The retargeting input forecast leaves what it cannot bound to a shadow run (S14).
         registry.Restriction(CampaignPreflightOrder.WorldSimulation + 2, "UFO retargeting inputs",
             (_, _, _) => _pass.RetargetingInputsUnproven ? ForecastLimits.RetargetingInputsUnproven : null);
+        // The UFO movement forecast leaves a battle UFO, a UFO with no waypoint or one at a waypoint it cannot advance to a
+        // shadow run (S15); the reason is the one the forecast refused with before.
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 3, "UFO movement",
+            (_, _, _) => _pass.UfoMovementUnproven);
         registry.Timed(CampaignTimeTrigger.TenMinutes, CampaignTimeOrder.TenMinutesWorldUfoRetarget,
             "UFO hunting and escort retargeting", effects => RetargetUfos(effects, due: true));
         registry.Timed(CampaignTimeTrigger.FiveSeconds, CampaignTimeOrder.FiveSecondsWorldUfoRetarget,

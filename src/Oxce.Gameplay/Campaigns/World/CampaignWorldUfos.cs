@@ -50,6 +50,13 @@ internal sealed partial class CampaignWorld
             "UFO detection of XCOM bases", DetectXcomBases);
     }
 
+    private const string UfoStateReason = "UFO state requires world simulation.";
+    private const string UfoDestinationReason = "UFO destination requires world simulation.";
+    private const string UfoWaypointArrivalReason = "UFO waypoint arrival requires mission simulation.";
+
+    /// <summary>Records the first case of the UFO movement forecast that a shadow run decides (S15); the tick is marked.</summary>
+    private void MarkUfoMovement(string reason) => _pass.UfoMovementUnproven ??= reason;
+
     private string? UfoMovementReason(CampaignTimeTrigger highest)
     {
         // A restored live count can become insufficient after another terminal arrival.
@@ -102,14 +109,22 @@ internal sealed partial class CampaignWorld
                 // The ten-minute scan also inspects these before five-second cleanup.
                 continue;
             }
-            if (ufo.Status is not (UfoStatus.Flying or UfoStatus.Landed) || ufo.InBattlescape)
-                return "UFO state requires world simulation.";
+            // A UFO in a battle is stepped as the reference's think does (it never reads the flag); the forecast does not
+            // prove that state, so a shadow runs the tick (S15).
+            if (ufo.InBattlescape) MarkUfoMovement(UfoStateReason);
             // Ufo::load and AlienMission::spawnUfo own this waypoint; unlike a player
             // waypoint, it is never assigned a STR_WAY_POINT identity.
+            // A flying UFO with no destination is a null dereference in the reference's think; the shadow's execution refuses
+            // it (MoveUfos). A restore gives every UFO a destination, so a UFO without one is not reachable and a landed one
+            // skipped here would reach LiftUfo unchecked. A UFO flying to anything but its own waypoint is stepped as the
+            // reference steps it.
             if (ufo.Destination is not { } destination)
-                return "UFO destination requires world simulation.";
+            {
+                MarkUfoMovement(UfoDestinationReason);
+                continue;
+            }
             if (!ufo.Hunting && !ufo.Escorting && destination is not { Kind: WorldTargetKind.Waypoint, Id: 0 })
-                return "UFO destination requires world simulation.";
+                MarkUfoMovement(UfoDestinationReason);
             // Ordinary saves validate this link at restore, and supported time handlers
             // cannot remove a mission while one of its UFOs is still flying.
             if (campaign.MonthsPassed == -1 && FindMission(ufo.MissionId) is null)
@@ -187,7 +202,11 @@ internal sealed partial class CampaignWorld
                         if (BaseAssaultReason(ufo.RuleId, MissionRule(mission), destination.Position) is { } assaultReason) return assaultReason;
                     }
                     else if (!CanAdvanceOrdinaryWaypoint(ufo, mission, trajectory))
-                        return "UFO waypoint arrival requires mission simulation.";
+                    {
+                        // The reference reads past an altitude or wave table here; the shadow's execution refuses it.
+                        MarkUfoMovement(UfoWaypointArrivalReason);
+                        continue;
+                    }
                     // Crafts react to the new CRASHED status later in this time5Seconds pass: a landing
                     // confirmation or the return home (branch 5 S6). Escorts keep following the crashed
                     // leader until its removal sends them back to their own waypoints (Target::~Target).
@@ -232,7 +251,7 @@ internal sealed partial class CampaignWorld
             if ((ufo.Hunting || ufo.Escorting) && Resolve(ufo.Destination) is { } target &&
                 !SameTargetCoordinates(ufo.Destination!, target.Longitude, target.Latitude))
                 ufo = ufo with { Destination = target };
-            var destination = ufo.Destination!;
+            var destination = ufo.Destination ?? throw new UnsupportedTickException(UfoDestinationReason);
             var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
             var vector = WorldGeometry.SpeedVector(ufo.Position, destination.Position, speedRadian);
             var distance = WorldGeometry.Distance(ufo.Position, destination.Position);
@@ -267,7 +286,7 @@ internal sealed partial class CampaignWorld
                         break;
                     }
                     if (!CanAdvanceOrdinaryWaypoint(ufo, mission, trajectory))
-                        throw new UnsupportedTickException("UFO arrival changed after world preflight.");
+                        throw new UnsupportedTickException(UfoWaypointArrivalReason);
                     var arrived = AdvanceOrdinaryWaypoint(ufo, mission, trajectory, moved);
                     if (IsSiteConversion(ufo, mission, trajectory))
                     {

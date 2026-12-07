@@ -95,8 +95,6 @@ internal sealed partial class CampaignWorld : ICampaignCraftRemoval
                 var craft = sources[index];
                 if (craft.Logistics is not { Destination: { Kind: WorldTargetKind.Craft } target } state ||
                     target.TypeId != typeId || target.Id != id) continue;
-                if (!owner.IsPlaced || !new WorldPosition(owner.Longitude, owner.Latitude).IsNormalized)
-                    return "Craft target removal requires placed follower bases.";
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
                     state.Weapons, campaign.Content.RuntimeRules, out _)) return SpeedRangeReason;
                 sources[index] = craft with { Logistics = ReturnRemovedCraftFollower(owner, craft, state) };
@@ -107,8 +105,6 @@ internal sealed partial class CampaignWorld : ICampaignCraftRemoval
 
     private string? RemovedFollowerReason(CampaignState.BaseState owner, RuntimeCraftRule rule, CraftLogisticsState state)
     {
-        if (!owner.IsPlaced || !new WorldPosition(owner.Longitude, owner.Latitude).IsNormalized)
-            return "Craft target removal requires placed follower bases.";
         return CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, campaign.Content.RuntimeRules, out _) ? null : SpeedRangeReason;
     }
 

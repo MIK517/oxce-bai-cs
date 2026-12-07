@@ -1,0 +1,90 @@
+using Oxce.Core.Random;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
+using Xunit;
+using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// The UFO movement forecast's cases that a shadow run decides (S15): a UFO in a battle runs as the reference's
+/// <c>Ufo::think</c> runs it. A UFO that cannot take its next waypoint is refused by the shadow's execution with the
+/// reason the forecast gave (the arrival tests of the transit, landing, research and site-research classes). The
+/// destination cases (no destination, a destination that is not the UFO's own waypoint) cannot be reached: a restore
+/// gives every UFO that is not hunting or escorting a waypoint of its own.
+/// </summary>
+public sealed class StrategicWorldUfoMovementPromotionTests
+{
+    private static CampaignState Build(Func<UfoSnapshot, UfoSnapshot> change, ulong seed = 40)
+    {
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0));
+        var snapshot = campaign.Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos);
+        return CampaignState.Restore(snapshot with
+        {
+            World = snapshot.World with { Ufos = [change(ufo)] },
+        }, content, new SplitMix64RandomSource(seed));
+    }
+
+    [Fact]
+    public void AFlyingUfoInABattleIsPromotedAndNotMovedWhereItsSpeedIsZero()
+    {
+        // The restore zeroes the speed of a UFO in a battle, so stepping it does not move it; the control keeps its speed.
+        var promoted = Build(static ufo => ufo with { InBattlescape = true });
+        var control = Build(static ufo => ufo);
+        var before = promoted.Capture().World.Ufos[0];
+        var ticks = CampaignState.PromotedTicks;
+        AdvanceUnblocked(promoted, 1);
+        Assert.Equal(ticks + 1, CampaignState.PromotedTicks);
+        var after = Assert.Single(promoted.Capture().World.Ufos);
+        Assert.Equal(before.Position, after.Position);
+        Assert.True(after.InBattlescape);
+        Assert.NotEqual(0, control.Capture().World.Ufos[0].Speed);
+        AdvanceOne(control);
+        Assert.NotEqual(before.Position, control.Capture().World.Ufos[0].Position);
+    }
+
+    [Theory]
+    [InlineData(20, 40)]
+    [InlineData(5, 41)]
+    public void ALandedUfoInABattleCountsDownAndLiftsAsTheReferenceThinks(int seconds, ulong seed)
+    {
+        // Ufo::think for a landed UFO reads only its timer; the battle flag changes nothing. Skipping an in-battle UFO
+        // would leave the timer at its value, and the lifted UFO would stay landed.
+        Func<UfoSnapshot, UfoSnapshot> land = ufo => ufo with
+        {
+            Status = UfoStatus.Landed,
+            Altitude = WorldAltitudes.Ground,
+            SecondsRemaining = seconds,
+            InBattlescape = true,
+        };
+        var promoted = Build(land, seed);
+        var control = Build(land, seed);
+        var plain = Build(ufo => land(ufo) with { InBattlescape = false }, seed);
+        var ticks = CampaignState.PromotedTicks;
+        AdvanceUnblocked(promoted, 1);
+        Assert.Equal(ticks + 1, CampaignState.PromotedTicks);
+        AdvanceUnblocked(plain, 1);
+        var after = Assert.Single(promoted.Capture().World.Ufos);
+        var expected = Assert.Single(plain.Capture().World.Ufos);
+        Assert.Equal(seconds == 5 ? UfoStatus.Flying : UfoStatus.Landed, after.Status);
+        if (seconds != 5) Assert.Equal(seconds - 5, after.SecondsRemaining);
+        // The restore zeroed the battle UFO's speed; everything else is what the UFO outside a battle became.
+        Assert.Equivalent(expected with
+        {
+            InBattlescape = true,
+            Speed = after.Speed,
+            SpeedLongitude = after.SpeedLongitude,
+            SpeedLatitude = after.SpeedLatitude,
+            SpeedRadian = after.SpeedRadian,
+        }, after, strict: true);
+        Assert.Equal(plain.Capture().RandomState, promoted.Capture().RandomState);
+        // A save round trip keeps what later ticks read: the reloaded campaign continues like the never-saved control
+        // (a lifted UFO in a battle reloads with its speed zeroed, so only the landed one is reloaded).
+        if (seconds == 5) return;
+        AdvanceUnblocked(control, 1);
+        var reloaded = Reload(promoted.Content, promoted, seed, "ufo-battle-promoted.sav");
+        AssertContinuesLike(control, reloaded, 1);
+    }
+}

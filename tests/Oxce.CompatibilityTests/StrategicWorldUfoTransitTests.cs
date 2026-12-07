@@ -418,7 +418,7 @@ public sealed class StrategicWorldUfoTransitTests
     }
 
     [Fact]
-    public void LaterUnsupportedGroundArrivalBlocksBeforeAnEarlierTerminalArrival()
+    public void AnEarlierTerminalArrivalEndsThePassBeforeALaterUnsupportedGroundArrival()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0),
@@ -440,7 +440,7 @@ public sealed class StrategicWorldUfoTransitTests
             TrajectoryPoint = 0,
         };
         // Select an ordinary ground arrival whose zero ground timer is still invalid.
-        var restored = CampaignState.Restore(snapshot with
+        CampaignState Restored() => CampaignState.Restore(snapshot with
         {
             World = snapshot.World with
             {
@@ -448,8 +448,23 @@ public sealed class StrategicWorldUfoTransitTests
                 Ufos = [arriving, later],
             },
         }, content, new SplitMix64RandomSource(62));
+        var restored = Restored();
+        var control = Restored();
 
-        AssertTimeBlocked(restored, "UFO waypoint arrival requires mission simulation.");
+        // The forecast refused this tick conservatively; the shadow runs it as the reference does: the earlier arrival
+        // destroys its UFO and ends the flight pass, so the later ground arrival is never reached.
+        AdvanceOne(restored);
+        var after = restored.Capture();
+        Assert.Equal(UfoStatus.Destroyed, after.World.Ufos[0].Status);
+        Assert.Equal(later.Position, after.World.Ufos[1].Position);
+        // The promoted tick is deterministic, and what it adopted survives a save: the reloaded campaign meets the later
+        // arrival's refusal on the next tick as a second, never-saved run of the same tick does.
+        AdvanceOne(control);
+        Assert.Equivalent(control.Capture(), after, strict: true);
+        var reloaded = Reload(content, restored, 62, "terminal-arrival-promoted.sav");
+        AssertTimeBlocked(control, "UFO waypoint arrival requires mission simulation.");
+        AssertTimeBlocked(reloaded, "UFO waypoint arrival requires mission simulation.");
+        Assert.Equivalent(control.Capture(), reloaded.Capture(), strict: true);
     }
 
     [Theory]
