@@ -33,12 +33,12 @@ internal sealed partial class CampaignWorld
     /// <summary>
     /// A forecast of what a same-tick newborn leader does to the saved escorts that cannot be proven is left to a shadow run:
     /// the execution moves, retargets and pursues every UFO as the reference does (S15e). It marks and returns null, so the
-    /// caller goes on checking everything else; any other reason is returned and stays a refusal. The new-escort and regional
-    /// follower reasons stay refusals of ticks the reference plays: their proofs give the origin and follower positions the
-    /// forecast needs, which a mark has no value for (ADR 0045, "Open, not decided").
+    /// caller goes on checking everything else; any other reason is returned and stays a refusal. The new-escort reason is a
+    /// limit of the forecast's proof, not a crash, so it marks too (S15g); the regional follower reason stays a refusal
+    /// (ADR 0045).
     /// </summary>
     private string? LeaveToShadow(string reason) =>
-        reason is NewLeaderPursuitReason or LoadedEscortWaypointReason
+        reason is NewLeaderPursuitReason or LoadedEscortWaypointReason or NewEscortForecastReason
             ? MarkUfoWave(reason) : reason;
 
     private string? MissionSchedulingReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
@@ -141,8 +141,10 @@ internal sealed partial class CampaignWorld
                 }
                 if (NewEscortSpawnReason(step, rule) is { } escortReason)
                 {
-                    // Marked: the shadow plays the birth. Keep counting it for the bounds below, and keep checking the rest.
+                    // Marked: the shadow plays the birth, when its execution can (CanRunOrdinaryUfoWave, as below), and the
+                    // rest is still checked. Only the spawn count is kept; the escort bounds below are work limits of the forecast.
                     if (LeaveToShadow(escortReason) is { } escortRefusal) return escortRefusal;
+                    if (!CanRunOrdinaryUfoWave(step, rule)) return WaveSpawnReason;
                     if (forecast.Generated) missionUfoSpawns++;
                     else ufoSpawns++;
                     continue;
