@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 425 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 430 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -1497,7 +1497,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 425 files.
+`tests/Oxce.CompatibilityTests` - 430 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1514,11 +1514,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>414 test classes</summary>
+<details><summary>419 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
 - `BattleAbortTests` ([BattleAbortTests.cs](../tests/Oxce.CompatibilityTests/BattleAbortTests.cs))
+- `BattleAcceptanceArtifactMergeTests` ([BattleAcceptanceArtifactMergeTests.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceArtifactMergeTests.cs))
 - `BattleAfterScreenTests` ([BattleAfterScreenTests.cs](../tests/Oxce.CompatibilityTests/BattleAfterScreenTests.cs))
 - `BattleAiAttacksTests` ([BattleAiAttacksTests.cs](../tests/Oxce.CompatibilityTests/BattleAiAttacksTests.cs))
 - `BattleAiBrutalAttackTests` ([BattleAiBrutalAttackTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalAttackTests.cs))
@@ -1638,8 +1639,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PersonnelTacticalRulesFixtureTests` ([PersonnelTacticalRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PersonnelTacticalRulesFixtureTests.cs))
 - `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))
 - `PresentationRulesFixtureTests` ([PresentationRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PresentationRulesFixtureTests.cs))
+- `PrivateBattleGenerationRosigmaEarlyTests` ([PrivateBattleGenerationRosigmaEarlyTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationRosigmaEarlyTests.cs))
+- `PrivateBattleGenerationStagedTests` ([PrivateBattleGenerationStagedTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationStagedTests.cs))
 - `PrivateBattleGenerationTests` ([PrivateBattleGenerationTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationTests.cs))
+- `PrivateBattleOutcomeAcceptanceRosigmaTests` ([PrivateBattleOutcomeAcceptanceRosigmaTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceRosigmaTests.cs))
 - `PrivateBattleOutcomeAcceptanceTests` ([PrivateBattleOutcomeAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceTests.cs))
+- `PrivateBattleSavePlayTests` ([PrivateBattleSavePlayTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSavePlayTests.cs))
 - `PrivateBattleSaveTests` ([PrivateBattleSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSaveTests.cs))
 - `PrivateCampaignSaveTests` ([PrivateCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateCampaignSaveTests.cs))
 - `PrivateCatCorpusTests` ([PrivateCatCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateCatCorpusTests.cs))

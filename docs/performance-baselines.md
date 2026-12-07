@@ -904,3 +904,16 @@ Each script family on the same battle (`battlescape 1.sav`, 47 units, 228 items)
 | Whole-map field of view with the visibility script (ms) | 1 | 162.7 ms | 162.7 |
 
 A new turn runs `newTurnUnit` and `newTurnItem` once for each unit and item still in play, so a turn's scripts cost about 20 ms of the 30-86 second AI turn, a creation pass about 15 ms; the scripts are not where the time goes. The field of view with the visibility script on is 70 to 160 ms for the whole map at a load (it also runs after each move at a smaller radius).
+
+## The private acceptance battles, one class each (2026-12-07)
+
+Since S11 the private acceptance plays Rosigma's battles through, and the compatibility suite in Release with the server GC took 2,790 s, of which the last
+35 minutes ran on about three of the sixteen threads: the battles were played one after another inside four classes (an xUnit class is a collection, whose
+tests run in sequence), `PrivateBattleSaveTests`' one test playing the eight active-battle saves in a row (1,841 s) and `PrivateBattleGenerationTests`'
+six tests the eleven generated battles (2,550 s). Each played battle is now a class of its own (`PrivateBattleSavePlayTests`' eight classes,
+`PrivateBattleGenerationStagedTests`' eight, `PrivateBattleGenerationRosigmaEarlyTests` and `PrivateBattleOutcomeAcceptanceRosigmaTests`) with the same
+assertions, scenarios, saves and turns, each loading its family's content afresh; a test in the original class checks that the classes cover every staged
+battle and every corpus save. Run beside the other classes (in their own process, all started at once), the slow classes took 1,252-1,343 s and the rest of the suite 504-688 s, so the
+suite's wall is its longest battle: Rosigma's `Early.sav` base defense (60x60x4, 31 AI units, 9 turns each played twice for the reload check, 920 s of AI turns alone).
+**The timings these classes record (the turn, attack, finish and script-family artifacts above) are measured with the other battles running beside them on
+the same machine**, which slows a turn by about 5% to 60% against a run of the class alone (Rosigma's `Middle.sav` landing 101 s to 160 s, the `_autobattle_.asav` save 208 s to 281 s, the `Early.sav` base defense 460 s to 577 s, the others 4% to 12%); their order of magnitude is what they say.

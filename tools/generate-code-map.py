@@ -220,7 +220,7 @@ def test_classes(files: list[str]) -> dict[str, str]:
             continue
         text = (ROOT / rel).read_text(encoding="utf-8-sig", errors="replace")
         if TEST_ATTR_RE.search(text):
-            match = re.search(r"\bclass\s+([A-Za-z0-9_]+)", text)
+            match = re.search(r"^[ \t]*(?:(?:public|internal|private|protected|abstract|sealed|static|partial|file)\s+)*class\s+([A-Za-z0-9_]+)", text, re.M)
             result[rel] = match.group(1) if match else Path(rel).stem
     return result
 

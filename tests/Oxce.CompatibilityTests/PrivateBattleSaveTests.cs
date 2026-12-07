@@ -31,21 +31,43 @@ public sealed class PrivateBattleSaveTests
 
     private static readonly YamlReadOptions ReadOptions = new() { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 };
 
+    /// <summary>
+    /// The active-battle saves of each family. Each save is verified (<see cref="Verify"/>) in a class of its own (<see cref="PrivateBattleSavePlayTests"/>), so that the
+    /// saves play in parallel; this checks that the corpus holds exactly these saves and that each has its class.
+    /// </summary>
     [Fact]
-    public void ActiveBattleRootsLoadAndRewriteToTheirSource()
+    public void EachActiveBattleSaveHasAClassThatLoadsRewritesAndPlaysIt()
     {
-        var installation = TestFixtures.RequirePrivateInstallation();
+        TestFixtures.RequirePrivateInstallation();
         var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves");
         Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
-        foreach (var (master, addOn, family, count) in Families)
+        var corpus = new List<(string Family, string Save)>();
+        foreach (var (_, _, family, count) in Families)
         {
-            var (content, files, options) = Load(installation, master, addOn);
             var paths = Directory.EnumerateFiles(Path.Combine(saves, family.Replace('/', Path.DirectorySeparatorChar), "battlescape"))
                 .Where(static path => path.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".asav", StringComparison.OrdinalIgnoreCase))
                 .Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(count, paths.Length);
-            foreach (var path in paths) Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options, family == "modded/rosigma");
+            corpus.AddRange(paths.Select(path => (family, Path.GetFileName(path))));
         }
+        var played = typeof(PrivateBattleSavePlayTests).Assembly.GetTypes()
+            .Where(static type => type.IsSubclassOf(typeof(PrivateBattleSavePlayTests)) && !type.IsAbstract)
+            .Select(static type => (PrivateBattleSavePlayTests)Activator.CreateInstance(type)!)
+            .Select(static test => (test.Family, test.Save));
+        Assert.Equal(corpus.Order(), played.Order());
+    }
+
+    /// <summary>Loads the family's content and verifies one of its active-battle saves (<see cref="PrivateBattleSavePlayTests"/>).</summary>
+    internal static void VerifySave(string family, string save)
+    {
+        var installation = TestFixtures.RequirePrivateInstallation();
+        var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves");
+        Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
+        var path = Path.Combine(saves, family.Replace('/', Path.DirectorySeparatorChar), "battlescape", save);
+        Assert.True(File.Exists(path), path);
+        var (master, addOn, _, _) = Families.Single(candidate => candidate.Family == family);
+        var (content, files, options) = Load(installation, master, addOn);
+        Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options, family == "modded/rosigma");
     }
 
     /// <summary>

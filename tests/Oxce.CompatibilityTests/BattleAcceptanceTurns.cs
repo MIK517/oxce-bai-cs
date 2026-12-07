@@ -393,9 +393,16 @@ internal static class BattleAcceptanceTurns
     /// <summary>Reads the artifact at <paramref name="path"/> (an unreadable or missing one starts empty), changes it with <paramref name="change"/> and writes the result back.</summary>
     internal static void Merge<T>(string path, Func<T> empty, Func<T, T> change)
     {
-        T held;
-        try { held = File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path)) ?? empty() : empty(); }
-        catch (JsonException) { held = empty(); }
-        File.WriteAllText(path, JsonSerializer.Serialize(change(held), Indented));
+        // The suite runs as several processes beside each other that share the artifacts, so the read-change-write is held by a mutex named for the file.
+        using var mutex = new Mutex(false, "oxce-artifact-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())))[..16]);
+        mutex.WaitOne();
+        try
+        {
+            T held;
+            try { held = File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path)) ?? empty() : empty(); }
+            catch (JsonException) { held = empty(); }
+            File.WriteAllText(path, JsonSerializer.Serialize(change(held), Indented));
+        }
+        finally { mutex.ReleaseMutex(); }
     }
 }

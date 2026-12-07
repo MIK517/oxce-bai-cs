@@ -65,15 +65,7 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
     public void AVanillaLandingIsPlayedAbortedAndFinishedAndTheCampaignRunsOnToTheMonthlyReportSavedAtEachStep() =>
         AssertLandingChain("vanilla-ufo", "Begining.sav", dispatch: true, turns: 2);
 
-    /// <summary>
-    /// Phase 7 branch 8 S11, the first acceptance scenario: Rosigma's <c>early/Early.sav</c> runs to its terror landing, the battle is played (the armors' scripts run in it), aborted and finished with the
-    /// craft equipment management on, and the campaign runs on to the monthly report, saved and reloaded before the battle, in it and after the debriefing.
-    /// </summary>
-    [Fact]
-    public void RosigmasEarlyTerrorLandingIsPlayedAndFinishedAndTheCampaignRunsOnToTheMonthlyReportSavedAtEachStep() =>
-        AssertLandingChain("modded/rosigma", "Early.sav", dispatch: false, turns: 3);
-
-    private static void AssertLandingChain(string family, string save, bool dispatch, int turns)
+    internal static void AssertLandingChain(string family, string save, bool dispatch, int turns)
     {
         var installation = TestFixtures.RequirePrivateInstallation();
         WithFamily(installation, family, loaded =>

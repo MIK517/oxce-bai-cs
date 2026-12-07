@@ -526,6 +526,10 @@ Built:
 
 Not done, by design: no forecast is deleted and no existing preflight becomes a mark (the family slices do both). A promoted tick with an interception in use stays refused (the guard above), as does one that starts an interception or opens the base-defense window (the gates above). A promoted tick is not profiled: the shadow has no `CampaignTimeProfile`, so a host's profile records only the real preflight of a promoted tick.
 
+## V1: the private battles, one class each (2026-12-07)
+
+Not a plan slice. The private acceptance battles that S10 and S11 describe above (`PrivateBattleSaveTests`' save loop, `PrivateBattleGenerationTests`' `AssertShapes` and the Rosigma scenarios) now play one per class (`PrivateBattleSavePlayTests`, `PrivateBattleGenerationStagedTests`, `PrivateBattleGenerationRosigmaEarlyTests`, `PrivateBattleOutcomeAcceptanceRosigmaTests`); the layout and its timings are in `docs/performance-baselines.md`, "The private acceptance battles, one class each".
+
 ## Next
 
 1. **S12 is built** ("S12: shadow promotion, the mechanism"): left to the driver is the full verify and the commit. The mechanism is in place and nothing uses it yet.
