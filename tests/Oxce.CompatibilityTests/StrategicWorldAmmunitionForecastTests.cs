@@ -67,7 +67,7 @@ public sealed partial class StrategicWorldHuntingTests
         var owner = initial.Bases[0];
         initial = initial with { Bases = [owner with { Crafts = [owner.Crafts[0], owner.Crafts[1], owner.Crafts[1] with { Id = 4 }] }] };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "ammo-fuel-order-before.sav");
-        if (stock == 2) AssertTimeBlocked(campaign, "UFO retargeting requires stochastic craft ammunition stock forecasts.");
+        if (stock == 2) AssertTimePromoted(campaign);
         else
         {
             AdvanceUnblocked(campaign, 1);
@@ -146,13 +146,9 @@ public sealed partial class StrategicWorldHuntingTests
                 Productions = [new("RANGE_PRODUCT", 2, 0, 99, true, false, false, new Dictionary<string, int>())],
             }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), effect switch
-        {
-            "craft" => "UFO retargeting requires stochastic shared craft ammunition forecasts.",
-            "facility" => "UFO retargeting requires stochastic facility ammunition forecasts.",
-            "material" => "UFO retargeting requires stochastic production material forecasts.",
-            _ => "Production outputs exceed the supported stock range.",
-        });
+        var restored = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        if (effect is "craft" or "facility" or "material") AssertTimePromoted(restored);
+        else AssertTimeBlocked(restored, "Production outputs exceed the supported stock range.");
     }
 
     [Fact]

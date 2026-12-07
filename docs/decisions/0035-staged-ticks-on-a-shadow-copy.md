@@ -122,6 +122,10 @@ named restrictions that a forecast cannot prove.
   base-defense window (no snapshot holds it). A mark found after a stage point of a tick that had none is a refusal, as before.
   Adoption gives the campaign its own copy of each base so the capabilities' restore does not rewrite the shadow's live craft
   destinations before the transient copy puts them back.
+- **Forecasts kept (S14).** The production stock, craft and staffing forecasts stay, with their refusals for what they bound
+  exactly (ranges, identities, work), because a tick they prove is not marked and so skips the shadow copy: the plan row's
+  "deleted" meant their unproven cases. Those 17 cases return one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick
+  runs on the shadow with the crafts as they stand; an exact forecast is not rebuilt for them.
 - **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
   [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
   unchanged. The shadow is not profiled (`CampaignTimeProfile` records a promoted tick's preflight only).

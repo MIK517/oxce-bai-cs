@@ -328,11 +328,11 @@ internal sealed partial class CampaignWorld
         for (var work = 0; ; work++)
         {
             if (work >= MaximumImmediateWaveSteps)
-                throw new InvalidOperationException("Mission wave work changed after preflight.");
+                throw new UnsupportedTickException("Mission wave work changed after preflight.");
             var spawnsUfo = CanSpawnOrdinaryUfoWave(mission, rule);
             var spawnsSite = IsDirectSiteWave(mission, rule);
             if (!spawnsUfo && !spawnsSite && !CanAdvanceNoObjectWave(mission, rule))
-                throw new InvalidOperationException("Alien mission wave changed after world preflight.");
+                throw new UnsupportedTickException("Alien mission wave changed after world preflight.");
             var wave = rule.Waves[mission.NextWave];
             if (InstantRetaliationWithoutTarget(mission, rule)) mission = mission with { Interrupted = true };
             if (spawnsUfo) _ufos.Add(SpawnOrdinaryUfo(mission, wave));

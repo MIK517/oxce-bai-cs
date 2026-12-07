@@ -55,6 +55,7 @@ public sealed partial class CampaignState
         _scriptValues = shadow._scriptValues;
         _restrictions = shadow._restrictions;
         _debugMode = shadow._debugMode;
+        _randomSaleRights = new(shadow._randomSaleRights);
         Warned = shadow.Warned;
         TogglePersonalLight = shadow.TogglePersonalLight;
         MissionStatistics = shadow.MissionStatistics;

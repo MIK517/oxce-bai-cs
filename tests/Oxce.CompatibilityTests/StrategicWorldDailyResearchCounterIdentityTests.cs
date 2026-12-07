@@ -44,19 +44,27 @@ public sealed class StrategicWorldDailyResearchCounterIdentityTests
     }
 
     [Fact]
-    public void DifferentFinalCraftIdentitiesRemainGuardedAndCancellationClearsTheProof()
+    public void DifferentFinalCraftIdentitiesRunOnAShadow()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = StrategicWorldDailyResearchQuantityIdentityTests.Content(false, floorRewardTrace: true, differentFinalCounters: true);
-        var initial = StrategicWorldDailyResearchQuantityIdentityTests.Snapshot(content, 17, "PRODUCED_CRAFT", 20);
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Craft production requires daily research identity forecasts.");
-        AssertTimeBlocked(campaign, "Craft production requires daily research identity forecasts.");
-        var cancelled = campaign.Execute(new ConfigureResearchProject(initial.Bases[0].Id, "CORE", 0, Cancel: true));
-        Assert.Empty(cancelled.Events.OfType<CampaignActionBlocked>());
-        AdvanceUnblocked(campaign, 1);
-        Assert.Equal(20, Assert.Single(campaign.Capture().Bases[0].Crafts, craft => craft.RuleId == "PRODUCED_CRAFT").Id);
-        Reload(content, campaign, 17, "different-counter-after-cancel.sav");
+        HashSet<int> seen = [];
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var initial = StrategicWorldDailyResearchQuantityIdentityTests.Snapshot(content, seed, "PRODUCED_CRAFT", 20);
+            var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            AssertTimePromoted(campaign);
+            // The tick that is not proven beforehand numbers the craft from the counter the research left: CORE takes the
+            // counter down by two, then EQUIV_A gives one back (19) and EQUIV_B two (20, its final counters differ).
+            var after = campaign.Capture();
+            var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
+            seen.Add(choice);
+            var expected = choice == 0 ? 19 : 20;
+            Assert.Equal(expected, Assert.Single(after.Bases[0].Crafts, craft => craft.RuleId == "PRODUCED_CRAFT").Id);
+            Assert.Equal(expected + 1, after.NextIds["PRODUCED_CRAFT"]);
+            Reload(content, campaign, seed, "different-counter-promoted.sav");
+        }
+        Assert.Equal(2, seen.Count);
     }
 
     [Fact]

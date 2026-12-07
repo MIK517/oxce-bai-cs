@@ -666,7 +666,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "zero-objective-before.sav");
             if (chance != 0)
             {
-                AssertTimeBlocked(campaign, "UFO retargeting requires production fuel-stock forecasts.");
+                AssertTimePromoted(campaign, static snapshot => snapshot with { World = WorldSnapshot.Empty });
                 continue;
             }
             var control = CampaignState.Restore(initial with { World = WorldSnapshot.Empty }, content, new SplitMix64RandomSource(17));

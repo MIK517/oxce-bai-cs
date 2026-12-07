@@ -103,24 +103,24 @@ public sealed partial class CampaignState
                         craftDelay && rule.ProducedMaterials.Any(material => material.Craft is not null);
                     uncertainPersonnel |= personnel;
                     if (rule.RequiredMaterials.Any(material => material.Craft is { } type && sources.Any(craft => craft.Rule == type)))
-                        return "UFO retargeting requires production craft-consumption forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     if (sources.Any(craft => rules.Crafts[craft.Rule].Value.RefuelItem is not null))
-                        return "UFO retargeting requires production fuel-stock forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     if (sources.Any(craft => craft.Logistics is { Status: "STR_REFUELLING" or "STR_READY" } state &&
                         state.Weapons.Any(weapon => weapon is { Disabled: false } &&
                             rules.CraftWeapons.GetRequiredValue(weapon.RuleId) is { Clip.Length: > 0 } weaponRule &&
                             weapon.Ammo < weaponRule.AmmoMaximum)))
-                        return "UFO retargeting requires same-tick craft ammunition reuse forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     continue;
                 }
                 work += requested * (1L + rule.ProducedMaterials.Count + rule.RequiredMaterials.Count);
                 if (work > ForecastLimits.Work) return StockWorkReason;
                 if ((project.Sell || !final && rule.Cost > 0) && uncertainAccounting)
-                    return "UFO retargeting requires shared production accounting forecasts.";
+                    return ForecastLimits.RetargetingInputsUnproven;
                 if (!final && uncertainStocks && rule.RequiredMaterials.Any(material => material.Quantity > 0))
-                    return "UFO retargeting requires shared production material forecasts.";
-                if (personnel && uncertainPersonnel) return "UFO retargeting requires shared production personnel forecasts.";
-                if (scriptedSale && rule.Cost > 0 && !final) return "UFO retargeting requires shared production accounting forecasts.";
+                    return ForecastLimits.RetargetingInputsUnproven;
+                if (personnel && uncertainPersonnel) return ForecastLimits.RetargetingInputsUnproven;
+                if (scriptedSale && rule.Cost > 0 && !final) return ForecastLimits.RetargetingInputsUnproven;
                 var completed = 0;
                 for (; completed < requested;)
                 {
@@ -134,7 +134,7 @@ public sealed partial class CampaignState
                         if (material.Craft is { } craft)
                         {
                             if (uncertainCraftCounters?.Contains(craft) == true)
-                                return "Craft production requires other production identity forecasts.";
+                                return ForecastLimits.RetargetingInputsUnproven;
                             craftCounters ??= [];
                             if (ForecastProducedCraftIdentity(craft, crafts, craftCounters, researchCounters, highest, ref work, out var identity) is { } identityReason)
                                 return identityReason;
@@ -159,7 +159,7 @@ public sealed partial class CampaignState
                     if (tracksSoldierCounter && rule.SpawnedPersonType is not "" and not "STR_SCIENTIST" and not "STR_ENGINEER")
                     {
                         if (uncertainCraftCounters?.Contains(soldierCraft) == true)
-                            return "Craft production requires other production identity forecasts.";
+                            return ForecastLimits.RetargetingInputsUnproven;
                         craftCounters ??= new(StringComparer.Ordinal);
                         if (ForecastProducedSoldierCounter(craftCounters, researchCounters, highest, ref work) is { } soldierReason)
                             return soldierReason;
@@ -185,7 +185,7 @@ public sealed partial class CampaignState
                         foreach (var material in materials)
                             if (material.Item is { } item &&
                                 stocks[owner.Id].GetValueOrDefault(item) - (long)uncertainty.GetValueOrDefault(item) < material.Quantity)
-                                return "UFO retargeting requires stochastic production material forecasts.";
+                                return ForecastLimits.RetargetingInputsUnproven;
                     foreach (var material in materials)
                     {
                         if (material.Item is { } item) ChangeStock(stocks[owner.Id], item, -material.Quantity);
@@ -257,8 +257,8 @@ public sealed partial class CampaignState
         }
         if (transfers != 0)
         {
-            if (uncertainTransfers) return "Production arrivals require other production effect forecasts.";
-            if (uncertainResearch) return "Production arrivals require daily research transfer-identity forecasts.";
+            if (uncertainTransfers) return ForecastLimits.RetargetingInputsUnproven;
+            if (uncertainResearch) return ForecastLimits.RetargetingInputsUnproven;
             long next = nextResearchTransferId ?? _nextIds.GetValueOrDefault("oxcePortTransfer", 1);
             foreach (var owner in _bases)
             {

@@ -63,6 +63,12 @@ internal static class ForecastLimits
     public const string UfoEscortSpeedRange = "UFO escort speed exceeds the supported range.";
     public const string UfoHuntSpeedRange = "UFO hunt speed exceeds the supported range.";
     public const string UfoHuntingStatsRange = "UFO hunting stats exceed the supported range.";
+    /// <summary>
+    /// The mark of a half-hour or longer tick whose craft servicing, production or research stocks the retargeting forecast
+    /// cannot bound (a random production output, a stock a later project reads, a scripted sale's proceeds): the tick runs
+    /// on a shadow with the crafts as they stand (S14; ADR 0035, "Promotion").
+    /// </summary>
+    public const string RetargetingInputsUnproven = "Production and stock forecasts of the UFO retargeting inputs are not proven.";
     public const string UfoRetargetingWork = "UFO retargeting exceeds the supported work limit.";
     public const string UfoShieldArithmeticRange = "UFO shield arithmetic exceeds the supported range.";
     public const string UfoSiteConversionWork = "UFO site conversion exceeds the supported work limit.";

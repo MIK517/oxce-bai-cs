@@ -483,6 +483,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         ArgumentOutOfRangeException.ThrowIfGreaterThan(command.FiveSecondTicks, MaximumCommandTicks);
         if (!Enum.IsDefined(command.SelectedSpeed)) throw new ArgumentOutOfRangeException(nameof(command), "Selected speed is invalid.");
         var previous = Time;
+        // The summaries of productions that ended earlier were closed before time moved on.
+        _randomSaleRights.Clear();
         var effects = new TimeEffects(this, command.SelectedSpeed);
         var result = CampaignTimeDispatcher.Advance(Time, command.FiveSecondTicks, effects);
         var advanced = new CampaignTimeAdvanced(previous, Time, result.Summary) { SelectedSpeed = command.SelectedSpeed };
@@ -606,6 +608,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     // A handler that finds input it cannot use (malformed histories, arithmetic the reference leaves
                     // undefined, a script it cannot run) refuses the tick here, before the real campaign changes.
                     try { effects.Apply(nextTime, (CampaignTimeTrigger)trigger); }
+                    catch (UnsupportedTickException error) { return error.Reason; }
                     catch (Exception error) when (error is InvalidDataException or OverflowException) { return error.Message; }
                     if ((stagePoints & (1 << trigger)) == 0) continue;
                     _stagedSnapshots?.Enqueue(StagingVerification.Canonical(shadow.Capture(), campaign._content));

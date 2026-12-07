@@ -60,8 +60,8 @@ public sealed partial class StrategicWorldHuntingTests
             Bases = [initial.Bases[0] with { Items = new Dictionary<string, int> { ["SUPPLY"] = 1, ["INERT_A"] = int.MaxValue } }],
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "variant-guard.sav");
-        AssertTimeBlocked(campaign, effect == "overflow" ? "Production outputs exceed the supported stock range."
-            : "UFO retargeting requires production fuel-stock forecasts.");
+        if (effect == "overflow") AssertTimeBlocked(campaign, "Production outputs exceed the supported stock range.");
+        else AssertTimePromoted(campaign);
     }
 
     [Theory]

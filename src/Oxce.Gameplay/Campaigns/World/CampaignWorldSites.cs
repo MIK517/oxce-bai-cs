@@ -347,7 +347,7 @@ internal sealed partial class CampaignWorld
                 if (craft.Logistics is not { } state || !FollowsSite(state.Destination, site)) continue;
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var speed))
-                    throw new InvalidOperationException("Mission site follower speed changed after world preflight.");
+                    throw new UnsupportedTickException("Mission site follower speed changed after world preflight.");
                 owner.Crafts[index] = craft with { Logistics = SetDestination(state, speed, BaseReference(owner)) with { Status = state.Status } };
             }
     }

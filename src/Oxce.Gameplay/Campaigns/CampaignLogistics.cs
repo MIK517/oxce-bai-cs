@@ -11,6 +11,7 @@ public sealed partial class CampaignState
     {
         registry.Command<PrepareLogisticsQuote>(QuoteLogistics);
         registry.Command<SubmitLogisticsOrder>(SubmitLogistics);
+        registry.Command<SellRandomProducedItems>(SellRandomProduced);
         registry.Preflight(CampaignPreflightOrder.Transfers, "transfers", (_, highest) =>
             highest >= CampaignTimeTrigger.OneHour ? PreflightTransfers() : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourTransfers, "transfers", AdvanceTransfers);

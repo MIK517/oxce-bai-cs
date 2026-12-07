@@ -535,8 +535,7 @@ public sealed partial class StrategicWorldHuntingTests
                 Productions = [new("RANDOM_COUNTER_BIRTH", 1, 0, 1, false, false, false, new Dictionary<string, int>())]
             }]
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Craft production requires daily research identity forecasts.");
+        AssertTimePromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
 
     [Theory]
@@ -1699,7 +1698,7 @@ public sealed partial class StrategicWorldHuntingTests
                 var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "ammo-fuel-before.sav");
                 if (row[11].GetInt32() != 0 && row[3].GetInt32() == 1)
                 {
-                    AssertTimeBlocked(campaign, "UFO retargeting requires stochastic craft ammunition stock forecasts.");
+                    AssertTimePromoted(campaign);
                     continue;
                 }
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -2800,7 +2799,7 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void MixedFutureProductionCannotUseIncompleteIdentityForecasts()
+    public void MixedFutureProductionRunsOnAShadowAndStopsAtTheTransferIdentityRange()
     {
         var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_UNFORECAST_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
         var initial = HuntingSnapshot(content).WithCraft("SHIP", craft => craft with
@@ -2829,8 +2828,31 @@ public sealed partial class StrategicWorldHuntingTests
                     new("MIXED_FIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
             }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Production arrivals require other production effect forecasts.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exhaust the transfer identity range.");
+    }
+
+    [Fact]
+    public void ItemArrivalsOfAnUnhuntedTickAreBoundedByTheTransferIdentityRange()
+    {
+        // No hunter needs the production forecast here: the preflight itself refuses the tick whose arrivals cannot be numbered.
+        var content = Load("manufacture: [{name: ITEM_ID_A, time: 1, producedItems: {SUPPLY: 1}, transferTimes: [1]}, {name: ITEM_ID_B, time: 1, producedItems: {SUPPLY: 1}, transferTimes: [1]}]\nfacilities: [{type: ITEM_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
+        var initial = CreateSnapshot(content, "Item arrival identities") with { Time = new(1, 1, 1, 1999, 1, 59, 55) };
+        initial = initial with
+        {
+            NextIds = new Dictionary<string, int>(initial.NextIds) { ["oxcePortTransfer"] = int.MaxValue - 1 },
+            Bases = [initial.Bases[0] with
+            {
+                Facilities = [.. initial.Bases[0].Facilities, new("ITEM_ID_WORKSHOP", 1, 1, 0, 0, false, false, false)],
+                Productions = [new("ITEM_ID_A", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
+                    new("ITEM_ID_B", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
+            }],
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exhaust the transfer identity range.");
+        // One arrival fits the range: the tick runs.
+        var fits = initial with { Bases = [initial.Bases[0] with { Productions = [initial.Bases[0].Productions[0]] }] };
+        var run = CampaignState.Restore(fits, content, new SplitMix64RandomSource(81));
+        Assert.DoesNotContain(run.Execute(new AdvanceCampaignTime(1)).Events, static e => e is CampaignActionBlocked);
+        Assert.Equal(int.MaxValue - 1, Assert.Single(run.Capture().Bases[0].Transfers).Id);
     }
 
     [Theory]
@@ -3959,7 +3981,7 @@ public sealed partial class StrategicWorldHuntingTests
                 if (scripted)
                 {
                     // A scripted sale has no forecast: what the funds decide later in the hour waits for S14's mark.
-                    AssertTimeBlocked(campaign, "UFO retargeting requires shared production accounting forecasts.");
+                    AssertTimePromoted(campaign, controlAlsoMarked: true);
                     continue;
                 }
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -4501,9 +4523,9 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Theory]
-    [InlineData("production", "UFO retargeting requires production fuel-stock forecasts.")]
-    [InlineData("craft", "UFO retargeting requires production craft-consumption forecasts.")]
-    public void UnforecastHourlyStockInputsStopBeforeMutation(string source, string reason)
+    [InlineData("production")]
+    [InlineData("craft")]
+    public void UnforecastHourlyStockInputsRunOnAShadow(string source)
     {
         var overlay = "crafts: [{type: STOCK_GUARD_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, refuelItem: SUPPLY, autoPatrol: true, weapons: 1}]\n";
         overlay += source switch
@@ -4542,7 +4564,7 @@ public sealed partial class StrategicWorldHuntingTests
             Reload(content, campaign, 81, "consumption-forecast-after.sav");
             return;
         }
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), reason);
+        AssertTimePromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
 
     [Fact]

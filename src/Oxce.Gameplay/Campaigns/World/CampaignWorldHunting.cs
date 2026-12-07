@@ -11,6 +11,9 @@ internal sealed partial class CampaignWorld
 
     private void RegisterHunting(CampaignCapabilityRegistry registry)
     {
+        // The retargeting input forecast leaves what it cannot bound to a shadow run (S14).
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 2, "UFO retargeting inputs",
+            (_, _, _) => _pass.RetargetingInputsUnproven ? ForecastLimits.RetargetingInputsUnproven : null);
         registry.Timed(CampaignTimeTrigger.TenMinutes, CampaignTimeOrder.TenMinutesWorldUfoRetarget,
             "UFO hunting and escort retargeting", effects => RetargetUfos(effects, due: true));
         registry.Timed(CampaignTimeTrigger.FiveSeconds, CampaignTimeOrder.FiveSecondsWorldUfoRetarget,
@@ -167,7 +170,7 @@ internal sealed partial class CampaignWorld
             if (ufo.Status != UfoStatus.Flying || !ufo.HunterKiller && !ufo.Hunting && !ufo.Escorting) continue;
             if (ProjectHunting(ufo, CampaignTimeTrigger.FiveSeconds, due, forecastFuel: false,
                     ref work, out var projected, out var alert) is { } reason)
-                throw new InvalidOperationException(reason);
+                throw new UnsupportedTickException(reason);
             if (alert)
             {
                 if (projected.Id == 0) projected = projected with { Id = campaign.NextId("STR_UFO") };

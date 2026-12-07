@@ -218,6 +218,45 @@ internal static class StrategicWorldTestSupport
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
+    /// <summary>
+    /// Asserts that the next tick, which a forecast could not prove once (S14), runs on a shadow and is adopted: it advances,
+    /// nothing blocks it, and the adopted campaign captures and restores to the same state (a shadow adoption that dropped
+    /// or invented state would not survive the round trip). The control run strips what marks the tick (the hunters, or what
+    /// <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores.
+    /// </summary>
+    public static IReadOnlyList<ICampaignEvent> AssertTimePromoted(CampaignState campaign,
+        Func<CampaignSnapshot, CampaignSnapshot>? withoutMark = null, bool controlAlsoMarked = false)
+    {
+        var promoted = CampaignState.PromotedTicks;
+        var before = campaign.Capture();
+        // The control: the same tick with no hunter, which needs no retargeting inputs, so the tick is not marked and runs
+        // plainly. What the production and the stocks did must be the same whether or not a hunter marked the tick.
+        var control = CampaignState.Restore(withoutMark is not null ? withoutMark(before) : before with
+        {
+            World = before.World with { Ufos = [.. before.World.Ufos.Select(static ufo => ufo with { HunterKiller = false, Hunting = false })] },
+        }, campaign.Content, new SplitMix64RandomSource(1));
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        var plain = CampaignState.PromotedTicks;
+        control.Execute(new AdvanceCampaignTime(1));
+        // (A scripted sale marks the tick whether or not a hunter is there: its control is promoted too.)
+        Assert.Equal(controlAlsoMarked ? plain + 1 : plain, CampaignState.PromotedTicks);
+        var expected = control.Capture();
+        var adopted = campaign.Capture();
+        Assert.Equivalent(expected.Funds, adopted.Funds, strict: true);
+        Assert.Equivalent(expected.Incomes, adopted.Incomes, strict: true);
+        Assert.Equivalent(expected.Expenditures, adopted.Expenditures, strict: true);
+        Assert.Equivalent(expected.ResearchScores, adopted.ResearchScores, strict: true);
+        Assert.Equivalent(expected.CompletedResearch, adopted.CompletedResearch, strict: true);
+        Assert.Equivalent(expected.Bases.Select(static b => (b.Items, b.Transfers, b.Productions, b.Research)),
+            adopted.Bases.Select(static b => (b.Items, b.Transfers, b.Productions, b.Research)), strict: true);
+        var restored = CampaignState.Restore(adopted, campaign.Content, new SplitMix64RandomSource(1));
+        Assert.Equivalent(adopted, restored.Capture(), strict: true);
+        return result.Events;
+    }
+
     /// <summary>Saves, reloads and asserts that the loaded campaign is equivalent.</summary>
     public static CampaignState Reload(RuntimeContent content, CampaignState campaign, ulong seed, string name)
     {

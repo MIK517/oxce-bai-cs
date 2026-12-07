@@ -267,7 +267,7 @@ internal sealed partial class CampaignWorld
                         break;
                     }
                     if (!CanAdvanceOrdinaryWaypoint(ufo, mission, trajectory))
-                        throw new InvalidOperationException("UFO arrival changed after world preflight.");
+                        throw new UnsupportedTickException("UFO arrival changed after world preflight.");
                     var arrived = AdvanceOrdinaryWaypoint(ufo, mission, trajectory, moved);
                     if (IsSiteConversion(ufo, mission, trajectory))
                     {
@@ -594,7 +594,7 @@ internal sealed partial class CampaignWorld
             !SameTargetCoordinates(ufo.Destination, target.Longitude, target.Latitude))
             ufo = ufo with { Destination = target };
         if (!TryLiftUfo(ufo, fromSite, out var lifted, out var score))
-            throw new InvalidOperationException("UFO takeoff changed after world preflight.");
+            throw new UnsupportedTickException("UFO takeoff changed after world preflight.");
         if (score != 0) ScoreUfoActivity(ufo.Position, score, campaign.Content.RuntimeRules);
         // ufoLifting retains the landing ID until the next airborne waypoint, and
         // does not move or recharge shields in this landed branch of time5Seconds.

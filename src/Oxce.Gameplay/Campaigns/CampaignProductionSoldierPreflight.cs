@@ -10,7 +10,7 @@ public sealed partial class CampaignState
         if (!counters.TryGetValue("STR_SOLDIER", out var next))
         {
             if (ProducedCraftCounterRange("STR_SOLDIER", highest, researchCounters, ref work, out var range) is { } reason) return reason;
-            if (range.Minimum != range.Maximum) return "Craft production requires daily research identity forecasts.";
+            if (range.Minimum != range.Maximum) return ForecastLimits.RetargetingInputsUnproven;
             next = range.Maximum;
         }
         foreach (var owner in _bases)

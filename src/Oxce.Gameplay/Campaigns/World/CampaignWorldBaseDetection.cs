@@ -39,7 +39,7 @@ internal sealed partial class CampaignWorld
                 if (chance is null)
                 {
                     if (!TryBaseDetectionChance(owner, CampaignTimeTrigger.FiveSeconds, out var currentChance))
-                        throw new InvalidOperationException("Base detection changed after world preflight.");
+                        throw new UnsupportedTickException("Base detection changed after world preflight.");
                     chance = currentChance;
                 }
                 if (!Percent(chance.Value)) continue;

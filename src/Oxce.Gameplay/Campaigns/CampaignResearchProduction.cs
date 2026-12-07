@@ -587,6 +587,10 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 if (!personnelBirths && ProductionPersonnelTransferCapacity(possibleTransfers, highest, ref work) is { } arrivalReason)
                     return arrivalReason.Replace("personnel", "craft", StringComparison.Ordinal);
             }
+            // Item arrivals are numbered too: the tick that cannot number them is refused here, not found out by the execution.
+            else if (!personnelBirths && possibleTransfers != 0
+                && ItemArrivalIdentityReason(possibleTransfers, highest, ref work) is { } itemReason)
+                return itemReason;
         }
         return null;
     }
@@ -818,6 +822,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             {
                 owner.Engineers = checked(owner.Engineers + production.Assigned);
                 owner.Productions.Remove(production);
+                OfferRandomProduction(owner, production);
             }
         }
     }
@@ -1130,7 +1135,10 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         // Loaded reference saves assign transfer IDs without a matching counter, so allocation must
         // skip every existing ID exactly like the logistics and transformation paths.
         var transferId = NextTransferId();
-        _nextIds["oxcePortTransfer"] = checked(transferId + 1);
+        // A tick the forecast of the arrivals' identities did not prove (a marked one) is not bounded beforehand: the transfer that
+        // cannot be numbered stops it.
+        if (transferId == int.MaxValue) throw new UnsupportedTickException("Production arrivals exhaust the transfer identity range.");
+        _nextIds["oxcePortTransfer"] = transferId + 1;
         owner.Transfers.Add(new(transferId, hours, kind, ruleId, quantity, soldier, craft)
         {
             PreservationKey = FormattableString.Invariant($"created:{Identity.Id}:transfer:{transferId}"),

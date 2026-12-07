@@ -386,7 +386,7 @@ internal sealed partial class CampaignWorld
             var ufo = _ufos[index];
             if (ufo.Status is not (UfoStatus.Flying or UfoStatus.Landed)) continue;
             var mission = FindMission(ufo.MissionId) ??
-                throw new InvalidOperationException("UFO mission link changed after world preflight.");
+                throw new UnsupportedTickException("UFO mission link changed after world preflight.");
             if (IsInstantRetaliation(mission)) continue;
             if (craftRadars is null)
             {

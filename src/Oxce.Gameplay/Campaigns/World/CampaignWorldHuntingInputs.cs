@@ -29,14 +29,14 @@ internal sealed partial class CampaignWorld
                     fuelItems.Add(fuel);
         }
         if (researchMayChangeStocks && fuelItems.Count != 0)
-            return "UFO retargeting requires daily research fuel-stock forecasts.";
+            return ForecastLimits.RetargetingInputsUnproven;
         // Completion elsewhere can cancel held projects in this base and refund fuel.
         // Spawned items also arrive/reuse before refuelling, even for non-item-fuel craft.
         if (researchMayChangeStocks && sources.Any(craft => craft.Logistics is { Status: not "STR_OUT" } state &&
             state.Weapons.Any(weapon => weapon is { Disabled: false } &&
                 rules.CraftWeapons.GetRequiredValue(weapon.RuleId) is { Clip.Length: > 0 } weaponRule &&
                 weapon.Ammo < weaponRule.AmmoMaximum)))
-            return "UFO retargeting requires daily research ammunition-reuse forecasts.";
+            return ForecastLimits.RetargetingInputsUnproven;
 
         work += stocks.Count;
         if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
@@ -60,13 +60,13 @@ internal sealed partial class CampaignWorld
                     work += 1L + state.Weapons.Count * 4L;
                     if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
                     if (!CraftServicing.TryForecastRearmRange(state, rules, serviceStocks, out var upper))
-                        return "UFO retargeting requires stochastic craft ammunition transition forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     var lower = upper;
                     if (minimumServiceStocks is not null &&
                         (!CraftServicing.TryForecastRearmRange(state, rules, minimumServiceStocks, out lower) ||
                          lower.MissingAmmo != upper.MissingAmmo || !lower.State.Weapons.SequenceEqual(upper.State.Weapons) ||
                          (lower.State with { Weapons = upper.State.Weapons }) != upper.State))
-                        return "UFO retargeting requires stochastic shared craft ammunition forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     if (upper.Clip.Length != 0)
                     {
                         var clip = rules.Items.GetRequired(upper.Clip);
@@ -107,7 +107,7 @@ internal sealed partial class CampaignWorld
                     highest >= CampaignTimeTrigger.OneDay ? Math.Max(0, facility.BuildTime - 1) : facility.BuildTime,
                     facility.AmmoMissingReported, true, minimum);
                 if (lower.Ammo != result.Ammo || lower.MissingReported != result.MissingReported || lower.Notify != result.Notify)
-                    return "UFO retargeting requires stochastic facility ammunition forecasts.";
+                    return ForecastLimits.RetargetingInputsUnproven;
                 stocks[consumed] = maximum - result.Used;
                 var difference = stocks[consumed] - (minimum - lower.Used);
                 if (difference != 0) uncertainty[consumed] = difference;

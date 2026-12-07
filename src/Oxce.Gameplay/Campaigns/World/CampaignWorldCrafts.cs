@@ -373,7 +373,7 @@ internal sealed partial class CampaignWorld
                     var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
                     if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, campaign.Content.RuntimeRules,
                             out var capacity, out var recharge))
-                        throw new InvalidOperationException("Craft shield stats changed after world preflight.");
+                        throw new UnsupportedTickException("Craft shield stats changed after world preflight.");
                     state = CraftServicing.RechargeGeoscapeShield(state, capacity, recharge, campaign.Random);
                 }
                 if (arrival is { } reached && !_ufoIsAttackingThisTick)
@@ -383,7 +383,7 @@ internal sealed partial class CampaignWorld
                         if (!CraftLogistics.TryEffectiveSpeedMaximum(
                             campaign.Content.RuntimeRules.Crafts[craft.Rule].Value, state.Weapons,
                             campaign.Content.RuntimeRules, out var maximum))
-                            throw new InvalidOperationException("Craft speed changed after world preflight.");
+                            throw new UnsupportedTickException("Craft speed changed after world preflight.");
                         var speed = maximum / 2;
                         state = state with
                         {
@@ -584,7 +584,7 @@ internal sealed partial class CampaignWorld
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                 campaign.Content.RuntimeRules, out var speedMaximum))
-            throw new InvalidOperationException("Craft speed changed after world preflight.");
+            throw new UnsupportedTickException("Craft speed changed after world preflight.");
         var escortSpeed = 0;
         if (state.Destination is { Kind: WorldTargetKind.Craft } escort)
         {
@@ -625,9 +625,9 @@ internal sealed partial class CampaignWorld
             var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
             if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                     campaign.Content.RuntimeRules, out var speed))
-                throw new InvalidOperationException("Craft speed changed after world preflight.");
+                throw new UnsupportedTickException("Craft speed changed after world preflight.");
             if (!CanAllocateWaypointIds(1))
-                throw new InvalidOperationException("Waypoint IDs changed after world preflight.");
+                throw new UnsupportedTickException("Waypoint IDs changed after world preflight.");
             var waypointId = campaign.NextId(WorldTargetReference.WaypointType);
             var position = new WorldPosition(state.AutoPatrolLongitude, state.AutoPatrolLatitude);
             _waypoints.Add(new WaypointSnapshot(waypointId, position.Longitude, position.Latitude));

@@ -52,7 +52,7 @@ internal sealed partial class CampaignWorld
                 if (!units && !dormant) continue;
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var maximum))
-                    throw new InvalidOperationException("UFO site follower speed changed after world preflight.");
+                    throw new UnsupportedTickException("UFO site follower speed changed after world preflight.");
                 owner.Crafts[index] = craft with
                 { Logistics = SetDestination(state, maximum, units ? target : BaseReference(owner)) };
             }

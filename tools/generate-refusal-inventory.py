@@ -117,6 +117,10 @@ OVERRIDES = {
     "A promoted tick's state could not be adopted.": 'invariant',
     'A promoted tick that starts an interception cannot be adopted yet.': 'restriction',
     'A promoted tick that opens the base defense window cannot be adopted yet.': 'restriction',
+    # Phase 7 branch 8 S14: a production rule with a negative value is content the reference reads without checking, and the
+    # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
+    'Production rule contains an unsupported negative value.': 'input',
+    'Item flight fuel refunds require a positive refuel rate.': 'input',
 }
 
 # The family that owns each named restriction (Phase 7 branch 8 S12; plan rows S13-S18): the first pattern that matches the
