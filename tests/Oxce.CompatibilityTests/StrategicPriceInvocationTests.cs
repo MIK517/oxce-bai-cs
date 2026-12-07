@@ -31,15 +31,25 @@ public sealed class StrategicPriceInvocationTests
         Assert.Equal(first.Single(row => row.RuleId == "PRICE_CACHE_B").UnitCost, scripted.UnitCost);
     }
 
+    [Fact]
+    public void ModOffsetBindingsRunInAPriceScriptAsTheBattleScriptsRunThem()
+    {
+        // The content has no shared sprite set, so the index moves by the named mod's offset (a mod no list names is added as it stands).
+        var content = Load(false, "var int moved 5; rules.getSpriteOffsetBasebits moved 1000; set cost_current moved; return cost_current;");
+        var row = PriceRows(Campaign(content)).Single(row => row.RuleId == "PRICE_CACHE_A");
+        Assert.Null(row.UnavailableReason);
+        Assert.Equal(1005, row.UnitCost);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void UnsupportedBindingIsRefusedEveryTime(bool global)
     {
-        var content = Load(global, "rules.getSpriteOffsetBasebits cost_current 0; return cost_current;");
+        var content = Load(global, "var ptr RuleArmor armor null; var int value; armor.getArmor value 0; return cost_current;");
         var campaign = Campaign(content);
         for (var attempt = 0; attempt < 2; attempt++)
-            Assert.Equal("Price script requires unsupported binding RuleMod.getSpriteOffsetBasebits.",
+            Assert.Equal("Price script requires unsupported binding RuleArmor.getArmor.",
                 PriceRows(campaign).Single(row => row.RuleId == "PRICE_CACHE_A").UnavailableReason);
     }
 
@@ -48,10 +58,23 @@ public sealed class StrategicPriceInvocationTests
     [InlineData(true, "Price event failed: ")]
     public void FailureWordingFollowsTheInvocationKind(bool global, string prefix)
     {
-        var content = Load(global, "div cost_current 0; return cost_current;");
+        // The step bound is the failure left: a zero divisor ends the program and the price goes on (the reference's error rule).
+        var content = Load(global, "loop var i 2147483647; add cost_current 0; end; return cost_current;");
         var campaign = Campaign(content);
         for (var attempt = 0; attempt < 2; attempt++)
             Assert.StartsWith(prefix, PriceRows(campaign).Single(row => row.RuleId == "PRICE_CACHE_B").UnavailableReason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AZeroDivisorEndsTheProgramAndTheQuoteKeepsItsRegisters(bool global)
+    {
+        var baseline = PriceRows(Campaign(Load(global, "return cost_current;"))).Single(row => row.RuleId == "PRICE_CACHE_B");
+        var content = Load(global, "add cost_current 5; div cost_current 0; add cost_current 100; return cost_current;");
+        var row = PriceRows(Campaign(content)).Single(row => row.RuleId == "PRICE_CACHE_B");
+        Assert.Null(row.UnavailableReason);
+        Assert.Equal(baseline.UnitCost + 5, row.UnitCost);
     }
 
     private static RuntimeContent Load(bool global, string code)

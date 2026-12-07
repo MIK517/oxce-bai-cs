@@ -307,8 +307,9 @@ public sealed class StrategicMonthlyCycleTests
               - type: COUNTRY
                 scripts:
                   newMonthCountry: |
-                    var int offset;
-                    rules.getSoundOffsetGeo offset 1;
+                    var ptr RuleArmor armor null;
+                    var int value;
+                    armor.getArmor value 0;
                     return;
             """, extraRulesAfterOverlays: true);
         var snapshot = CreateSnapshot(content, "Unsupported country script") with { Time = MonthEnd };
@@ -318,7 +319,56 @@ public sealed class StrategicMonthlyCycleTests
         var result = campaign.Execute(new AdvanceCampaignTime(1));
 
         Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
-        Assert.Equal("Country script requires unsupported binding RuleMod.getSoundOffsetGeo.",
+        Assert.Equal("Country script requires unsupported binding RuleArmor.getArmor.",
+            Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
+    [Fact]
+    public void AZeroDivisorEndsACountryScriptWithItsOutputsStanding()
+    {
+        // Script.cpp's executeBase logs the invalid operation and returns: the pact set before it stands, the set after it never runs.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            countries:
+              - type: COUNTRY
+                scripts:
+                  newMonthCountry: |
+                    set formPact 1;
+                    div fundingChange 0;
+                    set formPact 0;
+                    return;
+            defeatScore: -100000
+            """, extraRulesAfterOverlays: true);
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Country zero divisor") with { Time = MonthEnd }, content,
+            new SplitMix64RandomSource(5));
+
+        var report = Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<MonthlyReportReady>()).Report;
+
+        Assert.True(Assert.Single(campaign.Capture().Countries).Pact);
+        Assert.Equal(["COUNTRY"], report.SignedPacts);
+    }
+
+    [Fact]
+    public void ACountryScriptMeetingTheStepBoundRefusesTheMonthBeforeAnythingChanges()
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            countries:
+              - type: COUNTRY
+                scripts:
+                  newMonthCountry: |
+                    loop var i 2147483647;
+                      add fundingChange 0;
+                    end;
+                    return;
+            """, extraRulesAfterOverlays: true);
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Country step bound") with { Time = MonthEnd }, content,
+            new SplitMix64RandomSource(5));
+        var before = campaign.Capture();
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        Assert.Equal("Country script failed: Script execution exceeded the 1000000-step limit..",
             Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }

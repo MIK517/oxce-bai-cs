@@ -86,29 +86,6 @@ public sealed class StrategicWorldDetectionBoundedQueriesTests
             "damage.getDamageToHealth value power; if neq value 0; return DETECTION_NONE 0; end; ";
     }
 
-    [Fact]
-    public void NullableDynamicReceiversRetainUnknownRangesAndResourceLimits()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-detection-scripts");
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"]);
-        foreach (var nullable in new[] { false, true })
-        {
-            var code = "var ptr Ufo source null; var int power; " +
-                (nullable ? "if eq already_tracked 0; set source ufo; end; " : "") + "source.getDamage power; return;";
-            var compiled = ScriptCompiler.Compile(code, ScriptParserDefinition.FromCatalog("detectUfoFromBase"));
-            Assert.True(compiled.Succeeded);
-            var program = compiled.Program!;
-            var visits = Enumerable.Repeat(1, program.Instructions.Count).ToArray();
-            var references = WorldDetectionReferenceForecast.Build(program, content.RuntimeRules, visits, 10000)!;
-            var forecast = WorldDetectionScalarForecast.Build(program, content.RuntimeRules, references, visits, 10000)!;
-            var call = program.Instructions.Select((instruction, index) => (instruction, index)).Single(pair =>
-                (CoreScriptOperation)pair.instruction.Operation.Value == CoreScriptOperation.HostCall &&
-                program.Bindings.Single(binding => binding.Id.Value == pair.instruction.Operands[0].Scalar).Name == "Ufo.getDamage");
-            Assert.Equal(nullable ? WorldDetectionScalarRanges.Full : (0, 0), forecast.At(call.index + 1, call.instruction.Operands[2]));
-            Assert.Null(WorldDetectionScalarForecast.Build(program, content.RuntimeRules, references, visits, 1));
-            Assert.Null(WorldDetectionReferenceForecast.Build(program, content.RuntimeRules, visits, 1));
-        }
-    }
 
     [Theory]
     [InlineData(false)]
@@ -127,24 +104,4 @@ public sealed class StrategicWorldDetectionBoundedQueriesTests
             "items: [{type: CALLER_RANGE_QUERY, damageAlter: {ToHealth: 1}}]");
     }
 
-    [Fact]
-    public void CallerDomainsCoverGlobeEndpointsAndDoNotConstrainMutableInputsOrOutputs()
-    {
-        using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world");
-        foreach (var row in TestFixtures.Rows(oracle.RootElement, "distances")) Assert.InRange(row[3].GetInt32(), 0, 10800);
-        foreach (var longitude in new[] { 0.0, 0.2, Math.PI, 2 * Math.PI - 0.001 })
-            foreach (var latitude in new[] { -Math.PI / 2, 0.0, Math.PI / 2 })
-                Assert.InRange(WorldGeometry.XcomDistance(WorldGeometry.Distance(new WorldPosition(0.0, 0.0), longitude, latitude)), 0, 10800);
-        Assert.Equal((0, 10800), WorldDetectionBoundedQueries.CallerRange("detectUfoFromBase", "distance"));
-        Assert.Equal((0, 1), WorldDetectionBoundedQueries.CallerRange("detectUfoFromCraft", "already_tracked"));
-        Assert.Equal(WorldDetectionScalarRanges.Full, WorldDetectionBoundedQueries.CallerRange("detectUfoFromBase", "radar_total_strength"));
-        Assert.Equal(WorldDetectionScalarRanges.Full, WorldDetectionBoundedQueries.CallerRange("Probe", "distance"));
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"]);
-        var program = ScriptCompiler.Compile("return;", new ScriptParserDefinition("detectUfoFromBase", ["distance"])).Program!;
-        var references = WorldDetectionReferenceForecast.Build(program, content.RuntimeRules, [1], 1000)!;
-        var scalars = WorldDetectionScalarForecast.Build(program, content.RuntimeRules, references, [1], 1000)!;
-        Assert.Equal(WorldDetectionScalarRanges.Full, scalars.At(0, ScriptOperand.Register(program.Registers[0].Offset)));
-        Assert.Equal((0, WorldAltitudes.All.Count - 1), WorldDetectionBoundedQueries.Range("Ufo.getAltitude"));
-        foreach (var status in Enum.GetValues<UfoStatus>()) Assert.InRange((int)status, 0, WorldDetectionBoundedQueries.Range("Ufo.getStatus")!.Value.Max);
-    }
 }

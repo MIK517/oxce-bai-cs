@@ -81,6 +81,10 @@ public sealed partial class CampaignState
                 if (work > ForecastLimits.Work) return StockWorkReason;
                 var personnel = rule.SpawnedPersonType.Length != 0;
                 var craftDelay = rule.TransferTimes.Count > 2 && rule.TransferTimes[2] > 0;
+                // A sold output whose price is scripted has no forecast (S13): its proceeds are uncertain, so what the funds
+                // decide later in the hour is refused, as after a random output.
+                var scriptedSale = project.Sell && rule.ProducedMaterials.Any(material =>
+                    material.Item is { } sold && PriceInvocationFor(material.Id, rules.Items[sold].Value, false) is not null);
                 var supported = deterministicRandom;
                 if (!supported)
                 {
@@ -116,13 +120,14 @@ public sealed partial class CampaignState
                 if (!final && uncertainStocks && rule.RequiredMaterials.Any(material => material.Quantity > 0))
                     return "UFO retargeting requires shared production material forecasts.";
                 if (personnel && uncertainPersonnel) return "UFO retargeting requires shared production personnel forecasts.";
+                if (scriptedSale && rule.Cost > 0 && !final) return "UFO retargeting requires shared production accounting forecasts.";
                 var completed = 0;
                 for (; completed < requested;)
                 {
                     if (++work > ForecastLimits.Work) return StockWorkReason;
                     if (project.Sell)
                     {
-                        if (ForecastProductionSale(rule, highest, ref accounting, ref work) is { } saleReason) return saleReason;
+                        if (!scriptedSale && ForecastProductionSale(rule, ref accounting, ref work) is { } saleReason) return saleReason;
                     }
                     else if (ForecastProductionItemOutputs(owner.Id, rule, crafts, stocks, ref work) is { } outputReason) return outputReason;
                     foreach (var material in rule.ProducedMaterials)
@@ -205,6 +210,7 @@ public sealed partial class CampaignState
                     }
                     accounting = nextAccounting;
                 }
+                uncertainAccounting |= scriptedSale;
                 planned.Add((owner, project, completed, randomItems));
                 if (personnel) transfers += completed;
                 if (craftDelay) transfers += completed * (long)rule.ProducedMaterials.Where(material => material.Craft is not null).Sum(material => material.Quantity);
@@ -290,21 +296,16 @@ public sealed partial class CampaignState
         return null;
     }
 
-    private string? ForecastProductionSale(RuntimeManufactureRule rule, CampaignTimeTrigger highest, ref AccountingState accounting, ref long work)
+    private string? ForecastProductionSale(RuntimeManufactureRule rule, ref AccountingState accounting, ref long work)
     {
         var rules = _content.RuntimeRules;
-        var daily = highest >= CampaignTimeTrigger.OneDay;
-        if (daily && DaysPassed == int.MaxValue) return ForecastLimits.ProductionPriceDaysRange;
-        var forecast = new PriceForecastContext(Time.Advance(out _), DaysPassed + (daily ? 1 : 0), daily, work);
         foreach (var material in rule.ProducedMaterials)
         {
             if (++work > ForecastLimits.Work) return StockWorkReason;
             if (material.Item is not { } item) continue;
             var itemRule = rules.Items[item].Value;
-            forecast.Work = work;
-            var price = ItemPrice(rules.Items.GetExternalId(item), itemRule, false, out var unavailable, forecast);
-            work = forecast.Work;
-            if (unavailable is not null) return unavailable;
+            // Only unscripted prices reach here (the caller treats a scripted one as uncertain).
+            var price = ItemPrice(rules.Items.GetExternalId(item), itemRule, false, out _);
             if (!TryStageAccounting(checked((long)price * material.Quantity), accounting, out var next))
                 return ForecastLimits.ProductionAccountingRange;
             accounting = next;

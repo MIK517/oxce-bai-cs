@@ -1,3 +1,5 @@
+using Oxce.Gameplay.Battles;
+using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Api;
 using Oxce.Scripting.Runtime;
@@ -12,7 +14,7 @@ internal sealed partial class CampaignWorld
     private int _detectionDamageMaximum;
 
     internal bool DetectionBindingSupported(ScriptBindingDeclaration binding) =>
-        DetectionValueSet(binding) || WorldDetectionItemQueries.Supports(binding.Name) || WorldDetectionDamageQueries.Supports(binding.Name) || DetectionBindingNameSupported(binding.Name) || WorldDetectionRuleQueries.Supports(binding.Name) || WorldDetectionArmorLinks.Supports(binding.Name) || DetectionInventoryRole(binding.Name) is not null || DetectionUnitRuleStat(binding.Name).Key is not null || DetectionCraftStatKey(binding.Name) is not null || DetectionUfoStatIndex(binding.Name) >= 0 || DetectionTagSupported(binding);
+        DetectionValueSet(binding) || WorldDetectionItemQueries.Supports(binding.Name) || WorldDetectionDamageQueries.Supports(binding.Name) || DetectionBindingNameSupported(binding.Name) || WorldDetectionRuleQueries.Supports(binding.Name) || WorldDetectionArmorLinks.Supports(binding.Name) || DetectionInventoryRole(binding.Name) is not null || ResourceOffsetBinding(binding.Name) || DetectionUnitRuleStat(binding.Name).Key is not null || DetectionCraftStatKey(binding.Name) is not null || DetectionUfoStatIndex(binding.Name) >= 0 || DetectionTagSupported(binding);
 
     private static bool DetectionValueSet(ScriptBindingDeclaration binding) =>
         binding.Name == "set" && binding.Parameters.Count == 2 &&
@@ -49,7 +51,29 @@ internal sealed partial class CampaignWorld
         "RuleResearch.getNeededItem" or "RuleResearch.getCost" or "RuleResearch.getPoints" or "RuleResearch.getLookup" ||
         CampaignTimeScriptValues.Supports(name);
 
-    private static string? DetectionInventoryRole(string name) => WorldDetectionReferenceForecast.InventoryRole(name);
+    internal static string? DetectionInventoryRole(string name) => name switch
+    {
+        "RuleMod.getRuleInventoryRightHand" => "STR_RIGHT_HAND",
+        "RuleMod.getRuleInventoryLeftHand" => "STR_LEFT_HAND",
+        "RuleMod.getRuleInventoryBackpack" => "STR_BACK_PACK",
+        "RuleMod.getRuleInventoryBelt" => "STR_BELT",
+        "RuleMod.getRuleInventoryGround" => "STR_GROUND",
+        _ => null,
+    };
+
+    /// <summary>Whether a name is one of the eight <c>RuleMod</c> sound and sprite offset bindings (<c>Mod.cpp:6716-6723</c>), which every parser binds.</summary>
+    internal static bool ResourceOffsetBinding(string name) =>
+        name.StartsWith("RuleMod.get", StringComparison.Ordinal) && BattleScriptBindings.OffsetSets.ContainsKey(name[8..]);
+
+    /// <summary>What an offset binding answers for an index and the mod its second argument names, from the content's resources as the battle scripts read them.</summary>
+    internal static int ResourceOffset(RuntimeContent content, string name, int index, int mod)
+    {
+        var tags = ScriptTagTable.For(content);
+        return BattleScriptBindings.OffsetOf(name[8..], tags.Catalog, tags.Resources.SharedSoundCounts, tags.Resources.SharedSpriteCounts, tags.Resources.ModOffsets, index, mod);
+    }
+
+    /// <summary>The reference converts a float or double that does not fit an int as x86 does: to the lowest int.</summary>
+    internal static int DetectionInt(double value) => double.IsFinite(value) && value >= int.MinValue && value <= int.MaxValue ? (int)value : int.MinValue;
 
     private ScriptBindingResult InvokeDetectionBinding(ScriptBindingDeclaration binding, Span<ScriptRuntimeValue> args)
     {
@@ -63,18 +87,14 @@ internal sealed partial class CampaignWorld
         var receiver = args[0].Reference;
         if (name == "RuleDamageType.getRandomDamage")
         {
-            if (args[0].Reference is not null && args[3].Reference is not null)
-                throw new InvalidOperationException("Detection random damage was not preflighted.");
-            args[1] = ScriptRuntimeValue.FromScalar(0);
+            args[1] = ScriptRuntimeValue.FromScalar(WorldDetectionDamageQueries.RandomDamage("Detection", args[0].Reference, args[3].Reference));
             return ScriptBindingResult.Success;
         }
         if (WorldDetectionDamageQueries.Supports(name))
         {
             var value = receiver is RuntimeItemDamageRule queryRule
                 ? WorldDetectionDamageQueries.Result(name, queryRule, args.Length > 2 ? args[2].Scalar : 0) : 0;
-            if (!WorldDetectionDamageQueries.InIntegerRange(value))
-                throw new InvalidOperationException("Detection damage query was not preflighted.");
-            args[1] = ScriptRuntimeValue.FromScalar((int)value);
+            args[1] = ScriptRuntimeValue.FromScalar(DetectionInt(value));
             return ScriptBindingResult.Success;
         }
         if (WorldDetectionRuleQueries.Supports(name))
@@ -112,8 +132,10 @@ internal sealed partial class CampaignWorld
             case "RuleInventory.getMoveToCost":
                 args[1] = ScriptRuntimeValue.FromScalar(receiver is RuntimeInventoryRule sourceInventory
                     ? ReferenceEquals(sourceInventory, args[2].Reference) ? 0
-                        : args[2].Reference is RuntimeInventoryRule targetInventory ? sourceInventory.Costs[targetInventory.Id]
-                        : throw new InvalidOperationException("Detection inventory destination was not preflighted.") : 0);
+                        : args[2].Reference is RuntimeInventoryRule targetInventory
+                            ? sourceInventory.Costs.TryGetValue(targetInventory.Id, out var moveCost) ? moveCost
+                            : throw new UnsupportedTickException($"Detection inventory movement requires missing cost {sourceInventory.Id} -> {targetInventory.Id}.")
+                        : throw new UnsupportedTickException("Detection inventory movement requires a nonnull destination.") : 0);
                 break;
             case "Ufo.getRules":
             case "Ufo.getRuleUfo":
@@ -143,8 +165,18 @@ internal sealed partial class CampaignWorld
             case "RuleUnit.getCivilianRecoveryItemType":
                 args[1] = ScriptRuntimeValue.FromReference(receiver is RuntimeUnitRule { CivilianRecoveryItem: { } recovery } ? rules.Items[recovery].Value : null);
                 break;
+            case "RuleMod.getSoundOffsetBattle":
+            case "RuleMod.getSoundOffsetGeo":
+            case "RuleMod.getSpriteOffsetBasebits":
+            case "RuleMod.getSpriteOffsetBigobs":
+            case "RuleMod.getSpriteOffsetFloorob":
+            case "RuleMod.getSpriteOffsetHandob":
+            case "RuleMod.getSpriteOffsetHit":
+            case "RuleMod.getSpriteOffsetSmoke":
+                args[1] = ScriptRuntimeValue.FromScalar(receiver is RuntimeRuleCatalog ? ResourceOffset(campaign.Content, name, args[1].Scalar, args[2].Scalar) : 0);
+                break;
             case "RuleMod.getSmokeReduction":
-                if (receiver is not RuntimeRuleCatalog) throw new InvalidOperationException("Smoke receiver was not preflighted.");
+                if (receiver is not RuntimeRuleCatalog) { args[1] = ScriptRuntimeValue.FromScalar(0); break; }
                 args[1] = ScriptRuntimeValue.FromScalar(unchecked(args[1].Scalar * rules.Campaign.MaximumViewDistance) / 60);
                 break;
             case "RuleMod.getRuleInventoryRightHand":
@@ -153,7 +185,8 @@ internal sealed partial class CampaignWorld
             case "RuleMod.getRuleInventoryBelt":
             case "RuleMod.getRuleInventoryGround":
                 args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null :
-                    rules.Inventories.GetRequiredValue(DetectionInventoryRole(name)!));
+                    rules.Inventories.TryGet(DetectionInventoryRole(name)!, out var roleHandle) ? rules.Inventories[roleHandle].Value
+                        : throw new UnsupportedTickException($"Detection script requires missing inventory {DetectionInventoryRole(name)}."));
                 break;
             case "RuleMod.getRuleInventory":
                 args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null : DetectionRule(rules.Inventories, args[2].Text));
@@ -239,7 +272,7 @@ internal sealed partial class CampaignWorld
             case "Ufo.getStatus": return (int)ufo.Status;
             case "Ufo.getDamage": return ufo.Damage;
             case "Ufo.getDamageMax": return _detectionDamageMaximum;
-            case "Ufo.getDamagePercentage": return (int)Math.Floor((double)ufo.Damage / _detectionDamageMaximum * 100);
+            case "Ufo.getDamagePercentage": return DetectionInt(Math.Floor((double)ufo.Damage / _detectionDamageMaximum * 100));
             case "Ufo.getDetected": return ufo.Detected ? 1 : 0;
             case "Ufo.getHyperDetected": return ufo.HyperDetected ? 1 : 0;
             case "Ufo.getShield": return ufo.Shield;
@@ -268,19 +301,19 @@ internal sealed partial class CampaignWorld
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         if (name is "Craft.getDamageMax" or "Craft.getDamagePercentage")
         {
-            var maximum = checked((int)DetectionCraftStat(rule, craft.Logistics, "damageMax"));
+            var maximum = unchecked((int)DetectionCraftStat(rule, craft.Logistics, "damageMax"));
             return name == "Craft.getDamageMax" ? maximum :
-                (int)Math.Floor((double)(craft.Logistics?.Damage ?? 0) / maximum * 100);
+                DetectionInt(Math.Floor((double)(craft.Logistics?.Damage ?? 0) / maximum * 100));
         }
         if (name is "Craft.getShieldMax" or "Craft.getShieldPercentage")
         {
-            var maximum = checked((int)DetectionCraftStat(rule, craft.Logistics, "shieldCapacity"));
+            var maximum = unchecked((int)DetectionCraftStat(rule, craft.Logistics, "shieldCapacity"));
             return name == "Craft.getShieldMax" ? maximum : maximum == 0 ? 0 :
                 unchecked((craft.Logistics?.Shield ?? 0) * 100) / maximum;
         }
         var key = DetectionCraftStatKey(name)
             ?? throw new InvalidOperationException("Detection craft provider was not preflighted.");
-        return checked((int)DetectionCraftStat(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
+        return unchecked((int)DetectionCraftStat(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
             craft.Logistics, key));
     }
 

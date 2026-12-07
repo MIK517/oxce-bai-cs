@@ -1,5 +1,6 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -158,29 +159,6 @@ public sealed class StrategicWorldDetectionItemRulesTests
                 $"damageAlter: {{ToHealth: {row[1].GetRawText()}}}", fromCraft);
     }
 
-    [Theory]
-    [InlineData("getDamageToHealth", "ToHealth: 1", "2147483647", "integer range")]
-    [InlineData("getDamageToHealth", "ToHealth: 1e100", "1", "integer range")]
-    [InlineData("getArmorEffectiveness", "ArmorEffectiveness: 1e100", "", "integer range")]
-    [InlineData("getDamageToHealth", "ToHealth: 1", "detection_chance", "bounded power forecast")]
-    public void UnsafeDamageQueriesStopBeforeTickMutation(string reader, string fields, string power, string reason)
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            items:
-              - type: ITEM_DAMAGE_GUARD
-                damageAlter: { {{fields}} }
-            ufos:
-              - type: UFO_DAMAGE_GUARD
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: 'var ptr RuleItem item; var ptr RuleDamageType damage; rules.getRuleItem item "ITEM_DAMAGE_GUARD"; item.getDamageType damage; damage.{{reader}} detection_chance {{power}}; return;'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_DAMAGE_GUARD", 2200);
-        AssertTimeBlocked(campaign, reason == "integer range"
-            ? "Detection damage query exceeds the supported integer range."
-            : "Detection damage conversion requires a bounded power forecast.");
-    }
 
     [Theory]
     [InlineData(false)]
@@ -223,46 +201,7 @@ public sealed class StrategicWorldDetectionItemRulesTests
             "damageAlter: {ToHealth: 0.5}", fromCraft, additionalItems: UnsafeUnrelatedItem);
     }
 
-    [Theory]
-    [InlineData("var int power 39; set power 2147483647;")]
-    [InlineData("var int power 39; var int source 2147483647; swap power source;")]
-    [InlineData("var int power 39; var int source; set source 2147483647; set power source;")]
-    [InlineData("var int power 39; add power detection_chance;")]
-    public void ScalarReassignmentAndUnknownArithmeticCannotEscapeDamageBounds(string assignments)
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            items:
-              - type: ITEM_DAMAGE_GUARD
-            ufos:
-              - type: UFO_DAMAGE_GUARD
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: 'var ptr RuleItem item; var ptr RuleDamageType damage; {{assignments}} rules.getRuleItem item "ITEM_DAMAGE_GUARD"; item.getDamageType damage; damage.getDamageToHealth detection_chance power; return;'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_DAMAGE_GUARD", 2200);
-        AssertTimeBlocked(campaign, assignments.Contains("add", StringComparison.Ordinal)
-            ? "Detection damage conversion requires a bounded power forecast."
-            : "Detection damage query exceeds the supported integer range.");
-    }
 
-    [Fact]
-    public void ProfileReassignmentThroughAliasesIncludesEveryPossibleWrite()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            items:
-              {{UnsafeUnrelatedItem.ReplaceLineEndings("\n  ")}}
-              - type: ITEM_DAMAGE_GUARD
-            ufos:
-              - type: UFO_DAMAGE_GUARD
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: 'var ptr RuleItem item; var ptr RuleItem unsafe_item; var ptr RuleDamageType damage; var ptr RuleDamageType copy; rules.getRuleItem item "ITEM_DAMAGE_GUARD"; item.getDamageType damage; set copy damage; rules.getRuleItem unsafe_item "ITEM_UNSAFE"; unsafe_item.getDamageType damage; set copy damage; copy.getDamageToHealth detection_chance 39; return;'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_DAMAGE_GUARD", 2200);
-        AssertTimeBlocked(campaign, "Detection damage query exceeds the supported integer range.");
-    }
 
     [Theory]
     [InlineData(false)]
@@ -295,21 +234,6 @@ public sealed class StrategicWorldDetectionItemRulesTests
             additionalItems: "- type: STR_NONE\n  damageAlter: {ToHealth: 1e100}");
     }
 
-    [Fact]
-    public void DamageForecastWorkBudgetStopsBeforeCandidateExpansion()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"]);
-        var parser = Oxce.Scripting.Compilation.ScriptParserDefinition.FromCatalog("detectUfoFromBase");
-        var compiled = Oxce.Scripting.Compilation.ScriptCompiler.Compile(
-            "var ptr RuleItem item; var ptr RuleDamageType damage; rules.getRuleItem item \"SUPPLY\"; " +
-            "item.getDamageType damage; damage.getDamageToHealth detection_chance 39; return;", parser).Program!;
-        var visits = Enumerable.Repeat(1, compiled.Instructions.Count).ToArray();
-        Assert.Null(Oxce.Gameplay.Campaigns.World.WorldDetectionDamageQueries.UnavailableReason(
-            compiled, content.RuntimeRules, visits, 1000));
-        Assert.Equal("Detection damage query forecast exceeds the supported work limit.",
-            Oxce.Gameplay.Campaigns.World.WorldDetectionDamageQueries.UnavailableReason(
-                compiled, content.RuntimeRules, visits, 3));
-    }
 
     private const string UnsafeUnrelatedItem = """
         - type: ITEM_UNSAFE
@@ -399,25 +323,6 @@ public sealed class StrategicWorldDetectionItemRulesTests
             "power: 39\ndamageAlter: {ToHealth: 0.5}", fromCraft);
     }
 
-    [Fact]
-    public void LoopCarriedPowerOverflowStopsBeforeTickMutation()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
-            items:
-              - type: SAFE_POWER
-                power: 39
-              - type: UNSAFE_POWER
-                power: 2147483647
-            ufos:
-              - type: UFO_POWER_GUARD
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: 'var ptr RuleItem item; var ptr RuleItem alternate; var ptr RuleDamageType damage; var int power; rules.getRuleItem item "SAFE_POWER"; rules.getRuleItem alternate "UNSAFE_POWER"; item.getDamageType damage; item.getPower power; loop var i 2; damage.getDamageToHealth detection_chance power; alternate.getPower power; end; return;'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_POWER_GUARD", 2200);
-        AssertTimeBlocked(campaign, "Detection damage query exceeds the supported integer range.");
-    }
 
     [Theory]
     [InlineData(false)]
@@ -431,29 +336,6 @@ public sealed class StrategicWorldDetectionItemRulesTests
             "", fromCraft);
     }
 
-    [Fact]
-    public void ScalarForecastReservesWorkAndReadsItemPowerAtTheCall()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], "items: [{type: POWER_QUERY, power: 39}]");
-        var parser = Oxce.Scripting.Compilation.ScriptParserDefinition.FromCatalog("detectUfoFromBase");
-        var program = Oxce.Scripting.Compilation.ScriptCompiler.Compile(
-            "var ptr RuleItem item; var ptr RuleDamageType damage; var int power; var int value; " +
-            "rules.getRuleItem item \"POWER_QUERY\"; item.getDamageType damage; item.getPower power; " +
-            "damage.getDamageToHealth value power; return;", parser).Program!;
-        var visits = Enumerable.Repeat(1, program.Instructions.Count).ToArray();
-        var references = Oxce.Gameplay.Campaigns.World.WorldDetectionReferenceForecast.Build(
-            program, content.RuntimeRules, visits, 1000)!;
-        var forecast = Oxce.Gameplay.Campaigns.World.WorldDetectionScalarForecast.Build(
-            program, content.RuntimeRules, references, visits, 1000)!;
-        var query = program.Instructions.Select((instruction, index) => (instruction, index))
-            .Single(pair => pair.instruction.Operands.Count > 0 &&
-                pair.instruction.Operands[0].Kind == Oxce.Scripting.Compilation.ScriptOperandKind.Binding &&
-                program.Bindings.Any(binding => binding.Id.Value == pair.instruction.Operands[0].Scalar &&
-                    binding.Name == "RuleDamageType.getDamageToHealth"));
-        Assert.Equal((39, 39), forecast.At(query.index, query.instruction.Operands[3]));
-        Assert.Null(Oxce.Gameplay.Campaigns.World.WorldDetectionScalarForecast.Build(
-            program, content.RuntimeRules, references, visits, 8));
-    }
 
     [Theory]
     [InlineData(false)]
@@ -616,6 +498,38 @@ public sealed class StrategicWorldDetectionItemRulesTests
             "if eq contact null; return DETECTION_NONE 0; end; " +
             "if neq value 19; return DETECTION_NONE 0; end; return DETECTION_RADAR 100;",
             "damageAlter: {ToHealth: 0.5}", fromCraft);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DamageConversionsThatDoNotFitAnIntReadAsX86ConvertsThem(bool fromCraft)
+    {
+        // The reference converts the float with a plain cast: out of range it reads as the lowest int and the script goes on.
+        foreach (var (method, fields, power) in new[]
+        {
+            ("getDamageToHealth", "ToHealth: 1", "2147483647"),
+            ("getDamageToHealth", "ToHealth: 1e100", "1"),
+            ("getArmorEffectiveness", "ArmorEffectiveness: 1e100", ""),
+            ("getDamageToHealth", "ToHealth: -2", "2147483647"),
+        })
+            RunItemScript("var ptr RuleItem item; var ptr RuleDamageType damage; var int value; var int lowest -2147483647; " +
+                $"rules.getRuleItem item \"ITEM_READ\"; item.getDamageType damage; damage.{method} value {power}; sub lowest 1; " +
+                "if eq value lowest; return DETECTION_RADAR 100; end; return DETECTION_NONE 0;", $"damageAlter: {{{fields}}}", fromCraft);
+        RunItemScript("var ptr RuleItem item; var ptr RuleDamageType damage; var int value; rules.getRuleItem item \"ITEM_READ\"; " +
+            "item.getDamageType damage; damage.getDamageToHealth value 100; if eq value 50; return DETECTION_RADAR 100; end; return DETECTION_NONE 0;",
+            "damageAlter: {ToHealth: 0.5}", fromCraft);
+    }
+
+    [Fact]
+    public void RandomDamageReadsZeroWithoutAProfileOrAStateAndRefusesWithBoth()
+    {
+        // A state exists only through GeoscapeGame.getRandomState, which no strategic script can reach: the refusal is the helper's.
+        Assert.Equal(0, WorldDetectionDamageQueries.RandomDamage("Detection", null, new object()));
+        Assert.Equal(0, WorldDetectionDamageQueries.RandomDamage("Detection", new object(), null));
+        Assert.Equal(0, WorldDetectionDamageQueries.RandomDamage("Detection", null, null));
+        Assert.Equal("Detection random damage requires a null profile or null state.",
+            Assert.Throws<UnsupportedTickException>(() => WorldDetectionDamageQueries.RandomDamage("Detection", new object(), new object())).Reason);
     }
 
     private static void RunItemScript(string code, string fields, bool fromCraft, string extra = "", string additionalItems = "")

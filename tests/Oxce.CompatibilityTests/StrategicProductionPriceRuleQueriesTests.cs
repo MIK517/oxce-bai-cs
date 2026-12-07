@@ -17,17 +17,17 @@ public sealed partial class StrategicProductionPriceMetadataTests
         var fields = "";
         var code = "var ptr RuleSoldier soldier; var ptr RuleSoldier absentSoldier null; var ptr RuleSoldier same; " +
             "var ptr RuleArmor armor; var ptr RuleArmor absentArmor null; var int value; rules.getRuleSoldier soldier \"PRICE_SOLDIER\"; " +
-            "rules.getRuleSoldier same \"PRICE_SOLDIER\"; if neq same soldier; div cost_current 0; end; " +
+            "rules.getRuleSoldier same \"PRICE_SOLDIER\"; if neq same soldier; set cost_current 3; return cost_current; end; " +
             "rules.getRuleArmor armor \"PRICE_STAT_ARMOR\"; soldier.getTag value Tag.PRICE_SOLDIER_TAG; " +
-            "if neq value -7; div cost_current 0; end; absentSoldier.getTag value Tag.PRICE_SOLDIER_TAG; if neq value 0; div cost_current 0; end; ";
+            "if neq value -7; set cost_current 3; return cost_current; end; absentSoldier.getTag value Tag.PRICE_SOLDIER_TAG; if neq value 0; set cost_current 3; return cost_current; end; ";
         for (var group = 0; group < rows.Length; group++)
         {
             Assert.Equal(12, rows[group].EnumerateObject().Count());
             fields += $"    {yaml[group]}: {{" + string.Join(", ", rows[group].EnumerateObject().Select(field =>
                 $"{StatField(field.Name[(field.Name.IndexOf('.') + 1)..])}: {field.Value.GetInt32()}")) + "}\n";
             foreach (var field in rows[group].EnumerateObject())
-                code += $"{(group == 3 ? "armor" : "soldier")}.{field.Name} value; if neq value {field.Value.GetInt32()}; div cost_current 0; end; " +
-                    $"{(group == 3 ? "absentArmor" : "absentSoldier")}.{field.Name} value; if neq value 0; div cost_current 0; end; ";
+                code += $"{(group == 3 ? "armor" : "soldier")}.{field.Name} value; if neq value {field.Value.GetInt32()}; set cost_current 3; return cost_current; end; " +
+                    $"{(group == 3 ? "absentArmor" : "absentSoldier")}.{field.Name} value; if neq value 0; set cost_current 3; return cost_current; end; ";
         }
         var armorField = fields[fields.LastIndexOf("    stats:", StringComparison.Ordinal)..];
         AssertPrice(Load(global, code + "return 7;", extraRules:
@@ -56,8 +56,8 @@ public sealed partial class StrategicProductionPriceMetadataTests
             if (name == "NUL") continue; // A raw NUL is not a script text literal.
             var receiver = row.GetProperty("source").GetBoolean() ? "rules" : "absent";
             code += $"{receiver}.getRuleUnit unit \"{name}\"; unit.getType id; " +
-                $"if neq id \"{row.GetProperty("type").GetString()}\"; div cost_current 0; end; " +
-                $"if {(row.GetProperty("found").GetBoolean() ? "eq" : "neq")} unit null; div cost_current 0; end; ";
+                $"if neq id \"{row.GetProperty("type").GetString()}\"; set cost_current 3; return cost_current; end; " +
+                $"if {(row.GetProperty("found").GetBoolean() ? "eq" : "neq")} unit null; set cost_current 3; return cost_current; end; ";
         }
         AssertPrice(Load(global, code + "return 7;", extraRules:
             "units: [{type: UNIT_METADATA, armor: ARMOR}, {type: STR_NONE, armor: ARMOR}]"));
@@ -87,12 +87,12 @@ public sealed partial class StrategicProductionPriceMetadataTests
             };
             var code = "var ptr RuleUnit unit; var ptr RuleUnit absent null; var ptr RuleUnit spawn; var ptr RuleItem item; " +
                 $"var ptr RuleItem same; var text name; rules.getRuleUnit unit \"{id}\"; unit.getSpawnUnit spawn; spawn.getType name; " +
-                $"if neq name \"{row.GetProperty("spawn").GetString()}\"; div cost_current 0; end; ";
+                $"if neq name \"{row.GetProperty("spawn").GetString()}\"; set cost_current 3; return cost_current; end; ";
             foreach (var (method, key) in new[] { ("getLiveAlienGeoscape", "live"), ("getCivilianRecoveryItemType", "recovery") })
-                code += $"unit.{method} item; item.getType name; if neq name \"{row.GetProperty(key).GetString()}\"; div cost_current 0; end; " +
-                    "rules.getRuleItem same name; if neq same item; div cost_current 0; end; " +
-                    $"absent.{method} item; if neq item null; div cost_current 0; end; ";
-            code += "absent.getSpawnUnit spawn; if neq spawn null; div cost_current 0; end; return 7;";
+                code += $"unit.{method} item; item.getType name; if neq name \"{row.GetProperty(key).GetString()}\"; set cost_current 3; return cost_current; end; " +
+                    "rules.getRuleItem same name; if neq same item; set cost_current 3; return cost_current; end; " +
+                    $"absent.{method} item; if neq item null; set cost_current 3; return cost_current; end; ";
+            code += "absent.getSpawnUnit spawn; if neq spawn null; set cost_current 3; return cost_current; end; return 7;";
             AssertPrice(Load(global, code, extraRules:
                 $"units:\n  - type: {id}\n    armor: ARMOR\n" + Indent(fields, 4) + "soldiers: [{type: COLLISION, armor: ARMOR}]",
                 extraItems: "- {type: UNIT_METADATA}\n- {type: LIVE_ITEM}\n- {type: RECOVERY}\n- {type: STR_NULL}\n- {type: COLLISION}"));
@@ -111,8 +111,8 @@ public sealed partial class StrategicProductionPriceMetadataTests
         {
             var receiver = row[0].GetInt32() == 0 ? "absent" : "rules";
             var name = row[1].GetInt32() == 0 ? "MISSING" : "PRICE_LOOKUP";
-            code += $"{receiver}.getRuleArmor armor \"{name}\"; if {(row[3].GetInt32() == 0 ? "neq" : "eq")} armor null; div cost_current 0; end; " +
-                $"{receiver}.getRuleSkill skill \"{name}\"; if {(row[5].GetInt32() == 0 ? "neq" : "eq")} skill null; div cost_current 0; end; ";
+            code += $"{receiver}.getRuleArmor armor \"{name}\"; if {(row[3].GetInt32() == 0 ? "neq" : "eq")} armor null; set cost_current 3; return cost_current; end; " +
+                $"{receiver}.getRuleSkill skill \"{name}\"; if {(row[5].GetInt32() == 0 ? "neq" : "eq")} skill null; set cost_current 3; return cost_current; end; ";
         }
         AssertPrice(Load(global, code + "return 7;", extraRules:
             "armors: [{type: PRICE_LOOKUP, corpseBattle: [CORPSE], corpseGeo: CORPSE, loftempsSet: [0]}]\nskills: [{type: PRICE_LOOKUP}]"));
@@ -134,18 +134,18 @@ public sealed partial class StrategicProductionPriceMetadataTests
             var code = "var ptr RuleArmor armor; var ptr RuleArmor same; var ptr RuleArmor absent null; " +
                 "var ptr RuleSkill skill; var ptr RuleSkill absentSkill null; var int value; var text id; " +
                 "rules.getRuleArmor armor \"PRICE_ARMOR\"; rules.getRuleArmor same \"PRICE_ARMOR\"; " +
-                "if neq armor same; div cost_current 0; end; armor.getType id; if neq id \"PRICE_ARMOR\"; div cost_current 0; end; " +
-                "absent.getType id; if neq id \"\"; div cost_current 0; end; " +
-                $"rules.getRuleSkill skill \"{skillId}\"; skill.getType id; if neq id \"{skillId}\"; div cost_current 0; end; " +
-                $"RuleSoldier.getType skill id; if neq id \"{skillId}\"; div cost_current 0; end; " +
-                "RuleSoldier.getType absentSkill id; if neq id \"\"; div cost_current 0; end; " +
-                "armor.getTag value Tag.PRICE_ARMOR_TAG; if neq value -7; div cost_current 0; end; " +
-                "skill.getTag value Tag.PRICE_SKILL_TAG; if neq value 31; div cost_current 0; end; " +
-                "absent.getTag value Tag.PRICE_ARMOR_TAG; if neq value 0; div cost_current 0; end; " +
-                "absentSkill.getTag value Tag.PRICE_SKILL_TAG; if neq value 0; div cost_current 0; end; ";
+                "if neq armor same; set cost_current 3; return cost_current; end; armor.getType id; if neq id \"PRICE_ARMOR\"; set cost_current 3; return cost_current; end; " +
+                "absent.getType id; if neq id \"\"; set cost_current 3; return cost_current; end; " +
+                $"rules.getRuleSkill skill \"{skillId}\"; skill.getType id; if neq id \"{skillId}\"; set cost_current 3; return cost_current; end; " +
+                $"RuleSoldier.getType skill id; if neq id \"{skillId}\"; set cost_current 3; return cost_current; end; " +
+                "RuleSoldier.getType absentSkill id; if neq id \"\"; set cost_current 3; return cost_current; end; " +
+                "armor.getTag value Tag.PRICE_ARMOR_TAG; if neq value -7; set cost_current 3; return cost_current; end; " +
+                "skill.getTag value Tag.PRICE_SKILL_TAG; if neq value 31; set cost_current 3; return cost_current; end; " +
+                "absent.getTag value Tag.PRICE_ARMOR_TAG; if neq value 0; set cost_current 3; return cost_current; end; " +
+                "absentSkill.getTag value Tag.PRICE_SKILL_TAG; if neq value 0; set cost_current 3; return cost_current; end; ";
             foreach (var field in rows[stage].EnumerateObject())
-                code += $"armor.{field.Name} value; if neq value {field.Value.GetInt32()}; div cost_current 0; end; " +
-                    $"absent.{field.Name} value; if neq value 0; div cost_current 0; end; ";
+                code += $"armor.{field.Name} value; if neq value {field.Value.GetInt32()}; set cost_current 3; return cost_current; end; " +
+                    $"absent.{field.Name} value; if neq value 0; set cost_current 3; return cost_current; end; ";
             AssertPrice(Load(global, code + "return 7;", extraRules:
                 "armors:\n  - type: PRICE_ARMOR\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]\n" +
                 "    tags: {PRICE_ARMOR_TAG: -7}\n" + fields + $"\nskills: [{{type: {skillId}, tags: {{PRICE_SKILL_TAG: 31}}}}]",

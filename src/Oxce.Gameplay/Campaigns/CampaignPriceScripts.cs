@@ -18,36 +18,31 @@ public sealed partial class CampaignState
     private readonly Dictionary<(string Id, bool Buying), PriceInvocation?> _priceInvocations = [];
     // Programs are parser-specific, so the program instance identifies a shared invocation.
     private readonly Dictionary<ScriptProgram, PriceInvocation> _priceSharedInvocations = new(ReferenceEqualityComparer.Instance);
-    /// <summary>The forecast and boxed time of the price invocation currently executing.</summary>
-    private (PriceForecastContext Forecast, object Time)? _priceCall;
+    /// <summary>The boxed time of the price invocation currently executing.</summary>
+    private object? _priceTime;
 
-    private int ItemPrice(string id, RuntimeItemRule rule, bool buying, out string? unavailable, PriceForecastContext? forecast = null)
+    /// <summary>The reference's error mode (ADR 0045): a runtime error ends one program and the chain goes on.</summary>
+    private static readonly ScriptExecutionOptions PriceOptions = new() { ContinueOnRuntimeError = true };
+
+    /// <summary>
+    /// Runs the item's price scripts as the reference does (<c>RuleItem.cpp:970</c>, <c>:999</c>) on today's state. A case
+    /// the port cannot run (an unsupported binding, a call the reference crashes on, the step or event bound) leaves
+    /// <paramref name="unavailable"/> set: a command is refused before its first change and a promoted tick throws the typed
+    /// unsupported exception.
+    /// </summary>
+    private int ItemPrice(string id, RuntimeItemRule rule, bool buying, out string? unavailable)
     {
         unavailable = null;
         var baseCost = buying ? rule.CostBuy : rule.CostSell;
         var coefficient = (buying ? _content.RuntimeRules.Campaign.BuyPriceCoefficients : _content.RuntimeRules.Campaign.SellPriceCoefficients)[(int)Difficulty];
         var adjusted = StrategicLogisticsMath.AdjustedItemPrice(baseCost, coefficient);
         if (PriceInvocationFor(id, rule, buying) is not { } invocation) return adjusted;
-        // Current-price callers have the same bounded, read-only execution as
-        // future production callers, with today's clock and research answers.
-        forecast ??= new(Time, DaysPassed, false, 0);
-        // The cached setup is replayed with its original work charges and refusal order.
+        // The cached setup is replayed with its refusal order.
         for (var index = 0; index < invocation.Programs.Length; index++)
         {
-            var check = invocation.Checks[index];
-            if ((forecast.Work += check.Charge) > ForecastLimits.Work)
-            {
-                unavailable = ForecastLimits.ProductionPriceForecastsWork;
-                return adjusted;
-            }
             _priceFrame.Prepare(invocation.Programs[index]);
-            foreach (var binding in check.Bindings)
+            foreach (var binding in invocation.Checks[index].Bindings)
             {
-                if (binding.Tag && (forecast.Work += _content.Tags.Types.Count) > ForecastLimits.Work)
-                {
-                    unavailable = "Production price tag metadata exceeds the supported work limit.";
-                    return adjusted;
-                }
                 if (!binding.Supported)
                 {
                     unavailable = $"Price script requires unsupported binding {binding.Name}.";
@@ -63,42 +58,35 @@ public sealed partial class CampaignState
         _priceOutput[0] = ScriptRuntimeValue.FromScalar(adjusted);
         // Native getTime returns one pointer throughout this price invocation,
         // including its before/current/after programs. Box the value only once.
-        var outer = _priceCall;
-        _priceCall = new(forecast, forecast.Time);
+        var outer = _priceTime;
+        _priceTime = Time;
         try
         {
             if (invocation.PlanCount + 1 > ScriptLimits.DefaultMaximumEventExecutions)
             {
-                unavailable = "Production price forecasts exceed the supported event limit.";
+                unavailable = "Price events exceed the supported event execution limit.";
                 return adjusted;
             }
             foreach (var candidate in invocation.Programs)
             {
-                var remaining = ForecastLimits.Work - forecast.Work;
-                if (remaining <= 0)
-                {
-                    unavailable = ForecastLimits.ProductionPriceForecastsWork;
-                    break;
-                }
-                var options = new ScriptExecutionOptions { MaximumSteps = (int)Math.Min(remaining, ScriptExecutionOptions.Default.MaximumSteps) };
-                var result = ScriptVm.ExecuteWithInputs(candidate, _priceOutput, _priceInputs, _priceOutput, _priceFrame, options, invocation.Providers);
-                forecast.Work += result.Steps;
-                if (forecast.Work > ForecastLimits.Work)
-                {
-                    unavailable = ForecastLimits.ProductionPriceForecastsWork;
-                    break;
-                }
+                var result = ScriptVm.ExecuteWithInputs(candidate, _priceOutput, _priceInputs, _priceOutput, _priceFrame, PriceOptions, invocation.Providers);
                 if (!result.Succeeded)
                 {
+                    // The step bound: the reference has none, so a price it would compute is refused here.
                     unavailable = $"Price {(invocation.HasPlan ? "event" : "script")} failed: {result.FailureMessage ?? result.DiagnosticCode}.";
                     break;
                 }
             }
             return _priceOutput[0].Scalar;
         }
+        catch (UnsupportedTickException error)
+        {
+            unavailable = error.Reason;
+            return adjusted;
+        }
         finally
         {
-            _priceCall = outer;
+            _priceTime = outer;
             Array.Clear(_priceInputs);
             Array.Clear(_priceOutput);
         }
@@ -146,9 +134,9 @@ public sealed partial class CampaignState
                 bindingChecks[bindingIndex] = new(binding.Name.EndsWith(".getTag", StringComparison.Ordinal), supported, binding.Name);
                 // The first declaration of a binding ID serves every program, as before caching.
                 if (supported && seen.Add(binding.Id.Value))
-                    builder.Add(binding.Id, (_, args) => InvokePriceBinding(binding, args, _priceCall!.Value.Forecast, _priceCall.Value.Time));
+                    builder.Add(binding.Id, (_, args) => InvokePriceBinding(binding, args, _priceTime!));
             }
-            checks[index] = new(1L + bindings.Count, bindingChecks);
+            checks[index] = new(bindingChecks);
         }
         return new PriceInvocation(programs, checks, planCount, hasPlan, builder.Build());
     }
@@ -164,7 +152,7 @@ public sealed partial class CampaignState
     }
 
     private bool PriceBindingSupported(ScriptBindingDeclaration binding) =>
-        PriceValueCopy(binding) || PriceTagSupported(binding) || PriceRuleQuerySupported(binding.Name) || PriceCountryQuerySupported(binding.Name) ||
+        PriceValueCopy(binding) || CampaignWorld.ResourceOffsetBinding(binding.Name) || PriceTagSupported(binding) || PriceRuleQuerySupported(binding.Name) || PriceCountryQuerySupported(binding.Name) ||
             PriceInventoryQuerySupported(binding.Name) || PriceDamageQuerySupported(binding.Name) || PriceBindingNameSupported(binding.Name);
 
     private static bool PriceBindingNameSupported(string name) => WorldDetectionItemQueries.Supports(name) || name is
@@ -174,40 +162,31 @@ public sealed partial class CampaignState
         "RuleMod.getMaxViewDistance" or "RuleMod.getMaxDarknessToSeeUnits" or "RuleMod.getSmokeReduction" or
         "RuleItem.getType" or "RuleItem.hasCategory" || CampaignTimeScriptValues.Supports(name);
 
-    private ScriptBindingResult InvokePriceBinding(ScriptBindingDeclaration binding, Span<ScriptRuntimeValue> args, PriceForecastContext forecast, object timeReference)
+    private ScriptBindingResult InvokePriceBinding(ScriptBindingDeclaration binding, Span<ScriptRuntimeValue> args, object timeReference)
     {
         if (PriceValueCopy(binding))
         {
             args[0] = args[1];
             return ScriptBindingResult.Success;
         }
-        if (binding.Name.EndsWith(".getTag", StringComparison.Ordinal)) return InvokePriceTag(binding, args, forecast);
+        if (binding.Name.EndsWith(".getTag", StringComparison.Ordinal)) return InvokePriceTag(binding, args);
         var name = binding.Name;
-        if (PriceCountryQuerySupported(name)) return InvokePriceCountryQuery(name, args, forecast);
+        if (PriceCountryQuerySupported(name)) return InvokePriceCountryQuery(name, args);
         if (PriceDamageQuerySupported(name)) return InvokePriceDamageQuery(name, args);
         if (PriceInventoryQuerySupported(name)) return InvokePriceInventoryQuery(name, args);
         if (PriceRuleQuerySupported(name)) return InvokePriceRuleQuery(name, args);
-        if (name == "RuleMod.getSmokeReduction")
+        if (CampaignWorld.ResourceOffsetBinding(name))
         {
-            if (args[0].Reference is not RuntimeRuleCatalog)
-                return ScriptBindingResult.Failure("Price smoke reduction requires a nonnull Mod receiver.");
-            args[1] = ScriptRuntimeValue.FromScalar(unchecked(args[1].Scalar * _content.RuntimeRules.Campaign.MaximumViewDistance) / 60);
+            args[1] = ScriptRuntimeValue.FromScalar(args[0].Reference is RuntimeRuleCatalog
+                ? CampaignWorld.ResourceOffset(_content, name, args[1].Scalar, args[2].Scalar) : 0);
             return ScriptBindingResult.Success;
         }
-        if (name == "GeoscapeGame.isResearched" && forecast is { Daily: true } &&
-            args[0].Reference is not null && args[2].Reference is string queriedResearch)
+        if (name == "RuleMod.getSmokeReduction")
         {
-            if (PreparePriceResearchForecast(forecast) is { } researchReason)
-                return ScriptBindingResult.Failure(researchReason);
-            if (forecast.CompletedResearch is { } completed)
-            {
-                args[1] = ScriptRuntimeValue.FromScalar(completed.Contains(queriedResearch) ? 1 : 0);
-                return ScriptBindingResult.Success;
-            }
-            var guaranteed = forecast.GuaranteedResearch!.Contains(queriedResearch);
-            if (guaranteed != forecast.PossibleResearch!.Contains(queriedResearch))
-                return ScriptBindingResult.Failure("Production prices require uncertain daily research forecasts.");
-            args[1] = ScriptRuntimeValue.FromScalar(guaranteed ? 1 : 0);
+            // A null receiver reads 0 as the reference's wrappers do.
+            args[1] = args[0].Reference is RuntimeRuleCatalog
+                ? ScriptRuntimeValue.FromScalar(unchecked(args[1].Scalar * _content.RuntimeRules.Campaign.MaximumViewDistance) / 60)
+                : ScriptRuntimeValue.FromScalar(0);
             return ScriptBindingResult.Success;
         }
         var item = args[0].Reference as PriceItemReference;
@@ -218,8 +197,6 @@ public sealed partial class CampaignState
         }
         if (name == "RuleItem.hasCategory")
         {
-            if (forecast is not null && (forecast.Work += item?.Rule.Categories.Count ?? 0) > ForecastLimits.Work)
-                return ScriptBindingResult.Failure("Production price category queries exceed the supported work limit.");
             args[1] = ScriptRuntimeValue.FromScalar(item?.Rule.Categories.Contains(args[2].Text ?? "", StringComparer.Ordinal) == true ? 1 : 0);
             return ScriptBindingResult.Success;
         }
@@ -255,7 +232,7 @@ public sealed partial class CampaignState
                     "GeoscapeGame.difficultyLevel" => (int)Difficulty,
                     "RuleMod.getMaxViewDistance" => _content.RuntimeRules.Campaign.MaximumViewDistance,
                     "RuleMod.getMaxDarknessToSeeUnits" => _content.RuntimeRules.Campaign.MaximumDarknessToSeeUnits,
-                    "GeoscapeGame.getDaysPassed" => forecast?.DaysPassed ?? DaysPassed,
+                    "GeoscapeGame.getDaysPassed" => DaysPassed,
                     "GeoscapeGame.getMonthsPassed" => MonthsPassed,
                     "GeoscapeGame.isResearched" => args[2].Reference is string research && _completedResearch.Contains(research) ? 1 : 0,
                     "RuleItem.getWeight" => item?.Rule.Weight ?? 0,
@@ -268,36 +245,6 @@ public sealed partial class CampaignState
                 break;
         }
         return ScriptBindingResult.Success;
-    }
-
-    private string? PreparePriceResearchForecast(PriceForecastContext forecast)
-    {
-        if (!forecast.ResearchProjectionAttempted)
-        {
-            forecast.ResearchProjectionAttempted = true;
-            var work = forecast.Work;
-            if (ResearchPreflight.TryForecastDailyStocks(ref work, out var research, includeDiscoveries: true))
-                forecast.CompletedResearch = research.CompletedResearch;
-            forecast.Work = work;
-        }
-        if (forecast.Work > ForecastLimits.Work) return ForecastLimits.ProductionPriceResearchForecastsWork;
-        if (forecast.CompletedResearch is null && forecast.GuaranteedResearch is null)
-        {
-            // Bound both existing research projections before they scan rule edges.
-            forecast.Work += 8L * (_bases.Count + _completedResearch.Count + _researchRuleStatus.Count + _content.RuntimeRules.Research.Count);
-            foreach (var owner in _bases) forecast.Work += 8L * owner.Research.Count;
-            if (forecast.Work > ForecastLimits.Work) return ForecastLimits.ProductionPriceResearchForecastsWork;
-            foreach (var entry in _content.RuntimeRules.Research.Rules)
-            {
-                var rule = entry.Value;
-                forecast.Work += 8L * (rule.GetOneFree.Count + rule.Disables.Count + rule.GetOneFreeProtected.Count);
-                foreach (var group in rule.GetOneFreeProtected) forecast.Work += 8L * group.Topics.Count;
-                if (forecast.Work > ForecastLimits.Work) return ForecastLimits.ProductionPriceResearchForecastsWork;
-            }
-            forecast.GuaranteedResearch = ResearchPreflight.GuaranteedResearchAfterDailyProgress();
-            forecast.PossibleResearch = ResearchPreflight.PossibleResearchAfterDailyProgress();
-        }
-        return null;
     }
 
     private PriceItemReference PriceItemReferenceFor(string id, RuntimeItemRule rule)
@@ -315,21 +262,8 @@ public sealed partial class CampaignState
     private sealed record PriceInvocation(ScriptProgram[] Programs, PriceProgramCheck[] Checks, int PlanCount, bool HasPlan,
         ScriptHostBindings Providers);
 
-    /// <summary>Setup work charged before a program runs, and its binding checks in declaration order.</summary>
-    private sealed record PriceProgramCheck(long Charge, PriceBindingCheck[] Bindings);
+    /// <summary>A program's binding checks in declaration order.</summary>
+    private sealed record PriceProgramCheck(PriceBindingCheck[] Bindings);
 
     private readonly record struct PriceBindingCheck(bool Tag, bool Supported, string Name);
-
-    private sealed class PriceForecastContext(CampaignTime time, int daysPassed, bool daily, long work)
-    {
-        public CampaignTime Time { get; } = time;
-        public int DaysPassed { get; } = daysPassed;
-        public bool Daily { get; } = daily;
-        public long Work { get; set; } = work;
-        public bool ResearchProjectionAttempted { get; set; }
-        public IReadOnlySet<string>? CompletedResearch { get; set; }
-        public IReadOnlySet<string>? GuaranteedResearch { get; set; }
-        public IReadOnlySet<string>? PossibleResearch { get; set; }
-        public Dictionary<CountryState, int>? CountryAlienActivity { get; set; }
-    }
 }

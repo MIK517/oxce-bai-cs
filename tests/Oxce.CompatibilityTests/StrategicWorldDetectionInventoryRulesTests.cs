@@ -184,19 +184,6 @@ public sealed class StrategicWorldDetectionInventoryRulesTests
         AssertTimeBlocked(campaign, "Detection script requires missing inventory STR_GROUND.");
     }
 
-    [Fact]
-    public void InventoryMovementRemainsPreciselyGuarded()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], InventoryRules + """
-
-            ufos:
-              - type: UFO_SCOUT
-                scripts:
-                  detectUfoFromBase: 'var ptr RuleInventory source; var ptr RuleInventory target null; var int cost; rules.getRuleInventory source "STR_RIGHT_HAND"; source.getMoveToCost cost target; return;'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_SCOUT", 2200);
-        AssertTimeBlocked(campaign, "Detection inventory movement requires a nonnull destination forecast.");
-    }
 
     [Theory]
     [InlineData(false)]
@@ -256,19 +243,6 @@ public sealed class StrategicWorldDetectionInventoryRulesTests
             false, MovementRules);
     }
 
-    [Fact]
-    public void ConditionalMissingMovementCostStopsBeforeTick()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], MovementRules + """
-
-            ufos:
-              - type: UFO_SCOUT
-                scripts:
-                  detectUfoFromBase: 'var ptr RuleInventory source; var ptr RuleInventory target; var int cost; rules.getRuleInventory source "LEFT"; if eq already_tracked 0; rules.getRuleInventory target "RIGHT"; else; rules.getRuleInventory target "GROUND"; end; source.getMoveToCost cost target; return;'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_SCOUT", 2200);
-        AssertTimeBlocked(campaign, "Detection inventory movement requires missing cost LEFT -> GROUND.");
-    }
 
     [Theory]
     [InlineData(false)]
@@ -291,19 +265,6 @@ public sealed class StrategicWorldDetectionInventoryRulesTests
             "return DETECTION_RADAR 100;", false, MissingInventoryRules);
     }
 
-    [Fact]
-    public void LoopCarriedNullDestinationsCannotEscapeMovementForecast()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], MovementRules + """
-
-            ufos:
-              - type: UFO_SCOUT
-                scripts:
-                  detectUfoFromBase: 'var ptr RuleInventory source; var ptr RuleInventory target; var int cost; rules.getRuleInventory source "RIGHT"; rules.getRuleInventory target "LEFT"; loop var i 2; source.getMoveToCost cost target; rules.getRuleInventory target "MISSING"; end; return;'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_SCOUT", 2200);
-        AssertTimeBlocked(campaign, "Detection inventory movement requires a nonnull destination forecast.");
-    }
 
     [Fact]
     public void ExplicitNullModBranchDoesNotRequireMissingConventionalInventory()
@@ -314,24 +275,6 @@ public sealed class StrategicWorldDetectionInventoryRulesTests
             "return DETECTION_RADAR 100;", false, MissingInventoryRules);
     }
 
-    [Fact]
-    public void ReferenceForecastBudgetRejectsBeforeStateExpansion()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], MovementRules);
-        var parser = Oxce.Scripting.Compilation.ScriptParserDefinition.FromCatalog("detectUfoFromBase");
-        var program = Oxce.Scripting.Compilation.ScriptCompiler.Compile(
-            "var ptr RuleInventory source; var ptr RuleInventory target; var int cost; " +
-            "rules.getRuleInventory source \"RIGHT\"; rules.getRuleInventory target \"LEFT\"; " +
-            "source.getMoveToCost cost target; return;", parser).Program!;
-        var visits = Enumerable.Repeat(1, program.Instructions.Count).ToArray();
-        Assert.NotNull(Oxce.Gameplay.Campaigns.World.WorldDetectionReferenceForecast.Build(
-            program, content.RuntimeRules, visits, 1000));
-        Assert.Null(Oxce.Gameplay.Campaigns.World.WorldDetectionReferenceForecast.Build(
-            program, content.RuntimeRules, visits, 8));
-        Assert.Equal("Detection inventory cost forecast exceeds the supported work limit.",
-            Oxce.Gameplay.Campaigns.World.WorldDetectionInventoryCosts.UnavailableReason(
-                program, content.RuntimeRules, visits, 8));
-    }
 
     private const string MovementRules = """
         invs:

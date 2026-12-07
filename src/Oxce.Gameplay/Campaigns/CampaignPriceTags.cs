@@ -21,13 +21,10 @@ public sealed partial class CampaignState
         _content.Tags.Types.Any(type => type.Id.Value == binding.Parameters[2].Type.Id.Value &&
             binding.Name == type.Name + ".getTag");
 
-    private ScriptBindingResult InvokePriceTag(ScriptBindingDeclaration binding, Span<ScriptRuntimeValue> args, PriceForecastContext forecast)
+    private ScriptBindingResult InvokePriceTag(ScriptBindingDeclaration binding, Span<ScriptRuntimeValue> args)
     {
         if (_priceTagNames is null)
         {
-            forecast.Work += _content.Tags.Types.Count + (long)_content.Tags.Tags.Count + _content.InitialValues.Count;
-            if (forecast.Work > ForecastLimits.Work)
-                return ScriptBindingResult.Failure("Production price tag initialization exceeds the supported work limit.");
             var types = _content.Tags.Types.ToDictionary(type => type.Id.Value, type => type.Name);
             _priceTagNames = [];
             foreach (var entry in _content.Tags.Tags)

@@ -125,7 +125,7 @@ FAMILIES = [
     ('S18b', 'airborne craft cannot be transferred'),
     ('S15', r'^a promoted tick that '),
     ('S17', r'^alien base |^retaliation |immediate hunting retaliation'),
-    ('S13', r'^detection |^price |^country script|^production prices'),
+    ('S13', r'^detection |^price |^country script|^production prices|^production price scripts|^\{caller\} random damage'),
     ('S16', r'marker|latitude domain|mission site|^direct mission|^landing base|^late hunting|^base objective|^mission operation base|'
             r'^new base|^ufo site conversion|^crashed ufo'),
     ('S14', r'production|retargeting requires|item flight fuel'),

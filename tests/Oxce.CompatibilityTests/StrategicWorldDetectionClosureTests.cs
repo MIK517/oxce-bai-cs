@@ -47,25 +47,6 @@ public sealed class StrategicWorldDetectionClosureTests
             "loop var k skipped; return DETECTION_NONE 0; end; return DETECTION_RADAR 100;",
             fromCraft);
 
-    [Theory]
-    [InlineData("var int count 1; add count 1; loop var i count; add detection_chance 1; end; return;")]
-    [InlineData("var int count 1; set count distance; loop var i count; add detection_chance 1; end; return;")]
-    [InlineData("loop var i distance; add detection_chance 1; end; return;")]
-    [InlineData("var int count 2000000; loop var i count; add detection_chance 1; end; return;")]
-    public void ComputedOrOversizedLoopLimitsRemainGuarded(string code)
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            ufos:
-              - type: UFO_LOOP_GUARD
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: '{{code}}'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, HalfHour, "UFO_LOOP_GUARD", 2200);
-        var result = campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.Contains(Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason, LoopGuards);
-    }
 
     [Theory]
     [InlineData(false)]
@@ -163,7 +144,6 @@ public sealed class StrategicWorldDetectionClosureTests
         const string Tactical = "BattleGame/Tile receiver: no detection input provides one (tactical scripting, branch 5)";
         const string Editable = "needs an editable receiver; detection inputs are read-only";
         const string Random = "RandomState only comes from the editable GeoscapeGame.getRandomState";
-        const string Resources = "needs loaded vanilla resource-set sizes (Mod::_soundOffset*/_surfaceOffset*), outside headless content";
         const string Position = "Position value arithmetic: the script VM has no Position value representation (tactical scripting, branch 5)";
         const string Target = "receiver is the unregistered Target base class; a Craft/Ufo pointer cannot bind to it";
         var ledger = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -189,9 +169,6 @@ public sealed class StrategicWorldDetectionClosureTests
         Add(Editable, "RuleSkill", "RuleSkill.setTag");
         Add(Editable, "Ufo", "Ufo.setTag");
         Add(Random, "RandomState", "RandomState.randomChance", "RandomState.randomRange", "RandomState.randomRangeSymmetric");
-        Add(Resources, "RuleMod", "RuleMod.getSoundOffsetBattle", "RuleMod.getSoundOffsetGeo", "RuleMod.getSpriteOffsetBasebits",
-            "RuleMod.getSpriteOffsetBigobs", "RuleMod.getSpriteOffsetFloorob", "RuleMod.getSpriteOffsetHandob",
-            "RuleMod.getSpriteOffsetHit", "RuleMod.getSpriteOffsetSmoke");
         Add(Position, "Position", "add", "sub", "mul", "muldiv", "set", "Position.addX", "Position.addY", "Position.addZ",
             "Position.getX", "Position.getY", "Position.getZ", "Position.setX", "Position.setY", "Position.setZ");
         Add(Target, "null", "Craft.getId", "Ufo.getId");

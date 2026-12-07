@@ -66,23 +66,85 @@ public sealed class StrategicWorldDetectionScriptsTests
     }
 
     [Theory]
-    [InlineData("loop var i distance; end; return;", "Detection script requires a bounded loop forecast.")]
-    [InlineData("div detection_chance distance; return;", "Detection script requires a nonzero divisor forecast.")]
-    [InlineData("div detection_chance 0; return;", "Detection script requires a nonzero divisor forecast.")]
-    [InlineData("rules.getSpriteOffsetBasebits detection_chance 0; return;", "Detection script requires unsupported binding RuleMod.getSpriteOffsetBasebits.")]
-    public void UnsafeScriptsBlockBeforeTickMutates(string code, string reason)
+    [InlineData("loop var i distance; end; return;")]
+    [InlineData("div detection_chance 0; return;")]
+    [InlineData("var int n 7; mod n 0; set detection_chance 99999; return;")]
+    public void ScriptsTheForecastRefusedRunOnAShadowAsTheReferenceRunsThem(string code)
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: $$"""
+        // A runtime error ends the program with its registers standing (ADR 0045), so each of these detects as the identity script does.
+        var rules = $$"""
+            ufos:
+              - type: UFO_SCRIPT_FREE
+                speedMax: 2200
+                damageMax: 50
+                scripts:
+                  detectUfoFromBase: "{{code}}"
+              - type: UFO_SCRIPT_CONTROL
+                speedMax: 2200
+                damageMax: 50
+                scripts:
+                  detectUfoFromBase: "return detection_type detection_chance;"
+            """;
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: rules);
+        var tested = CampaignState.Restore(CreateUfoTransitCampaign(content, HalfHour, "UFO_SCRIPT_FREE", 2200).Capture()
+            .WithFacility("RADAR_TEST"), content, new SplitMix64RandomSource(93));
+        var control = CampaignState.Restore(CreateUfoTransitCampaign(content, HalfHour, "UFO_SCRIPT_CONTROL", 2200).Capture()
+            .WithFacility("RADAR_TEST"), content, new SplitMix64RandomSource(93));
+        var promoted = CampaignState.PromotedTicks;
+
+        var result = tested.Execute(new AdvanceCampaignTime(1));
+        var expected = control.Execute(new AdvanceCampaignTime(1));
+
+        Assert.DoesNotContain(result.Events, item => item is CampaignActionBlocked);
+        Assert.Equal(promoted + 2, CampaignState.PromotedTicks);
+        Assert.Equal(expected.Events.Select(item => item.GetType()), result.Events.Select(item => item.GetType()));
+        // The control is detected, so a program whose outputs were zeroed by the error would differ from it.
+        Assert.True(Assert.Single(control.Capture().World.Ufos).Detected);
+        Assert.True(Assert.Single(tested.Capture().World.Ufos).Detected);
+        Reload(content, tested, 93, "free-detection-script.sav");
+    }
+
+    [Fact]
+    public void ANullModReceiverReadsAsZeroAndTheChanceStaysZeroOnAShadow()
+    {
+        // The reference's const-member wrappers return zero for a null receiver (Script.h); the forecast used to refuse it.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: """
+            ufos:
+              - type: UFO_NULL_SMOKE
+                speedMax: 2200
+                damageMax: 50
+                scripts:
+                  detectUfoFromBase: "var ptr RuleMod absent; absent.getSmokeReduction detection_chance; return;"
+            """);
+        var campaign = CampaignState.Restore(CreateUfoTransitCampaign(content, HalfHour, "UFO_NULL_SMOKE", 2200).Capture()
+            .WithFacility("RADAR_TEST"), content, new SplitMix64RandomSource(94));
+        var promoted = CampaignState.PromotedTicks;
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.DoesNotContain(result.Events, item => item is CampaignActionBlocked);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.False(Assert.Single(campaign.Capture().World.Ufos).Detected);
+    }
+
+    [Fact]
+    public void AnUnsupportedBindingRefusesThePromotedTickWithNothingChanged()
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: """
+            invs:
+              - delete: STR_GROUND
             ufos:
               - type: UFO_SCRIPT_UNSAFE
                 speedMax: 2200
                 damageMax: 50
                 scripts:
-                  detectUfoFromBase: "{{code}}"
+                  detectUfoFromBase: "var ptr RuleInventory ground; rules.getRuleInventoryGround ground; return;"
             """);
         var campaign = CreateUfoTransitCampaign(content, HalfHour, "UFO_SCRIPT_UNSAFE", 2200);
+        var before = campaign.Capture();
 
-        AssertTimeBlocked(campaign, reason);
+        AssertTimeBlocked(campaign, "Detection script requires missing inventory STR_GROUND.");
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
     [Fact]
@@ -107,64 +169,7 @@ public sealed class StrategicWorldDetectionScriptsTests
         Assert.Contains(result.Events, item => item is UfoContactDetected { Hyperwave: true });
     }
 
-    [Fact]
-    public void CombinedContactScriptWorkBlocksBeforeMutation()
-    {
-        var code = string.Concat(Enumerable.Repeat("add detection_chance 0; ", 5000)) + "return;";
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            ufos:
-              - type: UFO_SCRIPT_WORK
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: "{{code}}"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_SCRIPT_WORK", 2200).Capture();
-        snapshot = snapshot with
-        {
-            World = snapshot.World with
-            {
-                Missions = [snapshot.World.Missions[0] with { LiveUfos = 205 }],
-                Ufos = Enumerable.Range(1, 205).Select(id => snapshot.World.Ufos[0] with
-                {
-                    UniqueId = id,
-                    Id = id,
-                }).ToArray(),
-            },
-        };
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(96));
 
-        AssertTimeBlocked(campaign, "Detection script work exceeds the supported half-hour limit.");
-    }
-
-    [Fact]
-    public void GlobalEventProgramsShareContactWorkLimit()
-    {
-        var code = string.Concat(Enumerable.Repeat("add detection_chance 0; ", 4000)) + "return;";
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            extended:
-              scripts:
-                detectUfoFromBase:
-                  - new: before-work
-                    offset: -1
-                    code: "{{code}}"
-                  - new: after-work
-                    offset: 1
-                    code: "{{code}}"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_SCOUT", 2200).Capture();
-        snapshot = snapshot with
-        {
-            World = snapshot.World with
-            {
-                Missions = [snapshot.World.Missions[0] with { LiveUfos = 128 }],
-                Ufos = Enumerable.Range(1, 128).Select(id => snapshot.World.Ufos[0] with { UniqueId = id, Id = id }).ToArray(),
-            },
-        };
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(97));
-
-        AssertTimeBlocked(campaign, "Detection script work exceeds the supported half-hour limit.");
-    }
 
     [Fact]
     public void LiteralLoopsAndControlFlowMatchThePinnedVmOracle()
@@ -228,7 +233,7 @@ public sealed class StrategicWorldDetectionScriptsTests
     [Theory]
     [InlineData(300000)]
     [InlineData(2147483647)]
-    public void OversizedLiteralLoopStopsBeforeMutation(int limit)
+    public void OversizedLiteralLoopMeetsTheStepBoundAndRefusesTheTick(int limit)
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: $$"""
             ufos:
@@ -240,7 +245,7 @@ public sealed class StrategicWorldDetectionScriptsTests
             """);
         var campaign = CreateUfoTransitCampaign(content, HalfHour, "UFO_OVERSIZED_LOOP", 2200);
 
-        AssertTimeBlocked(campaign, "Detection script exceeds the supported instruction limit.");
+        AssertTimeBlocked(campaign, "Detection script failed: Script execution exceeded the 1000000-step limit.");
     }
 
     [Theory]
@@ -263,6 +268,93 @@ public sealed class StrategicWorldDetectionScriptsTests
                     return DETECTION_RADAR 100;
             """);
         var campaign = CreateUfoTransitCampaign(content, HalfHour, "UFO_SKIPPED_LOOP", 2200);
+
+        AdvanceUnblocked(campaign, 1);
+
+        Assert.True(Assert.Single(campaign.Capture().World.Ufos).Detected);
+    }
+
+    [Fact]
+    public void AMonthTickIsMarkedBeforeItsHandlersCreateTheUfosItsHalfHourPassDetects()
+    {
+        // A mark found only after a stage point would be a refusal: a month tick with a script that could run is promoted at once.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: """
+            ufos:
+              - type: UFO_MONTH_MARK
+                speedMax: 2200
+                damageMax: 50
+                scripts:
+                  detectUfoFromBase: "return detection_type detection_chance;"
+            """);
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Month mark") with { Time = new(1, 31, 1, 1999, 23, 59, 55) },
+            content, new SplitMix64RandomSource(94));
+        var promoted = CampaignState.PromotedTicks;
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.DoesNotContain(result.Events, item => item is CampaignActionBlocked);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+    }
+
+    [Fact]
+    public void ADayTickWithAnAlienBaseIsMarkedBeforeItsHandlerCreatesTheMissionThatSpawnsAUfo()
+    {
+        // GenerateSupplyMission runs in the day's handler and the mission's first wave can spawn in the same tick's half-hour
+        // pass: with no mission and no UFO yet, an alien base alone has to mark the tick.
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-activity");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-alien-base-activity.rul"], extraRules: """
+            ufos:
+              - type: UFO_DAY_MARK
+                speedMax: 2200
+                damageMax: 50
+                scripts:
+                  detectUfoFromBase: "return detection_type detection_chance;"
+            """);
+        var snapshot = CreateSnapshot(content, "Day mark");
+        snapshot = snapshot with
+        {
+            RandomState = 2,
+            Time = new CampaignTime(1, 1, 1, 1999, 23, 59, 55),
+            World = snapshot.World with { AlienBases = [new(2, "BASE_MERGED_GENERATING", "RACE_A", 0.2, 0.1)] },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(40));
+        var promoted = CampaignState.PromotedTicks;
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.DoesNotContain(result.Events, item => item is CampaignActionBlocked);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+    }
+
+    [Theory]
+    [InlineData("ufo.getDamagePercentage", "damageMax: 0; speedMax: 2200", "", false)]
+    [InlineData("ufo.getDamageMax", "damageMax: 2147483647; speedMax: 2200", "raceBonus: {RACE_A: {damageMax: 1}}", false)]
+    [InlineData("ufo.Stats.getSpeedMax", "damageMax: 50; speedMax: 2147483647", "raceBonus: {RACE_A: {speedMax: 1}}", false)]
+    [InlineData("craft.getDamagePercentage", "damageMax: 50; speedMax: 2200", "", true)]
+    public void ConversionsAndSumsThatDoNotFitAnIntReadAsTheReferenceReadsThem(string getter, string stat, string bonus, bool fromCraft)
+    {
+        // A float that does not fit an int reads as the lowest int and a statistic sum wraps, as the reference's int arithmetic does.
+        var statLines = stat.Replace("; ", "\n    ");
+        var parser = fromCraft ? "detectUfoFromCraft" : "detectUfoFromBase";
+        var code = $"var int value; var int lowest -2147483647; {getter} value; sub lowest 1; if eq value lowest; return DETECTION_RADAR 100; end; return DETECTION_NONE 0;";
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
+            crafts:
+              - type: SHIP
+                damageMax: 0
+            ufos:
+              - type: UFO_INT_RANGE
+                {{statLines}}
+                {{bonus}}
+                scripts:
+                  {{parser}}: '{{code}}'
+            """);
+        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_INT_RANGE", 2200).Capture().WithFacility("RADAR_TEST");
+        if (fromCraft)
+            snapshot = snapshot.WithCraft("SHIP", craft => craft with
+            {
+                Logistics = craft.Logistics! with { Status = "STR_OUT", Speed = 0, Destination = null },
+            });
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(95));
 
         AdvanceUnblocked(campaign, 1);
 

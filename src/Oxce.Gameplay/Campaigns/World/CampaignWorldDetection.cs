@@ -14,6 +14,9 @@ internal sealed partial class CampaignWorld
     private void RegisterUfoDetection(CampaignCapabilityRegistry registry)
     {
         registry.Command<IgnoreUfoContact>(IgnoreContact);
+        // A detection script runs on a shadow (ADR 0035, "Promotion"); its inputs are not forecast.
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 1, "detection scripts",
+            (_, highest, _) => DetectionScriptsMayRun(highest) ? "Detection scripts are not proven by a forecast." : null);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesWorldUfoDetection,
             "UFO activity and base detection", ProcessUfoHalfHour);
     }
@@ -21,9 +24,6 @@ internal sealed partial class CampaignWorld
     private string? UfoHalfHourReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
     {
         var halfHour = highest >= CampaignTimeTrigger.ThirtyMinutes;
-        long detectionWork = 0;
-        var detectionCraftSources = -1;
-        var detectionWeaponSlots = 0;
         var hasUfoWork = false;
         for (var index = 0; index < _ufos.Count; index++)
         {
@@ -104,8 +104,6 @@ internal sealed partial class CampaignWorld
                 var reason = CheckHalfHourUfo(ufo.RuleId, ufo.Position, regionTotals, countryTotals,
                     ufo.Status == UfoStatus.Landed ? 2 : 1);
                 if (reason is not null) return reason;
-                if (ReserveDetectionScriptWork(ufo.RuleId, highest, ref detectionWork, ref detectionCraftSources,
-                        ref detectionWeaponSlots, ufo.ScriptValues.Count, mission.Race, ufo.Damage) is { } scriptWorkReason) return scriptWorkReason;
                 if (!ufo.Detected && !rule.NoAlert && !_ignoredUfoContacts.Contains(ufo.Id))
                 {
                     if (ufo.Id == 0 && !PlannedHuntMarker(ufo)) possibleMarkerIds++;
@@ -184,8 +182,6 @@ internal sealed partial class CampaignWorld
                             guaranteedAward: !forecast.Generated && _pass.PossibleDailyMissionInterruptions?.Contains(mission.Id) != true &&
                                 !(missionRule.Objective == RuntimeMissionObjective.Supply && wave.Objective &&
                                   _pass.PossibleDailySupplySourceLoss?.Contains(mission.Id) == true)) is { } reason) return reason;
-                    if (ReserveDetectionScriptWork(wave.UfoType, highest, ref detectionWork, ref detectionCraftSources,
-                            ref detectionWeaponSlots, race: mission.Race) is { } scriptWorkReason) return scriptWorkReason;
                 }
                 if (!certainLeader && leaderOrigins is not null && percentage < 100)
                 {

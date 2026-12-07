@@ -218,7 +218,7 @@ public sealed class BattleContainmentTests
     [Fact]
     public void AnAlienWhoseSellPriceScriptIsUnavailableShowsNoPriceAndItsSaleIsRefusedWithNothingChanged()
     {
-        var scripted = Items.Replace("    costSell: 1000\n", "    costSell: 1000\n    scripts:\n      sellCostItem: |\n        rules.getSpriteOffsetBasebits cost_current 0; return cost_current;\n");
+        var scripted = Items.Replace("    costSell: 1000\n", "    costSell: 1000\n    scripts:\n      sellCostItem: |\n        var ptr RuleArmor armor null; var int value; armor.getArmor value 0; return cost_current;\n");
         var (arena, owner) = Debriefed(canSell: true, alien: 3, items: scripted);
         Raise(arena.Campaign, owner, (0, 2));
         Assert.Null(Assert.Single(Pending(arena.Campaign)).Aliens[0].SellPrice);

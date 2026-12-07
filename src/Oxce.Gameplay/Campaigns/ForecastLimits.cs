@@ -27,12 +27,6 @@ internal static class ForecastLimits
     public const string CraftWeaponServiceValuesRange = "Craft weapon service values exceed the supported range.";
     public const string DestroyedUfoCleanupWork = "Destroyed UFO cleanup exceeds the supported work limit.";
     public const string DestroyedUfoFollowerCleanupWork = "Destroyed UFO follower cleanup exceeds the supported work limit.";
-    public const string DetectionConsumedFieldForecastWork = "Detection consumed-field forecast exceeds the supported work limit.";
-    public const string DetectionDamageQueryForecastWork = "Detection damage query forecast exceeds the supported work limit.";
-    public const string DetectionInventoryCostForecastWork = "Detection inventory cost forecast exceeds the supported work limit.";
-    public const string DetectionNumericSafetyForecastWork = "Detection numeric safety forecast exceeds the supported work limit.";
-    public const string DetectionScriptInstructions = "Detection script exceeds the supported instruction limit.";
-    public const string DetectionUfoStatisticsRange = "Detection UFO statistics exceed the supported range.";
     public const string DirectMissionSiteCreationWork = "Direct mission site creation exceeds the supported work limit.";
     public const string EventScriptsWork = "Event scripts exceed the supported work limit.";
     public const string InfiltrationCountrySearchWork = "Infiltration country search exceeds the supported work limit.";
@@ -51,11 +45,7 @@ internal static class ForecastLimits
     public const string ProductionAccountingRange = "Production accounting exceeds the supported range.";
     public const string ProductionArrivalsQuantityRange = "Production arrivals exceed the supported quantity range.";
     public const string ProductionArrivalsWork = "Production arrivals exceed the supported work limit.";
-    public const string ProductionCountryActivityForecastsWork = "Production country activity forecasts exceed the supported work limit.";
     public const string ProductionOutputsStockRange = "Production outputs exceed the supported stock range.";
-    public const string ProductionPriceDaysRange = "Production price days exceed the supported range.";
-    public const string ProductionPriceForecastsWork = "Production price forecasts exceed the supported work limit.";
-    public const string ProductionPriceResearchForecastsWork = "Production price research forecasts exceed the supported work limit.";
     public const string ProductionProgressRange = "Production progress exceeds the supported range.";
     public const string RandomProductionHistoryWork = "Random production history exceeds the supported work limit.";
     public const string RandomProductionWeightsRange = "Random production weights exceed the supported range.";

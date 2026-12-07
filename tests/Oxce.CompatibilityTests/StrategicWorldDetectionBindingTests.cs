@@ -9,65 +9,20 @@ namespace Oxce.CompatibilityTests;
 
 public sealed class StrategicWorldDetectionBindingTests
 {
-    [Fact]
-    public void CraftStatWorkLimitIsReservedBeforeScanningConsumedFields()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
-            crafts:
-              - type: CRAFT_STAT_WORK
-                speedMax: 6000
-                fuelMax: 100
-                damageMax: 100
-                weapons: 4
-                armor: 2147483647
-            craftWeapons:
-              - type: STAT_WORK_BONUS
-                ammoMax: 1
-                launcher: SUPPLY
-                stats: {armor: 1}
-            ufos:
-              - type: UFO_CRAFT_STAT_WORK
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromCraft: "loop var i 5000; craft.Stats.getArmor detection_chance; end; return;"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_CRAFT_STAT_WORK", 2200).Capture()
-            .WithCraft("SHIP", craft => craft with
-            {
-                RuleId = "CRAFT_STAT_WORK",
-                Logistics = craft.Logistics! with
-                {
-                    Status = "STR_OUT",
-                    Speed = 0,
-                    Destination = null,
-                    Weapons = [new CraftWeaponSnapshot("STAT_WORK_BONUS", 1), .. Enumerable.Repeat<CraftWeaponSnapshot?>(null, 3)],
-                },
-            });
-        var source = Assert.Single(snapshot.Bases[0].Crafts, craft => craft.RuleId == "CRAFT_STAT_WORK");
-        snapshot = snapshot with
-        {
-            Bases = [snapshot.Bases[0] with
-            {
-                Crafts = [.. snapshot.Bases[0].Crafts,
-                    .. Enumerable.Range(10, 31).Select(id => source with { Id = id })],
-            }],
-        };
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(210));
-        AssertTimeBlocked(campaign, "Detection script work exceeds the supported half-hour limit.");
-    }
 
     [Fact]
     public void NewbornUfoIgnoresUnavailableCraftScriptWhenAllCraftAreGrounded()
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            invs:
+              - delete: STR_GROUND
             ufos:
               - type: UFO_NEWBORN_CALLER_GUARD
                 speedMax: 2200
                 damageMax: 50
                 scripts:
                   detectUfoFromBase: "return DETECTION_RADAR 100;"
-                  detectUfoFromCraft: "rules.getSpriteOffsetBasebits detection_chance 0; return;"
+                  detectUfoFromCraft: "var ptr RuleInventory ground; rules.getRuleInventoryGround ground; return;"
             alienMissions:
               - type: MISSION_NEWBORN_CALLER_GUARD
                 objective: 0
@@ -95,13 +50,15 @@ public sealed class StrategicWorldDetectionBindingTests
     public void UnavailableCraftDetectionBindingOnlyBlocksPossibleCallers()
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            invs:
+              - delete: STR_GROUND
             ufos:
               - type: UFO_CRAFT_CALLER_GUARD
                 speedMax: 2200
                 damageMax: 50
                 scripts:
                   detectUfoFromBase: "return DETECTION_RADAR 100;"
-                  detectUfoFromCraft: "rules.getSpriteOffsetBasebits detection_chance 0; return;"
+                  detectUfoFromCraft: "var ptr RuleInventory ground; rules.getRuleInventoryGround ground; return;"
             """);
         foreach (var source in new[] { "ground", "out", "relaunch", "incoming", "delayed" })
         {
@@ -134,7 +91,7 @@ public sealed class StrategicWorldDetectionBindingTests
                 };
             var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(207));
             if (source is "out" or "relaunch" or "incoming")
-                AssertTimeBlocked(campaign, "Detection script requires unsupported binding RuleMod.getSpriteOffsetBasebits.");
+                AssertTimeBlocked(campaign, "Detection script requires missing inventory STR_GROUND.");
             else
             {
                 AdvanceUnblocked(campaign, 1);
@@ -203,31 +160,6 @@ public sealed class StrategicWorldDetectionBindingTests
         }
     }
 
-    [Fact]
-    public void CraftZeroDamageMaximumPercentageStopsBeforeMutation()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
-            crafts:
-              - type: CRAFT_ZERO_DAMAGE
-                speedMax: 6000
-                fuelMax: 100
-                damageMax: 0
-            ufos:
-              - type: UFO_CRAFT_ZERO_DAMAGE
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromCraft: "craft.getDamagePercentage detection_chance; return;"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_CRAFT_ZERO_DAMAGE", 2200).Capture()
-            .WithCraft("SHIP", craft => craft with
-            {
-                RuleId = "CRAFT_ZERO_DAMAGE",
-                Logistics = craft.Logistics! with { Status = "STR_OUT", Speed = 0, Destination = null, Damage = 0 },
-            });
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(206));
-        AssertTimeBlocked(campaign, "Detection craft damage percentage exceeds the supported range.");
-    }
 
     [Fact]
     public void EveryCraftInstanceStatIncludesInstalledDisabledWeaponBonuses()
@@ -303,44 +235,6 @@ public sealed class StrategicWorldDetectionBindingTests
         Reload(content, campaign, 203, "craft-effective-stats-after.sav");
     }
 
-    [Fact]
-    public void CraftInstanceStatOverflowStopsBeforeMutation()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
-            crafts:
-              - type: CRAFT_STAT_OVERFLOW
-                speedMax: 6000
-                fuelMax: 100
-                damageMax: 100
-                weapons: 2
-                armor: 2147483647
-            craftWeapons:
-              - type: ARMOR_OVERFLOW
-                ammoMax: 1
-                launcher: SUPPLY
-                stats: {armor: 1}
-            ufos:
-              - type: UFO_CRAFT_STAT_OVERFLOW
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromCraft: "craft.Stats.getArmor detection_chance; return;"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_CRAFT_STAT_OVERFLOW", 2200).Capture()
-            .WithCraft("SHIP", craft => craft with
-            {
-                RuleId = "CRAFT_STAT_OVERFLOW",
-                Logistics = craft.Logistics! with
-                {
-                    Status = "STR_OUT",
-                    Speed = 0,
-                    Destination = null,
-                    Weapons = [new CraftWeaponSnapshot("ARMOR_OVERFLOW", 1)],
-                },
-            });
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(204));
-        AssertTimeBlocked(campaign, "Detection craft statistics exceed the supported range.");
-    }
 
     [Theory]
     [InlineData(false)]
@@ -498,6 +392,31 @@ public sealed class StrategicWorldDetectionBindingTests
         AdvanceUnblocked(campaign, 1);
         Assert.True(Assert.Single(campaign.Capture().World.Ufos).Detected);
         Reload(content, campaign, 200, "soldier-stats-after.sav");
+    }
+
+    [Fact]
+    public void ANullInventoryMoveDestinationRefusesThePromotedTickWithNothingChanged()
+    {
+        // The reference's wrapper dereferences the null destination; the port refuses the tick (and an identity move reads 0).
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            invs:
+              - id: STR_RIGHT_HAND
+            ufos:
+              - type: UFO_NULL_DESTINATION
+                speedMax: 2200
+                damageMax: 50
+                scripts:
+                  detectUfoFromBase: |
+                    var ptr RuleInventory source;
+                    var ptr RuleInventory target null;
+                    rules.getRuleInventory source "STR_RIGHT_HAND";
+                    source.getMoveToCost detection_chance target;
+                    return;
+            """);
+        var campaign = CreateUfoTransitCampaign(content, HalfHour, "UFO_NULL_DESTINATION", 2200);
+        AssertTimeBlocked(campaign, "Detection inventory movement requires a nonnull destination.");
+        campaign = Reload(content, campaign, 201, "null-destination-before.sav");
+        AssertTimeBlocked(campaign, "Detection inventory movement requires a nonnull destination.");
     }
 
     [Fact]
@@ -1001,28 +920,6 @@ public sealed class StrategicWorldDetectionBindingTests
         }
     }
 
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 2147483647)]
-    public void UndefinedDamagePercentageStopsBeforeMutation(int maximum, int damage)
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: $$"""
-            ufos:
-              - type: UFO_DAMAGE_UNSAFE
-                speedMax: 2200
-                damageMax: {{maximum}}
-                scripts:
-                  detectUfoFromBase: "ufo.getDamagePercentage detection_chance; return;"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_DAMAGE_UNSAFE", 2200).Capture();
-        snapshot = snapshot with
-        {
-            World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { Damage = damage }] },
-        };
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(112));
-
-        AssertTimeBlocked(campaign, "Detection UFO damage percentage exceeds the supported range.");
-    }
 
     [Fact]
     public void EveryUfoStatBindingMatchesRawAndRaceAdjustedNativeFields()
@@ -1086,29 +983,6 @@ public sealed class StrategicWorldDetectionBindingTests
         Reload(content, campaign, 113, "ufo-stats-after.sav");
     }
 
-    [Fact]
-    public void QueriedStatOverflowStopsBeforeMutation()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
-            ufos:
-              - type: UFO_STAT_OVERFLOW
-                speedMax: 2200
-                damageMax: 50
-                armor: 2147483647
-                raceBonus:
-                  RACE_B: {armor: 1}
-                scripts:
-                  detectUfoFromBase: "ufo.Stats.getArmor detection_chance; return;"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_STAT_OVERFLOW", 2200).Capture();
-        snapshot = snapshot with
-        {
-            World = snapshot.World with { Missions = [snapshot.World.Missions[0] with { Race = "RACE_B" }] },
-        };
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(114));
-
-        AssertTimeBlocked(campaign, "Detection UFO statistics exceed the supported range.");
-    }
 
     private static CampaignTime HalfHour => new(1, 1, 1, 1999, 1, 29, 55);
 }

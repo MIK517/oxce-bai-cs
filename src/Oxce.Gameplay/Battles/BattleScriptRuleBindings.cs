@@ -148,7 +148,7 @@ internal static partial class BattleScriptBindings
             case "RuleMod.getRuleInventoryBackpack":
             case "RuleMod.getRuleInventoryBelt":
             case "RuleMod.getRuleInventoryGround":
-                args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null : rules.Inventories.GetRequiredValue(WorldDetectionReferenceForecast.InventoryRole(name)!));
+                args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null : rules.Inventories.GetRequiredValue(CampaignWorld.DetectionInventoryRole(name)!));
                 break;
             case "RuleMod.getRuleInventory":
                 args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null : Lookup(rules.Inventories, args[2].Text));

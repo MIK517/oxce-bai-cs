@@ -68,6 +68,9 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         registry.Command<ConfigureProductionProject>(ConfigureProduction);
         registry.Preflight(CampaignPreflightOrder.ResearchProduction, "research and production",
             (_, highest) => PreflightResearchProduction(highest));
+        // The price scripts of a sold production run in the tick itself, on a shadow, with the reference's error rule (S13).
+        registry.Restriction(CampaignPreflightOrder.ResearchProduction + 1, "production price scripts", (_, _, _) =>
+            _productionPriceScripts ? ProductionPriceScriptsReason : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourProduction, "production", AdvanceProductionHourly);
         registry.Capture(snapshot => snapshot with
         {
@@ -460,8 +463,14 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         return null;
     }
 
+    /// <summary>Set by the preflight when a production that sells its output may complete a unit whose item has a price script.</summary>
+    private bool _productionPriceScripts;
+
+    private const string ProductionPriceScriptsReason = "Production price scripts are not proven by a forecast.";
+
     private string? PreflightResearchProduction(CampaignTimeTrigger highest)
     {
+        _productionPriceScripts = false;
         long work = 0;
         var reason = PreflightResearchProduction(highest, ref work, exactDailyScores: false, out var dailyScoresReserved);
         if (highest < CampaignTimeTrigger.OneDay || !dailyScoresReserved ||
@@ -554,16 +563,13 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                         if (++work > ForecastLimits.Work) return "Production accounting exceeds the supported work limit.";
                         if (material.Item is not { } item) continue;
                         var rule = _content.RuntimeRules.Items[item].Value;
-                        var daily = highest >= CampaignTimeTrigger.OneDay;
-                        if (daily && DaysPassed == int.MaxValue) return ForecastLimits.ProductionPriceDaysRange;
-                        var forecast = new PriceForecastContext(Time.Advance(out _), DaysPassed + (daily ? 1 : 0), daily, work);
-                        var price = ItemPrice(material.Id, rule, false, out var unavailable, forecast);
-                        var priceWork = forecast.Work - work;
-                        // Read-only prices are identical for each unit in this hour.
-                        // Reserve their repeated VM work before running any delivery.
-                        work += priceWork * units;
-                        if (unavailable is not null) return unavailable;
-                        if (work > ForecastLimits.Work) return ForecastLimits.ProductionPriceForecastsWork;
+                        // A price script is not forecast: the tick is marked and runs on a shadow (S13).
+                        if (PriceInvocationFor(material.Id, rule, false) is not null)
+                        {
+                            _productionPriceScripts = true;
+                            continue;
+                        }
+                        var price = ItemPrice(material.Id, rule, false, out _);
                         var value = (long)price * material.Quantity;
                         if (!accountingCapacity.Reserve(value, value, units))
                             return ForecastLimits.ProductionAccountingRange;
@@ -933,7 +939,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 {
                     var price = ItemPrice(material.Id, _content.RuntimeRules.Items[item].Value,
                         buying: false, out var unavailable);
-                    if (unavailable is not null) throw new InvalidOperationException(unavailable);
+                    if (unavailable is not null) throw new UnsupportedTickException(unavailable);
                     // Native setFunds runs separately for every item: mixed signs
                     // must retain both income and expenditure, even when net funds do not change.
                     if (!TryStageAccounting(checked((long)price * material.Quantity), saleAccounting, out var next))
