@@ -21,7 +21,8 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
     bool RememberDisabledCraftWeapons = false, bool GlobeSeasons = false, int WoundedDefendBaseIf = 100,
     bool PsiStrengthEval = false, bool GeoscapeEventsInstantDelivery = true, bool Autosave = true,
     bool DisableAutoEquip = false, bool AlternateCraftEquipmentManagement = false, int PreprimeGrenades = 1,
-    bool IncludePrimeStateInSavedLayout = false, bool FieldPromotions = false, bool AutomaticPromotions = true)
+    bool IncludePrimeStateInSavedLayout = false, bool FieldPromotions = false, bool AutomaticPromotions = true,
+    bool CanTransferCraftsWhileAirborne = false)
 {
     /// <summary>Every option with its external key, in record order (the order saves write them).</summary>
     public static IReadOnlyList<CampaignOptionField> Fields { get; } =
@@ -61,6 +62,9 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
         // The debriefing's promotions (DebriefingState::init): only soldiers who gained experience count with fieldPromotions.
         CampaignOptionField.Flag("fieldPromotions", o => o.FieldPromotions, (o, v) => o with { FieldPromotions = v }),
         CampaignOptionField.Flag("oxceAutomaticPromotions", o => o.AutomaticPromotions, (o, v) => o with { AutomaticPromotions = v }),
+        // Craft in the air may change base (TransferItemsState, ConfirmDestinationState): off by default, recommended by Final Mod Pack Extended.
+        CampaignOptionField.Flag("canTransferCraftsWhileAirborne", o => o.CanTransferCraftsWhileAirborne,
+            (o, v) => o with { CanTransferCraftsWhileAirborne = v }),
     ];
 
     /// <summary>

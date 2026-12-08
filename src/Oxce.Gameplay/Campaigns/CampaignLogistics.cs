@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Runtime;
@@ -88,9 +89,9 @@ public sealed partial class CampaignState
             ? FindBase(command.DestinationBaseId ?? throw new ArgumentException("Transfer destination is required.", nameof(command)))
             : origin;
         if (!origin.IsPlaced || !destination.IsPlaced)
-            return Blocked("Place the starting base before using logistics.");
+            return Blocked(WorldCommandReasons.BaseUnplacedLogistics);
         if (command.Operation == LogisticsOperation.Transfer && origin == destination)
-            return Blocked("A transfer needs two different bases.");
+            return Blocked(WorldCommandReasons.SameBase);
         var restriction = LogisticsRestriction(origin) ?? LogisticsRestriction(destination);
         if (restriction is not null) return Blocked(restriction);
         var rows = new List<LogisticsRow>();
@@ -275,10 +276,13 @@ public sealed partial class CampaignState
         // All eligibility/capacity/cost checks precede stock and fund mutation.
         var transfers = new List<TransferSnapshot>();
         var nextTransferId = NextTransferId();
-        var transferCount = quote.Operation == LogisticsOperation.Sell ? 0L : selections.Sum(s =>
+        // An airborne craft changes base at once, with its crew, and queues no transfer.
+        bool ChangesBase(LogisticsRow row) => quote.Operation == LogisticsOperation.Transfer && row.Kind == CampaignTransferKind.Craft &&
+            IsAirborne(FindCraft(origin, row));
+        var transferCount = quote.Operation == LogisticsOperation.Sell ? 0L : selections.Where(s => !ChangesBase(quote.Rows[s.RowId])).Sum(s =>
             quote.Rows[s.RowId].Kind is CampaignTransferKind.Soldier or CampaignTransferKind.Craft ? (long)s.Quantity : 1);
         if (quote.Operation == LogisticsOperation.Transfer)
-            transferCount += selections.Where(s => quote.Rows[s.RowId].Kind == CampaignTransferKind.Craft)
+            transferCount += selections.Where(s => quote.Rows[s.RowId].Kind == CampaignTransferKind.Craft && !ChangesBase(quote.Rows[s.RowId]))
                 .Sum(s => (long)Crew(origin, quote.Rows[s.RowId].RuleId, quote.Rows[s.RowId].EntityId).Count());
         if (transferCount > MaximumLogisticsLines) return Blocked("Order exceeds the bounded transfer count.");
         if (transferCount > int.MaxValue - nextTransferId)
@@ -318,6 +322,7 @@ public sealed partial class CampaignState
                 {
                     if (quote.Operation == LogisticsOperation.Transfer)
                     {
+                        if (ChangesBase(row)) continue;
                         var original = FindCraft(origin, row);
                         foreach (var member in Crew(origin, row.RuleId, row.EntityId))
                         {
@@ -419,6 +424,11 @@ public sealed partial class CampaignState
             var row = quote.Rows[selection.RowId];
             if (quote.Operation != LogisticsOperation.Purchase)
             {
+                if (ChangesBase(row))
+                {
+                    MoveCraftToBase(origin, destination, FindCraft(origin, row), sendHome: false);
+                    continue;
+                }
                 if (row.Kind == CampaignTransferKind.Craft)
                     origin.Soldiers.RemoveAll(s => s.Personal is { } p && p.CraftType == row.RuleId && p.CraftId == row.EntityId);
                 RemoveStock(origin, row, selection.Quantity);

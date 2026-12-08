@@ -146,6 +146,8 @@ command-line folder used as given (`-user`). Where the list decides otherwise:
 Left to Phase 8 (recorded in `docs/implementation-plan.md`, Phase 8): the `mods` folder the reference creates and scans in the user folder
 (`Options.cpp:1264-1268`, `:956-957`) and the `openxcom.log` it writes there (`:905`).
 
-## Left to S18b
+## S18b
 
-`canTransferCraftsWhileAirborne` as a campaign option, with the transfer rules it gates.
+`canTransferCraftsWhileAirborne` is a campaign option (`CampaignOptions.CanTransferCraftsWhileAirborne`, a user option field), read from the applied user
+options for a new campaign, recorded in a save and fixable by a mod. The transfer rules it gates are in the status record's "S18b" and in ADR 0045's
+"Airborne craft transfers (S18b)".

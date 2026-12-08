@@ -25,9 +25,11 @@ validate. Consequences:
   itself).
 - "Go to last known UFO position" runs `DispatchCraftToWaypoint`, so it applies that command's armour,
   cargo and pilot checks and cancels auto-patrol; the reference only sets the destination.
-- Transferring an airborne craft is a named restriction (D3): the reference lists one only with
-  `canTransferCraftsWhileAirborne`, which is not supported. Selling one is refused as in `SellState`.
-  Both rows stay visible with the reason, where the reference leaves them out.
+- Transferring an airborne craft needs `canTransferCraftsWhileAirborne` (S18b ported it): the reference lists one only with the
+  option and the fuel to reach the destination, and the port keeps the row visible with the reason. Selling one is refused as in
+  `SellState`. Both rows stay visible with the reason, where the reference leaves them out. A refused Transfer of the confirm popup
+  closes the destination selection with the popup (the generic refusal path), where `btnTransferClick` pops only the confirm window
+  and leaves `SelectDestinationState` open for another base.
 
 **Time advance is chunked under a frame budget (D5).** Each `geoClockSpeed` step's ticks run as
 `AdvanceCampaignTime` chunks carrying the selected speed, within 12 ms per host frame. Gameplay is

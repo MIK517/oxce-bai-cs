@@ -35,7 +35,7 @@ public sealed class StrategicWorldWingTests
     }
 
     [Fact]
-    public void AnAirborneCraftCannotBeSoldAndItsTransferIsANamedRestriction()
+    public void AnAirborneCraftCannotBeSoldAndItsTransferNeedsTheOption()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var (campaign, owner) = Ready(content, secondBase: true);
@@ -43,9 +43,9 @@ public sealed class StrategicWorldWingTests
             evt => Assert.IsNotType<CampaignActionBlocked>(evt));
 
         // SellState lists only grounded craft. TransferItemsState lists airborne craft only with
-        // canTransferCraftsWhileAirborne, which the port does not support; the rows stay visible with a reason.
+        // canTransferCraftsWhileAirborne (off here); the rows stay visible with a reason.
         Assert.Equal("Airborne craft cannot be sold.", Row(LogisticsOperation.Sell, null).UnavailableReason);
-        Assert.Equal("Airborne craft cannot be transferred (canTransferCraftsWhileAirborne is not supported).",
+        Assert.Equal("Airborne craft cannot be transferred.",
             Row(LogisticsOperation.Transfer, 2).UnavailableReason);
 
         LogisticsRow Row(LogisticsOperation operation, int? destination)

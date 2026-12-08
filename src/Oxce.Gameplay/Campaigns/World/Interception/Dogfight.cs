@@ -78,7 +78,7 @@ internal sealed class Dogfight
             if (_weaponNum == 0) _disableCautious = true;
             if (Ufo.TargetCraft is { } target)
             {
-                if (!ReferenceEquals(Craft.Key, target)) CurrentDistance += 16;
+                if (!Craft.Key.Equals(target)) CurrentDistance += 16;
                 else _pilotApproachSpeedModifier = 4;
             }
         }

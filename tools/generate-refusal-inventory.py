@@ -42,7 +42,10 @@ OVERRIDES = {
     'Production queue was not found.': 'action',
     # A soldier with no corpse is no candidate of the transformation screen (Soldier::isEligibleForTransformation): a player command and content reach it (S18 audit 2).
     'Soldier corpse was not recovered.': 'action',
-    'Airborne craft cannot be transferred (canTransferCraftsWhileAirborne is not supported).': 'restriction',
+    # S18b (ADR 0045): the reference lists an airborne craft only with the option and the fuel, so a transfer of one without it is a player refusal; a craft with no positive maximum speed divides by zero in Craft::getFuelLimit.
+    'Airborne craft cannot be transferred.': 'action',
+    'Craft fuel limit is undefined without a positive maximum speed.': 'input',
+    'Craft speed range was checked before the craft changed base.': 'invariant',
     # Decided refusals of the reference's own defects (ADR 0045, S16a): a use after free, a destination type another kind of target reads, two bases one saved mission cannot tell apart.
     'Crashed UFO cannot expire while a mission site references it.': 'input',
     'Base objective uses an unsupported marker namespace.': 'input',
@@ -152,7 +155,6 @@ OVERRIDES = {
 # The family that owns each named restriction (Phase 7 branch 8 S12; plan rows S13-S18): the first pattern that matches the
 # lowered sentence. Every restriction must match one, so a new one cannot be added without an owner.
 FAMILIES = [
-    ('S18b', 'airborne craft cannot be transferred'),
     ('S17', r'^alien base |^retaliation |immediate hunting retaliation'),
     ('S13', r'^detection |^price |^country script|^production prices|^production price scripts|^\{caller\} random damage'),
     ('S16', r'marker|latitude domain|mission site|^direct mission|^landing base|^late hunting|^base objective|^mission operation base|'

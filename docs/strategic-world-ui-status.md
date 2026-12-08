@@ -332,7 +332,7 @@ Tests: `StrategicWorldGeoscapeScenarioTests`, `PrivateGeoscapeScenarioTests`, `S
 - [ADR 0032](decisions/0032-geoscape-ui-intentional-differences.md) gathers the intentional
   differences recorded in S2–S10, and the plan's decisions are numbered D1–D5. Selling an airborne
   craft is refused as `SellState` does ("Airborne craft cannot be sold."); transferring one names the
-  unsupported `canTransferCraftsWhileAirborne` option (D3). Both replace the obsolete "requires world
+  `canTransferCraftsWhileAirborne` option, off by default (D3; S18b ported the option). Both replace the obsolete "requires world
   simulation" text (`StrategicWorldWingTests`).
 - Compatibility matrices: gameplay (globe, crafts, detection, bases) and saves (globe view) rows
   updated; the code map is regenerated.

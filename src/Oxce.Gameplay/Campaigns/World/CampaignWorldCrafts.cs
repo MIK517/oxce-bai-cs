@@ -17,6 +17,12 @@ public sealed record RecallCraft(int BaseId, string CraftTypeId, int CraftId) : 
 /// <summary>Patrol at the craft's current location and remember it for automatic relaunch.</summary>
 public sealed record PatrolCraft(int BaseId, string CraftTypeId, int CraftId) : ICampaignCommand;
 
+/// <summary>
+/// ConfirmDestinationState's Transfer button: a single craft sent to another base changes base at once, with its crew, and heads
+/// for it (<c>canTransferCraftsWhileAirborne</c>). Reports <see cref="CraftDestinationChanged"/> from the craft's new base.
+/// </summary>
+public sealed record TransferCraftToBase(int BaseId, string CraftTypeId, int CraftId, int DestinationBaseId) : ICampaignCommand;
+
 public sealed record CraftDestinationChanged(int BaseId, string CraftTypeId, int CraftId,
     WorldTargetReference? Destination)
     : ICampaignEvent;
@@ -53,6 +59,7 @@ internal sealed partial class CampaignWorld
         registry.Command<DispatchCraftToWaypoint>(Dispatch);
         registry.Command<DispatchCraftToTarget>(DispatchTarget);
         registry.Command<RecallCraft>(Recall);
+        registry.Command<TransferCraftToBase>(TransferToBase);
         registry.Command<PatrolCraft>(Patrol);
         registry.Command<DispatchCraftWing>(DispatchWing);
         registry.Preflight(CampaignPreflightOrder.CraftMovement, "craft movement", (_, highest) => CraftMovementReason(highest));
@@ -157,6 +164,20 @@ internal sealed partial class CampaignWorld
         };
         return new CampaignCommandResult([new CraftDestinationChanged(owner.Id, command.CraftTypeId,
             craft.Id, null)]);
+    }
+
+    private CampaignCommandResult TransferToBase(TransferCraftToBase command)
+    {
+        var (owner, index) = FindCraft(command.BaseId, command.CraftTypeId, command.CraftId);
+        if (!campaign.BaseStates.Any(baseState => baseState.Id == command.DestinationBaseId))
+            throw new ArgumentOutOfRangeException(nameof(command));
+        var craft = owner.Crafts[index];
+        var reason = campaign.TransferCraftToBase(command.BaseId, command.CraftTypeId, command.CraftId, command.DestinationBaseId,
+            (baseState, state) => LaunchReason(baseState, state));
+        if (reason is not null) return Blocked(reason);
+        var destination = campaign.BaseStates.Single(baseState => baseState.Id == command.DestinationBaseId);
+        return new CampaignCommandResult([new CraftDestinationChanged(destination.Id, command.CraftTypeId, craft.Id,
+            destination.Crafts.Single(c => c.Id == craft.Id && c.Rule == craft.Rule).Logistics!.Destination)]);
     }
 
     private CampaignCommandResult Recall(RecallCraft command)
@@ -316,7 +337,7 @@ internal sealed partial class CampaignWorld
     }
 
     /// <summary>Craft::setDestination: a craft leaving its base takes off for 60 five-second ticks.</summary>
-    private static CraftLogisticsState SetDestination(CraftLogisticsState state, int speedMaximum,
+    internal static CraftLogisticsState SetDestination(CraftLogisticsState state, int speedMaximum,
         WorldTargetReference destination) => state with
         {
             Status = "STR_OUT",
@@ -609,7 +630,7 @@ internal sealed partial class CampaignWorld
         return state;
     }
 
-    private static WorldTargetReference BaseReference(CampaignState.BaseState owner) =>
+    internal static WorldTargetReference BaseReference(CampaignState.BaseState owner) =>
         new(WorldTargetKind.Base, WorldTargetReference.BaseType, owner.Id, owner.Longitude, owner.Latitude);
 
     private void RelaunchAutoPatrol(CampaignState.TimeEffects effects)

@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 341 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 342 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 436 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 437 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -393,7 +393,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 341 files.
+`src/Oxce.Gameplay` - 342 files.
 
 ### `Oxce.Gameplay`
 
@@ -427,6 +427,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Gameplay.Campaigns`
 
 - `CampaignState` (class) [CampaignAccounting.cs](../src/Oxce.Gameplay/Campaigns/CampaignAccounting.cs)
+- `CampaignState` (class) [CampaignAirborneTransfers.cs](../src/Oxce.Gameplay/Campaigns/CampaignAirborneTransfers.cs) - `canTransferCraftsWhileAirborne`: a craft in the air changes base at once, with its crew, instead of travelling as a transfer.
 - `DestroyedFacilityCount` (record) [CampaignBaseFacilityDamage.cs](../src/Oxce.Gameplay/Campaigns/CampaignBaseFacilityDamage.cs) - A facility type a missile strike destroyed, and how many (Base::getDestroyedFacilitiesCache).
 - `CampaignState` (class) [CampaignBaseFacilityDamage.cs](../src/Oxce.Gameplay/Campaigns/CampaignBaseFacilityDamage.cs)
 - `CreateCampaignBase` (record) [CampaignBasePlacement.cs](../src/Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs)
@@ -660,6 +661,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `DispatchCraftToTarget` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - Dispatch to a visible target using stable identity rather than marker coordinates.
 - `RecallCraft` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - Recall an airborne craft to its owner base.
 - `PatrolCraft` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - Patrol at the craft's current location and remember it for automatic relaunch.
+- `TransferCraftToBase` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - ConfirmDestinationState's Transfer button: a single craft sent to another base changes base at once, with its crew, and heads for it (`ca...
 - `CraftDestinationChanged` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs)
 - `CraftArrivedAtWaypoint` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs)
 - `CraftLowFuel` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs)
@@ -1524,7 +1526,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 436 files.
+`tests/Oxce.CompatibilityTests` - 437 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1541,7 +1543,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>425 test classes</summary>
+<details><summary>426 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1703,6 +1705,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SpriteFontFixtureTests` ([SpriteFontFixtureTests.cs](../tests/Oxce.CompatibilityTests/SpriteFontFixtureTests.cs))
 - `StartingPersonnelFixtureTests` ([StartingPersonnelFixtureTests.cs](../tests/Oxce.CompatibilityTests/StartingPersonnelFixtureTests.cs))
 - `StrategicAdhocScriptTests` ([StrategicAdhocScriptTests.cs](../tests/Oxce.CompatibilityTests/StrategicAdhocScriptTests.cs))
+- `StrategicAirborneTransferTests` ([StrategicAirborneTransferTests.cs](../tests/Oxce.CompatibilityTests/StrategicAirborneTransferTests.cs))
 - `StrategicArcScriptTests` ([StrategicArcScriptTests.cs](../tests/Oxce.CompatibilityTests/StrategicArcScriptTests.cs))
 - `StrategicBaseAttackTests` ([StrategicBaseAttackTests.cs](../tests/Oxce.CompatibilityTests/StrategicBaseAttackTests.cs))
 - `StrategicBaseDefenseOracleTests` ([StrategicBaseDefenseOracleTests.cs](../tests/Oxce.CompatibilityTests/StrategicBaseDefenseOracleTests.cs))

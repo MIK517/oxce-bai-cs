@@ -115,6 +115,31 @@ public sealed class StrategicInterceptionTests
     private static CampaignInterception Single(CampaignWorld world) => Assert.Single(world.QueryInterceptions());
 
     [Fact]
+    public void AnAttackingHunterKillerOpensItsWindowNearerWhenItsTargetIsTheCraft()
+    {
+        // DogfightState.cpp:300-315 compares the UFO's destination with the craft: the target starts at 640 and any other craft 16 further.
+        var (content, started, _) = Create();
+        var snapshot = started.Capture();
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            {
+                Ufos = [.. snapshot.World.Ufos.Select(ufo => ufo with
+                {
+                    Hunting = true,
+                    Destination = new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, 0.4, 0.2),
+                })],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        var owner = campaign.BaseStates[0];
+        var index = owner.Crafts.FindIndex(craft => craft.Logistics?.Status == "STR_OUT");
+        world.StartInterception(owner, index, 9, ufoIsAttacking: true);
+        Assert.Equal((640, true), (Single(world).Distance, Single(world).UfoAttacking));
+    }
+
+    [Fact]
     public void AStartedInterceptionApproachesAndFightsInTheChosenMode()
     {
         var (_, campaign, world) = Create();

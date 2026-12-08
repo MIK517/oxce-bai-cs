@@ -182,6 +182,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         return new CampaignWorldOverview(CampaignSnapshot.ReadOnly(targets), _missions.Count, _events.Count)
         {
             GlobeSeasons = campaign.Options.GlobeSeasons,
+            CanTransferCraftsWhileAirborne = campaign.Options.CanTransferCraftsWhileAirborne,
             CountryIds = CampaignSnapshot.ReadOnly(campaign.CountryStates.Select(country =>
                 campaign.Content.RuntimeRules.Countries.GetExternalId(country.Rule))),
             RegionIds = CampaignSnapshot.ReadOnly(campaign.RegionStates.Select(region =>
@@ -206,6 +207,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 {
                     RadarRange = CraftRadarRange(craft),
                     DispatchUnavailable = dispatchReason is null ? null : WorldCommandReasons.For(dispatchReason),
+                    PilotsAboard = PilotsReason(owner, craft) is null,
                     PatrolRecallUnavailable = airborneReason is null ? null : WorldCommandReasons.For(airborneReason),
                     CanFlyFinalMission = FinalMissionReason(owner, craft) is null,
                     HasUnits = state is not null && CraftHasUnits(owner, craft, state),

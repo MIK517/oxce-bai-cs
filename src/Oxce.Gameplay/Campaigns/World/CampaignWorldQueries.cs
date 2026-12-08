@@ -60,6 +60,8 @@ public sealed record CampaignWorldCraft(int BaseId, string TypeId, int Id, strin
     /// <summary>Craft::getCraftStats().radarRange in nautical miles, including weapon bonuses.</summary>
     public int RadarRange { get; init; }
     public CampaignReason? DispatchUnavailable { get; init; }
+    /// <summary>Craft::arePilotsOnboard: ConfirmDestinationState shows its Transfer button only when true.</summary>
+    public bool PilotsAboard { get; init; }
     public CampaignReason? PatrolRecallUnavailable { get; init; }
     /// <summary>GeoscapeCraftState details: condition, performance, armament and crew.</summary>
     public int FuelMaximum { get; init; }
@@ -106,6 +108,8 @@ public sealed record CampaignWorldOverview(
     public IReadOnlyList<string> RegionIds { get; init; } = [];
     /// <summary>Options::globeSeasons as the campaign keeps it: the globe's seasonal shading and landing shades.</summary>
     public bool GlobeSeasons { get; init; }
+    /// <summary>Options::canTransferCraftsWhileAirborne as the campaign keeps it: ConfirmDestinationState's Transfer button.</summary>
+    public bool CanTransferCraftsWhileAirborne { get; init; }
 }
 
 public interface ICampaignWorldQuery

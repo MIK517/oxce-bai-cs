@@ -183,6 +183,13 @@ public sealed class UserOptionFirstLoadTests
         Assert.Equal(0, ModUserOptions.ReadInteger("\u001f5"));
     }
 
+    [Fact]
+    public void ARecommendedAirborneTransferOptionReachesANewCampaign()
+    {
+        Assert.False(CampaignOptions.FromUserOptions(UserOptions.Defaults).CanTransferCraftsWhileAirborne);
+        Assert.True(CampaignOptions.FromUserOptions(Applied(("canTransferCraftsWhileAirborne", "true"))).CanTransferCraftsWhileAirborne);
+    }
+
     private static UserOptions Applied(params (string Key, string Value)[] recommended) => ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(recommended), Map());
 
     private static CampaignActionBlocked Blocked(CampaignState campaign, ICampaignCommand command) =>
