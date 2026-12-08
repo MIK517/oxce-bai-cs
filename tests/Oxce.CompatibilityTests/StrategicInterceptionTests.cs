@@ -706,4 +706,57 @@ public sealed class StrategicInterceptionTests
         Assert.Equal(existingBase ? before : before + 1, captured.World.AlienBases.Count);
         if (existingBase) Assert.Equal(1, operationBase.Id);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARetaliationWhoseOperationBaseTwoAlienBasesShareIsRefusedWhereTheReferenceBindsTheFirst(bool shared)
+    {
+        // AlienMission::load finds a mission's base by marker and id and takes the first match, so two bases of one marker
+        // and id are never told apart (ADR 0045, S16a): the retaliation start reports the identity instead of binding one.
+        var (content, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
+
+            alienDeployments:
+              - {type: RETAL_TWIN_A, alienBase: true, markerName: RETAL_TWIN_MARKER}
+              - {type: RETAL_TWIN_B, alienBase: true, markerName: RETAL_TWIN_MARKER}
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: 3
+                operationBaseType: RETAL_TWIN_A
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            {
+                AlienBases =
+                [
+                    new AlienBaseSnapshot(1, "RETAL_TWIN_A", "RACE_A", owner.Longitude, owner.Latitude) { Discovered = false },
+                    new AlienBaseSnapshot(shared ? 1 : 2, "RETAL_TWIN_B", "RACE_A", owner.Longitude, owner.Latitude) { Discovered = false },
+                ],
+            },
+        };
+        campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        var number = Start(campaign, world);
+        campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        string? refusal = null;
+        for (var step = 0; step < 5000 && refusal is null; step++)
+        {
+            var result = campaign.Execute(new AdvanceInterceptions());
+            refusal = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
+            if (result.Events.OfType<InterceptionEnded>().Any()) break;
+        }
+        var retaliations = campaign.Capture().World.Missions.Count(static mission => mission.RuleId == "MISSION_RETALIATION");
+        Assert.Equal(shared ? "Mission operation base identity is ambiguous." : null, refusal);
+        Assert.Equal(shared ? 0 : 1, retaliations);
+    }
 }

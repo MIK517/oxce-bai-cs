@@ -57,8 +57,7 @@ internal sealed partial class CampaignWorld
             work += 100L * (1 + (rule.SiteTypeId.Length != 0 ? 1 :
                 rules.Campaign.Globe.Textures.TryGetValue(area.Texture, out var texture) ? 3L * texture.Deployments.Count : 1));
             if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-            if (!TrySpawnArea(area, out var position))
-                return "Base objective coordinates require an unsupported latitude domain.";
+            var position = SpawnAreaBound(area);
             positions.Add(position);
             foreach (var candidate in ObjectiveBaseDeployments(rule, area))
             {
@@ -68,9 +67,9 @@ internal sealed partial class CampaignWorld
                 if (!landing && !hunting && NewObjectiveBaseHuntingReason(rules.AlienDeployments.GetExternalId(candidate), deployment, area, position, highest, ref work, ref canHunt) is { } huntingReason)
                     return huntingReason;
                 var marker = deployment.MarkerName;
-                if (string.IsNullOrEmpty(marker) || marker == "ALIEN_MISSIONS" || IsUfoIdNamespace(marker) ||
-                    marker is WorldTargetReference.WaypointType or WorldTargetReference.BaseType or "STR_ALIEN_TERROR")
-                    return "Base objective uses an unsupported marker namespace.";
+                if (IsTargetKindMarker(marker)) return "Base objective uses an unsupported marker namespace.";
+                if (string.IsNullOrEmpty(marker) || marker == "ALIEN_MISSIONS" || IsUfoIdNamespace(marker))
+                    return "Base objective marker shares an ID counter the forecast does not model.";
                 markers.Add(marker);
             }
         }

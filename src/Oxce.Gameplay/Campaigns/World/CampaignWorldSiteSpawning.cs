@@ -108,8 +108,6 @@ internal sealed partial class CampaignWorld
             work += candidates.Count;
             if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
             if (candidates.Count == 0) continue;
-            if (!wave.ObjectiveOnXcomBase && !TrySpawnArea(area, out _))
-                return "Direct mission site coordinates require an unsupported latitude domain.";
             foreach (var handle in candidates)
             {
                 var deployment = rules.AlienDeployments[handle].Value;
@@ -122,6 +120,9 @@ internal sealed partial class CampaignWorld
                     if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
                     if (SiteDespawnReason(deployment, _pass.SiteResearchAfterBirth?.GetValueOrDefault((mission, handle))) is { } despawnReason)
                         return despawnReason;
+                    if (ReusesUfoIdentity(deployment.DecreaseCounterDespawn) || ReusesUfoIdentity(deployment.DecreaseCounterFailure) ||
+                        ReusesUfoIdentity(deployment.DecreaseCounterAll))
+                        return "Direct mission site counters would reuse the identity of a living UFO.";
                     if (IsUfoIdNamespace(deployment.CounterDespawn) || IsUfoIdNamespace(deployment.CounterFailure) ||
                         IsUfoIdNamespace(deployment.CounterAll) || IsUfoIdNamespace(deployment.DecreaseCounterDespawn) ||
                         IsUfoIdNamespace(deployment.DecreaseCounterFailure) || IsUfoIdNamespace(deployment.DecreaseCounterAll))
@@ -156,11 +157,12 @@ internal sealed partial class CampaignWorld
         if ((long)_sites.Count + population > 100_000) return ForecastLimits.WorldMissionSitePopulationLimit;
         foreach (var marker in markers)
         {
+            if (IsTargetKindMarker(marker)) return SiteTargetKindMarkerReason;
             if (string.IsNullOrEmpty(marker))
                 return "Direct mission site marker names require a nonempty ID namespace.";
             work += _sites.Count + (long)_alienBases.Count;
             if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-            if (marker is "STR_UFO_UNIQUE" or "STR_UFO" or "STR_LANDING_SITE" or "STR_CRASH_SITE")
+            if (IsUfoIdNamespace(marker))
                 return "Mission site and UFO creation share an unsupported ID namespace.";
             var additional = generated?.ReserveMarker(marker) ?? 1;
             var count = markerReservations.GetValueOrDefault(marker) + additional;
@@ -201,6 +203,17 @@ internal sealed partial class CampaignWorld
 
     private static bool IsUfoIdNamespace(string name) =>
         name is "STR_UFO_UNIQUE" or "STR_UFO" or "STR_LANDING_SITE" or "STR_CRASH_SITE";
+
+    // A decrease of the counter of a UFO's unique ID or its marker ID gives a new UFO the ID of a living one, which
+    // Craft::load (a destination of type STR_UFO is found by ID) and the UFO lookups by unique ID read as the first match.
+    private static bool ReusesUfoIdentity(string name) => name is "STR_UFO_UNIQUE" or "STR_UFO";
+
+    // A marker that is another kind of target's type name: Craft::load reads a saved destination of that type as a base,
+    // a UFO or a waypoint, or renames STR_ALIEN_TERROR to STR_TERROR_SITE, so a target with it cannot be reloaded (ADR 0045).
+    private static bool IsTargetKindMarker(string name) =>
+        name is WorldTargetReference.UfoType or WorldTargetReference.WaypointType or WorldTargetReference.BaseType or "STR_ALIEN_TERROR";
+
+    private const string SiteTargetKindMarkerReason = "Mission site marker is another kind of target's type name.";
 
     private void SpawnDirectSite(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
@@ -311,8 +324,7 @@ internal sealed partial class CampaignWorld
             hasCandidates = true;
             if (bases is null)
             {
-                _ = TrySpawnArea(area, out var position);
-                positions.Add(position);
+                positions.Add(SpawnAreaBound(area));
             }
             foreach (var candidate in candidates)
             {

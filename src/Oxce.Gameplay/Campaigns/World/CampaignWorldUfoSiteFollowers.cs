@@ -23,7 +23,8 @@ internal sealed partial class CampaignWorld
     // landing confirmation in the craft pass (branch 5 S6), so only the redirection itself is checked.
     private string? UfoSiteFollowersReason(UfoSnapshot ufo, MissionArea area, ref long work)
     {
-        if (!TrySpawnArea(area, out _)) return "UFO site conversion coordinates require an unsupported latitude domain.";
+        // The conversion area is the UFO's destination, a point: only its coordinates are checked.
+        ValidateWaypointPosition(area.LongitudeMinimum, area.LatitudeMinimum);
         foreach (var owner in campaign.BaseStates)
             foreach (var craft in owner.Crafts)
             {

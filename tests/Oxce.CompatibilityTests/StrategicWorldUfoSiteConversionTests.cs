@@ -90,6 +90,45 @@ public sealed class StrategicWorldUfoSiteConversionTests
     }
 
     [Fact]
+    public void AConversionAreaPastThePoleIsBoundedByTheGlobeAndTheSiteIsBornFolded()
+    {
+        // The zone's latitudes run from 85 to 100 degrees: Target's setters fold the part past the pole (S16a).
+        var content = Load("regions:\n  - type: SITE_POLAR_REGION\n    areas: [[0, 60, -20, 20]]\n    missionZones:\n" +
+            "      - [[10, 20, 85, 100, 10, CITY]]\n");
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RegionId = "SITE_POLAR_REGION" }] },
+        };
+        var campaign = CampaignState.Restore(initial, content, new FixedUnitRandom(0.75));
+        Assert.Contains(campaign.Execute(new AdvanceCampaignTime(1)).Events, item => item is MissionSiteDetected);
+        var site = Assert.Single(campaign.Capture().World.MissionSites);
+        // The zone's longitudes run from 10 to 20 degrees and every draw is three quarters of the way: 17.5 and 96.25.
+        AssertFoldedPastThePole(site.Longitude, site.Latitude, 17.5, 96.25);
+        Reload(content, campaign, 17, "ufo-converted-past-the-pole.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_UFO", "Mission site marker is another kind of target's type name.")]
+    [InlineData("STR_WAY_POINT", "Mission site marker is another kind of target's type name.")]
+    [InlineData("STR_LANDING_SITE", "UFO mission site marker namespace is unsupported.")]
+    [InlineData("''", "UFO mission site marker namespace is unsupported.")]
+    public void AConvertedSiteWhoseMarkerIsATargetKindOrAnIdNamespaceOfUfosIsRefused(string marker, string reason)
+    {
+        // Craft::load reads a destination of a kind's type name as that kind (decided, ADR 0045, S16a); the UFO ID counters
+        // and the empty name are S16b's, as the port's identity counters have no empty key.
+        var content = Load($"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [2, 2]}}\n" +
+            "alienMissions:\n  - type: UFO_SITE_NAMESPACE\n    objective: 3\n    points: 5\n    siteType: UFO_NAMESPACE_SITE\n" +
+            "    spawnZone: 0\n    waves: [{ufo: UFO_SCOUT, count: 1, trajectory: UFO_SITE_CONVERSION, timer: 3000, objective: true}]\n");
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RuleId = "UFO_SITE_NAMESPACE" }] },
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new QuarterChoices()), reason);
+    }
+
+    [Fact]
     public void ConvertedDormantUfoReactivatesAfterSiteExpiryAndReload()
     {
         var content = Load();

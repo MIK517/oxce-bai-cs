@@ -185,6 +185,20 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     [Fact]
+    public void AnOperationBaseAreaPastThePoleIsBoundedByTheGlobeAndTheBaseIsBornFolded()
+    {
+        // The zone runs from 85 to 100 degrees of latitude: the part past the pole is folded by Target's setters (S16a).
+        var content = LoadCreation(2, polar: true);
+        var initial = CreateSnapshot(content, "Operation base past the pole") with { RandomState = 17 };
+        var campaign = CampaignState.Restore(initial, content, new FixedUnitRandom(0.75));
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        var alienBase = Assert.Single(campaign.Capture().World.AlienBases);
+        // The zone's longitudes run from 8 to 12 degrees and every draw is three quarters of the way: 11 and 96.25.
+        AssertFoldedPastThePole(alienBase.Longitude, alienBase.Latitude, 11, 96.25);
+        Reload(content, campaign, 17, "operation-base-past-the-pole.sav");
+    }
+
+    [Fact]
     public void InfiltrationOperationCreatesLinkedBaseWithoutActivityAward()
     {
         var content = LoadCreation(2, objective: 1);
@@ -304,11 +318,51 @@ public sealed class StrategicOperationBaseSpawnTests
             CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
     }
 
-    [Theory]
-    [InlineData("SHIP", true)]
-    [InlineData("STR_ALIEN_TERROR", false)]
-    public void CreationCannotReuseACraftMarkerIdentityOrTheLegacyTerrorNamespace(string marker, bool collision)
+    [Fact]
+    public void ABaseIdentityTwoBasesShareStopsTheScriptThatMayChooseItAtTheScriptBoundary()
     {
+        // Restore forbids only a shared deployment and id; a saved mission names its base by marker and id, which two
+        // bases of one marker and id do not tell apart (ADR 0045, S16a). A script treats it as the boundary; a retaliation start
+        // reports the identity reason itself.
+        var content = LoadCreation(4, twin: true);
+        CampaignState Load(int twinId)
+        {
+            var initial = CreateSnapshot(content, "Operation base ambiguous identity") with { RandomState = 17 };
+            initial = initial with
+            {
+                World = initial.World with
+                {
+                    AlienBaseBirthSequence = 2,
+                    AlienBases =
+                    [
+                        new(1, "OPERATION_BASE", "RACE_A", 0.2, 0.1) { PreservationKey = "alien-base:generated:1" },
+                        new(twinId, "OPERATION_BASE_TWIN", "RACE_A", 0.3, 0.1) { PreservationKey = "alien-base:generated:2" },
+                    ],
+                },
+            };
+            return CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        }
+        // The control: the same snapshot with a distinct id runs the script and binds a base.
+        var control = Load(2);
+        Assert.Empty(control.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        Assert.NotNull(Assert.Single(control.Capture().World.Missions).AlienBase);
+        AssertCommandBlocked(Load(1), "Mission script requires site or another unavailable world transition.");
+    }
+
+    [Theory]
+    [InlineData("SHIP", null)]
+    [InlineData("STR_ALIEN_TERROR", TargetKindReason)]
+    [InlineData("STR_UFO", TargetKindReason)]
+    [InlineData("STR_BASE", TargetKindReason)]
+    [InlineData("STR_WAY_POINT", TargetKindReason)]
+    [InlineData("STR_UFO_UNIQUE", SharedCounterReason)]
+    [InlineData("STR_LANDING_SITE", SharedCounterReason)]
+    [InlineData("STR_CRASH_SITE", SharedCounterReason)]
+    [InlineData("ALIEN_MISSIONS", SharedCounterReason)]
+    [InlineData("''", SharedCounterReason)]
+    public void CreationCannotReuseACraftMarkerIdentityOrTheLegacyTerrorNamespace(string marker, string? reason)
+    {
+        var collision = reason is null;
         var content = LoadCreation(2, marker: marker);
         var initial = CreateSnapshot(content, "Operation base target identity") with { RandomState = 17 };
         if (collision)
@@ -317,9 +371,11 @@ public sealed class StrategicOperationBaseSpawnTests
             initial = initial.WithNextId(marker, craft.Id);
         }
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, collision ? "Mission operation base IDs are exhausted or collide." :
-            "Mission operation base uses an unsupported marker namespace.");
+        AssertCommandBlocked(campaign, reason ?? "Mission operation base IDs are exhausted or collide.");
     }
+
+    private const string TargetKindReason = "Mission operation base uses an unsupported marker namespace.";
+    private const string SharedCounterReason = "Mission operation base marker shares an ID counter the forecast does not model.";
 
     [Fact]
     public void IncomingCraftMarkerIdentityAlsoPreventsAmbiguousBaseCreation()
@@ -369,11 +425,12 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     private static Oxce.Mods.Rulesets.Content.RuntimeContent LoadCreation(
-        int operation, int zone = 1, int objective = 0, bool additional = false, bool invalidTexture = false, bool? allow = null, int extraScripts = 0, bool adhoc = false, string marker = "STR_ALIEN_BASE", int regionAreaCopies = 1, int huntTimer = 90)
+        int operation, int zone = 1, int objective = 0, bool additional = false, bool invalidTexture = false, bool? allow = null, int extraScripts = 0, bool adhoc = false, string marker = "STR_ALIEN_BASE", int regionAreaCopies = 1, int huntTimer = 90, bool polar = false, bool twin = false)
     {
         TestFixtures.LoadVerifiedManifest("strategic-operation-base-spawn");
         var regionAreas = string.Join(", ", Enumerable.Repeat("[0, 90, -20, 20]", regionAreaCopies));
-        var points = invalidTexture ? "[[45, 45, 2, 2]]" : "[[8, 8, 2, 2], [12, 12, -2, -2]]";
+        var points = polar ? "[[8, 12, 85, 100]]" : invalidTexture ? "[[45, 45, 2, 2]]" : "[[8, 8, 2, 2], [12, 12, -2, -2]]";
+        var twinBase = twin ? $"- type: OPERATION_BASE_TWIN\n    alienBase: true\n    markerName: {marker}" : "";
         var option = allow is { } configured ? "allowAlienBasesOnWrongTextures: " + (configured ? "true" : "false") : "";
         var second = string.Join("\n", Enumerable.Range(0, additional ? 1 : extraScripts).Select(index => $$$"""
               - type: CREATE_SECOND_OPERATION_{{{index}}}
@@ -409,6 +466,7 @@ public sealed class StrategicOperationBaseSpawnTests
                 alienBase: true
                 markerName: {{{marker}}}
                 huntMissionMaxFrequency: {{{huntTimer}}}
+              {{{twinBase}}}
             alienMissions:
               - type: CREATE_OPERATION
                 objective: {{{objective}}}
@@ -431,7 +489,7 @@ public sealed class StrategicOperationBaseSpawnTests
             """);
         Assert.Equal(1 + (additional ? 1 : extraScripts), content.RuntimeRules.MissionScripts.Count);
         var region = content.RuntimeRules.Regions[content.RuntimeRules.Regions.GetRequired("OPERATION_REGION")].Value;
-        Assert.Equal(invalidTexture ? 1 : 2, region.MissionZones[1].Areas.Count);
+        Assert.Equal(invalidTexture || polar ? 1 : 2, region.MissionZones[1].Areas.Count);
         if (allow is { } value) Assert.Equal(value, content.RuntimeRules.Campaign.AllowAlienBasesOnWrongTextures);
         return content;
     }

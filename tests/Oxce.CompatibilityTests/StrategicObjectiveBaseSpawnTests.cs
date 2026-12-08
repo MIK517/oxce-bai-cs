@@ -129,6 +129,49 @@ public sealed class StrategicObjectiveBaseSpawnTests
         }
     }
 
+    [Theory]
+    [InlineData("STR_UFO")]
+    [InlineData("STR_BASE")]
+    [InlineData("STR_WAY_POINT")]
+    [InlineData("STR_ALIEN_TERROR")]
+    public void ABaseMarkerThatIsAnotherKindOfTargetsTypeNameIsADecidedRefusal(string marker)
+    {
+        // Craft::load reads a saved destination of that type as a UFO, a base or a waypoint, or renames it (ADR 0045, S16a).
+        var content = LoadWorld(marker: marker);
+        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
+            "Base objective uses an unsupported marker namespace.");
+    }
+
+    [Theory]
+    [InlineData("STR_UFO_UNIQUE")]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("ALIEN_MISSIONS")]
+    [InlineData("\"\"")]
+    public void ABaseMarkerSharingAnIdCounterTheForecastDoesNotModelIsRefusedForS16b(string marker)
+    {
+        // The reference draws the base's ID from the shared counter; the forecast reserves it apart (S16b ports the case).
+        var content = LoadWorld(marker: marker);
+        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
+            "Base objective marker shares an ID counter the forecast does not model.");
+    }
+
+    [Fact]
+    public void ABaseAreaPastThePoleIsBoundedByTheGlobeAndTheBaseIsBornFolded()
+    {
+        // The area's latitudes run from 85 to 100 degrees; Target's setters fold the part past the pole, so the base can be
+        // anywhere the other side of the meridian: the forecast bounds it by the globe instead of refusing (S16a).
+        var content = LoadWorld(polar: true);
+        var initial = Initial(content);
+        var campaign = CampaignState.Restore(initial, content, new FixedUnitRandom(0.75));
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        var alienBase = Assert.Single(after.World.AlienBases);
+        // The zone's longitudes run from 8 to 12 degrees and every draw is three quarters of the way: 11 and 96.25.
+        AssertFoldedPastThePole(alienBase.Longitude, alienBase.Latitude, 11, 96.25);
+        Reload(content, campaign, 17, "objective-base-past-the-pole.sav");
+    }
+
     [Fact]
     public void ImmediateChainsCompleteOnceAndComposedMissionsReserveIdsAndScores()
     {
@@ -177,7 +220,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             "Base objective texture weights select an unavailable deployment.");
         content = LoadWorld(marker: "\"\"");
         AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Base objective uses an unsupported marker namespace.");
+            "Base objective marker shares an ID counter the forecast does not model.");
         // SavedGame::getId keys are external names: a whitespace marker is its own namespace.
         content = LoadWorld(marker: "\" \"");
         var whitespace = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
@@ -713,7 +756,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
 
     private static RuntimeContent LoadWorld(string kind = "EXPLICIT", int chance = 0,
         bool allow = true, bool ufo = false, bool chain = false, string marker = "OBJECTIVE_BASE", int zone = 1, bool landing = false,
-        bool objectiveFlag = false, bool landingFlag = true, bool hunting = false, int huntTimer = 90, bool regional = false, string huntingMission = "MISSION_SCOUT", string extra = "", int huntingChance = 100, string extraManufacture = "")
+        bool objectiveFlag = false, bool landingFlag = true, bool hunting = false, int huntTimer = 90, bool regional = false, string huntingMission = "MISSION_SCOUT", string extra = "", int huntingChance = 100, string extraManufacture = "", bool polar = false)
     {
         var table = kind switch
         {
@@ -734,7 +777,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
                 areas: [[0, 30, -20, 20]]
                 missionZones:
                   - [[10, 10, 8, 8]]
-                  - {{{(regional ? "[[7, 9, 1, 3, 110]]" : "[[8, 8, 2, 2, 110], [12, 12, -2, -2, 110]]")}}}
+                  - {{{(polar ? "[[8, 12, 85, 100, 110]]" : regional ? "[[7, 9, 1, 3, 110]]" : "[[8, 8, 2, 2, 110], [12, 12, -2, -2, 110]]")}}}
             globe:
               textures:
                 - {id: 110, deployments: {{{table}}}}

@@ -102,8 +102,6 @@ internal sealed partial class CampaignWorld
         if (work > MaximumWorldWork) return ForecastLimits.UfoSiteConversionWork;
         if (candidates.Count != 0 && (long)_sites.Count + _ufos.Count > 100_000)
             return ForecastLimits.WorldMissionSitePopulationLimit;
-        if (candidates.Count != 0 && !TrySpawnArea(area, out _))
-            return "UFO site conversion coordinates require an unsupported latitude domain.";
         var markers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var handle in candidates)
         {
@@ -111,6 +109,7 @@ internal sealed partial class CampaignWorld
             if (deployment.DurationMinimum < 0 || deployment.DurationMaximum < deployment.DurationMinimum ||
                 deployment.DurationMaximum > int.MaxValue / 3600)
                 return "UFO mission site duration is outside the supported range.";
+            if (IsTargetKindMarker(deployment.MarkerName)) return SiteTargetKindMarkerReason;
             if (string.IsNullOrEmpty(deployment.MarkerName) || IsUfoIdNamespace(deployment.MarkerName))
                 return "UFO mission site marker namespace is unsupported.";
             markers.Add(deployment.MarkerName);

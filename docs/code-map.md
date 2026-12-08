@@ -2200,7 +2200,8 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs)
 
 - `StrategicWorldTestSupport` (class) - Shared setup and assertions for the strategic-world compatibility tests.
-- members: `AssertDetectionReadScript`, `CreateSnapshot`, `CreateLifecycleSnapshot`, `CreateUfoTransitCampaign`, `Degrees`, `WithCraft`, `WithFacility`, `WithNextId`, `AdvanceOne`, `AdvanceUnblocked`, `AssertShadowPlaysLikeThePlainTick`, `AssertPromotedInterceptionStarts`, `AssertInterceptionStarts`, `AssertLandingRequested`, `AssertNewbornHuntRuns`, `AssertEventTickRuns`, `AssertTimeBlocked`, `AssertTimePromoted`, `AssertWaveTickPromoted`, `Reload`, `ReloadRepeatedly`, `AssertContinuesLike`, `AssertSelectedNewbornArrival`, `AllocatedBytes`
+- `StrategicWorldTestSupport.FixedUnitRandom` (class) - Every unit draw is the same value, so a birth inside a rectangle lands at a known interpolation of it.
+- members: `State`, `Restore`, `NextExclusive`, `NextUInt32`, `NextUInt64`, `NextInclusive`, `NextUnit`, `AssertFoldedPastThePole`, `AssertDetectionReadScript`, `CreateSnapshot`, `CreateLifecycleSnapshot`, `CreateUfoTransitCampaign`, `Degrees`, `WithCraft`, `WithFacility`, `WithNextId`, `AdvanceOne`, `AdvanceUnblocked`, `AssertShadowPlaysLikeThePlainTick`, `AssertPromotedInterceptionStarts`, `AssertInterceptionStarts`, `AssertLandingRequested`, `AssertNewbornHuntRuns`, `AssertEventTickRuns`, `AssertTimeBlocked`, `AssertTimePromoted`, `AssertWaveTickPromoted`, `Reload`, `ReloadRepeatedly`, `AssertContinuesLike`, `AssertSelectedNewbornArrival`, `AllocatedBytes`
 
 ### [tests/Oxce.TestExtension/ProbeExtension.cs](../tests/Oxce.TestExtension/ProbeExtension.cs)
 

@@ -844,6 +844,15 @@ internal sealed partial class CampaignWorld
         return true;
     }
 
+    /// <summary>
+    /// The bound of where a rectangle's birth can land. A latitude beyond a pole is folded by the target's setters to anywhere
+    /// on the other side of the meridian, so the whole globe bounds it (S16a); a point or an interval inside the domain is the
+    /// exact bound of <see cref="TrySpawnArea"/>.
+    /// </summary>
+    private static SpawnArea SpawnAreaBound(MissionArea area) =>
+        TrySpawnArea(area, out var bound) ? bound : new(WorldPosition.Create(
+            (area.LongitudeMinimum + area.LongitudeMaximum) / 2, (area.LatitudeMinimum + area.LatitudeMaximum) / 2), Math.PI);
+
     private bool CanAllocateUfoIds(int count)
     {
         if (count == 0) return true;

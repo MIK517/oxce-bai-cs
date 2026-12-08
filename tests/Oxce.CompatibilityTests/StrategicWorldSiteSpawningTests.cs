@@ -394,6 +394,49 @@ public sealed class StrategicWorldSiteSpawningTests
     }
 
     [Fact]
+    public void ASiteAreaPastThePoleIsBoundedByTheGlobeAndTheSiteIsBornFolded()
+    {
+        // The zone's latitudes run from 85 to 100 degrees: Target's setters fold the part past the pole (S16a).
+        var overlay = "regions:\n  - type: SITE_POLAR_REGION\n    areas: [[0, 60, -20, 20]]\n    missionZones:\n" +
+            "      - [[10, 20, 85, 100, 10, CITY]]\n";
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], extraRules: overlay);
+        var snapshot = Snapshot(content, "DIRECT_SELECTED", region: "SITE_POLAR_REGION").WithNextId("DIRECT_MARKER", 7);
+        var campaign = CampaignState.Restore(snapshot, content, new FixedUnitRandom(0.75));
+        AdvanceOne(campaign);
+        var site = Assert.Single(campaign.Capture().World.MissionSites);
+        // Every draw is three quarters of the way: longitude 17.5 and latitude 96.25 degrees, folded to 83.75 on the far meridian.
+        AssertFoldedPastThePole(site.Longitude, site.Latitude, 17.5, 96.25);
+        Assert.Equal(7, site.Id);
+        Reload(content, campaign, 17, "direct-site-past-the-pole.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_UFO", "", "Mission site marker is another kind of target's type name.")]
+    [InlineData("STR_BASE", "", "Mission site marker is another kind of target's type name.")]
+    [InlineData("STR_WAY_POINT", "", "Mission site marker is another kind of target's type name.")]
+    [InlineData("STR_ALIEN_TERROR", "", "Mission site marker is another kind of target's type name.")]
+    [InlineData("DIRECT_MARKER", "decreaseCounterAll: STR_UFO_UNIQUE", "Direct mission site counters would reuse the identity of a living UFO.")]
+    [InlineData("DIRECT_MARKER", "decreaseCounterDespawn: STR_UFO", "Direct mission site counters would reuse the identity of a living UFO.")]
+    [InlineData("DIRECT_MARKER", "decreaseCounterFailure: STR_UFO_UNIQUE", "Direct mission site counters would reuse the identity of a living UFO.")]
+    [InlineData("STR_UFO_UNIQUE", "", "Mission site and UFO creation share an unsupported ID namespace.")]
+    [InlineData("STR_LANDING_SITE", "", "Mission site and UFO creation share an unsupported ID namespace.")]
+    [InlineData("STR_CRASH_SITE", "", "Mission site and UFO creation share an unsupported ID namespace.")]
+    [InlineData("DIRECT_MARKER", "counterDespawn: STR_UFO_UNIQUE", "Direct mission site counters share an unsupported UFO ID namespace.")]
+    [InlineData("DIRECT_MARKER", "decreaseCounterAll: STR_CRASH_SITE", "Direct mission site counters share an unsupported UFO ID namespace.")]
+    public void ASiteWhoseMarkerOrCountersTouchTheTargetKindsOrUfoIdentitiesIsRefused(string marker, string counters, string reason)
+    {
+        // Craft::load reads a saved destination of a kind's type name as that kind, and a decrease of the UFO identity
+        // counters repeats a living UFO's identity (decided, ADR 0045, S16a); the other uses of the UFO ID counters (the
+        // rows from STR_UFO_UNIQUE down) are S16b's, where the forecast reserves them apart.
+        var overlay = $"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [0, 0], {counters}}}\n" +
+            "alienMissions:\n  - type: DIRECT_UFO_NAMESPACE\n    objective: 3\n    spawnZone: 0\n" +
+            "    waves: [{ufo: UFO_NAMESPACE_SITE, count: 1, trajectory: DIRECT_SITE, timer: 3000, objective: true}]\n";
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], extraRules: overlay);
+        var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_UFO_NAMESPACE"), content, new QuarterChoices());
+        AssertTimeBlocked(campaign, reason);
+    }
+
+    [Fact]
     public void ZeroHourCreationConsumesCapturedDrawsThenExpiresWithoutDiscovery()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-site-spawn");

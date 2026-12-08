@@ -11,6 +11,26 @@ namespace Oxce.CompatibilityTests;
 /// <summary>Shared setup and assertions for the strategic-world compatibility tests.</summary>
 internal static class StrategicWorldTestSupport
 {
+    /// <summary>Every unit draw is the same value, so a birth inside a rectangle lands at a known interpolation of it.</summary>
+    public sealed class FixedUnitRandom(double unit) : IStatefulRandomSource
+    {
+        public ulong State { get; private set; }
+        public void Restore(ulong state) => State = state;
+        public int NextExclusive(int maximum) { State++; return 0; }
+        public uint NextUInt32() { State++; return 0; }
+        public ulong NextUInt64() { State++; return 0; }
+        public int NextInclusive(int minimum, int maximum) { State++; return minimum; }
+        public double NextUnit() { State++; return unit; }
+    }
+
+    /// <summary>A birth drawn past a pole is folded as Target::setLatitude does: to the other side of the meridian.</summary>
+    public static void AssertFoldedPastThePole(double longitude, double latitude, double drawnLongitudeDegrees, double drawnLatitudeDegrees)
+    {
+        Assert.InRange(drawnLatitudeDegrees, 90.0001, 180);
+        Assert.Equal((180 - drawnLatitudeDegrees) * Math.PI / 180, latitude, 9);
+        Assert.Equal(((drawnLongitudeDegrees + 180) % 360) * Math.PI / 180, longitude, 9);
+    }
+
     /// <summary>Executes one native-backed read script in either detection caller across reload.</summary>
     public static void AssertDetectionReadScript(string code, bool fromCraft, string extraRules = "")
     {

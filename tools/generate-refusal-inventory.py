@@ -42,7 +42,11 @@ OVERRIDES = {
     'Production queue was not found.': 'action',
     'Airborne craft cannot be transferred (canTransferCraftsWhileAirborne is not supported).': 'restriction',
     "Alien base upgrades can collide with another world target's marker identity.": 'restriction',
-    'Crashed UFO cannot expire while a mission site references it.': 'restriction',
+    # Decided refusals of the reference's own defects (ADR 0045, S16a): a use after free, a destination type another kind of target reads, two bases one saved mission cannot tell apart.
+    'Crashed UFO cannot expire while a mission site references it.': 'input',
+    'Base objective uses an unsupported marker namespace.': 'input',
+    'Mission operation base uses an unsupported marker namespace.': 'input',
+    'Mission operation base identity is ambiguous.': 'input',
     'A new campaign requires at least one geographic country.': 'input',
     'Unsupported stock kind.': 'invariant',
     # Restore-only checks of a loaded battle save, wrapped as "Battle save is corrupted: ..." (Phase 7 branch 2 audit).
