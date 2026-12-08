@@ -1,0 +1,298 @@
+// The reference battle oracle's harness (Phase 7 branch 8 S19a). It replaces main.cpp of the pinned reference: the reference's other sources are
+// compiled out of tree and linked with this file by tools/capture-battle-oracle-reference.ps1, so no reference file is changed.
+//
+// Usage: battle_oracle_probe -scenario <file> -output <file> -data <folder> -user <folder>
+// (named, because CrossPlatform::processArgs reads the process's own command line on Windows and Options::init refuses a bare word)
+// The scenario is a text file of lines "<word> <rest of the line>": master and mod (the mods, in order), save (a
+// file name under <user>/<master>/), option and override (a line "key: value" of the options.cfg the harness writes before Options::init
+// reads it; an override is a presentation option the port does not read, and the output lists it apart).
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <list>
+#include <map>
+#include <sstream>
+#include <string>
+#include <typeinfo>
+#include <vector>
+
+#include "Battlescape/BattlescapeState.h"
+#include "Battlescape/NextTurnState.h"
+#include "Engine/CrossPlatform.h"
+#include "Engine/Exception.h"
+#include "Engine/Game.h"
+#include "Engine/Options.h"
+#include "Engine/Screen.h"
+#include "Engine/State.h"
+#include "Engine/Yaml.h"
+#include "Geoscape/GeoscapeState.h"
+#include "Mod/Mod.h"
+#include "Mod/RuleInventory.h"
+#include "Mod/RuleItem.h"
+#include "Savegame/BattleItem.h"
+#include "Savegame/BattleUnit.h"
+#include "Savegame/SavedBattleGame.h"
+#include "Savegame/SavedGame.h"
+#include "Savegame/Tile.h"
+
+using namespace OpenXcom;
+
+namespace OpenXcom
+{
+	// main.cpp defines it.
+	Exception::Exception(const std::string &msg) : runtime_error(msg) {}
+}
+
+// Game::_states is private and has no accessor (Game.h:46-51). A pointer to the member is taken in an explicit instantiation, where access is not
+// checked ([temp.spec]), so neither the reference's tree nor the class layout changes.
+template <typename Tag, typename Tag::type Member> struct Steal { friend typename Tag::type Get(Tag) { return Member; } };
+struct GameStates { typedef std::list<State*> Game::*type; friend type Get(GameStates); };
+template struct Steal<GameStates, &Game::_states>;
+
+namespace
+{
+struct Scenario
+{
+	std::string data, user, master, save;
+	std::vector<std::string> mods, options, overrides;
+};
+
+Scenario readScenario(const std::string &path)
+{
+	Scenario scenario;
+	std::ifstream in(path);
+	if (!in) throw std::runtime_error("scenario not found: " + path);
+	std::string line;
+	while (std::getline(in, line))
+	{
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		auto space = line.find(' ');
+		if (space == std::string::npos) continue;
+		std::string word = line.substr(0, space), rest = line.substr(space + 1);
+		if (word == "master") scenario.master = rest;
+		else if (word == "save") scenario.save = rest;
+		else if (word == "mod") scenario.mods.push_back(rest);
+		else if (word == "option") scenario.options.push_back(rest);
+		else if (word == "override") scenario.overrides.push_back(rest);
+		else throw std::runtime_error("unknown scenario word: " + word);
+	}
+	return scenario;
+}
+
+// The options.cfg the reference's Options::load reads: the options, and the active mods in load order (the master first).
+void writeOptions(const Scenario &scenario)
+{
+	std::ofstream out(scenario.user + "/options.cfg", std::ios::binary);
+	out << "options:\n";
+	for (const auto &line : scenario.options) out << "  " << line << "\n";
+	for (const auto &line : scenario.overrides) out << "  " << line << "\n";
+	out << "mods:\n  - id: " << scenario.master << "\n    active: true\n";
+	for (const auto &mod : scenario.mods) out << "  - id: " << mod << "\n    active: true\n";
+}
+
+std::string quote(const std::string &text)
+{
+	std::string result = "\"";
+	for (char c : text)
+	{
+		if (c == '"' || c == '\\') { result += '\\'; result += c; }
+		else if (static_cast<unsigned char>(c) < 0x20) { char buffer[8]; snprintf(buffer, sizeof buffer, "\\u%04x", c); result += buffer; }
+		else result += c;
+	}
+	return result + "\"";
+}
+
+std::list<State*> &states(Game &game) { return game.*Get(GameStates()); }
+
+// The loop over Game::run's initialisation step, without event polling or a timer: a NextTurnState on top is closed through its public close
+// whatever its message (NextTurnState.cpp:310-316 closes it by itself only with skipNextTurnScreen and no message), a state that is not the
+// battlescape stops the capture with its type.
+void settle(Game &game, State *&initialised)
+{
+	for (int guard = 0; guard < 100; ++guard)
+	{
+		State *top = states(game).back();
+		if (top != initialised) { initialised = top; top->init(); top->resetAll(); }
+		if (dynamic_cast<NextTurnState*>(top)) { static_cast<NextTurnState*>(top)->close(); continue; }
+		if (dynamic_cast<BattlescapeState*>(top)) return;
+		throw std::runtime_error(std::string("unexpected state on top: ") + typeid(*top).name());
+	}
+	throw std::runtime_error("the state stack does not settle");
+}
+
+// The battle record: what the port's record (tests/Oxce.CompatibilityTests/BattleOracleRecord.cs) builds from its own battle.
+std::string battleRecord(SavedBattleGame *battle)
+{
+	std::ostringstream out;
+	out << "{\"turn\":" << battle->getTurn() << ",\"side\":" << battle->getSide()
+		<< ",\"selected\":" << (battle->getSelectedUnit() ? battle->getSelectedUnit()->getId() : -1) << ",\"units\":[";
+	bool first = true;
+	// Units and items by ID, the order both sides can build.
+	std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
+	std::sort(sortedUnits.begin(), sortedUnits.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
+	for (auto *unit : sortedUnits)
+	{
+		out << (first ? "" : ",") << "{\"id\":" << unit->getId() << ",\"type\":" << quote(unit->getType()) << ",\"faction\":" << unit->getFaction()
+			<< ",\"originalFaction\":" << unit->getOriginalFaction() << ",\"status\":" << unit->getStatus()
+			<< ",\"position\":[" << unit->getPosition().x << "," << unit->getPosition().y << "," << unit->getPosition().z << "]"
+			<< ",\"direction\":" << unit->getDirection() << ",\"timeUnits\":" << unit->getTimeUnits() << ",\"energy\":" << unit->getEnergy()
+			<< ",\"health\":" << unit->getHealth() << ",\"stun\":" << unit->getStunlevel() << ",\"morale\":" << unit->getMorale()
+			<< ",\"kneeled\":" << (unit->isKneeled() ? "true" : "false") << ",\"armor\":[";
+		for (int side = 0; side < 5; ++side) out << (side ? "," : "") << unit->getArmor(static_cast<UnitSide>(side));
+		std::vector<int> seen;
+		for (auto *other : *unit->getVisibleUnits()) seen.push_back(other->getId());
+		std::sort(seen.begin(), seen.end());
+		out << "],\"sees\":[";
+		for (size_t i = 0; i < seen.size(); ++i) out << (i ? "," : "") << seen[i];
+		out << "]}";
+		first = false;
+	}
+	out << "],\"items\":[";
+	first = true;
+	std::vector<BattleItem*> sortedItems = *battle->getItems();
+	std::sort(sortedItems.begin(), sortedItems.end(), [](BattleItem *a, BattleItem *b) { return a->getId() < b->getId(); });
+	for (auto *item : sortedItems)
+	{
+		auto *owner = item->getOwner();
+		auto *tile = item->getTile();
+		out << (first ? "" : ",") << "{\"id\":" << item->getId() << ",\"type\":" << quote(item->getRules()->getType()) << ",\"owner\":" << (owner ? owner->getId() : -1)
+			<< ",\"slot\":" << quote(item->getSlot() ? item->getSlot()->getId() : "") << ",\"tile\":["
+			<< (tile ? tile->getPosition().x : -1) << "," << (tile ? tile->getPosition().y : -1) << "," << (tile ? tile->getPosition().z : -1) << "]}";
+		first = false;
+	}
+	// The discovered tile parts of the player's faction: floor 1, west wall 2, north wall 4, for the tiles that have any, as [index, bits].
+	out << "],\"discovered\":[";
+	first = true;
+	for (int index = 0; index < battle->getMapSizeXYZ(); ++index)
+	{
+		Tile *tile = battle->getTile(index);
+		int bits = (tile->isDiscovered(O_FLOOR) ? 1 : 0) | (tile->isDiscovered(O_WESTWALL) ? 2 : 0) | (tile->isDiscovered(O_NORTHWALL) ? 4 : 0);
+		if (bits == 0) continue;
+		out << (first ? "" : ",") << "[" << index << "," << bits << "]";
+		first = false;
+	}
+	out << "]}";
+	return out.str();
+}
+
+// The harness's progress, so a failure names the step.
+int countDiscovered(SavedBattleGame *battle)
+{
+	int count = 0;
+	for (int index = 0; index < battle->getMapSizeXYZ(); ++index)
+		if (battle->getTile(index)->isDiscovered(O_FLOOR) || battle->getTile(index)->isDiscovered(O_WESTWALL) || battle->getTile(index)->isDiscovered(O_NORTHWALL)) ++count;
+	return count;
+}
+void step(const char *what, SavedBattleGame *battle = nullptr) { if (std::getenv("ORACLE_TRACE")) std::cerr << "oracle: " << what << (battle ? " discovered " + std::to_string(countDiscovered(battle)) : "") << std::endl; }
+
+// The options the reference holds once Mod::loadAll has applied the mods' recommended and fixed options (Mod.cpp:2443-2479): every option with a category that
+// is not a key binding, by ID in registration order, as the text the port's user options hold (a flag true or false, a number, a string).
+std::string optionsRecord()
+{
+	std::ostringstream out;
+	out << "{";
+	bool first = true;
+	for (const auto &info : Options::getOptionInfo())
+	{
+		if (info.category().empty() || info.type() == OPTION_KEY) continue;
+		std::string text;
+		switch (info.type())
+		{
+		case OPTION_BOOL: text = *info.asBool() ? "true" : "false"; break;
+		case OPTION_INT: text = std::to_string(*info.asInt()); break;
+		default: text = *info.asString(); break;
+		}
+		out << (first ? "" : ",") << quote(info.id()) << ":" << quote(text);
+		first = false;
+	}
+	out << "}";
+	return out.str();
+}
+
+std::string quoteAll(const std::vector<std::string> &lines)
+{
+	std::string result = "[";
+	for (size_t i = 0; i < lines.size(); ++i) result += (i ? "," : "") + quote(lines[i]);
+	return result + "]";
+}
+}
+
+int main(int argc, char *argv[])
+{
+	std::map<std::string, std::string> named;
+	for (int i = 1; i + 1 < argc; i += 2) named[argv[i]] = argv[i + 1];
+	if (argc != 9 || !named.count("-scenario") || !named.count("-output") || !named.count("-data") || !named.count("-user"))
+	{
+		std::cerr << "usage: battle_oracle_probe -scenario <file> -output <file> -data <folder> -user <folder>" << std::endl;
+		return 2;
+	}
+	try
+	{
+		_putenv("SDL_VIDEODRIVER=dummy");
+		_putenv("SDL_AUDIODRIVER=dummy");
+		Scenario scenario = readScenario(named["-scenario"]);
+		scenario.data = named["-data"];
+		scenario.user = named["-user"];
+		writeOptions(scenario);
+		std::vector<std::string> arguments = {"battle_oracle_probe", "-data", scenario.data, "-user", scenario.user};
+		std::vector<char*> pointers;
+		for (auto &argument : arguments) pointers.push_back(argument.data());
+		YAML::setGlobalErrorHandler();
+		CrossPlatform::processArgs(static_cast<int>(pointers.size()), pointers.data());
+		if (!Options::init()) throw std::runtime_error("Options::init refused the arguments");
+		Options::baseXResolution = Options::displayWidth;
+		Options::baseYResolution = Options::displayHeight;
+		// The base resolutions of the two scapes, which the menus set before a game is loaded (MainMenuState.cpp:54, OptionsBaseState.cpp:210).
+		Screen::updateScale(Options::battlescapeScale, Options::baseXBattlescape, Options::baseYBattlescape, false);
+		Screen::updateScale(Options::geoscapeScale, Options::baseXGeoscape, Options::baseYGeoscape, false);
+
+		Game *game = new Game("battle oracle");
+		State::setGamePtr(game);
+		// StartState::load: the mods and the languages.
+		Options::updateMods();
+		game->loadMods();
+		const std::string optionsAfterLoad = optionsRecord();
+		step("languages");
+		game->loadLanguages();
+		step("languages loaded");
+
+		// LoadGameState::think: the save, the geoscape under it and the battlescape on top.
+		SavedGame *saved = new SavedGame();
+		step("save");
+		saved->load(scenario.save, game->getMod(), game->getLanguage());
+		game->setSavedGame(saved);
+		if (saved->getSavedBattle() == nullptr) throw std::runtime_error("the save holds no battle");
+		Options::baseXResolution = Options::baseXGeoscape;
+		Options::baseYResolution = Options::baseYGeoscape;
+		game->getScreen()->resetDisplay(false);
+		step("geoscape", saved->getSavedBattle());
+		game->setState(new GeoscapeState);
+		saved->getSavedBattle()->loadMapResources(game->getMod());
+		Options::baseXResolution = Options::baseXBattlescape;
+		Options::baseYResolution = Options::baseYBattlescape;
+		game->getScreen()->resetDisplay(false);
+		step("battlescape");
+		BattlescapeState *battlescape = new BattlescapeState;
+		game->pushState(battlescape);
+		saved->getSavedBattle()->setBattleState(battlescape);
+		step("settle", saved->getSavedBattle());
+		State *initialised = nullptr;
+		settle(*game, initialised);
+
+		step("settled", saved->getSavedBattle());
+		std::ofstream out(named["-output"], std::ios::binary);
+		out << "{\"scenario\":{\"master\":" << quote(scenario.master) << ",\"mods\":" << quoteAll(scenario.mods) << ",\"options\":" << quoteAll(scenario.options)
+			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << "}\n";
+		out.close();
+		// The reference's own teardown is not needed: the harness only reads.
+		std::fflush(nullptr);
+		std::_Exit(0);
+	}
+	catch (const std::exception &error)
+	{
+		std::cerr << "battle oracle failed: " << error.what() << std::endl;
+		return 1;
+	}
+}

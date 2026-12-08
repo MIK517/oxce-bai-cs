@@ -106,7 +106,9 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
 
 - Shared helpers live in `tests/Shared/TestFixtures.cs` (linked into both test
   projects). Use them instead of local copies: `LoadVerifiedManifest`,
-  `ReadVerifiedExpected`/`VerifiedExpectedPath` (the only way to read an oracle),
+  `ReadVerifiedExpected`/`VerifiedExpectedPath` (the only way to read an oracle; `privateOracle: true` reads
+  a manifest under `fixtures/private/manifests/` and skips the test when it is absent, for the reference battle
+  oracle, whose inputs are non-redistributable),
   `CreatePlan`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`,
   `CreateLogisticsCampaign`, `LoadLogisticsSave`, `CopyDirectory`.
 - Tests must be deterministic: fixed campaign IDs, `FixedClock`, explicit

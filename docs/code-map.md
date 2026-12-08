@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 437 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 440 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -1526,7 +1526,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 437 files.
+`tests/Oxce.CompatibilityTests` - 440 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1534,6 +1534,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAcceptanceDriver` (internal class) [BattleAcceptanceDriver.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs) - Phase 7 branch 4 S11: the scripted soldier of the acceptance battles.
 - `BattleAcceptanceFinish` (internal class) [BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs) - Phase 7 branch 7 S11: the end of the acceptance battles.
 - `BattleAcceptanceTurns` (internal class) [BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
+- `BattleOracleRecord` (internal class) [BattleOracleRecord.cs](../tests/Oxce.CompatibilityTests/BattleOracleRecord.cs) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
 - `DebriefStage` (internal enum) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - The last part of the debriefing a test runs (the parts before it run too).
 - `BattleOutcomeTestSupport` (internal class) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - Helpers the branch 7 outcome tests (the debriefing, finishing, containment and next stage) share: rule text, snapshot edits, a debriefing...
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
@@ -1543,7 +1544,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>426 test classes</summary>
+<details><summary>428 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1603,6 +1604,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleNextStageDeploymentTests` ([BattleNextStageDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageDeploymentTests.cs))
 - `BattleNextStageStageTests` ([BattleNextStageStageTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageStageTests.cs))
 - `BattleNextStageTests` ([BattleNextStageTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageTests.cs))
+- `BattleOracleTests` ([BattleOracleTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleTests.cs))
 - `BattlePanicTests` ([BattlePanicTests.cs](../tests/Oxce.CompatibilityTests/BattlePanicTests.cs))
 - `BattlePathfindingTests` ([BattlePathfindingTests.cs](../tests/Oxce.CompatibilityTests/BattlePathfindingTests.cs))
 - `BattlePsiTests` ([BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs))
@@ -1686,6 +1688,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PrivateIndexedGifCorpusTests` ([PrivateIndexedGifCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateIndexedGifCorpusTests.cs))
 - `PrivateIndexedLbmCorpusTests` ([PrivateIndexedLbmCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateIndexedLbmCorpusTests.cs))
 - `PrivateIndexedPngCorpusTests` ([PrivateIndexedPngCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateIndexedPngCorpusTests.cs))
+- `PrivateOracleManifestTests` ([PrivateOracleManifestTests.cs](../tests/Oxce.CompatibilityTests/PrivateOracleManifestTests.cs))
 - `PrivatePaletteCorpusTests` ([PrivatePaletteCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePaletteCorpusTests.cs))
 - `PrivatePckCorpusTests` ([PrivatePckCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePckCorpusTests.cs))
 - `PrivateResourceBrowserTests` ([PrivateResourceBrowserTests.cs](../tests/Oxce.CompatibilityTests/PrivateResourceBrowserTests.cs))
@@ -2197,6 +2200,12 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceTurns.ILabelledTiming` (interface) - A timing artifact's entry: one per label and build.
 - members: `Gate`, `Build`, `Build`, `Play`, `ForgetWhatTheSaveDrops`
 
+### [tests/Oxce.CompatibilityTests/BattleOracleRecord.cs](../tests/Oxce.CompatibilityTests/BattleOracleRecord.cs)
+
+- `BattleOracleRecord` (class) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
+- `BattleOracleRecord.Scenario` (record) - The lines of a scenario file (`tools/capture-battle-oracle-reference.ps1`): `master`, `mod`, `save`, `option` and `override` with their t...
+- members: `Parse`, `UserOptionsOf`, `Build`
+
 ### [tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs)
 
 - `DebriefStage` (enum) - The last part of the debriefing a test runs (the parts before it run too).
@@ -2287,7 +2296,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TestFixtures.FixedClock` (class)
 - `TestFixtures.CountingMinimumRandomSource` (class)
 - `TestFixtures.RecordingMinimumRandomSource` (class)
-- members: `LogisticsModId`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
+- members: `LogisticsModId`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
 
 ### Helpers nested in test classes
 
