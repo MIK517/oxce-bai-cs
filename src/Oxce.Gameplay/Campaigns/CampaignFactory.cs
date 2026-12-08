@@ -86,7 +86,7 @@ public static class CampaignFactory
         {
             var allocated = NextId(ids, "STR_SOLDIER");
             var personal = SoldierGeneration.LoadStarting(rules.Soldiers[soldier.Rule].Value, soldier.Template, rules, random,
-                request.Options.AutoCombatDefaultSoldier);
+                request.Options.AutoCombatDefaultSoldier, content.Tags);
             if (crafts.Any(c => c.Id == soldier.CraftId && rules.Crafts.GetExternalId(c.Rule) == soldier.CraftType))
                 personal = personal with { CraftType = soldier.CraftType, CraftId = soldier.CraftId };
             soldiers.Add(new CampaignState.SoldierState(soldier.Rule, soldier.Id > 0 ? soldier.Id : allocated) { Personal = personal });

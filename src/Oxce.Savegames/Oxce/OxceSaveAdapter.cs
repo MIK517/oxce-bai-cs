@@ -253,7 +253,9 @@ public static partial class OxceSaveAdapter
             var death = map.TryGet("death", out var deathNode) ? RequireMap(deathNode!, "soldier death") : null;
             var time = death is not null && death.TryGet("time", out var timeNode) ? ReadTime(RequireMap(timeNode!, "death time")) : (CampaignTime?)null;
             var cause = death is not null && death.TryGet("cause", out var causeNode) ? OxceBattleSave.ReadKill(causeNode!) : null;
-            return new DeadSoldierSnapshot(ReadSoldier(map, defaultSoldier, content), time) { Cause = cause };
+            // A dead soldier's death is the snapshot's: it is written from DiedAt and Cause, over the node.
+            var soldier = ReadSoldier(map, defaultSoldier, content);
+            return new DeadSoldierSnapshot(soldier with { Personal = soldier.Personal is { } alive ? alive with { Death = null } : null }, time) { Cause = cause };
         }).ToArray());
     }
 
@@ -429,33 +431,7 @@ public static partial class OxceSaveAdapter
         YamlMappingNode owner,
         RuntimeContent content,
         string ownerType,
-        bool dropUnknown = false)
-    {
-        if (!owner.TryGet("tags", out var node)) return Array.AsReadOnly(Array.Empty<ScriptValueEntry>());
-        var mapping = RequireMap(node!, "tags");
-        var type = content.Tags.Types.FirstOrDefault(candidate => candidate.Name == ownerType) ??
-            throw new InvalidDataException($"Save contains tags for unavailable script type '{ownerType}'.");
-        var values = new List<ScriptValueEntry>();
-        foreach (var entry in mapping.Entries)
-        {
-            var name = entry.ScalarKey ?? throw new InvalidDataException("Script tag names must be scalars.");
-            if (!content.Tags.TryGetTag(type.Id, "Tag." + name, out var tag))
-            {
-                // ScriptValuesBase::loadBase logs an unknown tag name and skips the entry.
-                if (dropUnknown) continue;
-                throw new InvalidDataException($"Save references unknown {ownerType} tag '{name}'.");
-            }
-            if (tag!.ValueType == "RuleList")
-            {
-                // ModScriptGlobal::loadRuleList, for every owner: a mod's name.
-                var index = OxceBattleSave.RuleListIndex(YamlValueReader.ReadString(entry.Value), content.Tags);
-                values.Add(new ScriptValueEntry(name, tag.ValueType, index, content.Tags.RuleListName(index)));
-                continue;
-            }
-            values.Add(new ScriptValueEntry(name, tag.ValueType, YamlValueReader.ReadInt32(entry.Value)));
-        }
-        return Array.AsReadOnly(values.ToArray());
-    }
+        bool dropUnknown = false) => SoldierNodeReader.ReadScriptValues(owner, content.Tags, ownerType, dropUnknown);
 
     private static YamlMappingNode BuildHeader(
         CampaignSnapshot snapshot,
@@ -730,13 +706,15 @@ public static partial class OxceSaveAdapter
             Pair("missions", Integer(personal.Missions)),
             Pair("kills", Integer(personal.Kills)),
             Pair("stuns", Integer(personal.Stuns)),
+            Pair("death", personal.Death is { } death ? DeathNode(death) : null),
             Pair("diary", BuildSoldierDiary(source, personal)),
             Pair("tags", ScriptValues(personal.ScriptValues)),
             Pair("dailyDogfightExperienceCache", personal.DailyDogfightExperience.IsEmpty ? null : Overlay(
                 source is not null && source.TryGet("dailyDogfightExperienceCache", out var cache) ? RequireMap(cache!, "dogfight experience") : null,
                 [Pair("firing", Integer(personal.DailyDogfightExperience.Firing)),
                     Pair("reactions", Integer(personal.DailyDogfightExperience.Reactions)),
-                    Pair("bravery", Integer(personal.DailyDogfightExperience.Bravery))])),
+                    Pair("bravery", Integer(personal.DailyDogfightExperience.Bravery)),
+                    .. personal.DailyDogfightExperience.Others.Select(static pair => Pair(pair.Key, Integer(pair.Value)))])),
             Pair("manaMissing", Integer(personal.ManaMissing)),
             Pair("healthMissing", Integer(personal.HealthMissing)),
             Pair("improvement", Integer(personal.Improvement)),
@@ -762,7 +740,11 @@ public static partial class OxceSaveAdapter
         ]);
         // Soldier::save writes the layout in memory (the one the closing inventory made, or the loaded entries that named existing rules) and no key for an empty one, so a
         // layout the inventory emptied, or whose entries the load dropped, is not kept from the source node.
-        return Overlay(soldier, [Pair("equipmentLayout", personal.EquipmentLayout.Count == 0 ? null : Sequence(personal.EquipmentLayout.Select(BuildLayoutItem)))]);
+        return Overlay(soldier,
+        [
+            Pair("equipmentLayout", personal.EquipmentLayout.Count == 0 ? null : Sequence(personal.EquipmentLayout.Select(BuildLayoutItem))),
+            Pair("personalEquipmentLayout", personal.PersonalEquipmentLayout.Count == 0 ? null : Sequence(personal.PersonalEquipmentLayout.Select(BuildLayoutItem))),
+        ]);
     }
 
     private static YamlMappingNode BuildCraft(CraftSnapshot value, SaveEntityIndex index)
@@ -846,8 +828,10 @@ public static partial class OxceSaveAdapter
     private static YamlMappingNode? BuildSoldierDiary(YamlMappingNode? source, SoldierPersonalState personal)
     {
         var diary = source is not null && source.TryGet("diary", out var node) ? RequireMap(node!, "soldier diary") : null;
-        if (diary is null && personal.Commendations.Count == 0 && personal.UfosShotDownTotal == 0 && personal.UfosDamageTotal == 0 &&
-            personal.Diary.Counters.Count == 0 && personal.Diary.Kills.Count == 0 && personal.Diary.MissionIds.Count == 0)
+        // Soldier::save writes the diary only when it has missions, commendations, months of service or a UFO shot down; the counters and the
+        // kills of a diary that has none of them (a template's) are not saved.
+        if (personal.Commendations.Count == 0 && personal.Diary.MissionIds.Count == 0 && personal.Diary.Counter("monthsService") <= 0 &&
+            personal.UfosShotDownTotal <= 0)
             return null;
         var previous = Maps(diary, "commendations").ToArray();
         var commendations = personal.Commendations.Select((commendation, index) =>
@@ -872,21 +856,36 @@ public static partial class OxceSaveAdapter
         ]);
         // The kill list and mission IDs only grow (updateDiary appends): the source's entries are kept as they are and the new ones written as SoldierDiary::save does.
         var killNodes = Maps(diary, "killList").Take(personal.Diary.Kills.Count).Cast<YamlNode>().ToList();
-        killNodes.AddRange(personal.Diary.Kills.Skip(killNodes.Count).Select(static kill => (YamlNode)Overlay(null,
-        [
-            Pair("name", kill.Name.Length == 0 ? null : Scalar(kill.Name)),
-            Pair("type", kill.Type.Length == 0 ? null : Scalar(kill.Type)),
-            Pair("rank", Scalar(kill.Rank)), Pair("race", Scalar(kill.Race)), Pair("weapon", Scalar(kill.Weapon)),
-            Pair("weaponAmmo", Scalar(kill.WeaponAmmo)), Pair("status", Integer(kill.Status)), Pair("faction", Integer(kill.Faction)),
-            Pair("mission", Integer(kill.Mission)), Pair("turn", Integer(kill.Turn)), Pair("side", Integer(kill.Side)),
-            Pair("bodypart", Integer(kill.BodyPart)), Pair("id", Integer(kill.Id)),
-        ])));
+        killNodes.AddRange(personal.Diary.Kills.Skip(killNodes.Count).Select(static kill => (YamlNode)KillNode(kill)));
         return Overlay(result,
         [
             Pair("killList", killNodes.Count == 0 ? null : Sequence(killNodes)),
             Pair("missionIdList", personal.Diary.MissionIds.Count == 0 ? null : Sequence(personal.Diary.MissionIds.Select(static id => (YamlNode)Integer(id)))),
         ]);
     }
+
+    /// <summary>BattleUnitKills::save.</summary>
+    private static YamlMappingNode KillNode(SoldierKill kill) => Overlay(null,
+    [
+        Pair("name", kill.Name.Length == 0 ? null : Scalar(kill.Name)),
+        Pair("type", kill.Type.Length == 0 ? null : Scalar(kill.Type)),
+        Pair("rank", Scalar(kill.Rank)), Pair("race", Scalar(kill.Race)), Pair("weapon", Scalar(kill.Weapon)),
+        Pair("weaponAmmo", Scalar(kill.WeaponAmmo)), Pair("status", Integer(kill.Status)), Pair("faction", Integer(kill.Faction)),
+        Pair("mission", Integer(kill.Mission)), Pair("turn", Integer(kill.Turn)), Pair("side", Integer(kill.Side)),
+        Pair("bodypart", Integer(kill.BodyPart)), Pair("id", Integer(kill.Id)),
+    ]);
+
+    /// <summary>SoldierDeath::save of a soldier who is still on a base's list: the time, then the cause when there is one.</summary>
+    private static YamlMappingNode DeathNode(SoldierDeathState death) => Mapping(
+    [
+        Pair("time", Mapping(
+        [
+            Pair("second", Integer(death.Second)), Pair("minute", Integer(death.Minute)), Pair("hour", Integer(death.Hour)),
+            Pair("weekday", Integer(death.Weekday)), Pair("day", Integer(death.Day)), Pair("month", Integer(death.Month)),
+            Pair("year", Integer(death.Year)),
+        ])),
+        .. death.Cause is { } cause ? [Pair("cause", KillNode(cause))] : Array.Empty<(string, YamlNode?)>(),
+    ]);
 
     private static IEnumerable<(string, YamlNode?)> NewMissionStatistics(CampaignSnapshot snapshot, OxceSaveDocument? source)
     {
@@ -913,44 +912,6 @@ public static partial class OxceSaveAdapter
             Pair("valiantCrux", entry.ValiantCrux ? Boolean(true) : null),
             Pair("lootValue", entry.LootValue == 0 ? null : Integer(entry.LootValue)),
         ])));
-
-    /// <summary>
-    /// The port wrote <c>bestSoldier</c> as a flag (<c>true</c>) before it kept the score (<c>_bestSoldier</c> is an int in the reference): a save of that time reads as 1, the least that says the soldier was the best.
-    /// The reference would fail on such a file, so the writer never writes one now.
-    /// </summary>
-    private static bool IsLegacyFlag(YamlMappingNode diary, string key) =>
-        key == "bestSoldier" && diary.TryGet(key, out var node) && node is YamlScalarNode scalar && scalar.Value is "true" or "True" or "TRUE" or "false" or "False" or "FALSE";
-
-    /// <summary>SoldierDiary::load: the counters, the kill list and the mission IDs.</summary>
-    private static SoldierDiaryState ReadDiary(YamlMappingNode? diary)
-    {
-        if (diary is null) return SoldierDiaryState.Empty;
-        var counters = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var key in SoldierDiaryState.CounterKeys)
-        {
-            var value = SoldierDiaryState.IsFlag(key) || IsLegacyFlag(diary, key) ? diary.ReadBoolean(key, false) ? 1 : 0 : diary.ReadInt32(key, 0);
-            if (value != 0) counters[key] = value;
-        }
-        // BattleUnitKills(reader) leaves an absent field unset; the port takes the default constructor's value.
-        var kills = Maps(diary, "killList").Select(static kill => new SoldierKill(kill.ReadString("rank", ""), kill.ReadString("race", ""),
-            kill.ReadString("weapon", ""), kill.ReadString("weaponAmmo", ""), kill.ReadInt32("status", SoldierKill.StatusIgnoreMe),
-            kill.ReadInt32("faction", SoldierKill.FactionHostile), kill.ReadInt32("mission", 0), kill.ReadInt32("turn", 0),
-            kill.ReadInt32("side", 0), kill.ReadInt32("bodypart", 0))
-        {
-            Type = kill.ReadString("type", ""),
-            // BattleUnitKills::load reads the name only for a kill without a type.
-            Name = kill.TryGet("type", out var type) && YamlValueReader.ReadString(type!).Length != 0 ? "" : kill.ReadString("name", ""),
-            Id = kill.ReadInt32("id", 0),
-        }).ToArray();
-        var missions = diary.TryGet("missionIdList", out var node)
-            ? YamlValueReader.ReadSequence(node!, YamlValueReader.ReadInt32) : [];
-        return new SoldierDiaryState
-        {
-            Counters = new ReadOnlyDictionary<string, int>(counters),
-            Kills = Array.AsReadOnly(kills),
-            MissionIds = Array.AsReadOnly(missions.ToArray()),
-        };
-    }
 
     /// <summary>MissionStatistics::load over the default constructor's values, as commendations read it.</summary>
     private static MissionStatisticSnapshot ReadMissionStatistic(YamlMappingNode map) => new(map.ReadInt32("id", 0),
@@ -998,21 +959,18 @@ public static partial class OxceSaveAdapter
             PreviousTransformations = ReadIntMap(map, "previousTransformations"),
             TransformationBonuses = ReadIntMap(map, "transformationBonuses"),
             // SoldierDiary::load drops a commendation whose rule no longer exists.
-            Commendations = Array.AsReadOnly(Maps(diary, "commendations").Select(c => new SoldierCommendation(
-                    RequiredString(c, "commendationName"), c.ReadString("noun", "noNoun"), c.ReadInt32("decorationLevel", 0)))
-                .Where(c => content.RuntimeRules.Commendations.TryGet(c.RuleId, out _)).ToArray()),
+            Commendations = SoldierNodeReader.ReadCommendations(diary, content.RuntimeRules),
             UfosShotDownTotal = diary is null ? 0 : diary.ReadInt32("ufosShotDownTotal", 0),
             UfosDamageTotal = diary is null ? 0 : diary.ReadInt32("ufosDamageTotal", 0),
-            Diary = ReadDiary(diary),
+            Diary = SoldierNodeReader.ReadDiary(diary),
             ScriptValues = ReadScriptValues(map, content, "GeoscapeSoldier", dropUnknown: true),
-            DailyDogfightExperience = map.TryGet("dailyDogfightExperienceCache", out var cacheNode) &&
-                RequireMap(cacheNode!, "dogfight experience") is var cache
-                ? new(cache.ReadInt32("firing", 0), cache.ReadInt32("reactions", 0), cache.ReadInt32("bravery", 0))
-                : SoldierDogfightExperience.None,
+            DailyDogfightExperience = SoldierNodeReader.ReadDogfightExperience(map),
             ReplacedArmor = map.ReadString("replacedArmor", ""),
             TransformedArmor = map.ReadString("transformedArmor", ""),
             PersonalEquipmentArmor = map.ReadString("personalEquipmentArmor", ""),
-            EquipmentLayout = ReadEquipmentLayout(map, content),
+            EquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules),
+            PersonalEquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, "personalEquipmentLayout"),
+            Death = map.TryGet("death", out var deathNode) ? SoldierNodeReader.ReadDeath(deathNode!) : null,
             Recovery = (float)map.ReadDouble("recovery", 0),
             PsiTraining = map.ReadBoolean("psiTraining", false),
             Training = map.ReadBoolean("training", false),
@@ -1023,35 +981,6 @@ public static partial class OxceSaveAdapter
 
         ReadOnlyDictionary<string, short> Stats(string key) => new(ReadIntMap(map, key).ToDictionary(
             p => p.Key, p => checked((short)p.Value), StringComparer.Ordinal));
-    }
-
-    // Soldier::load: an entry whose item, section or ammunition does not exist is logged and skipped.
-    private static ReadOnlyCollection<SoldierLayoutItem> ReadEquipmentLayout(YamlMappingNode soldier, RuntimeContent content)
-    {
-        var rules = content.RuntimeRules;
-        var result = new List<SoldierLayoutItem>();
-        foreach (var entry in Maps(soldier, "equipmentLayout"))
-        {
-            var item = entry.ReadString("itemType", "");
-            var slot = entry.ReadString("slot", "");
-            if (!rules.Items.TryGet(item, out _) || !rules.Inventories.TryGet(slot, out _)) continue;
-            var ammo = new string[4];
-            Array.Fill(ammo, "");
-            if (entry.TryGet("ammoItemSlots", out var slots) && slots is YamlSequenceNode sequence)
-            {
-                // EquipmentLayoutItem::load reads up to four slots, stopping at the first missing one; NONE is empty.
-                for (var index = 0; index < Math.Min(4, sequence.Items.Count); index++)
-                {
-                    var name = YamlValueReader.ReadString(sequence.Items[index]);
-                    ammo[index] = name == "NONE" ? "" : name;
-                }
-            }
-            else if (entry.TryGet("ammoItem", out var single)) ammo[0] = YamlValueReader.ReadString(single!);
-            if (ammo.Any(name => name.Length != 0 && !rules.Items.TryGet(name, out _))) continue;
-            result.Add(new(item, slot, entry.ReadInt32("slotX", 0), entry.ReadInt32("slotY", 0), Array.AsReadOnly(ammo),
-                entry.ReadInt32("fuseTimer", -1), entry.ReadBoolean("fixed", false)));
-        }
-        return result.AsReadOnly();
     }
 
     private static CraftSnapshot ReadCraft(YamlMappingNode map, WorldMarkerIndex markers, RuntimeContent content)

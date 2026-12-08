@@ -110,7 +110,6 @@ public sealed class PrivateStrategicLogisticsTests
             stop = "daily-readiness-complete",
             time = stopped.Time.ToString(),
             templates = content.RuntimeRules.Soldiers.Rules.Count(r => r.Value.SpawnedTemplate is not null),
-            guardedTemplates = content.RuntimeRules.Soldiers.Rules.Count(r => r.Value.SpawnedTemplate is { UnsupportedFields.Count: > 0 }),
         };
     }
 

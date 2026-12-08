@@ -2,6 +2,7 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Savegames.Oxce;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
@@ -135,6 +136,19 @@ public sealed class BattleDebriefingRecoveryTests
         recovery.Recover(Body(arena, arena.Soldier, "CORPSE_NO"));
         Assert.True(Recovered());
         Assert.Equal(1, recovery.Stat("STR_ALIEN_CORPSES_RECOVERED").Quantity);
+    }
+
+    [Fact]
+    public void AnAmmoSlotsNodeThatIsNoSequenceHasNoAmmoAndTheSingleAmmoItemIsIgnoredAsEquipmentLayoutItemLoadDoes()
+    {
+        // EquipmentLayoutItem::load takes the ammoItemSlots branch for any present node; ammoItem is only the branch of an entry without it.
+        var arena = Open(edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor",
+            "  - type: ALIEN\n    civilianRecoveryType: RECRUIT\n    spawnedSoldier: {equipmentLayout: [" +
+            "{itemType: GUN, slot: STR_RIGHT_HAND, ammoItemSlots: 5, ammoItem: CLIP}, {itemType: GUN, slot: STR_RIGHT_HAND, ammoItem: CLIP}]}\n    armor"));
+        var recovery = Start(arena);
+        recovery.Debriefing.RecoverCivilian(arena.Alien, recovery.Base, recovery.Craft);
+        var layout = Assert.Single(recovery.Transfers).Soldier!.Personal!.EquipmentLayout;
+        Assert.Equal(["", "CLIP"], layout.Select(static item => item.AmmoItems[0]));
     }
 
     [Fact]
@@ -461,6 +475,72 @@ public sealed class BattleDebriefingRecoveryTests
     }
 
     [Fact]
+    public void ASoldierRecoveredFromATemplateTakesItsDiaryLayoutTagsAndInterceptionCacheAsSoldierLoadReadsThem()
+    {
+        // The layout entry naming a missing item is skipped, as is the tag the content does not declare; the diary replaces the empty one.
+        const string Template = "spawnedSoldier: {rank: 2, dailyDogfightExperienceCache: {firing: 3, bravery: 1, tu: 5}, " +
+            "equipmentLayout: [{itemType: GUN, slot: STR_RIGHT_HAND, slotX: 1}, {itemType: MISSING, slot: STR_RIGHT_HAND}], " +
+            "personalEquipmentLayout: [{itemType: GUN, slot: STR_RIGHT_HAND, slotX: 2}], " +
+            "diary: {monthsService: 4, ufosShotDownTotal: 2, ufosDamageTotal: 5, missionIdList: [7, 9]}, tags: {HOMEBREW: 4, UNDECLARED: 1, ZEROED: 0}}";
+        var arena = Open(extra: "\nextended:\n  tags:\n    GeoscapeSoldier: {HOMEBREW: int, ZEROED: int}\n",
+            edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor", $"  - type: ALIEN\n    civilianRecoveryType: RECRUIT\n    spawnedPersonName: Rescued Person\n    {Template}\n    armor"));
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        var recovery = Start(arena);
+        recovery.Debriefing.RecoverCivilian(arena.Alien, recovery.Base, recovery.Craft);
+        var soldier = Assert.Single(recovery.Transfers).Soldier!.Personal!;
+        Assert.Equal((5, 3, 4, 2, 5, "7,9"),
+            (soldier.DailyDogfightExperience.Others["tu"], soldier.DailyDogfightExperience.Firing, soldier.Diary.Counter("monthsService"), soldier.UfosShotDownTotal, soldier.UfosDamageTotal, string.Join(',', soldier.Diary.MissionIds)));
+        var layout = Assert.Single(soldier.EquipmentLayout);
+        Assert.Equal(("GUN", "STR_RIGHT_HAND", 1), (layout.ItemType, layout.Slot, layout.SlotX));
+        Assert.Equal(2, Assert.Single(soldier.PersonalEquipmentLayout).SlotX);
+        var tag = Assert.Single(soldier.ScriptValues);
+        Assert.Equal(("HOMEBREW", 4), (tag.TagName, tag.Value));
+        // The save writes the personal layout as it writes the layout.
+        var text = OxceSaveAdapter.EmitNewCampaign(arena.Campaign.Capture());
+        Assert.Contains("personalEquipmentLayout:", text, StringComparison.Ordinal);
+        // The interception cache keeps its other stats; a tag of value zero is no value and is not saved.
+        Assert.Matches(new System.Text.RegularExpressions.Regex(@"dailyDogfightExperienceCache:\n(\s+\w+: -?\d+\n)*?\s+tu: 5\n"), text);
+        Assert.DoesNotContain("ZEROED", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("tags: 5, diary: 5, dailyDogfightExperienceCache: 5, equipmentLayout: 5, personalEquipmentLayout: {itemType: GUN}")]
+    [InlineData("equipmentLayout: [5, {itemType: GUN, slot: STR_RIGHT_HAND}], diary: {commendations: [{noun: x}, 5], killList: [5], missionIdList: 3, monthsService: 1}")]
+    public void ANestedNodeOfATemplateThatIsNotTheShapeSoldierLoadReadsIsIgnoredAsTheReferenceIgnoresIt(string template)
+    {
+        // A node of the wrong shape reads nothing (ScriptValuesBase::loadBase, children() of a scalar, read(UnitStats) of a scalar), a layout
+        // entry that fails to load is logged and skipped, and a commendation without a name has no rule: nothing throws in the middle of the debriefing.
+        var arena = Open(extra: "\nextended:\n  tags:\n    GeoscapeSoldier: {HOMEBREW: int}\n",
+            edit: rules => Replaced(rules, "  - type: ALIEN\n    armor", $"  - type: ALIEN\n    civilianRecoveryType: RECRUIT\n    spawnedSoldier: {{{template}}}\n    armor"));
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        var recovery = Start(arena);
+        recovery.Debriefing.RecoverCivilian(arena.Alien, recovery.Base, recovery.Craft);
+        var soldier = Assert.Single(recovery.Transfers).Soldier!.Personal!;
+        Assert.Empty(soldier.ScriptValues);
+        Assert.Empty(soldier.Commendations);
+        Assert.Equal(SoldierDogfightExperience.None, soldier.DailyDogfightExperience);
+        if (template.StartsWith("tags", StringComparison.Ordinal))
+            Assert.Equal((SoldierDiaryState.Empty, 0), (soldier.Diary, soldier.EquipmentLayout.Count));
+        else
+            Assert.Equal((1, 1, 1, 0), (soldier.EquipmentLayout.Count, soldier.Diary.Kills.Count, soldier.Diary.Counter("monthsService"), soldier.Diary.MissionIds.Count));
+    }
+
+    [Fact]
+    public void ASoldierRecoveredFromATemplateWithADeathRecordIsADeadOneOnTheBaseListAndTheSaveWritesTheRecord()
+    {
+        var arena = Open(edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor",
+            "  - type: ALIEN\n    civilianRecoveryType: RECRUIT\n    spawnedSoldier: {death: {time: {year: 2005, day: 3}, cause: {rank: STR_SQUADDIE, status: 2}}}\n    armor"));
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        var recovery = Start(arena);
+        recovery.Debriefing.RecoverCivilian(arena.Alien, recovery.Base, recovery.Craft);
+        var death = Assert.Single(recovery.Transfers).Soldier!.Personal!.Death!;
+        Assert.Equal((2005, 3, 0, "STR_SQUADDIE", 2), (death.Year, death.Day, death.Month, death.Cause!.Rank, death.Cause.Status));
+        var text = OxceSaveAdapter.EmitNewCampaign(arena.Campaign.Capture());
+        Assert.Contains("year: 2005", text, StringComparison.Ordinal);
+        Assert.Contains("cause:", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ASoldierRecoveryTakesItsNationalityFromTheCraftsPlaceNotTheBases()
     {
         // The craft stands at 8 degrees east, inside COUNTRY (whose name pool is the soldier's only one); the base is moved to 40 degrees east, inside COUNTRY_B alone.
@@ -481,7 +561,6 @@ public sealed class BattleDebriefingRecoveryTests
     }
 
     [Theory]
-    [InlineData("spawnedSoldier: {rank: 2, diary: {}}", "requires state for diary")]
     [InlineData("spawnedSoldier: {transformationBonuses: {A: 2147483647}, randomTransformationBonuses: {A: 1}}", "exceeds the counter range")]
     public void ASoldierTemplateThePortCannotApplyRefusesTheDebriefingBeforeAnythingChanges(string template, string reason)
     {

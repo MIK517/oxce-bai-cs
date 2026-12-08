@@ -416,6 +416,27 @@ public sealed class StrategicWorldCraftOperationsTests
     }
 
     [Fact]
+    public void TheDaysEndClearsAnInterceptionCacheThatHoldsOnlyTheStatsTheCampaignDoesNotRead()
+    {
+        // GeoscapeState::time1Day resets every soldier's cache to zero in all twelve stats; a cache of tu alone would otherwise survive into a later gain.
+        var content = StrategicReadinessTestContent.Load("strategic-world-armor.rul");
+        var snapshot = ReadyCampaign(content).Capture();
+        var cached = new SoldierDogfightExperience(0, 0, 0) { Others = new Dictionary<string, int> { ["tu"] = 5 } };
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            Bases = [snapshot.Bases[0] with
+            {
+                Soldiers = [.. snapshot.Bases[0].Soldiers.Select(existing => existing.Personal is null
+                    ? existing : existing with { Personal = existing.Personal with { DailyDogfightExperience = cached } })],
+            }],
+        }, content, new SplitMix64RandomSource(55));
+        Assert.All(campaign.Capture().Bases[0].Soldiers.Where(s => s.Personal is not null), s => Assert.Equal(cached, s.Personal!.DailyDogfightExperience));
+        AdvanceUnblocked(campaign, 17_280);
+        Assert.All(campaign.Capture().Bases[0].Soldiers.Where(s => s.Personal is not null),
+            s => Assert.Equal(SoldierDogfightExperience.None, s.Personal!.DailyDogfightExperience));
+    }
+
+    [Fact]
     public void DispatchRechecksArmorOnRestoredCrew()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world-armor.rul");

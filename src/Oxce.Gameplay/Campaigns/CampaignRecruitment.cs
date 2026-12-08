@@ -31,8 +31,6 @@ public sealed partial class CampaignState
             if (rule.CostBuy == 0) continue;
             var reason = PurchaseRestriction(state, rule.Purchase);
             if (!_debugMode && rule.Requirements.Any(r => !_completedResearch.Contains(r.Id))) reason ??= "Required research is not complete.";
-            if (rule.SpawnedTemplate is { UnsupportedFields.Count: > 0 } template)
-                reason ??= $"Soldier template requires state for {string.Join(", ", template.UnsupportedFields)}.";
             if (rule.SpawnedTemplate is { TransformationBonusesCount: > 0, RandomTransformationBonuses: { } weights } spawn &&
                 weights.Any(p => p.Value > 0 && p.Key.Length != 0 && p.Key != "\0" && spawn.TransformationBonuses?.GetValueOrDefault(p.Key) == int.MaxValue))
                 reason ??= "A possible soldier template bonus exceeds the counter range.";

@@ -301,23 +301,11 @@ public static partial class OxceBattleSave
     /// <summary>
     /// <c>ModScriptGlobal::loadRuleList</c>: <c>master</c> is the first mod, <c>current</c> the last, any other name its mod's index, and a name no mod has is -1.
     /// </summary>
-    public static int RuleListIndex(string name, ScriptTagCatalog tags) => name switch
-    {
-        "master" => 0,
-        "current" => Math.Max(0, tags.RuleListNames.Count - 1),
-        _ => IndexOf(tags.RuleListNames, name),
-    };
+    public static int RuleListIndex(string name, ScriptTagCatalog tags) => Gameplay.Campaigns.SoldierNodeReader.RuleListIndex(name, tags);
 
     /// <summary>The content compiler declares only the integer and <c>RuleList</c> value types, so another one is a defect, not a save's fault.</summary>
     private static string TagTypeInvariant(string name, string valueType) =>
         $"Battle tag '{name}' has the {valueType} value type, which the content compiler never declares.";
-
-    private static int IndexOf(IReadOnlyList<string> names, string name)
-    {
-        for (var index = 0; index < names.Count; index++)
-            if (names[index] == name) return index;
-        return -1;
-    }
 
     /// <summary>
     /// ScriptValuesBase::loadBase for an owner's <c>tags</c> (the root's, owner <c>BattleGame</c>, or a unit's, owner

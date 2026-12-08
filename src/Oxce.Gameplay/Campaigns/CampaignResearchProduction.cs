@@ -1139,7 +1139,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 .Concat(baseState.Transfers.Where(transfer => transfer.Soldier is not null)
                     .Select(transfer => transfer.Soldier!.Personal?.Name ?? ""))).ToHashSet(StringComparer.Ordinal), _random);
         personal = SoldierGeneration.ApplyTemplate(personal, template ?? SoldierGeneration.EmptyTemplate, definition,
-            _content.RuntimeRules, _random);
+            _content.RuntimeRules, _random, tags: _content.Tags);
         personal = name.Length != 0
             ? personal with { Name = name }
             : SoldierGeneration.RegenerateName(personal, definition, _random);

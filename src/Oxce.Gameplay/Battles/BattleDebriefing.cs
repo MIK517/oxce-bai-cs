@@ -190,7 +190,6 @@ internal sealed partial class BattleDebriefing
             var restriction = SoldierGeneration.GenerationRestriction(rules.Soldiers[soldier].Value);
             if (rules.Units[handle].Value.SpawnedTemplate is { } template)
             {
-                if (template.UnsupportedFields.Count != 0) restriction ??= $"The unit's soldier template requires state for {string.Join(", ", template.UnsupportedFields)}.";
                 if (template is { TransformationBonusesCount: > 0, RandomTransformationBonuses: { } weights } &&
                     weights.Any(pair => pair.Value > 0 && pair.Key.Length != 0 && pair.Key != "\0" && template.TransformationBonuses?.GetValueOrDefault(pair.Key) == int.MaxValue))
                     restriction ??= "A possible bonus of the unit's soldier template exceeds the counter range.";

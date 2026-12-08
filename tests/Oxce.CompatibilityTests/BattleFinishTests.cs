@@ -500,6 +500,32 @@ public sealed class BattleFinishTests
     }
 
     [Fact]
+    public void ASoldiersPersonalLayoutAndDeathReloadAsSoldierSaveWritesThemAndADiaryWithoutMissionsIsNotSaved()
+    {
+        var snapshot = WithSoldier(static personal => personal with
+        {
+            // The entry that names a missing item is skipped when the save is read (EquipmentLayoutItem fails to load, Soldier::load logs it).
+            PersonalEquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 1, 2, ["", "", "", ""], -1, false), new SoldierLayoutItem("MISSING", "STR_RIGHT_HAND", 0, 0, ["", "", "", ""], -1, false)],
+            Death = new SoldierDeathState(1, 2, 3, 4, 5, 6, 2001, null),
+            Commendations = [],
+            // Soldier::save writes the diary for missions, commendations, months of service or a UFO shot down; these counters alone are lost.
+            Diary = new SoldierDiaryState { Counters = new Dictionary<string, int> { ["daysWoundedTotal"] = 3 } },
+        })(DebriefedArena(option: false, hurt: false).Campaign.Capture());
+        var control = DebriefedArena(option: false, hurt: false).Campaign;
+        var text = OxceSaveAdapter.EmitNewCampaign(snapshot);
+        Assert.DoesNotContain("daysWoundedTotal", text, StringComparison.Ordinal);
+        var options = new OxceSaveLoadOptions(control.Identity.MasterId, control.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = TerrainFiles() };
+        var personal = OxceSaveAdapter.Load(text, "personal.sav", control.Content, new SplitMix64RandomSource(5), options).Campaign.Capture().Bases[0].Soldiers[0].Personal!;
+        Assert.Equal(("GUN", 1, 2), (Assert.Single(personal.PersonalEquipmentLayout).ItemType, personal.PersonalEquipmentLayout[0].SlotX, personal.PersonalEquipmentLayout[0].SlotY));
+        Assert.Equal(new SoldierDeathState(1, 2, 3, 4, 5, 6, 2001, null), personal.Death);
+        Assert.Equal(0, personal.Diary.Counter("daysWoundedTotal"));
+        // With a month of service the diary is written with its counters.
+        var served = WithSoldier(static personal => personal with { Diary = new SoldierDiaryState { Counters = new Dictionary<string, int> { ["daysWoundedTotal"] = 3, ["monthsService"] = 1 } } })(snapshot);
+        var kept = OxceSaveAdapter.Load(OxceSaveAdapter.EmitNewCampaign(served), "served.sav", control.Content, new SplitMix64RandomSource(5), options).Campaign.Capture().Bases[0].Soldiers[0].Personal!;
+        Assert.Equal((3, 1), (kept.Diary.Counter("daysWoundedTotal"), kept.Diary.Counter("monthsService")));
+    }
+
+    [Fact]
     public void TheAliensCrashIsDebriefedWithTheReturnScriptAndRefusedAtTheBriefingWhenItsDebriefingWouldRefuse()
     {
         const string Events = "\nevents:\n  - {name: E_BAD, timer: 60, regionList: [STR_NULL], city: true}\n  - {name: E_OK, timer: 60, funds: 500}\n";

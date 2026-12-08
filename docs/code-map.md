@@ -18,7 +18,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 340 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 341 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
@@ -370,7 +370,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 340 files.
+`src/Oxce.Gameplay` - 341 files.
 
 ### `Oxce.Gameplay`
 
@@ -604,9 +604,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`.
 - `SoldierCommendation` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
 - `SoldierLayoutItem` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - EquipmentLayoutItem: an item the soldier wants in a section at a position, the ammunition for each of its four ammo slots ("" for none),...
+- `SoldierDeathState` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - SoldierDeath: the time (`GameTime`'s fields, zero when not read) and the kill that caused it (none: missing in action).
 - `SoldierPersonalState` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
 - `SoldierDogfightExperience` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - The interception stat gains a pilot earned today (firing, reactions, bravery).
 - `SoldierGeneration` (class) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - Initial state from Soldier::Soldier and Mod::genSoldier at reference 4df3a5e.
+- `SoldierNodeReader` (class) [SoldierNodeReader.cs](../src/Oxce.Gameplay/Campaigns/SoldierNodeReader.cs) - The nested parts of `Soldier::load` that a save and a soldier template share (`spawnedSoldier` is loaded by the same function): the diary...
 - `SoldierDailyRecovery` (record struct) [SoldierReadiness.cs](../src/Oxce.Gameplay/Campaigns/SoldierReadiness.cs)
 - `SoldierReadiness` (class) [SoldierReadiness.cs](../src/Oxce.Gameplay/Campaigns/SoldierReadiness.cs) - Strategic Soldier.cpp recovery and training rules at reference 4df3a5e.
 - `SoldierPiloting` (class) [StartingCrewAssignment.cs](../src/Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs)

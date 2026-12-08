@@ -54,6 +54,26 @@ public sealed class StartingPersonnelFixtureTests
         AssertCounts(Create(fixture.Load().Content!, CampaignDifficulty.Veteran), 0, 60);
     }
 
+    [Fact]
+    public void AStartingSoldierTakesItsDiaryTagsInterceptionCacheAndDeathRecordFromItsNodeAsSoldierLoadReadsThem()
+    {
+        // Base::load runs Soldier::load on the node, so the nested parts a template could not hold before are read here too.
+        using var fixture = new Installation();
+        fixture.Overlay("""
+            extended:
+              tags:
+                GeoscapeSoldier: {OWN: int}
+            startingBaseVeteran:
+              soldiers:
+                - {type: SOLDIER, id: 4, tags: {OWN: 3, UNDECLARED: 1}, diary: {monthsService: 2, missionIdList: [5]}, dailyDogfightExperienceCache: {firing: 1, mana: 6}, death: {time: {year: 2010}}}
+            """);
+        var content = fixture.Load().Content!;
+        var personal = Create(content, CampaignDifficulty.Veteran).Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == 4).Personal!;
+        var tag = Assert.Single(personal.ScriptValues);
+        Assert.Equal((("OWN", 3), 2, 5, 1, 6, 2010), ((tag.TagName, tag.Value), personal.Diary.Counter("monthsService"), personal.Diary.MissionIds.Single(),
+            personal.DailyDogfightExperience.Firing, personal.DailyDogfightExperience.Others["mana"], personal.Death!.Year));
+    }
+
     [Theory]
     [InlineData("scientists", "invalid")]
     [InlineData("engineers", "1.5")]

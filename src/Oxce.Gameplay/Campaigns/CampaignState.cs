@@ -331,6 +331,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             HealthMissing = 0,
             Recovery = 0,
             EquipmentLayout = [],
+            PersonalEquipmentLayout = [],
+            Death = null,
         };
         _deadSoldiers.Add(new DeadSoldierSnapshot(
             new SoldierSnapshot(rules.Soldiers.GetExternalId(soldier.Rule), soldier.Id) { PreservationKey = soldier.PreservationKey, Personal = personal },

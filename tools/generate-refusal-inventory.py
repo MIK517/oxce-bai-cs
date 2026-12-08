@@ -40,6 +40,8 @@ CLASSES = [
 OVERRIDES = {
     # A command naming a project by a place that is outside the list or holds another rule (S14d audit L2): player-reachable.
     'Production queue was not found.': 'action',
+    # A soldier with no corpse is no candidate of the transformation screen (Soldier::isEligibleForTransformation): a player command and content reach it (S18 audit 2).
+    'Soldier corpse was not recovered.': 'action',
     'Airborne craft cannot be transferred (canTransferCraftsWhileAirborne is not supported).': 'restriction',
     # Decided refusals of the reference's own defects (ADR 0045, S16a): a use after free, a destination type another kind of target reads, two bases one saved mission cannot tell apart.
     'Crashed UFO cannot expire while a mission site references it.': 'input',
@@ -80,6 +82,8 @@ OVERRIDES = {
     # A missile's path and step are asked for with a target: caller misuse, no content or save reaches these (S19b).
     "A missile's path has a target: use PlanMissile.": 'invariant',
     "A missile's step has a target.": 'invariant',
+    # An internal guard: every caller of the template's application passes the content's tag catalog (S18).
+    'A soldier template with tags needs the script tag catalog.': 'invariant',
     # The same invariant as the sentence above, in the patrol's moves (S18).
     'Battle unit {unit.Id} has no AI module.': 'invariant',
     # A loaded or generated battle whose reinforcement wave the reference could not deploy (Phase 7 branch 6 S12): invalid content, not a boundary.

@@ -390,7 +390,7 @@ public sealed partial class CampaignState
                         if (rule.SpawnedTemplate is { } template)
                         {
                             var nationality = personal.Nationality;
-                            personal = SoldierGeneration.ApplyTemplate(personal, template, rule, _content.RuntimeRules, _random);
+                            personal = SoldierGeneration.ApplyTemplate(personal, template, rule, _content.RuntimeRules, _random, tags: _content.Tags);
                             if (personal.Nationality != nationality) personal = SoldierGeneration.RegenerateName(personal, rule, _random);
                         }
                         names.Add(personal.Name);
