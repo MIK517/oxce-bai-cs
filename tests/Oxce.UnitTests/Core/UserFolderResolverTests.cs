@@ -35,7 +35,8 @@ public sealed class UserFolderResolverTests
             _ => null,
         });
 
-    private static readonly string App = @"C:\Game";
+    private static readonly string AppRoot = @"C:\Game";
+    private static readonly string App = Path.Combine(@"C:\Game", "user");
     private static readonly string Local = Path.Combine(@"C:\Users\Ann\AppData\Local", "oxce-bai-cs");
     private static readonly string Home = Path.Combine(@"C:\Users\Ann", ".oxce-bai-cs");
 
@@ -45,6 +46,7 @@ public sealed class UserFolderResolverTests
     public void CandidatesFollowThePriorityListAndNeverTheBareHome()
     {
         Assert.Equal([App, Local, Home], UserFolderResolver.Candidates(Windows));
+        Assert.DoesNotContain(AppRoot, UserFolderResolver.Candidates(Windows));
         Assert.DoesNotContain(@"C:\Users\Ann", UserFolderResolver.Candidates(Windows));
     }
 
@@ -72,30 +74,36 @@ public sealed class UserFolderResolverTests
     }
 
     [Fact]
-    public void AnExistingOptionsFileWinsOverAnEarlierWritableEmptyCandidate()
+    public void AnExistingFolderWinsOverAnEarlierWritableEmptyCandidate()
     {
         var files = new FakeFileSystem();
         files.Files.Add(Cfg(Local));
         var choice = UserFolderResolver.Resolve(Windows, files);
         Assert.Equal(Local, choice.Folder);
-        Assert.Equal(UserFolderSource.ExistingOptionsFile, choice.Source);
+        Assert.Equal(UserFolderSource.ExistingFolder, choice.Source);
     }
 
     [Fact]
-    public void AnExistingDataFolderWithoutOptionsFileWinsOverTheWritableApplicationFolder()
+    public void AnExistingFolderWithoutOptionsFileWinsOverAnEarlierWritableCandidate()
     {
         var files = new FakeFileSystem();
         files.Folders.Add(Local);
         var choice = UserFolderResolver.Resolve(Windows, files);
         Assert.Equal(Local, choice.Folder);
-        Assert.Equal(UserFolderSource.ExistingOptionsFile, choice.Source);
+        Assert.Equal(UserFolderSource.ExistingFolder, choice.Source);
         files.Folders.Clear();
         files.Folders.Add(Home);
         Assert.Equal(Home, UserFolderResolver.Resolve(Windows, files).Folder);
-        // the application folder always exists, so only its options file counts
+        // the portable folder counts like the others, by its existence; the application folder itself does not count
         files.Folders.Clear();
         files.Folders.Add(App);
-        Assert.Equal(UserFolderSource.FirstWritable, UserFolderResolver.Resolve(Windows, files).Source);
+        Assert.Equal(UserFolderSource.ExistingFolder, UserFolderResolver.Resolve(Windows, files).Source);
+        files.Folders.Clear();
+        files.Folders.Add(AppRoot);
+        files.Files.Add(Cfg(AppRoot));
+        var root = UserFolderResolver.Resolve(Windows, files);
+        Assert.Equal(App, root.Folder);
+        Assert.Equal(UserFolderSource.FirstWritable, root.Source);
     }
 
     [Fact]
@@ -165,15 +173,18 @@ public sealed class UserFolderResolverTests
     public void TheDataFolderFollowsEachFamily()
     {
         var xdg = UserFolderEnvironment.For(UserFolderPlatform.Unix, "/app", n => n switch { "XDG_DATA_HOME" => "/x/data", "HOME" => "/home/ann", _ => null });
-        Assert.Equal(["/app", Path.Combine("/x/data", "oxce-bai-cs"), Path.Combine("/home/ann", ".oxce-bai-cs")], UserFolderResolver.Candidates(xdg));
+        Assert.Equal([Path.Combine("/app", "user"), Path.Combine("/x/data", "oxce-bai-cs"), Path.Combine("/home/ann", ".oxce-bai-cs")], UserFolderResolver.Candidates(xdg));
         var plain = UserFolderEnvironment.For(UserFolderPlatform.Unix, "/app", n => n == "HOME" ? "/home/ann" : null);
+        Assert.Equal(Path.Combine("/app", "user"), UserFolderResolver.Candidates(plain)[0]);
         Assert.Equal(Path.Combine("/home/ann/.local/share", "oxce-bai-cs"), UserFolderResolver.Candidates(plain)[1]);
         var mac = UserFolderEnvironment.For(UserFolderPlatform.MacOS, "/app", n => n == "HOME" ? "/Users/ann" : null);
         Assert.Equal(Path.Combine("/Users/ann/Library/Application Support", "oxce-bai-cs"), UserFolderResolver.Candidates(mac)[1]);
         Assert.Equal(Path.Combine("/Users/ann", ".oxce-bai-cs"), UserFolderResolver.Candidates(mac)[2]);
+        Assert.Equal(Path.Combine("/app", "user"), UserFolderResolver.Candidates(mac)[0]);
         // CrossPlatform.cpp:412-423: XDG_DATA_HOME comes before the Apple fallback
         var macXdg = UserFolderEnvironment.For(UserFolderPlatform.MacOS, "/app", n => n switch { "XDG_DATA_HOME" => "/x/data", "HOME" => "/Users/ann", _ => null });
         Assert.Equal(Path.Combine("/x/data", "oxce-bai-cs"), UserFolderResolver.Candidates(macXdg)[1]);
+        Assert.Equal(Path.Combine("/app", "user"), UserFolderResolver.Candidates(macXdg)[0]);
     }
 
     [Fact]

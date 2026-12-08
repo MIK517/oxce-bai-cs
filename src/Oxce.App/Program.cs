@@ -129,7 +129,7 @@ Console.WriteLine("Use --sdl-audio-smoke to run the SDL3 managed-mixer playback 
 Console.WriteLine("Use --campaign-sdl <installation> <master> <add-on|-> <save|-> [--load] to run the campaign view;");
 Console.WriteLine("--load starts from the save instead of a new campaign.");
 Console.WriteLine("Use --campaign-sdl-smoke <installation> <master> <add-on|-> for an unattended geoscape window run.");
-Console.WriteLine("Prefix --user-folder=<path> to force the folder of options.cfg and the saves; otherwise it is the first usable of the application folder,");
-Console.WriteLine("the per-user data folder's oxce-bai-cs subfolder and ~/.oxce-bai-cs, preferring one that already holds options.cfg.");
+Console.WriteLine("Prefix --user-folder=<path> to force the folder of options.cfg and the saves; otherwise it is the first usable of the application folder's user subfolder,");
+Console.WriteLine("the per-user data folder's oxce-bai-cs subfolder and ~/.oxce-bai-cs, preferring one that already exists.");
 Console.WriteLine("Prefix --input-mode=compatibility to accept malformed mod input like the reference engine;");
 Console.WriteLine("the default --input-mode=strict rejects it.");

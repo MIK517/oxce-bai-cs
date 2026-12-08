@@ -109,14 +109,14 @@ S18a2 fixed `options.cfg` at `%LOCALAPPDATA%/oxce-bai-cs`. The maintainer replac
 dynamic user files (the saves) is chosen at launch by `Oxce.Core.Options.UserFolderResolver`, over `IUserFolderFileSystem` (a real
 implementation, `PhysicalUserFolderFileSystem`, in `Oxce.Formats.Yaml`, and a fake in the tests). The candidates, in priority order:
 
-1. the application folder (portable mode);
+1. the `user` subfolder of the application folder (portable mode, the reference's `user/` next to the binary, `CrossPlatform.cpp:372` and `:383-391`, on Windows);
 2. the platform's per-user data folder in an app-specific subfolder: `%LOCALAPPDATA%\oxce-bai-cs`, `$XDG_DATA_HOME/oxce-bai-cs` or
    `~/.local/share/oxce-bai-cs`, `~/Library/Application Support/oxce-bai-cs`;
 3. an app-specific subfolder of the home folder, `~/.oxce-bai-cs` (`%USERPROFILE%\.oxce-bai-cs`), never the home folder itself.
 
 A candidate counts only when it can be created and a file written and read in it. The first candidate that already exists wins: for the
-per-user data and home subfolders their folder (`CrossPlatform::folderExists`, as `Options::setFolders` tests it, so a player who deletes `options.cfg`
-to reset the options keeps the saves in that folder), for the application folder, which always exists, `options.cfg`. An existing candidate whose
+candidates their folder (`CrossPlatform::folderExists`, as `Options::setFolders` tests it, so a player who deletes `options.cfg`
+to reset the options keeps the saves in that folder; creating the `user` folder next to the binary therefore switches to portable mode). An existing candidate whose
 folder cannot be written, or whose `options.cfg` cannot be opened for reading and writing, is skipped. With no existing candidate, the first usable one
 wins. A launch argument, `--user-folder=<path>`, forces its folder, created when missing, and is refused
 (`UserFolderUnavailableException`) when it cannot be written, instead of falling back. A base the system does not report (no `LOCALAPPDATA`,
@@ -134,12 +134,13 @@ command-line folder used as given (`-user`). Where the list decides otherwise:
 
 - the reference prefers the last existing candidate (its working directory's `./user/` and the binary's `user/`, the portable mode) and the port the first,
   the list being in priority order;
-- the application folder is the portable candidate itself, the folder and not a `user/` subfolder of it as the reference has: this is the literal reading
-  of the decision's "the application folder (portable mode)" (items 2 and 3 say "subfolder", item 1 does not), and the maintainer has not been asked
-  whether a `user/` subfolder is meant; the port therefore writes `options.cfg`, the saves and a probe file next to the assemblies when that folder is
-  writable, and its existence test is `options.cfg`, because the folder always exists;
-- the reference's other candidates are not ported: the Documents folder (`Documents/OpenXcom/`), the working directory's `./user/` and `user/` next to
-  the binary, the separate config folder (`findConfigFolder`, `-cfg`), with `options.cfg` living in the user folder;
+- the portable candidate is the `user` subfolder of the application folder, as the reference's `user/` next to the binary. S18a3 first read the decision
+  as the application folder itself (existence test `options.cfg`); the maintainer settled it on 2026-12-08 (S18a4): the subfolder, named `user` as in the
+  reference, whose existence, like every other candidate's, makes it the portable folder. The application folder is never written unless `user` exists
+  or is the first writable candidate, which creates it. The reference has the binary's `user/` on Windows only (`CrossPlatform.cpp:383-391`); on
+  Linux and macOS its only portable candidate is the working directory's `./user/`, so `<application folder>/user` there comes from the maintainer's
+  decision. Files an S18a3 build wrote into the application folder itself are no longer read;
+- the reference's other candidates are not ported: the Documents folder (`Documents/OpenXcom/`), the working directory's `./user/`, the separate config folder (`findConfigFolder`, `-cfg`), with `options.cfg` living in the user folder;
 - an existing candidate that cannot be written is skipped (the reference would fail at the save), and a forced folder that cannot be written is refused
   where the reference would use it.
 

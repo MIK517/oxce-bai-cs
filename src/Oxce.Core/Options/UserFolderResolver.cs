@@ -77,8 +77,8 @@ public enum UserFolderSource
     /// <summary>A launch argument named it (<c>-user</c> of <c>Options::loadArgs</c>).</summary>
     LaunchArgument,
 
-    /// <summary>The first usable candidate that already exists: its folder, or <c>options.cfg</c> for the application folder.</summary>
-    ExistingOptionsFile,
+    /// <summary>The first usable candidate folder that already exists.</summary>
+    ExistingFolder,
 
     /// <summary>No candidate held the file: the first candidate that could be created and written.</summary>
     FirstWritable,
@@ -123,18 +123,21 @@ public sealed class UserFolderUnavailableException(string message) : InvalidOper
 /// reference's <c>Options::setFolders</c> and <c>CrossPlatform::findUserFolders</c> (a list of candidates, an existing folder wins, else the
 /// first folder that can be created, a <c>-user</c> argument forcing one) adapted to this priority list:
 /// <list type="number">
-/// <item>the application folder (portable mode);</item>
+/// <item>the <c>user</c> subfolder of the application folder (portable mode, the reference's <c>./user/</c> next to the binary);</item>
 /// <item>the platform's per-user data folder, in an app-specific subfolder (<c>%LOCALAPPDATA%\oxce-bai-cs</c>, <c>$XDG_DATA_HOME/oxce-bai-cs</c>
 /// or <c>~/.local/share/oxce-bai-cs</c>, <c>~/Library/Application Support/oxce-bai-cs</c>);</item>
 /// <item>an app-specific subfolder of the home folder (<c>~/.oxce-bai-cs</c>, as the reference's old-style <c>~/.openxcom</c>), never the home itself.</item>
 /// </list>
 /// A candidate counts only when it can be created and written. The first that already exists wins (the reference's "an existing folder wins"; for the
-/// application folder, which always exists, the test is <c>options.cfg</c>); with none, the first writable one.
+/// application folder's <c>user</c> subfolder, so creating that folder next to the binary switches to portable mode); with none, the first writable one.
 /// </summary>
 public static class UserFolderResolver
 {
     /// <summary>The options file's name.</summary>
     public const string OptionsFileName = "options.cfg";
+
+    /// <summary>The portable folder's name inside the application folder (<c>user/</c> next to the binary, CrossPlatform.cpp:372 and :383-391).</summary>
+    public const string PortableSubfolder = "user";
 
     /// <summary>The app-specific subfolder of the platform's data folder.</summary>
     public const string DataSubfolder = "oxce-bai-cs";
@@ -151,7 +154,7 @@ public static class UserFolderResolver
         {
             if (!string.IsNullOrWhiteSpace(folder) && !list.Contains(folder, StringComparer.Ordinal)) list.Add(folder);
         }
-        Add(environment.ApplicationFolder);
+        Add(Under(environment.ApplicationFolder, PortableSubfolder));
         Add(Under(environment.LocalDataFolder, DataSubfolder));
         Add(Under(environment.HomeFolder, HomeSubfolder));
         return list;
@@ -171,11 +174,10 @@ public static class UserFolderResolver
         foreach (var candidate in candidates)
         {
             var file = UserFolderChoice.JoinPath(candidate, OptionsFileName);
-            // The reference's test is the folder (Options.cpp:1241-1249). The application folder always exists, so its test is the file. A folder that
-            // cannot be written, or an options file that cannot be opened for reading and writing, passes the candidate over.
-            var existing = candidate == environment.ApplicationFolder ? fileSystem.FileExists(file) : fileSystem.FolderExists(candidate);
-            if (existing && fileSystem.TryEnsureWritableFolder(candidate) && (!fileSystem.FileExists(file) || fileSystem.CanReadWriteFile(file)))
-                return new UserFolderChoice(candidate, UserFolderSource.ExistingOptionsFile);
+            // The reference's test is the folder (Options.cpp:1241-1249). A folder that cannot be written, or an options file that cannot be
+            // opened for reading and writing, passes the candidate over.
+            if (fileSystem.FolderExists(candidate) && fileSystem.TryEnsureWritableFolder(candidate) && (!fileSystem.FileExists(file) || fileSystem.CanReadWriteFile(file)))
+                return new UserFolderChoice(candidate, UserFolderSource.ExistingFolder);
         }
         foreach (var candidate in candidates)
         {
