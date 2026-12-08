@@ -341,8 +341,10 @@ internal sealed partial class BattleState
             // loadMapResources: the lighting of the restored map, then every unit's field of view. The saved spotting and discovery stay:
             // the recomputation only adds to them. The tile engine the load makes first takes the personal light from where the mods' fixed
             // oxceTogglePersonalLightType keeps it.
-            battle.StartPersonalLighting(BattleOptions.For(rules.Campaign.FixedUserOptions, campaign?.UserOptions).TogglePersonalLightType,
-                campaign?.TogglePersonalLight);
+            // The load's sight reads the user options (Options::strafe, battleRealisticAccuracy, oxceEnableOffCentreShooting), so the battle takes them before it.
+            var loadOptions = BattleOptions.For(rules.Campaign.FixedUserOptions, campaign?.UserOptions);
+            battle.Options = loadOptions;
+            battle.StartPersonalLighting(loadOptions.TogglePersonalLightType, campaign?.TogglePersonalLight);
             // The lighting reads stat bonuses (a flare's glow), which run the content's scripts, so the hooks are installed before it.
             if (BattleScriptHooks.For(content) is { } scripts) battle.Hooks = scripts;
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);

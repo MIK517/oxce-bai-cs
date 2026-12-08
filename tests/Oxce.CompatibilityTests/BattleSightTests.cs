@@ -28,6 +28,8 @@ public sealed class BattleSightTests
     internal const int Floor = 3; // a solid walkable floor
     internal const int Wall = 4; // fills its tile for lines of fire (template 1 in every layer) and stops sight
     internal const int LowWall = 5; // fills the lower six layers (12 voxels), does not stop sight
+    internal const int SlabNorth = 50; // fills the voxel rows 0 to 9 of its tile (template 5 in every layer), does not stop sight: blocks the centre and the left of a soldier facing east
+    internal const int SlabSouth = 51; // fills the rows 6 to 15 (template 6): blocks the centre and the right of a soldier facing east
     internal const int Post = 6; // a thin slit along the middle of the tile (template 4 in every layer), does not stop sight
 
     private static byte[] Solid(byte template, int layers, bool stopsSight)
@@ -44,7 +46,7 @@ public sealed class BattleSightTests
 
     internal static void Terrain(Dictionary<string, byte[]> files) => files["TERRAIN/TESTSET.MCD"] = Mcd([Record((42, 2)), Record((42, 3)),
         Record((42, 4), (59, 2)), Record((39, 4), (40, 4), (41, 4)), Solid(1, 12, true), Solid(1, 6, false), Solid(4, 12, false), Record((34, 1), (39, 4)), UfoDoorRecord(), Record((35, 1), (46, 0)), Record((34, 1), (39, 4), (48, unchecked((byte)-24))),
-        .. DoorRecords, .. FireRecords, .. MeleeRecords]);
+        .. DoorRecords, .. FireRecords, .. MeleeRecords, Solid(5, 12, false), Solid(6, 12, false)]);
 
     internal const int SwingDoor = 9; // a swinging door (its alternative is the first record)
     internal const int StairFloor = 10; // a floor with a terrain level of -24

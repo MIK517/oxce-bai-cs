@@ -65,6 +65,12 @@ internal sealed record BattleOptions
     /// <summary><c>Options::strafe</c> (off): a brutal unit that has the energy for it runs (<c>AIModule::wantToRun</c>).</summary>
     public bool Strafe { get; init; }
 
+    /// <summary><c>Options::battleRealisticAccuracy</c> (off): read only by <c>TileEngine::visible</c> and <c>getSightOriginVoxel</c> (S19a2); a battle played under it stays refused (<see cref="UnportedOption"/>).</summary>
+    public bool RealisticAccuracy { get; init; }
+
+    /// <summary><c>Options::oxceEnableOffCentreShooting</c> (off): with the realistic accuracy, a unit that does not see a target from its eye looks from its left and right (<c>TileEngine::visible</c>); read only there.</summary>
+    public bool OffCentreShooting { get; init; }
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 
@@ -149,6 +155,8 @@ internal sealed record BattleOptions
                 "allowPsionicCapture" => options with { AllowPsionicCapture = Flag(text) },
                 "allowPsiStrengthImprovement" => options with { AllowPsiStrengthImprovement = Flag(text) },
                 "strafe" => options with { Strafe = Flag(text) },
+                "battleRealisticAccuracy" => options with { RealisticAccuracy = Flag(text) },
+                "oxceEnableOffCentreShooting" => options with { OffCentreShooting = Flag(text) },
                 "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
                 "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
                 "aiCheatMode" => options with { AiCheatMode = Number(text) },

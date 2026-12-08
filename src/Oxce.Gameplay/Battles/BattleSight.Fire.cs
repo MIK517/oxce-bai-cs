@@ -8,7 +8,7 @@ namespace Oxce.Gameplay.Battles;
 /// The firing half of <c>TileEngine</c> (Phase 7 branch 5 S2): <c>getOriginVoxel</c> for every action, <c>canTargetTile</c> and
 /// <c>adjustTargetVoxelFromTileType</c>, <c>calculateParabolaVoxel</c>, <c>validateThrow</c>, <c>ProjectileFlyBState::validThrowRange</c> and
 /// <c>getMaxThrowDistance</c>, and <c>isTileInLOS</c>. The user options they read (<c>battleRealisticAccuracy</c>,
-/// <c>battleRealisticImprovedLof</c>, <c>oxceEnableOffCentreShooting</c>) are at their defaults (off), so the realistic origin, the exposure and the
+/// <c>battleRealisticImprovedLof</c>, <c>oxceEnableOffCentreShooting</c>) are read as off here (a battle played under them is refused, <c>battle.fixed-option-unsupported</c>), so the realistic origin, the exposure and the
 /// off-centre branches are not ported.
 /// </summary>
 internal sealed partial class BattleSight

@@ -229,6 +229,7 @@ internal sealed partial class BattleState
         bool Set(int tile, BattleTilePart part, int dir = -1)
         {
             if (tile < 0) return false;
+            // The reference passes the target tile (TileEngine.cpp:6051), but its default centre origin equals the plain eye for every unit size.
             var eye = sight.SightOriginVoxel(actor);
             var origin = eye with { Z = eye.Z - 4 };
             // is the tile reachable (a more predictable targeting queue at diagonals)

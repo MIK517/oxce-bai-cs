@@ -20,7 +20,7 @@ public sealed class BattleOracleTests
     /// <summary>The presentation options the harness overrides (the port does not read them) and the flag it sets, which the scenario names apart from the save's snapshot.</summary>
     private static readonly string[] OverrideKeys = ["battleXcomSpeed", "battleAlienSpeed", "skipNextTurnScreen", "displayWidth", "displayHeight", "geoscapeScale", "battlescapeScale"];
 
-    private static readonly string[] BattleOptionIds = ["strafe", "alienBleeding", "battleExplosionHeight", "sneakyAI"];
+    private static readonly string[] BattleOptionIds = ["strafe", "alienBleeding", "battleExplosionHeight", "sneakyAI", "battleRealisticAccuracy", "oxceEnableOffCentreShooting"];
 
     private const string RecommendedFlag = "oxceRecommendedOptionsWereSet";
 
@@ -32,10 +32,6 @@ public sealed class BattleOracleTests
 
     internal static readonly KnownDisagreement[] KnownDisagreements =
     [
-        new("battle-oracle-vanilla-tftd-battlescape-2-sav", "units[1000014].sees",
-            "Hostile unit 1000014 (a Deep One terrorist at 13,21,1 facing 2) lists the civilian 1000027 (15,23,1) among its visible units in the reference and the port's list is empty; TileEngine::visible's "
-            + "line of fire and distance rules (canTargetUnit, getVisibleDistanceMaxHelper) between a hostile and a neutral unit are the suspects, not yet diagnosed.",
-            "S19a2"),
     ];
 
     /// <summary>The eight active-battle saves: the corpus family folder and the file name. A save's oracle is named by <see cref="OracleOf"/>.</summary>
@@ -116,12 +112,12 @@ public sealed class BattleOracleTests
         Assert.Empty(referenceOptions.Where(option => userOptions.Get(option.Name) != option.Value.GetString()).Select(option => $"{option.Name}: reference {option.Value.GetString()}, port {userOptions.Get(option.Name)}"));
         var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
         var battle = BattleStartTests.Battle(loaded.Campaign);
-        // The loaded battle plays with them: four battle options the snapshots set to other than their defaults.
+        // The loaded battle plays with them: six battle options, which the snapshots mostly set to other than their defaults.
         var battleOptions = battle.Options;
         static string Text(bool value) => value ? "true" : "false";
         Assert.Equal(
             BattleOptionIds.Select(id => expected.RootElement.GetProperty("options").GetProperty(id).GetString()).ToArray(),
-            new[] { Text(battleOptions.Strafe), Text(battleOptions.AlienBleeding), battleOptions.ExplosionHeight.ToString(System.Globalization.CultureInfo.InvariantCulture), Text(battleOptions.Pathing.SneakyAi) });
+            new[] { Text(battleOptions.Strafe), Text(battleOptions.AlienBleeding), battleOptions.ExplosionHeight.ToString(System.Globalization.CultureInfo.InvariantCulture), Text(battleOptions.Pathing.SneakyAi), Text(battleOptions.RealisticAccuracy), Text(battleOptions.OffCentreShooting) });
         using var actual = JsonDocument.Parse(BattleOracleRecord.Build(battle));
         AssertOnlyKnownDifferences(oracle, DifferingFields(expected.RootElement.GetProperty("battle"), actual.RootElement), KnownDisagreements);
     }
