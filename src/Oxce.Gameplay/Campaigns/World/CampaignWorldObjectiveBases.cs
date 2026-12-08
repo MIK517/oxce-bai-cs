@@ -68,8 +68,9 @@ internal sealed partial class CampaignWorld
                     return huntingReason;
                 var marker = deployment.MarkerName;
                 if (IsTargetKindMarker(marker)) return "Base objective uses an unsupported marker namespace.";
-                if (string.IsNullOrEmpty(marker) || marker == "ALIEN_MISSIONS" || IsUfoIdNamespace(marker))
+                if (string.IsNullOrEmpty(marker))
                     return "Base objective marker shares an ID counter the forecast does not model.";
+                if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();
                 markers.Add(marker);
             }
         }
@@ -328,7 +329,7 @@ internal sealed partial class CampaignWorld
         var rules = campaign.Content.RuntimeRules;
         var deployment = rules.AlienDeployments[handle].Value;
         var position = WorldPosition.Create(raw.Longitude, raw.Latitude);
-        var alienBase = new AlienBaseSnapshot(campaign.NextId(deployment.MarkerName),
+        var alienBase = new AlienBaseSnapshot(AllocateMarkerId(deployment.MarkerName),
             rules.AlienDeployments.GetExternalId(handle), mission.Race, position.Longitude, position.Latitude)
         {
             PreservationKey = "alien-base:generated:" + checked(++_alienBaseBirthSequence)

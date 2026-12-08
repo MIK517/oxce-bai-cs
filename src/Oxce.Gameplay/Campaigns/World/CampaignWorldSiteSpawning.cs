@@ -126,7 +126,7 @@ internal sealed partial class CampaignWorld
                     if (IsUfoIdNamespace(deployment.CounterDespawn) || IsUfoIdNamespace(deployment.CounterFailure) ||
                         IsUfoIdNamespace(deployment.CounterAll) || IsUfoIdNamespace(deployment.DecreaseCounterDespawn) ||
                         IsUfoIdNamespace(deployment.DecreaseCounterFailure) || IsUfoIdNamespace(deployment.DecreaseCounterAll))
-                        return "Direct mission site counters share an unsupported UFO ID namespace.";
+                        MarkSharedMarkerIdentity();
                     if ((expiryCandidates ??= []).Add(handle))
                     {
                         work += 42; // At most six fields and their multiplicity comparisons.
@@ -162,8 +162,7 @@ internal sealed partial class CampaignWorld
                 return "Direct mission site marker names require a nonempty ID namespace.";
             work += _sites.Count + (long)_alienBases.Count;
             if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-            if (IsUfoIdNamespace(marker))
-                return "Mission site and UFO creation share an unsupported ID namespace.";
+            if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();
             var additional = generated?.ReserveMarker(marker) ?? 1;
             var count = markerReservations.GetValueOrDefault(marker) + additional;
             markerReservations[marker] = count;
@@ -241,7 +240,7 @@ internal sealed partial class CampaignWorld
         var longitude = WorldGeometry.RandomDouble(campaign.Random, area.LongitudeMinimum, area.LongitudeMaximum);
         var latitude = WorldGeometry.RandomDouble(campaign.Random, area.LatitudeMinimum, area.LatitudeMaximum);
         var position = WorldPosition.Create(longitude, latitude);
-        var id = campaign.NextId(deployment.MarkerName);
+        var id = AllocateMarkerId(deployment.MarkerName);
         var seconds = checked(campaign.Random.NextInclusive(deployment.DurationMinimum, deployment.DurationMaximum) * 3600);
         _sites.Add(new MissionSiteSnapshot(id, mission.RuleId, rules.AlienDeployments.GetExternalId(handle),
             mission.Race, position.Longitude, position.Latitude, seconds)

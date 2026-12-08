@@ -355,10 +355,6 @@ public sealed class StrategicOperationBaseSpawnTests
     [InlineData("STR_UFO", TargetKindReason)]
     [InlineData("STR_BASE", TargetKindReason)]
     [InlineData("STR_WAY_POINT", TargetKindReason)]
-    [InlineData("STR_UFO_UNIQUE", SharedCounterReason)]
-    [InlineData("STR_LANDING_SITE", SharedCounterReason)]
-    [InlineData("STR_CRASH_SITE", SharedCounterReason)]
-    [InlineData("ALIEN_MISSIONS", SharedCounterReason)]
     [InlineData("''", SharedCounterReason)]
     public void CreationCannotReuseACraftMarkerIdentityOrTheLegacyTerrorNamespace(string marker, string? reason)
     {
@@ -372,6 +368,69 @@ public sealed class StrategicOperationBaseSpawnTests
         }
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         AssertCommandBlocked(campaign, reason ?? "Mission operation base IDs are exhausted or collide.");
+    }
+
+    [Theory]
+    [InlineData("STR_UFO_UNIQUE")]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("ALIEN_MISSIONS")]
+    public void ABaseMarkerSharingTheCounterOfUfosOrMissionsIsReservedWithThemAndCreated(string marker)
+    {
+        // The forecast reserves the base's identity in the shared counter's window with the UFOs' and the missions' (S16b).
+        var content = LoadCreation(2, marker: marker);
+        var initial = CreateSnapshot(content, "Operation base shared counter") with { RandomState = 17 };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        var after = campaign.Capture();
+        Assert.Equal(marker == "ALIEN_MISSIONS" ? 3 : 2, after.NextIds[marker]);
+        Assert.Single(after.World.AlienBases);
+        Reload(content, campaign, 17, "operation-base-shared-counter.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_UFO_UNIQUE")]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    public void ABaseWhoseIdentityIsHeldByASavedUfoIsCreatedAndTheUfoKeepsItsNumber(string marker)
+    {
+        var content = LoadCreation(2, marker: marker);
+        var initial = CreateSnapshot(content, "Operation base held identity") with { RandomState = 17 };
+        var ufo = new UfoSnapshot(marker == "STR_UFO_UNIQUE" ? 1 : 9, "UFO_SCOUT", 5, "TRAJ_PATROL", 0, 1.0, 1.0,
+            UfoStatus.Flying, WorldAltitudes.High)
+        {
+            Id = 5,
+            LandId = marker == "STR_LANDING_SITE" ? 1 : 0,
+            CrashId = marker == "STR_CRASH_SITE" ? 1 : 0,
+        };
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions = [new AlienMissionSnapshot(5, "CREATE_OPERATION", "OPERATION_REGION", "RACE_A", 1, 1, 100000, 1, -1)],
+                Ufos = [ufo],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        var after = campaign.Capture();
+        Assert.Equal(1, Assert.Single(after.World.AlienBases).Id);
+        Assert.Equal(ufo.UniqueId, Assert.Single(after.World.Ufos).UniqueId);
+        Reload(content, campaign, 17, "operation-base-held-ufo-number.sav");
+    }
+
+    [Fact]
+    public void ABaseSharingTheMissionCounterIsCheckedAgainstTheSavedBasesOfTheWholeWindow()
+    {
+        // The mission takes id 1 and the base 2 (or the reverse): a saved base of the marker with id 2 is in the window.
+        var content = LoadCreation(2, marker: "ALIEN_MISSIONS");
+        var initial = CreateSnapshot(content, "Operation base shared window") with { RandomState = 17 };
+        initial = initial with
+        {
+            World = initial.World with { AlienBases = [new(2, "OPERATION_BASE", "RACE_A", Degrees(8), Degrees(2))] },
+        };
+        AssertCommandBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
+            "Alien mission IDs or population exceed the supported limit.");
     }
 
     private const string TargetKindReason = "Mission operation base uses an unsupported marker namespace.";

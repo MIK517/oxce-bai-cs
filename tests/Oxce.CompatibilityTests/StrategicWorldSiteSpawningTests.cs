@@ -418,22 +418,125 @@ public sealed class StrategicWorldSiteSpawningTests
     [InlineData("DIRECT_MARKER", "decreaseCounterAll: STR_UFO_UNIQUE", "Direct mission site counters would reuse the identity of a living UFO.")]
     [InlineData("DIRECT_MARKER", "decreaseCounterDespawn: STR_UFO", "Direct mission site counters would reuse the identity of a living UFO.")]
     [InlineData("DIRECT_MARKER", "decreaseCounterFailure: STR_UFO_UNIQUE", "Direct mission site counters would reuse the identity of a living UFO.")]
-    [InlineData("STR_UFO_UNIQUE", "", "Mission site and UFO creation share an unsupported ID namespace.")]
-    [InlineData("STR_LANDING_SITE", "", "Mission site and UFO creation share an unsupported ID namespace.")]
-    [InlineData("STR_CRASH_SITE", "", "Mission site and UFO creation share an unsupported ID namespace.")]
-    [InlineData("DIRECT_MARKER", "counterDespawn: STR_UFO_UNIQUE", "Direct mission site counters share an unsupported UFO ID namespace.")]
-    [InlineData("DIRECT_MARKER", "decreaseCounterAll: STR_CRASH_SITE", "Direct mission site counters share an unsupported UFO ID namespace.")]
     public void ASiteWhoseMarkerOrCountersTouchTheTargetKindsOrUfoIdentitiesIsRefused(string marker, string counters, string reason)
     {
         // Craft::load reads a saved destination of a kind's type name as that kind, and a decrease of the UFO identity
-        // counters repeats a living UFO's identity (decided, ADR 0045, S16a); the other uses of the UFO ID counters (the
-        // rows from STR_UFO_UNIQUE down) are S16b's, where the forecast reserves them apart.
+        // counters repeats a living UFO's identity (decided, ADR 0045, S16a); the other uses of the UFO ID counters run on a
+        // shadow (S16b, below).
         var overlay = $"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [0, 0], {counters}}}\n" +
             "alienMissions:\n  - type: DIRECT_UFO_NAMESPACE\n    objective: 3\n    spawnZone: 0\n" +
             "    waves: [{ufo: UFO_NAMESPACE_SITE, count: 1, trajectory: DIRECT_SITE, timer: 3000, objective: true}]\n";
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], extraRules: overlay);
         var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_UFO_NAMESPACE"), content, new QuarterChoices());
         AssertTimeBlocked(campaign, reason);
+    }
+
+    private static RuntimeContent LoadUfoNamespaceSite(string marker, string counters) => StrategicReadinessTestContent.Load(
+        ["strategic-world.rul", "strategic-site-spawn.rul"], extraRules:
+        $"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [0, 0], {counters}}}\n" +
+        "alienMissions:\n  - type: DIRECT_UFO_NAMESPACE\n    objective: 3\n    spawnZone: 0\n" +
+        "    waves: [{ufo: UFO_NAMESPACE_SITE, count: 1, trajectory: DIRECT_SITE, timer: 3000, objective: true}]\n");
+
+    [Theory]
+    [InlineData("STR_UFO_UNIQUE", "", "STR_UFO_UNIQUE", 6)]
+    [InlineData("STR_LANDING_SITE", "", "STR_LANDING_SITE", 6)]
+    [InlineData("STR_CRASH_SITE", "", "STR_CRASH_SITE", 6)]
+    [InlineData("ALIEN_MISSIONS", "", "ALIEN_MISSIONS", 6)]
+    [InlineData("DIRECT_MARKER", "counterDespawn: STR_UFO_UNIQUE", "STR_UFO_UNIQUE", 6)]
+    [InlineData("DIRECT_MARKER", "decreaseCounterAll: STR_CRASH_SITE", "STR_CRASH_SITE", 4)]
+    public void ASiteInTheIdNamespaceOfUfosRunsOnAShadowAndReloads(string marker, string counters, string counter, int expected)
+    {
+        // The forecast reserves the site's identities apart from the UFOs' (the reference draws both from one counter), so
+        // the tick is marked and a shadow plays it (S16b). The counter starts at 5: the site's draw or the increase moves it
+        // to 6, the decrease to 4 (SavedGame::increaseCustomCounter, decreaseCustomCounter).
+        var content = LoadUfoNamespaceSite(marker, counters);
+        var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_UFO_NAMESPACE").WithNextId(counter, 5), content,
+            new QuarterChoices());
+        AssertWaveTickPromoted(campaign);
+        Assert.Equal(expected, campaign.Capture().NextIds[counter]);
+        Reload(content, campaign, 17, "direct-site-ufo-namespace.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("STR_UFO_UNIQUE")]
+    public void ASiteWhoseDrawnIdentityIsHeldByASavedUfoIsBornAndTheUfoKeepsItsNumber(string marker)
+    {
+        // A UFO's unique, landing or crash number is not a target identity of the marker (Ufo.cpp:324-327, 365-371: a UFO is
+        // always STR_UFO, the other numbers only name it), so the reference repeats the number and so does the port.
+        var content = LoadUfoNamespaceSite(marker, "");
+        var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE");
+        var ufo = new UfoSnapshot(marker == "STR_UFO_UNIQUE" ? 1 : 9, "UFO_SCOUT", 5, "DIRECT_SITE", 0, 1.0, 1.0,
+            UfoStatus.Flying, WorldAltitudes.High)
+        {
+            Id = 5,
+            LandId = marker == "STR_LANDING_SITE" ? 1 : 0,
+            CrashId = marker == "STR_CRASH_SITE" ? 1 : 0,
+        };
+        // The UFO belongs to a second mission whose first wave is far off.
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions = [.. initial.World.Missions, new AlienMissionSnapshot(5, "DIRECT_UFO_NAMESPACE", "SITE_SPAWN_REGION", "RACE_A", 1, 1, 100000, 1, -1)],
+                Ufos = [ufo],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        // The zero-hour site is born and expires in the tick; the counter shows its draw.
+        Assert.Equal(2, after.NextIds[marker]);
+        var kept = Assert.Single(after.World.Ufos);
+        Assert.Equal(ufo.UniqueId, kept.UniqueId);
+        Reload(content, campaign, 17, "direct-site-held-ufo-number.sav");
+    }
+
+    [Fact]
+    public void AWaveUfoWhoseUniqueIdTheMarkedSiteShiftedOntoASavedUfoIsRefusedWhereItIsBorn()
+    {
+        // The zero-hour site of marker STR_UFO_UNIQUE draws unique id 1 first, so the wave UFO of the next mission draws 2:
+        // the forecast window of the UFO ids ([1, 2)) misses a saved UFO of unique id 2, which the shadow's allocation finds.
+        var content = LoadUfoNamespaceSite("STR_UFO_UNIQUE", "");
+        var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE");
+        var held = new UfoSnapshot(2, "UFO_SCOUT", 6, "DIRECT_SITE", 0, 1.0, 1.0, UfoStatus.Flying, WorldAltitudes.High) { Id = 5 };
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions = [.. initial.World.Missions,
+                    new AlienMissionSnapshot(5, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 0, 0, -1),
+                    new AlienMissionSnapshot(6, "DIRECT_UFO_NAMESPACE", "SITE_SPAWN_REGION", "RACE_A", 1, 1, 100000, 1, -1)],
+                Ufos = [held],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        AssertTimeBlocked(campaign, "A new STR_UFO_UNIQUE identity 2 is already held by another UFO.");
+    }
+
+    [Fact]
+    public void ASiteWhoseMarkerIdentityAWaveUfoShiftedOntoASavedSiteIsRefusedWhereItIsBorn()
+    {
+        // The scout's wave UFO draws unique id 1 first, so the zero-hour site of marker STR_UFO_UNIQUE draws 2: the forecast
+        // reserves the site's window ([1, 2)) apart from the UFOs' and misses a saved site of that marker with id 2.
+        var content = LoadUfoNamespaceSite("STR_UFO_UNIQUE", "");
+        var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE");
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions =
+                [
+                    new AlienMissionSnapshot(5, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 0, 0, -1),
+                    .. initial.World.Missions,
+                    new AlienMissionSnapshot(6, "DIRECT_UFO_NAMESPACE", "SITE_SPAWN_REGION", "RACE_A", 1, 1, 100000, 1, -1),
+                ],
+                MissionSites = [new MissionSiteSnapshot(2, "DIRECT_UFO_NAMESPACE", "UFO_NAMESPACE_SITE", "RACE_A", 1.0, 1.0, 100000)],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        AssertTimeBlocked(campaign, "A new STR_UFO_UNIQUE identity 2 is already held by another target.");
     }
 
     [Fact]

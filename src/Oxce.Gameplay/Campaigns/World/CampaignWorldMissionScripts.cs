@@ -108,7 +108,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 var countdown = delay == 0
                     ? WorldTrajectory.SpawnCountdown(rule.Waves.Count == 0 ? 0 : checked((int)rule.Waves[0].SpawnTimer), campaign.Random)
                     : delay;
-                var id = campaign.NextId("ALIEN_MISSIONS");
+                var id = AllocateMissionId();
                 _strategy.AddMissionRun(script.VariableName);
                 var regionRule = campaign.Content.RuntimeRules.Regions[
                     campaign.Content.RuntimeRules.Regions.GetRequired(region)].Value;
@@ -323,13 +323,19 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         if (maximumMarkers is not null && baseMarkers is not null)
             foreach (var pair in baseMarkers)
                 maximumMarkers[pair.Key] = (long)campaign.PeekNextId(pair.Key) + pair.Value - 1;
+        // An operation base whose marker is ALIEN_MISSIONS draws its id from the missions' counter (S16b): the missions' ids
+        // and the bases' share one window, in whatever order the scripts run.
+        var sharedBases = baseMarkers?.GetValueOrDefault("ALIEN_MISSIONS") ?? 0;
         if (possible == 0) return null;
         var next = campaign.PeekNextId("ALIEN_MISSIONS");
+        var window = (long)possible + sharedBases;
         if ((long)_missions.Count + possible > 100_000 || next <= 0 ||
-            (long)next + possible > int.MaxValue ||
-            _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + possible))
+            (long)next + window > int.MaxValue ||
+            _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + window) ||
+            sharedBases != 0 && _alienBases.Any(existing => MarkerName(existing.DeploymentId) == "ALIEN_MISSIONS" &&
+                existing.Id >= next && existing.Id < (long)next + window))
             return ForecastLimits.AlienMissionIdsOrPopulationLimit;
-        if (maximumMarkers is not null) maximumMarkers["ALIEN_MISSIONS"] = (long)next + possible - 1;
+        if (maximumMarkers is not null) maximumMarkers["ALIEN_MISSIONS"] = (long)next + window - 1;
         return null;
 
         string? StrategyMissionReason(string region, WorldWeightedOptions options, RuntimeMissionScriptRule script,

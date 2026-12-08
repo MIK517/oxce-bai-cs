@@ -421,9 +421,9 @@ internal sealed partial class CampaignWorld
             {
                 var hyperwave = (detected & UfoDetectionResult.Hyperwave) == UfoDetectionResult.Hyperwave;
                 var alert = !ufoRule.NoAlert && !_ignoredUfoContacts.Contains(ufo.Id);
-                var markerId = alert && ufo.Id == 0 ? campaign.NextId("STR_UFO") : ufo.Id;
+                var markerId = alert && ufo.Id == 0 ? AllocateUfoId("STR_UFO") : ufo.Id;
                 var landingId = alert && ufo.Status == UfoStatus.Landed && ufo.LandId == 0
-                    ? campaign.NextId("STR_LANDING_SITE") : ufo.LandId;
+                    ? AllocateUfoId("STR_LANDING_SITE") : ufo.LandId;
                 _ufos[index] = ufo with { Id = markerId, LandId = landingId, Detected = true, HyperDetected = hyperwave };
                 if (alert) effects.Notify(new UfoContactDetected(ufo.UniqueId, hyperwave));
             }

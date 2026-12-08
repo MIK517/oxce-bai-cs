@@ -185,7 +185,7 @@ internal sealed partial class CampaignWorld
                 throw new UnsupportedTickException(reason);
             if (alert)
             {
-                if (projected.Id == 0) projected = projected with { Id = campaign.NextId("STR_UFO") };
+                if (projected.Id == 0) projected = projected with { Id = AllocateUfoId("STR_UFO") };
                 var craft = TargetCraft(projected.Destination!)!;
                 if (!campaign.Options.SuppressRedundantHunterAlert || !FollowsUfo(craft.Logistics?.Destination, projected))
                     effects.Notify(new UfoStartedHunting(projected.UniqueId, projected.Destination!.TypeId,

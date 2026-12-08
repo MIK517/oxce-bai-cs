@@ -218,6 +218,41 @@ public sealed class StrategicInterceptionTests
     }
 
     [Fact]
+    public void AShotDownScoutCrashesWithTheNumberAnotherCrashedUfoHoldsAndNothingThrows()
+    {
+        // A crash number only names the UFO (Ufo.cpp:365-371), so a second crashed UFO holding the counter's next number is
+        // no collision: the live step repeats it as the reference does instead of throwing out of Advance.
+        var (content, original, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        var snapshot = original.Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos);
+        var other = ufo with
+        {
+            UniqueId = 10,
+            Id = 4,
+            Status = UfoStatus.Crashed,
+            Altitude = WorldAltitudes.Ground,
+            CrashId = 1,
+            Detected = false,
+            Speed = 0,
+            SecondsRemaining = 7200,
+            Damage = 0,
+            Destination = null,
+            Longitude = Degrees(100),
+            Latitude = Degrees(40),
+        };
+        var campaign = CampaignState.Restore(snapshot with { World = snapshot.World with { Ufos = [ufo, other] } }, content,
+            new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        var number = Start(campaign, world);
+        FightToTheEnd(campaign, world, number);
+
+        var after = campaign.Capture();
+        Assert.Equal(1, after.World.Ufos.Single(candidate => candidate.UniqueId == 9).CrashId);
+        Assert.Equal(1, after.World.Ufos.Single(candidate => candidate.UniqueId == 10).CrashId);
+        Assert.Equal(2, after.NextIds["STR_CRASH_SITE"]);
+    }
+
+    [Fact]
     public void AScoutShotDownOverLandCrashesWithACrashSiteAndCraftsThatCannotLandGoHome()
     {
         var (content, campaign, world) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);

@@ -514,7 +514,7 @@ internal sealed partial class CampaignWorld
             Altitude = WorldAltitudes.All[trajectory.Altitude(nextWaypoint)],
             Status = crashed ? UfoStatus.Crashed : landed ? UfoStatus.Landed : UfoStatus.Flying,
             LandId = conversion ? ufo.LandId : !landed ? 0 : landingAllowed && ufo.Detected && ufo.LandId == 0
-                ? campaign.NextId("STR_LANDING_SITE") : ufo.LandId,
+                ? AllocateUfoId("STR_LANDING_SITE") : ufo.LandId,
             SecondsRemaining = landed && !conversion ? (landingAllowed ? checked(trajectory.GroundTimer * 5) : 5) : ufo.SecondsRemaining,
             Destination = new WorldTargetReference(WorldTargetKind.Waypoint,
                 WorldTargetReference.WaypointType, 0, nextPosition.Longitude, nextPosition.Latitude),

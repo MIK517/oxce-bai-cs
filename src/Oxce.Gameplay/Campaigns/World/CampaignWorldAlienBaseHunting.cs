@@ -271,7 +271,7 @@ internal sealed partial class CampaignWorld
         var regionId = LocateGenerationRegion(source.Position)!;
         var region = rules.Regions.GetRequiredValue(regionId);
         if (region.MissionRegionId.Length != 0) regionId = region.MissionRegionId;
-        var id = campaign.NextId("ALIEN_MISSIONS");
+        var id = AllocateMissionId();
         var race = !deployment.HuntMissionRaceFromAlienBase && rule.HasRaceWeights
             ? WorldAlienMissionGeneration.Choose(WorldAlienMissionGeneration.WeightsAt(rule.RaceWeights,
                 unchecked((ulong)campaign.MonthsPassed), race: true), campaign.Random) : source.Race;

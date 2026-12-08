@@ -42,6 +42,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
         RegisterMissionOperations(registry);
+        RegisterMarkerIdentities(registry);
         RegisterUfoDetection(registry);
         RegisterSiteOperations(registry);
         RegisterAlienBaseOperations(registry);

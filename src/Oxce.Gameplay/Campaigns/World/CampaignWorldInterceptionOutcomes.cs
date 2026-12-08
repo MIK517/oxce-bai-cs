@@ -527,12 +527,17 @@ internal sealed partial class CampaignWorld
 
         public int NextId(string key)
         {
-            if (!forecast) return world.Campaign.NextId(key);
+            if (!forecast) return key == "ALIEN_MISSIONS" ? world.AllocateMissionId() : world.AllocateUfoId(key);
             var used = _ids.GetValueOrDefault(key);
             var next = (long)world.Campaign.PeekNextId(key) + used;
             if (next >= int.MaxValue)
             {
                 Fail("Marker identity range is exhausted.");
+                return 0;
+            }
+            if (key == "ALIEN_MISSIONS" && world.MissionIdHeld((int)next))
+            {
+                Fail("A new alien mission id is already held by another mission.");
                 return 0;
             }
             _ids[key] = used + 1;

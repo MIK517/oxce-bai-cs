@@ -111,6 +111,9 @@ internal sealed partial class CampaignWorld
 
         /// <summary>The first wave case the forecast left to a shadow run (S15e); BeginWorld clears it.</summary>
         public string? UfoWaveUnproven;
+
+        /// <summary>Set when a base or site marker shares an identity counter with UFOs or missions (S16b); BeginWorld clears it.</summary>
+        public string? SharedMarkerIdentity;
         public readonly List<WorldHuntCraft> HuntingCandidates = [];
         public readonly Dictionary<CampaignState.CraftState, HuntingCraftFacts> HuntingFacts =
             new(ReferenceEqualityComparer.Instance);
@@ -137,6 +140,7 @@ internal sealed partial class CampaignWorld
             RetargetingInputsUnproven = false;
             UfoMovementUnproven = null;
             UfoWaveUnproven = null;
+            SharedMarkerIdentity = null;
             UfoDestinationDistances.Clear();
             DailyResearchForecast = null;
             DailyResearchProjection = null;

@@ -47,6 +47,11 @@ OVERRIDES = {
     'Base objective uses an unsupported marker namespace.': 'input',
     'Mission operation base uses an unsupported marker namespace.': 'input',
     'Mission operation base identity is ambiguous.': 'input',
+    # Decided refusals of S16b (ADR 0045, "Shared identity counters"): an allocation that would give two UFOs, missions, sites or bases one identity the reference resolves by first match.
+    'A new alien mission id {id} is already held by another mission.': 'input',
+    'A new alien mission id is already held by another mission.': 'input',
+    'A new {name} identity {id} is already held by another UFO.': 'input',
+    'A new {marker} identity {id} is already held by another target.': 'input',
     'A new campaign requires at least one geographic country.': 'input',
     'Unsupported stock kind.': 'invariant',
     # Restore-only checks of a loaded battle save, wrapped as "Battle save is corrupted: ..." (Phase 7 branch 2 audit).

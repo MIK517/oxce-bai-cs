@@ -110,8 +110,9 @@ internal sealed partial class CampaignWorld
                 deployment.DurationMaximum > int.MaxValue / 3600)
                 return "UFO mission site duration is outside the supported range.";
             if (IsTargetKindMarker(deployment.MarkerName)) return SiteTargetKindMarkerReason;
-            if (string.IsNullOrEmpty(deployment.MarkerName) || IsUfoIdNamespace(deployment.MarkerName))
+            if (string.IsNullOrEmpty(deployment.MarkerName))
                 return "UFO mission site marker namespace is unsupported.";
+            if (SharesIdentityCounter(deployment.MarkerName)) MarkSharedMarkerIdentity();
             markers.Add(deployment.MarkerName);
         }
         foreach (var marker in markers)
@@ -135,7 +136,7 @@ internal sealed partial class CampaignWorld
             if (work > MaximumWorldWork) return ForecastLimits.MissionSiteMarkerForecastsWork;
             if (_pass.SiteBirthIdChanges?.Any(change => change.Name == marker) == true &&
                 _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
-                return "UFO site conversion shares decreased marker counters with same-tick direct sites.";
+                MarkSharedMarkerIdentity(); // the birth checks the identity it draws against the newborn sites (S16b)
             if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.MissionSiteMarkerForecastsWork) is { } productionWork)
                 return productionWork;
             if (_pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
@@ -170,7 +171,7 @@ internal sealed partial class CampaignWorld
             var position = WorldPosition.Create(
                 WorldGeometry.RandomDouble(campaign.Random, area.LongitudeMinimum, area.LongitudeMaximum),
                 WorldGeometry.RandomDouble(campaign.Random, area.LatitudeMinimum, area.LatitudeMaximum));
-            var id = campaign.NextId(deployment.MarkerName);
+            var id = AllocateMarkerId(deployment.MarkerName);
             var seconds = checked(campaign.Random.NextInclusive(deployment.DurationMinimum, deployment.DurationMaximum) * 3600);
             var custom = rules.Ufos.GetRequiredValue(arrived.RuleId).StatsForRace(mission.Race).MissionCustomDeployment;
             _sites.Add(new MissionSiteSnapshot(id, mission.RuleId, rules.AlienDeployments.GetExternalId(handle),

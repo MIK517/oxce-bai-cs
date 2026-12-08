@@ -904,7 +904,7 @@ internal sealed partial class CampaignWorld
         var speed = trajectory.Speed(0, stats.SpeedMaximum);
         var speedRadian = WorldGeometry.RadianSpeed(speed);
         var vector = WorldGeometry.SpeedVector(position, destination, speedRadian);
-        var spawned = new UfoSnapshot(campaign.NextId("STR_UFO_UNIQUE"), wave.UfoType, mission.Id,
+        var spawned = new UfoSnapshot(AllocateUfoId("STR_UFO_UNIQUE"), wave.UfoType, mission.Id,
             wave.TrajectoryId, 0, position.Longitude, position.Latitude,
             trajectory.Altitude(0) == 0 ? UfoStatus.Landed : UfoStatus.Flying,
             WorldAltitudes.All[trajectory.Altitude(0)])

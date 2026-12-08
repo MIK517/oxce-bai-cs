@@ -142,18 +142,73 @@ public sealed class StrategicObjectiveBaseSpawnTests
             "Base objective uses an unsupported marker namespace.");
     }
 
+    [Fact]
+    public void AnEmptyBaseMarkerSharesNoIdCounterThePortModels()
+    {
+        // SavedGame::getId takes the empty name; the port's identity counters have no empty key (S16b leaves it a refusal).
+        var content = LoadWorld(marker: "\"\"");
+        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
+            "Base objective marker shares an ID counter the forecast does not model.");
+    }
+
     [Theory]
     [InlineData("STR_UFO_UNIQUE")]
     [InlineData("STR_LANDING_SITE")]
     [InlineData("STR_CRASH_SITE")]
     [InlineData("ALIEN_MISSIONS")]
-    [InlineData("\"\"")]
-    public void ABaseMarkerSharingAnIdCounterTheForecastDoesNotModelIsRefusedForS16b(string marker)
+    public void ABaseMarkerSharingAnIdCounterWithUfosOrMissionsRunsOnAShadowAndReloads(string marker)
     {
-        // The reference draws the base's ID from the shared counter; the forecast reserves it apart (S16b ports the case).
+        // The reference draws the base's ID from the shared counter; the forecast reserves it apart, so the tick is marked,
+        // a shadow plays it and the allocation checks the identity it drew (S16b).
         var content = LoadWorld(marker: marker);
-        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Base objective marker shares an ID counter the forecast does not model.");
+        var campaign = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var alienBase = Assert.Single(campaign.Capture().World.AlienBases);
+        Assert.Equal(1, alienBase.Id);
+        Assert.Equal(2, campaign.Capture().NextIds[marker]);
+        Reload(content, campaign, 17, "objective-base-shared-counter.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("STR_UFO_UNIQUE")]
+    public void ABaseWhoseDrawnIdentityIsHeldByASavedUfoIsBornAndTheUfoKeepsItsNumber(string marker)
+    {
+        var content = LoadWorld(marker: marker);
+        var initial = Initial(content);
+        var ufo = new UfoSnapshot(marker == "STR_UFO_UNIQUE" ? 1 : 9, "UFO_SCOUT", 5, "TRAJ_PATROL", 0, 1.0, 1.0,
+            UfoStatus.Flying, WorldAltitudes.High)
+        {
+            Id = 5,
+            LandId = marker == "STR_LANDING_SITE" ? 1 : 0,
+            CrashId = marker == "STR_CRASH_SITE" ? 1 : 0,
+        };
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions = [.. initial.World.Missions, new AlienMissionSnapshot(5, "FINAL_BASE", "OBJECTIVE_REGION", "RACE_B", 1, 1, 100000, 1, -1)],
+                Ufos = [ufo],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal(1, Assert.Single(after.World.AlienBases).Id);
+        Assert.Equal(ufo.UniqueId, Assert.Single(after.World.Ufos).UniqueId);
+        Reload(content, campaign, 17, "objective-base-held-ufo-number.sav");
+    }
+
+    [Fact]
+    public void ABaseWhoseMissionCounterIdIsHeldByASavedMissionIsRefusedWhereItIsBorn()
+    {
+        // The base draws its id from the missions' counter; a saved mission already holds the next one (the mission
+        // FINAL_BASE has id 4), which AlienMission::load would bind to the first match: the shadow's allocation refuses it.
+        var content = LoadWorld(marker: "ALIEN_MISSIONS");
+        var campaign = CampaignState.Restore(Initial(content).WithNextId("ALIEN_MISSIONS", 4), content,
+            new SplitMix64RandomSource(17));
+        AssertTimeBlocked(campaign, "A new alien mission id 4 is already held by another mission.");
     }
 
     [Fact]

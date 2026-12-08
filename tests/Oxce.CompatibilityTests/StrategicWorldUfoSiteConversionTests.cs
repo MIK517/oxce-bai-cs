@@ -111,12 +111,11 @@ public sealed class StrategicWorldUfoSiteConversionTests
     [Theory]
     [InlineData("STR_UFO", "Mission site marker is another kind of target's type name.")]
     [InlineData("STR_WAY_POINT", "Mission site marker is another kind of target's type name.")]
-    [InlineData("STR_LANDING_SITE", "UFO mission site marker namespace is unsupported.")]
     [InlineData("''", "UFO mission site marker namespace is unsupported.")]
     public void AConvertedSiteWhoseMarkerIsATargetKindOrAnIdNamespaceOfUfosIsRefused(string marker, string reason)
     {
-        // Craft::load reads a destination of a kind's type name as that kind (decided, ADR 0045, S16a); the UFO ID counters
-        // and the empty name are S16b's, as the port's identity counters have no empty key.
+        // Craft::load reads a destination of a kind's type name as that kind (decided, ADR 0045, S16a); the empty name stays
+        // a refusal, as the port's identity counters have no empty key (the UFO ID counters run on a shadow, below).
         var content = Load($"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [2, 2]}}\n" +
             "alienMissions:\n  - type: UFO_SITE_NAMESPACE\n    objective: 3\n    points: 5\n    siteType: UFO_NAMESPACE_SITE\n" +
             "    spawnZone: 0\n    waves: [{ufo: UFO_SCOUT, count: 1, trajectory: UFO_SITE_CONVERSION, timer: 3000, objective: true}]\n");
@@ -126,6 +125,28 @@ public sealed class StrategicWorldUfoSiteConversionTests
             World = initial.World with { Missions = [initial.World.Missions[0] with { RuleId = "UFO_SITE_NAMESPACE" }] },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new QuarterChoices()), reason);
+    }
+
+    [Theory]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("STR_UFO_UNIQUE")]
+    public void AConvertedSiteInAUfoIdNamespaceRunsOnAShadowAndReloads(string marker)
+    {
+        // The site's identity comes from the counter the UFOs draw from; the forecast reserves it apart, so the tick is marked
+        // and a shadow plays it (S16b).
+        var content = Load($"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [2, 2]}}\n" +
+            "alienMissions:\n  - type: UFO_SITE_NAMESPACE\n    objective: 3\n    points: 5\n    siteType: UFO_NAMESPACE_SITE\n" +
+            "    spawnZone: 0\n    waves: [{ufo: UFO_SCOUT, count: 1, trajectory: UFO_SITE_CONVERSION, timer: 3000, objective: true}]\n");
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RuleId = "UFO_SITE_NAMESPACE" }] },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        AssertWaveTickPromoted(campaign);
+        Assert.Equal(1, Assert.Single(campaign.Capture().World.MissionSites).Id);
+        Reload(content, campaign, 17, "ufo-converted-in-ufo-namespace.sav");
     }
 
     [Fact]
@@ -219,12 +240,10 @@ public sealed class StrategicWorldUfoSiteConversionTests
                 },
             };
             var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
-            if (birth && decrease)
-            {
-                AssertTimeBlocked(campaign, "UFO site conversion shares decreased marker counters with same-tick direct sites.");
-                continue;
-            }
+            // A birth and a decrease in one tick mark it (the forecast reserves the ids apart); a shadow plays it (S16b).
+            var promoted = CampaignState.PromotedTicks;
             var result = campaign.Execute(new AdvanceCampaignTime(1));
+            Assert.Equal(birth && decrease ? promoted + 1 : promoted, CampaignState.PromotedTicks);
             Assert.Contains(result.Events, item => item is MissionSiteDetected);
             var after = campaign.Capture();
             var converted = after.World.MissionSites[^1];
