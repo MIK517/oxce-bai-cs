@@ -383,14 +383,17 @@ public sealed class StrategicWorldSiteSpawningTests
     }
 
     [Fact]
-    public void EmptyMarkerNamespaceStopsBeforeCreationInsteadOfThrowingDuringIdAllocation()
+    public void AnEmptyMarkerDrawsFromTheEmptyIdCounterAndReloads()
     {
         const string overlay = "alienDeployments:\n  - type: EMPTY_MARKER\n    markerName: ''\n    duration: [2, 2]\n" +
             "alienMissions:\n  - type: DIRECT_EMPTY_MARKER\n    objective: 3\n    spawnZone: 0\n" +
             "    waves: [{ufo: EMPTY_MARKER, count: 1, trajectory: DIRECT_SITE, timer: 3000, objective: true}]\n";
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], extraRules: overlay);
         var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_EMPTY_MARKER"), content, new QuarterChoices());
-        AssertTimeBlocked(campaign, "Direct mission site marker names require a nonempty ID namespace.");
+        AdvanceOne(campaign);
+        Assert.Equal(1, Assert.Single(campaign.Capture().World.MissionSites).Id);
+        Assert.Equal(2, campaign.Capture().NextIds[""]);
+        Reload(content, campaign, 17, "site-empty-marker.sav");
     }
 
     [Fact]

@@ -355,7 +355,6 @@ public sealed class StrategicOperationBaseSpawnTests
     [InlineData("STR_UFO", TargetKindReason)]
     [InlineData("STR_BASE", TargetKindReason)]
     [InlineData("STR_WAY_POINT", TargetKindReason)]
-    [InlineData("''", SharedCounterReason)]
     public void CreationCannotReuseACraftMarkerIdentityOrTheLegacyTerrorNamespace(string marker, string? reason)
     {
         var collision = reason is null;
@@ -368,6 +367,19 @@ public sealed class StrategicOperationBaseSpawnTests
         }
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         AssertCommandBlocked(campaign, reason ?? "Mission operation base IDs are exhausted or collide.");
+    }
+
+    [Fact]
+    public void AnEmptyBaseMarkerDrawsFromTheEmptyIdCounterAndIsCreated()
+    {
+        var content = LoadCreation(2, marker: "''");
+        var initial = CreateSnapshot(content, "Operation base empty marker") with { RandomState = 17 };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        var after = campaign.Capture();
+        Assert.Equal(1, Assert.Single(after.World.AlienBases).Id);
+        Assert.Equal(2, after.NextIds[""]);
+        Reload(content, campaign, 17, "operation-base-empty-marker.sav");
     }
 
     [Theory]
@@ -434,7 +446,6 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     private const string TargetKindReason = "Mission operation base uses an unsupported marker namespace.";
-    private const string SharedCounterReason = "Mission operation base marker shares an ID counter the forecast does not model.";
 
     [Fact]
     public void IncomingCraftMarkerIdentityAlsoPreventsAmbiguousBaseCreation()

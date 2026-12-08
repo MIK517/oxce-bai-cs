@@ -237,7 +237,12 @@ internal sealed partial class CampaignWorld
         return null;
     }
 
-    private string? LateHuntingMarkerReason(string marker, CampaignTimeTrigger highest, ref long work, bool baseAllocation = false)
+    /// <summary>
+    /// A late hunting birth after a decrease of its marker's counter can draw the identity of a target born earlier in the tick
+    /// (a newborn site or base, or a craft the production completes): the tick is marked and the allocation's check decides
+    /// on a shadow (S16c, ADR 0045).
+    /// </summary>
+    private string? LateHuntingMarkerReason(string marker, CampaignTimeTrigger highest, ref long work)
     {
         const string workReason = "Mission site marker forecasts exceed the supported work limit.";
         if (PrepareBeforeHuntingSiteCounters(highest, ref work) is { } reason) return reason;
@@ -245,12 +250,9 @@ internal sealed partial class CampaignWorld
         if (work > MaximumWorldWork) return workReason;
         if (!_pass.BeforeHuntingSiteCounterForecast.Any(forecast => forecast.Change.Name == marker && !forecast.Change.Increase))
             return null;
-        var target = baseAllocation ? "base" : "site";
-        if (_pass.EarlyLiveWorldMarkers?.Contains(marker) == true)
-            return $"Late hunting {target} allocation may reuse an earlier newborn marker ID after counter decreases.";
+        if (_pass.EarlyLiveWorldMarkers?.Contains(marker) == true) return MarkSharedMarkerIdentity();
         if (ProductionCounterWorkReason(highest, ref work, workReason) is { } decreaseWork) return decreaseWork;
-        return campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1
-            ? $"Late hunting {target} allocation shares decreased marker counters with same-tick craft production." : null;
+        return campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1 ? MarkSharedMarkerIdentity() : null;
     }
 
     private string? SiteDespawnReason(RuntimeAlienDeploymentRule deployment, IReadOnlySet<string>? researchAfterGrant = null)

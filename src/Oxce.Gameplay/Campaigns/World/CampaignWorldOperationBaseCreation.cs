@@ -41,8 +41,6 @@ internal sealed partial class CampaignWorld
                 return "Mission operation base hunting timer cannot be negative.";
             var marker = deployment.MarkerName;
             if (IsTargetKindMarker(marker)) return "Mission operation base uses an unsupported marker namespace.";
-            if (string.IsNullOrEmpty(marker))
-                return "Mission operation base marker shares an ID counter the forecast does not model.";
             markers.Add(marker);
             var region = rules.Regions.GetRequiredValue(choice.Region);
             if (region.MissionRegion is { } remap) region = rules.Regions[remap].Value;

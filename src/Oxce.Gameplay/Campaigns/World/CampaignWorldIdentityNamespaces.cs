@@ -46,9 +46,13 @@ internal sealed partial class CampaignWorld
 
     /// <summary>
     /// <c>SavedGame::getId</c> for a site's or a base's marker: the identity must not repeat one a site, a base or a craft
-    /// of that type name holds (<c>Craft::load</c> reads a destination by type name and id and takes the first match, a decided
-    /// refusal of ADR 0045). A UFO's identity of the same name is another kind of target and does not collide. The marker
-    /// <c>ALIEN_MISSIONS</c> draws from the missions' counter.
+    /// of that type name holds (<c>Craft::finishLoading</c>, <c>Craft.cpp:281-302</c>, resolves a destination by type name and id
+    /// among all crafts and takes the first match, a decided refusal of ADR 0045). The scan holds the sites and bases, the
+    /// newborn included. It has no craft clause: production precedes every world birth in a tick (<c>CampaignTimeOrder</c>) and a
+    /// craft born later cannot collide with an earlier birth, so every craft that can hold the drawn number exists when the
+    /// forecast window runs on the shadow, and the window (<c>CraftIdCollision</c> over the counter's whole range) refuses first.
+    /// A UFO's identity of the same name is another kind of target and does not collide. The marker <c>ALIEN_MISSIONS</c> draws
+    /// from the missions' counter.
     /// </summary>
     private int AllocateMarkerId(string marker)
     {
@@ -88,6 +92,6 @@ internal sealed partial class CampaignWorld
             if (site.Id == id && MarkerName(site.DeploymentId) == marker) return true;
         foreach (var alienBase in _alienBases)
             if (alienBase.Id == id && MarkerName(alienBase.DeploymentId) == marker) return true;
-        return CraftIdCollision(marker, id, (long)id + 1);
+        return false;
     }
 }

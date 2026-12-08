@@ -462,10 +462,11 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         return this;
     }
 
-    // SavedGame::getId keys are external names: whitespace is significant, only empty is invalid.
+    // SavedGame::getId keys are external names: whitespace is significant and the empty name is a key like another
+    // (a deployment with an empty markerName draws from it).
     internal int NextId(string name)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(name);
         if (!_nextIds.TryGetValue(name, out var next)) next = 1;
         _nextIds[name] = checked(next + 1);
         return next;
@@ -473,7 +474,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     internal int PeekNextId(string name)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(name);
         return _nextIds.GetValueOrDefault(name, 1);
     }
 
@@ -742,8 +743,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         EnsureUnique(_bases.Select(static item => item.Id), "base IDs");
         foreach (var pair in _nextIds)
         {
-            // Native custom counters skip only empty names; whitespace is part of their identity.
-            ArgumentException.ThrowIfNullOrEmpty(pair.Key);
+            // Native custom counters skip empty names, but SavedGame::getId("") is a valid key (an empty markerName).
+            ArgumentNullException.ThrowIfNull(pair.Key);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pair.Value);
         }
         foreach (var item in _bases) ValidateBase(item, _content.RuntimeRules);

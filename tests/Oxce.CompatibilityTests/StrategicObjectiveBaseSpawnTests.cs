@@ -143,12 +143,15 @@ public sealed class StrategicObjectiveBaseSpawnTests
     }
 
     [Fact]
-    public void AnEmptyBaseMarkerSharesNoIdCounterThePortModels()
+    public void AnEmptyBaseMarkerDrawsFromTheEmptyIdCounterAndReloads()
     {
-        // SavedGame::getId takes the empty name; the port's identity counters have no empty key (S16b leaves it a refusal).
+        // SavedGame::getId("") is a key like another: the base takes 1 and the counter 2 (S16c).
         var content = LoadWorld(marker: "\"\"");
-        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Base objective marker shares an ID counter the forecast does not model.");
+        var campaign = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(1, Assert.Single(campaign.Capture().World.AlienBases).Id);
+        Assert.Equal(2, campaign.Capture().NextIds[""]);
+        Reload(content, campaign, 17, "objective-base-empty-marker.sav");
     }
 
     [Theory]
@@ -273,9 +276,6 @@ public sealed class StrategicObjectiveBaseSpawnTests
         content = LoadWorld("zero");
         AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
             "Base objective texture weights select an unavailable deployment.");
-        content = LoadWorld(marker: "\"\"");
-        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Base objective marker shares an ID counter the forecast does not model.");
         // SavedGame::getId keys are external names: a whitespace marker is its own namespace.
         content = LoadWorld(marker: "\" \"");
         var whitespace = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
@@ -420,6 +420,82 @@ public sealed class StrategicObjectiveBaseSpawnTests
             content, new SplitMix64RandomSource(17)), "Base objective IDs are exhausted or collide.");
         var overflow = initial with { Regions = initial.Regions.Select(value => value with { ActivityAlien = [int.MaxValue - 39] }).ToArray() };
         AssertTimeBlocked(CampaignState.Restore(overflow, content, new SplitMix64RandomSource(17)), "UFO alien activity exceeds the supported range.");
+    }
+
+    [Fact]
+    public void LandingBaseAfterAnExpiryDecreaseDrawsBelowTheNewbornBasesOnAShadow()
+    {
+        // The landing base draws 10; the expiring site decreases the counter (three decreaseCounter fields) and the final wave's
+        // two births draw 8 and 9, below it. The forecast cannot follow the order of births and decreases, so the tick is
+        // marked and the allocation's check finds no collision (S16c).
+        var content = LoadWorld(landing: true, zone: 0, decreased: "OBJECTIVE_BASE");
+        var initial = LandingInitial(content) with { Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55) };
+        initial = initial.WithNextId("OBJECTIVE_BASE", 10) with
+        {
+            World = initial.World with
+            {
+                Ufos = [initial.World.Ufos[0], initial.World.Ufos[0] with { UniqueId = 10 }],
+                Missions = [initial.World.Missions[0] with { LiveUfos = 2 },
+                    new(5, "FINAL_BASE_NO_OBJECT", "OBJECTIVE_REGION", "RACE_A", 0, 0, 0, 0, -1)],
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SCOUT", "COUNTER_SITE", "RACE_A", 0.2, 0.1, 0) { Detected = true }],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal("10,8,9", string.Join(",", after.World.AlienBases.Select(value => value.Id)));
+        Assert.Equal(10, after.NextIds["OBJECTIVE_BASE"]);
+        Reload(content, campaign, 17, "landing-base-after-decrease.sav");
+    }
+
+    [Fact]
+    public void LandingBaseWhoseDrawRepeatsANewbornBaseIsRefused()
+    {
+        // One decrease fewer than the fixture above: the counter after the landing base (11) falls to 9, so the final wave's
+        // second birth would draw 10, the landing base's identity. The forecast window sees the landing base as a saved one on
+        // the shadow and refuses before the allocation does (S16c, ADR 0045).
+        var content = LoadWorld(landing: true, zone: 0, decreased: "OBJECTIVE_BASE", decreaseAll: false);
+        var initial = LandingInitial(content) with { Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55) };
+        initial = initial.WithNextId("OBJECTIVE_BASE", 10) with
+        {
+            World = initial.World with
+            {
+                Ufos = [initial.World.Ufos[0], initial.World.Ufos[0] with { UniqueId = 10 }],
+                Missions = [initial.World.Missions[0] with { LiveUfos = 2 },
+                    new(5, "FINAL_BASE_NO_OBJECT", "OBJECTIVE_REGION", "RACE_A", 0, 0, 0, 0, -1)],
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SCOUT", "COUNTER_SITE", "RACE_A", 0.2, 0.1, 0) { Detected = true }],
+            },
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
+            "Base objective IDs are exhausted or collide.");
+    }
+
+    [Fact]
+    public void LandingBaseAfterAnExpiryDecreaseDrawsBelowAProducedCraftOnAShadow()
+    {
+        // The production draws the craft 10, the expiring site decreases the counter and the landing base draws 8 (S16c).
+        var content = LoadWorld(marker: "SHIP", landing: true, zone: 0, decreased: "SHIP");
+        var initial = LandingInitial(content);
+        var owner = initial.Bases[0];
+        initial = initial.WithNextId("SHIP", 10) with
+        {
+            Time = new CampaignTime(1, 1, 1, 1999, 1, 59, 55),
+            Bases = [owner with
+            {
+                Facilities = [.. owner.Facilities, new("BASE_MARKER_WORKSHOP", 5, 5, 0, 0, false, false, false)],
+                Productions = [new("BASE_MARKER_CRAFT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
+            }],
+            World = initial.World with
+            {
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SCOUT", "COUNTER_SITE", "RACE_A", 0.2, 0.1, 0) { Detected = true }],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal("1,10/8/9", string.Join(",", after.Bases[0].Crafts.Where(craft => craft.RuleId == "SHIP").Select(craft => craft.Id)) + "/" +
+            string.Join(",", after.World.AlienBases.Select(value => value.Id)) + "/" + after.NextIds["SHIP"]);
+        Reload(content, campaign, 17, "landing-base-below-produced-craft.sav");
     }
 
     [Fact]
@@ -811,7 +887,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
 
     private static RuntimeContent LoadWorld(string kind = "EXPLICIT", int chance = 0,
         bool allow = true, bool ufo = false, bool chain = false, string marker = "OBJECTIVE_BASE", int zone = 1, bool landing = false,
-        bool objectiveFlag = false, bool landingFlag = true, bool hunting = false, int huntTimer = 90, bool regional = false, string huntingMission = "MISSION_SCOUT", string extra = "", int huntingChance = 100, string extraManufacture = "", bool polar = false)
+        bool objectiveFlag = false, bool landingFlag = true, bool hunting = false, int huntTimer = 90, bool regional = false, string huntingMission = "MISSION_SCOUT", string extra = "", int huntingChance = 100, string extraManufacture = "", bool polar = false, string decreased = "OTHER_COUNTER", bool decreaseAll = true)
     {
         var table = kind switch
         {
@@ -847,9 +923,9 @@ public sealed class StrategicObjectiveBaseSpawnTests
                 counterDespawn: OTHER_COUNTER
                 counterFailure: OTHER_COUNTER
                 counterAll: OTHER_COUNTER
-                decreaseCounterDespawn: OTHER_COUNTER
-                decreaseCounterFailure: OTHER_COUNTER
-                decreaseCounterAll: OTHER_COUNTER
+                decreaseCounterDespawn: {{{decreased}}}
+                decreaseCounterFailure: {{{decreased}}}
+                {{{(decreaseAll ? "decreaseCounterAll: " + decreased : "")}}}
               - {type: {{{explicitType}}}, markerName: {{{marker}}}, fakeUnderwaterSpawnChance: {{{chance}}}}
               - {type: TEXTURE, fakeUnderwaterSpawnChance: {{{chance}}}}
               - {type: Z_UNUSED, fakeUnderwaterSpawnChance: {{{chance}}}}

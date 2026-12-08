@@ -68,8 +68,6 @@ internal sealed partial class CampaignWorld
                     return huntingReason;
                 var marker = deployment.MarkerName;
                 if (IsTargetKindMarker(marker)) return "Base objective uses an unsupported marker namespace.";
-                if (string.IsNullOrEmpty(marker))
-                    return "Base objective marker shares an ID counter the forecast does not model.";
                 if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();
                 markers.Add(marker);
             }
@@ -111,19 +109,18 @@ internal sealed partial class CampaignWorld
             if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
             if (landing && _pass.SiteBirthIdChanges?.Any(change => change.Name == marker) == true &&
                 _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
-                return "Landing base creation shares decreased marker counters with same-tick world births.";
-            if (hunting && LateHuntingMarkerReason(marker, highest, ref work, baseAllocation: true) is { } huntingMarkerReason)
+                MarkSharedMarkerIdentity(); // a decrease may repeat a newborn target's identity: the birth checks it (S16c)
+            if (hunting && LateHuntingMarkerReason(marker, highest, ref work) is { } huntingMarkerReason)
                 return huntingMarkerReason;
             var range = campaign.CustomCounters.BeforeWorldCreation(marker, highest,
                 landing ? _pass.SiteConversionCounterForecast : hunting ? _pass.BeforeHuntingSiteCounterForecast : null, includeProduction: true);
             if (landing && _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
             {
-                // A later decrease may reuse the ID of a craft born this hour.
-                // The snapshot craft list cannot detect that future collision.
+                // A later decrease may reuse the ID of a craft born this hour, which the snapshot craft list cannot show: the
+                // tick is marked and the birth's allocation checks the identity (S16c).
                 if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.BaseObjectiveCreationWork) is { } decreaseWork)
                     return decreaseWork;
-                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1)
-                    return "Landing base creation shares decreased marker counters with same-tick craft production.";
+                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1) MarkSharedMarkerIdentity();
             }
             var end = range.Maximum + count;
             if (range.Minimum <= 0 || end > int.MaxValue ||

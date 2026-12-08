@@ -158,8 +158,6 @@ internal sealed partial class CampaignWorld
         foreach (var marker in markers)
         {
             if (IsTargetKindMarker(marker)) return SiteTargetKindMarkerReason;
-            if (string.IsNullOrEmpty(marker))
-                return "Direct mission site marker names require a nonempty ID namespace.";
             work += _sites.Count + (long)_alienBases.Count;
             if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
             if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();

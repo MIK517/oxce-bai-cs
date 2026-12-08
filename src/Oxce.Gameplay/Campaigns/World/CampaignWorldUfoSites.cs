@@ -110,8 +110,6 @@ internal sealed partial class CampaignWorld
                 deployment.DurationMaximum > int.MaxValue / 3600)
                 return "UFO mission site duration is outside the supported range.";
             if (IsTargetKindMarker(deployment.MarkerName)) return SiteTargetKindMarkerReason;
-            if (string.IsNullOrEmpty(deployment.MarkerName))
-                return "UFO mission site marker namespace is unsupported.";
             if (SharesIdentityCounter(deployment.MarkerName)) MarkSharedMarkerIdentity();
             markers.Add(deployment.MarkerName);
         }
@@ -143,8 +141,8 @@ internal sealed partial class CampaignWorld
             {
                 if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.MissionSiteMarkerForecastsWork) is { } decreaseWork)
                     return decreaseWork;
-                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1)
-                    return "UFO site conversion shares decreased marker counters with same-tick craft production.";
+                // A decrease may give a newborn site the ID of a craft born this tick: the allocation checks it (S16c).
+                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1) MarkSharedMarkerIdentity();
             }
             var (first, maximum) = campaign.CustomCounters.BeforeWorldCreation(marker, highest, _pass.SiteConversionCounterForecast, includeProduction: true);
             var end = maximum + count;
