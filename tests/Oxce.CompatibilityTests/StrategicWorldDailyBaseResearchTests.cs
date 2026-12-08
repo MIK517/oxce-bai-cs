@@ -105,7 +105,7 @@ public sealed class StrategicWorldDailyBaseResearchTests
     }
 
     [Fact]
-    public void TransferredDeletionFollowersKeepTheirPreciseAtomicBoundary()
+    public void ATransferredCraftThatFollowsADeletedBaseIsARefusalOfTheReferenceLoadCrash()
     {
         var content = Content();
         var initial = Snapshot(content, 17, false);

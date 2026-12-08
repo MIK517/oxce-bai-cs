@@ -272,6 +272,39 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     }
 
     [Fact]
+    public void AnImmediateWaveTheForecastCannotFollowIsLeftToAShadowThatStopsAtAWaveItCannotRun()
+    {
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-generation");
+        // The wave has no UFO, so no generated-wave forecast covers it, and no trajectory: the reference's getUfoTrajectory throws.
+        // The forecast marks the tick instead of refusing it (S17a); the shadow's ThinkMission stops where the wave cannot run.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-alien-base-generation.rul"], """
+            alienDeployments:
+              - type: GEN_BASE_NO_TRAJECTORY
+                alienBase: true
+                markerName: STR_ALIEN_BASE
+                genMission: {GEN_NO_TRAJECTORY: 1}
+                genMissionFreq: 100
+                genMissionLimit: 1
+              - type: GEN_BASE_NO_WAVES
+                alienBase: true
+                markerName: STR_ALIEN_BASE
+                genMission: {GEN_NO_WAVES: 1}
+                genMissionFreq: 100
+                genMissionLimit: 1
+            alienMissions:
+              - type: GEN_NO_TRAJECTORY
+                waves: [{count: 1, trajectory: TRAJ_NOWHERE, timer: 0}]
+              - type: GEN_NO_WAVES
+                waves: []
+            """);
+        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, "NO_TRAJECTORY"), content, new MinimumChoices()),
+            "Alien mission wave changed after world preflight.");
+        // A mission with no waves is a decided refusal: AlienMission::start reads the first wave unchecked (ADR 0045, S17a).
+        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, "NO_WAVES"), content, new MinimumChoices()),
+            "Alien base generation requires a valid mission objective, operation and first wave.");
+    }
+
+    [Fact]
     public void ImmediateGeneratedNoObjectWavesCompleteInTheirCreationTick()
     {
         var content = Load();

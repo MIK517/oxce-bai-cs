@@ -244,6 +244,49 @@ public sealed class StrategicRetaliationSpawnTests
         Reload(content, campaign, 17, "retaliation-ground-origin.sav");
     }
 
+    [Theory]
+    [InlineData("waypoints: [[0, 0, 100], [0, 3, 100]]", "Retaliation assault ground starts require lifecycle forecasts.")]
+    [InlineData("waypoints: []", "Retaliation assault spawning requires the assault trajectory.")]
+    public void AnAssaultRunThatStartsOnTheGroundOrHasNoWaypointIsARefusalOfTheReferenceDefect(string waypoints, string reason)
+    {
+        // The assault branch of spawnUfo never sets the ground timer of a landed start (Ufo::think then asserts and wraps an unsigned
+        // timer) and indexes the first waypoint of an empty list: decided refusals of the reference's own defects (ADR 0045, S17a).
+        var content = Load("""
+            regions:
+              - type: RETAL_LAND_REGION
+                areas: [[0, 60, -30, 30]]
+                missionZones: [[[100, 101, 5, 6]]]
+            ufos:
+              - type: RETAL_LAND_SHIP
+                speedMax: 100
+                damageMax: 50
+                fakeWaterLandingChance: 100
+                noAlert: true
+                missionScore: 0
+            ufoTrajectories:
+              - id: RETAL_LAND_ORIGIN
+                waypoints: [[0, 0, 100], [0, 3, 100]]
+            alienMissions:
+              - type: RETAL_LAND
+                objective: 4
+                skipScoutingPhase: true
+                waves: [{ufo: RETAL_LAND_SHIP, count: 1, trajectory: RETAL_LAND_ORIGIN, timer: 60, objective: true}]
+            """,
+            finalRules: $"""
+            ufoTrajectories:
+              - id: __RETALIATION_ASSAULT_RUN
+                groundTimer: 5
+                {waypoints}
+            """);
+        var initial = Initial(content, "RETAL_LAND");
+        initial = initial with
+        {
+            Bases = [initial.Bases[0] with { Facilities = [] }],
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RegionId = "RETAL_LAND_REGION", MissionSiteZoneArea = 99 }] },
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), reason);
+    }
+
     [Fact]
     public void RetaliationDeploymentFallbackFollowsSpawnAndSiteCallerOrdering()
     {
@@ -307,6 +350,6 @@ public sealed class StrategicRetaliationSpawnTests
         };
     }
 
-    private static RuntimeContent Load(string extra = "") =>
-        StrategicReadinessTestContent.Load(["strategic-world.rul"], extra);
+    private static RuntimeContent Load(string extra = "", string? finalRules = null) =>
+        StrategicReadinessTestContent.Load(["strategic-world.rul"], extra, finalRules: finalRules);
 }

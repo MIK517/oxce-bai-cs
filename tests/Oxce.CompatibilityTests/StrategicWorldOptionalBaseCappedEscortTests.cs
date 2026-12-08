@@ -16,7 +16,7 @@ public sealed class StrategicWorldOptionalBaseCappedEscortTests
         => StrategicWorldOptionalBaseSpeedEscortTests.AssertEquivalentEscort(reverse, takeoff, true);
 
     [Fact]
-    public void DifferentCapsAndInvalidFollowerStatisticsRemainAtomic()
+    public void DifferentCapsAndInvalidFollowerStatisticsRunOnAShadow()
     {
         var content = StrategicWorldOptionalBaseCraftTests.Content(itemFuel: true);
         var initial = StrategicWorldOptionalBaseSpeedEscortTests.NormalEscort(
@@ -27,8 +27,7 @@ public sealed class StrategicWorldOptionalBaseCappedEscortTests
             [initial.Bases[0].Crafts[0] with { Logistics = initial.Bases[0].Crafts[0].Logistics! with { Speed = 500 } }, initial.Bases[0].Crafts[1]] }]
         };
         initial = StrategicWorldOptionalBaseEscortFuelParityTests.WithBoundaryFuel(initial, content, 20);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft escort speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(initial, code => StrategicWorldOptionalBaseCraftTests.Content(code, itemFuel: true));
         initial = StrategicWorldOptionalBaseSpeedEscortTests.NormalEscort(
             StrategicWorldOptionalBaseSpeedEscortTests.Snapshot(content, 17, false, 0));
         initial = initial with

@@ -1,6 +1,8 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Mods.Rulesets.Content;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -106,9 +108,11 @@ public sealed class StrategicRetaliationGenerationTests
                 }
     }
     [Fact]
-    public void HuntingRetaliationCannotAcquireADiscoveredBaseAfterPreflight()
+    public void HuntingRetaliationAcquiresADiscoveredBaseOnAShadow()
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+        var content = DiscoveryContent("UNDEFINED");
+        var live = DiscoveryContent("UFO_SCOUT");
+        static RuntimeContent DiscoveryContent(string hunterUfo) => StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts:
               - type: SHIP
                 sightRange: 0
@@ -126,8 +130,8 @@ public sealed class StrategicRetaliationGenerationTests
                 waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 3000}]
               - type: RETAL_DISCOVERY_HUNT
                 objective: 4
-                waves: [{ufo: UNDEFINED, count: 1, trajectory: TRAJ_PATROL, timer: 0}]
-            """);
+                waves: [{ufo: HUNTER_UFO, count: 1, trajectory: TRAJ_PATROL, timer: 0}]
+            """.Replace("HUNTER_UFO", hunterUfo));
         var initial = CreateSnapshot(content, "Retaliation discovery ordering") with
         {
             RandomState = 0,
@@ -156,8 +160,18 @@ public sealed class StrategicRetaliationGenerationTests
             },
         });
         Assert.False(initial.Bases[0].RetaliationTarget);
+        // The ten-minute discovery finds the base before the hunting mission starts: the forecast cannot order it, a shadow plays it (S17a).
+        var promoted = CampaignState.Restore(initial, live, new TestFixtures.CountingMinimumRandomSource());
+        AssertWaveTickPromoted(promoted);
+        var after = promoted.Capture();
+        Assert.True(after.Bases[0].RetaliationTarget);
+        Assert.Equal(2, after.World.Ufos.Count);
+        // The new UFO is the hunting mission's assault run on the discovered base, not an ordinary patrol wave.
+        var assault = Assert.Single(after.World.Ufos, static ufo => ufo.TrajectoryId == RuntimeUfoTrajectoryRule.RetaliationAssaultRun);
+        Assert.Equal(new WorldPosition(after.Bases[0].Longitude, after.Bases[0].Latitude), assault.Destination!.Position);
+        // A hunting wave with no UFO rule has nothing to spawn at the discovered base: the shadow stops where the wave cannot run.
         AssertTimeBlocked(CampaignState.Restore(initial, content, new TestFixtures.CountingMinimumRandomSource()),
-            "Immediate hunting retaliation requires base-discovery forecasts.");
+            "Alien mission wave changed after world preflight.");
         var distant = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { Longitude = 1.4, Latitude = 0.4 }] } };
         var campaign = CampaignState.Restore(distant, content, new TestFixtures.CountingMinimumRandomSource());
         AdvanceUnblocked(campaign, 1);

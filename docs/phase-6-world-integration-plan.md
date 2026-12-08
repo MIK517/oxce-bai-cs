@@ -139,7 +139,7 @@ forecasts.
   R6 nonconvergent daily consequences consumed later in the tick (refunds,
   arrival shape, final identities, uncertain prices/activity); the R3 remainder
   (`New base hunting supply waves require a live source forecast.`,
-  `Immediate hunting retaliation requires base-discovery forecasts.`); and a
+  `Immediate hunting retaliation requires base-discovery forecasts.`, a mark since S17a); and a
   damaged ground arrival whose UFO has craft or escort followers.
 - Acceptance: `PrivateStrategicWorldTests.ImportedWorldRunsToItsNamedLongHorizonStop`
   pins every staged save's first stop at the one-day speed: nine month

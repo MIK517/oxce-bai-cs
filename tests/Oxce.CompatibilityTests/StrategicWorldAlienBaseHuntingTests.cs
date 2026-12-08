@@ -97,6 +97,35 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     }
 
     [Fact]
+    public void AHuntingMissionWithNoWavesIsADecidedRefusal()
+    {
+        // RuleAlienMission::getWave indexes _waves[0] unchecked (AlienMission::start): a reference defect, ADR 0045 (S17a).
+        var content = Load();
+        var snapshot = Snapshot(content, deployment: "HUNT_NO_WAVES_BASE");
+        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)),
+            "Alien base hunting requires a valid mission and first wave.");
+        // The control: the same base with a mission that has a wave is not refused for it.
+        AssertWaveTickPromoted(CampaignState.Restore(Snapshot(content, deployment: "HUNT_UNSAFE"), content, new SplitMix64RandomSource(17)));
+    }
+
+    [Fact]
+    public void TwoAlienBasesOfOneMarkerAndIdMakeHuntingADecidedRefusal()
+    {
+        // AlienMission::load binds a mission to the first base of its marker and id and clearLinksForAlienBase compares pointers; the
+        // port's follower and link matching is by marker and id, so it cannot tell the two apart (two deployments of one marker name
+        // and an id): a representation limit, ADR 0045 (S17a).
+        var content = Load();
+        var snapshot = Snapshot(content, deployment: "HUNT_UNSAFE");
+        var twin = snapshot with
+        {
+            World = snapshot.World with { AlienBases = [snapshot.World.AlienBases[0], snapshot.World.AlienBases[0] with { DeploymentId = "HUNT_TIMER", Longitude = 0.3, PreservationKey = "alien-base:twin" }] },
+        };
+        AssertTimeBlocked(CampaignState.Restore(twin, content, new SplitMix64RandomSource(17)), "Alien base hunting source identity is ambiguous.");
+        // The control: one base of that identity is hunted.
+        AssertWaveTickPromoted(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
+    }
+
+    [Fact]
     public void AutoPatrolRelaunchEntersHuntingOnAShadowWhenTheForecastCannotFollowIt()
     {
         var content = Load();
@@ -474,11 +503,21 @@ public sealed class StrategicWorldAlienBaseHuntingTests
             ufoTrajectories:
               - {id: HUNT_UNAVAILABLE_CONVERSION, groundTimer: 6, waypoints: [[1, 3, 100], [1, 0, 60], [0, 4, 100]]}
             alienMissions:
+              - type: HUNT_NO_WAVES
+                objective: 0
+                waves: []
               - type: HUNT_UNSAFE_WAVE
                 objective: 3
                 spawnZone: 1
                 waves: [{ufo: UFO_SCOUT, count: 1, trajectory: HUNT_UNAVAILABLE_CONVERSION, timer: 30, objective: true}]
             alienDeployments:
+              - type: HUNT_NO_WAVES_BASE
+                alienBase: true
+                markerName: STR_ALIEN_BASE
+                baseDetectionRange: 100
+                baseDetectionChance: 100
+                huntMissionMaxFrequency: 60
+                huntMissionWeights: {0: {HUNT_NO_WAVES: 1}}
               - type: HUNT_UNSAFE
                 alienBase: true
                 markerName: STR_ALIEN_BASE

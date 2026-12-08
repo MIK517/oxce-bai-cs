@@ -332,6 +332,46 @@ internal static class StrategicWorldTestSupport
         return result.Events;
     }
 
+    /// <summary>
+    /// A tick whose daily research may or may not delete an alien base that a craft follows runs on a shadow (S17a). For each of
+    /// 48 seeds the promoted tick is judged by its outcome: it advances as a promoted tick, reloads to the same state, and equals the
+    /// same tick of a control whose research outcome is certain (the base code "CORE" always deletes, "" never does), which the
+    /// forecast proves without a shadow. Both outcomes must occur, so a shadow that skipped the deletion of the followers, or the
+    /// fuel, speed or escort result that follows from it, fails against the control of the outcome that happened.
+    /// </summary>
+    public static void AssertUncertainDeletionMatchesCertainOutcomes(CampaignSnapshot initial, Func<string, RuntimeContent> content,
+        bool checkDestination = true)
+    {
+        var uncertain = content("BONUS");
+        var controls = new Dictionary<bool, RuntimeContent> { [true] = content("CORE"), [false] = content("") };
+        HashSet<bool> outcomes = [];
+        for (ulong seed = 1; seed <= 48; seed++)
+        {
+            var snapshot = initial with { RandomState = seed };
+            var promoted = CampaignState.PromotedTicks;
+            var campaign = CampaignState.Restore(snapshot, uncertain, new SplitMix64RandomSource(seed));
+            var result = campaign.Execute(new AdvanceCampaignTime(1));
+            Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+            var after = campaign.Capture();
+            var deleted = after.CompletedResearch.Contains("BONUS");
+            outcomes.Add(deleted);
+            // Target::~Target returns every follower of a deleted base to its own base; a surviving base keeps its followers (a craft that arrives in the tick has no destination). A craft whose low fuel sends it home in either outcome
+            // (checkDestination false) is judged by the control alone.
+            var followers = snapshot.Bases.SelectMany(static b => b.Crafts).Where(static c => c.Logistics?.Destination?.Kind == WorldTargetKind.AlienBase)
+                .Select(static c => c.Id).ToArray();
+            Assert.NotEmpty(followers);
+            foreach (var id in checkDestination ? followers : [])
+                Assert.Equal(!deleted, after.Bases.SelectMany(static b => b.Crafts).Single(c => c.Id == id).Logistics!.Destination?.Kind
+                    == WorldTargetKind.AlienBase);
+            var control = CampaignState.Restore(snapshot, controls[deleted], new SplitMix64RandomSource(seed));
+            AdvanceUnblocked(control, 1);
+            Assert.Equivalent(control.Capture(), after, strict: true);
+            Assert.Equivalent(after, CampaignState.Restore(after, uncertain, new SplitMix64RandomSource(seed)).Capture(), strict: true);
+        }
+        Assert.Equal(2, outcomes.Count);
+    }
+
     /// <summary>Saves, reloads and asserts that the loaded campaign is equivalent.</summary>
     public static CampaignState Reload(RuntimeContent content, CampaignState campaign, ulong seed, string name)
     {

@@ -63,7 +63,7 @@ public sealed class StrategicWorldOptionalBaseEscortFuelParityTests
     }
 
     [Fact]
-    public void EscortLowFuelDifferencesRemainAtomic()
+    public void AnEscortWhoseLowFuelEligibilityDiffersByResearchRunsOnAShadowAndMatchesTheOracle()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var content = Content();
@@ -73,14 +73,32 @@ public sealed class StrategicWorldOptionalBaseEscortFuelParityTests
                 row[0].GetInt32() == fuel && !row[1].GetBoolean() && row[3].GetBoolean()).ToArray();
             Assert.Equal(2, rows.Length);
             Assert.NotEqual(rows[0][8].GetBoolean(), rows[1][8].GetBoolean());
-            AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17, false, 0, fuel, false), content, new SplitMix64RandomSource(17)),
-                "Alien base self-destruction requires craft escort speed alternatives for uncertain research.");
+            AssertUncertainDeletionMatchesCertainOutcomes(Snapshot(content, 17, false, 0, fuel, false), code => Content(code));
+            // Each seed's shadow tick equals the oracle row of the research outcome that happened.
+            HashSet<bool> outcomes = [];
+            for (ulong seed = 1; seed <= 32; seed++)
+            {
+                var campaign = CampaignState.Restore(Snapshot(content, seed, false, 0, fuel, false), content, new SplitMix64RandomSource(seed));
+                var promoted = CampaignState.PromotedTicks;
+                AdvanceUnblocked(campaign, 1);
+                Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+                var after = campaign.Capture();
+                var deleted = after.CompletedResearch.Contains("BONUS");
+                outcomes.Add(deleted);
+                var leader = after.Bases[0].Crafts.Single(craft => craft.Id == 1).Logistics!;
+                var follower = after.Bases[0].Crafts.Single(craft => craft.Id == 2).Logistics!;
+                TestFixtures.AssertJsonEqual(rows.Single(row => row[2].GetBoolean() == deleted), JsonSerializer.SerializeToUtf8Bytes(new object[]
+                {
+                    fuel, false, deleted, true, leader.Fuel, leader.LowFuel, leader.Speed,
+                    follower.Fuel, follower.LowFuel, follower.Speed, follower.Destination!.Kind == WorldTargetKind.Base,
+                }));
+            }
+            Assert.Equal(2, outcomes.Count);
         }
         var malformed = Snapshot(content, 17, false, 0, 1000, false)
             .WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Speed = 0 } })
             .WithCraft("OPTIONAL_NORMAL_ESCORT", craft => craft with { Logistics = craft.Logistics! with { Speed = -1 } });
-        AssertTimeBlocked(CampaignState.Restore(malformed, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft escort speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(malformed, code => Content(code));
     }
 
     internal static CampaignSnapshot WithBoundaryFuel(CampaignSnapshot initial, RuntimeContent content, int returnBurn)

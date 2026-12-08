@@ -4,7 +4,9 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private const string HuntGenerationReason = "Alien base hunting can create a mission; immediate hunting mission simulation is unavailable.";
+    // Inner signals, never a reason a tick returns: the forecast marks them for a shadow run (S17a).
+    private const string HuntGenerationReason = "alien base hunting: immediate wave not followed";
+    private const string HuntRetaliationDiscoveryReason = "alien base hunting: retaliation target discovery not followed";
 
     private string? BaseHuntingCraftRemovalReason(CampaignTimeTrigger highest, ref long work)
     {
@@ -258,7 +260,9 @@ internal sealed partial class CampaignWorld
                 work += owner.Facilities.Count;
                 if (work > MaximumWorldWork) return AlienBaseWorkReason;
                 if (!TryBaseDetectionChance(owner, highest, out var chance)) return "Base detection inputs are outside the supported range.";
-                if (chance > 0) return "Immediate hunting retaliation requires base-discovery forecasts.";
+                // A base the ten-minute discovery finds before the hunting mission starts is the retaliation's target: a shadow runs the
+                // order. The scan goes on, so every other base and UFO still meets its refusals.
+                if (chance > 0) MarkUfoWave(HuntRetaliationDiscoveryReason);
             }
         }
         return null;

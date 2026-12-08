@@ -761,6 +761,42 @@ public sealed class StrategicObjectiveBaseSpawnTests
     }
 
     [Fact]
+    public void NewbornHuntingSpawnsAnImmediateScoutWaveOnAShadow()
+    {
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = LoadWorld(hunting: true, regional: true, huntingMission: "NEW_BASE_SCOUT");
+        var initial = Initial(content).WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Takeoff = 0,
+                Destination = null,
+                Speed = 0,
+                Fuel = 100,
+                Damage = 0,
+                Longitude = Degrees(8),
+                Latitude = Degrees(2),
+                LowFuel = false,
+                MissionComplete = false,
+            },
+        });
+        // The newborn base is the source of a hunting mission whose first wave is a UFO the forecast does not follow: a shadow runs
+        // it (S17a). A zero timer gives a zero countdown, so the scout is born in the creation tick.
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            AssertWaveTickPromoted(campaign);
+            var after = campaign.Capture();
+            var hunt = Assert.Single(after.World.Missions, mission => mission.RuleId == "NEW_BASE_SCOUT");
+            Assert.NotNull(hunt.AlienBase);
+            Assert.Equal(hunt.Id, Assert.Single(after.World.Ufos).MissionId);
+            Assert.Equal(1, hunt.LiveUfos);
+            Reload(content, campaign, seed, "new-base-immediate-scout.sav");
+        }
+    }
+
+    [Fact]
     public void NewBaseHuntingUsesGroundedAndIncomingServicingForecasts()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
@@ -1031,6 +1067,9 @@ public sealed class StrategicObjectiveBaseSpawnTests
               - type: NEW_BASE_NO_OBJECT
                 objective: 0
                 waves: [{count: 3, trajectory: TRAJ_PATROL, timer: 0}, {count: 1, trajectory: TRAJ_PATROL, timer: 60}]
+              - type: NEW_BASE_SCOUT
+                objective: 0
+                waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 0}]
               - type: NEW_BASE_ZERO_WAVES
                 objective: 0
                 waves: []

@@ -4,6 +4,12 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
+    // Inner signals between the uncertain-deletion forecast's functions, never a reason a tick returns: a case where the two
+    // research outcomes leave a craft with different fuel, speed or escort inputs is marked for a shadow run, which plays the
+    // daily research phase and the craft's flight as the reference does (S17a).
+    private const string CraftSpeedAlternativesSignal = "base deletion: craft speed alternatives not followed";
+    private const string EscortSpeedAlternativesSignal = "base deletion: craft escort speed alternatives not followed";
+
     private string? AlienBaseDestructionReason(CampaignTimeTrigger highest,
         ref IReadOnlySet<string>? guaranteedResearch)
     {
@@ -77,9 +83,15 @@ internal sealed partial class CampaignWorld
         {
             foreach (var craft in owner.Crafts)
                 if (craft.Logistics is { } state && FollowsAlienBase(state.Destination, alienBase) &&
-                    UncertainCraftBaseReturnReason(owner, craft, state, ref work) is { } returnReason) return returnReason;
+                    UncertainCraftBaseReturnReason(owner, craft, state, ref work) is { } returnReason)
+                {
+                    if (returnReason is not (CraftSpeedAlternativesSignal or EscortSpeedAlternativesSignal)) return returnReason;
+                    MarkUfoMovement(returnReason);
+                }
             foreach (var transfer in owner.Transfers)
                 if (FollowsAlienBase(transfer.Craft?.Logistics?.Destination, alienBase))
+                    // A transferred craft is loaded with no saved game (Transfer::load) and Craft::load dereferences it for an alien
+                    // base destination: the reference cannot load this input (ADR 0045, S17a), a decided refusal.
                     return "Alien base self-destruction requires linked-target alternatives for uncertain research.";
         }
         // Both generation callers retain their full surviving-source choice,
@@ -100,13 +112,13 @@ internal sealed partial class CampaignWorld
             // eligibility; changed speed still needs craft-escort consumer proofs.
             var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
             if (state.Speed < 0)
-                return "Alien base self-destruction requires craft speed alternatives for uncertain research.";
+                return CraftSpeedAlternativesSignal;
             var from = new WorldPosition(state.Longitude, state.Latitude);
             if (!from.IsNormalized) return "Airborne craft coordinates are invalid.";
             var firstBurn = WorldFlight.FuelConsumption(rule.RefuelItem is not null, maximum, state.Speed, 0);
             var secondBurn = WorldFlight.FuelConsumption(rule.RefuelItem is not null, maximum, maximum, 0);
             if (CraftFuelAlternativeReason(owner, state, rule, maximum, firstBurn, secondBurn,
-                    "Alien base self-destruction requires craft speed alternatives for uncertain research.", ref work) is { } fuelReason)
+                    CraftSpeedAlternativesSignal, ref work) is { } fuelReason)
                 return fuelReason;
             if (state.Speed != maximum && UncertainCraftReturnEscortReason(craft, state.Speed, maximum, from, ref work) is { } escortReason)
                 return escortReason;
@@ -186,14 +198,14 @@ internal sealed partial class CampaignWorld
         // retains its own saved speed until fuel; transfer/checkup or grounded
         // relaunch can replace that input and still need separate proofs.
         if (oldSpeed < 0 || returnSpeed <= 0 || oldSpeed == 0 && (!owned || state.Status != "STR_OUT"))
-            return "Alien base self-destruction requires craft escort speed alternatives for uncertain research.";
+            return EscortSpeedAlternativesSignal;
         var firstBurn = WorldFlight.FuelConsumption(false, maximum, state.Speed, oldSpeed);
         var secondBurn = WorldFlight.FuelConsumption(false, maximum, state.Speed, returnSpeed);
         if (firstBurn == secondBurn) return null;
         if (!owned || state.Speed < 0 || !position.IsNormalized)
-            return "Alien base self-destruction requires craft escort speed alternatives for uncertain research.";
+            return EscortSpeedAlternativesSignal;
         return CraftFuelAlternativeReason(owner, state, rule, maximum, firstBurn, secondBurn,
-            "Alien base self-destruction requires craft escort speed alternatives for uncertain research.", ref work);
+            EscortSpeedAlternativesSignal, ref work);
     }
 
     private static bool FollowsCraft(WorldTargetReference? target, string type, int id) =>

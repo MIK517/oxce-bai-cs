@@ -339,7 +339,10 @@ internal sealed partial class CampaignWorld
     private string? ImmediateNoObjectReason(AlienBaseSnapshot source, RuntimeAlienDeploymentRule deployment,
         RuntimeAlienMissionRule rule, ref long work, string boundary, string? regionId = null)
     {
-        if (rule.Objective is RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation && regionId is null) return boundary;
+        // What the forecast cannot prove about the immediate wave is marked, not refused: ThinkMission runs it on a shadow and
+        // throws UnsupportedTickException for a wave it cannot run (S17a). Work limits stay refusals.
+        if (rule.Objective is RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation && regionId is null)
+            return MarkUfoWave(boundary);
         var candidate = new AlienMissionSnapshot(-1, string.Empty, regionId ?? string.Empty, source.Race, 0, 0, 0, 0, -1)
         { AlienBase = new(WorldTargetKind.AlienBase, deployment.MarkerName, source.Id, source.Longitude, source.Latitude) };
         foreach (var step in DueWaveSteps(candidate, rule))
@@ -352,7 +355,7 @@ internal sealed partial class CampaignWorld
                 if (work > MaximumWorldWork) return AlienBaseWorkReason;
             }
             if (CompletesBaseObjective(step, rule, rule.Waves[step.NextWave]) ||
-                CompletesInfiltration(step, rule, rule.Waves[step.NextWave]) || !CanAdvanceNoObjectWave(step, rule)) return boundary;
+                CompletesInfiltration(step, rule, rule.Waves[step.NextWave]) || !CanAdvanceNoObjectWave(step, rule)) return MarkUfoWave(boundary);
         }
         return null;
     }

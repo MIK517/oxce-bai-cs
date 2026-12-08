@@ -125,15 +125,14 @@ public sealed class StrategicWorldOptionalBaseAirborneCraftTests
     }
 
     [Fact]
-    public void ChangedSpeedArrivalAndMalformedTakeoffKeepPreciseAtomicBoundaries()
+    public void ChangedSpeedArrivalAndMalformedTakeoffRunOnAShadow()
     {
         var content = StrategicWorldOptionalBaseCraftTests.Content();
         var initial = Snapshot(content, 17, 0, false, false);
         var threshold = WorldFlight.FuelLimit(false, 6000, WorldGeometry.Distance(new(1, 0.6),
             new(initial.Bases[0].Longitude, initial.Bases[0].Latitude)));
         initial = initial.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Speed = 3000, Fuel = threshold + 60 } });
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(initial, code => StrategicWorldOptionalBaseCraftTests.Content(code));
         initial = Snapshot(content, 17, 0, false, false).WithCraft("SHIP", craft => craft with
         { Logistics = craft.Logistics! with { Longitude = 0.2, Latitude = 0.1 } });
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));

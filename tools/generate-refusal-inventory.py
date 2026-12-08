@@ -41,12 +41,19 @@ OVERRIDES = {
     # A command naming a project by a place that is outside the list or holds another rule (S14d audit L2): player-reachable.
     'Production queue was not found.': 'action',
     'Airborne craft cannot be transferred (canTransferCraftsWhileAirborne is not supported).': 'restriction',
-    "Alien base upgrades can collide with another world target's marker identity.": 'restriction',
     # Decided refusals of the reference's own defects (ADR 0045, S16a): a use after free, a destination type another kind of target reads, two bases one saved mission cannot tell apart.
     'Crashed UFO cannot expire while a mission site references it.': 'input',
     'Base objective uses an unsupported marker namespace.': 'input',
     'Mission operation base uses an unsupported marker namespace.': 'input',
     'Mission operation base identity is ambiguous.': 'input',
+    # Decided refusals of S17a (ADR 0045, "Alien bases and retaliation (S17a)"): a mission with no wave (or an objective or operation outside the enum) is undefined in the reference, two alien bases of one marker and id are bound to the first match, and an upgrade that gives a base the marker and id of another target is the same reload defect.
+    "Alien base upgrades can collide with another world target's marker identity.": 'input',
+    'Alien base generation requires a valid mission objective, operation and first wave.': 'input',
+    'Alien base hunting requires a valid mission and first wave.': 'input',
+    'Alien base hunting source identity is ambiguous.': 'input',
+    'Alien base self-destruction cannot resolve an ambiguous marker identity.': 'input',
+    'Alien base self-destruction requires linked-target alternatives for uncertain research.': 'input',
+    'Retaliation assault ground starts require lifecycle forecasts.': 'input',
     # Decided refusal of S16d (ADR 0045): a UFO that follows a site with no original waypoint is a use after free in the reference.
     'Targeted mission site despawn requires UFO follower destination repair.': 'input',
     # S16e (ADR 0045): a source area past a second pole leaves the latitude domain in Target::setLatitude (one fold only).
