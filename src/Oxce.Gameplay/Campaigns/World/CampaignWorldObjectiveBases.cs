@@ -5,6 +5,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
+    private const string SupplyWaveLiveSourceReason = "New base hunting supply waves require a live source forecast.";
+
     private static bool CompletesBaseObjective(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, RuntimeMissionWave wave) =>
         rule.Objective == RuntimeMissionObjective.Base && !wave.ObjectiveOnTheLandingSite &&
         mission.NextWave + 1 == rule.Waves.Count && (ulong)mission.NextUfoCounter + 1 >= wave.UfoCount;
@@ -250,11 +252,13 @@ internal sealed partial class CampaignWorld
                 if (!rules.AlienMissions.TryGet(choice.Key, out var handle))
                     return "Alien base hunting references an undefined mission.";
                 var mission = rules.AlienMissions[handle].Value;
+                // A mission with no waves reads past the end of the reference's wave list (AlienMissionRule::getWave): decided, ADR 0045.
                 if (mission.Waves.Count == 0)
                     return "New base objective hunting requires creation-tick mission forecasts.";
+                // The newborn base is the live source of an immediate supply wave: the forecast cannot follow it, so a shadow runs it.
                 if (mission.Waves[0].SpawnTimer / 30 / 2 <= 1 && mission.Objective == RuntimeMissionObjective.Supply &&
                     mission.Waves.Any(wave => wave.Ufo is not null))
-                    return "New base hunting supply waves require a live source forecast.";
+                    MarkUfoWave(SupplyWaveLiveSourceReason);
                 sourceRegions ??= WorldGenerationRegions.Candidates(sourceArea,
                     campaign.RegionStates.Select(region => (rules.Regions[region.Rule].Id, rules.Regions[region.Rule].Value)).ToArray(), ref checks);
                 foreach (var (region, position) in sourceRegions)

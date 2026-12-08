@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 using Oxce.Mods.Rulesets.Runtime;
@@ -596,6 +597,86 @@ public sealed class StrategicObjectiveBaseSpawnTests
     }
 
     [Fact]
+    public void ANewBaseWhoseHuntingMissionHasNoWavesIsADecidedRefusal()
+    {
+        // RuleAlienMission::getWave(0) reads past the end of an empty list when AlienMission::start runs: ADR 0045 (S16d).
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = LoadWorld(hunting: true, regional: true, huntingMission: "NEW_BASE_ZERO_WAVES");
+        var initial = Initial(content).WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Takeoff = 0,
+                Destination = null,
+                Speed = 0,
+                Fuel = 100,
+                Damage = 0,
+                Longitude = Degrees(8),
+                Latitude = Degrees(2),
+                LowFuel = false,
+                MissionComplete = false,
+            },
+        });
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
+            "New base objective hunting requires creation-tick mission forecasts.");
+        // The same world with a mission that has waves is born and hunts (the control).
+        var control = CampaignState.Restore(initial, LoadWorld(hunting: true, regional: true), new SplitMix64RandomSource(17));
+        AdvanceUnblocked(control, 1);
+        Assert.Single(control.Capture().World.Missions);
+    }
+
+    [Fact]
+    public void ANewBaseBornPastThePoleIsHuntedFromTheFoldedSourceRegions()
+    {
+        // The source area runs from 85 to 100 degrees of latitude, so the base is born folded over the pole (S16e): the hunting
+        // proof locates its region among the folded images instead of refusing the area.
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = LoadWorld(hunting: true, polar: true, extra: "crafts:\n  - type: SHIP\n    fuelMax: 100000\n");
+        var initial = Initial(content).WithNextId("ALIEN_MISSIONS", 5);
+        initial = initial.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Takeoff = 0,
+                Destination = null,
+                Speed = 0,
+                Fuel = 100000,
+                Damage = 0,
+                Longitude = Degrees(191),
+                Latitude = Degrees(84),
+                LowFuel = false,
+                MissionComplete = false,
+            },
+        });
+        var campaign = CampaignState.Restore(initial, content, new FixedUnitRandom(0.75));
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        var alienBase = Assert.Single(after.World.AlienBases);
+        AssertFoldedPastThePole(alienBase.Longitude, alienBase.Latitude, 11, 96.25);
+        var hunt = Assert.Single(after.World.Missions);
+        Assert.Equal("MISSION_SCOUT", hunt.RuleId);
+        Assert.NotNull(hunt.AlienBase);
+        Assert.Equal(0, alienBase.MinutesSinceLastHuntMissionGeneration);
+        Reload(content, campaign, 17, "new-base-hunt-past-the-pole.sav");
+    }
+
+    [Fact]
+    public void ASourceAreaPastASecondFoldIsARefusedSourceBound()
+    {
+        var content = LoadWorld(hunting: true, polar: true);
+        var rules = content.RuntimeRules;
+        var wide = new MissionArea(0, 1, -0.1, 1.6 * Math.PI, 0, "");
+        long work = 0;
+        Assert.Equal("New base hunting requires normalized source-region bounds.",
+            Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(wide, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
+        var far = new MissionArea(2e16, 2e16 + 1, 0, 0.1, 0, "");
+        Assert.Equal("New base hunting requires normalized source-region bounds.",
+            Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(far, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
+    }
+
+    [Fact]
     public void NegativeLandingBaseTimerIsRejectedBeforeCreatingUnreloadableState()
     {
         var content = LoadWorld(landing: true, zone: 0, hunting: true, huntTimer: -1);
@@ -643,7 +724,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
     }
 
     [Fact]
-    public void NewbornHuntingExecutesFiniteNoObjectChainsButKeepsSupplySourceGuard()
+    public void NewbornHuntingExecutesFiniteNoObjectChainsAndRunsSupplyWavesOnAShadow()
     {
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
         TestFixtures.LoadVerifiedManifest("strategic-wave-chain");
@@ -675,8 +756,8 @@ public sealed class StrategicObjectiveBaseSpawnTests
         AdvanceUnblocked(campaign, 1);
         Assert.Equal(hunt, Assert.Single(campaign.Capture().World.Missions));
         content = LoadWorld(hunting: true, regional: true, huntingMission: "NEW_BASE_SUPPLY");
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "New base hunting supply waves require a live source forecast.");
+        // The newborn base is the live source of an immediate supply wave: the forecast cannot follow it, a shadow runs it (S16d).
+        AssertWaveTickPromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
     }
 
     [Fact]
@@ -713,7 +794,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
                 var launches = row[6].GetString() == "STR_OUT" && (!incoming || row[1].GetInt32() < 100);
                 if (launches)
                 {
-                    AssertTimeBlocked(campaign, "New base hunting supply waves require a live source forecast.");
+                    AssertWaveTickPromoted(campaign);
                     continue;
                 }
                 AdvanceUnblocked(campaign, 1);
@@ -791,7 +872,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
                 Productions = [new("CONSUME_OBJECTIVE_ESCORT", 1, 0, 2, false, false, false, new Dictionary<string, int>())] }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "objective-escort-before.sav");
-        if (!consumed) AssertTimeBlocked(campaign, "New base hunting supply waves require a live source forecast.");
+        if (!consumed) AssertWaveTickPromoted(campaign);
         else
         {
             using var deleted = TestFixtures.ReadVerifiedExpected("strategic-hunting");
@@ -905,7 +986,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             allowAlienBasesOnWrongTextures: {{{allow.ToString().ToLowerInvariant()}}}
             regions:
               - type: OBJECTIVE_REGION
-                areas: [[0, 30, -20, 20]]
+                areas: {{{(polar ? "[[0, 360, -90, 90]]" : "[[0, 30, -20, 20]]")}}}
                 missionZones:
                   - [[10, 10, 8, 8]]
                   - {{{(polar ? "[[8, 12, 85, 100, 110]]" : regional ? "[[7, 9, 1, 3, 110]]" : "[[8, 8, 2, 2, 110], [12, 12, -2, -2, 110]]")}}}
@@ -950,6 +1031,9 @@ public sealed class StrategicObjectiveBaseSpawnTests
               - type: NEW_BASE_NO_OBJECT
                 objective: 0
                 waves: [{count: 3, trajectory: TRAJ_PATROL, timer: 0}, {count: 1, trajectory: TRAJ_PATROL, timer: 60}]
+              - type: NEW_BASE_ZERO_WAVES
+                objective: 0
+                waves: []
               - type: NEW_BASE_SUPPLY
                 objective: 5
                 waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 0, objective: true}]

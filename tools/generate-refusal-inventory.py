@@ -47,6 +47,12 @@ OVERRIDES = {
     'Base objective uses an unsupported marker namespace.': 'input',
     'Mission operation base uses an unsupported marker namespace.': 'input',
     'Mission operation base identity is ambiguous.': 'input',
+    # Decided refusal of S16d (ADR 0045): a UFO that follows a site with no original waypoint is a use after free in the reference.
+    'Targeted mission site despawn requires UFO follower destination repair.': 'input',
+    # S16e (ADR 0045): a source area past a second pole leaves the latitude domain in Target::setLatitude (one fold only).
+    'New base hunting requires normalized source-region bounds.': 'input',
+    # S16d (ADR 0045): a hunting mission with no waves indexes past the end of the reference's wave list.
+    'New base objective hunting requires creation-tick mission forecasts.': 'input',
     # Decided refusals of S16b (ADR 0045, "Shared identity counters"): an allocation that would give two UFOs, missions, sites or bases one identity the reference resolves by first match.
     'A new alien mission id {id} is already held by another mission.': 'input',
     'A new alien mission id is already held by another mission.': 'input',

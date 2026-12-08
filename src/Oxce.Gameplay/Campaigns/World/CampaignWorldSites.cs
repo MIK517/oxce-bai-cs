@@ -258,8 +258,9 @@ internal sealed partial class CampaignWorld
     private string? SiteDespawnReason(RuntimeAlienDeploymentRule deployment, IReadOnlySet<string>? researchAfterGrant = null)
     {
         var rules = campaign.Content.RuntimeRules;
+        // No ordered forecast of the grant (the research forecast was left to a shadow run): the payload runs there (S16d).
         if (researchAfterGrant is null && campaign.BaseStates.Count != 0 && rules.Research.TryGet(deployment.UnlockedResearchOnDespawnId, out _))
-            return "Generated mission site research requires ordered expiry forecasts.";
+            MarkSiteResearch();
         // The despawn event's payload runs inside the half-hour level, staged (ADR 0035); only its weights are checked here.
         _ = WorldAlienMissionGeneration.Total(deployment.DespawnEvents);
         return null;
