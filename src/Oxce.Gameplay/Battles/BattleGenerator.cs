@@ -45,7 +45,7 @@ internal static class BattleGenerator
         // The line of fire templates sight reads: a template past the file's end is where the reference's vector::at throws.
         if (state.VoxelDataFault() is { } voxelFault) throw new MapGenerationException(voxelFault);
         // The options the explosions read (the terrain's squishyness, the explosion height) are the mods' fixed ones there too; the runtime sets the whole set again.
-        var options = BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions);
+        var options = BattleOptions.For(rules.Campaign.FixedUserOptions, campaign.UserOptions);
         // The lighting of the finished map, with its units and items, and the personal light the new battle's tile engine starts with (the campaign's under
         // oxceTogglePersonalLightType 2).
         state.StartPersonalLighting(options.TogglePersonalLightType, campaign.TogglePersonalLight);

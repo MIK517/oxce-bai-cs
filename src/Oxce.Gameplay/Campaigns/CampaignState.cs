@@ -43,6 +43,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// </summary>
     internal bool TogglePersonalLight { get; set; } = true;
 
+    /// <summary>
+    /// The user's options the host gave this campaign, after the mods' recommended and fixed options were applied to them (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>):
+    /// every battle plays with them (<see cref="Battles.BattleOptions.For"/>). Null until the host sets it: the battle then reads the defaults with the content's fixed options over
+    /// them. Host state, not campaign state: a save does not hold it (ADR 0046).
+    /// </summary>
+    public Oxce.Core.Options.UserOptions? UserOptions { get; set; }
+
     /// <summary>SavedGame::_missionStatistics, which commendations read; the debriefing adds an entry for each battle.</summary>
     internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private set; } = [];
     private readonly List<DeadSoldierSnapshot> _deadSoldiers = [];
@@ -364,7 +371,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         CampaignSnapshot snapshot,
         RuntimeContent content,
         IStatefulRandomSource random,
-        Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles = null)
+        Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles = null,
+        Oxce.Core.Options.UserOptions? userOptions = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(snapshot.Options);
@@ -432,6 +440,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 RestoreScriptValues(content, "GeoscapeGame", snapshot.ScriptValues))
             {
                 _battleTerrainFiles = battleTerrainFiles,
+                // Set before the handlers restore the saved battle, which plays with them (BattleOptions.For).
+                UserOptions = userOptions,
                 _restrictions = CampaignSnapshot.ReadOnly(snapshot.Restrictions),
                 _debugMode = snapshot.DebugMode,
                 Warned = snapshot.Warned,

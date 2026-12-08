@@ -1,0 +1,71 @@
+[
+  {
+    "changed": {
+      "allowPsionicCapture": "true",
+      "autosaveFrequency": "3",
+      "oxceRecommendedOptionsWereSet": "true",
+      "strafe": "true"
+    },
+    "saves": 1,
+    "scenario": "recommended-first-load"
+  },
+  {
+    "changed": {
+      "oxceRecommendedOptionsWereSet": "true"
+    },
+    "saves": 0,
+    "scenario": "recommended-flag-set"
+  },
+  {
+    "changed": {
+      "oxceAlternateCraftEquipmentManagement": "true",
+      "oxceAutoNightVisionThreshold": "9",
+      "oxceLinks": "true",
+      "oxceRecommendedOptionsWereSet": "true",
+      "oxceUpdateCheck": "true"
+    },
+    "saves": 1,
+    "scenario": "recommended-sets-the-four"
+  },
+  {
+    "changed": {
+      "autosaveFrequency": "-4",
+      "oxceRecommendedOptionsWereSet": "true",
+      "strafe": "true"
+    },
+    "saves": 1,
+    "scenario": "fixed-drops-the-six"
+  },
+  {
+    "changed": {
+      "autosaveFrequency": "3",
+      "battleAutoEnd": "true",
+      "oxceRecommendedOptionsWereSet": "true"
+    },
+    "saves": 2,
+    "scenario": "fixed-over-recommended"
+  },
+  {
+    "changed": {
+      "autosaveFrequency": "8",
+      "oxceRecommendedOptionsWereSet": "true"
+    },
+    "saves": 1,
+    "scenario": "fixed-with-the-flag-set"
+  },
+  {
+    "changed": {
+      "oxceRecommendedOptionsWereSet": "true"
+    },
+    "saves": 1,
+    "scenario": "layout-templates-validated"
+  },
+  {
+    "changed": {
+      "oxceMaxEquipmentLayoutTemplates": "30",
+      "oxceRecommendedOptionsWereSet": "true"
+    },
+    "saves": 1,
+    "scenario": "layout-templates-kept"
+  }
+]

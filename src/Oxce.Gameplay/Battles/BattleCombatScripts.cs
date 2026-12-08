@@ -15,10 +15,10 @@ internal sealed partial class BattleState
     /// The gate of a running battle's command: the fixed user options the battle does not play (<see cref="AutoCombatRefusal"/>,
     /// <see cref="FixedOptionRefusal"/>), so a loaded save under such a mod takes no command, as the briefing and the end turn refuse it.
     /// </summary>
-    internal static CampaignReason? ScriptRefusal(RuntimeContent content)
+    internal static CampaignReason? ScriptRefusal(RuntimeContent content, BattleOptions? options = null)
     {
-        if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
-        if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
+        if (AutoCombatRefusal(content, options) is { } autoCombat) return autoCombat;
+        if (FixedOptionRefusal(content, options) is { } fixedOption) return fixedOption;
         return null;
     }
 }

@@ -58,9 +58,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     {
         _battle = battle;
         _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, ScriptHooksOf(battle),
-            // The options at their defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
+            // The options the host gave the campaign (the user options, with the mods' recommended and fixed ones applied), else the defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
             // its victim's psi strength as the labs do.
-            BattleOptions.Default.WithFixedUserOptions(campaign.Content.RuntimeRules.Campaign.FixedUserOptions) with
+            BattleOptions.For(campaign.Content.RuntimeRules.Campaign.FixedUserOptions, campaign.UserOptions) with
             {
                 AllowPsiStrengthImprovement = campaign.Options.AllowPsiStrengthImprovement,
             });
@@ -140,7 +140,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             if (command is FinishBattle) return null;
             if (_battle is not { Phase: BattlePhase.InProgress }) return null;
             // A visibility script that calls a binding the script host lacks is refused.
-            if (command is IBattleCommand && BattleState.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
+            if (command is IBattleCommand && BattleState.ScriptRefusal(campaign.Content, _battle.Options) is { } refusal) return Blocked(refusal);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
@@ -239,7 +239,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (BattleState.ScriptRefusal(campaign.Content) is not null || battle.VoxelDataFault() is not null) return;
+        if (BattleState.ScriptRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {

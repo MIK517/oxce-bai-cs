@@ -237,7 +237,7 @@ public static partial class OxceSaveAdapter
                 ? ReadOptions(RequireMap(optionsNode!, "oxcePortOptions"))
                 : ReadReferenceOptions(body),
         };
-        var campaign = CampaignState.Restore(snapshot, content, random, options.BattleTerrainFiles);
+        var campaign = CampaignState.Restore(snapshot, content, random, options.BattleTerrainFiles, options.UserOptions);
         return new LoadedOxceCampaign(campaign,
             new OxceSaveDocument(header, body, Array.AsReadOnly(modLabels), new OxceGlobeView(
                 body.ReadDouble("globeLon", 0), body.ReadDouble("globeLat", 0), body.ReadInt32("globeZoom", 0))));

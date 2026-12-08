@@ -1010,6 +1010,7 @@ public static class RuntimeRuleLinker
                 HireByRegionOdds = source.HireByRegionOdds,
                 PerformanceBonusFactor = source.PerformanceBonusFactor,
                 FixedUserOptions = source.FixedUserOptions,
+                RecommendedUserOptions = source.RecommendedUserOptions,
             };
         }
 

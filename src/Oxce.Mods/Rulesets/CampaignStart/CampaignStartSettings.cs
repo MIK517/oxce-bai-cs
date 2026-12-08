@@ -94,6 +94,7 @@ public sealed class CampaignStartSettings
         BuyPriceCoefficients = Array.AsReadOnly((int[])builder.BuyPriceCoefficients.Clone());
         SellPriceCoefficients = Array.AsReadOnly((int[])builder.SellPriceCoefficients.Clone());
         FixedUserOptions = Sorted(builder.FixedUserOptions);
+        RecommendedUserOptions = Sorted(builder.RecommendedUserOptions);
         Interception = builder.Interception.Build();
         Monthly = builder.Monthly.Build();
         Combat = builder.Combat;
@@ -135,7 +136,7 @@ public sealed class CampaignStartSettings
         IReadOnlyList<int> sellPriceCoefficients,
         IReadOnlyList<YamlMappingNode> globeLayers,
         int buildTimeReductionScaling, int customTrainingFactor, int manaWoundThreshold, int healthWoundThreshold,
-        IReadOnlyDictionary<string, string>? fixedUserOptions = null, int escortRange = 20,
+        IReadOnlyDictionary<string, string>? fixedUserOptions = null, IReadOnlyDictionary<string, string>? recommendedUserOptions = null, int escortRange = 20,
         double performanceBonusFactor = 0, bool allowCountriesToCancelAlienPact = false, bool hunterKillerFastRetarget = true, bool allowAlienBasesOnWrongTextures = true,
         bool buildInfiltrationBaseCloseToTheCountry = false, bool infiltrateRandomCountryInTheRegion = false, int maximumViewDistance = 20, int maximumDarknessToSeeUnits = 9,
         int drawEnemyRadarCircles = 1, CampaignInterceptionSettings? interception = null, CampaignMonthlySettings? monthly = null,
@@ -147,6 +148,7 @@ public sealed class CampaignStartSettings
         Interception = interception ?? CampaignInterceptionSettings.Default;
         Monthly = monthly ?? CampaignMonthlySettings.Default;
         FixedUserOptions = Sorted(fixedUserOptions ?? new Dictionary<string, string>());
+        RecommendedUserOptions = Sorted(recommendedUserOptions ?? new Dictionary<string, string>());
         BuildTimeReductionScaling = buildTimeReductionScaling;
         CustomTrainingFactor = customTrainingFactor;
         ManaWoundThreshold = manaWoundThreshold;
@@ -307,6 +309,9 @@ public sealed class CampaignStartSettings
     /// <summary>Mod::_fixedUserOptions: option IDs forced to these textual values by the loaded mods.</summary>
     public IReadOnlyDictionary<string, string> FixedUserOptions { get; }
 
+    /// <summary>Mod::_recommendedUserOptions: option IDs the loaded mods recommend, applied once at the first load (merged across mods as the fixed ones are).</summary>
+    public IReadOnlyDictionary<string, string> RecommendedUserOptions { get; }
+
     /// <summary>Global rules read by interception, landing and base defense.</summary>
     public CampaignInterceptionSettings Interception { get; }
 
@@ -410,6 +415,7 @@ internal sealed class CampaignStartSettingsBuilder
     public List<string> OperationNamesFirst { get; } = [];
     public List<string> OperationNamesLast { get; } = [];
     public Dictionary<string, string> FixedUserOptions { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> RecommendedUserOptions { get; } = new(StringComparer.Ordinal);
     public CampaignInterceptionSettingsBuilder Interception { get; } = new();
     public CampaignCombatSettings Combat { get; set; } = CampaignCombatSettings.Default;
     public CampaignDebriefingSettings Debriefing { get; set; } = CampaignDebriefingSettings.Default;

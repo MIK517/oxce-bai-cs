@@ -21,8 +21,8 @@
     },
     {
       "path": "tools/capture-user-options-reference.ps1",
-      "size": 3615,
-      "sha256": "0d9b63772056736f0ec23738d0f767e354062f26c6bbdd614a02dbfbe061c821"
+      "size": 4405,
+      "sha256": "77a34cff11b54ea2460572514f2064ae97516e13ab1c97257d78396491648cee"
     }
   ],
   "normalization": ["canonical-json-v1"],

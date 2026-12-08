@@ -74,7 +74,7 @@ internal sealed record CompiledContentCacheReadResult(
 
 internal static class CompiledContentCache
 {
-    internal const int FormatVersion = 4;
+    internal const int FormatVersion = 5;
     internal const int CompilerRevision = 77;
     private const string FileName = "content-v1.json.gz";
     private const int CacheKeyLength = 64;

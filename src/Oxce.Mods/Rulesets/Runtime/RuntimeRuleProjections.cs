@@ -731,6 +731,9 @@ public sealed record RuntimeCampaignSettings(
     /// <summary>Mod::getFixedUserOptions: options that the loaded mods force for every campaign.</summary>
     public IReadOnlyDictionary<string, string> FixedUserOptions { get; init; } =
         new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(new Dictionary<string, string>());
+    /// <summary>Mod::getRecommendedUserOptions: options that the loaded mods recommend, applied once at the first load.</summary>
+    public IReadOnlyDictionary<string, string> RecommendedUserOptions { get; init; } =
+        new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(new Dictionary<string, string>());
     public RuntimeStartingBaseTemplate? GetStartingBase(StartingBaseVariant variant) =>
         StartingBases.FirstOrDefault(template => template.Variant == variant) ??
         StartingBases.FirstOrDefault(static template => template.Variant == StartingBaseVariant.Default);

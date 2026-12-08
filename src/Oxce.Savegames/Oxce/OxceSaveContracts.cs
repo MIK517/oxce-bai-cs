@@ -16,6 +16,12 @@ public sealed record OxceSaveLoadOptions(
     /// </summary>
     public Gameplay.Battles.Terrain.IBattleTerrainFiles? BattleTerrainFiles { get; init; }
 
+    /// <summary>
+    /// The user's options the host applied (<see cref="global::Oxce.Core.Options.ModUserOptions.Apply"/>): they become the loaded campaign's <see cref="CampaignState.UserOptions"/> before a saved battle
+    /// is restored, as the reference's battle reads the options in use and not the save's.
+    /// </summary>
+    public global::Oxce.Core.Options.UserOptions? UserOptions { get; init; }
+
     public void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(MasterId);

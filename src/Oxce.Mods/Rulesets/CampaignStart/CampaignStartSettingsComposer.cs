@@ -151,6 +151,8 @@ internal static class CampaignStartSettingsComposer
         ApplyNames(root, "operationNamesLast", b.OperationNamesLast, false);
         if (root.TryGet("fixedUserOptions", out var fixedOptions))
             CampaignStartYaml.ApplyEditableNameMap(b.FixedUserOptions, fixedOptions!, "fixedUserOptions");
+        if (root.TryGet("recommendedUserOptions", out var recommendedOptions))
+            CampaignStartYaml.ApplyEditableNameMap(b.RecommendedUserOptions, recommendedOptions!, "recommendedUserOptions");
         ApplyInterception(root, b.Interception);
         ApplyMonthly(root, b.Monthly);
         b.Combat = ApplyCombat(root, b.Combat);

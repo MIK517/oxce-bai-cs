@@ -20,10 +20,13 @@ internal sealed record BattleRestoreCampaign(Func<int, BattleSoldier?> Soldiers,
 {
     public bool TogglePersonalLight { get; init; } = true;
 
+    /// <summary>The user options the campaign plays battles with, null before a host gives it any (<see cref="CampaignState.UserOptions"/>).</summary>
+    public Oxce.Core.Options.UserOptions? UserOptions { get; init; }
+
     public static BattleRestoreCampaign From(CampaignState campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight };
+        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight, UserOptions = campaign.UserOptions };
     }
 }
 

@@ -20,7 +20,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
     bool SuppressRedundantHunterAlert = true, bool RetainCorpses = false, bool DogfightAI = true,
     bool RememberDisabledCraftWeapons = false, bool GlobeSeasons = false, int WoundedDefendBaseIf = 100,
     bool PsiStrengthEval = false, bool GeoscapeEventsInstantDelivery = true, bool Autosave = true,
-    bool DisableAutoEquip = false, bool AlternateCraftEquipmentManagement = false, int PreprimeGrenades = 0,
+    bool DisableAutoEquip = false, bool AlternateCraftEquipmentManagement = false, int PreprimeGrenades = 1,
     bool IncludePrimeStateInSavedLayout = false, bool FieldPromotions = false, bool AutomaticPromotions = true)
 {
     /// <summary>Every option with its external key, in record order (the order saves write them).</summary>
@@ -67,10 +67,7 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
     /// The six keys <c>Mod::loadAll</c> erases from <c>fixedUserOptions</c> before it loads them (<c>Mod.cpp:2464-2469</c>), so a mod cannot fix them: the player's own settings
     /// (<c>oxceLinks</c>, <c>oxceUpdateCheck</c>, <c>maximizeInfoScreens</c>, <c>oxceModValidationLevel</c>, <c>oxceAutoNightVisionThreshold</c>) and the craft equipment management.
     /// </summary>
-    public static IReadOnlySet<string> RemovedFixedUserOptions { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "oxceLinks", "oxceUpdateCheck", "maximizeInfoScreens", "oxceModValidationLevel", "oxceAutoNightVisionThreshold", "oxceAlternateCraftEquipmentManagement",
-    };
+    public static IReadOnlySet<string> RemovedFixedUserOptions => Oxce.Core.Options.ModUserOptions.RemovedFixed;
 
     /// <summary>
     /// Mod::loadAll's fixedUserOptions pass: a loaded mod forces these user options for every
@@ -91,32 +88,25 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
         return options;
     }
 
-    // OptionInfo::load's `ss >> std::dec >> i`: leading whitespace, an optional sign and decimal digits; a failed
-    // extraction stores 0 and an out-of-range value the nearest limit.
-    internal static int ReadFixedInteger(string value)
-    {
-        var text = value.AsSpan();
-        var index = 0;
-        while (index < text.Length && char.IsWhiteSpace(text[index]) && text[index] <= ' ') index++;
-        var negative = index < text.Length && text[index] == '-';
-        if (index < text.Length && text[index] is '-' or '+') index++;
-        long magnitude = 0;
-        var digits = 0;
-        for (; index < text.Length && char.IsAsciiDigit(text[index]); index++, digits++)
-            magnitude = Math.Min(magnitude * 10 + (text[index] - '0'), (long)int.MaxValue + 1);
-        if (digits == 0) return 0;
-        var signed = negative ? -magnitude : magnitude;
-        return (int)Math.Clamp(signed, int.MinValue, int.MaxValue);
-    }
+    // OptionInfo::load's reads of a mod's text (ModUserOptions): a bool as boolalpha, an int through a decimal stream.
+    internal static int ReadFixedInteger(string value) => Oxce.Core.Options.ModUserOptions.ReadInteger(value);
 
-    internal static bool ReadFixedBoolean(string value)
+    internal static bool ReadFixedBoolean(string value) => Oxce.Core.Options.ModUserOptions.ReadBoolean(value);
+
+    /// <summary>
+    /// The options a new campaign starts with, read from the user's options (the user options hold the mods' fixed ones after <see cref="Oxce.Core.Options.ModUserOptions.Apply"/>):
+    /// every field that is a reference user option takes the option's value, the port's own settings keep their defaults.
+    /// </summary>
+    public static CampaignOptions FromUserOptions(Oxce.Core.Options.UserOptions userOptions)
     {
-        var text = value.AsSpan();
-        var start = 0;
-        while (start < text.Length && text[start] is ' ' or '\t' or '\n' or '\r' or '\f' or '\v') start++;
-        // Failed non-empty boolalpha extraction yields false. For empty/whitespace-only
-        // input, where the reference leaves an uninitialized bool, choose false deliberately.
-        return text[start..].StartsWith("true", StringComparison.Ordinal);
+        ArgumentNullException.ThrowIfNull(userOptions);
+        var options = new CampaignOptions();
+        foreach (var field in Fields)
+        {
+            if (!field.IsUserOption) continue;
+            options = field.With(options, field.IsInteger ? userOptions.GetInt(field.Key) : userOptions.GetBool(field.Key) ? 1 : 0);
+        }
+        return options;
     }
 }
 

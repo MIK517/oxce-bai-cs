@@ -109,6 +109,30 @@ internal sealed record BattleOptions
     public int TogglePersonalLightType { get; init; } = 1;
 
     /// <summary>
+    /// The battle option the rules model at one value only that the options this set was read from give another (<see cref="UnportedFixed"/>), or null: a battle played under it
+    /// is refused (<c>battle.fixed-option-unsupported</c>). Set by <see cref="WithFixedUserOptions"/> and <see cref="FromUserOptions"/>.
+    /// </summary>
+    public string? UnportedOption { get; init; }
+
+    /// <summary>Whether the options this set was read from turn <c>autoCombat</c> on, which the battle does not run (<see cref="AutoCombatFixed"/>); set the way <see cref="UnportedOption"/> is.</summary>
+    public bool AutoCombat { get; init; }
+
+    /// <summary>
+    /// The options a battle plays with, read from the user's options (<see cref="Oxce.Core.Options.UserOptions"/>, which hold the mods' fixed and recommended options after
+    /// <see cref="Oxce.Core.Options.ModUserOptions.Apply"/>): the options the rules read take the user's values; null user options give the defaults with the content's fixed
+    /// options over them (<paramref name="fixedOptions"/>), the port's behaviour before the host applies options.
+    /// </summary>
+    public static BattleOptions For(IReadOnlyDictionary<string, string> fixedOptions, Oxce.Core.Options.UserOptions? userOptions) =>
+        Default.WithFixedUserOptions(userOptions?.ToTextMap() ?? fixedOptions);
+
+    /// <summary>The options a battle plays with, read from the user's options (<see cref="For"/>).</summary>
+    public static BattleOptions FromUserOptions(Oxce.Core.Options.UserOptions userOptions)
+    {
+        ArgumentNullException.ThrowIfNull(userOptions);
+        return Default.WithFixedUserOptions(userOptions.ToTextMap());
+    }
+
+    /// <summary>
     /// The options with the ones a mod fixes (<c>Mod::loadAll</c> loads <c>fixedUserOptions</c> into every <c>OptionInfo</c>, over the player's choice) laid over them: the keys of the options
     /// the battle rules read, with the value <c>OptionInfo::load</c> reads (the campaign's own readers: a bool is a case-sensitive <c>true</c> prefix, anything else false; an int its leading
     /// digits, 0 without any); a key the rules do not read is left. <c>autoCombat</c> is not applied (the rules of the player's AI-controlled units are not ported, <see cref="AutoCombatFixed"/>),
@@ -117,7 +141,7 @@ internal sealed record BattleOptions
     public BattleOptions WithFixedUserOptions(IReadOnlyDictionary<string, string> fixedOptions)
     {
         ArgumentNullException.ThrowIfNull(fixedOptions);
-        var options = this;
+        var options = this with { UnportedOption = UnportedFixed(fixedOptions), AutoCombat = AutoCombatFixed(fixedOptions) };
         foreach (var (key, text) in fixedOptions)
         {
             options = key switch

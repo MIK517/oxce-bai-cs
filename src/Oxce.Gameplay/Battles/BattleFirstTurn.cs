@@ -347,18 +347,18 @@ internal sealed partial class BattleState
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
-        if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
+        if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
+        if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
         return VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null;
     }
 
     /// <summary>A mod that fixes <c>autoCombat</c> on hands the player's units to the AI, which the battle does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>).</summary>
-    internal static CampaignReason? AutoCombatRefusal(RuntimeContent content) =>
-        BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) ? BattleFlowReasons.AutoCombatUnsupported : null;
+    internal static CampaignReason? AutoCombatRefusal(RuntimeContent content, BattleOptions? options = null) =>
+        BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) || options?.AutoCombat == true ? BattleFlowReasons.AutoCombatUnsupported : null;
 
     /// <summary>A mod that fixes a battle option to a value other than the one the rules model (<see cref="BattleOptions.UnportedFixed"/>): the battle would play the wrong rule.</summary>
-    internal static CampaignReason? FixedOptionRefusal(RuntimeContent content) =>
-        BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
+    internal static CampaignReason? FixedOptionRefusal(RuntimeContent content, BattleOptions? options = null) =>
+        BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null || options?.UnportedOption is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
 
     /// <summary>
     /// <c>SavedBattleGame::newTurnUpdateScripts</c> (<c>SavedBattleGame.cpp:1256</c>), at the first turn and at every side change: the armor's <c>newTurnUnit</c> script for each unit still in play,

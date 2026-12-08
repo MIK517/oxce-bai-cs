@@ -41,6 +41,9 @@ public sealed class UserOptions
         return _values.TryGetValue(id, out var text) ? text : throw new KeyNotFoundException($"Unknown user option '{id}'.");
     }
 
+    /// <summary>Every option's canonical text by key (the catalog's, without the unrecognized entries): what a reader of a text map, such as the battle's, takes.</summary>
+    public IReadOnlyDictionary<string, string> ToTextMap() => _values;
+
     /// <summary>The value of a bool option.</summary>
     public bool GetBool(string id) => bool.Parse(GetTyped(id, UserOptionType.Boolean));
 

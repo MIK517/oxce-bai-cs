@@ -1,11 +1,13 @@
 using System.Globalization;
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
+using Oxce.Core.Options;
 using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Extensions;
+using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -17,6 +19,17 @@ using Oxce.Savegames.Oxce;
 
 internal static class CampaignSdlCommand
 {
+    /// <summary>
+    /// Mod::loadAll's pass over the user's options (Game::run, Game.cpp:508): the loaded mods' recommended options once, then their fixed ones, each saved to the options file in the
+    /// user folder. What it returns is what a new campaign and every battle read (ADR 0046).
+    /// </summary>
+    private static UserOptions ApplyUserOptions(Oxce.Mods.Rulesets.Content.RuntimeContent content)
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "oxce-bai-cs", "options.cfg");
+        var campaign = content.RuntimeRules.Campaign;
+        return ModUserOptions.Apply(new FileUserOptionsStore(path), campaign.RecommendedUserOptions, campaign.FixedUserOptions);
+    }
+
     public static int Run(
         string installationRoot, string masterId, string addOnId, string destination, InputValidationMode validationMode,
         bool loadAtStart = false)
@@ -31,6 +44,7 @@ internal static class CampaignSdlCommand
         var loaded = InstallationContentLoader.Load(request);
         if (!loaded.IsSuccess) throw new InvalidDataException(loaded.DescribeFailure());
         var content = loaded.Content!;
+        var userOptions = ApplyUserOptions(content);
         var startupDiagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) startupDiagnostics.Report(diagnostic);
         var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, startupDiagnostics);
@@ -43,10 +57,12 @@ internal static class CampaignSdlCommand
         var campaign = CampaignFactory.Create(
             content,
             new NewCampaignRequest(new CampaignId(Guid.NewGuid()), "SDL campaign", masterId, activeMods,
-                CampaignDifficulty.Beginner),
+                CampaignDifficulty.Beginner)
+            { Options = CampaignOptions.FromUserOptions(userOptions) },
             new SplitMix64RandomSource(0x4F584345UL),
             SystemCampaignClock.Instance);
         campaign.BattleTerrainFiles = battleFiles;
+        campaign.UserOptions = userOptions;
         var extensionDiagnostics = new DiagnosticCollector();
         using var extensions = ManagedExtensionHost.LoadFromDirectory(
             Path.Combine(Path.GetFullPath(installationRoot), "extensions"), extensionDiagnostics);
@@ -160,7 +176,7 @@ internal static class CampaignSdlCommand
         {
             var saveDiagnostics = new DiagnosticCollector();
             var restored = OxceSaveAdapter.LoadFile(savePath!, content, new SplitMix64RandomSource(0),
-                new(masterId, activeMods.ToHashSet(StringComparer.Ordinal), Diagnostics: saveDiagnostics) { BattleTerrainFiles = battleFiles });
+                new(masterId, activeMods.ToHashSet(StringComparer.Ordinal), Diagnostics: saveDiagnostics) { BattleTerrainFiles = battleFiles, UserOptions = userOptions });
             PrintWarnings(saveDiagnostics);
             // Attach before swapping so a failure leaves the running campaign and its session intact.
             var attached = extensions.AttachCampaign(restored.Campaign, restored.Campaign);
@@ -187,14 +203,17 @@ internal static class CampaignSdlCommand
         var loaded = InstallationContentLoader.Load(request);
         if (!loaded.IsSuccess) throw new InvalidDataException(loaded.DescribeFailure());
         var content = loaded.Content!;
+        var userOptions = ApplyUserOptions(content);
         var diagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
         var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, diagnostics);
         var geoscapeAssets = GeoscapeAssets.Load(loaded.VirtualFiles!, content.Resources, content.RuntimeRules.Campaign.Globe);
         var campaign = CampaignFactory.Create(content,
             new NewCampaignRequest(new CampaignId(Guid.NewGuid()), "SDL smoke", masterId, request.ActiveMods,
-                CampaignDifficulty.Beginner),
+                CampaignDifficulty.Beginner)
+            { Options = CampaignOptions.FromUserOptions(userOptions) },
             new SplitMix64RandomSource(0x534D4F4BUL), SystemCampaignClock.Instance);
+        campaign.UserOptions = userOptions;
         var site = campaign.QueryBaseSites(true).FirstOrDefault(candidate => candidate.Longitude != 0 || candidate.Latitude != 0)
             ?? throw new InvalidDataException("The globe has no legal starting-base site.");
         if (campaign.Execute(new PlaceStartingBase(0, "Smoke", site.Longitude, site.Latitude)).Events

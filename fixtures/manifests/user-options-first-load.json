@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "user-options-first-load",
+  "description": "The reference's first load of the mods' user options: Mod::loadAll's recommended options pass (once, under oxceRecommendedOptionsWereSet), fixed options pass and the options validation after them, inserted verbatim over the reference's registration functions and an OptionInfo with OptionInfo::load's reads, for eight scenarios; each row lists the options that differ from their default afterwards and the number of Options::save calls.",
+  "reference": {
+    "kind": "cpp-reference",
+    "repository": "oxce-bai",
+    "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
+    "buildOptions": {
+      "sources": "Mod.cpp loadAll from the recommended user options to the options validation; Options.cpp createOptionsOXC/createAdvancedOptionsOXC/createControlsOXC/createOptionsOXCE/createAdvancedOptionsOXCE/createControlsOXCE/createOptionsOTHER/createAdvancedOptionsOTHER/createControlsOTHER; OptionInfo.cpp load; Options.inc.h; the enums of Options.h; deps/include/SDL/SDL_keysym.h",
+      "probe": "fixtures/reference-probes/platform/user_options_first_load_probe.cpp",
+      "capture": "tools/capture-user-options-reference.ps1 -Oracle first-load",
+      "compiler": "MSVC x64 /std:c++20; _WIN32 defined, __MOBILE__, __MORPHOS__, DINGOO and __APPLE__ not defined"
+    }
+  },
+  "inputs": [
+    {
+      "path": "fixtures/reference-probes/platform/user_options_first_load_probe.cpp",
+      "size": 7434,
+      "sha256": "1420b312afe68f8d35bc25c2ee65f09c06791d120b8d454152e712065d7c2e0a"
+    },
+    {
+      "path": "tools/capture-user-options-reference.ps1",
+      "size": 4405,
+      "sha256": "77a34cff11b54ea2460572514f2064ae97516e13ab1c97257d78396491648cee"
+    }
+  ],
+  "normalization": ["canonical-json-v1"],
+  "expected": "fixtures/expected/platform/user-options-first-load.expected.json"
+}

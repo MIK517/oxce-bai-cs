@@ -21,7 +21,7 @@ is not reproducible from them, and the options screen of Phase 8 edits them with
   `IUserOptionsStore` with `InMemoryUserOptionsStore` (tests, counts its saves). Gameplay and the engine read a `UserOptions` value
   and never a path or a file.
 - `Oxce.Formats.Yaml` holds the saved form: `UserOptionsFile` (the YAML text) and `FileUserOptionsStore` (a file written
-  atomically through a temporary file, as the save adapter writes saves). The app composes it with a file in the user folder.
+  atomically through a temporary file, as the save adapter writes saves). The app composes it with `options.cfg` in the user's local application data folder (S18a2).
 
 ## The catalog
 
@@ -86,8 +86,23 @@ list (the active mods) is Phase 8's and is not written. The rules follow `Option
 - a missing file reads as the defaults; the first save creates the folder and the file (the reference saves defaults at startup:
   the host decides when the port does).
 
-## Left to S18a2 and S18b
+## S18a2: the first load and the readers
 
-The readers of the options (a new campaign's options, a battle's options and the unported-fixed check), the content's
-`recommendedUserOptions`, the first-load pass and the fixed pass over the store (S18a2), and `canTransferCraftsWhileAirborne` as a
-campaign option (S18b). None changes behaviour in S18a1: nothing reads the store yet.
+- `Oxce.Core.Options.ModUserOptions.Apply(store, recommended, fixed)` is `Mod::loadAll`'s three steps (`Mod.cpp:2443-2490`): the
+  recommended options under `oxceRecommendedOptionsWereSet` (erasing `maximizeInfoScreens` and `oxceModValidationLevel`; the flag
+  set; the store saved), the fixed options at every load (erasing those two and `oxceLinks`, `oxceUpdateCheck`,
+  `oxceAutoNightVisionThreshold` and `oxceAlternateCraftEquipmentManagement`; the store saved again, so a fixed value outlives its
+  mod), then the validation of `oxceMaxEquipmentLayoutTemplates`, which the reference does not save and the port returns in the value
+  only. Each pass loads options with a category that are not key bindings, from the mods' text as `OptionInfo::load` reads it;
+- the content carries `recommendedUserOptions` (merged across mods as `fixedUserOptions` is; compiled cache format 5);
+- a new campaign's options (`CampaignOptions.FromUserOptions`) and a battle's (`BattleOptions.FromUserOptions`, `CampaignState.UserOptions`)
+  are read from the applied user options; a loaded save keeps its recorded campaign options with the fixed ones over them; a battle
+  option the rules model at one value only, and `autoCombat`, set in the applied options refuse the battle as a fixed one does;
+- the oracle `user-options-first-load` captures the reference's block for eight scenarios. The app calls `Apply` after the content loads over
+  `options.cfg` in the user's local application data folder (`oxce-bai-cs`), starts a new campaign with the applied options and gives them to a loaded
+  save (`OxceSaveLoadOptions.UserOptions`, set before a saved battle is restored); a host that gives none leaves `CampaignState.UserOptions` null and
+  the battle reads the defaults with the mods' fixed options. Phase 8 owns the options screen and where the folder is chosen.
+
+## Left to S18b
+
+`canTransferCraftsWhileAirborne` as a campaign option, with the transfer rules it gates.
