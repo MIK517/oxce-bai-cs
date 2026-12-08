@@ -5,15 +5,31 @@ using Oxce.Rendering;
 using System.Globalization;
 
 const string InputModeOption = "--input-mode=";
+const string UserFolderOption = "--user-folder=";
 var validationMode = InputValidationMode.Strict;
-if (args.Length != 0 && args[0].StartsWith(InputModeOption, StringComparison.Ordinal))
+string? userFolderArgument = null;
+while (args.Length != 0)
 {
-    if (!InputValidationModes.TryParse(args[0][InputModeOption.Length..], out validationMode))
+    if (args[0].StartsWith(InputModeOption, StringComparison.Ordinal))
     {
-        Console.Error.WriteLine("--input-mode must be 'strict' or 'compatibility'.");
-        Environment.ExitCode = 2;
-        return;
+        if (!InputValidationModes.TryParse(args[0][InputModeOption.Length..], out validationMode))
+        {
+            Console.Error.WriteLine("--input-mode must be 'strict' or 'compatibility'.");
+            Environment.ExitCode = 2;
+            return;
+        }
     }
+    else if (args[0].StartsWith(UserFolderOption, StringComparison.Ordinal))
+    {
+        userFolderArgument = args[0][UserFolderOption.Length..];
+        if (userFolderArgument.Length == 0)
+        {
+            Console.Error.WriteLine("--user-folder needs a path.");
+            Environment.ExitCode = 2;
+            return;
+        }
+    }
+    else break;
     args = args[1..];
 }
 
@@ -21,13 +37,13 @@ if (args is ["--campaign-sdl", var installationRoot, var masterId, var addOnId, 
     rest is [] or ["--load"])
 {
     Environment.ExitCode = CampaignSdlCommand.Run(installationRoot, masterId, addOnId, destination, validationMode,
-        loadAtStart: rest.Length == 1);
+        loadAtStart: rest.Length == 1, userFolderArgument: userFolderArgument);
     return;
 }
 
 if (args is ["--campaign-sdl-smoke", var smokeRoot, var smokeMaster, var smokeAddOn])
 {
-    Environment.ExitCode = CampaignSdlCommand.RunSmoke(smokeRoot, smokeMaster, smokeAddOn, validationMode);
+    Environment.ExitCode = CampaignSdlCommand.RunSmoke(smokeRoot, smokeMaster, smokeAddOn, validationMode, userFolderArgument);
     return;
 }
 
@@ -113,5 +129,7 @@ Console.WriteLine("Use --sdl-audio-smoke to run the SDL3 managed-mixer playback 
 Console.WriteLine("Use --campaign-sdl <installation> <master> <add-on|-> <save|-> [--load] to run the campaign view;");
 Console.WriteLine("--load starts from the save instead of a new campaign.");
 Console.WriteLine("Use --campaign-sdl-smoke <installation> <master> <add-on|-> for an unattended geoscape window run.");
+Console.WriteLine("Prefix --user-folder=<path> to force the folder of options.cfg and the saves; otherwise it is the first usable of the application folder,");
+Console.WriteLine("the per-user data folder's oxce-bai-cs subfolder and ~/.oxce-bai-cs, preferring one that already holds options.cfg.");
 Console.WriteLine("Prefix --input-mode=compatibility to accept malformed mod input like the reference engine;");
 Console.WriteLine("the default --input-mode=strict rejects it.");

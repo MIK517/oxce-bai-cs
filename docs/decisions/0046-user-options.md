@@ -21,7 +21,7 @@ is not reproducible from them, and the options screen of Phase 8 edits them with
   `IUserOptionsStore` with `InMemoryUserOptionsStore` (tests, counts its saves). Gameplay and the engine read a `UserOptions` value
   and never a path or a file.
 - `Oxce.Formats.Yaml` holds the saved form: `UserOptionsFile` (the YAML text) and `FileUserOptionsStore` (a file written
-  atomically through a temporary file, as the save adapter writes saves). The app composes it with `options.cfg` in the user's local application data folder (S18a2).
+  atomically through a temporary file, as the save adapter writes saves). The app composes it with `options.cfg` in the user folder, which is resolved at launch (S18a3, "The user folder" below).
 
 ## The catalog
 
@@ -99,9 +99,52 @@ list (the active mods) is Phase 8's and is not written. The rules follow `Option
   are read from the applied user options; a loaded save keeps its recorded campaign options with the fixed ones over them; a battle
   option the rules model at one value only, and `autoCombat`, set in the applied options refuse the battle as a fixed one does;
 - the oracle `user-options-first-load` captures the reference's block for eight scenarios. The app calls `Apply` after the content loads over
-  `options.cfg` in the user's local application data folder (`oxce-bai-cs`), starts a new campaign with the applied options and gives them to a loaded
+  `options.cfg` in the user folder ("The user folder" below), starts a new campaign with the applied options and gives them to a loaded
   save (`OxceSaveLoadOptions.UserOptions`, set before a saved battle is restored); a host that gives none leaves `CampaignState.UserOptions` null and
-  the battle reads the defaults with the mods' fixed options. Phase 8 owns the options screen and where the folder is chosen.
+  the battle reads the defaults with the mods' fixed options. Phase 8 owns the options screen.
+
+## The user folder (S18a3)
+
+S18a2 fixed `options.cfg` at `%LOCALAPPDATA%/oxce-bai-cs`. The maintainer replaced that on 2026-12-08: the folder of `options.cfg` and of the other
+dynamic user files (the saves) is chosen at launch by `Oxce.Core.Options.UserFolderResolver`, over `IUserFolderFileSystem` (a real
+implementation, `PhysicalUserFolderFileSystem`, in `Oxce.Formats.Yaml`, and a fake in the tests). The candidates, in priority order:
+
+1. the application folder (portable mode);
+2. the platform's per-user data folder in an app-specific subfolder: `%LOCALAPPDATA%\oxce-bai-cs`, `$XDG_DATA_HOME/oxce-bai-cs` or
+   `~/.local/share/oxce-bai-cs`, `~/Library/Application Support/oxce-bai-cs`;
+3. an app-specific subfolder of the home folder, `~/.oxce-bai-cs` (`%USERPROFILE%\.oxce-bai-cs`), never the home folder itself.
+
+A candidate counts only when it can be created and a file written and read in it. The first candidate that already exists wins: for the
+per-user data and home subfolders their folder (`CrossPlatform::folderExists`, as `Options::setFolders` tests it, so a player who deletes `options.cfg`
+to reset the options keeps the saves in that folder), for the application folder, which always exists, `options.cfg`. An existing candidate whose
+folder cannot be written, or whose `options.cfg` cannot be opened for reading and writing, is skipped. With no existing candidate, the first usable one
+wins. A launch argument, `--user-folder=<path>`, forces its folder, created when missing, and is refused
+(`UserFolderUnavailableException`) when it cannot be written, instead of falling back. A base the system does not report (no `LOCALAPPDATA`,
+no home) gives no candidate; the environment is asked first and the runtime's own folder (`Environment.GetFolderPath`, the shell's answer as the
+reference asks it, `getpwuid` for a missing `HOME`) when a variable is unset. With no usable candidate, or a forced path that is invalid or unwritable,
+the app prints the reason (the candidates it tried) and exits with code 2. The saves of a bare file name
+(`--campaign-sdl ... <name>`, not `.` or `..`) go to `<user folder>/<master id>/`, as `Options::getMasterUserFolder` places them (the writer creates
+the folder at the first save; the reference creates it at start-up, `Options.cpp:868-871`, so a `--load` of a bare name before any save is a file-not-found);
+a destination with a directory part is used as given.
+
+Followed from the reference (`Options::setFolders`, `CrossPlatform::findUserFolders`, `Options::loadArgs`): a list of candidates, an existing folder wins
+over a creatable empty one, otherwise the first that can be created (`createFolder`), the old-style home subfolder (`~/.openxcom`), `XDG_DATA_HOME`
+(tested before the macOS fallback, as `CrossPlatform.cpp:412-423` does) with the `~/.local/share` and `~/Library/Application Support` fallbacks, and a
+command-line folder used as given (`-user`). Where the list decides otherwise:
+
+- the reference prefers the last existing candidate (its working directory's `./user/` and the binary's `user/`, the portable mode) and the port the first,
+  the list being in priority order;
+- the application folder is the portable candidate itself, the folder and not a `user/` subfolder of it as the reference has: this is the literal reading
+  of the decision's "the application folder (portable mode)" (items 2 and 3 say "subfolder", item 1 does not), and the maintainer has not been asked
+  whether a `user/` subfolder is meant; the port therefore writes `options.cfg`, the saves and a probe file next to the assemblies when that folder is
+  writable, and its existence test is `options.cfg`, because the folder always exists;
+- the reference's other candidates are not ported: the Documents folder (`Documents/OpenXcom/`), the working directory's `./user/` and `user/` next to
+  the binary, the separate config folder (`findConfigFolder`, `-cfg`), with `options.cfg` living in the user folder;
+- an existing candidate that cannot be written is skipped (the reference would fail at the save), and a forced folder that cannot be written is refused
+  where the reference would use it.
+
+Left to Phase 8 (recorded in `docs/implementation-plan.md`, Phase 8): the `mods` folder the reference creates and scans in the user folder
+(`Options.cpp:1264-1268`, `:956-957`) and the `openxcom.log` it writes there (`:905`).
 
 ## Left to S18b
 

@@ -23,28 +23,29 @@ internal static class CampaignSdlCommand
     /// Mod::loadAll's pass over the user's options (Game::run, Game.cpp:508): the loaded mods' recommended options once, then their fixed ones, each saved to the options file in the
     /// user folder. What it returns is what a new campaign and every battle read (ADR 0046).
     /// </summary>
-    private static UserOptions ApplyUserOptions(Oxce.Mods.Rulesets.Content.RuntimeContent content)
+    private static UserOptions ApplyUserOptions(Oxce.Mods.Rulesets.Content.RuntimeContent content, UserFolderChoice userFolder)
     {
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "oxce-bai-cs", "options.cfg");
+        var path = userFolder.OptionsFilePath;
         var campaign = content.RuntimeRules.Campaign;
         return ModUserOptions.Apply(new FileUserOptionsStore(path), campaign.RecommendedUserOptions, campaign.FixedUserOptions);
     }
 
     public static int Run(
         string installationRoot, string masterId, string addOnId, string destination, InputValidationMode validationMode,
-        bool loadAtStart = false)
+        bool loadAtStart = false, string? userFolderArgument = null)
     {
         if (loadAtStart && destination == "-")
         {
             Console.Error.WriteLine("--load needs a save path.");
             return 2;
         }
+        if (AppUserFolder.Resolve(userFolderArgument) is not { } userFolder) return 2;
         var request = InstallationLoadRequest.ForMasterAndAddOn(
             installationRoot, masterId, addOnId, new ModEngineIdentity("Extended", "8.6.1.0"), validationMode);
         var loaded = InstallationContentLoader.Load(request);
         if (!loaded.IsSuccess) throw new InvalidDataException(loaded.DescribeFailure());
         var content = loaded.Content!;
-        var userOptions = ApplyUserOptions(content);
+        var userOptions = ApplyUserOptions(content, userFolder);
         var startupDiagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) startupDiagnostics.Report(diagnostic);
         var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, startupDiagnostics);
@@ -68,7 +69,9 @@ internal static class CampaignSdlCommand
             Path.Combine(Path.GetFullPath(installationRoot), "extensions"), extensionDiagnostics);
         var extensionSession = extensions.AttachCampaign(campaign, campaign);
         OxceSaveDocument? source = null;
-        var savePath = destination == "-" ? null : Path.GetFullPath(destination);
+        // A bare file name is a save in the master mod's folder of the user folder (Options::getMasterUserFolder); any other path is used as given.
+        var savePath = destination == "-" ? null
+            : userFolder.SavePath(masterId, destination);
         CampaignUiSession session;
         SessionHandle? hostSession = null;
         CampaignSession? hostLoop = null;
@@ -196,14 +199,15 @@ internal static class CampaignSdlCommand
     /// An unattended geoscape window run: a new campaign with its starting base on the first legal
     /// site, then scripted speed, interception, detail and zoom inputs for a few seconds.
     /// </summary>
-    public static int RunSmoke(string installationRoot, string masterId, string addOnId, InputValidationMode validationMode)
+    public static int RunSmoke(string installationRoot, string masterId, string addOnId, InputValidationMode validationMode, string? userFolderArgument = null)
     {
+        if (AppUserFolder.Resolve(userFolderArgument) is not { } userFolder) return 2;
         var request = InstallationLoadRequest.ForMasterAndAddOn(
             installationRoot, masterId, addOnId, new ModEngineIdentity("Extended", "8.6.1.0"), validationMode);
         var loaded = InstallationContentLoader.Load(request);
         if (!loaded.IsSuccess) throw new InvalidDataException(loaded.DescribeFailure());
         var content = loaded.Content!;
-        var userOptions = ApplyUserOptions(content);
+        var userOptions = ApplyUserOptions(content, userFolder);
         var diagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
         var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, diagnostics);

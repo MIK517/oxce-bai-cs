@@ -256,4 +256,27 @@ public sealed class UserOptionsTests : IDisposable
         Assert.Equal(2, store.SaveCount);
         Assert.True(store.Load().RecommendedOptionsWereSet);
     }
+
+    [Fact]
+    public void ThePhysicalUserFolderFileSystemCreatesAFolderAndLeavesNoProbeAndRefusesAFileInTheWay()
+    {
+        var files = new PhysicalUserFolderFileSystem();
+        var nested = Path.Combine(_folder, "a", "b");
+        var blocker0 = Path.Combine(_folder, "absent");
+        Assert.True(files.TryEnsureWritableFolder(nested));
+        Assert.Empty(Directory.GetFileSystemEntries(nested));
+        Assert.False(files.FileExists(Path.Combine(nested, "options.cfg")));
+        File.WriteAllText(Path.Combine(nested, "options.cfg"), "options: {}");
+        Assert.True(files.FileExists(Path.Combine(nested, "options.cfg")));
+        Assert.True(files.FolderExists(nested));
+        Assert.False(files.FolderExists(blocker0));
+        Assert.True(files.CanReadWriteFile(Path.Combine(nested, "options.cfg")));
+        File.SetAttributes(Path.Combine(nested, "options.cfg"), FileAttributes.ReadOnly);
+        Assert.False(files.CanReadWriteFile(Path.Combine(nested, "options.cfg")));
+        File.SetAttributes(Path.Combine(nested, "options.cfg"), FileAttributes.Normal);
+        var blocker = Path.Combine(_folder, "blocker");
+        File.WriteAllText(blocker, "x");
+        Assert.False(files.TryEnsureWritableFolder(blocker));
+        Assert.False(files.TryEnsureWritableFolder(Path.Combine(blocker, "child")));
+    }
 }

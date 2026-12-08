@@ -334,6 +334,8 @@ Deliverables:
   touch/controller support if retained, accessibility and high-DPI behavior.
 - Packaging, data discovery, portable mode, crash reporting, localization, updater
   strategy, and migration documentation.
+- The user folder's `mods` folder (scanned for mods) and log file, which the reference creates beside `options.cfg`
+  (`Options.cpp:1264-1268`, `:956-957`, `:905`); Phase 7 resolves the folder only (ADR 0046).
 - Close every remaining rule, script, asset, save, and gameplay matrix entry.
 
 ## Phase 9 — Compatibility hardening and release

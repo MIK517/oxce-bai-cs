@@ -135,3 +135,50 @@ public sealed class FileUserOptionsStore : IUserOptionsStore
         }
     }
 }
+
+/// <summary>The real file system for <see cref="UserFolderResolver"/>: a folder is usable when it can be created and a probe file written and read back in it.</summary>
+public sealed class PhysicalUserFolderFileSystem : IUserFolderFileSystem
+{
+    /// <inheritdoc />
+    public bool FileExists(string path) => File.Exists(path);
+
+    /// <inheritdoc />
+    public bool FolderExists(string path) => Directory.Exists(path);
+
+    /// <inheritdoc />
+    public bool CanReadWriteFile(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TryEnsureWritableFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            var probe = Path.Combine(path, $".write-probe-{Guid.NewGuid():N}.tmp");
+            File.WriteAllText(probe, "ok");
+            try
+            {
+                return File.ReadAllText(probe) == "ok";
+            }
+            finally
+            {
+                File.Delete(probe);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
+    }
+}

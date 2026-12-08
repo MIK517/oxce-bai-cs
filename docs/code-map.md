@@ -12,8 +12,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | Project | Files | References |
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
-| [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
-| [Oxce.Core](#oxcecore) | 14 | - |
+| [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
+| [Oxce.Core](#oxcecore) | 15 | - |
 | [Oxce.Engine](#oxceengine) | 49 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 436 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 119 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -61,14 +61,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.App
 
-`src/Oxce.App` - 3 files. No public API; top-level types:
+`src/Oxce.App` - 4 files. No public API; top-level types:
 
+- `AppUserFolder` (internal class) [AppUserFolder.cs](../src/Oxce.App/AppUserFolder.cs) - The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.
 - `CampaignSdlCommand` (internal class) [CampaignSdlCommand.cs](../src/Oxce.App/CampaignSdlCommand.cs)
 - `CampaignUiAssets` (internal record) [CampaignUiAssets.cs](../src/Oxce.App/CampaignUiAssets.cs)
 
 ## Oxce.Core
 
-`src/Oxce.Core` - 14 files.
+`src/Oxce.Core` - 15 files.
 
 ### `Oxce.Core`
 
@@ -103,6 +104,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IUserOptionsStore` (interface) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - Where the user's options persist.
 - `InMemoryUserOptionsStore` (class) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - A store that keeps its options in memory and counts its saves.
 - `ModUserOptions` (class) [ModUserOptions.cs](../src/Oxce.Core/Options/ModUserOptions.cs) - What the loaded mods do to the user's options once the content has loaded (`Mod::loadAll`, `Mod.cpp:2443-2479`): the recommended options...
+- `IUserFolderFileSystem` (interface) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The file system questions the user folder's resolution asks, so that a test can answer them without touching a real folder (ADR 0046).
+- `UserFolderPlatform` (enum) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The operating system family the user folder's candidates follow.
+- `UserFolderEnvironment` (record) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The places the candidates are built from: the application's folder, the platform's per-user data folder and the home folder.
+- `UserFolderSource` (enum) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - Why a folder was chosen.
+- `UserFolderChoice` (record) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The resolved user folder, which holds `options.cfg` and the saves, and why it was chosen.
+- `UserFolderUnavailableException` (class) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - No candidate folder could be created and written, or the one a launch argument forced could not.
+- `UserFolderResolver` (class) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - Where `options.cfg` and the other dynamic user files live, chosen at launch (maintainer decision, 2026-12-08; ADR 0046).
 - `UserOptionCatalog` (class) [UserOptionCatalog.Entries.cs](../src/Oxce.Core/Options/UserOptionCatalog.Entries.cs)
 - `UserOptionCatalog` (class) [UserOptionCatalog.cs](../src/Oxce.Core/Options/UserOptionCatalog.cs) - The catalog of user options the port holds: every option the reference registers (the table of `UserOptionCatalog.Entries.cs`, checked ag...
 - `UserOptionType` (enum) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - The value type of a user option (`OptionType`, `OptionInfo.h:28`).
@@ -362,6 +370,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `UserOptionsFile` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The saved form of `UserOptions`: a YAML file with an `options` map, as the reference's `options.cfg` has (`Options::load`, `Options::save...
 - `FileUserOptionsStore` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - A store that keeps the options in a YAML file (`UserOptionsFile`), written atomically.
+- `PhysicalUserFolderFileSystem` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The real file system for `UserFolderResolver`: a folder is usable when it can be created and a probe file written and read back in it.
 - `YamlCompatibilityReader` (class) [YamlCompatibilityReader.cs](../src/Oxce.Formats/Yaml/YamlCompatibilityReader.cs)
 - `YamlCompatibilityWriter` (class) [YamlCompatibilityWriter.cs](../src/Oxce.Formats/Yaml/YamlCompatibilityWriter.cs)
 - `YamlFormatException` (class) [YamlFormatException.cs](../src/Oxce.Formats/Yaml/YamlFormatException.cs)
@@ -1973,7 +1982,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 119 files.
+`tests/Oxce.UnitTests` - 120 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -1993,12 +2002,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>118 test classes</summary>
+<details><summary>119 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
 - `DiagnosticTests` ([DiagnosticTests.cs](../tests/Oxce.UnitTests/Core/DiagnosticTests.cs))
 - `Position3Tests` ([Position3Tests.cs](../tests/Oxce.UnitTests/Core/Position3Tests.cs))
+- `UserFolderResolverTests` ([UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs))
 - `CampaignLogisticsClientTests` ([CampaignLogisticsClientTests.cs](../tests/Oxce.UnitTests/Engine/CampaignLogisticsClientTests.cs))
 - `FixedStepSchedulerTests` ([FixedStepSchedulerTests.cs](../tests/Oxce.UnitTests/Engine/FixedStepSchedulerTests.cs))
 - `GeoscapeAssetsTests` ([GeoscapeAssetsTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeAssetsTests.cs))
@@ -2300,6 +2310,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TypedRuleReplayFixtureTests.ProbeBuilder` (private class) [TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)
 - `TypedRuleReplayFixtureTests.ProbeRule` (private record) [TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)
 - `VirtualFileCatalogFixtureTests.FixtureRow` (private record) [VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)
+- `UserFolderResolverTests.FakeFileSystem` (private class) [UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs)
 - `ScriptedLoopClientTests.Recorder` (private class) [ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs)
 - `CampaignSessionRunTests.Recorder` (private class) [CampaignSessionRunTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionRunTests.cs)
 - `CampaignSessionTests.Recorder` (private class) [CampaignSessionTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionTests.cs)
