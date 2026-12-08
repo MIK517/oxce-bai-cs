@@ -13,11 +13,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
-| [Oxce.Core](#oxcecore) | 8 | - |
+| [Oxce.Core](#oxcecore) | 13 | - |
 | [Oxce.Engine](#oxceengine) | 49 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
-| [Oxce.Formats](#oxceformats) | 35 | Core |
+| [Oxce.Formats](#oxceformats) | 36 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 341 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
@@ -25,9 +25,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 434 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 435 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 119 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -68,7 +68,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Core
 
-`src/Oxce.Core` - 8 files.
+`src/Oxce.Core` - 13 files.
 
 ### `Oxce.Core`
 
@@ -97,6 +97,17 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Core.Graphics`
 
 - `Rgba32` (record struct) [Rgba32.cs](../src/Oxce.Core/Graphics/Rgba32.cs)
+
+### `Oxce.Core.Options`
+
+- `IUserOptionsStore` (interface) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - Where the user's options persist.
+- `InMemoryUserOptionsStore` (class) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - A store that keeps its options in memory and counts its saves.
+- `UserOptionCatalog` (class) [UserOptionCatalog.Entries.cs](../src/Oxce.Core/Options/UserOptionCatalog.Entries.cs)
+- `UserOptionCatalog` (class) [UserOptionCatalog.cs](../src/Oxce.Core/Options/UserOptionCatalog.cs) - The catalog of user options the port holds: every option the reference registers (the table of `UserOptionCatalog.Entries.cs`, checked ag...
+- `UserOptionType` (enum) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - The value type of a user option (`OptionType`, `OptionInfo.h:28`).
+- `UserOptionOwner` (enum) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - The part of the program that owns a user option (`OptionOwner`); the reference's forks add their own.
+- `UserOptionInfo` (record) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - One user option of the catalog: the key it is saved under, its type, its default as text, and the language ids of its category and descri...
+- `UserOptions` (class) [UserOptions.cs](../src/Oxce.Core/Options/UserOptions.cs) - The user's options: one text value for every option of `UserOptionCatalog`, and the saved entries the catalog does not know, kept so that...
 
 ### `Oxce.Core.Random`
 
@@ -281,7 +292,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Formats
 
-`src/Oxce.Formats` - 35 files.
+`src/Oxce.Formats` - 36 files.
 
 ### `Oxce.Formats`
 
@@ -348,6 +359,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Formats.Yaml`
 
+- `UserOptionsFile` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The saved form of `UserOptions`: a YAML file with an `options` map, as the reference's `options.cfg` has (`Options::load`, `Options::save...
+- `FileUserOptionsStore` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - A store that keeps the options in a YAML file (`UserOptionsFile`), written atomically.
 - `YamlCompatibilityReader` (class) [YamlCompatibilityReader.cs](../src/Oxce.Formats/Yaml/YamlCompatibilityReader.cs)
 - `YamlCompatibilityWriter` (class) [YamlCompatibilityWriter.cs](../src/Oxce.Formats/Yaml/YamlCompatibilityWriter.cs)
 - `YamlFormatException` (class) [YamlFormatException.cs](../src/Oxce.Formats/Yaml/YamlFormatException.cs)
@@ -1501,7 +1514,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 434 files.
+`tests/Oxce.CompatibilityTests` - 435 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1518,7 +1531,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>423 test classes</summary>
+<details><summary>424 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1938,6 +1951,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs))
 - `TerrainMapRouteFixtureTests` ([TerrainMapRouteFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainMapRouteFixtureTests.cs))
 - `TypedRuleReplayFixtureTests` ([TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs))
+- `UserOptionCatalogTests` ([UserOptionCatalogTests.cs](../tests/Oxce.CompatibilityTests/UserOptionCatalogTests.cs))
 - `VirtualFileCatalogFixtureTests` ([VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs))
 - `WaveImaAdpcmFixtureTests` ([WaveImaAdpcmFixtureTests.cs](../tests/Oxce.CompatibilityTests/WaveImaAdpcmFixtureTests.cs))
 - `WaveMicrosoftAdpcmFixtureTests` ([WaveMicrosoftAdpcmFixtureTests.cs](../tests/Oxce.CompatibilityTests/WaveMicrosoftAdpcmFixtureTests.cs))
@@ -1957,7 +1971,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 118 files.
+`tests/Oxce.UnitTests` - 119 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -1977,7 +1991,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>117 test classes</summary>
+<details><summary>118 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2013,6 +2027,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IndexedPngCodecTests` ([IndexedPngCodecTests.cs](../tests/Oxce.UnitTests/Formats/IndexedPngCodecTests.cs))
 - `TerrainDataCodecTests` ([TerrainDataCodecTests.cs](../tests/Oxce.UnitTests/Formats/TerrainDataCodecTests.cs))
 - `TerrainMapCodecTests` ([TerrainMapCodecTests.cs](../tests/Oxce.UnitTests/Formats/TerrainMapCodecTests.cs))
+- `UserOptionsTests` ([UserOptionsTests.cs](../tests/Oxce.UnitTests/Formats/UserOptionsTests.cs))
 - `WaveImaAdpcmCodecTests` ([WaveImaAdpcmCodecTests.cs](../tests/Oxce.UnitTests/Formats/WaveImaAdpcmCodecTests.cs))
 - `WaveMicrosoftAdpcmCodecTests` ([WaveMicrosoftAdpcmCodecTests.cs](../tests/Oxce.UnitTests/Formats/WaveMicrosoftAdpcmCodecTests.cs))
 - `WavePcmCodecTests` ([WavePcmCodecTests.cs](../tests/Oxce.UnitTests/Formats/WavePcmCodecTests.cs))
@@ -2394,6 +2409,7 @@ A test is listed when it names the manifest id or its expected file.
 | [terrain-deployment-rules](../fixtures/manifests/terrain-deployment-rules.json) | cpp-reference | `mods/terrain-deployment-rules.expected.json` | `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs)) |
 | [terrain-map-route](../fixtures/manifests/terrain-map-route.json) | cpp-reference | `terrain/map-route.expected.json` | `TerrainMapRouteFixtureTests` ([TerrainMapRouteFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainMapRouteFixtureTests.cs)) |
 | [typed-rule-replay](../fixtures/manifests/typed-rule-replay.json) | cpp-reference | `mods/typed-rule-replay.expected.json` | `TypedRuleReplayFixtureTests` ([TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)) |
+| [user-options](../fixtures/manifests/user-options.json) | cpp-reference | `platform/user-options.expected.json` | `UserOptionCatalogTests` ([UserOptionCatalogTests.cs](../tests/Oxce.CompatibilityTests/UserOptionCatalogTests.cs)) |
 | [vfs-layered-catalog](../fixtures/manifests/vfs-layered-catalog.json) | cpp-reference | `vfs/layered-catalog.expected.json` | `VirtualFileCatalogFixtureTests` ([VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)) |
 | [vfs-unicode-canonicalization](../fixtures/manifests/vfs-unicode-canonicalization.json) | cpp-reference | `vfs/unicode-paths.expected.json` | `VirtualFileCatalogFixtureTests` ([VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)) |
 | [wave-ima-adpcm](../fixtures/manifests/wave-ima-adpcm.json) | cpp-reference | `audio/wave-ima-adpcm.expected.json` | `WaveImaAdpcmFixtureTests` ([WaveImaAdpcmFixtureTests.cs](../tests/Oxce.CompatibilityTests/WaveImaAdpcmFixtureTests.cs)) |

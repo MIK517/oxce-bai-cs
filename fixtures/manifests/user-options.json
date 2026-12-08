@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "user-options",
+  "description": "The reference's user option catalog: every OptionInfo registered by Options::create (id, owner, type, default, category, description) on desktop Windows; the method bodies are inserted verbatim over a recording OptionInfo.",
+  "reference": {
+    "kind": "cpp-reference",
+    "repository": "oxce-bai",
+    "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
+    "buildOptions": {
+      "sources": "Options.cpp createOptionsOXC/createAdvancedOptionsOXC/createControlsOXC/createOptionsOXCE/createAdvancedOptionsOXCE/createControlsOXCE/createOptionsOTHER/createAdvancedOptionsOTHER/createControlsOTHER; Options.inc.h; the enums of Options.h; deps/include/SDL/SDL_keysym.h",
+      "probe": "fixtures/reference-probes/platform/user_options_probe.cpp",
+      "capture": "tools/capture-user-options-reference.ps1",
+      "compiler": "MSVC x64 /std:c++20; _WIN32 defined, __MOBILE__, __MORPHOS__, DINGOO and __APPLE__ not defined"
+    }
+  },
+  "inputs": [
+    {
+      "path": "fixtures/reference-probes/platform/user_options_probe.cpp",
+      "size": 3425,
+      "sha256": "fc197ba542d901dc79cc2954959f8b1911cf69058dbf31f0dd89f592d78ff78b"
+    },
+    {
+      "path": "tools/capture-user-options-reference.ps1",
+      "size": 3615,
+      "sha256": "0d9b63772056736f0ec23738d0f767e354062f26c6bbdd614a02dbfbe061c821"
+    }
+  ],
+  "normalization": ["canonical-json-v1"],
+  "expected": "fixtures/expected/platform/user-options.expected.json"
+}
