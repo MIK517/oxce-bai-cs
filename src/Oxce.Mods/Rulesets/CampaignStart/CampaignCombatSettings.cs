@@ -31,6 +31,9 @@ public sealed record CampaignCombatSettings
     public int CloseQuartersEnergyCostGlobal { get; init; } = 8;
     public int CloseQuartersSneakUpGlobal { get; init; }
 
+    /// <summary><c>Mod::AccuracyModConfig::peekDistance</c> (<c>realisticAccuracy.peekDistance</c>, 25): a line that ends this many voxels from its origin is a peek past cover and does not count against the exposure.</summary>
+    public int PeekDistance { get; init; } = 25;
+
     /// <summary>
     /// Mod::getHitChancesTable by unit size: 40 distances of 61 accuracies (0 to 120 percent, step 2) each. A table entry without a
     /// <c>unitSize</c> or with another number of values is skipped (the reference logs it).

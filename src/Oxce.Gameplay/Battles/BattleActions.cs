@@ -65,11 +65,20 @@ internal sealed record BattleOptions
     /// <summary><c>Options::strafe</c> (off): a brutal unit that has the energy for it runs (<c>AIModule::wantToRun</c>).</summary>
     public bool Strafe { get; init; }
 
-    /// <summary><c>Options::battleRealisticAccuracy</c> (off): read only by <c>TileEngine::visible</c> and <c>getSightOriginVoxel</c> (S19a2); a battle played under it stays refused (<see cref="UnportedOption"/>).</summary>
+    /// <summary><c>Options::battleRealisticAccuracy</c> (off): read by <c>TileEngine::visible</c>, <c>getSightOriginVoxel</c> (S19a2), <c>getOriginVoxel</c> and the cursor (S19b3); a battle played under it stays refused (<see cref="UnportedOption"/>).</summary>
     public bool RealisticAccuracy { get; init; }
 
-    /// <summary><c>Options::oxceEnableOffCentreShooting</c> (off): with the realistic accuracy, a unit that does not see a target from its eye looks from its left and right (<c>TileEngine::visible</c>); read only there.</summary>
+    /// <summary><c>Options::oxceEnableOffCentreShooting</c> (off): with the realistic accuracy, a unit that does not see a target from its eye looks from its left and right (<c>TileEngine::visible</c>), and the cursor takes the origin of the three that exposes most voxels of a target unit (<c>Map::drawTerrain</c>, S19b3); the origin's left and right shifts are the realistic ones.</summary>
     public bool OffCentreShooting { get; init; }
+
+    /// <summary><c>Options::battleRealisticImprovedAimed</c> (on): with the realistic accuracy, a shot of more than 100 accuracy (not a shotgun's or an arcing one) adds half of the excess to its chance to hit (<c>Map::drawTerrain</c>'s cursor).</summary>
+    public bool RealisticImprovedAimed { get; init; } = true;
+
+    /// <summary><c>Options::battleRealisticImprovedLof</c> (off): with the realistic accuracy, a small unit shoots from its eyes level whatever its action (<c>TileEngine::getOriginVoxel</c>).</summary>
+    public bool RealisticImprovedLof { get; init; }
+
+    /// <summary><c>Options::battleRealisticCoverEfficiency</c> (3, an index 0 to 4 into <see cref="Oxce.Gameplay.Battles.BattleSight.CoverEfficiency"/>): how much a target's cover lowers the realistic accuracy.</summary>
+    public int RealisticCoverEfficiency { get; init; } = 3;
 
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
@@ -157,6 +166,9 @@ internal sealed record BattleOptions
                 "strafe" => options with { Strafe = Flag(text) },
                 "battleRealisticAccuracy" => options with { RealisticAccuracy = Flag(text) },
                 "oxceEnableOffCentreShooting" => options with { OffCentreShooting = Flag(text) },
+                "battleRealisticImprovedAimed" => options with { RealisticImprovedAimed = Flag(text) },
+                "battleRealisticImprovedLof" => options with { RealisticImprovedLof = Flag(text) },
+                "battleRealisticCoverEfficiency" => options with { RealisticCoverEfficiency = Number(text) },
                 "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
                 "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
                 "aiCheatMode" => options with { AiCheatMode = Number(text) },

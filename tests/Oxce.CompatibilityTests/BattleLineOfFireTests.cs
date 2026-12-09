@@ -33,7 +33,7 @@ public sealed class BattleLineOfFireTests
     };
 
     /// <summary>The soldier's own gear is replaced by a GUN in the right hand (a loaded clip) and, if asked, a GRENADE in the left.</summary>
-    private static (Arena Arena, BattleItem Gun, BattleItem? Grenade) Armed(int distance = 5, string gun = "", string grenade = "", string global = "", string clip = "",
+    internal static (Arena Arena, BattleItem Gun, BattleItem? Grenade) Armed(int distance = 5, string gun = "", string grenade = "", string global = "", string clip = "",
         bool leftHand = false, string alienExtra = "", string soldierExtra = "", Func<string, string>? more = null)
     {
         var edit = Edit(gun, grenade, global, clip);

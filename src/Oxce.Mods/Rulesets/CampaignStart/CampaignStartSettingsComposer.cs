@@ -243,6 +243,8 @@ internal static class CampaignStartSettingsComposer
                 ManaUnlockResearch = Read(manaSettings, "unlockResearch", combat.ManaUnlockResearch),
             };
         }
+        if (root.TryGet("realisticAccuracy", out var realistic) && realistic is YamlMappingNode realisticSettings)
+            combat = combat with { PeekDistance = Read(realisticSettings, "peekDistance", combat.PeekDistance) };
         return root.TryGet("hitChancesTable", out var table) ? combat with { HitChancesTable = ReadHitChances(table!) } : combat;
     }
 

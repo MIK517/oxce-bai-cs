@@ -222,11 +222,11 @@ std::string menuRecord(BattleAction &action, std::vector<BattleActionType> *aime
 	return out.str();
 }
 
-// The aim at a tile (S19b2): the number the cursor of Map::drawTerrain shows (Map.cpp:1409-1504) for the weapon's action at the tile, with the classic accuracy
-// (battleRealisticAccuracy off); the realistic cursor (Map.cpp:1506 on) is not recorded (the record's "cursor" says which one the options select). The cursor's own
+// The aim at a tile (S19b2, S19b3): the number the cursor of Map::drawTerrain shows for the weapon's action at the tile: the classic cursor (Map.cpp:1409-1504,
+// battleRealisticAccuracy off) or the realistic one (Map.cpp:1506-1683, on; the record's "cursor" says which one the options select). The cursor's own
 // code reads the draw state, so its arithmetic is repeated here from the reference's own functions, step by step. Left out, as no part of the number: the debug mode
-// (Map.cpp:1414 also takes a unit that is not visible in it; the harness's battle is never in it), the Ctrl key (never pressed headless), and the conditions that only
-// decide whether the number is drawn (_showInfoOnCursor, oxceDisableInfoOnThrowCursor).
+// (Map.cpp:1414 also takes a unit that is not visible in it; the harness's battle is never in it), the Ctrl key (never pressed headless), the cursor's caches, and the
+// conditions that only decide whether the number is drawn (_showInfoOnCursor, oxceDisableInfoOnThrowCursor) and its colour.
 int classicCursor(SavedBattleGame *battle, BattleAction &action, Tile *tile)
 {
 	const RuleItem *weapon = action.weapon->getRules();
@@ -254,6 +254,99 @@ int classicCursor(SavedBattleGame *battle, BattleAction &action, Tile *tile)
 	return accuracy;
 }
 
+// The realistic cursor's number (Map.cpp:1506-1683): 0 for the shooter's own tile, where the cursor shows nothing.
+int realisticCursor(SavedBattleGame *battle, BattleAction &action, Tile *tile)
+{
+	const RuleItem *weapon = action.weapon->getRules();
+	Mod *mod = oracleGame->getMod();
+	BattleUnit *unit = tile->getUnit();
+	BattleUnit *shooterUnit = action.actor;
+	if (unit && unit == shooterUnit) return 0;
+	int targetSize = 1;
+	if (unit && unit->getVisible()) targetSize = unit->getArmor()->getSize();
+	auto attack = BattleActionAttack::GetBeforeShoot(action);
+	const Mod::AccuracyModConfig *AccuracyMod = mod->getAccuracyModConfig();
+	auto *ammo = attack.damage_item;
+	const RuleItem *ammoRule = (ammo != nullptr) ? ammo->getRules() : nullptr;
+	bool isShotgun = ammoRule && ammoRule->getShotgunPellets() != 0 && ammoRule->getDamageType()->isDirect();
+	bool isArcingShot = action.weapon->getArcingShot(action.type);
+	bool isSpray = action.sprayTargeting;
+	bool disableRA = isShotgun || isArcingShot || isSpray;
+	double maxExposure = 0.0;
+	int maxVoxels = 0;
+	int distanceVoxels = 0;
+	Tile *targetTile = nullptr;
+	std::vector<Position> exposedVoxels;
+	if (unit && unit->getVisible())
+	{
+		targetSize = unit->getArmor()->getSize();
+		targetTile = unit->getTile();
+		action.target = unit->getPosition();
+		Position selectedOrigin = TileEngine::invalid;
+		std::vector<BattleActionOrigin> originTypes;
+		originTypes.push_back(BattleActionOrigin::CENTRE);
+		if (Options::oxceEnableOffCentreShooting)
+		{
+			originTypes.push_back(BattleActionOrigin::LEFT);
+			originTypes.push_back(BattleActionOrigin::RIGHT);
+		}
+		for (const auto &relPos : originTypes)
+		{
+			exposedVoxels.clear();
+			action.relativeOrigin = relPos;
+			Position origin = battle->getTileEngine()->getOriginVoxel(action, shooterUnit->getTile());
+			double exposure = battle->getTileEngine()->checkVoxelExposure(&origin, targetTile, shooterUnit, false, &exposedVoxels, nullptr, false);
+			if (relPos == BattleActionOrigin::CENTRE || (int)exposedVoxels.size() > maxVoxels)
+			{
+				selectedOrigin = origin;
+				maxVoxels = exposedVoxels.size();
+				maxExposure = exposure;
+			}
+		}
+		action.relativeOrigin = BattleActionOrigin::CENTRE;
+		distanceVoxels = unit->distance3dToPositionPrecise(selectedOrigin) - shooterUnit->getRadiusVoxels();
+	}
+	else
+	{
+		action.relativeOrigin = BattleActionOrigin::CENTRE;
+		action.target = tile->getPosition();
+		Position targetPos = action.target.toVoxel();
+		Position origin = battle->getTileEngine()->getOriginVoxel(action, shooterUnit->getTile());
+		targetTile = battle->getTile(action.target);
+		bool isPlayer = (shooterUnit->getFaction() == FACTION_PLAYER);
+		targetPos = battle->getTileEngine()->adjustTargetVoxelFromTileType(&origin, targetTile, shooterUnit, isPlayer);
+		distanceVoxels = Position::distance(origin, targetPos) - shooterUnit->getRadiusVoxels();
+	}
+	double accuracy = static_cast<double>(BattleUnit::getFiringAccuracy(attack, mod));
+	double distanceFloat = (double)distanceVoxels / Position::TileXY;
+	int upperLimit, lowerLimit;
+	int dropoff = weapon->calculateLimits(upperLimit, lowerLimit, battle->getDepth(), action.type);
+	if (distanceFloat > upperLimit) accuracy -= (distanceFloat - upperLimit) * dropoff;
+	else if (distanceFloat < lowerLimit) accuracy -= (lowerLimit - distanceFloat) * dropoff;
+	int noLOSAccuracyPenalty = weapon->getNoLOSAccuracyPenalty(mod);
+	if (noLOSAccuracyPenalty != -1)
+	{
+		bool hasLOS = (unit && unit->getVisible()) ? battle->getTileEngine()->visible(action.actor, tile) : battle->getTileEngine()->isTileInLOS(&action, tile, false);
+		if (!hasLOS) accuracy *= (double)noLOSAccuracyPenalty / 100.0;
+	}
+	int snipingBonus = (round(accuracy) > 100 ? round((accuracy - 100) / 2) : 0);
+	bool isSniperShot = (snipingBonus > 0 && !disableRA);
+	bool coverHasEffect = AccuracyMod->coverEfficiency[(int)Options::battleRealisticCoverEfficiency];
+	if (unit && maxVoxels > 0 && coverHasEffect && !disableRA)
+	{
+		double coverEfficiencyCoeff = AccuracyMod->coverEfficiency[(int)Options::battleRealisticCoverEfficiency] / 100.0;
+		accuracy = accuracy * coverEfficiencyCoeff * maxExposure + accuracy * (1.0 - coverEfficiencyCoeff);
+	}
+	int accuracyInteger = round(accuracy);
+	int distance = round(distanceFloat);
+	if (distance < 1) distance = 1;
+	accuracyInteger = Projectile::getHitChance(distance, accuracyInteger, mod->getHitChancesTable(targetSize));
+	if (Options::battleRealisticImprovedAimed && isSniperShot) accuracyInteger += snipingBonus;
+	int distanceSq = action.actor->distance3dToPositionSq(tile->getPosition());
+	if (weapon->isOutOfRange(distanceSq)) accuracyInteger = 0;
+	return accuracyInteger;
+}
+
 std::string aimRecord(SavedBattleGame *battle, BattleUnit *unit, BattleItem *weapon, const std::vector<BattleActionType> &types, const std::vector<Position> &targets)
 {
 	std::ostringstream out;
@@ -270,7 +363,7 @@ std::string aimRecord(SavedBattleGame *battle, BattleUnit *unit, BattleItem *wea
 			action.weapon = weapon;
 			action.type = type;
 			action.target = position;
-			out << (first ? "" : ",") << "[" << static_cast<int>(type) << "," << battle->getTileIndex(position) << "," << classicCursor(battle, action, tile) << "]";
+			out << (first ? "" : ",") << "[" << static_cast<int>(type) << "," << battle->getTileIndex(position) << "," << (Options::battleRealisticAccuracy ? realisticCursor(battle, action, tile) : classicCursor(battle, action, tile)) << "]";
 			first = false;
 		}
 	}
@@ -413,7 +506,7 @@ std::string legalRecord(SavedBattleGame *battle)
 			std::string menu = menuRecord(action, &aimed);
 			out << (firstHand ? "" : ",") << "{\"hand\":" << (hand == 0 ? "\"right\"" : "\"left\"") << ",\"item\":" << weapon->getId() << ",\"menu\":" << menu
 				<< ",\"cursor\":" << (Options::battleRealisticAccuracy ? "\"realistic\"" : "\"classic\"") << ",\"aims\":"
-				<< (Options::battleRealisticAccuracy ? "[]" : aimRecord(battle, unit, weapon, aimed, aimTargets)) << "}";
+				<< aimRecord(battle, unit, weapon, aimed, aimTargets) << "}";
 			firstHand = false;
 		}
 		out << "],\"skills\":" << (unit->getGeoscapeSoldier() ? skillRecord(unit) : "[]") << "}";

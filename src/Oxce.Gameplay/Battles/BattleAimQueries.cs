@@ -235,6 +235,94 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
+    /// The number <c>Map::drawTerrain</c>'s cursor shows under <c>battleRealisticAccuracy</c> (the accuracy before the table, the chance to hit): the accuracy less its dropoff by the
+    /// distance in tiles to the target's nearest voxel (a unit the player sees: from the best of the centre, left and right origins under <c>oxceEnableOffCentreShooting</c> by the
+    /// voxels exposed, else the point of the tile a shot would aim at), times the no line of sight penalty, scaled by the exposure of the target unit with the cover efficiency (not for a
+    /// shotgun or an arcing shot; the reference's spray exception is S19b4's, the port's aim has no spray state), through the hit chance table of the target's size, plus half of an excess above 100 (<c>battleRealisticImprovedAimed</c>), 0 out of range. A
+    /// shot at the shooter's own tile shows nothing (0).
+    /// </summary>
+    private (int Accuracy, int HitChance) RealisticCursor(BattleUnit shooter, BattleItem weapon, BattleActionType type, BattlePosition target, BattleUnit? unitOnTile, BattleSight sight, int distanceSquared)
+    {
+        if (unitOnTile == shooter) return (0, 0);
+        var damageItem = weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.PsiAmpBattleType ? weapon : AmmoForActionType(weapon, type);
+        var disableRealistic = damageItem is { } ammo && ammo.BattleRule.Combat.ShotgunPellets != 0 && ammo.Rule.Damage.IsDirect || ArcingShot(weapon, type);
+        var targetTile = Map.TileIndex(target);
+        var cursor = new BattleAimAction(shooter, type, weapon, target);
+        var visible = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules);
+        var targetSize = 1;
+        var maxVoxels = 0;
+        var maxExposure = 0.0;
+        int distanceVoxels;
+        if (visible)
+        {
+            targetSize = unitOnTile!.ArmorSize;
+            var targetTileOfUnit = Map.TileIndex(unitOnTile.RequiredPosition);
+            cursor.Target = unitOnTile.RequiredPosition; // the direction of the origin is taken from it
+            var selectedOrigin = default(BattlePosition);
+            var origins = Options.OffCentreShooting ? CentreLeftRight : CentreOnly;
+            var exposed = new List<BattlePosition>();
+            foreach (var relative in origins)
+            {
+                exposed.Clear();
+                cursor.RelativeOrigin = relative;
+                var origin = sight.OriginVoxel(cursor);
+                var exposure = sight.CheckVoxelExposure(origin, targetTileOfUnit, shooter, exposed, false);
+                // The centre's values are kept, and better ones of a shifted origin overwrite them.
+                if (relative == BattleActionOrigin.Centre || exposed.Count > maxVoxels) (selectedOrigin, maxVoxels, maxExposure) = (origin, exposed.Count, exposure);
+            }
+            distanceVoxels = sight.DistanceToPositionPrecise(unitOnTile, selectedOrigin) - shooter.RadiusVoxels(RequiredRules);
+        }
+        else
+        {
+            cursor.Target = target;
+            var origin = sight.OriginVoxel(cursor);
+            var targetVoxel = sight.AdjustTargetVoxelFromTileType(origin, targetTile, shooter);
+            // (Position::distance is a float, and the difference truncates into an int.)
+            distanceVoxels = (int)((float)Math.Sqrt(VoxelDistanceSquared(origin, targetVoxel)) - shooter.RadiusVoxels(RequiredRules));
+        }
+
+        double accuracy = FiringAccuracy(shooter, weapon, type);
+        var distanceFloat = (double)distanceVoxels / BattleGeometry.VoxelsPerTile;
+        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
+        if (distanceFloat > upperLimit) accuracy -= (distanceFloat - upperLimit) * dropoff;
+        else if (distanceFloat < lowerLimit) accuracy -= (lowerLimit - distanceFloat) * dropoff;
+        var noLosPenalty = weapon.BattleRule.Combat.NoLosAccuracyPenalty;
+        if (noLosPenalty != -1)
+        {
+            var hasLos = visible ? sight.Visible(shooter, targetTile) : sight.IsTileInLos(cursor, targetTile, false);
+            if (!hasLos) accuracy *= noLosPenalty / 100.0;
+        }
+        var sniping = Round(accuracy) > 100 ? Round((accuracy - 100) / 2) : 0;
+        var sniperShot = sniping > 0 && !disableRealistic;
+        var coverEfficiency = BattleSight.CoverEfficiency[Math.Clamp(Options.RealisticCoverEfficiency, 0, BattleSight.CoverEfficiency.Length - 1)];
+        if (unitOnTile is not null && maxVoxels > 0 && coverEfficiency != 0 && !disableRealistic)
+        {
+            var coefficient = coverEfficiency / 100.0;
+            accuracy = accuracy * coefficient * maxExposure + accuracy * (1.0 - coefficient);
+        }
+        var accuracyInteger = Round(accuracy);
+        var distance = Math.Max(Round(distanceFloat), 1);
+        var hitChance = HitChance(distance, accuracyInteger, RequiredRules.Campaign.Combat.HitChances(targetSize));
+        if (Options.RealisticImprovedAimed && sniperShot) hitChance += sniping;
+        if (IsOutOfRange(weapon, distanceSquared)) hitChance = 0;
+        return (accuracyInteger, hitChance);
+    }
+
+    private static readonly BattleActionOrigin[] CentreOnly = [BattleActionOrigin.Centre];
+    private static readonly BattleActionOrigin[] CentreLeftRight = [BattleActionOrigin.Centre, BattleActionOrigin.Left, BattleActionOrigin.Right];
+
+    /// <summary>std::round: halves away from zero.</summary>
+    private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    private static int VoxelDistanceSquared(BattlePosition a, BattlePosition b)
+    {
+        var x = a.X - b.X;
+        var y = a.Y - b.Y;
+        var z = a.Z - b.Z;
+        return x * x + y * y + z * z;
+    }
+
+    /// <summary>
     /// <see cref="AimViewOf"/> before the viewer's knowledge of the tile is applied (the reference's cursor reads the tile whatever the player has discovered; the query is this one
     /// with that filter, as <c>QueryReachable</c> is <c>ReachableOf</c>'s): what aiming <paramref name="weapon"/> at <paramref name="target"/> shows.
     /// </summary>
@@ -269,6 +357,8 @@ internal sealed partial class BattleState
         var size = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? unitOnTile.ArmorSize : 1;
         // (the chance to hit replaces the accuracy only under Options::useChanceToHit, on by default)
         var hitChance = Options.UseChanceToHit ? HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size)) : accuracy;
+        // The realistic cursor (Map.cpp:1506): the number is its own (the range the view reports and the line of fire below stay the action's).
+        if (Options.RealisticAccuracy) (accuracy, hitChance) = RealisticCursor(unit, weapon, type, target, unitOnTile, sight, distanceSquared);
 
         bool lineOfFire;
         if (type == BattleActionType.Throw || ArcingShot(weapon, type))

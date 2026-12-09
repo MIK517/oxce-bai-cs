@@ -7,9 +7,8 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The firing half of <c>TileEngine</c> (Phase 7 branch 5 S2): <c>getOriginVoxel</c> for every action, <c>canTargetTile</c> and
 /// <c>adjustTargetVoxelFromTileType</c>, <c>calculateParabolaVoxel</c>, <c>validateThrow</c>, <c>ProjectileFlyBState::validThrowRange</c> and
-/// <c>getMaxThrowDistance</c>, and <c>isTileInLOS</c>. The user options they read (<c>battleRealisticAccuracy</c>,
-/// <c>battleRealisticImprovedLof</c>, <c>oxceEnableOffCentreShooting</c>) are read as off here (a battle played under them is refused, <c>battle.fixed-option-unsupported</c>), so the realistic origin, the exposure and the
-/// off-centre branches are not ported.
+/// <c>getMaxThrowDistance</c>, and <c>isTileInLOS</c>. The realistic origin (<c>battleRealisticAccuracy</c>, <c>battleRealisticImprovedLof</c>, and <c>oxceEnableOffCentreShooting</c>'s left and right shifts) is ported for the cursor (S19b3); the
+/// readers a shot reaches are not (a battle played under the option is refused, <c>battle.fixed-option-unsupported</c>, until S19b4).
 /// </summary>
 internal sealed partial class BattleSight
 {
@@ -47,15 +46,37 @@ internal sealed partial class BattleSight
     public BattlePosition OriginVoxel(BattleAimAction action, BattlePosition? tilePosition = null)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return OriginVoxel(action.Actor, action.Type, action.Target, action.RelativeOrigin, tilePosition);
+        var arcing = action.Weapon is { } weapon && BattleState.ArcingShot(weapon, action.Type);
+        var origin = OriginVoxel(action.Actor, action.Type, action.Target, action.RelativeOrigin, tilePosition, arcing);
+        // The realistic origin looks at the target unit's centre, and the action keeps the tile (TileEngine::getOriginVoxel changes its target).
+        if (_battle.Options.RealisticAccuracy && !(arcing || action.Type == BattleActionType.Throw) && (action.Actor.RequiredPosition == (tilePosition ?? action.Actor.RequiredPosition) || action.Type != BattleActionType.Launch))
+            action.Target = RealisticTarget(action.Target);
+        return origin;
     }
 
-    /// <summary>The origin of a projectile of an action of the type from the actor towards the target (the weapon does not enter it, as the reference's origin reads it only for the realistic accuracy option).</summary>
+    /// <summary>The tile of the centre of the unit on the target tile (<c>getOriginVoxel</c>'s realistic branch aims the origin's direction at it), or the target itself.</summary>
+    private BattlePosition RealisticTarget(BattlePosition target) =>
+        _map.TileAt(target.X, target.Y, target.Z) is var tile and >= 0 && _battle.UnitOnTile(tile) is { } unit
+            ? new BattlePosition(unit.RequiredPosition.X + unit.ArmorSize / 2, unit.RequiredPosition.Y + unit.ArmorSize / 2, unit.RequiredPosition.Z)
+            : target;
+
+    /// <summary>The realistic origin's shifts by direction for the left origin (the right one takes the opposite direction): <c>getOriginVoxel</c>'s <c>dirXshift</c> and <c>dirYshift</c>.</summary>
+    private static readonly int[] RealisticShiftX = [5, 6, 8, 10, 11, 10, 8, 6];
+    private static readonly int[] RealisticShiftY = [8, 6, 5, 6, 8, 10, 11, 10];
+
+    /// <summary>
+    /// The origin of a projectile of an action of the type from the actor towards the target (<paramref name="arcing"/>: the weapon arcs the action's shots, which the realistic accuracy's
+    /// origin reads; a throw always does). With <c>battleRealisticAccuracy</c> a small unit's weapon moves to its eyes (<c>battleRealisticImprovedLof</c>, an aimed shot or a kneeling unit)
+    /// and a shot that does not arc starts from the middle of the tile, or a side shift for the left and right origins, towards the centre of the unit it aims at.
+    /// </summary>
     public BattlePosition OriginVoxel(BattleUnit actor, BattleActionType type, BattlePosition target, BattleActionOrigin relativeOrigin = BattleActionOrigin.Centre,
-        BattlePosition? tilePosition = null)
+        BattlePosition? tilePosition = null, bool arcing = false)
     {
         var unitSize = actor.ArmorSize;
-        const int weaponShift = 4; // the original weapon position shift from the top of the unit's head
+        var realistic = _battle.Options.RealisticAccuracy;
+        arcing |= type == BattleActionType.Throw;
+        var weaponShift = 4; // the original weapon position shift from the top of the unit's head
+        if (realistic && unitSize == 1 && (type == BattleActionType.AimedShot || actor.Kneeled || _battle.Options.RealisticImprovedLof)) weaponShift = 1; // the eyes level
         var origin = tilePosition ?? actor.RequiredPosition;
         var tile = _map.TileIndex(origin);
         var tileAbove = _map.TileAbove(tile);
@@ -79,6 +100,28 @@ internal sealed partial class BattleSight
                 while (z >= (origin.Z + 1) * TileZ) z--;
                 z -= weaponShift;
             }
+        }
+        if (realistic && !arcing)
+        {
+            var realisticDirection = BattleGeometry.DirectionTo(origin, RealisticTarget(target));
+            switch (relativeOrigin)
+            {
+                case BattleActionOrigin.Centre:
+                    // Shoot straight from the eye point (a barrel in front of the unit breaks the line of fire near walls).
+                    x += 8 * unitSize;
+                    y += 8 * unitSize;
+                    break;
+                case BattleActionOrigin.Left:
+                    x += RealisticShiftX[realisticDirection] * unitSize;
+                    y += RealisticShiftY[realisticDirection] * unitSize;
+                    break;
+                case BattleActionOrigin.Right:
+                    realisticDirection = (realisticDirection + 4) % 8;
+                    x += RealisticShiftX[realisticDirection] * unitSize;
+                    y += RealisticShiftY[realisticDirection] * unitSize;
+                    break;
+            }
+            return new BattlePosition(x, y, z);
         }
         var direction = BattleGeometry.DirectionTo(origin, target);
         switch (relativeOrigin)

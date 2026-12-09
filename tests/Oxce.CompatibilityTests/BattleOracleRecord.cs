@@ -57,8 +57,8 @@ internal static class BattleOracleRecord
     /// <c>up</c>, <c>down</c> from <see cref="BattleState.LegalActions"/>), the reachable tiles as <c>[tile index, time units, energy]</c> by index (<see cref="BattleState.ReachableOf"/>, the nodes
     /// <c>QueryReachable</c> lists before the viewer's knowledge is applied), the paths the preview shows (<see cref="BattleState.PathPreview"/>, the preview <c>QueryPath</c> gives) to the farthest,
     /// the middle and the nearest other tile of the unit's reach by cost then index and to the first hostile unit's tile, as the directions and the time units and energy left after each step, the
-    /// action menu of each hand (<c>QueryAimMenu</c>: <c>[action, time units, accuracy]</c>), its <c>cursor</c> (<c>classic</c>, or <c>realistic</c> under <c>battleRealisticAccuracy</c>, which has no
-    /// <c>aims</c> yet) and its <c>aims</c> (S19b2, <see cref="BattleState.AimAt"/>: <c>[action, tile index, number]</c> for each throw, auto, snap and aimed line at the first hostile unit's tile, the
+    /// action menu of each hand (<c>QueryAimMenu</c>: <c>[action, time units, accuracy]</c>), its <c>cursor</c> (<c>classic</c>, or <c>realistic</c> under <c>battleRealisticAccuracy</c>) and its
+    /// <c>aims</c> (S19b2 and S19b3, <see cref="BattleState.AimAt"/>: <c>[action, tile index, number]</c> for each throw, auto, snap and aimed line at the first hostile unit's tile, the
     /// first visible one's, the middle and the farthest tile of the reach and the farthest map corner on the unit's level) and the skill menu (<c>QuerySkillMenu</c>: <c>[skill, action or -1, weapon or -1, accuracy shown,
     /// accuracy, time units, mana]</c>). The units go by ID rather than in the reference's selection order: the reference's order is the list's, the port's the same, and the IDs make the record
     /// independent of either.
@@ -94,8 +94,7 @@ internal static class BattleOracleRecord
                 };
             });
             // The aims (S19b2): the first hostile unit's tile, the first visible hostile unit's, the middle and the farthest tile of the reach and the map corner farthest from the unit on its
-            // level (the first of (0,0), (x,0), (0,y), (x,y) at a tie), for each aimed line of each hand's menu. Under the realistic accuracy the cursor is not compared yet (the oracle records
-            // no aim for it).
+            // level (the first of (0,0), (x,0), (0,y), (x,y) at a tie), for each aimed line of each hand's menu, under the classic cursor or (S19b3) the realistic one the options select.
             var aimTargets = new List<BattlePosition>();
             if (hostile is not null) aimTargets.Add(hostile.RequiredPosition);
             if (seen is not null) aimTargets.Add(seen.RequiredPosition);
@@ -118,7 +117,7 @@ internal static class BattleOracleRecord
                     item = hand.Item!.Id,
                     menu = (battle.AimMenu(battle.ResearchGate, viewer, unit.Id, hand.Item.Id) ?? throw new InvalidOperationException($"The aim menu of unit {unit.Id} is not the viewer's: the record is of the local player's turn.")).Items.Select(static line => new[] { (int)BattleState.AimType(line.Kind), line.TimeUnits, line.Accuracy }).ToArray(),
                     cursor = realistic ? "realistic" : "classic",
-                    aims = realistic ? [] : AimsOf(battle, viewer, unit, hand.Item, aimTargets),
+                    aims = AimsOf(battle, viewer, unit, hand.Item, aimTargets),
                 });
             var skills = (battle.SkillMenu(viewer, unit.Id)?.Items ?? []).Select(static line => new object[]
             {
