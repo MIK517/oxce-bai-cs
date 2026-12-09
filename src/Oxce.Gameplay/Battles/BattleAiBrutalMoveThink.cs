@@ -31,6 +31,9 @@ internal sealed partial class BattleState
         BrutalThinkMove(unit, action, scan!);
     }
 
+    /// <summary><c>std::max(a, b)</c>: <c>a &lt; b ? b : a</c>, so that a NaN <paramref name="b"/> (an exposure whose rays were all peeks) leaves <paramref name="a"/> where <see cref="Math.Max(float, float)"/> gives NaN.</summary>
+    internal static float StdMax(float a, float b) => a < b ? b : a;
+
     /// <summary>
     /// <c>brutalThink</c> from the end of its first phase (<c>AIModule.cpp:3563</c>) to its end: where to go. The unit that cannot see its enemy's side but is seen turns towards the one that sees it; a
     /// turret that has not spent time ends its turn; a unit with a grenade to prime (<c>allowPreprime</c>) primes it when it is out of sight (the prime at the end of the think, for a unit that wants to prime, never runs: the reference sets <c>wantToPrime</c> only when
@@ -59,14 +62,20 @@ internal sealed partial class BattleState
         var unitToWalkTo = scan.UnitToWalkTo;
         var aiPerformance = Options.Pathing.AiPerformanceOptimization;
 
+        // The reference's origin action carries the attack action's weapon (an arcing weapon takes the classic origin) and the type none.
+        var weaponArcs = action.Weapon is { } originWeapon && ArcingShot(originWeapon, BattleActionType.None);
         var iHaveLof = false;
         var targetPosition = myPosition;
         if (unitToWalkTo is not null)
         {
             targetPosition = cheats ? unitToWalkTo.RequiredPosition : CoordsOfTile(unitToWalkTo.TileLastSpottedBy[faction]);
-            var origin = sight.OriginVoxel(unit, BattleActionType.None, unitToWalkTo.RequiredPosition, BattleActionOrigin.Centre, myPosition);
+            var origin = sight.OriginVoxel(unit, BattleActionType.None, unitToWalkTo.RequiredPosition, BattleActionOrigin.Centre, myPosition, weaponArcs);
             if (targetPosition == unitToWalkTo.RequiredPosition)
-                iHaveLof = sight.CanTargetUnit(origin, Map.TileIndex(unitToWalkTo.RequiredPosition), out _, unit);
+            {
+                var targetTile = Map.TileIndex(unitToWalkTo.RequiredPosition);
+                iHaveLof = sight.CanTargetUnit(origin, targetTile, out _, unit);
+                if (iHaveLof && Options.RealisticAccuracy && sight.AiExposure(origin, targetTile, unit) < BattleSight.AiEpsilon) iHaveLof = false;
+            }
             iHaveLof = iHaveLof || ClearSight(unit, myPosition, targetPosition);
         }
         if (!cheats && scan.VisibleToEnemy && memory.VisibleEnemies == 0)
@@ -196,6 +205,7 @@ internal sealed partial class BattleState
                 maxSmoke = Math.Max(Map.Smoke(Map.TileIndex(unitToWalkTo.RequiredPosition)), Math.Max(maxSmoke, Map.Smoke(tile)));
                 viewDistance = Math.Min(viewDistance, (float)(campaign.MaximumViewDistance / (1.0 + maxSmoke / 3.0)));
                 float highestDamage = 0;
+                float exposureMod = 1.0f;
                 var specialDoorCase = false;
                 foreach (var other in _units)
                 {
@@ -238,12 +248,19 @@ internal sealed partial class BattleState
                     if (pureMelee || lineOfFire) continue;
                     var originTarget = other.RequiredPosition;
                     var otherTile = Map.TileIndex(originTarget);
+                    var origin = sight.OriginVoxel(unit, BattleActionType.None, originTarget, BattleActionOrigin.Centre, pos, weaponArcs);
+                    originTarget = sight.OriginTarget(originTarget, weaponArcs); // (getOriginVoxel changes the origin action's target)
                     if (action.Weapon is { } weapon && ArcingShot(weapon, BattleActionType.SnapShot))
                         lineOfFire = ValidateArcingShot(new BattleAimAction(unit, BattleActionType.None, weapon, originTarget), pos);
                     else
-                        lineOfFire = sight.CanTargetUnit(sight.OriginVoxel(unit, BattleActionType.None, originTarget, BattleActionOrigin.Centre, pos), otherTile, out _, unit);
+                        lineOfFire = sight.CanTargetUnit(origin, otherTile, out _, unit);
                     var throwAction = GrenadeThrowAction(unit, originTarget);
-                    if (throwAction is not null && !lineOfFire && !Map.Dangerous(otherTile)) lineOfFire = ValidateArcingShot(throwAction, pos);
+                    if (throwAction is not null && !lineOfFire && !Map.Dangerous(Map.TileIndex(originTarget))) lineOfFire = ValidateArcingShot(throwAction, pos);
+                    if (lineOfFire && Options.RealisticAccuracy)
+                    {
+                        exposureMod = StdMax(exposureMod, (float)sight.AiExposure(origin, otherTile, unit));
+                        if (exposureMod < BattleSight.AiEpsilon) lineOfFire = false;
+                    }
                     if (!cheats && !lineOfFire) lineOfFire = ClearSight(unit, pos, unitPosition);
                     if (lineOfFire)
                     {
@@ -319,6 +336,11 @@ internal sealed partial class BattleState
                         if (specialDoorCase) highestDamage = 1;
                         attackScore = remainingTimeUnits * highestDamage;
                         me.AttackPotential = highestDamage;
+                        if (Options.RealisticAccuracy && !specialDoorCase)
+                        {
+                            attackScore *= exposureMod;
+                            me.AttackPotential *= exposureMod;
+                        }
                         me.BestDirection = BattleGeometry.DirectionTo(pos, currentAttackDirection);
                         if (pu.PreviousPosition is { } previousStep)
                         {
@@ -696,8 +718,12 @@ internal sealed partial class BattleState
             if (HasTileSight(unit, action.Target, seenAt)) haveLof = true;
             if (!cheats) haveLof = haveLof || ClearSight(unit, action.Target, seenAt);
             if (!haveLof)
-                haveLof = sight.CanTargetUnit(sight.OriginVoxel(unit, BattleActionType.None, target.RequiredPosition, BattleActionOrigin.Centre, myPosition),
-                    Map.TileIndex(target.RequiredPosition), out _, unit);
+            {
+                var targetTile = Map.TileIndex(target.RequiredPosition);
+                var origin = sight.OriginVoxel(unit, BattleActionType.None, target.RequiredPosition, BattleActionOrigin.Centre, myPosition, weaponArcs);
+                haveLof = sight.CanTargetUnit(origin, targetTile, out _, unit);
+                if (haveLof && Options.RealisticAccuracy && sight.AiExposure(origin, targetTile, unit) < BattleSight.AiEpsilon) haveLof = false;
+            }
             if (!haveLof) continue;
             var currentDist = TileDistance(action.Target, seenAt);
             if (currentDist < shortestDist)

@@ -18,7 +18,7 @@ public sealed class BattleReactionTests
 
     /// <summary>A flat arena with snap shots of 20, a melee hit of 30 for the RAM and a reactive alien (100 reactions over 50 time units).</summary>
     private static Arena Make(Func<string, string>? edit = null, int distance = 5, bool bigAlien = false, string soldierExtra = "", string? unitExtra = null,
-        bool soldierAtWest = false, int shade = 0, string alienExtra = "")
+        bool soldierAtWest = false, int shade = 0, string alienExtra = "", Action<Dictionary<string, byte[]>>? terrain = null)
     {
         string Edit(string rules)
         {
@@ -29,7 +29,7 @@ public sealed class BattleReactionTests
         }
 
         return Flat(shade: shade, distance: distance, edit: Edit, bigAlien: bigAlien, soldierExtra: soldierExtra, alienExtra: alienExtra, unitExtra: unitExtra,
-            soldierAtWest: soldierAtWest);
+            soldierAtWest: soldierAtWest, terrain: terrain);
     }
 
     /// <summary>A special weapon or a hand's melee weapon: a RAM with its one hit ready (or spent, when asked).</summary>
@@ -1260,5 +1260,113 @@ public sealed class BattleReactionTests
     private sealed class WeightHook(int weight) : IBattleHooks
     {
         public int AiCalculateTargetWeight(BattleState battle, BattleUnit unit, BattleUnit target, int original) => weight;
+    }
+
+    // ---- the realistic accuracy's threshold test (S19b5) ----
+
+    /// <summary>The arena of the realistic threshold tests: the soldier (the spotter) armed, the alien's move to be spotted, the realistic accuracy on.</summary>
+    private static Arena Prepared(Func<string, string>? edit, bool offCentre, int cover, Action<Arena>? before = null, int distance = 5, Action<Dictionary<string, byte[]>>? terrain = null)
+    {
+        var arena = Make(edit, distance: distance, terrain: terrain);
+        arena.Battle.Side = BattleFaction.Hostile;
+        Strip(arena, arena.Soldier);
+        arena.Soldier.Stats = arena.Soldier.Stats with { Reactions = 200 };
+        Arm(arena, arena.Soldier);
+        before?.Invoke(arena);
+        arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = true, OffCentreShooting = offCentre, RealisticCoverEfficiency = cover };
+        return arena;
+    }
+
+    /// <summary>The highest reaction fire threshold the soldier still reacts to the alien's move under (0 when none), the realistic accuracy on.</summary>
+    private static int Reachable(Func<string, string>? edit, bool offCentre, int cover, Action<Arena>? before = null, int distance = 5, Action<Dictionary<string, byte[]>>? terrain = null)
+    {
+        var arena = Prepared(edit, offCentre, cover, before, distance, terrain);
+        var best = 0;
+        for (var threshold = 1; threshold <= 100; threshold++)
+        {
+            arena.Battle.Options = arena.Battle.Options with { ReactionFireThreshold = threshold };
+            if (Spotters(arena, arena.Alien).Count > 0) best = threshold;
+        }
+        return best;
+    }
+
+    [Fact]
+    public void UnderTheRealisticAccuracyTheSpottersHitChanceIsScaledByTheExposureOfTheMoverAndTheCoverEfficiency()
+    {
+        var open = Reachable(null, false, 3);
+        Assert.True(open > 0);
+        // A post across the way hides part of the alien (an exposure of about 0.29): a threshold the open ground reaches is out of reach behind it, by the cover efficiency's share.
+        void Post(Arena arena) => arena.Put(13, 10, 0, BattleTilePart.ObjectPart, BattleSightTests.Post);
+        var covered = Reachable(null, false, 3, Post);
+        Assert.InRange(covered, 1, open - 1);
+        // A cover efficiency of 0 takes no account of the exposure, and 4 (100%) takes all of it, which lowers the chance more than 70% did.
+        Assert.Equal(open, Reachable(null, false, 0, Post));
+        Assert.True(Reachable(null, false, 4, Post) < covered);
+    }
+
+    [Fact]
+    public void UnderTheRealisticAccuracyTheDropoffBelowTheMinimumRangeIsTheRealisticOne()
+    {
+        // A weapon that loses 10 a tile under 7 tiles: the realistic distance (tiles from the origin to the box) is under it by a fraction.
+        string Edit(string rules) => Replaced(rules, "accuracySnap: 60", "accuracySnap: 60\n    dropoff: 10\n    minRange: 7");
+        var arena = Prepared(Edit, false, 3);
+        var sight = arena.Battle.Sight();
+        var origin = sight.OriginVoxel(arena.Soldier, BattleActionType.SnapShot, arena.Alien.RequiredPosition);
+        var distance = (sight.DistanceToPositionPrecise(arena.Alien, origin) - arena.Soldier.RadiusVoxels(arena.Rules)) / 16.0;
+        var gun = arena.Battle.InventoryOf(arena.Soldier).First(item => item.ItemType == "GUN");
+        var accuracy = arena.Battle.FiringAccuracy(arena.Soldier, gun, BattleActionType.SnapShot);
+        var dropoff = BattleState.CalculateLimits(gun, BattleActionType.SnapShot, out _, out var lower, false, arena.Battle.Depth);
+        Assert.True(distance < lower && dropoff == 10);
+        var rounded = (int)Math.Round(accuracy - (lower - distance) * dropoff, MidpointRounding.AwayFromZero);
+        var expected = BattleState.HitChance((int)Math.Round(distance, MidpointRounding.AwayFromZero), rounded, arena.Rules.Campaign.Combat.HitChances(1));
+        Assert.Equal(expected, Reachable(Edit, false, 3));
+    }
+
+    [Fact]
+    public void UnderTheRealisticAccuracyAndOffCentreShootingASpotterTakesTheOriginThatExposesMostOfTheMover()
+    {
+        // A slab beside the alien blocks the centre and the left of an eastward shot: the right origin exposes more of it.
+        void Slab(Arena arena) => arena.Put(14, 10, 0, BattleTilePart.ObjectPart, BattleSightTests.SlabNorth);
+        var centre = Reachable(null, false, 3, Slab);
+        var shifted = Reachable(null, true, 3, Slab);
+        Assert.True(shifted > centre);
+        Assert.True(shifted > 0);
+    }
+
+    [Fact]
+    public void UnderTheRealisticAccuracyASpotterAimsFromTheCentreOfItsTileWhereThePillarAtItsWeaponsHeightHoldsTheShot()
+    {
+        // getSpottingUnits' own origin (TileEngine.cpp:2937) is getOriginVoxel's of a snap shot: the realistic origin is the middle of the tile, which a pillar in the layers of the weapon's height (z 18) holds, where the
+        // classic origin at the edge of the tile towards the mover is free of it and the eyes (z 21) see the mover over it: the spotter lists the mover under the classic accuracy only.
+        void Terrain(Dictionary<string, byte[]> files)
+        {
+            BattleSightTests.Terrain(files);
+            files["TERRAIN/TESTSET.MCD"] = [.. files["TERRAIN/TESTSET.MCD"], .. BattleTestTerrain.Record((16, 3), (17, 3))];
+        }
+        var probe = new Dictionary<string, byte[]>();
+        BattleSightTests.Terrain(probe);
+        var pillar = probe["TERRAIN/TESTSET.MCD"].Length / Oxce.Formats.Terrain.McdTerrainCodec.RecordSize;
+        var arena = Prepared(null, false, 3, before: arena => arena.Put(10, 10, 0, BattleTilePart.ObjectPart, pillar), terrain: Terrain);
+        Assert.Empty(Spotters(arena, arena.Alien));
+        arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = false };
+        Assert.Single(Spotters(arena, arena.Alien));
+    }
+
+    [Fact]
+    public void UnderTheRealisticAccuracyTheDropoffIsCountedInTilesFromTheSpottersOriginToTheMoversBox()
+    {
+        // The dropoff is the realistic one only (the classic whole tiles between the units are not taken off first): a weapon whose accuracy falls off 10 a tile beyond 2 tiles, on open ground.
+        string Edit(string rules) => Replaced(rules, "accuracySnap: 60", "accuracySnap: 60\n    dropoff: 10\n    aimRange: 2");
+        var arena = Prepared(Edit, false, 3);
+        var sight = arena.Battle.Sight();
+        var origin = sight.OriginVoxel(arena.Soldier, BattleActionType.SnapShot, arena.Alien.RequiredPosition);
+        var distance = (sight.DistanceToPositionPrecise(arena.Alien, origin) - arena.Soldier.RadiusVoxels(arena.Rules)) / 16.0;
+        var gun = arena.Battle.InventoryOf(arena.Soldier).First(item => item.ItemType == "GUN");
+        var accuracy = arena.Battle.FiringAccuracy(arena.Soldier, gun, BattleActionType.SnapShot);
+        var dropoff = BattleState.CalculateLimits(gun, BattleActionType.SnapShot, out var upper, out _, false, arena.Battle.Depth);
+        Assert.True(distance > upper && dropoff == 10);
+        var rounded = (int)Math.Round(accuracy - (distance - upper) * dropoff, MidpointRounding.AwayFromZero);
+        var expected = BattleState.HitChance((int)Math.Round(distance, MidpointRounding.AwayFromZero), rounded, arena.Rules.Campaign.Combat.HitChances(1));
+        Assert.Equal(expected, Reachable(Edit, false, 3));
     }
 }

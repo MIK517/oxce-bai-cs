@@ -11,6 +11,18 @@ internal sealed partial class BattleSight
     /// <summary><c>Mod::AccuracyModConfig::coverEfficiency</c>: the percentage of the accuracy the target's exposure scales, by <c>battleRealisticCoverEfficiency</c>.</summary>
     internal static readonly int[] CoverEfficiency = [0, 30, 50, 70, 100];
 
+    /// <summary><c>AIModule.cpp</c>'s <c>EPSILON</c>: an exposure under it is no line of fire.</summary>
+    internal const double AiEpsilon = 0.00001;
+
+    /// <summary><c>checkVoxelExposure(&amp;origin, tile, _unit)</c> as the AI calls it: the default arguments (nothing collected, the simple mode).</summary>
+    internal double AiExposure(BattlePosition originVoxel, int tile, BattleUnit unit) => CheckVoxelExposure(originVoxel, tile, unit, null, true);
+
+    /// <summary>
+    /// The target an action keeps after <c>getOriginVoxel</c>: with the realistic accuracy a shot that does not arc aims at the tile of the centre of the unit on the target tile (the AI reads the changed
+    /// target of its origin action afterwards).
+    /// </summary>
+    internal BattlePosition OriginTarget(BattlePosition target, bool arcing) => _battle.Options.RealisticAccuracy && !arcing ? RealisticTarget(target) : target;
+
     /// <summary>BattleUnit::BIG_MAX_RADIUS.</summary>
     private const int BigMaxRadius = 15;
 

@@ -150,8 +150,9 @@ public sealed class UserOptionFirstLoadTests
     {
         var applied = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("battleAutoEnd", "true"), ("oxceEnableOffCentreShooting", "true"), ("autoCombat", "true")), Map());
         var options = BattleOptions.FromUserOptions(applied);
-        Assert.Equal("oxceEnableOffCentreShooting", options.UnportedOption);
+        Assert.Equal("battleAutoEnd", options.UnportedOption);
         Assert.True(options.AutoCombat);
+        Assert.True(options.OffCentreShooting); // (ported, S19b5: it is read and no longer refused)
         Assert.Null(BattleOptions.FromUserOptions(UserOptions.Defaults).UnportedOption);
         Assert.False(BattleOptions.FromUserOptions(UserOptions.Defaults).AutoCombat);
     }
@@ -159,7 +160,7 @@ public sealed class UserOptionFirstLoadTests
     [Fact]
     public void ACampaignThatPlaysUnderTheAppliedOptionsOfAModPackRefusesItsBattleAsAFixedOptionWould()
     {
-        // Final Mod Pack Extended recommends oxceEnableOffCentreShooting and battleAutoEnd: its first load turns them on, and the battle that does not model them is refused.
+        // Final Mod Pack Extended recommends oxceEnableOffCentreShooting and battleAutoEnd: its first load turns them on, and the battle that does not model battleAutoEnd is refused.
         var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
         campaign.UserOptions = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("oxceEnableOffCentreShooting", "true"), ("battleAutoEnd", "true")), Map());
         BattleStartTests.Started(campaign);

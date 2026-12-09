@@ -25,7 +25,7 @@ internal enum BattleVoxelType
 /// field of view (<c>calculateTilesInFOV</c>, <c>calculateUnitsInFOV</c>, both <c>calculateFOV</c> forms and <c>recalculateFOV</c>). It reads the
 /// battle's map, units and light cache and changes the units' sight lists, spotting fields and the map's visibility and discovery. The user
 /// options it reads are <c>strafe</c> (a unit with a turret sees by the turret's direction; a mod can fix it on), <c>battleRealisticAccuracy</c> and
-/// <c>oxceEnableOffCentreShooting</c> (read here only, for the off-centre look of <c>visible</c>; a battle played under either, from a mod's fixed value or the user's own options, is still refused, <c>battle.fixed-option-unsupported</c>, as the other branches that read them are not ported) and <c>aiCheatMode</c>. One instance serves one operation, as it keeps the event
+/// <c>oxceEnableOffCentreShooting</c> (read here for the off-centre look of <c>visible</c>, and by the firing, aiming and AI code that follows them) and <c>aiCheatMode</c>. One instance serves one operation, as it keeps the event
 /// sector the reference keeps in the engine.
 /// </summary>
 internal sealed partial class BattleSight
@@ -432,42 +432,6 @@ internal sealed partial class BattleSight
         }
         return origin with { X = x, Y = y };
     }
-
-    /// <summary>
-    /// TileEngine::getOriginVoxel for a snap shot (<c>BA_SNAPSHOT</c>) from the unit's own tile at a target tile: the unit's top less four, a
-    /// standard offset towards the target (<c>battleRealisticAccuracy</c> off), as <c>getSpottingUnits</c> builds its false action.
-    /// </summary>
-    public BattlePosition SnapShotOriginVoxel(BattleUnit unit, BattlePosition target)
-    {
-        var origin = unit.RequiredPosition;
-        var unitSize = unit.ArmorSize;
-        const int weaponShift = 4; // the original weapon position shift from the top of the unit's head
-        var tile = _map.TileIndex(origin);
-        var tileAbove = _map.TileAbove(tile);
-        var x = origin.X * TileXy;
-        var y = origin.Y * TileXy;
-        var z = origin.Z * TileZ;
-        // Take the unit's height and the terrain level into account.
-        z += -_map.TerrainLevel(tile);
-        z += unit.HeightOf(_rules) + unit.FloatHeightOf(_rules);
-        z -= weaponShift;
-        if (z >= (origin.Z + 1) * TileZ)
-        {
-            if (tileAbove >= 0 && _map.HasNoFloorOnly(tileAbove)) origin = origin with { Z = origin.Z + 1 };
-            else
-            {
-                while (z >= (origin.Z + 1) * TileZ) z--;
-                z -= weaponShift;
-            }
-        }
-        // TileEngine::getDirectionTo, then the centre origin: the standard offset.
-        var direction = BattleGeometry.DirectionTo(origin, target);
-        return new BattlePosition(x + SnapShiftX[direction] * unitSize, y + SnapShiftY[direction] * unitSize, z);
-    }
-
-    /// <summary>getOriginVoxel's standard offsets of the weapon from the tile's corner, by the direction to the target.</summary>
-    private static readonly int[] SnapShiftX = [8, 14, 15, 15, 8, 1, 1, 1];
-    private static readonly int[] SnapShiftY = [1, 1, 8, 15, 15, 15, 8, 1];
 
     // ---- seeing ----
 

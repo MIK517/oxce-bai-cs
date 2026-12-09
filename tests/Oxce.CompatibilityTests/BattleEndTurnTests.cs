@@ -803,7 +803,7 @@ public sealed class BattleEndTurnTests
     [Fact]
     public void AModThatFixesABattleOptionOnThatTheRulesModelOnlyOffRefusesTheBriefingAndTheTurnEnd()
     {
-        foreach (var option in new[] { "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
+        foreach (var option in new[] { "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
         {
             var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
             BattleStartTests.Started(campaign);

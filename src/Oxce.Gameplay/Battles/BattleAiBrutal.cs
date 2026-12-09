@@ -238,7 +238,7 @@ internal sealed partial class BattleState
                 var damageRangeFactor = 1.0f + campaign.Interception.DamageRange / 100.0f;
                 accuracy /= 100.0f;
                 // Apply a modifier for higher/lower hit-chance when closer/further from the target. But not for melee-attacks.
-                if (type != BattleActionType.Hit)
+                if (type != BattleActionType.Hit && !Options.RealisticAccuracy)
                 {
                     if (accuracy > 0) accuracy += Math.Max(1 - accuracy, 0.0f) / distance;
                     accuracy = Math.Min(1.0f, accuracy);
@@ -307,10 +307,12 @@ internal sealed partial class BattleState
         var attack = memory.AttackAction;
         var chosen = attack.Type;
         var score = previousHighScore;
+        // The tested action is one copy for every mode, and the realistic origin moves its target (the chosen action keeps the original).
+        var testTarget = attack.Target;
         // first check our actions from the current tile
         foreach (var type in options)
         {
-            var newScore = BrutalScoreFiringMode(unit, memory, type, attack.Weapon, attack.Target, memory.AggroTarget!, checkLineOfFire);
+            var newScore = BrutalScoreFiringMode(unit, memory, type, attack.Weapon, ref testTarget, memory.AggroTarget!, checkLineOfFire);
             if (newScore <= score) continue;
             score = newScore;
             chosen = type;

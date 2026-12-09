@@ -77,6 +77,16 @@ internal sealed partial class BattleState
     /// </summary>
     internal int ScoreFiringMode(BattleUnit unit, ClassicAiMemory memory, BattleActionType type, BattleItem? weapon, BattleUnit target, bool checkLineOfFire)
     {
+        var actionTarget = target.RequiredPosition;
+        return ScoreFiringMode(unit, memory, type, weapon, target, checkLineOfFire, ref actionTarget);
+    }
+
+    /// <summary>
+    /// <see cref="ScoreFiringMode(BattleUnit, ClassicAiMemory, BattleActionType, BattleItem?, BattleUnit, bool)"/> with the action's own target kept: the origin (with the realistic accuracy) moves the
+    /// target of a shot that does not arc to the tile of the centre of the unit on it, and the caller's action keeps it for the modes it scores next.
+    /// </summary>
+    internal int ScoreFiringMode(BattleUnit unit, ClassicAiMemory memory, BattleActionType type, BattleItem? weapon, BattleUnit target, bool checkLineOfFire, ref BattlePosition actionTarget)
+    {
         // Sanity check first, if the passed action has no type or weapon, return 0.
         if (type == BattleActionType.None || weapon is null) return 0;
         var combat = weapon.BattleRule.Combat;
@@ -103,11 +113,13 @@ internal sealed partial class BattleState
         if (checkLineOfFire)
         {
             var targetPosition = target.RequiredPosition;
-            var origin = Sight().OriginVoxel(unit, type, targetPosition);
+            var originAction = new BattleAimAction(unit, type, weapon, actionTarget);
+            var origin = Sight().OriginVoxel(originAction);
+            actionTarget = originAction.Target;
             if (ArcingShot(weapon, type) || type == BattleActionType.Throw)
             {
                 var voxel = BattleGeometry.TileCentreVoxel(targetPosition, 1 - Map.TerrainLevel(Map.TileIndex(targetPosition)));
-                if (!Sight().ValidateThrow(new BattleAimAction(unit, type, weapon, targetPosition), origin, voxel, Depth, out _, out _, false)) return 0;
+                if (!Sight().ValidateThrow(new BattleAimAction(unit, type, weapon, actionTarget), origin, voxel, Depth, out _, out _, false)) return 0;
             }
             else if (!Sight().CanTargetUnit(origin, Map.TileIndex(targetPosition), out _, unit, target)) return 0;
         }
@@ -124,6 +136,7 @@ internal sealed partial class BattleState
         var combat = RequiredRules.Campaign.Combat;
         var chosen = BattleActionType.Rethink;
         var score = 0;
+        var testTarget = attack.Target; // (the one tested action's target, which the realistic origin moves)
         foreach (var type in FireModeOrder)
         {
             var cost = type switch
@@ -140,7 +153,7 @@ internal sealed partial class BattleState
                 if (!memory.Grenade) continue;
                 weapon = GrenadeFromBelt(unit);
             }
-            var newScore = ScoreFiringMode(unit, memory, type, weapon, memory.AggroTarget!, checkLineOfFire);
+            var newScore = ScoreFiringMode(unit, memory, type, weapon, memory.AggroTarget!, checkLineOfFire, ref testTarget);
             // Add a random factor to the firing mode score based on intelligence: an intelligence of 10 decreases it to 0.
             var spread = combat.AiFireChoiceIntelCoeff * Math.Max(10 - IntelligenceOf(unit), 0);
             newScore = newScore * (100 + Random.NextInclusive(-spread, spread)) / 100;

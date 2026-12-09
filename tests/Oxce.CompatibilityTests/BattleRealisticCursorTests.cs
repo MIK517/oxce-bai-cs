@@ -453,6 +453,22 @@ public sealed class BattleRealisticCursorTests
     }
 
     [Fact]
+    public void ASprayTargetingActionIgnoresTheCoverAndTheSniperBonusAsAShotgunDoes()
+    {
+        // Map::drawTerrain: disableRA is a shotgun's, an arcing shot's or a spray's (action->sprayTargeting).
+        var (arena, _, _) = BattleLineOfFireTests.Armed(gun: Sniper);
+        arena.Put(13, 10, 0, BattleTilePart.ObjectPart, BattleSightTests.Post);
+        var gun = Realistic(arena);
+        var normal = Aim(arena, gun);
+        var spray = arena.Battle.AimAt(BattleResearchGate.Everything, arena.Soldier, gun, BattleAimKind.AimedShot, new BattlePosition(15, 10, 0), false, sprayTargeting: true);
+        // The spray's number has neither the exposure scaling nor the bonus: it is the number of the same shot on open ground with the bonus option off.
+        var (clear, _, _) = BattleLineOfFireTests.Armed(gun: Sniper);
+        var open = Aim(clear, Realistic(clear, improvedAimed: false));
+        Assert.Equal((open.Accuracy, open.HitChance), (spray.Accuracy, spray.HitChance));
+        Assert.NotEqual(open.HitChance, normal.HitChance);
+    }
+
+    [Fact]
     public void AShotgunOnlyWithDirectPelletsIgnoresTheCoverAndTheSniperBonus()
     {
         int Chance(string clip, bool posted)

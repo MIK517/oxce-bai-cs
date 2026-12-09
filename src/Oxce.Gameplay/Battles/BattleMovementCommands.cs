@@ -179,7 +179,7 @@ internal sealed partial class BattleState
         foreach (var other in _units)
         {
             if (other == mover || other.Position is null || !PassesSpottingFilters(mover, other)) continue;
-            var origin = sight.SnapShotOriginVoxel(other, position);
+            var origin = sight.OriginVoxel(other, BattleActionType.SnapShot, position);
             // A unit that was hit sees its attacker whatever way it faces: the AI's memory, a player unit's hit state, or a melee attacker.
             var gotHit = other.Ai is { } ai ? ai.WasHitBy.Contains(mover.Id) : other.HitState;
             if (!gotHit && RequiredRules.Campaign.ExtendedMeleeReactions == 2) gotHit = other.MeleeAttackedBy.Contains(mover.Id);
@@ -195,17 +195,60 @@ internal sealed partial class BattleState
                 var distanceSquared = DistanceSquaredBetween(mover.RequiredPosition, other.RequiredPosition);
                 var distance = (int)MathF.Ceiling(MathF.Sqrt(distanceSquared));
                 var dropoff = CalculateLimits(weapon, reaction.AttackType, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
-                if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
-                else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
+                if (!Options.RealisticAccuracy)
+                {
+                    if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
+                    else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
+                }
                 var outOfRange = IsOutOfRange(weapon, distanceSquared);
-                // (battleRealisticAccuracy is refused; Options::useChanceToHit off compares the accuracy itself with the threshold.)
-                if (Options.UseChanceToHit) accuracy = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
+                if (Options.RealisticAccuracy)
+                    accuracy = RealisticReactionAccuracy(sight, other, mover, tile, accuracy, upperLimit, lowerLimit, dropoff);
+                // (Options::useChanceToHit off compares the accuracy itself with the threshold.)
+                else if (Options.UseChanceToHit) accuracy = HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
                 if (!(accuracy >= threshold && !outOfRange)) continue;
             }
             spotters.Add(reaction);
         }
         return spotters;
     }
+
+    /// <summary>
+    /// The realistic branch of <c>getSpottingUnits</c>'s reaction fire threshold test: the accuracy less its dropoff by the distance in tiles from the spotter's origin (the best of the centre, left
+    /// and right under <c>oxceEnableOffCentreShooting</c> by the voxels of the mover it exposes) to the mover's nearest voxel, scaled by the exposure with the cover efficiency, through the hit chance table
+    /// of the mover's size.
+    /// </summary>
+    internal int RealisticReactionAccuracy(BattleSight sight, BattleUnit spotter, BattleUnit mover, int tile, int accuracy, int upperLimit, int lowerLimit, int dropoff)
+    {
+        double accuracyFloat = accuracy;
+        var maxVoxels = 0;
+        var maxExposure = 0.0;
+        var selectedOrigin = default(BattlePosition);
+        var exposed = new List<BattlePosition>();
+        foreach (var relative in Options.OffCentreShooting ? OriginsCentreLeftRight : OriginsCentreOnly)
+        {
+            exposed.Clear();
+            var origin = sight.OriginVoxel(spotter, BattleActionType.SnapShot, mover.RequiredPosition, relative, spotter.RequiredPosition);
+            var exposure = sight.CheckVoxelExposure(origin, tile, spotter, exposed, false);
+            // The centre's values are kept, and better ones of a shifted origin overwrite them.
+            if (relative == BattleActionOrigin.Centre || exposed.Count > maxVoxels) (selectedOrigin, maxVoxels, maxExposure) = (origin, exposed.Count, exposure);
+        }
+        var distanceVoxels = sight.DistanceToPositionPrecise(mover, selectedOrigin) - spotter.RadiusVoxels(RequiredRules);
+        var distanceFloat = (double)distanceVoxels / BattleGeometry.VoxelsPerTile;
+        if (distanceFloat > upperLimit) accuracyFloat -= (distanceFloat - upperLimit) * dropoff;
+        else if (distanceFloat < lowerLimit) accuracyFloat -= (lowerLimit - distanceFloat) * dropoff;
+        var coverEfficiency = BattleSight.CoverEfficiency[Math.Clamp(Options.RealisticCoverEfficiency, 0, BattleSight.CoverEfficiency.Length - 1)];
+        if (maxVoxels > 0 && coverEfficiency != 0)
+        {
+            var coefficient = coverEfficiency / 100.0;
+            accuracyFloat = accuracyFloat * coefficient * maxExposure + accuracyFloat * (1.0 - coefficient);
+        }
+        var rounded = (int)Math.Round(accuracyFloat, MidpointRounding.AwayFromZero);
+        var distance = Math.Max((int)Math.Round(distanceFloat, MidpointRounding.AwayFromZero), 1);
+        return HitChance(distance, rounded, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
+    }
+
+    private static readonly BattleActionOrigin[] OriginsCentreOnly = [BattleActionOrigin.Centre];
+    private static readonly BattleActionOrigin[] OriginsCentreLeftRight = [BattleActionOrigin.Centre, BattleActionOrigin.Left, BattleActionOrigin.Right];
 
     /// <summary><c>Mod::getReactionFireThreshold</c>: X-COM's is the user option, the hostile and civilian ones the mod's.</summary>
     private int ReactionFireThresholdOf(BattleFaction faction) => faction switch

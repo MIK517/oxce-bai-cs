@@ -290,14 +290,14 @@ internal sealed partial class BattleState
     /// The number <c>Map::drawTerrain</c>'s cursor shows under <c>battleRealisticAccuracy</c> (the accuracy before the table, the chance to hit): the accuracy less its dropoff by the
     /// distance in tiles to the target's nearest voxel (a unit the player sees: from the best of the centre, left and right origins under <c>oxceEnableOffCentreShooting</c> by the
     /// voxels exposed, else the point of the tile a shot would aim at), times the no line of sight penalty, scaled by the exposure of the target unit with the cover efficiency (not for a
-    /// shotgun or an arcing shot; the reference's spray exception is not ported to the cursor, the port's aim has no spray state), through the hit chance table of the target's size, plus half of an excess above 100 (<c>battleRealisticImprovedAimed</c>), 0 out of range. A
+    /// shotgun, an arcing shot or a spray's: <paramref name="sprayTargeting"/>, <c>action->sprayTargeting</c>), through the hit chance table of the target's size, plus half of an excess above 100 (<c>battleRealisticImprovedAimed</c>), 0 out of range. A
     /// shot at the shooter's own tile shows nothing (0).
     /// </summary>
-    private (int Accuracy, int HitChance) RealisticCursor(BattleUnit shooter, BattleItem weapon, BattleActionType type, BattlePosition target, BattleUnit? unitOnTile, BattleSight sight, int distanceSquared)
+    private (int Accuracy, int HitChance) RealisticCursor(BattleUnit shooter, BattleItem weapon, BattleActionType type, BattlePosition target, BattleUnit? unitOnTile, BattleSight sight, int distanceSquared, bool sprayTargeting)
     {
         if (unitOnTile == shooter) return (0, 0);
         var damageItem = weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.PsiAmpBattleType ? weapon : AmmoForActionType(weapon, type);
-        var disableRealistic = damageItem is { } ammo && ammo.BattleRule.Combat.ShotgunPellets != 0 && ammo.Rule.Damage.IsDirect || ArcingShot(weapon, type);
+        var disableRealistic = damageItem is { } ammo && ammo.BattleRule.Combat.ShotgunPellets != 0 && ammo.Rule.Damage.IsDirect || ArcingShot(weapon, type) || sprayTargeting;
         var targetTile = Map.TileIndex(target);
         var cursor = new BattleAimAction(shooter, type, weapon, target);
         var visible = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules);
@@ -380,7 +380,7 @@ internal sealed partial class BattleState
     /// <see cref="AimViewOf"/> before the viewer's knowledge of the tile is applied (the reference's cursor reads the tile whatever the player has discovered; the query is this one
     /// with that filter, as <c>QueryReachable</c> is <c>ReachableOf</c>'s): what aiming <paramref name="weapon"/> at <paramref name="target"/> shows.
     /// </summary>
-    internal BattleAimView AimAt(BattleResearchGate research, BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattlePosition target, bool forceFire)
+    internal BattleAimView AimAt(BattleResearchGate research, BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattlePosition target, bool forceFire, bool sprayTargeting = false)
     {
         var targetTile = Map.TileIndex(target);
         var type = AimType(kind);
@@ -412,7 +412,7 @@ internal sealed partial class BattleState
         // (the chance to hit replaces the accuracy only under Options::useChanceToHit, on by default)
         var hitChance = Options.UseChanceToHit ? HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size)) : accuracy;
         // The realistic cursor (Map.cpp:1506): the number is its own (the range the view reports and the line of fire below stay the action's).
-        if (Options.RealisticAccuracy) (accuracy, hitChance) = RealisticCursor(unit, weapon, type, target, unitOnTile, sight, distanceSquared);
+        if (Options.RealisticAccuracy) (accuracy, hitChance) = RealisticCursor(unit, weapon, type, target, unitOnTile, sight, distanceSquared, sprayTargeting);
 
         bool lineOfFire;
         if (type == BattleActionType.Throw || ArcingShot(weapon, type))

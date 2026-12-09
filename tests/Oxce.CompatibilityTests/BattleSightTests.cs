@@ -831,9 +831,9 @@ public sealed class BattleSightTests
         arena.Soldier.Kneel(false);
         // A snap shot from the unit's tile towards a target tile: the top less 4, shifted to the tile's edge in the direction (east: 14, 1... by
         // the reference's table 8, 14, 15, 15, 8, 1, 1, 1 for x and 1, 1, 8, 15, 15, 15, 8, 1 for y).
-        Assert.Equal(new BattlePosition(160 + 15, 160 + 8, 22 - 4), sight.SnapShotOriginVoxel(arena.Soldier, new BattlePosition(15, 10, 0)));
-        Assert.Equal(new BattlePosition(160 + 8, 160 + 1, 22 - 4), sight.SnapShotOriginVoxel(arena.Soldier, new BattlePosition(10, 5, 0)));
-        Assert.Equal(new BattlePosition(160 + 1, 160 + 8, 22 - 4), sight.SnapShotOriginVoxel(arena.Soldier, new BattlePosition(5, 10, 0)));
+        Assert.Equal(new BattlePosition(160 + 15, 160 + 8, 22 - 4), sight.OriginVoxel(arena.Soldier, BattleActionType.SnapShot, new BattlePosition(15, 10, 0)));
+        Assert.Equal(new BattlePosition(160 + 8, 160 + 1, 22 - 4), sight.OriginVoxel(arena.Soldier, BattleActionType.SnapShot, new BattlePosition(10, 5, 0)));
+        Assert.Equal(new BattlePosition(160 + 1, 160 + 8, 22 - 4), sight.OriginVoxel(arena.Soldier, BattleActionType.SnapShot, new BattlePosition(5, 10, 0)));
         // A unit tall enough to reach the next level has its eye there when the tile above has no floor, and cut to the tile's top under a ceiling.
         var tall = Flat(soldierHeight: 30);
         Assert.Equal(new BattlePosition(168, 168, 29), tall.Battle.Sight().SightOriginVoxel(tall.Soldier));

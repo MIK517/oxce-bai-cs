@@ -74,9 +74,9 @@ public sealed class BattleSightCoverageTests
         var tall = Flat(soldierHeight: 30);
         var target = At(15, 10, 0);
         // Open air above: the snap shot's origin keeps its height; under a ceiling it is cut to the tile and cut again by the weapon shift.
-        Assert.Equal(new BattlePosition(175, 168, 26), tall.Battle.Sight().SnapShotOriginVoxel(tall.Soldier, target));
+        Assert.Equal(new BattlePosition(175, 168, 26), tall.Battle.Sight().OriginVoxel(tall.Soldier, BattleActionType.SnapShot, target));
         tall.Put(10, 10, 1, BattleTilePart.Floor, Floor);
-        Assert.Equal(new BattlePosition(175, 168, 19), tall.Battle.Sight().SnapShotOriginVoxel(tall.Soldier, target));
+        Assert.Equal(new BattlePosition(175, 168, 19), tall.Battle.Sight().OriginVoxel(tall.Soldier, BattleActionType.SnapShot, target));
     }
 
     [Fact]
