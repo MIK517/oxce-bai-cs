@@ -244,7 +244,19 @@ internal static class CampaignStartSettingsComposer
             };
         }
         if (root.TryGet("realisticAccuracy", out var realistic) && realistic is YamlMappingNode realisticSettings)
-            combat = combat with { PeekDistance = Read(realisticSettings, "peekDistance", combat.PeekDistance) };
+        {
+            var normal = combat.SpreadNormal;
+            combat = combat with
+            {
+                PeekDistance = Read(realisticSettings, "peekDistance", combat.PeekDistance),
+                SuicideProtectionDistance = Read(realisticSettings, "suicideProtectionDistance", combat.SuicideProtectionDistance),
+                // Mod::loadFile overrides the "Normal" slot only.
+                SpreadNormal = new RealisticSpread(Read(realisticSettings, "distanceDeviation", normal.Distance), Read(realisticSettings, "oneHandWeaponDeviation", normal.OneHand),
+                    Read(realisticSettings, "kneelDeviation", normal.Kneel), Read(realisticSettings, "aimedDeviation", normal.Aimed), Read(realisticSettings, "snapDeviation", normal.Snap),
+                    Read(realisticSettings, "autoDeviation", normal.Auto), ReadFloat(realisticSettings, "horizontalSpreadCoeff", normal.Horizontal),
+                    ReadFloat(realisticSettings, "verticalSpreadCoeff", normal.Vertical)),
+            };
+        }
         return root.TryGet("hitChancesTable", out var table) ? combat with { HitChancesTable = ReadHitChances(table!) } : combat;
     }
 
@@ -445,6 +457,8 @@ internal static class CampaignStartSettingsComposer
 
     private static int Read(YamlMappingNode mapping, string key, int current) =>
         mapping.TryGet(key, out var node) ? YamlValueReader.ReadInt32(node!) : current;
+    private static float ReadFloat(YamlMappingNode mapping, string key, float current) =>
+        mapping.TryGet(key, out var node) ? YamlValueReader.ReadSingle(node!) : current;
     private static bool Read(YamlMappingNode mapping, string key, bool current) =>
         mapping.TryGet(key, out var node) ? YamlValueReader.ReadBoolean(node!) : current;
     private static string Read(YamlMappingNode mapping, string key, string current) =>

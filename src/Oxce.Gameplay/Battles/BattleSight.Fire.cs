@@ -8,7 +8,7 @@ namespace Oxce.Gameplay.Battles;
 /// The firing half of <c>TileEngine</c> (Phase 7 branch 5 S2): <c>getOriginVoxel</c> for every action, <c>canTargetTile</c> and
 /// <c>adjustTargetVoxelFromTileType</c>, <c>calculateParabolaVoxel</c>, <c>validateThrow</c>, <c>ProjectileFlyBState::validThrowRange</c> and
 /// <c>getMaxThrowDistance</c>, and <c>isTileInLOS</c>. The realistic origin (<c>battleRealisticAccuracy</c>, <c>battleRealisticImprovedLof</c>, and <c>oxceEnableOffCentreShooting</c>'s left and right shifts) is ported for the cursor (S19b3); the
-/// readers a shot reaches are not (a battle played under the option is refused, <c>battle.fixed-option-unsupported</c>, until S19b4).
+/// readers the AI and the spotting units have are not (a battle played under the option is refused, <c>battle.fixed-option-unsupported</c>, until S19b5); the shot's are (S19b4).
 /// </summary>
 internal sealed partial class BattleSight
 {

@@ -20,7 +20,7 @@ public sealed class BattleOracleTests
     /// <summary>The presentation options the harness overrides (the port does not read them) and the flag it sets, which the scenario names apart from the save's snapshot.</summary>
     private static readonly string[] OverrideKeys = ["battleXcomSpeed", "battleAlienSpeed", "skipNextTurnScreen", "displayWidth", "displayHeight", "geoscapeScale", "battlescapeScale"];
 
-    private static readonly string[] BattleOptionIds = ["strafe", "alienBleeding", "battleExplosionHeight", "sneakyAI", "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleRealisticImprovedAimed", "battleRealisticImprovedLof", "battleRealisticCoverEfficiency"];
+    private static readonly string[] BattleOptionIds = ["strafe", "alienBleeding", "battleExplosionHeight", "sneakyAI", "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleRealisticImprovedAimed", "battleRealisticImprovedLof", "battleRealisticCoverEfficiency", "battleRealisticShotDispersion"];
 
     private const string RecommendedFlag = "oxceRecommendedOptionsWereSet";
 
@@ -112,12 +112,12 @@ public sealed class BattleOracleTests
         Assert.Empty(referenceOptions.Where(option => userOptions.Get(option.Name) != option.Value.GetString()).Select(option => $"{option.Name}: reference {option.Value.GetString()}, port {userOptions.Get(option.Name)}"));
         var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
         var battle = BattleStartTests.Battle(loaded.Campaign);
-        // The loaded battle plays with them: nine battle options, which the snapshots mostly set to other than their defaults.
+        // The loaded battle plays with them: ten battle options, which the snapshots mostly set to other than their defaults.
         var battleOptions = battle.Options;
         static string Text(bool value) => value ? "true" : "false";
         Assert.Equal(
             BattleOptionIds.Select(id => expected.RootElement.GetProperty("options").GetProperty(id).GetString()).ToArray(),
-            new[] { Text(battleOptions.Strafe), Text(battleOptions.AlienBleeding), battleOptions.ExplosionHeight.ToString(System.Globalization.CultureInfo.InvariantCulture), Text(battleOptions.Pathing.SneakyAi), Text(battleOptions.RealisticAccuracy), Text(battleOptions.OffCentreShooting), Text(battleOptions.RealisticImprovedAimed), Text(battleOptions.RealisticImprovedLof), battleOptions.RealisticCoverEfficiency.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+            new[] { Text(battleOptions.Strafe), Text(battleOptions.AlienBleeding), battleOptions.ExplosionHeight.ToString(System.Globalization.CultureInfo.InvariantCulture), Text(battleOptions.Pathing.SneakyAi), Text(battleOptions.RealisticAccuracy), Text(battleOptions.OffCentreShooting), Text(battleOptions.RealisticImprovedAimed), Text(battleOptions.RealisticImprovedLof), battleOptions.RealisticCoverEfficiency.ToString(System.Globalization.CultureInfo.InvariantCulture), battleOptions.RealisticShotDispersion.ToString(System.Globalization.CultureInfo.InvariantCulture) });
         using var actual = JsonDocument.Parse(BattleOracleRecord.Build(battle));
         AssertOnlyKnownDifferences(oracle, DifferingFields(expected.RootElement.GetProperty("battle"), actual.RootElement), KnownDisagreements);
     }

@@ -76,7 +76,7 @@ internal sealed partial class BattleState
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
 
         // (Ctrl force-fires only under Options::forceFire.)
-        var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire && Options.ForceFire };
+        var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire && Options.ForceFire, CtrlPressed = forceFire };
         if (spray)
         {
             action.SprayTargeting = true;
@@ -100,7 +100,7 @@ internal sealed partial class BattleState
         // The menu's throw line: an item that is not fixed with a time cost for the throw.
         if (!SkillRuns(unit) && (battleRule.Fixed || battleRule.ActionCosts.Of(RuntimeItemActionCosts.Throw).Cost.Time <= 0)) return BattleShotReasons.ShotNotOffered;
         if (!Contains(target)) return BattleShotReasons.TargetOutside;
-        return RunProjectileAction(unit, weapon, BattleAimKind.Throw, new BattleAimAction(unit, BattleActionType.Throw, weapon, target) { ForceFire = forceFire && Options.ForceFire });
+        return RunProjectileAction(unit, weapon, BattleAimKind.Throw, new BattleAimAction(unit, BattleActionType.Throw, weapon, target) { ForceFire = forceFire && Options.ForceFire, CtrlPressed = forceFire });
     }
 
     /// <summary>

@@ -11,9 +11,6 @@ internal sealed partial class BattleSight
     /// <summary><c>Mod::AccuracyModConfig::coverEfficiency</c>: the percentage of the accuracy the target's exposure scales, by <c>battleRealisticCoverEfficiency</c>.</summary>
     internal static readonly int[] CoverEfficiency = [0, 30, 50, 70, 100];
 
-    /// <summary>A voxel coordinate below this is a slice offset of <see cref="int.MinValue"/>, far outside any map.</summary>
-    private const int FarOutside = -(1 << 24);
-
     /// <summary>BattleUnit::BIG_MAX_RADIUS.</summary>
     private const int BigMaxRadius = 15;
 
@@ -22,8 +19,10 @@ internal sealed partial class BattleSight
     /// voxels of its cylinder the lines reach, every second height and every voxel of the radius (a simple mode, forced for the unit under AI control, only those a divider selects). The
     /// voxels reached are added to <paramref name="exposedVoxels"/>. A unit that exposes under a tenth is looked at again from the near and far points of its top or bottom, for 0.05 each.
     /// A line that ends within the peek distance of its origin does not count against the exposure.
+    /// A line that something else stops (not a peek) adds the voxel it stopped at to <paramref name="coveredVoxels"/> (S19b4: the miss that hits cover).
     /// </summary>
-    internal double CheckVoxelExposure(BattlePosition originVoxel, int tile, BattleUnit? excludeUnit, List<BattlePosition>? exposedVoxels, bool isSimpleMode)
+    internal double CheckVoxelExposure(BattlePosition originVoxel, int tile, BattleUnit? excludeUnit, List<BattlePosition>? exposedVoxels, bool isSimpleMode,
+        List<BattlePosition>? coveredVoxels = null)
     {
         if (excludeUnit is not null && IsAiControlled(excludeUnit)) isSimpleMode = true;
         var targetUnit = _battle.UnitOnTile(tile);
@@ -74,11 +73,6 @@ internal sealed partial class BattleSight
         bool? Scan(BattlePosition scanVoxel, out bool peek)
         {
             trajectory.Clear();
-            if (scanVoxel.X < FarOutside || scanVoxel.Y < FarOutside)
-            {
-                peek = false; // an offset of FloorToInt's int.MinValue: the line leaves the map and covers the voxel (ADR 0047)
-                return false;
-            }
             var test = CalculateLineVoxel(originVoxel, scanVoxel, false, trajectory, excludeUnit);
             peek = trajectory.Count > 0 && VoxelDistanceSquared(originVoxel, trajectory[0]) <= peekDistanceSquared;
             if (test == BattleVoxelType.Unit)
@@ -96,7 +90,7 @@ internal sealed partial class BattleSight
             {
                 if (isSimpleMode && (height + j) % simplifyDivider != 0) continue; // scan every N-th voxel
                 total++;
-                var scanVoxel = new BattlePosition(targetVoxel.X + sliceX[j], targetVoxel.Y + sliceY[j], height);
+                var scanVoxel = new BattlePosition(Wrap16(targetVoxel.X + sliceX[j]), Wrap16(targetVoxel.Y + sliceY[j]), height);
                 switch (Scan(scanVoxel, out var peek))
                 {
                     case true:
@@ -105,6 +99,7 @@ internal sealed partial class BattleSight
                         break;
                     case false:
                         if (peek) total--;
+                        else if (trajectory.Count > 0) coveredVoxels?.Add(trajectory[0]);
                         break;
                     default: // nothing in the way of the line, or a peek
                         total--;
@@ -124,11 +119,13 @@ internal sealed partial class BattleSight
             // The front and back scan points (the slice's first point turned a quarter), the near one first.
             var nearHeight = aimFromBelow ? targetMaxHeight : targetMinHeight + 1;
             var farHeight = aimFromBelow ? targetMinHeight + 1 : targetMaxHeight;
-            var near = new BattlePosition(targetVoxel.X + frontY, targetVoxel.Y - frontX, nearHeight);
-            var far = new BattlePosition(targetVoxel.X - frontY, targetVoxel.Y + frontX, farHeight);
+            var near = new BattlePosition(Wrap16(targetVoxel.X + frontY), Wrap16(targetVoxel.Y - frontX), nearHeight);
+            var far = new BattlePosition(Wrap16(targetVoxel.X - frontY), Wrap16(targetVoxel.Y + frontX), farHeight);
             foreach (var scanVoxel in (ReadOnlySpan<BattlePosition>)[near, far])
             {
-                if (Scan(scanVoxel, out _) != true) continue;
+                var scan = Scan(scanVoxel, out var peek);
+                if (scan == false && !peek && trajectory.Count > 0) coveredVoxels?.Add(trajectory[0]);
+                if (scan != true) continue;
                 exposure += 0.05;
                 exposedVoxels?.Add(scanVoxel);
             }
@@ -145,6 +142,9 @@ internal sealed partial class BattleSight
         var floor = Math.Floor(value);
         return double.IsNaN(floor) || floor < int.MinValue || floor > int.MaxValue ? int.MinValue : (int)floor;
     }
+
+    /// <summary>The store into a <c>Position</c>'s <c>Sint16</c> member: the low 16 bits of the sum, signed (ADR 0047). A slice offset of <see cref="int.MinValue"/> keeps the target's own coordinate.</summary>
+    internal static int Wrap16(int value) => unchecked((short)value);
 
     /// <summary>The squared distance between two voxels.</summary>
     private static int VoxelDistanceSquared(BattlePosition a, BattlePosition b)

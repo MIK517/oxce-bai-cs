@@ -278,16 +278,41 @@ public sealed class BattleRealisticCursorTests
     }
 
     [Fact]
-    public void AShooterStraightAboveItsTargetSeesOnlyTheColumnUnderIt()
+    public void ASumStoredInAPositionKeepsItsLowSixteenBitsAsAShortInteger()
     {
-        // No horizontal distance: the slice offsets are not numbers (ADR 0047) and every side column is out of the map, covered; the centre column's rows 22 down to 2 are exposed.
+        Assert.Equal(168, BattleSight.Wrap16(168 + int.MinValue));
+        Assert.Equal(168, BattleSight.Wrap16(unchecked(168 - int.MinValue)));
+        Assert.Equal(-32768, BattleSight.Wrap16(32768));
+        Assert.Equal(32767, BattleSight.Wrap16(-32769));
+        Assert.Equal(-5, BattleSight.Wrap16(-5));
+    }
+
+    [Fact]
+    public void AShooterStraightAboveItsTargetSeesEveryColumnAsTheColumnUnderIt()
+    {
+        // No horizontal distance: the slice offsets are not numbers (ADR 0047), which the reference's Sint16 store turns into the centre column itself: every column scans the centre column's rows 22 down to 2.
         var (arena, _, _) = BattleLineOfFireTests.Armed(gun: Gun);
         var exposed = new List<BattlePosition>();
         var exposure = arena.Battle.Sight().CheckVoxelExposure(new BattlePosition(15 * 16 + 8, 10 * 16 + 8, 40), arena.Tile(15, 10), arena.Soldier, exposed, false);
         var columns = 2 * arena.Alien.RadiusVoxels(arena.Rules) + 1;
-        Assert.Equal(1.0 / columns, exposure, 9);
-        Assert.Equal(11, exposed.Count);
+        Assert.Equal(1.0, exposure, 9);
+        Assert.Equal(11 * columns, exposed.Count);
         Assert.All(exposed, voxel => Assert.Equal((15 * 16 + 8, 10 * 16 + 8), (voxel.X, voxel.Y)));
+    }
+
+    [Fact]
+    public void AShooterStraightAboveAWallOverItsTargetScansTheCentreColumnForTheNearAndFarPointsToo()
+    {
+        // The slice offsets are not numbers, so the near and far points (the cylinder's top front and back) are the centre column's as well, by the Sint16 store (ADR 0047): a wall that fills the target's own tile (the peek distance 0, so the lines stopped at its top count) stops
+        // the 99 lines of the cylinder and the two of the points, which each cover a voxel.
+        var (arena, _, _) = BattleLineOfFireTests.Armed(gun: Gun, global: "realisticAccuracy:\n  peekDistance: 0");
+        arena.Put(15, 10, 0, BattleTilePart.ObjectPart, Wall);
+        var exposed = new List<BattlePosition>();
+        var covered = new List<BattlePosition>();
+        var exposure = arena.Battle.Sight().CheckVoxelExposure(new BattlePosition(15 * 16 + 8, 10 * 16 + 8, 47), arena.Tile(15, 10), arena.Soldier, exposed, false, covered);
+        Assert.Equal(0.0, exposure);
+        Assert.Empty(exposed);
+        Assert.Equal(11 * (2 * arena.Alien.RadiusVoxels(arena.Rules) + 1) + 2, covered.Count);
     }
 
     [Fact]
@@ -297,10 +322,13 @@ public sealed class BattleRealisticCursorTests
         var (arena, _, _) = BattleLineOfFireTests.Armed(gun: Gun);
         arena.Put(14, 10, 0, BattleTilePart.ObjectPart, Wall);
         var exposed = new List<BattlePosition>();
-        var exposure = arena.Battle.Sight().CheckVoxelExposure(new BattlePosition(168, 168, 35), arena.Tile(15, 10), arena.Soldier, exposed, false);
+        var covered = new List<BattlePosition>();
+        var exposure = arena.Battle.Sight().CheckVoxelExposure(new BattlePosition(168, 168, 35), arena.Tile(15, 10), arena.Soldier, exposed, false, covered);
         Assert.Equal(0.05, exposure, 9);
         var radius = arena.Alien.RadiusVoxels(arena.Rules);
         Assert.Equal([new BattlePosition(15 * 16 + 8 + radius, 168, 22)], exposed);
+        // Every line of the cylinder's 11 rows of columns is stopped by the wall, and so is the near top point's: one more covered voxel.
+        Assert.Equal(11 * (2 * radius + 1) + 1, covered.Count);
     }
 
     [Fact]

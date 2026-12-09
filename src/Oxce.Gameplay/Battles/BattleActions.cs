@@ -80,6 +80,9 @@ internal sealed record BattleOptions
     /// <summary><c>Options::battleRealisticCoverEfficiency</c> (3, an index 0 to 4 into <see cref="Oxce.Gameplay.Battles.BattleSight.CoverEfficiency"/>): how much a target's cover lowers the realistic accuracy.</summary>
     public int RealisticCoverEfficiency { get; init; } = 3;
 
+    /// <summary><c>Options::battleRealisticShotDispersion</c> (1, the slot of the mod's deviations: 0 realistic, 1 normal; read by the realistic accuracy's miss).</summary>
+    public int RealisticShotDispersion { get; init; } = 1;
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 
@@ -169,6 +172,7 @@ internal sealed record BattleOptions
                 "battleRealisticImprovedAimed" => options with { RealisticImprovedAimed = Flag(text) },
                 "battleRealisticImprovedLof" => options with { RealisticImprovedLof = Flag(text) },
                 "battleRealisticCoverEfficiency" => options with { RealisticCoverEfficiency = Number(text) },
+                "battleRealisticShotDispersion" => options with { RealisticShotDispersion = Number(text) },
                 "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
                 "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
                 "aiCheatMode" => options with { AiCheatMode = Number(text) },

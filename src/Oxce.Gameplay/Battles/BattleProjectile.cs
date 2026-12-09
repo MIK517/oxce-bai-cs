@@ -6,10 +6,10 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// A projectile's flight (<c>Projectile</c>, Phase 7 branch 5 S2): the trajectory of a straight shot (<c>calculateTrajectory</c>) or of a throw and
 /// an arcing shot (<c>calculateThrow</c>), with the classic <c>applyAccuracy</c> that turns the shooter's accuracy into a deviation of the target
-/// voxel. It draws from the battle's random stream, in the reference's order. The realistic accuracy (<c>battleRealisticAccuracy</c>, refused when a mod
-/// fixes it on) and the display and animation members belong to Phase 8.
+/// voxel. It draws from the battle's random stream, in the reference's order. The realistic accuracy's <c>applyAccuracyRealistic</c> is in <c>BattleProjectile.Realistic.cs</c>
+/// (S19b4); the display and animation members belong to Phase 8.
 /// </summary>
-internal sealed class BattleProjectile
+internal sealed partial class BattleProjectile
 {
     private readonly BattleState _battle;
     private readonly RuntimeRuleCatalog _rules;
@@ -57,7 +57,8 @@ internal sealed class BattleProjectile
             extendLine = _action.Waypoints.Count <= 1;
         }
         // Apply some accuracy modifiers: this results in a new target voxel.
-        ApplyAccuracy(origin, ref _targetVoxel, accuracy, false, extendLine);
+        if (_battle.Options.RealisticAccuracy) ApplyAccuracyRealistic(origin, ref _targetVoxel, accuracy, false, extendLine);
+        else ApplyAccuracy(origin, ref _targetVoxel, accuracy, false, extendLine);
         // Finally do a line calculation and store this trajectory.
         return _sight.CalculateLineVoxel(origin, _targetVoxel, true, Trajectory, actor);
     }
@@ -325,17 +326,19 @@ internal sealed class BattleProjectile
         }
         target = target with { Z = target.Z + random.NextInclusive(0, deviation / 2) / 2 - deviation / 8 };
 
-        if (extendLine)
-        {
-            var rotation = Math.Atan2((double)(target.Y - origin.Y), (double)(target.X - origin.X)) * 180 / Math.PI;
-            var tilt = Math.Atan2((double)(target.Z - origin.Z),
-                Math.Sqrt((double)(target.X - origin.X) * (double)(target.X - origin.X) + (double)(target.Y - origin.Y) * (double)(target.Y - origin.Y))) * 180 / Math.PI;
-            // Calculate the new target; it can be very far out of the map, which does not matter here.
-            var cosFi = Math.Cos(tilt * Math.PI / 180);
-            var sinFi = Math.Sin(tilt * Math.PI / 180);
-            var cosTe = Math.Cos(rotation * Math.PI / 180);
-            var sinTe = Math.Sin(rotation * Math.PI / 180);
-            target = new BattlePosition((int)(origin.X + maxRange * cosTe * cosFi), (int)(origin.Y + maxRange * sinTe * cosFi), (int)(origin.Z + maxRange * sinFi));
-        }
+        if (extendLine) ExtendLine(origin, ref target, maxRange);
+    }
+
+    /// <summary>The end of both accuracy forms: the target moves out along the line from the origin to <paramref name="maxRange"/> voxels (it can be far out of the map, which does not matter here).</summary>
+    private static void ExtendLine(BattlePosition origin, ref BattlePosition target, double maxRange)
+    {
+        var rotation = Math.Atan2((double)(target.Y - origin.Y), (double)(target.X - origin.X)) * 180 / Math.PI;
+        var tilt = Math.Atan2((double)(target.Z - origin.Z),
+            Math.Sqrt((double)(target.X - origin.X) * (double)(target.X - origin.X) + (double)(target.Y - origin.Y) * (double)(target.Y - origin.Y))) * 180 / Math.PI;
+        var cosFi = Math.Cos(tilt * Math.PI / 180);
+        var sinFi = Math.Sin(tilt * Math.PI / 180);
+        var cosTe = Math.Cos(rotation * Math.PI / 180);
+        var sinTe = Math.Sin(rotation * Math.PI / 180);
+        target = new BattlePosition((int)(origin.X + maxRange * cosTe * cosFi), (int)(origin.Y + maxRange * sinTe * cosFi), (int)(origin.Z + maxRange * sinFi));
     }
 }
