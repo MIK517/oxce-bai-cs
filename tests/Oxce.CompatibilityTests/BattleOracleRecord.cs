@@ -52,6 +52,72 @@ internal static class BattleOracleRecord
         return ModUserOptions.Apply(new InMemoryUserOptionsStore(UserOptionsFile.Parse(text)), campaign.RecommendedUserOptions, campaign.FixedUserOptions);
     }
 
+    /// <summary>
+    /// The port's side of the harness's <c>legalRecord</c> (S19b): for each unit of the player's faction in play, by ID, the buttons of the selected unit's panel (<c>walk</c>, <c>kneel</c>,
+    /// <c>up</c>, <c>down</c> from <see cref="BattleState.LegalActions"/>), the reachable tiles as <c>[tile index, time units, energy]</c> by index (<see cref="BattleState.ReachableOf"/>, the nodes
+    /// <c>QueryReachable</c> lists before the viewer's knowledge is applied), the paths the preview shows (<see cref="BattleState.PathPreview"/>, the preview <c>QueryPath</c> gives) to the farthest,
+    /// the middle and the nearest other tile of the unit's reach by cost then index and to the first hostile unit's tile, as the directions and the time units and energy left after each step, the
+    /// action menu of each hand (<c>QueryAimMenu</c>: <c>[action, time units, accuracy]</c>) and the skill menu (<c>QuerySkillMenu</c>: <c>[skill, action or -1, weapon or -1, accuracy shown,
+    /// accuracy, time units, mana]</c>). The units go by ID rather than in the reference's selection order: the reference's order is the list's, the port's the same, and the IDs make the record
+    /// independent of either.
+    /// </summary>
+    internal static byte[] BuildLegal(BattleState battle)
+    {
+        var viewer = BattleViewer.LocalPlayer;
+        var hostile = battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).FirstOrDefault();
+        var legal = new List<object>();
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id))
+        {
+            var actions = (battle.LegalActions(viewer, unit.Id) ?? throw new InvalidOperationException($"The legal actions of unit {unit.Id} are not the viewer's: the record is of the local player's turn.")).Actions;
+            var nodes = battle.ReachableOf(unit)?.Nodes.Select(node => (Index: battle.Map.TileIndex(node.Position), Time: (int)node.Cost.Time, Energy: (int)node.Cost.Energy)).OrderBy(static node => node.Index).ToArray() ?? [];
+            var byCost = nodes.OrderBy(static node => node.Time).ThenBy(static node => node.Energy).ThenBy(static node => node.Index).ToArray();
+            var targets = new List<BattlePosition>();
+            if (byCost.Length > 1)
+            {
+                targets.Add(battle.Map.PositionOf(byCost[^1].Index));
+                targets.Add(battle.Map.PositionOf(byCost[byCost.Length / 2].Index));
+                targets.Add(battle.Map.PositionOf(byCost[1].Index));
+            }
+            if (nodes.Length > 0 && hostile is not null) targets.Add(hostile.RequiredPosition);
+            var paths = targets.Select(target =>
+            {
+                var view = battle.PathPreview(unit, target, BattleMoveType.Normal);
+                return new
+                {
+                    target = new[] { target.X, target.Y, target.Z },
+                    directions = view.Steps.Select(static step => step.Direction).ToArray(),
+                    left = view.Steps.Select(static step => new[] { step.TimeUnitsLeft, step.EnergyLeft }).ToArray(),
+                    markers = view.Steps.Select(static step => (int)step.Marker).ToArray(),
+                };
+            });
+            var hands = new[] { (Name: "right", Item: battle.HandItem(unit, right: true)), (Name: "left", Item: battle.HandItem(unit, right: false)) }
+                .Where(static hand => hand.Item is not null)
+                .Select(hand => new
+                {
+                    hand = hand.Name,
+                    item = hand.Item!.Id,
+                    menu = (battle.AimMenu(battle.ResearchGate, viewer, unit.Id, hand.Item.Id) ?? throw new InvalidOperationException($"The aim menu of unit {unit.Id} is not the viewer's: the record is of the local player's turn.")).Items.Select(static line => new[] { (int)BattleState.AimType(line.Kind), line.TimeUnits, line.Accuracy }).ToArray(),
+                });
+            var skills = (battle.SkillMenu(viewer, unit.Id)?.Items ?? []).Select(static line => new object[]
+            {
+                line.SkillId, line.Kind is { } kind ? (int)BattleState.AimType(kind) : -1, line.ItemId, line.HasAccuracy, line.Accuracy, line.TimeUnits, line.Mana,
+            });
+            legal.Add(new
+            {
+                unit = unit.Id,
+                walk = actions.Contains(BattleActionKind.Walk),
+                kneel = actions.Contains(BattleActionKind.Kneel),
+                up = actions.Contains(BattleActionKind.MoveUp),
+                down = actions.Contains(BattleActionKind.MoveDown),
+                reachable = nodes.Select(static node => new[] { node.Index, node.Time, node.Energy }),
+                paths,
+                hands,
+                skills,
+            });
+        }
+        return JsonSerializer.SerializeToUtf8Bytes(legal);
+    }
+
     internal static byte[] Build(BattleState battle)
     {
         var snapshot = battle.Capture();

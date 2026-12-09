@@ -18,8 +18,13 @@
 #include <typeinfo>
 #include <vector>
 
+#include "Battlescape/ActionMenuItem.h"
+#include "Battlescape/ActionMenuState.h"
+#include "Battlescape/BattlescapeGame.h"
 #include "Battlescape/BattlescapeState.h"
 #include "Battlescape/NextTurnState.h"
+#include "Battlescape/Pathfinding.h"
+#include "Battlescape/SkillMenuState.h"
 #include "Engine/CrossPlatform.h"
 #include "Engine/Exception.h"
 #include "Engine/Game.h"
@@ -28,9 +33,12 @@
 #include "Engine/State.h"
 #include "Engine/Yaml.h"
 #include "Geoscape/GeoscapeState.h"
+#include "Mod/Armor.h"
 #include "Mod/Mod.h"
 #include "Mod/RuleInventory.h"
 #include "Mod/RuleItem.h"
+#include "Mod/RuleSkill.h"
+#include "Savegame/Soldier.h"
 #include "Savegame/BattleItem.h"
 #include "Savegame/BattleUnit.h"
 #include "Savegame/SavedBattleGame.h"
@@ -50,6 +58,11 @@ namespace OpenXcom
 template <typename Tag, typename Tag::type Member> struct Steal { friend typename Tag::type Get(Tag) { return Member; } };
 struct GameStates { typedef std::list<State*> Game::*type; friend type Get(GameStates); };
 template struct Steal<GameStates, &Game::_states>;
+// The same for the action menu's six lines (protected) and the skill menu's weapon choice (private), which the legal-actions record reads from the reference's own menus.
+struct MenuLines { typedef ActionMenuItem *Lines[6]; typedef Lines ActionMenuState::*type; friend type Get(MenuLines); };
+template struct Steal<MenuLines, &ActionMenuState::_actionMenu>;
+struct SkillWeapon { typedef void (SkillMenuState::*type)(BattleAction*, const RuleSkill*); friend type Get(SkillWeapon); };
+template struct Steal<SkillWeapon, &SkillMenuState::chooseWeaponForSkill>;
 
 namespace
 {
@@ -177,6 +190,154 @@ std::string battleRecord(SavedBattleGame *battle)
 	return out.str();
 }
 
+// The legal actions (S19b) of each unit of the player's faction that is in play, by ID: the buttons of the selected unit's panel (walk, kneel, up and down), the reachable
+// tiles with their costs, the paths the preview shows to three tiles of the unit's own reach and to the first hostile unit's tile, and the action menu of each hand and
+// the skill menu, read from the reference's own ActionMenuState and SkillMenuState constructors. A line's accuracy is the one addItem computes.
+Game *oracleGame = nullptr;
+
+bool shownAccuracy(BattleActionType ba)
+{
+	return ba == BA_THROW || ba == BA_AIMEDSHOT || ba == BA_SNAPSHOT || ba == BA_AUTOSHOT || ba == BA_LAUNCH || ba == BA_HIT;
+}
+
+std::string menuRecord(BattleAction &action)
+{
+	std::ostringstream out;
+	out << "[";
+	ActionMenuState *menu = new ActionMenuState(&action, 0, 0);
+	bool first = true;
+	for (ActionMenuItem *line : menu->*Get(MenuLines()))
+	{
+		if (!line->getVisible()) continue;
+		BattleActionType ba = line->getAction();
+		int accuracy = shownAccuracy(ba) ? BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(ba, action.actor, action.weapon), oracleGame->getMod()) : 0;
+		out << (first ? "" : ",") << "[" << static_cast<int>(ba) << "," << line->getTUs() << "," << accuracy << "]";
+		first = false;
+	}
+	delete menu;
+	out << "]";
+	return out.str();
+}
+
+std::string skillRecord(BattleUnit *unit)
+{
+	std::ostringstream out;
+	out << "[";
+	BattleAction action;
+	action.actor = unit;
+	action.weapon = nullptr;
+	action.type = BA_NONE;
+	SkillMenuState *menu = new SkillMenuState(&action, 0, 0);
+	bool first = true;
+	for (ActionMenuItem *line : menu->*Get(MenuLines()))
+	{
+		if (!line->getVisible()) continue;
+		const RuleSkill *skill = line->getSkill();
+		BattleActionType ba = line->getAction();
+		BattleAction probe;
+		probe.actor = unit;
+		probe.skillRules = skill;
+		probe.type = ba;
+		(menu->*Get(SkillWeapon()))(&probe, skill);
+		bool shows = probe.weapon && shownAccuracy(ba);
+		int accuracy = shows ? BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(ba, unit, probe.weapon, skill), oracleGame->getMod()) : 0;
+		// The port names a skill's action only for the target modes its skill menu knows; the others have none.
+		bool known = ba == BA_TURN || ba == BA_WALK || ba == BA_KNEEL || ba == BA_RETHINK || ba == BA_CQB || ba == BA_PRIME || ba == BA_UNPRIME || ba == BA_THROW || ba == BA_AUTOSHOT
+			|| ba == BA_SNAPSHOT || ba == BA_AIMEDSHOT || ba == BA_LAUNCH || ba == BA_HIT || ba == BA_USE || ba == BA_MINDCONTROL || ba == BA_PANIC;
+		out << (first ? "" : ",") << "[" << quote(skill->getType()) << "," << (known ? static_cast<int>(ba) : -1) << "," << (probe.weapon ? probe.weapon->getId() : -1) << ","
+			<< (shows ? "true" : "false") << "," << accuracy << "," << line->getTUs() << "," << unit->getActionTUs(ba, skill).Mana << "]";
+		first = false;
+	}
+	delete menu;
+	out << "]";
+	return out.str();
+}
+
+std::string pathRecord(SavedBattleGame *battle, BattleUnit *unit, Position target)
+{
+	Pathfinding *pathfinding = battle->getPathfinding();
+	pathfinding->calculate(unit, target, BAM_NORMAL);
+	std::vector<int> directions(pathfinding->getPath().rbegin(), pathfinding->getPath().rend());
+	std::ostringstream out;
+	out << "{\"target\":[" << target.x << "," << target.y << "," << target.z << "],\"directions\":[";
+	for (size_t i = 0; i < directions.size(); ++i) out << (i ? "," : "") << directions[i];
+	// The markers the preview leaves on the tiles: the time units and energy left after each step (refreshPath).
+	std::ostringstream left;
+	std::ostringstream colors;
+	pathfinding->previewPath();
+	int size = unit->getArmor()->getSize() - 1;
+	Position position = unit->getPosition();
+	for (size_t i = 0; i < directions.size(); ++i)
+	{
+		position = pathfinding->getTUCost(position, directions[i], unit, nullptr, BAM_NORMAL).pos;
+		Tile *tile = battle->getTile(position + Position(size, size, 0));
+		left << (i ? "," : "") << "[" << tile->getTUMarker() << "," << tile->getEnergyMarker() << "]";
+		// The marker's colour as the port's BattlePathMarker numbers it: green 0, yellow 1, red 2.
+		colors << (i ? "," : "") << (tile->getMarkerColor() == Pathfinding::green ? 0 : tile->getMarkerColor() == Pathfinding::yellow ? 1 : 2);
+	}
+	pathfinding->removePreview();
+	out << "],\"left\":[" << left.str() << "],\"markers\":[" << colors.str() << "]}";
+	return out.str();
+}
+
+std::string legalRecord(SavedBattleGame *battle)
+{
+	std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
+	std::sort(sortedUnits.begin(), sortedUnits.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
+	Pathfinding *pathfinding = battle->getPathfinding();
+	BattleUnit *hostile = nullptr;
+	for (auto *unit : sortedUnits)
+		if (!hostile && unit->getFaction() == FACTION_HOSTILE && !unit->isOut() && unit->getPosition().x >= 0) hostile = unit;
+	std::ostringstream out;
+	out << "[";
+	bool first = true;
+	for (auto *unit : sortedUnits)
+	{
+		if (unit->getFaction() != FACTION_PLAYER || unit->isOut() || unit->getPosition().x < 0) continue;
+		bool walks = unit->getArmor()->allowsMoving();
+		out << (first ? "" : ",") << "{\"unit\":" << unit->getId() << ",\"walk\":" << (walks ? "true" : "false") << ",\"kneel\":"
+			<< ((unit->getArmor()->allowsKneeling(unit->getType() == "SOLDIER") && !unit->isFloating()) ? "true" : "false")
+			// The up and down buttons enable on validateUpDown alone (btnUnitUpClick).
+			<< ",\"up\":" << (pathfinding->validateUpDown(unit, unit->getPosition(), Pathfinding::DIR_UP) ? "true" : "false")
+			<< ",\"down\":" << (pathfinding->validateUpDown(unit, unit->getPosition(), Pathfinding::DIR_DOWN) ? "true" : "false") << ",\"reachable\":[";
+		first = false;
+		// The nodes by tile index (the reference's own order of equal costs is undefined, Pathfinding.cpp's MinNodeCosts), and the targets from them by cost, then index.
+		std::vector<std::vector<int>> nodes;
+		if (walks)
+		{
+			bool ranOut = false;
+			for (auto *node : pathfinding->findReachablePathFindingNodes(unit, BattleActionCost(), ranOut))
+				nodes.push_back({battle->getTileIndex(node->getPosition()), node->getTUCost(false).time, node->getTUCost(false).energy});
+		}
+		std::sort(nodes.begin(), nodes.end());
+		for (size_t i = 0; i < nodes.size(); ++i) out << (i ? "," : "") << "[" << nodes[i][0] << "," << nodes[i][1] << "," << nodes[i][2] << "]";
+		std::vector<std::vector<int>> byCost;
+		for (const auto &node : nodes) byCost.push_back({node[1], node[2], node[0]});
+		std::sort(byCost.begin(), byCost.end());
+		std::vector<Position> targets;
+		auto positionOf = [&](int index) { return Position(index % battle->getMapSizeX(), (index / battle->getMapSizeX()) % battle->getMapSizeY(), index / (battle->getMapSizeX() * battle->getMapSizeY())); };
+		if (byCost.size() > 1) { targets.push_back(positionOf(byCost.back()[2])); targets.push_back(positionOf(byCost[byCost.size() / 2][2])); targets.push_back(positionOf(byCost[1][2])); }
+		if (walks && hostile) targets.push_back(hostile->getPosition());
+		out << "],\"paths\":[";
+		for (size_t i = 0; i < targets.size(); ++i) out << (i ? "," : "") << pathRecord(battle, unit, targets[i]);
+		out << "],\"hands\":[";
+		bool firstHand = true;
+		for (int hand = 0; hand < 2; ++hand)
+		{
+			BattleItem *weapon = hand == 0 ? unit->getRightHandWeapon() : unit->getLeftHandWeapon();
+			if (!weapon) continue;
+			BattleAction action;
+			action.actor = unit;
+			action.weapon = weapon;
+			out << (firstHand ? "" : ",") << "{\"hand\":" << (hand == 0 ? "\"right\"" : "\"left\"") << ",\"item\":" << weapon->getId() << ",\"menu\":" << menuRecord(action) << "}";
+			firstHand = false;
+		}
+		out << "],\"skills\":" << (unit->getGeoscapeSoldier() ? skillRecord(unit) : "[]") << "}";
+	}
+	out << "]";
+	return out.str();
+}
+
 // The harness's progress, so a failure names the step.
 int countDiscovered(SavedBattleGame *battle)
 {
@@ -250,6 +411,7 @@ int main(int argc, char *argv[])
 
 		Game *game = new Game("battle oracle");
 		State::setGamePtr(game);
+		oracleGame = game;
 		// StartState::load: the mods and the languages.
 		Options::updateMods();
 		game->loadMods();
@@ -284,7 +446,7 @@ int main(int argc, char *argv[])
 		step("settled", saved->getSavedBattle());
 		std::ofstream out(named["-output"], std::ios::binary);
 		out << "{\"scenario\":{\"master\":" << quote(scenario.master) << ",\"mods\":" << quoteAll(scenario.mods) << ",\"options\":" << quoteAll(scenario.options)
-			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << "}\n";
+			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << ",\"legal\":" << legalRecord(saved->getSavedBattle()) << "}\n";
 		out.close();
 		// The reference's own teardown is not needed: the harness only reads.
 		std::fflush(nullptr);

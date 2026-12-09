@@ -1,4 +1,4 @@
-# Phase 7 branch 8 S19a: the reference battle oracle.
+# Phase 7 branch 8 S19a and S19b: the reference battle oracle (the battle record and the legal actions).
 # Builds the pinned reference out of tree (every source of its build list but main.cpp, with its own deps/ and libs/) into
 # artifacts/reference-battle-oracle/, links fixtures/reference-probes/battle/battle_oracle_probe.cpp (the headless harness) and runs it on each
 # active-battle save of the private corpus with a temporary user folder. The oracles and their manifests go under fixtures/private/ (the mods
@@ -158,7 +158,7 @@ foreach ($file in $files) {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = "battle-oracle-$name"
-        description = "The reference's battle record of $relative as loaded with its own options: turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, from a build of the pinned reference with a headless harness."
+        description = "The reference's battle record of $relative as loaded with its own options: turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, and the legal actions of each player unit (the panel's buttons, the reachable tiles with their costs, the previewed paths, the action and skill menus), from a build of the pinned reference with a headless harness."
         reference = [ordered]@{ kind = 'cpp-reference'; repository = 'oxce-bai'; commit = $commit
             buildOptions = [ordered]@{ harness = 'fixtures/reference-probes/battle/battle_oracle_probe.cpp'; capture = 'tools/capture-battle-oracle-reference.ps1'
                 compiler = 'MSVC x64 /std:c++17 /O2, every source of src/CMakeLists.txt but main.cpp, SDL dummy video and audio drivers' } }

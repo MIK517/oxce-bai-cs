@@ -74,7 +74,7 @@ internal sealed partial class BattleState
         _ => "",
     };
 
-    private static BattleActionType AimType(BattleAimKind kind) => kind switch
+    internal static BattleActionType AimType(BattleAimKind kind) => kind switch
     {
         BattleAimKind.Throw => BattleActionType.Throw,
         BattleAimKind.AutoShot => BattleActionType.AutoShot,

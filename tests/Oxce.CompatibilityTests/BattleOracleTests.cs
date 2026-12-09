@@ -123,6 +123,62 @@ public sealed class BattleOracleTests
     }
 
     /// <summary>
+    /// S19b: the legal actions of every player unit equal the reference's (<c>legalRecord</c> of the harness): the panel's buttons, the reachable tiles with their costs, the previewed paths
+    /// with the time units and energy left on each step, the action menu of each hand and the skill menu. The ones the port disagrees on are listed in <see cref="KnownDisagreements"/>
+    /// (<c>legal[&lt;unit&gt;].&lt;field&gt;</c>), as the battle record's are.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void TheLegalActionsEqualTheOracleExceptWhereAKnownDisagreementNamesIt(string family, string save)
+    {
+        var oracle = OracleOf(family, save);
+        using var expected = TestFixtures.ReadVerifiedExpected(oracle, privateOracle: true);
+        var scenario = ScenarioOf(oracle);
+        var (content, loadOptions) = PrivateContent(family);
+        var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
+        var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
+        var battle = BattleStartTests.Battle(loaded.Campaign);
+        using var actual = JsonDocument.Parse(BattleOracleRecord.BuildLegal(battle));
+        var reference = expected.RootElement.GetProperty("legal");
+        Assert.True(reference.GetArrayLength() > 1, "The oracle records no legal actions.");
+        AssertOnlyKnownDifferences(oracle, DifferingLegal(reference, actual.RootElement), KnownDisagreements);
+    }
+
+    [Fact]
+    public void ALegalRecordDifferenceIsNamedByUnitAndFieldAndMismatchedUnitsAreNamedWhole()
+    {
+        static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+        const string Base = """[{"unit":1,"walk":true,"down":false,"reachable":[[5,0,0]]},{"unit":2,"walk":true,"down":false,"reachable":[[6,0,0]]}]""";
+        Assert.Empty(DifferingLegal(Parse(Base), Parse(Base)));
+        Assert.Equal(["legal[2].down", "legal[2].reachable"], DifferingLegal(Parse(Base), Parse(Base.Replace("\"down\":false,\"reachable\":[[6,0,0]]", "\"down\":true,\"reachable\":[[6,0,1]]"))));
+        Assert.Equal(["legal[1].walk"], DifferingLegal(Parse(Base), Parse(Base.Replace("\"walk\":true,\"down\":false,\"reachable\":[[5", "\"walk\":false,\"down\":false,\"reachable\":[[5"))));
+        Assert.Equal(["legal.units"], DifferingLegal(Parse(Base), Parse(Base.Replace("\"unit\":2", "\"unit\":3"))));
+        Assert.Equal(["legal.units"], DifferingLegal(Parse(Base), Parse("[]")));
+        // A field the port lacks counts as differing.
+        Assert.Equal(["legal[1].down"], DifferingLegal(Parse(Base), Parse(Base.Replace("\"down\":false,\"reachable\":[[5", "\"reachable\":[[5"))));
+        // And a field only the port emits.
+        Assert.Equal(["legal[1].kneel"], DifferingLegal(Parse(Base), Parse(Base.Replace("\"walk\":true,\"down\":false,\"reachable\":[[5", "\"walk\":true,\"kneel\":true,\"down\":false,\"reachable\":[[5"))));
+    }
+
+    /// <summary>The legal record's differing fields by name: <c>legal[&lt;unit&gt;].&lt;field&gt;</c> for a unit that differs in it, <c>legal.units</c> when the units themselves differ.</summary>
+    internal static string[] DifferingLegal(JsonElement reference, JsonElement port)
+    {
+        var left = reference.EnumerateArray().ToArray();
+        var right = port.EnumerateArray().ToArray();
+        if (left.Length != right.Length || !left.Zip(right).All(static pair => pair.First.GetProperty("unit").GetInt32() == pair.Second.GetProperty("unit").GetInt32())) return ["legal.units"];
+        var fields = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (a, b) in left.Zip(right))
+        {
+            // The union of the two records' fields: one that only the port emits differs too.
+            foreach (var name in a.EnumerateObject().Select(static field => field.Name).Union(b.EnumerateObject().Select(static field => field.Name)))
+                if (!a.TryGetProperty(name, out var one) || !b.TryGetProperty(name, out var other) ||
+                    CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(one.GetRawText())) != CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(other.GetRawText())))
+                    fields.Add($"legal[{a.GetProperty("unit").GetInt32()}].{name}");
+        }
+        return [.. fields];
+    }
+
+    /// <summary>
     /// The oracle's differing fields must be exactly the listed ones: a listed disagreement that no longer disagrees fails, so the list cannot go stale, and one that is not listed is a failure of the port.
     /// </summary>
     internal static void AssertOnlyKnownDifferences(string oracle, string[] differing, IEnumerable<KnownDisagreement> list) =>
