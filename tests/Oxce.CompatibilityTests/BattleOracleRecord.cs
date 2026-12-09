@@ -2,8 +2,10 @@ using System.Text.Json;
 using Oxce.Core.Options;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
+using Xunit;
 
 namespace Oxce.CompatibilityTests;
 
@@ -17,12 +19,12 @@ namespace Oxce.CompatibilityTests;
 internal static class BattleOracleRecord
 {
     /// <summary>The lines of a scenario file (<c>tools/capture-battle-oracle-reference.ps1</c>): <c>master</c>, <c>mod</c>, <c>save</c>, <c>option</c> and <c>override</c> with their text.</summary>
-    internal sealed record Scenario(string Master, IReadOnlyList<string> Mods, string Save, IReadOnlyList<string> Options, IReadOnlyList<string> Overrides)
+    internal sealed record Scenario(string Master, IReadOnlyList<string> Mods, string Save, IReadOnlyList<string> Options, IReadOnlyList<string> Overrides, IReadOnlyList<string> Steps)
     {
         internal static Scenario Parse(string text)
         {
             string master = "", save = "";
-            List<string> mods = [], options = [], overrides = [];
+            List<string> mods = [], options = [], overrides = [], steps = [];
             foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
                 var space = line.IndexOf(' ', StringComparison.Ordinal);
@@ -34,10 +36,11 @@ internal static class BattleOracleRecord
                     case "save": save = rest; break;
                     case "option": options.Add(rest); break;
                     case "override": overrides.Add(rest); break;
+                    case "step": steps.Add(rest); break;
                     default: throw new InvalidDataException($"Unknown scenario word '{word}'.");
                 }
             }
-            return new(master, mods, save, options, overrides);
+            return new(master, mods, save, options, overrides, steps);
         }
     }
 
@@ -145,6 +148,114 @@ internal static class BattleOracleRecord
         var kinds = battle.AimMenu(battle.ResearchGate, viewer, unit.Id, weapon.Id)!.Items.Select(static line => line.Kind)
             .Where(static kind => kind is BattleAimKind.Throw or BattleAimKind.AutoShot or BattleAimKind.SnapShot or BattleAimKind.AimedShot);
         return [.. kinds.SelectMany(kind => targets.Select(target => new[] { (int)BattleState.AimType(kind), battle.Map.TileIndex(target), battle.AimAt(battle.ResearchGate, unit, weapon, kind, target, false).HitChance }))];
+    }
+
+    /// <summary>
+    /// The port's side of the harness's <c>transitionsRecord</c> (S19c): the scenario's steps run as commands of the host on the loaded campaign, each choosing its unit and target by the harness's rule
+    /// (<c>kneel</c>: the first unit of the player's faction in play by ID that can kneel; <c>turn</c>: the first unit, towards the first hostile unit; <c>walk</c>: the first unit that can walk
+    /// with more than one reachable tile, to the middle tile of its reach by cost; <c>updown</c>: the first unit whose up button is enabled, else its down button; <c>endturn</c>: the first unit), and
+    /// the battle record after each (<see cref="Build"/>): <c>[{step, unit, target, battle}]</c>, <c>unit</c> -1 when no unit can do the step. The unit is selected first (the harness
+    /// selects it), as a client's click would.
+    /// </summary>
+    internal static byte[] BuildTransitions(CampaignState campaign, IReadOnlyList<string> steps)
+    {
+        var viewer = BattleViewer.LocalPlayer;
+        var records = new List<object>();
+        foreach (var step in steps)
+        {
+            var battle = BattleStartTests.Battle(campaign);
+            var players = battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).ToArray();
+            var hostile = battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).FirstOrDefault();
+            BattleUnit? actor = null;
+            var target = new BattlePosition(-1, -1, -1);
+            var up = false;
+            foreach (var unit in players)
+            {
+                var actions = battle.LegalActions(viewer, unit.Id)!.Actions;
+                if (step == "kneel") { if (actions.Contains(BattleActionKind.Kneel)) { actor = unit; break; } }
+                else if (step == "turn") { if (hostile is not null) { actor = unit; target = hostile.RequiredPosition; } break; }
+                else if (step == "walk")
+                {
+                    if (!actions.Contains(BattleActionKind.Walk)) continue;
+                    var byCost = (battle.ReachableOf(unit)?.Nodes ?? []).Select(node => (Index: battle.Map.TileIndex(node.Position), Time: (int)node.Cost.Time, Energy: (int)node.Cost.Energy))
+                        .OrderBy(static node => node.Time).ThenBy(static node => node.Energy).ThenBy(static node => node.Index).ToArray();
+                    if (byCost.Length < 2) continue;
+                    target = battle.Map.PositionOf(byCost[byCost.Length / 2].Index);
+                    actor = unit;
+                    break;
+                }
+                else if (step == "updown")
+                {
+                    if (actions.Contains(BattleActionKind.MoveUp)) { actor = unit; up = true; break; }
+                    if (actions.Contains(BattleActionKind.MoveDown)) { actor = unit; break; }
+                }
+                else if (step == "endturn") { actor = unit; break; }
+                else throw new InvalidOperationException($"Unknown step '{step}'.");
+            }
+            if (actor is not null)
+            {
+                Assert.Empty(campaign.Execute(new SelectUnit(actor.Id)).Events.OfType<CampaignActionBlocked>().Select(static blocked => blocked.Code));
+                IBattleCommand command = step switch
+                {
+                    "kneel" => new KneelUnit(actor.Id),
+                    "turn" => new TurnUnit(actor.Id, target),
+                    "walk" => new WalkUnit(actor.Id, target),
+                    "updown" => new MoveUnitUpDown(actor.Id, up),
+                    _ => new EndTurn(actor.Id),
+                };
+                // A refusal changes nothing, as a reference command that cannot be paid does not: the record after it is the record before.
+                var refused = campaign.Execute(command).Events.OfType<CampaignActionBlocked>().FirstOrDefault();
+                // A refusal of an unported feature is a failure that names its code, not a record that differs.
+                if (refused is not null && (refused.Code is "battle.faulted" || refused.Code.EndsWith("-unsupported", StringComparison.Ordinal))) throw new InvalidOperationException($"{step} was refused: {refused.Code}.");
+            }
+            var after = BattleStartTests.Battle(campaign);
+            // A step that ended the battle (the end of the turn that wins or loses it) records "ended" and nothing else: the outcome is S19d's.
+            if (after.PendingOutcome is not null || after.Phase != BattlePhase.InProgress)
+            {
+                records.Add(new { step, unit = actor?.Id ?? -1, target = new[] { target.X, target.Y, target.Z }, ended = true });
+                break;
+            }
+            records.Add(new { step, unit = actor?.Id ?? -1, target = new[] { target.X, target.Y, target.Z }, battle = JsonDocument.Parse(Build(after)).RootElement.Clone() });
+        }
+        return JsonSerializer.SerializeToUtf8Bytes(records);
+    }
+
+    /// <summary>
+    /// The port's side of the harness's <c>fovRecord</c> (S19c): every unit in play by ID gets a full <c>CalculateFov</c> and its visible tile indexes are listed ascending, <c>[{unit, tiles}]</c>.
+    /// A save's discovered tiles hold whatever the game saw, so a difference between the two lines of sight only shows once a unit's view is recalculated.
+    /// </summary>
+    internal static byte[] BuildFov(BattleState battle)
+    {
+        // The visibility blockage cache the lines of sight are tested against (block bits, big wall bits, height by tile), as the load's lighting left it.
+        var cache = Enumerable.Range(0, battle.Map.TileCount).Select(tile => { var entry = battle.Map.LightCache(tile); return new[] { (long)entry.BlockDirections, entry.BigWalls, entry.Height }; }).ToArray();
+        var occupied = battle.Units.Where(static unit => !unit.IsOut && unit.Position is not null)
+            .SelectMany(unit => Enumerable.Range(0, unit.ArmorSize * unit.ArmorSize).Select(offset => battle.Map.TileIndex(unit.RequiredPosition with { X = unit.RequiredPosition.X + offset % unit.ArmorSize, Y = unit.RequiredPosition.Y + offset / unit.ArmorSize }))).ToHashSet();
+        var records = new List<object>();
+        foreach (var unit in battle.Units.Where(static unit => !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id))
+        {
+            battle.Sight().CalculateFov(unit);
+            var tiles = unit.VisibleTiles.Order().ToArray();
+            // The same view from the quarter, the middle and the three quarters of the unit's reach by cost, at its own facing (the harness's rule).
+            var from = new List<object>();
+            if (unit.Faction == BattleFaction.Player && battle.ArmorOf(unit).AllowsMoving)
+            {
+                var byCost = (battle.ReachableOf(unit)?.Nodes ?? []).Select(node => (Index: battle.Map.TileIndex(node.Position), Time: (int)node.Cost.Time, Energy: (int)node.Cost.Energy))
+                    .OrderBy(static node => node.Time).ThenBy(static node => node.Energy).ThenBy(static node => node.Index).ToArray();
+                var origin = unit.Position;
+                if (byCost.Length >= 4)
+                    for (var quarter = 1; quarter <= 3; quarter++)
+                    {
+                        var index = byCost[byCost.Length * quarter / 4].Index;
+                        unit.Position = battle.Map.PositionOf(index);
+                        battle.Sight().CalculateFov(unit, doUnitRecalc: false);
+                        from.Add(new { tile = index, tiles = unit.VisibleTiles.Where(tile => !occupied.Contains(tile)).Order().ToArray() });
+                    }
+                unit.Position = origin;
+                battle.Sight().CalculateFov(unit);
+            }
+            records.Add(new { unit = unit.Id, tiles, from });
+        }
+        return JsonSerializer.SerializeToUtf8Bytes(new { cache, units = records });
     }
 
     internal static byte[] Build(BattleState battle)

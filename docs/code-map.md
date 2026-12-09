@@ -2209,7 +2209,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `BattleOracleRecord` (class) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
 - `BattleOracleRecord.Scenario` (record) - The lines of a scenario file (`tools/capture-battle-oracle-reference.ps1`): `master`, `mod`, `save`, `option` and `override` with their t...
-- members: `Parse`, `UserOptionsOf`, `BuildLegal`, `Build`
+- members: `Parse`, `UserOptionsOf`, `BuildLegal`, `BuildTransitions`, `BuildFov`, `Build`
 
 ### [tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs)
 

@@ -5,7 +5,8 @@
 // (named, because CrossPlatform::processArgs reads the process's own command line on Windows and Options::init refuses a bare word)
 // The scenario is a text file of lines "<word> <rest of the line>": master and mod (the mods, in order), save (a
 // file name under <user>/<master>/), option and override (a line "key: value" of the options.cfg the harness writes before Options::init
-// reads it; an override is a presentation option the port does not read, and the output lists it apart).
+// reads it; an override is an option the harness fixes (a presentation option the port does not read, or battleAutoEnd, whose true the port refuses), and the output lists it apart),
+// and step (a command of the player's turn the transitions record plays: kneel, turn, walk, updown, endturn).
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -14,14 +15,18 @@
 #include <list>
 #include <map>
 #include <sstream>
+#include <set>
 #include <string>
 #include <typeinfo>
 #include <vector>
 
 #include "Battlescape/ActionMenuItem.h"
 #include "Battlescape/ActionMenuState.h"
+#include "Battlescape/BattleState.h"
 #include "Battlescape/BattlescapeGame.h"
 #include "Battlescape/BattlescapeState.h"
+#include "Battlescape/InfoboxState.h"
+#include "Battlescape/DebriefingState.h"
 #include "Battlescape/NextTurnState.h"
 #include "Battlescape/Pathfinding.h"
 #include "Battlescape/Projectile.h"
@@ -65,13 +70,20 @@ struct MenuLines { typedef ActionMenuItem *Lines[6]; typedef Lines ActionMenuSta
 template struct Steal<MenuLines, &ActionMenuState::_actionMenu>;
 struct SkillWeapon { typedef void (SkillMenuState::*type)(BattleAction*, const RuleSkill*); friend type Get(SkillWeapon); };
 template struct Steal<SkillWeapon, &SkillMenuState::chooseWeaponForSkill>;
+// The tile engine's visibility blockage cache (private, of a private type): the member pointer is deduced, so the type is never named.
+template <auto Member, typename Tag> struct StealAuto { friend auto Get(Tag) { return Member; } };
+struct BlockCacheTag { friend auto Get(BlockCacheTag); };
+template struct StealAuto<&TileEngine::_blockVisibility, BlockCacheTag>;
+// The battle game's own state queue (private), named by the failure of drive.
+struct GameBattleStates { typedef std::list<BattleState*> BattlescapeGame::*type; friend type Get(GameBattleStates); };
+template struct Steal<GameBattleStates, &BattlescapeGame::_states>;
 
 namespace
 {
 struct Scenario
 {
 	std::string data, user, master, save;
-	std::vector<std::string> mods, options, overrides;
+	std::vector<std::string> mods, options, overrides, steps;
 };
 
 Scenario readScenario(const std::string &path)
@@ -91,6 +103,7 @@ Scenario readScenario(const std::string &path)
 		else if (word == "mod") scenario.mods.push_back(rest);
 		else if (word == "option") scenario.options.push_back(rest);
 		else if (word == "override") scenario.overrides.push_back(rest);
+		else if (word == "step") scenario.steps.push_back(rest);
 		else throw std::runtime_error("unknown scenario word: " + word);
 	}
 	return scenario;
@@ -432,6 +445,74 @@ std::string pathRecord(SavedBattleGame *battle, BattleUnit *unit, Position targe
 	return out.str();
 }
 
+// The field of view (S19c): every unit in play by ID gets a full calculateFOV (the tiles and the units it sees), and the tile indexes it ends up seeing are listed ascending.
+// A save's discovered tiles hold whatever the game saw, so a difference between the two engines' lines of sight only shows once a unit's view is recalculated.
+std::string fovRecord(SavedBattleGame *battle)
+{
+	std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
+	std::sort(sortedUnits.begin(), sortedUnits.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
+	std::ostringstream out;
+	// The tiles a unit stands on: a sampled view lists no unit's tile, since the tile of a unit that spots another (getSightOriginVoxel reads the unit's own tile, not its position) is the unit's real one.
+	std::set<int> occupied;
+	for (auto *other : sortedUnits)
+		if (!other->isOut() && other->getPosition().x >= 0)
+			for (int x = 0; x < other->getArmor()->getSize(); ++x)
+				for (int y = 0; y < other->getArmor()->getSize(); ++y)
+					occupied.insert(battle->getTileIndex(other->getPosition() + Position(x, y, 0)));
+	// The visibility blockage cache the lines of sight are tested against (blockDir, bigWall, height by tile), after the load's lighting.
+	const auto &blocks = (*battle->getTileEngine()).*Get(BlockCacheTag());
+	out << "{\"cache\":[";
+	for (size_t i = 0; i < blocks.size(); ++i) out << (i ? "," : "") << "[" << blocks[i].blockDir << "," << (int)blocks[i].bigWall << "," << (int)blocks[i].height << "]";
+	out << "],\"units\":[";
+	bool first = true;
+	for (auto *unit : sortedUnits)
+	{
+		if (unit->isOut() || unit->getPosition().x < 0) continue;
+		battle->getTileEngine()->calculateFOV(unit);
+		std::vector<int> tiles;
+		for (auto *tile : *unit->getVisibleTiles()) tiles.push_back(battle->getTileIndex(tile->getPosition()));
+		std::sort(tiles.begin(), tiles.end());
+		out << (first ? "" : ",") << "{\"unit\":" << unit->getId() << ",\"tiles\":[";
+		for (size_t i = 0; i < tiles.size(); ++i) out << (i ? "," : "") << tiles[i];
+		out << "]";
+		// The same view from three tiles of the unit's reach (the quarter, the middle and the three quarters of the reachable tiles by cost) at the unit's own facing: the discovered tiles of a
+		// walk are the views from the tiles it passes, which the unit's own tile does not show.
+		out << ",\"from\":[";
+		if (unit->getFaction() == FACTION_PLAYER && unit->getArmor()->allowsMoving())
+		{
+			bool ranOut = false;
+			std::vector<std::vector<int>> byCost;
+			for (auto *node : battle->getPathfinding()->findReachablePathFindingNodes(unit, BattleActionCost(), ranOut))
+				byCost.push_back({node->getTUCost(false).time, node->getTUCost(false).energy, battle->getTileIndex(node->getPosition())});
+			std::sort(byCost.begin(), byCost.end());
+			const Position origin = unit->getPosition();
+			bool firstFrom = true;
+			if (byCost.size() >= 4)
+				for (size_t quarter = 1; quarter <= 3; ++quarter)
+				{
+					int index = byCost[byCost.size() * quarter / 4][2];
+					Position at(index % battle->getMapSizeX(), (index / battle->getMapSizeX()) % battle->getMapSizeY(), index / (battle->getMapSizeX() * battle->getMapSizeY()));
+					unit->setPosition(at);
+					// The tiles only: a view of the units from a tile the unit is not on would spot from the wrong tile (getSightOriginVoxel reads getTile()) and leave spotted lists no game reaches.
+					battle->getTileEngine()->calculateFOV(unit, true, false);
+					std::vector<int> seen;
+					for (auto *tile : *unit->getVisibleTiles()) if (!occupied.count(battle->getTileIndex(tile->getPosition()))) seen.push_back(battle->getTileIndex(tile->getPosition()));
+					std::sort(seen.begin(), seen.end());
+					out << (firstFrom ? "" : ",") << "{\"tile\":" << index << ",\"tiles\":[";
+					for (size_t i = 0; i < seen.size(); ++i) out << (i ? "," : "") << seen[i];
+					out << "]}";
+					firstFrom = false;
+				}
+			unit->setPosition(origin);
+			battle->getTileEngine()->calculateFOV(unit);
+		}
+		out << "]}";
+		first = false;
+	}
+	out << "]}";
+	return out.str();
+}
+
 std::string legalRecord(SavedBattleGame *battle)
 {
 	std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
@@ -510,6 +591,118 @@ std::string legalRecord(SavedBattleGame *battle)
 			firstHand = false;
 		}
 		out << "],\"skills\":" << (unit->getGeoscapeSoldier() ? skillRecord(unit) : "[]") << "}";
+	}
+	out << "]";
+	return out.str();
+}
+
+// The transitions (S19c): the scenario's "step" lines, each a deterministic command of the player's turn, then the state loop run until the battle is idle on the player's side.
+// A step chooses its unit and target by a rule the port repeats from its own state (BattleOracleRecord.BuildTransitions): the first unit of the player's faction in play by ID that
+// can do it, and for the turn and the walk the first hostile unit's tile and the middle tile of the unit's reach by cost.
+//   kneel   the first unit whose armor allows kneeling and that does not float (BattlescapeGame::kneel, btnKneelClick)
+//   turn    the first unit, towards the first hostile unit in play (secondaryAction: UnitTurnBState)
+//   walk    the first unit with more than one reachable tile, to the middle tile of its reach by cost (primaryAction: UnitWalkBState)
+//   updown  the first unit whose up button is enabled, else its down button (cancelAllActions and moveUpDown, as btnUnitUpClick does)
+//   endturn requestEndTurn(false), then the hostile turn and the next turn's start, with NextTurnState closed through close
+// The loop is BattlescapeState::think and handleState without the timers: a busy battle runs handleState (and every eighth time the animation tick), an idle one on another side than the player's runs
+// BattlescapeGame::think (the AI, and the player's panicking units), a NextTurnState on top is closed, and any other state stops the capture with its type. The
+// panic of the player's units is the reference's own at the first step of a save loaded after turn 1 (BattlescapeGame::init arms it): the port's load runs it too (CampaignBattles.RunLoadedPanics),
+// and the record masks what a draw decides.
+// It returns true when the battle ended instead (a DebriefingState on top: the outcome is S19d's, so the step records "ended" and nothing else).
+bool drive(Game &game, State *&initialised)
+{
+	for (long guard = 0; guard < 300000; ++guard)
+	{
+		State *top = states(game).back();
+		if (top != initialised) { initialised = top; top->init(); top->resetAll(); }
+		if (dynamic_cast<NextTurnState*>(top)) { static_cast<NextTurnState*>(top)->close(); continue; }
+		// A message box (a panic, a reinforcement, a bonus) is dismissed.
+		if (dynamic_cast<InfoboxState*>(top)) { game.popState(); continue; }
+		if (dynamic_cast<DebriefingState*>(top)) return true;
+		BattlescapeState *state = dynamic_cast<BattlescapeState*>(top);
+		if (!state) throw std::runtime_error(std::string("unexpected state on top: ") + typeid(*top).name());
+		BattlescapeGame *bg = state->getBattleGame();
+		SavedBattleGame *battle = bg->getSave();
+		if (guard % 20000 == 19999 && std::getenv("ORACLE_TRACE"))
+		{
+			std::list<BattleState*> &queue = bg->*Get(GameBattleStates());
+			std::cerr << "oracle: drive " << guard << " turn " << battle->getTurn() << " side " << battle->getSide() << " states " << queue.size()
+				<< (queue.empty() || !queue.front() ? std::string(" front none") : std::string(" front ") + typeid(*queue.front()).name()) << std::endl;
+		}
+		if (bg->isBusy()) { if (guard % 8 == 0) state->animate(); /* the animation timer's tick: a UFO door opens by the tiles' animation, which a walk waits for */ bg->handleState(); continue; }
+		// The player's side idles once its panicking units are handled (BattlescapeGame::think's own, which UnitTurnBState and UnitWalkBState wait for).
+		if (battle->getSide() != FACTION_PLAYER || battle->getUnitsFalling() || !bg->getPanicHandled()) { bg->think(); continue; }
+		return false;
+	}
+	{
+		BattlescapeGame *bg = static_cast<BattlescapeState*>(states(game).back())->getBattleGame();
+		std::list<BattleState*> &queue = bg->*Get(GameBattleStates());
+		throw std::runtime_error("the battle does not settle: turn " + std::to_string(bg->getSave()->getTurn()) + " side " + std::to_string(bg->getSave()->getSide()) + " states " + std::to_string(queue.size())
+			+ (queue.empty() || !queue.front() ? std::string(" front none") : std::string(" front ") + typeid(*queue.front()).name()));
+	}
+}
+
+std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::string> &steps, State *&initialised)
+{
+	std::ostringstream out;
+	out << "[";
+	BattlescapeGame *bg = battle->getBattleGame();
+	Pathfinding *pathfinding = battle->getPathfinding();
+	for (size_t number = 0; number < steps.size(); ++number)
+	{
+		const std::string &name = steps[number];
+		std::vector<BattleUnit*> players;
+		BattleUnit *hostile = nullptr;
+		std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
+		std::sort(sortedUnits.begin(), sortedUnits.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
+		for (auto *unit : sortedUnits)
+		{
+			if (unit->isOut() || unit->getPosition().x < 0) continue;
+			if (unit->getFaction() == FACTION_PLAYER) players.push_back(unit);
+			else if (unit->getFaction() == FACTION_HOSTILE && !hostile) hostile = unit;
+		}
+		BattleUnit *actor = nullptr;
+		Position target(-1, -1, -1);
+		int direction = 0;
+		for (auto *unit : players)
+		{
+			if (name == "kneel") { if (unit->getArmor()->allowsKneeling(unit->getType() == "SOLDIER") && !unit->isFloating()) { actor = unit; break; } }
+			else if (name == "turn") { if (hostile) { actor = unit; target = hostile->getPosition(); } break; }
+			else if (name == "walk")
+			{
+				if (!unit->getArmor()->allowsMoving()) continue;
+				bool ranOut = false;
+				std::vector<std::vector<int>> byCost;
+				for (auto *node : pathfinding->findReachablePathFindingNodes(unit, BattleActionCost(), ranOut))
+					byCost.push_back({node->getTUCost(false).time, node->getTUCost(false).energy, battle->getTileIndex(node->getPosition())});
+				std::sort(byCost.begin(), byCost.end());
+				if (byCost.size() < 2) continue;
+				int index = byCost[byCost.size() / 2][2];
+				target = Position(index % battle->getMapSizeX(), (index / battle->getMapSizeX()) % battle->getMapSizeY(), index / (battle->getMapSizeX() * battle->getMapSizeY()));
+				actor = unit;
+				break;
+			}
+			else if (name == "updown")
+			{
+				if (pathfinding->validateUpDown(unit, unit->getPosition(), Pathfinding::DIR_UP)) { actor = unit; direction = Pathfinding::DIR_UP; break; }
+				if (pathfinding->validateUpDown(unit, unit->getPosition(), Pathfinding::DIR_DOWN)) { actor = unit; direction = Pathfinding::DIR_DOWN; break; }
+			}
+			else if (name == "endturn") { actor = unit; break; }
+			else throw std::runtime_error("unknown step: " + name);
+		}
+		out << (number ? "," : "") << "{\"step\":" << quote(name) << ",\"unit\":" << (actor ? actor->getId() : -1) << ",\"target\":[" << target.x << "," << target.y << "," << target.z << "]";
+		if (actor)
+		{
+			battle->setSelectedUnit(actor);
+			if (std::getenv("ORACLE_TRACE")) std::cerr << "oracle: step " << name << " unit " << actor->getId() << std::endl;
+			if (name == "kneel") bg->kneel(actor);
+			else if (name == "turn") bg->secondaryAction(target);
+			else if (name == "walk") { for (int click = 0; click < 2 && !bg->isBusy(); ++click) bg->primaryAction(target); }
+			else if (name == "updown") { bg->cancelAllActions(); bg->moveUpDown(actor, direction); }
+			else bg->requestEndTurn(false);
+			if (drive(*oracleGame, initialised)) { out << ",\"ended\":true}"; break; }
+		}
+		out << ",\"battle\":" << battleRecord(battle) << "}";
 	}
 	out << "]";
 	return out.str();
@@ -619,11 +812,22 @@ int main(int argc, char *argv[])
 		step("settle", saved->getSavedBattle());
 		State *initialised = nullptr;
 		settle(*game, initialised);
+		// BattlescapeGame::think's first run handles the panics a save holds (BattlescapeGame::init arms them past turn 1), as the game does before the first command and as the
+		// port's load does (CampaignBattles.RunLoadedPanics): the records below are of that state. The units that were panicking or berserk are listed (loadPanics): what a panic
+		// decides (a flight, the weapon dropped, a berserk shot) is a draw, and the comparison masks it.
+		std::string loadPanics = "[";
+		for (auto *unit : *saved->getSavedBattle()->getUnits())
+			if (unit->getFaction() == FACTION_PLAYER && (unit->getStatus() == STATUS_PANICKING || unit->getStatus() == STATUS_BERSERK)) loadPanics += (loadPanics.size() > 1 ? "," : "") + std::to_string(unit->getId());
+		loadPanics += "]";
+		if (drive(*game, initialised)) throw std::runtime_error("the battle ended in the first think");
 
 		step("settled", saved->getSavedBattle());
 		std::ofstream out(named["-output"], std::ios::binary);
 		out << "{\"scenario\":{\"master\":" << quote(scenario.master) << ",\"mods\":" << quoteAll(scenario.mods) << ",\"options\":" << quoteAll(scenario.options)
-			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << ",\"legal\":" << legalRecord(saved->getSavedBattle()) << "}\n";
+			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << ",\"loadPanics\":" << loadPanics << ",\"legal\":" << legalRecord(saved->getSavedBattle());
+			out << ",\"fov\":" << fovRecord(saved->getSavedBattle());
+			if (!scenario.steps.empty()) out << ",\"transitions\":" << transitionsRecord(saved->getSavedBattle(), scenario.steps, initialised);
+			out << "}\n";
 		out.close();
 		// The reference's own teardown is not needed: the harness only reads.
 		std::fflush(nullptr);

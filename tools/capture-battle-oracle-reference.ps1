@@ -1,4 +1,4 @@
-# Phase 7 branch 8 S19a and S19b: the reference battle oracle (the battle record and the legal actions).
+# Phase 7 branch 8 S19a to S19c: the reference battle oracle (the battle record, the legal actions, the field of view and the transitions).
 # Builds the pinned reference out of tree (every source of its build list but main.cpp, with its own deps/ and libs/) into
 # artifacts/reference-battle-oracle/, links fixtures/reference-probes/battle/battle_oracle_probe.cpp (the headless harness) and runs it on each
 # active-battle save of the private corpus with a temporary user folder. The oracles and their manifests go under fixtures/private/ (the mods
@@ -83,7 +83,7 @@ if ($BuildOnly) { Write-Output $exe; return }
 
 # The corpus: the eight active-battle saves (the family's master and add-on mods are the save header's `mods`).
 $saves = Join-Path $repository 'fixtures/private/saves'
-$overrides = @('battleXcomSpeed: 1', 'battleAlienSpeed: 1', 'skipNextTurnScreen: true', 'displayWidth: 640', 'displayHeight: 400', 'geoscapeScale: 0', 'battlescapeScale: 0')
+$overrides = @('battleXcomSpeed: 1', 'battleAlienSpeed: 1', 'skipNextTurnScreen: true', 'displayWidth: 640', 'displayHeight: 400', 'geoscapeScale: 0', 'battlescapeScale: 0', 'battleAutoEnd: false')
 $overrideKeys = @($overrides | ForEach-Object { $_.Split(':')[0] }) + 'oxceRecommendedOptionsWereSet'
 $expectedRoot = Join-Path $repository 'fixtures/private/expected/battle-oracle'
 $scenarioRoot = Join-Path $repository 'fixtures/private/scenarios'
@@ -126,6 +126,7 @@ foreach ($file in $files) {
         $line = $text[$i].Substring(2)
         if ($overrideKeys -notcontains $line.Split(':')[0]) { $options += $line }
     }
+    # battleAutoEnd is overridden off on both sides: its reader (autoEndBattle, after a unit of the player's side dies or falls unconscious) is unported (S19d's), so the port refuses a battle that plays it on.
     # Both sides play with the save's options (the reference never reads a save's `options` node), the recommended options already applied,
     # and the harness's own presentation overrides, which the port does not read.
     $scenario = @("master $($mods[0])")
@@ -134,6 +135,8 @@ foreach ($file in $files) {
     $scenario += $options | ForEach-Object { "option $_" }
     $scenario += 'option oxceRecommendedOptionsWereSet: true'
     $scenario += $overrides | ForEach-Object { "override $_" }
+    # The transitions (S19c): the deterministic commands of the player's turn, which the harness chooses the units of by rule and the port repeats.
+    $scenario += @('kneel', 'turn', 'walk', 'updown', 'endturn') | ForEach-Object { "step $_" }
     $scenarioPath = Join-Path $scenarioRoot "battle-oracle-$name.scenario"
     [IO.File]::WriteAllText($scenarioPath, ($scenario -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 
@@ -158,7 +161,7 @@ foreach ($file in $files) {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = "battle-oracle-$name"
-        description = "The reference's battle record of $relative as loaded with its own options: turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, and the legal actions of each player unit (the panel's buttons, the reachable tiles with their costs, the previewed paths, the action and skill menus, and for the classic accuracy the cursor's aim of each shot and throw at five targets), from a build of the pinned reference with a headless harness."
+        description = "The reference's battle record of $relative as loaded with its own options (the first think's panics handled, the battleAutoEnd override): turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, and the legal actions of each player unit (the panel's buttons, the reachable tiles with their costs, the previewed paths, the action and skill menus, and for the classic accuracy the cursor's aim of each shot and throw at five targets), the field of view of every unit (the visibility cache, the tiles each unit sees, the same view from three tiles of its reach), and the transitions of the scenario's steps (kneel, turn, walk, up or down, the end of the turn through the hostile turn), from a build of the pinned reference with a headless harness."
         reference = [ordered]@{ kind = 'cpp-reference'; repository = 'oxce-bai'; commit = $commit
             buildOptions = [ordered]@{ harness = 'fixtures/reference-probes/battle/battle_oracle_probe.cpp'; capture = 'tools/capture-battle-oracle-reference.ps1'
                 compiler = 'MSVC x64 /std:c++17 /O2, every source of src/CMakeLists.txt but main.cpp, SDL dummy video and audio drivers' } }

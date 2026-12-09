@@ -17,8 +17,8 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleOracleTests
 {
-    /// <summary>The presentation options the harness overrides (the port does not read them) and the flag it sets, which the scenario names apart from the save's snapshot.</summary>
-    private static readonly string[] OverrideKeys = ["battleXcomSpeed", "battleAlienSpeed", "skipNextTurnScreen", "displayWidth", "displayHeight", "geoscapeScale", "battlescapeScale"];
+    /// <summary>The options the harness overrides (the presentation options, which the port does not read, and <c>battleAutoEnd</c>, which it reads and refuses when true) and the flag it sets, which the scenario names apart from the save's snapshot.</summary>
+    private static readonly string[] OverrideKeys = ["battleXcomSpeed", "battleAlienSpeed", "skipNextTurnScreen", "displayWidth", "displayHeight", "geoscapeScale", "battlescapeScale", "battleAutoEnd"];
 
     private static readonly string[] BattleOptionIds = ["strafe", "alienBleeding", "battleExplosionHeight", "sneakyAI", "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleRealisticImprovedAimed", "battleRealisticImprovedLof", "battleRealisticCoverEfficiency", "battleRealisticShotDispersion"];
 
@@ -30,9 +30,7 @@ public sealed class BattleOracleTests
     /// </summary>
     internal sealed record KnownDisagreement(string Oracle, string Field, string Cause, string FollowUp);
 
-    internal static readonly KnownDisagreement[] KnownDisagreements =
-    [
-    ];
+    internal static readonly KnownDisagreement[] KnownDisagreements = [];
 
     /// <summary>The eight active-battle saves: the corpus family folder and the file name. A save's oracle is named by <see cref="OracleOf"/>.</summary>
     public static TheoryData<string, string> Saves() => new()
@@ -74,7 +72,8 @@ public sealed class BattleOracleTests
         var own = SnapshotOf(family, save).Where(static line => !OverrideKeys.Append(RecommendedFlag).Contains(KeyOf(line), StringComparer.Ordinal)).ToArray();
         Assert.Equal(own, scenario.Options.Where(static line => KeyOf(line) != RecommendedFlag).ToArray());
         Assert.Contains($"{RecommendedFlag}: true", scenario.Options);
-        Assert.Equal(["battleXcomSpeed: 1", "battleAlienSpeed: 1", "skipNextTurnScreen: true", "displayWidth: 640", "displayHeight: 400", "geoscapeScale: 0", "battlescapeScale: 0"], scenario.Overrides);
+        Assert.Equal(["battleXcomSpeed: 1", "battleAlienSpeed: 1", "skipNextTurnScreen: true", "displayWidth: 640", "displayHeight: 400", "geoscapeScale: 0", "battlescapeScale: 0", "battleAutoEnd: false"], scenario.Overrides);
+        Assert.Equal(["kneel", "turn", "walk", "updown", "endturn"], scenario.Steps);
         Assert.Equal(oracle["battle-oracle-".Length..] + ".sav", scenario.Save);
         // The port's option store holds every categorized value the snapshot records, but the ones the loaded mods fix (a fixed value is applied over the file's, and some options are
         // erased from a loaded save's options by Mod::loadAll).
@@ -119,7 +118,7 @@ public sealed class BattleOracleTests
             BattleOptionIds.Select(id => expected.RootElement.GetProperty("options").GetProperty(id).GetString()).ToArray(),
             new[] { Text(battleOptions.Strafe), Text(battleOptions.AlienBleeding), battleOptions.ExplosionHeight.ToString(System.Globalization.CultureInfo.InvariantCulture), Text(battleOptions.Pathing.SneakyAi), Text(battleOptions.RealisticAccuracy), Text(battleOptions.OffCentreShooting), Text(battleOptions.RealisticImprovedAimed), Text(battleOptions.RealisticImprovedLof), battleOptions.RealisticCoverEfficiency.ToString(System.Globalization.CultureInfo.InvariantCulture), battleOptions.RealisticShotDispersion.ToString(System.Globalization.CultureInfo.InvariantCulture) });
         using var actual = JsonDocument.Parse(BattleOracleRecord.Build(battle));
-        AssertOnlyKnownDifferences(oracle, DifferingFields(expected.RootElement.GetProperty("battle"), actual.RootElement), KnownDisagreements);
+        AssertOnlyKnownDifferences(oracle, DifferingFields(expected.RootElement.GetProperty("battle"), actual.RootElement, LoadPanics(expected.RootElement)), KnownDisagreements);
     }
 
     /// <summary>
@@ -141,7 +140,64 @@ public sealed class BattleOracleTests
         using var actual = JsonDocument.Parse(BattleOracleRecord.BuildLegal(battle));
         var reference = expected.RootElement.GetProperty("legal");
         Assert.True(reference.GetArrayLength() > 1, "The oracle records no legal actions.");
-        AssertOnlyKnownDifferences(oracle, DifferingLegal(reference, actual.RootElement), KnownDisagreements);
+        AssertOnlyKnownDifferences(oracle, DifferingLegal(reference, actual.RootElement, LoadPanics(expected.RootElement)), KnownDisagreements, "legal");
+    }
+
+    /// <summary>
+    /// S19c: the transitions after each deterministic command of the player's turn (<c>transitionsRecord</c> of the harness: kneel, turn, walk, up or down, and the end of the turn through the hostile
+    /// turn), compared after <see cref="DifferingTransitions"/>'s masks. The ones the port disagrees on are listed in <see cref="KnownDisagreements"/> (<c>transitions[&lt;step&gt;].&lt;field&gt;</c>).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void TheTransitionsEqualTheOracleAfterTheMasksExceptWhereAKnownDisagreementNamesIt(string family, string save)
+    {
+        var oracle = OracleOf(family, save);
+        using var expected = TestFixtures.ReadVerifiedExpected(oracle, privateOracle: true);
+        var scenario = ScenarioOf(oracle);
+        var (content, loadOptions) = PrivateContent(family);
+        var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
+        var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
+        // The reference recalculates every unit's view before the steps (fovRecord: the full view at the unit's own tile, and the tiles only from the sampled ones), and so does the port.
+        BattleOracleRecord.BuildFov(BattleStartTests.Battle(loaded.Campaign));
+        var before = JsonDocument.Parse(BattleOracleRecord.Build(BattleStartTests.Battle(loaded.Campaign))).RootElement.Clone();
+        using var actual = JsonDocument.Parse(BattleOracleRecord.BuildTransitions(loaded.Campaign, scenario.Steps));
+        var reference = expected.RootElement.GetProperty("transitions");
+        // A battle that ended on an earlier step stops both records there: a different count is named by DifferingTransitions.
+        Assert.True(scenario.Steps.Count > 0 && reference.GetArrayLength() > 0, "The oracle records no transitions.");
+        AssertOnlyKnownDifferences(oracle, DifferingTransitions(expected.RootElement.GetProperty("battle"), before, reference, actual.RootElement, LoadPanics(expected.RootElement)), KnownDisagreements, "transitions");
+    }
+
+    /// <summary>
+    /// S19c: a full recalculation of each unit's field of view sees the tiles the reference sees (<c>fovRecord</c> of the harness): the tile indexes by unit ID, compared as whole lists, named <c>fov[&lt;unit&gt;]</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void TheFieldOfViewOfEveryUnitEqualsTheOracleExceptWhereAKnownDisagreementNamesIt(string family, string save)
+    {
+        var oracle = OracleOf(family, save);
+        using var expected = TestFixtures.ReadVerifiedExpected(oracle, privateOracle: true);
+        var scenario = ScenarioOf(oracle);
+        var (content, loadOptions) = PrivateContent(family);
+        var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
+        var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
+        using var actual = JsonDocument.Parse(BattleOracleRecord.BuildFov(BattleStartTests.Battle(loaded.Campaign)));
+        var reference = expected.RootElement.GetProperty("fov");
+        Assert.True(reference.GetProperty("units").GetArrayLength() > 1, "The oracle records no field of view.");
+        AssertOnlyKnownDifferences(oracle, DifferingFov(reference, actual.RootElement, LoadPanics(expected.RootElement)), KnownDisagreements, "fov");
+    }
+
+    /// <summary>The field of view record's differing units by name: <c>fov[&lt;unit&gt;]</c> for a unit whose tile list differs, <c>fov.units</c> when the units themselves differ.</summary>
+    internal static string[] DifferingFov(JsonElement reference, JsonElement port, IReadOnlySet<int>? panicked = null)
+    {
+        var left = reference.GetProperty("units").EnumerateArray().ToArray();
+        var right = port.GetProperty("units").EnumerateArray().ToArray();
+        if (left.Length != right.Length || !left.Zip(right).All(static pair => pair.First.GetProperty("unit").GetInt32() == pair.Second.GetProperty("unit").GetInt32())) return ["fov.units"];
+        var names = new List<string>();
+        var (cacheOne, cacheOther) = (reference.GetProperty("cache").EnumerateArray().ToArray(), port.GetProperty("cache").EnumerateArray().ToArray());
+        if (cacheOne.Length != cacheOther.Length) names.Add("fov.cache");
+        var blocks = reference.GetProperty("cache").EnumerateArray().Zip(port.GetProperty("cache").EnumerateArray()).Select(static (pair, tile) => (Tile: tile, Same: pair.First.GetRawText() == pair.Second.GetRawText())).Where(static entry => !entry.Same).Select(static entry => entry.Tile).ToArray();
+        if (blocks.Length > 0) names.Add("fov.cache[" + string.Join(",", blocks.Take(8)) + "]");
+        return [.. names, .. left.Zip(right).Where(pair => panicked?.Contains(pair.First.GetProperty("unit").GetInt32()) != true && (pair.First.GetProperty("tiles").GetRawText() != pair.Second.GetProperty("tiles").GetRawText() || (panicked is not { Count: > 0 } && pair.First.GetProperty("from").GetRawText() != pair.Second.GetProperty("from").GetRawText()))).Select(static pair => $"fov[{pair.First.GetProperty("unit").GetInt32()}]").Order(StringComparer.Ordinal)];
     }
 
     [Fact]
@@ -160,8 +216,282 @@ public sealed class BattleOracleTests
         Assert.Equal(["legal[1].kneel"], DifferingLegal(Parse(Base), Parse(Base.Replace("\"walk\":true,\"down\":false,\"reachable\":[[5", "\"walk\":true,\"kneel\":true,\"down\":false,\"reachable\":[[5"))));
     }
 
+    [Fact]
+    public void TheLoadPanicMaskComparesAPanickedUnitByIdAndDropsTheRecordsItsFlightChanges()
+    {
+        static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+        const string Base = """{"turn":2,"units":[{"id":6,"sees":[],"health":5,"position":[1,1,0]},{"id":7,"sees":[],"health":5,"position":[2,1,0]}],"items":[{"id":3,"slot":"A"}],"discovered":[[1,1]],"selected":6}""";
+        // Without a mask every difference is named; a record without a panicking unit has no mask.
+        var moved = Base.Replace("[2,1,0]", "[4,4,0]").Replace("\"sees\":[]},{\"id\":7", "\"sees\":[]},{\"id\":7").Replace("\"A\"", "\"B\"").Replace("[[1,1]]", "[]").Replace("\"selected\":6", "\"selected\":7").Replace("\"sees\":[],\"health\":5,\"position\":[1", "\"sees\":[7],\"health\":5,\"position\":[1");
+        Assert.Equal(["discovered", "items[3].slot", "selected", "units[6].sees", "units[7].position"], DifferingFields(Parse(Base), Parse(moved)));
+        Assert.Equal(["discovered", "items[3].slot", "selected", "units[6].sees", "units[7].position"], DifferingFields(Parse(Base), Parse(moved), new HashSet<int>()));
+        Assert.Empty(LoadPanics(Parse("""{"turn":1}""")));
+        Assert.Equal([7], LoadPanics(Parse("""{"loadPanics":[7]}""")));
+        // Unit 7 panicked: its fields, every unit's sees, the items, the discovered tiles and the selection are not compared.
+        Assert.Empty(DifferingFields(Parse(Base), Parse(moved), new HashSet<int> { 7 }));
+        // The mask is by ID: another unit's field, the turn and a missing unit are still named, and the panicked one's ID must still match.
+        Assert.Equal(["turn", "units[6].health"], DifferingFields(Parse(Base), Parse(moved.Replace("\"turn\":2", "\"turn\":3").Replace("\"health\":5,\"position\":[1", "\"health\":6,\"position\":[1")), new HashSet<int> { 7 }));
+        Assert.Equal(["units.ids"], DifferingFields(Parse(Base), Parse(moved.Replace("\"id\":7", "\"id\":8")), new HashSet<int> { 7 }));
+        // The legal record: the panicked unit's reachable tiles, paths and hands are not compared, its other fields and every other unit's are.
+        const string Legal = """[{"unit":6,"walk":true,"reachable":[[1,1,0,0,0]],"paths":[],"hands":[]},{"unit":7,"walk":true,"reachable":[[2,1,0,0,0]],"paths":[],"hands":[]}]""";
+        var changed = Legal.Replace("[[2,1,0,0,0]]", "[]").Replace("\"paths\":[],\"hands\":[]}]", "\"paths\":[[1]],\"hands\":[1]}]");
+        Assert.Equal(["legal[7].hands", "legal[7].paths", "legal[7].reachable"], DifferingLegal(Parse(Legal), Parse(changed)));
+        Assert.Empty(DifferingLegal(Parse(Legal), Parse(changed), new HashSet<int> { 7 }));
+        Assert.Equal(["legal[7].walk"], DifferingLegal(Parse(Legal), Parse(changed.Replace("\"unit\":7,\"walk\":true", "\"unit\":7,\"walk\":false")), new HashSet<int> { 7 }));
+        Assert.Empty(DifferingLegal(Parse(Legal), Parse(changed.Replace("[[1,1,0,0,0]]", "[]")), new HashSet<int> { 7 }));
+        Assert.Equal(["legal[6].walk"], DifferingLegal(Parse(Legal), Parse(changed.Replace("\"unit\":6,\"walk\":true", "\"unit\":6,\"walk\":false")), new HashSet<int> { 7 }));
+        Assert.Equal(["legal[6].reachable"], DifferingLegal(Parse(Legal), Parse(changed.Replace("[[1,1,0,0,0]]", "[]")), new HashSet<int>()).Where(static name => name.StartsWith("legal[6]", StringComparison.Ordinal)).ToArray());
+    }
+
+    [Fact]
+    public void TheTransitionMasksTreatATouchedUnitAsTouchedFromThenOnAndNameWhatIsLeft()
+    {
+        static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+        static string Unit(int id, int faction, string position, int health, int armor = 5, int energy = 60, int timeUnits = 40) =>
+            $$"""{"id":{{id}},"faction":{{faction}},"status":0,"position":{{position}},"direction":0,"timeUnits":{{timeUnits}},"energy":{{energy}},"health":{{health}},"stun":0,"armor":[{{armor}}],"sees":[]}""";
+        static string Battle(int turn, params string[] units) => $$"""{"turn":{{turn}},"side":0,"units":[{{string.Join(",", units)}}],"items":[],"discovered":[[1,1]],"selected":1}""";
+        static string Step(string name, string battle) => $$"""{"step":"{{name}}","unit":1,"target":[0,0,0],"battle":{{battle}}}""";
+        static JsonElement Steps(params string[] steps) => Parse("[" + string.Join(",", steps) + "]");
+        var initial = Parse(Battle(1, Unit(1, 0, "[1,1,0]", 30), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30)));
+        var none = new HashSet<int>();
+        // Each side is compared with its own previous record: the unit the port's reaction fire hit in step one keeps its armor in step two, and is named in neither.
+        var hitOnPort = Steps(Step("kneel", Battle(1, Unit(1, 0, "[1,1,0]", 30, armor: 3), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30))), Step("turn", Battle(1, Unit(1, 0, "[1,1,0]", 30, armor: 3), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30))));
+        var clean = Steps(Step("kneel", Battle(1, Unit(1, 0, "[1,1,0]", 30), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30))), Step("turn", Battle(1, Unit(1, 0, "[1,1,0]", 30), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30))));
+        Assert.Empty(DifferingTransitions(initial, initial, clean, hitOnPort, none));
+        // A unit that differs without a draw behind it is named: unit 2's health in the second step in the port only.
+        var unexplained = Steps(Step("kneel", Battle(1, Unit(1, 0, "[1,1,0]", 30), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30))), Step("turn", Battle(1, Unit(1, 0, "[1,1,0]", 30), Unit(2, 0, "[2,1,0]", 30, energy: 59), Unit(3, 1, "[5,5,0]", 30))));
+        Assert.Equal(["transitions[turn].units[2].energy"], DifferingTransitions(initial, initial, clean, unexplained, none));
+        // The unit a panic moved at the load is touched from the first step on.
+        Assert.Empty(DifferingTransitions(initial, initial, clean, unexplained, new HashSet<int> { 2 }));
+        // A unit one side lacks after the step, and the unit lacking from both: see TheTransitionMasksNameTheStepFieldsAndLetAUnitOneSideGainedPassOnlyWithAKnockout.
+        var without = Steps(Step("endturn", Battle(2, Unit(1, 0, "[1,1,0]", 30), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30))));
+        Assert.Equal(["transitions[endturn].record"], DifferingTransitions(initial, initial, Steps(Step("endturn", Battle(2, Unit(1, 0, "[1,1,0]", 30), Unit(3, 1, "[5,5,0]", 30)))), without, none));
+        // At the end of the turn a player unit that moved in either side (a panic) is touched, and one that did not has its time units and energy compared.
+        var movedOnPort = Steps(Step("endturn", Battle(2, Unit(1, 0, "[1,1,0]", 30), Unit(2, 0, "[4,4,0]", 30, energy: 20, timeUnits: 0), Unit(3, 1, "[5,5,0]", 30))));
+        Assert.Empty(DifferingTransitions(initial, initial, without, movedOnPort, none));
+        var tired = Steps(Step("endturn", Battle(2, Unit(1, 0, "[1,1,0]", 30, energy: 20), Unit(2, 0, "[2,1,0]", 30), Unit(3, 1, "[5,5,0]", 30))));
+        Assert.Equal(["transitions[endturn].units[1].energy"], DifferingTransitions(initial, initial, without, tired, none));
+    }
+
+    private static JsonElement ParseJson(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static string TransitionUnit(int id, int faction, string position = "[1,1,0]", int health = 30, int armor = 5, int energy = 60, int timeUnits = 40, int status = 0, int stun = 0, string sees = "[]", int direction = 0) =>
+        $$"""{"id":{{id}},"faction":{{faction}},"status":{{status}},"position":{{position}},"direction":{{direction}},"timeUnits":{{timeUnits}},"energy":{{energy}},"health":{{health}},"stun":{{stun}},"armor":[{{armor}}],"sees":{{sees}}}""";
+
+    private static string TransitionBattle(int turn, params string[] units) =>
+        $$"""{"turn":{{turn}},"side":0,"units":[{{string.Join(",", units)}}],"items":[],"discovered":[[1,1]],"selected":1}""";
+
+    private static string TransitionStep(string name, string battle) => $$"""{"step":"{{name}}","unit":1,"target":[0,0,0],"battle":{{battle}}}""";
+
+    private static JsonElement TransitionSteps(params string[] steps) => ParseJson("[" + string.Join(",", steps) + "]");
+
+    [Fact]
+    public void TheTransitionMasksNameAHostileUnitThatMovedOrSpentTimeInOneSideAndHideAReactorOrAHostileTurnMove()
+    {
+        var none = new HashSet<int>();
+        string Base(int turn = 1, int hostileTime = 40, string hostilePosition = "[5,5,0]", int hostileDirection = 0, int playerDirection = 0) => TransitionBattle(turn, TransitionUnit(1, 0, direction: playerDirection), TransitionUnit(2, 0, "[2,1,0]"), TransitionUnit(3, 1, hostilePosition, timeUnits: hostileTime, direction: hostileDirection));
+        var initial = ParseJson(Base());
+        JsonElement One(string name, string battle) => TransitionSteps(TransitionStep(name, battle));
+        // Outside the end of the turn a hostile unit that moved in one side only is named: whether a reaction happens is no draw.
+        Assert.Equal(["transitions[kneel].units[3].position"], DifferingTransitions(initial, initial, One("kneel", Base()), One("kneel", Base(hostilePosition: "[6,5,0]")), none));
+        Assert.Equal(["transitions[kneel].units[3].timeUnits"], DifferingTransitions(initial, initial, One("kneel", Base(hostileTime: 30)), One("kneel", Base()), none));
+        Assert.Equal(["transitions[kneel].units[3].timeUnits"], DifferingTransitions(initial, initial, One("kneel", Base()), One("kneel", Base(hostileTime: 30)), none));
+        // A reactor that spent time units in both sides is touched: its direction, which a shot turns, is not compared.
+        Assert.Empty(DifferingTransitions(initial, initial, One("kneel", Base(hostileTime: 30)), One("kneel", Base(hostileTime: 20, hostileDirection: 3)), none));
+        // In the hostile turn the hostile units' moves, facings and time units are draws, in either side; a player unit's flight (position or direction) too.
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Base(2)), One("endturn", Base(2, hostilePosition: "[6,5,0]")), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Base(2, hostileDirection: 2)), One("endturn", Base(2)), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Base(2)), One("endturn", Base(2, hostileTime: 10)), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Base(2)), One("endturn", Base(2, playerDirection: 4)), none));
+    }
+
+    [Fact]
+    public void TheTransitionMasksCompareTheEndOfTheTurnsRecoveryOfAnUntouchedUnitAndDropTheRestOfTheRecordOnceAUnitIsTouched()
+    {
+        var none = new HashSet<int>();
+        var initial = ParseJson(TransitionBattle(1, TransitionUnit(1, 0, stun: 3), TransitionUnit(2, 0, "[2,1,0]"), TransitionUnit(3, 1, "[5,5,0]")));
+        JsonElement One(string name, string battle) => TransitionSteps(TransitionStep(name, battle));
+        string Battle(int turn = 1, int health = 30, int stun = 0, int hostileEnergy = 60, int hostileHealth = 30, int armor = 5, string sees = "[]") =>
+            TransitionBattle(turn, TransitionUnit(1, 0, health: health, stun: stun, armor: armor), TransitionUnit(2, 0, "[2,1,0]", sees: sees), TransitionUnit(3, 1, "[5,5,0]", energy: hostileEnergy, health: hostileHealth));
+        // The end of the turn: the stun and the health of an untouched unit, a player's or a hostile one's, are compared; a hostile unit's energy is not.
+        Assert.Equal(["transitions[endturn].units[1].stun"], DifferingTransitions(initial, initial, One("endturn", Battle(2, stun: 2)), One("endturn", Battle(2, stun: 1)), none));
+        // A stun that rose is a hit (touched), one that fell is the recovery.
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Battle(2, stun: 2)), One("endturn", Battle(2, stun: 5)), none));
+        Assert.Equal(["transitions[endturn].units[1].health"], DifferingTransitions(initial, initial, One("endturn", Battle(2)), One("endturn", Battle(2, health: 28)), none));
+        Assert.Equal(["transitions[endturn].units[3].health"], DifferingTransitions(initial, initial, One("endturn", Battle(2)), One("endturn", Battle(2, hostileHealth: 27)), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Battle(2)), One("endturn", Battle(2, hostileEnergy: 10)), none));
+        // The units' sight and the whole record's fields are named in another step when nothing is touched; the end of the turn does not compare them.
+        Assert.Equal(["transitions[turn].units[2].sees"], DifferingTransitions(initial, initial, One("turn", Battle()), One("turn", Battle(sees: "[3]")), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Battle(2)), One("endturn", Battle(2, sees: "[3]")), none));
+        string WithItems(string battle) => battle.Replace("\"items\":[]", "\"items\":[{\"id\":9}]").Replace("\"discovered\":[[1,1]]", "\"discovered\":[]").Replace("\"selected\":1", "\"selected\":2");
+        Assert.Equal(["transitions[turn].discovered", "transitions[turn].items", "transitions[turn].selected"], DifferingTransitions(initial, initial, One("turn", Battle()), One("turn", WithItems(Battle())), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Battle(2)), One("endturn", WithItems(Battle(2))), none));
+        // A hit (an armor that changed, in either side) touches the unit and the step: the sight and the whole record are not compared, and the unit's health is not either.
+        Assert.Empty(DifferingTransitions(initial, initial, One("turn", Battle(armor: 3)), One("turn", WithItems(Battle(health: 20, armor: 2, sees: "[3]"))), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("turn", Battle(health: 20, armor: 3)), One("turn", Battle()), none));
+        // Outside the end of the turn a health that fell is a hit too (an armor 0 unit's wound shows no armor).
+        Assert.Empty(DifferingTransitions(initial, initial, One("turn", Battle(health: 20)), One("turn", Battle()), none));
+    }
+
+    [Fact]
+    public void TheTransitionMasksNameTheStepFieldsAndLetAUnitOneSideGainedPassOnlyWithAKnockout()
+    {
+        var none = new HashSet<int>();
+        string Battle(int turn = 1, int status = 0, bool created = false) =>
+            TransitionBattle(turn, [TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]", status: status), TransitionUnit(3, 1, "[5,5,0]"), .. created ? new[] { TransitionUnit(9, 1, "[7,7,0]") } : []]);
+        var initial = ParseJson(Battle());
+        JsonElement One(string name, string battle) => TransitionSteps(TransitionStep(name, battle));
+        // The step's own fields.
+        Assert.Equal(["transitions.steps"], DifferingTransitions(initial, initial, One("kneel", Battle()), TransitionSteps(TransitionStep("kneel", Battle()), TransitionStep("turn", Battle())), none));
+        Assert.Equal(["transitions[kneel].unit"], DifferingTransitions(initial, initial, One("kneel", Battle()), TransitionSteps(TransitionStep("kneel", Battle()).Replace("\"unit\":1,", "\"unit\":2,")), none));
+        Assert.Equal(["transitions[kneel].target"], DifferingTransitions(initial, initial, One("kneel", Battle()), TransitionSteps(TransitionStep("kneel", Battle()).Replace("\"target\":[0,0,0]", "\"target\":[1,0,0]")), none));
+        var ended = ParseJson("""[{"step":"endturn","unit":1,"target":[0,0,0],"ended":true}]""");
+        Assert.Equal(["transitions[endturn].ended"], DifferingTransitions(initial, initial, ended, One("endturn", Battle(2)), none));
+        Assert.Empty(DifferingTransitions(initial, initial, ended, ended, none));
+        // A unit that neither side had before the step and one side holds: only with a unit of that side that died (6) or was knocked out (7) in the step.
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Battle(2, status: 6, created: true)), One("endturn", Battle(2, status: 6)), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Battle(2, status: 7)), One("endturn", Battle(2, status: 7, created: true)), none));
+        Assert.Equal(["transitions[endturn].record"], DifferingTransitions(initial, initial, One("endturn", Battle(2, created: true)), One("endturn", Battle(2)), none));
+        Assert.Equal(["transitions[endturn].record"], DifferingTransitions(initial, initial, One("endturn", Battle(2)), One("endturn", Battle(2, created: true)), none));
+        // The knockout must be in the side that holds the unit.
+        Assert.Equal(["transitions[endturn].record"], DifferingTransitions(initial, initial, One("endturn", Battle(2, created: true)), One("endturn", Battle(2, status: 7)), none));
+        // A unit that one side's record before lacks was gained there by an event: it is touched, and the energy that differs is not named.
+        var lackingPort = ParseJson(TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]")));
+        string Hurt(int energy) => TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]"), TransitionUnit(3, 1, "[5,5,0]", energy: energy));
+        Assert.Empty(DifferingTransitions(initial, lackingPort, One("turn", Hurt(30)), One("turn", Hurt(20)), none));
+        Assert.Equal(["transitions[turn].units[3].energy"], DifferingTransitions(initial, initial, One("turn", Hurt(30)), One("turn", Hurt(20)), none));
+    }
+
+    [Fact]
+    public void TheFieldOfViewDifferencesAreNamedByUnitCacheAndUnitsAndTheLoadPanicMaskDropsAPanickedUnitsTiles()
+    {
+        const string Base = """{"cache":[[0,0,0],[1,0,0]],"units":[{"unit":1,"tiles":[1,2],"from":[]},{"unit":2,"tiles":[3],"from":[{"tile":4,"tiles":[5]}]}]}""";
+        Assert.Empty(DifferingFov(ParseJson(Base), ParseJson(Base)));
+        Assert.Equal(["fov.cache[1]"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace("[1,0,0]", "[1,0,4]"))));
+        Assert.Equal(["fov.cache"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace(",[1,0,0]]", "]"))));
+        Assert.Equal(["fov[1]"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace("[1,2]", "[1]"))));
+        Assert.Equal(["fov[2]"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace("\"tiles\":[5]", "\"tiles\":[6]"))));
+        Assert.Equal(["fov.units"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace("\"unit\":2", "\"unit\":3"))));
+        // A panicked unit's tiles are not compared, and with any panicked unit nobody's sampled views are (the flight blocks tiles); the other units' tiles still are.
+        Assert.Empty(DifferingFov(ParseJson(Base), ParseJson(Base.Replace("[3]", "[7]")), new HashSet<int> { 2 }));
+        Assert.Empty(DifferingFov(ParseJson(Base), ParseJson(Base.Replace("\"tiles\":[5]", "\"tiles\":[6]")), new HashSet<int> { 1 }));
+        Assert.Equal(["fov[2]"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace("[3]", "[7]")), new HashSet<int> { 1 }));
+        Assert.Equal(["fov[2]"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace("\"tiles\":[5]", "\"tiles\":[6]")), new HashSet<int>()));
+    }
+
+    [Fact]
+    public void AKnownDisagreementIsCheckedOnlyInTheScopeOfItsRecord()
+    {
+        KnownDisagreement[] list = [new("o", "transitions[walk].discovered", "a cause", "S0"), new("o", "legal[1].walk", "a cause", "S0"), new("o", "fov[2]", "a cause", "S0"), new("o", "units[1].sees", "a cause", "S0"), new("p", "units[9].sees", "a cause", "S0")];
+        AssertOnlyKnownDifferences("o", ["transitions[walk].discovered"], list, "transitions");
+        AssertOnlyKnownDifferences("o", ["legal[1].walk"], list, "legal");
+        AssertOnlyKnownDifferences("o", ["fov[2]"], list, "fov");
+        // The battle record's scope leaves out the other records' entries.
+        AssertOnlyKnownDifferences("o", ["units[1].sees"], list);
+        Assert.ThrowsAny<Exception>(() => AssertOnlyKnownDifferences("o", [], list, "transitions"));
+        Assert.ThrowsAny<Exception>(() => AssertOnlyKnownDifferences("o", ["transitions[walk].discovered"], list));
+        Assert.ThrowsAny<Exception>(() => AssertOnlyKnownDifferences("o", ["transitions[walk].discovered", "units[1].sees"], list, "transitions"));
+        Assert.ThrowsAny<Exception>(() => AssertOnlyKnownDifferences("o", ["legal[1].walk"], list, "fov"));
+    }
+
+    private static readonly string[] HostileMoveFields = ["position", "direction", "timeUnits"];
+    private static readonly string[] EndTurnFields = ["timeUnits", "energy"];
+    private static readonly string[] WholeRecordFields = ["items", "discovered", "selected"];
+    private static readonly string[] RecoveryFields = ["health", "stun", "status"];
+
+    /// <summary>
+    /// The panic mask: the player's units that were panicking or berserk in the loaded save (the harness's <c>loadPanics</c>). The reference handles them at the first think and the port's load does the same
+    /// (<c>CampaignBattles.RunLoadedPanics</c>), but what a panic decides (the flight, the dropped weapon, a berserk shot) is a draw of each side's own random stream, so such a unit is compared by ID only
+    /// (the battle record: no field of it, and no <c>sees</c> of any unit, no <c>items</c>, <c>discovered</c> or <c>selected</c>, which its flight and dropped weapon change; the legal record: no
+    /// <c>reachable</c>, <c>paths</c> or <c>hands</c> of it, and every unit's <c>reachable</c> and <c>paths</c>: the tile a panicked unit ended on is blocked for the others, and the two sides' flights end on different tiles). A record without such a unit (every one but <c>vanilla-ufo/_autobattle_.asav</c>'s unit 7) is compared in full.
+    /// </summary>
+    internal static IReadOnlySet<int> LoadPanics(JsonElement record) =>
+        record.TryGetProperty("loadPanics", out var units) ? units.EnumerateArray().Select(static unit => unit.GetInt32()).ToHashSet() : new HashSet<int>();
+
+    private static bool IsCreated(JsonElement unit, Dictionary<int, JsonElement> beforeReference, Dictionary<int, JsonElement> beforePort) =>
+        !beforeReference.ContainsKey(unit.GetProperty("id").GetInt32()) && !beforePort.ContainsKey(unit.GetProperty("id").GetInt32());
+
+    /// <summary>Whether the record holds a unit that died or was knocked out in the step (a status that changed to dead or unconscious).</summary>
+    private static bool KnockedOut(JsonElement record, Dictionary<int, JsonElement> before) =>
+        record.GetProperty("units").EnumerateArray().Any(unit => unit.GetProperty("status").GetInt32() is 6 or 7 && (!before.TryGetValue(unit.GetProperty("id").GetInt32(), out var was) || Raw(was, "status") != Raw(unit, "status")));
+
+    private static string Raw(JsonElement element, string name) => element.TryGetProperty(name, out var value) ? value.GetRawText() : "";
+
+    /// <summary>
+    /// The transitions' differing fields by name, <c>transitions[&lt;step&gt;].&lt;field&gt;</c>, after the plan's masks for what a draw decides (the reaction fire's hits and misses and the hostile turn's
+    /// moves and shots). A unit is touched by a step when, in either side's record, its armor differs from the record before the step, its stun rose, it died or was knocked out, or (outside the end of the turn, whose bleeding lowers the health) its health fell (a hit), or, in the end of the turn, a hostile unit's position, direction
+    /// or time units, or a player unit's position or direction, do (the hostile turn's moves and shots, a flight), or, in another step, a hostile unit's time units do in both sides (a reactor: that one fires
+    /// is no draw, so one that fires in a side only is named): a touched unit is compared by ID and rule only. A step that touches a unit compares neither the units' <c>sees</c>, the items nor the discovered tiles
+    /// (a killed unit drops its items, a moved one sees and discovers other tiles); one that touches none compares the whole record but <c>selected</c> after the end of the turn. The end of the turn compares
+    /// the turn, the side, the unit IDs and, for each unit it touched in neither side, its health, stun and status and, a player unit's, its time units and energy (the invariants of the hostile turn: the turn and side
+    /// order, the recovery of the units no event touched, no unit gained but with a unit that died or was knocked out in that side's record).
+    /// </summary>
+    internal static string[] DifferingTransitions(JsonElement initialReference, JsonElement initialPort, JsonElement reference, JsonElement port, IReadOnlySet<int> loadPanics)
+    {
+        var fields = new SortedSet<string>(StringComparer.Ordinal);
+        var left = reference.EnumerateArray().ToArray();
+        var right = port.EnumerateArray().ToArray();
+        if (left.Length != right.Length) return ["transitions.steps"];
+        var (previousReference, previousPort) = (initialReference, initialPort);
+        // A unit a step touched stays touched: its armor, health or place keep the difference of the draw that decided it, and the units the loaded save's panic handling moved are touched from the first step on.
+        var touchedBefore = new HashSet<int>(loadPanics);
+        for (var index = 0; index < left.Length; index++)
+        {
+            var (a, b) = (left[index], right[index]);
+            var name = a.GetProperty("step").GetString()!;
+            string Field(string field) => $"transitions[{name}].{field}";
+            if (Raw(a, "unit") != Raw(b, "unit")) fields.Add(Field("unit"));
+            if (Raw(a, "target") != Raw(b, "target")) fields.Add(Field("target"));
+            if (Raw(a, "ended") != Raw(b, "ended")) fields.Add(Field("ended"));
+            if (a.TryGetProperty("ended", out _) || b.TryGetProperty("ended", out _)) continue;
+            var (one, other) = (a.GetProperty("battle"), b.GetProperty("battle"));
+            var beforePort = previousPort.GetProperty("units").EnumerateArray().ToDictionary(static unit => unit.GetProperty("id").GetInt32());
+            var beforeReference = previousReference.GetProperty("units").EnumerateArray().ToDictionary(static unit => unit.GetProperty("id").GetInt32());
+            // A unit that neither side had before the step was created by it (a unit a kill turned, a reinforcement): whether and as what depends on a draw, so a unit one side lacks is not compared,
+            // provided that side holds a unit that died or was knocked out in the step (the recorded event); without one the unit is a difference.
+            var unitsOne = one.GetProperty("units").EnumerateArray().Where(unit => !IsCreated(unit, beforeReference, beforePort) || other.GetProperty("units").EnumerateArray().Any(counterpart => counterpart.GetProperty("id").GetInt32() == unit.GetProperty("id").GetInt32()) || !KnockedOut(one, beforeReference)).ToArray();
+            var unitsOther = other.GetProperty("units").EnumerateArray().Where(unit => !IsCreated(unit, beforeReference, beforePort) || one.GetProperty("units").EnumerateArray().Any(counterpart => counterpart.GetProperty("id").GetInt32() == unit.GetProperty("id").GetInt32()) || !KnockedOut(other, beforePort)).ToArray();
+            (previousReference, previousPort) = (one, other);
+            if (!unitsOne.Select(static unit => unit.GetProperty("id").GetInt32()).SequenceEqual(unitsOther.Select(static unit => unit.GetProperty("id").GetInt32())) || Raw(one, "turn") != Raw(other, "turn") || Raw(one, "side") != Raw(other, "side"))
+            {
+                fields.Add(Field("record"));
+                continue;
+            }
+            var touched = touchedBefore;
+            var endTurn = name == "endturn";
+            foreach (var (x, y) in unitsOne.Zip(unitsOther))
+            {
+                var id = x.GetProperty("id").GetInt32();
+                // A unit the record before lacks (a reinforcement) was gained by an event.
+                if (!beforeReference.TryGetValue(id, out var wasReference) || !beforePort.TryGetValue(id, out var wasPort)) { touched.Add(id); continue; }
+                var hostile = x.GetProperty("faction").GetInt32() == 1;
+                bool Changed(JsonElement side, JsonElement was, params string[] names) => names.Any(field => Raw(side, field) != Raw(was, field));
+                // A hit (an armor that changed, in either side) is a draw, and so is a hostile unit's move or shot in the hostile turn, and a player unit's flight at the end of the turn. Whether a
+                // reaction happens is not: a hostile unit that spent time units in one side only is named, and one that spent them in both is a reactor whose shot is a draw.
+                bool Hit(JsonElement side, JsonElement was) => Raw(side, "armor") != Raw(was, "armor") || side.GetProperty("stun").GetInt32() > was.GetProperty("stun").GetInt32()
+                    || (!endTurn && side.GetProperty("health").GetInt32() < was.GetProperty("health").GetInt32()) || (side.GetProperty("status").GetInt32() is 6 or 7 && Raw(side, "status") != Raw(was, "status"));
+                if (Hit(x, wasReference) || Hit(y, wasPort)) touched.Add(id);
+                else if (endTurn && (hostile ? Changed(x, wasReference, HostileMoveFields) || Changed(y, wasPort, HostileMoveFields) : Changed(x, wasReference, "position", "direction") || Changed(y, wasPort, "position", "direction"))) touched.Add(id);
+                else if (hostile && !endTurn && Changed(x, wasReference, "timeUnits") && Changed(y, wasPort, "timeUnits")) touched.Add(id);
+            }
+            foreach (var (x, y) in unitsOne.Zip(unitsOther))
+            {
+                var id = x.GetProperty("id").GetInt32();
+                if (touched.Contains(id)) continue;
+                var player = x.GetProperty("faction").GetInt32() == 0;
+                // The end of the turn's recovery (time units and energy of the player's units, the stun and the bleeding of any) is no draw: it is compared for a unit no event touched.
+                foreach (var field in endTurn ? (player ? EndTurnFields.Concat(RecoveryFields) : RecoveryFields) : x.EnumerateObject().Select(static property => property.Name).Where(property => property != "sees" || touched.Count == 0))
+                    if (Raw(x, field) != Raw(y, field)) fields.Add(Field($"units[{id}].{field}"));
+            }
+            if (touched.Count == 0 && !endTurn)
+                foreach (var field in WholeRecordFields)
+                    if (Raw(one, field) != Raw(other, field)) fields.Add(Field(field));
+        }
+        return [.. fields];
+    }
+
     /// <summary>The legal record's differing fields by name: <c>legal[&lt;unit&gt;].&lt;field&gt;</c> for a unit that differs in it, <c>legal.units</c> when the units themselves differ.</summary>
-    internal static string[] DifferingLegal(JsonElement reference, JsonElement port)
+    internal static string[] DifferingLegal(JsonElement reference, JsonElement port, IReadOnlySet<int>? panicked = null)
     {
         var left = reference.EnumerateArray().ToArray();
         var right = port.EnumerateArray().ToArray();
@@ -170,8 +500,12 @@ public sealed class BattleOracleTests
         foreach (var (a, b) in left.Zip(right))
         {
             // The union of the two records' fields: one that only the port emits differs too.
+            // A panicked unit's own reach, paths and hands are masked; with any panicked unit, so are every unit's reach and paths, which a unit standing on another tile (the flight) blocks or opens.
+            var masked = panicked?.Contains(a.GetProperty("unit").GetInt32()) == true;
+            var anyPanicked = panicked is { Count: > 0 };
             foreach (var name in a.EnumerateObject().Select(static field => field.Name).Union(b.EnumerateObject().Select(static field => field.Name)))
-                if (!a.TryGetProperty(name, out var one) || !b.TryGetProperty(name, out var other) ||
+                if ((masked && name is "reachable" or "paths" or "hands") || (anyPanicked && name is "reachable" or "paths")) continue;
+                else if (!a.TryGetProperty(name, out var one) || !b.TryGetProperty(name, out var other) ||
                     CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(one.GetRawText())) != CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(other.GetRawText())))
                     fields.Add($"legal[{a.GetProperty("unit").GetInt32()}].{name}");
         }
@@ -181,8 +515,16 @@ public sealed class BattleOracleTests
     /// <summary>
     /// The oracle's differing fields must be exactly the listed ones: a listed disagreement that no longer disagrees fails, so the list cannot go stale, and one that is not listed is a failure of the port.
     /// </summary>
-    internal static void AssertOnlyKnownDifferences(string oracle, string[] differing, IEnumerable<KnownDisagreement> list) =>
-        Assert.Equal(list.Where(entry => entry.Oracle == oracle).Select(static entry => entry.Field).Order(StringComparer.Ordinal).ToArray(), differing);
+    internal static void AssertOnlyKnownDifferences(string oracle, string[] differing, IEnumerable<KnownDisagreement> list, string? scope = null)
+    {
+        // The field names of the legal, transitions and fov records start with their record's name; the battle record's are the others.
+        static bool InScope(string field, string? scope) => scope is null
+            ? !field.StartsWith("legal", StringComparison.Ordinal) && !field.StartsWith("transitions", StringComparison.Ordinal) && !field.StartsWith("fov", StringComparison.Ordinal)
+            : field.StartsWith(scope, StringComparison.Ordinal);
+        var listed = list.Where(entry => entry.Oracle == oracle && InScope(entry.Field, scope)).Select(static entry => entry.Field).Order(StringComparer.Ordinal).ToArray();
+        // The names in full (a collection assertion truncates its long lists).
+        Assert.True(listed.SequenceEqual(differing), $"Listed {string.Join(", ", listed)}; differing {string.Join(", ", differing)}.");
+    }
 
     [Fact]
     public void AKnownDisagreementThatNoLongerDisagreesOrAnUnlistedOneFailsAndTheNamesAreExact()
@@ -210,11 +552,13 @@ public sealed class BattleOracleTests
     }
 
     /// <summary>The fields of the record that differ, by name: <c>units[&lt;id&gt;].&lt;field&gt;</c> and <c>items[&lt;id&gt;].&lt;field&gt;</c> for the unit or item that differs in it (<c>units.ids</c> when the ids themselves differ), the others whole.</summary>
-    internal static string[] DifferingFields(JsonElement reference, JsonElement port)
+    internal static string[] DifferingFields(JsonElement reference, JsonElement port, IReadOnlySet<int>? panicked = null)
     {
         var fields = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var property in reference.EnumerateObject())
         {
+            // The panic mask: see LoadPanics.
+            if (panicked is { Count: > 0 } && property.Name is "discovered" or "selected" or "items") continue;
             if (!port.TryGetProperty(property.Name, out var other))
             {
                 fields.Add(property.Name);
@@ -228,7 +572,8 @@ public sealed class BattleOracleTests
                     fields.Add(property.Name + ".ids");
                 foreach (var (a, b) in left.Zip(right).Where(static pair => pair.First.GetProperty("id").GetInt32() == pair.Second.GetProperty("id").GetInt32()))
                     foreach (var field in a.EnumerateObject())
-                        if (!b.TryGetProperty(field.Name, out var counterpart) || CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(field.Value.GetRawText())) != CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(counterpart.GetRawText())))
+                        if (panicked is { Count: > 0 } && property.Name == "units" && (panicked.Contains(a.GetProperty("id").GetInt32()) ? field.Name != "id" : field.Name == "sees")) continue;
+                        else if (!b.TryGetProperty(field.Name, out var counterpart) || CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(field.Value.GetRawText())) != CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(counterpart.GetRawText())))
                             fields.Add($"{property.Name}[{a.GetProperty("id").GetInt32()}].{field.Name}");
             }
             else if (CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(property.Value.GetRawText())) != CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(other.GetRawText())))

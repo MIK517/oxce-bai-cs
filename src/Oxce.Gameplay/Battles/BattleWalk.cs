@@ -193,6 +193,8 @@ internal sealed partial class BattleState
             {
                 // The step is over: unit moved from one tile to the other, update the tiles.
                 stepDone = false;
+                // updateSoldierInfo (the time units display's refresh): the selected unit, which a walk of the player's side is (playableUnitSelected), sees its tiles and units from the tile it reached.
+                if (unit.Faction == BattleFaction.Player) sight.CalculateFov(unit);
                 var position = unit.Position!.Value;
                 fallingWhenStopped = unit.HaveNoFloorBelow && position.Z != 0 && unit.MovementType != MovementTypeFly;
                 // We do not have any footing but "jump" from a ladder to reach the ledge.
