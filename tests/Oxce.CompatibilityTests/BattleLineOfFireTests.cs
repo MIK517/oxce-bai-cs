@@ -427,6 +427,19 @@ public sealed class BattleLineOfFireTests
         Assert.True(BattleState.IsOutOfRange(GunItem(two), 7));
     }
 
+    [Fact]
+    public void TheAimBehindTheQueryAnswersATileTheViewerHasNotDiscoveredAndTheQueryDoesNot()
+    {
+        var (arena, gun, _) = Armed(5, "accuracyAimed: 100\naimRange: 6\ndropoff: 10\nmaxRange: 8\ntuAimed: 30");
+        var target = new BattlePosition(15, 10, 0);
+        arena.Map.SetDiscovered(arena.Tile(15, 10, 0), Oxce.Gameplay.Contracts.BattleTilePart.Floor, false, BattleFaction.Player);
+        // The query is silent on a tile the player has not discovered; the core the oracle's record reads answers it (S19b2).
+        Assert.Null(arena.Battle.AimView(BattleResearchGate.Everything, Player, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, target, false));
+        var core = arena.Battle.AimAt(BattleResearchGate.Everything, arena.Soldier, gun, BattleAimKind.AimedShot, target, false);
+        Assert.Equal(AimAt(arena, gun, BattleAimKind.AimedShot, 15), core);
+        Assert.True(core.Accuracy > 0);
+    }
+
     private static BattleItem GunItem(Arena arena) => arena.Battle.InventoryOf(arena.Soldier).Single(static item => item.ItemType == "GUN");
 
     [Fact]

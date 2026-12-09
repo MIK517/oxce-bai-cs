@@ -158,7 +158,7 @@ foreach ($file in $files) {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = "battle-oracle-$name"
-        description = "The reference's battle record of $relative as loaded with its own options: turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, and the legal actions of each player unit (the panel's buttons, the reachable tiles with their costs, the previewed paths, the action and skill menus), from a build of the pinned reference with a headless harness."
+        description = "The reference's battle record of $relative as loaded with its own options: turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, and the legal actions of each player unit (the panel's buttons, the reachable tiles with their costs, the previewed paths, the action and skill menus, and for the classic accuracy the cursor's aim of each shot and throw at five targets), from a build of the pinned reference with a headless harness."
         reference = [ordered]@{ kind = 'cpp-reference'; repository = 'oxce-bai'; commit = $commit
             buildOptions = [ordered]@{ harness = 'fixtures/reference-probes/battle/battle_oracle_probe.cpp'; capture = 'tools/capture-battle-oracle-reference.ps1'
                 compiler = 'MSVC x64 /std:c++17 /O2, every source of src/CMakeLists.txt but main.cpp, SDL dummy video and audio drivers' } }

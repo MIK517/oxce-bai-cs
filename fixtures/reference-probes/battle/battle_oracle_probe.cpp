@@ -24,6 +24,8 @@
 #include "Battlescape/BattlescapeState.h"
 #include "Battlescape/NextTurnState.h"
 #include "Battlescape/Pathfinding.h"
+#include "Battlescape/Projectile.h"
+#include "Battlescape/TileEngine.h"
 #include "Battlescape/SkillMenuState.h"
 #include "Engine/CrossPlatform.h"
 #include "Engine/Exception.h"
@@ -200,7 +202,7 @@ bool shownAccuracy(BattleActionType ba)
 	return ba == BA_THROW || ba == BA_AIMEDSHOT || ba == BA_SNAPSHOT || ba == BA_AUTOSHOT || ba == BA_LAUNCH || ba == BA_HIT;
 }
 
-std::string menuRecord(BattleAction &action)
+std::string menuRecord(BattleAction &action, std::vector<BattleActionType> *aimed = nullptr)
 {
 	std::ostringstream out;
 	out << "[";
@@ -210,11 +212,68 @@ std::string menuRecord(BattleAction &action)
 	{
 		if (!line->getVisible()) continue;
 		BattleActionType ba = line->getAction();
+		if (aimed && (ba == BA_THROW || ba == BA_AUTOSHOT || ba == BA_SNAPSHOT || ba == BA_AIMEDSHOT)) aimed->push_back(ba);
 		int accuracy = shownAccuracy(ba) ? BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(ba, action.actor, action.weapon), oracleGame->getMod()) : 0;
 		out << (first ? "" : ",") << "[" << static_cast<int>(ba) << "," << line->getTUs() << "," << accuracy << "]";
 		first = false;
 	}
 	delete menu;
+	out << "]";
+	return out.str();
+}
+
+// The aim at a tile (S19b2): the number the cursor of Map::drawTerrain shows (Map.cpp:1409-1504) for the weapon's action at the tile, with the classic accuracy
+// (battleRealisticAccuracy off); the realistic cursor (Map.cpp:1506 on) is not recorded (the record's "cursor" says which one the options select). The cursor's own
+// code reads the draw state, so its arithmetic is repeated here from the reference's own functions, step by step. Left out, as no part of the number: the debug mode
+// (Map.cpp:1414 also takes a unit that is not visible in it; the harness's battle is never in it), the Ctrl key (never pressed headless), and the conditions that only
+// decide whether the number is drawn (_showInfoOnCursor, oxceDisableInfoOnThrowCursor).
+int classicCursor(SavedBattleGame *battle, BattleAction &action, Tile *tile)
+{
+	const RuleItem *weapon = action.weapon->getRules();
+	Mod *mod = oracleGame->getMod();
+	BattleUnit *unit = tile->getUnit();
+	int targetSize = 1;
+	if (unit && unit->getVisible()) targetSize = unit->getArmor()->getSize();
+	auto attack = BattleActionAttack::GetBeforeShoot(action);
+	int distanceSq = action.actor->distance3dToPositionSq(tile->getPosition());
+	int distance = (int)std::ceil(sqrt(float(distanceSq)));
+	int accuracy = BattleUnit::getFiringAccuracy(attack, mod);
+	int upperLimit, lowerLimit;
+	int dropoff = weapon->calculateLimits(upperLimit, lowerLimit, battle->getDepth(), action.type);
+	if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
+	else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
+	int noLOSAccuracyPenalty = weapon->getNoLOSAccuracyPenalty(mod);
+	if (noLOSAccuracyPenalty != -1)
+	{
+		bool hasLOS = (unit && unit->getVisible()) ? battle->getTileEngine()->visible(action.actor, tile) : battle->getTileEngine()->isTileInLOS(&action, tile, true);
+		if (!hasLOS) accuracy = accuracy * noLOSAccuracyPenalty / 100;
+	}
+	bool outOfRange = (action.type == BA_THROW) ? weapon->isOutOfThrowRange(distanceSq, battle->getDepth()) : weapon->isOutOfRange(distanceSq);
+	if (accuracy <= 0 || outOfRange) accuracy = 0;
+	if (Options::useChanceToHit) accuracy = Projectile::getHitChance(distance, accuracy, mod->getHitChancesTable(targetSize));
+	return accuracy;
+}
+
+std::string aimRecord(SavedBattleGame *battle, BattleUnit *unit, BattleItem *weapon, const std::vector<BattleActionType> &types, const std::vector<Position> &targets)
+{
+	std::ostringstream out;
+	out << "[";
+	bool first = true;
+	for (BattleActionType type : types)
+	{
+		for (const Position &position : targets)
+		{
+			Tile *tile = battle->getTile(position);
+			if (!tile) continue;
+			BattleAction action;
+			action.actor = unit;
+			action.weapon = weapon;
+			action.type = type;
+			action.target = position;
+			out << (first ? "" : ",") << "[" << static_cast<int>(type) << "," << battle->getTileIndex(position) << "," << classicCursor(battle, action, tile) << "]";
+			first = false;
+		}
+	}
 	out << "]";
 	return out.str();
 }
@@ -285,9 +344,12 @@ std::string legalRecord(SavedBattleGame *battle)
 	std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
 	std::sort(sortedUnits.begin(), sortedUnits.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
 	Pathfinding *pathfinding = battle->getPathfinding();
-	BattleUnit *hostile = nullptr;
+	BattleUnit *hostile = nullptr, *seen = nullptr;
 	for (auto *unit : sortedUnits)
+	{
 		if (!hostile && unit->getFaction() == FACTION_HOSTILE && !unit->isOut() && unit->getPosition().x >= 0) hostile = unit;
+		if (!seen && unit->getFaction() == FACTION_HOSTILE && !unit->isOut() && unit->getPosition().x >= 0 && unit->getVisible()) seen = unit;
+	}
 	std::ostringstream out;
 	out << "[";
 	bool first = true;
@@ -320,6 +382,24 @@ std::string legalRecord(SavedBattleGame *battle)
 		if (walks && hostile) targets.push_back(hostile->getPosition());
 		out << "],\"paths\":[";
 		for (size_t i = 0; i < targets.size(); ++i) out << (i ? "," : "") << pathRecord(battle, unit, targets[i]);
+		// The targets of the aims: the first hostile unit's tile, the first visible hostile unit's (the cursor's visible-unit branch, its size and its line of sight), two
+		// tiles of the unit's reach (the middle and the farthest by cost) and the map corner farthest from the unit on its level (out of range, then the first by index).
+		std::vector<Position> aimTargets;
+		if (hostile) aimTargets.push_back(hostile->getPosition());
+		if (seen) aimTargets.push_back(seen->getPosition());
+		if (byCost.size() > 1) { aimTargets.push_back(positionOf(byCost[byCost.size() / 2][2])); aimTargets.push_back(positionOf(byCost.back()[2])); }
+		{
+			Position farthest;
+			int farthestDistance = -1;
+			for (int y : {0, battle->getMapSizeY() - 1})
+				for (int x : {0, battle->getMapSizeX() - 1})
+				{
+					Position corner(x, y, unit->getPosition().z);
+					int distance = unit->distance3dToPositionSq(corner);
+					if (distance > farthestDistance) { farthestDistance = distance; farthest = corner; }
+				}
+			if (farthestDistance >= 0) aimTargets.push_back(farthest);
+		}
 		out << "],\"hands\":[";
 		bool firstHand = true;
 		for (int hand = 0; hand < 2; ++hand)
@@ -329,7 +409,11 @@ std::string legalRecord(SavedBattleGame *battle)
 			BattleAction action;
 			action.actor = unit;
 			action.weapon = weapon;
-			out << (firstHand ? "" : ",") << "{\"hand\":" << (hand == 0 ? "\"right\"" : "\"left\"") << ",\"item\":" << weapon->getId() << ",\"menu\":" << menuRecord(action) << "}";
+			std::vector<BattleActionType> aimed;
+			std::string menu = menuRecord(action, &aimed);
+			out << (firstHand ? "" : ",") << "{\"hand\":" << (hand == 0 ? "\"right\"" : "\"left\"") << ",\"item\":" << weapon->getId() << ",\"menu\":" << menu
+				<< ",\"cursor\":" << (Options::battleRealisticAccuracy ? "\"realistic\"" : "\"classic\"") << ",\"aims\":"
+				<< (Options::battleRealisticAccuracy ? "[]" : aimRecord(battle, unit, weapon, aimed, aimTargets)) << "}";
 			firstHand = false;
 		}
 		out << "],\"skills\":" << (unit->getGeoscapeSoldier() ? skillRecord(unit) : "[]") << "}";

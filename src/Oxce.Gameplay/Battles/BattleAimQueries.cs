@@ -230,8 +230,17 @@ internal sealed partial class BattleState
         // (Ctrl force-fires only under Options::forceFire.)
         forceFire &= Options.ForceFire;
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon || !Contains(target)) return null;
+        if (!ViewerKnowsTile(viewer, Map.TileIndex(target))) return null;
+        return AimAt(research, unit, weapon, kind, target, forceFire);
+    }
+
+    /// <summary>
+    /// <see cref="AimViewOf"/> before the viewer's knowledge of the tile is applied (the reference's cursor reads the tile whatever the player has discovered; the query is this one
+    /// with that filter, as <c>QueryReachable</c> is <c>ReachableOf</c>'s): what aiming <paramref name="weapon"/> at <paramref name="target"/> shows.
+    /// </summary>
+    internal BattleAimView AimAt(BattleResearchGate research, BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattlePosition target, bool forceFire)
+    {
         var targetTile = Map.TileIndex(target);
-        if (!ViewerKnowsTile(viewer, targetTile)) return null;
         var type = AimType(kind);
         var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire };
         var cost = OwnActionCost(type, unit, weapon);
