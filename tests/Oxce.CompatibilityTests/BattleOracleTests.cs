@@ -73,7 +73,7 @@ public sealed class BattleOracleTests
         Assert.Equal(own, scenario.Options.Where(static line => KeyOf(line) != RecommendedFlag).ToArray());
         Assert.Contains($"{RecommendedFlag}: true", scenario.Options);
         Assert.Equal(["battleXcomSpeed: 1", "battleAlienSpeed: 1", "skipNextTurnScreen: true", "displayWidth: 640", "displayHeight: 400", "geoscapeScale: 0", "battlescapeScale: 0", "battleAutoEnd: false"], scenario.Overrides);
-        Assert.Equal(["kneel", "turn", "walk", "updown", "endturn"], scenario.Steps);
+        Assert.Equal(["prime", "kneel", "turn", "walk", "updown", "reserve", "kneelreserve", "endturn"], scenario.Steps);
         Assert.Equal(oracle["battle-oracle-".Length..] + ".sav", scenario.Save);
         // The port's option store holds every categorized value the snapshot records, but the ones the loaded mods fix (a fixed value is applied over the file's, and some options are
         // erased from a loaded save's options by Mod::loadAll).
@@ -286,6 +286,23 @@ public sealed class BattleOracleTests
     private static JsonElement TransitionSteps(params string[] steps) => ParseJson("[" + string.Join(",", steps) + "]");
 
     [Fact]
+    public void TheTransitionMasksCompareTheReserveTheItemAndTheFuseOfEveryStepEvenWhenAHitTouchedAUnit()
+    {
+        var none = new HashSet<int>();
+        var initial = ParseJson(TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]")));
+        // A step as the harness writes it: the reserve it set, the item it primed and that item's fuse.
+        JsonElement Step(string name, string reserve = "[0,0]", int item = -1, int fuse = -1, int armor = 5) => TransitionSteps(
+            $$"""{"step":"{{name}}","unit":1,"target":[0,0,0],"reserve":{{reserve}},"item":{{item}},"fuse":{{fuse}},"battle":{{TransitionBattle(1, TransitionUnit(1, 0, armor: armor), TransitionUnit(2, 0, "[2,1,0]"))}}}""");
+        Assert.Empty(DifferingTransitions(initial, initial, Step("prime", "[3,1]", 7, 2), Step("prime", "[3,1]", 7, 2), none));
+        Assert.Equal(["transitions[reserve].reserve"], DifferingTransitions(initial, initial, Step("reserve", "[3,0]"), Step("reserve", "[0,0]"), none));
+        Assert.Equal(["transitions[kneelreserve].reserve"], DifferingTransitions(initial, initial, Step("kneelreserve", "[3,1]"), Step("kneelreserve", "[3,0]"), none));
+        Assert.Equal(["transitions[prime].fuse"], DifferingTransitions(initial, initial, Step("prime", "[0,0]", 7, 2), Step("prime", "[0,0]", 7, -1), none));
+        Assert.Equal(["transitions[prime].item"], DifferingTransitions(initial, initial, Step("prime", "[0,0]", 7, 2), Step("prime", "[0,0]", 8, 2), none));
+        // A unit a hit touched hides the unit's fields, not the reserve and the fuse.
+        Assert.Equal(["transitions[prime].fuse"], DifferingTransitions(initial, initial, Step("prime", "[0,0]", 7, 2, armor: 3), Step("prime", "[0,0]", 7, 3, armor: 2), none));
+    }
+
+    [Fact]
     public void TheTransitionMasksNameAHostileUnitThatMovedOrSpentTimeInOneSideAndHideAReactorOrAHostileTurnMove()
     {
         var none = new HashSet<int>();
@@ -443,6 +460,10 @@ public sealed class BattleOracleTests
             if (Raw(a, "unit") != Raw(b, "unit")) fields.Add(Field("unit"));
             if (Raw(a, "target") != Raw(b, "target")) fields.Add(Field("target"));
             if (Raw(a, "ended") != Raw(b, "ended")) fields.Add(Field("ended"));
+            // The reserve the step set and the fuse of the item it primed are no draw: compared in every step, whatever a hit touched.
+            if (Raw(a, "reserve") != Raw(b, "reserve")) fields.Add(Field("reserve"));
+            if (Raw(a, "item") != Raw(b, "item")) fields.Add(Field("item"));
+            if (Raw(a, "fuse") != Raw(b, "fuse")) fields.Add(Field("fuse"));
             if (a.TryGetProperty("ended", out _) || b.TryGetProperty("ended", out _)) continue;
             var (one, other) = (a.GetProperty("battle"), b.GetProperty("battle"));
             var beforePort = previousPort.GetProperty("units").EnumerateArray().ToDictionary(static unit => unit.GetProperty("id").GetInt32());

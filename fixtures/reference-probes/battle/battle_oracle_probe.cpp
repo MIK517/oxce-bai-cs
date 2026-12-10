@@ -217,7 +217,7 @@ std::string battleRecord(SavedBattleGame *battle)
 		auto *tile = item->getTile();
 		out << (first ? "" : ",") << "{\"id\":" << item->getId() << ",\"type\":" << quote(item->getRules()->getType()) << ",\"owner\":" << (owner ? owner->getId() : -1)
 			<< ",\"slot\":" << quote(item->getSlot() ? item->getSlot()->getId() : "") << ",\"tile\":["
-			<< (tile ? tile->getPosition().x : -1) << "," << (tile ? tile->getPosition().y : -1) << "," << (tile ? tile->getPosition().z : -1) << "]}";
+			<< (tile ? tile->getPosition().x : -1) << "," << (tile ? tile->getPosition().y : -1) << "," << (tile ? tile->getPosition().z : -1) << "],\"fuse\":" << item->getFuseTimer() << "}";
 		first = false;
 	}
 	// The discovered tile parts of the player's faction: floor 1, west wall 2, north wall 4, for the tiles that have any, as [index, bits].
@@ -633,6 +633,8 @@ std::string legalRecord(SavedBattleGame *battle)
 //   turn    the first unit, towards the first hostile unit in play (secondaryAction: UnitTurnBState)
 //   walk    the first unit with more than one reachable tile, to the middle tile of its reach by cost (primaryAction: UnitWalkBState)
 //   updown  the first unit whose up button is enabled, else its down button (cancelAllActions and moveUpDown, as btnUnitUpClick does)
+//   reserve the aimed shot reserve and kneelreserve the kneel reserve, as the buttons set them (setTUReserved, setKneelReserved), for the first unit (the reference needs none)
+//   prime   the first hand (right, then left) of the first unit whose action menu offers the priming, primed as the menu and handleNonTargetAction do
 //   endturn requestEndTurn(false), then the hostile turn and the next turn's start, with NextTurnState closed through close
 // The loop is BattlescapeState::think and handleState without the timers: a busy battle runs handleState (and every eighth time the animation tick), an idle one on another side than the player's runs
 // BattlescapeGame::think (the AI, and the player's panicking units), a NextTurnState on top is closed, and any other state stops the capture with its type. The
@@ -697,6 +699,8 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 		BattleUnit *actor = nullptr;
 		Position target(-1, -1, -1);
 		int direction = 0;
+		BattleItem *weapon = nullptr;
+		BattleItem *primedItem = nullptr;
 		for (auto *unit : players)
 		{
 			if (name == "kneel") { if (unit->getArmor()->allowsKneeling(unit->getType() == "SOLDIER") && !unit->isFloating()) { actor = unit; break; } }
@@ -720,6 +724,25 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 				if (pathfinding->validateUpDown(unit, unit->getPosition(), Pathfinding::DIR_UP)) { actor = unit; direction = Pathfinding::DIR_UP; break; }
 				if (pathfinding->validateUpDown(unit, unit->getPosition(), Pathfinding::DIR_DOWN)) { actor = unit; direction = Pathfinding::DIR_DOWN; break; }
 			}
+			else if (name == "reserve" || name == "kneelreserve") { actor = unit; break; }
+			else if (name == "prime")
+			{
+				// The first hand (right, then left) whose action menu offers the priming (ActionMenuState's own lines).
+				for (int hand = 0; hand < 2 && !weapon; ++hand)
+				{
+					BattleItem *held = hand == 0 ? unit->getRightHandWeapon() : unit->getLeftHandWeapon();
+					if (!held) continue;
+					BattleAction probe;
+					probe.actor = unit;
+					probe.weapon = held;
+					ActionMenuState *menu = new ActionMenuState(&probe, 0, 0);
+					bool offered = false;
+					for (ActionMenuItem *line : menu->*Get(MenuLines())) if (line->getVisible() && line->getAction() == BA_PRIME) offered = true;
+					delete menu;
+					if (offered) weapon = held;
+				}
+				if (weapon) { actor = unit; break; }
+			}
 			else if (name == "endturn") { actor = unit; break; }
 			else throw std::runtime_error("unknown step: " + name);
 		}
@@ -732,9 +755,32 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 			else if (name == "turn") bg->secondaryAction(target);
 			else if (name == "walk") { for (int click = 0; click < 2 && !bg->isBusy(); ++click) bg->primaryAction(target); }
 			else if (name == "updown") { bg->cancelAllActions(); bg->moveUpDown(actor, direction); }
+			else if (name == "reserve") bg->setTUReserved(BA_AIMEDSHOT); // btnReserveClick's aimed button
+			else if (name == "kneelreserve") bg->setKneelReserved(!bg->getKneelReserved()); // btnReserveKneelClick
+			else if (name == "prime")
+			{
+				// ActionMenuState::btnActionMenuItemClick and handleAction for BA_PRIME, then the state's pop: a settable fuse is the two turns the port's step sets (PrimeGrenadeState's choice), any other the item's default.
+				BattleAction *current = bg->getCurrentAction();
+				current->actor = actor;
+				current->weapon = weapon;
+				current->skillRules = nullptr;
+				current->type = BA_PRIME;
+				current->updateTU();
+				current->result = "";
+				std::string message = "STR_UNKNOWN";
+				if (actor->getOriginalFaction() == FACTION_PLAYER && !oracleGame->getSavedGame()->isResearched(weapon->getRules()->getRequirements())) current->result = "STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED";
+				else if (!battle->canUseWeapon(weapon, actor, false, BA_PRIME, &message)) current->result = message;
+				else current->value = weapon->getRules()->getFuseTimerType() == BFT_SET ? 2 : weapon->getRules()->getFuseTimerDefault();
+				current->targeting = false;
+				bg->handleNonTargetAction();
+				primedItem = weapon;
+			}
 			else bg->requestEndTurn(false);
 			if (drive(*oracleGame, initialised)) { out << ",\"ended\":true}"; break; }
 		}
+		// What the step set: the reserve (the saved time unit reserve and the kneel reserve) and the primed item's fuse.
+		out << ",\"reserve\":[" << static_cast<int>(battle->getTUReserved()) << "," << (battle->getKneelReserved() ? 1 : 0) << "],\"item\":" << (primedItem ? primedItem->getId() : -1)
+			<< ",\"fuse\":" << (primedItem ? primedItem->getFuseTimer() : -1);
 		out << ",\"battle\":" << battleRecord(battle) << "}";
 	}
 	out << "]";

@@ -310,6 +310,18 @@ public sealed class BattleThrowingTests
     }
 
     [Fact]
+    public void PrimingRecalculatesTheSelectedUnitsTilesInViewWhichTheItemsRangeSkips()
+    {
+        // handleNonTargetAction's updateSoldierInfo: the event update of the item skips the tiles, the full field of view of the selected soldier lists them.
+        var (arena, grenade) = Load();
+        arena.Forget();
+        Assert.Empty(arena.Soldier.VisibleTiles);
+        Assert.Null(arena.Battle.PrimeAction(new BattleResearchGate(static _ => true, false), arena.Soldier.Id, grenade.Id, true, 3, out _));
+        Assert.Contains(arena.Map.TileIndex(new BattlePosition(12, 10, arena.Alien.RequiredPosition.Z)), arena.Soldier.VisibleTiles);
+        Assert.Contains(arena.Alien.Id, arena.Soldier.VisibleUnits);
+    }
+
+    [Fact]
     public void AFixedFuseIgnoresTheTurnsAndTheTurnsOfASettableOneAreChecked()
     {
         var (fixedFuse, grenade) = Load("fuseType: 2");

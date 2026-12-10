@@ -107,7 +107,10 @@ internal sealed partial class BattleState
         weapon.SetFuseTimer(prime ? fuse : -1, rule);
         var position = unit.RequiredPosition;
         CalculateLighting(BattleLightLayer.Units, position);
-        Sight().CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
+        var sight = Sight();
+        sight.CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
+        // handleNonTargetAction ends with updateSoldierInfo: the selected unit, of the player's side, sees its tiles and units afresh.
+        if (unit.Faction == BattleFaction.Player) sight.CalculateFov(unit);
         MarkChanged();
         return null;
     }
