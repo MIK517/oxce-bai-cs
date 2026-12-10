@@ -73,7 +73,7 @@ public sealed class BattleOracleTests
         Assert.Equal(own, scenario.Options.Where(static line => KeyOf(line) != RecommendedFlag).ToArray());
         Assert.Contains($"{RecommendedFlag}: true", scenario.Options);
         Assert.Equal(["battleXcomSpeed: 1", "battleAlienSpeed: 1", "skipNextTurnScreen: true", "displayWidth: 640", "displayHeight: 400", "geoscapeScale: 0", "battlescapeScale: 0", "battleAutoEnd: false"], scenario.Overrides);
-        Assert.Equal(["prime", "kneel", "turn", "walk", "updown", "reserve", "kneelreserve", "endturn"], scenario.Steps);
+        Assert.Equal(["prime", "kneel", "turn", "walk", "door", "updown", "reserve", "kneelreserve", "endturn"], scenario.Steps);
         Assert.Equal(oracle["battle-oracle-".Length..] + ".sav", scenario.Save);
         // The port's option store holds every categorized value the snapshot records, but the ones the loaded mods fix (a fixed value is applied over the file's, and some options are
         // erased from a loaded save's options by Mod::loadAll).
@@ -303,6 +303,66 @@ public sealed class BattleOracleTests
     }
 
     [Fact]
+    public void ACasualtyInOneSideMasksTheMoraleItCausesAndLetsTheLaterStepsBeComparedByTheirUnitFreeFields()
+    {
+        var none = new HashSet<int>();
+        var initial = ParseJson(TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]")));
+        static string Unit(int id, int morale, int status = 0, int health = 30, int energy = 60, int timeUnits = 40, string? position = null) =>
+            TransitionUnit(id, 0, position ?? (id == 1 ? "[1,1,0]" : "[2,1,0]"), health: health, status: status, energy: energy, timeUnits: timeUnits).Replace("\"armor\"", $"\"morale\":{morale},\"armor\"");
+        static string Step(string name, string reserve, params string[] units) =>
+            TransitionStep(name, TransitionBattle(1, units)).Replace("\"target\":[0,0,0],", $"\"target\":[0,0,0],\"reserve\":{reserve},");
+        JsonElement Steps(string first, string second, string firstReserve = "[0,0]", string secondReserve = "[0,0]") =>
+            TransitionSteps(Step("kneel", firstReserve, first.Split('|')), Step("turn", secondReserve, second.Split('|')));
+        var alive = Unit(1, 100) + "|" + Unit(2, 100);
+        var fallen = Unit(1, 100, status: 6, health: 0) + "|" + Unit(2, 90);
+        var knocked = Unit(1, 100, status: 7) + "|" + Unit(2, 90);
+        // A unit that fell in the port only, or in the reference only (a death, or a knockout): the morale of the others follows, and the next step's units are of another squad.
+        Assert.Empty(DifferingTransitions(initial, initial, Steps(alive, alive), Steps(fallen, fallen.Replace("\"energy\":60", "\"energy\":50")), none));
+        Assert.Empty(DifferingTransitions(initial, initial, Steps(fallen, fallen.Replace("\"energy\":60", "\"energy\":50")), Steps(alive, alive), none));
+        Assert.Empty(DifferingTransitions(initial, initial, Steps(knocked, knocked), Steps(alive, alive), none));
+        Assert.Empty(DifferingTransitions(initial, initial, Steps(alive, alive), Steps(knocked, knocked), none));
+        Assert.Empty(DifferingTransitions(initial, initial, Steps(alive, alive), TransitionSteps(Step("kneel", "[0,0]", fallen.Split('|')), Step("turn", "[0,0]", fallen.Split('|')).Replace("\"unit\":1,", "\"unit\":2,")), none));
+        // The casualty masks the morale only: the other fields of the step's units are compared (the actor's time units and the position here), in either side.
+        Assert.Equal(["transitions[kneel].units[2].timeUnits"], DifferingTransitions(initial, initial, Steps(alive, alive), Steps(Unit(1, 100, status: 6, health: 0) + "|" + Unit(2, 90, timeUnits: 39), alive), none));
+        Assert.Equal(["transitions[kneel].units[2].position"], DifferingTransitions(initial, initial, Steps(Unit(1, 100, status: 7) + "|" + Unit(2, 90, position: "[3,3,0]"), alive), Steps(alive, alive), none));
+        // After the divergence the later steps compare what no unit decides: the reserve (and the turn and side), not the unit, the target or the units' fields.
+        Assert.Equal(["transitions[turn].reserve"], DifferingTransitions(initial, initial, Steps(alive, alive), Steps(fallen, fallen, secondReserve: "[9,1]"), none));
+        Assert.Equal(["transitions[turn].reserve"], DifferingTransitions(initial, initial, Steps(fallen, fallen, secondReserve: "[9,1]"), Steps(alive, alive), none));
+        // The same difference of morale with no casualty is named, and a casualty in both sides leaves the morale and the later steps compared.
+        Assert.Equal(["transitions[kneel].units[2].morale"], DifferingTransitions(initial, initial, Steps(alive, alive), Steps(Unit(1, 100) + "|" + Unit(2, 90), alive), none));
+        Assert.Equal(["transitions[kneel].units[2].morale"], DifferingTransitions(initial, initial, Steps(fallen, fallen), Steps(Unit(1, 100, status: 6, health: 0) + "|" + Unit(2, 80), fallen), none));
+        var otherTarget = TransitionSteps(Step("kneel", "[0,0]", fallen.Split('|')), Step("turn", "[0,0]", fallen.Split('|')).Replace("\"target\":[0,0,0]", "\"target\":[1,1,1]"));
+        Assert.Equal(["transitions[turn].target"], DifferingTransitions(initial, initial, Steps(fallen, fallen), otherTarget, none));
+        Assert.Empty(DifferingTransitions(initial, initial, Steps(fallen, fallen), Steps(fallen, fallen), none));
+    }
+
+    [Fact]
+    public void ACasualtyInTheEndOfTheTurnStillLeavesTheRecoveryOfTheUntouchedUnitsCompared()
+    {
+        var none = new HashSet<int>();
+        var initial = ParseJson(TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]")));
+        JsonElement Steps(int status, int energyOfTwo) => TransitionSteps(TransitionStep("endturn", TransitionBattle(2, TransitionUnit(1, 0, status: status, health: status == 0 ? 30 : 0), TransitionUnit(2, 0, "[2,1,0]", energy: energyOfTwo))));
+        // A unit lost in the hostile turn of the port only: the other unit's energy is a recovery, no draw, and a difference is named.
+        Assert.Equal(["transitions[endturn].units[2].energy"], DifferingTransitions(initial, initial, Steps(0, 60), Steps(6, 59), none));
+        Assert.Equal(["transitions[endturn].units[2].energy"], DifferingTransitions(initial, initial, Steps(7, 59), Steps(0, 60), none));
+        Assert.Empty(DifferingTransitions(initial, initial, Steps(0, 60), Steps(6, 60), none));
+    }
+
+    [Fact]
+    public void TheTransitionMasksCompareTheClosedDoorsOfTheWalkingSteps()
+    {
+        var none = new HashSet<int>();
+        var initial = ParseJson(TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]")));
+        JsonElement Step(string name, int doors) => TransitionSteps(
+            $$"""{"step":"{{name}}","unit":1,"target":[0,0,0],"reserve":[0,0],"item":-1,"fuse":-1,"doors":{{doors}},"battle":{{TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]"))}}}""");
+        Assert.Empty(DifferingTransitions(initial, initial, Step("door", 16), Step("door", 16), none));
+        Assert.Equal(["transitions[door].doors"], DifferingTransitions(initial, initial, Step("door", 16), Step("door", 18), none));
+        Assert.Equal(["transitions[walk].doors"], DifferingTransitions(initial, initial, Step("walk", 16), Step("walk", 18), none));
+        // The hostile turn opens doors by draws: no count there.
+        Assert.Empty(DifferingTransitions(initial, initial, Step("endturn", 16), Step("endturn", 18), none));
+    }
+
+    [Fact]
     public void TheTransitionMasksNameAHostileUnitThatMovedOrSpentTimeInOneSideAndHideAReactorOrAHostileTurnMove()
     {
         var none = new HashSet<int>();
@@ -452,20 +512,30 @@ public sealed class BattleOracleTests
         var (previousReference, previousPort) = (initialReference, initialPort);
         // A unit a step touched stays touched: its armor, health or place keep the difference of the draw that decided it, and the units the loaded save's panic handling moved are touched from the first step on.
         var touchedBefore = new HashSet<int>(loadPanics);
+        // Once the two records hold a different set of fallen units (a unit died or fell unconscious in one side only: a draw decided the shot), the later steps choose their units from different squads.
+        var diverged = false;
         for (var index = 0; index < left.Length; index++)
         {
             var (a, b) = (left[index], right[index]);
             var name = a.GetProperty("step").GetString()!;
             string Field(string field) => $"transitions[{name}].{field}";
-            if (Raw(a, "unit") != Raw(b, "unit")) fields.Add(Field("unit"));
-            if (Raw(a, "target") != Raw(b, "target")) fields.Add(Field("target"));
+            if (!diverged && Raw(a, "unit") != Raw(b, "unit")) fields.Add(Field("unit"));
+            if (!diverged && Raw(a, "target") != Raw(b, "target")) fields.Add(Field("target"));
             if (Raw(a, "ended") != Raw(b, "ended")) fields.Add(Field("ended"));
             // The reserve the step set and the fuse of the item it primed are no draw: compared in every step, whatever a hit touched.
             if (Raw(a, "reserve") != Raw(b, "reserve")) fields.Add(Field("reserve"));
             if (Raw(a, "item") != Raw(b, "item")) fields.Add(Field("item"));
             if (Raw(a, "fuse") != Raw(b, "fuse")) fields.Add(Field("fuse"));
+            // The closed door parts of the map after a walk, which opens the doors it crosses: compared in the two steps that walk (a walk a reaction shot stops would differ by a draw; the hostile turn opens doors by draws, so the end of the turn is not).
+            if ((name is "walk" or "door") && Raw(a, "doors") != Raw(b, "doors")) fields.Add(Field("doors"));
             if (a.TryGetProperty("ended", out _) || b.TryGetProperty("ended", out _)) continue;
             var (one, other) = (a.GetProperty("battle"), b.GetProperty("battle"));
+            // After a divergence the steps are of other units: only the fields no unit decides (the turn, the side, the reserve, the item and the fuse above) are compared.
+            if (diverged)
+            {
+                if (Raw(one, "turn") != Raw(other, "turn") || Raw(one, "side") != Raw(other, "side")) fields.Add(Field("record"));
+                continue;
+            }
             var beforePort = previousPort.GetProperty("units").EnumerateArray().ToDictionary(static unit => unit.GetProperty("id").GetInt32());
             var beforeReference = previousReference.GetProperty("units").EnumerateArray().ToDictionary(static unit => unit.GetProperty("id").GetInt32());
             // A unit that neither side had before the step was created by it (a unit a kill turned, a reinforcement): whether and as what depends on a draw, so a unit one side lacks is not compared,
@@ -495,13 +565,18 @@ public sealed class BattleOracleTests
                 else if (endTurn && (hostile ? Changed(x, wasReference, HostileMoveFields) || Changed(y, wasPort, HostileMoveFields) : Changed(x, wasReference, "position", "direction") || Changed(y, wasPort, "position", "direction"))) touched.Add(id);
                 else if (hostile && !endTurn && Changed(x, wasReference, "timeUnits") && Changed(y, wasPort, "timeUnits")) touched.Add(id);
             }
+            // A unit that died or fell unconscious in one side only is a hit's outcome (a draw), and the morale of the others follows it (the morale rule of `checkForCasualties` is no draw, but its input is): the
+            // morale of the step's units is not compared, and the later steps are not compared by unit (above). The casualty itself is touched as a hit, and the other fields stay compared; a casualty of both sides
+            // leaves the morale compared. The end of the turn compares no morale.
+            static int[] Fallen(IEnumerable<JsonElement> units) => [.. units.Where(static unit => unit.GetProperty("status").GetInt32() is 6 or 7).Select(static unit => unit.GetProperty("id").GetInt32())];
+            diverged = !Fallen(unitsOne).SequenceEqual(Fallen(unitsOther));
             foreach (var (x, y) in unitsOne.Zip(unitsOther))
             {
                 var id = x.GetProperty("id").GetInt32();
                 if (touched.Contains(id)) continue;
                 var player = x.GetProperty("faction").GetInt32() == 0;
                 // The end of the turn's recovery (time units and energy of the player's units, the stun and the bleeding of any) is no draw: it is compared for a unit no event touched.
-                foreach (var field in endTurn ? (player ? EndTurnFields.Concat(RecoveryFields) : RecoveryFields) : x.EnumerateObject().Select(static property => property.Name).Where(property => property != "sees" || touched.Count == 0))
+                foreach (var field in endTurn ? (player ? EndTurnFields.Concat(RecoveryFields) : RecoveryFields) : x.EnumerateObject().Select(static property => property.Name).Where(property => (property != "sees" || touched.Count == 0) && (property != "morale" || !diverged)))
                     if (Raw(x, field) != Raw(y, field)) fields.Add(Field($"units[{id}].{field}"));
             }
             if (touched.Count == 0 && !endTurn)

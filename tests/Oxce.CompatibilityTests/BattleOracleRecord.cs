@@ -153,9 +153,9 @@ internal static class BattleOracleRecord
 
     /// <summary>
     /// The port's side of the harness's <c>transitionsRecord</c> (S19c): the scenario's steps run as commands of the host on the loaded campaign, each choosing its unit and target by the harness's rule
-    /// (<c>prime</c>: the first unit whose hand (right, then left) has a menu that offers the priming, for two turns, a fixed fuse being the item's default; <c>reserve</c> and <c>kneelreserve</c>: the first unit, the aimed shot reserve and the kneel reserve's toggle, which come after <c>updown</c> as a reserve refuses a move down the unit cannot pay with it; <c>kneel</c>: the first unit of the player's faction in play by ID that can kneel; <c>turn</c>: the first unit, towards the first hostile unit; <c>walk</c>: the first unit that can walk
+    /// (<c>prime</c>: the first unit whose hand (right, then left) has a menu that offers the priming, for two turns, a fixed fuse being the item's default; <c>reserve</c> and <c>kneelreserve</c>: the first unit, the aimed shot reserve and the kneel reserve's toggle, which come after <c>updown</c> as a reserve refuses a move down the unit cannot pay with it; <c>door</c>: the first unit, in ID order, with a reachable tile by cost whose path starts on or enters a tile with a closed door part, walked to that tile (the record's <c>doors</c> counts the closed door parts of the map); <c>kneel</c>: the first unit of the player's faction in play by ID that can kneel; <c>turn</c>: the first unit, towards the first hostile unit; <c>walk</c>: the first unit that can walk
     /// with more than one reachable tile, to the middle tile of its reach by cost; <c>updown</c>: the first unit whose up button is enabled, else its down button; <c>endturn</c>: the first unit), and
-    /// the battle record after each (<see cref="Build"/>): <c>[{step, unit, target, reserve, item, fuse, battle}]</c> (the ended step has none of the three), <c>unit</c> -1 when no unit can do the step. The unit is selected first (the harness
+    /// the battle record after each (<see cref="Build"/>): <c>[{step, unit, target, reserve, item, fuse, doors, battle}]</c> (the ended step has none of the three), <c>unit</c> -1 when no unit can do the step. The unit is selected first (the harness
     /// selects it), as a client's click would.
     /// </summary>
     internal static byte[] BuildTransitions(CampaignState campaign, IReadOnlyList<string> steps)
@@ -186,6 +186,22 @@ internal static class BattleOracleRecord
                     actor = unit;
                     break;
                 }
+                else if (step == "door")
+                {
+                    // The first reachable tile by cost whose path starts on or enters a tile with a closed door part (the harness's rule).
+                    if (!actions.Contains(BattleActionKind.Walk)) continue;
+                    var byCost = (battle.ReachableOf(unit)?.Nodes ?? []).Select(node => (Index: battle.Map.TileIndex(node.Position), Time: (int)node.Cost.Time, Energy: (int)node.Cost.Energy))
+                        .OrderBy(static node => node.Time).ThenBy(static node => node.Energy).ThenBy(static node => node.Index).ToArray();
+                    foreach (var node in byCost)
+                    {
+                        var candidate = battle.Map.PositionOf(node.Index);
+                        if (candidate == unit.RequiredPosition) continue;
+                        var view = battle.PathPreview(unit, candidate, BattleMoveType.Normal);
+                        if (view.Steps.Count == 0) continue;
+                        if (HasClosedDoor(battle, unit.RequiredPosition) || view.Steps.Any(step => HasClosedDoor(battle, step.Position))) { target = candidate; actor = unit; break; }
+                    }
+                    if (actor is not null) break;
+                }
                 else if (step == "updown")
                 {
                     if (actions.Contains(BattleActionKind.MoveUp)) { actor = unit; up = true; break; }
@@ -209,7 +225,7 @@ internal static class BattleOracleRecord
                 {
                     "kneel" => new KneelUnit(actor.Id),
                     "turn" => new TurnUnit(actor.Id, target),
-                    "walk" => new WalkUnit(actor.Id, target),
+                    "walk" or "door" => new WalkUnit(actor.Id, target),
                     "updown" => new MoveUnitUpDown(actor.Id, up),
                     "reserve" => new SetTimeUnitReserve(actor.Id, BattleReserveKind.AimedShot),
                     "kneelreserve" => new ToggleKneelReserve(actor.Id),
@@ -238,6 +254,7 @@ internal static class BattleOracleRecord
                 reserve = new[] { after.TimeUnitsReserved, after.KneelReserved ? 1 : 0 },
                 item = primed?.Id ?? -1,
                 fuse = primed is null ? -1 : after.Items.First(item => item.Id == primed.Id).FuseTimer,
+                doors = ClosedDoors(after),
                 battle = JsonDocument.Parse(Build(after)).RootElement.Clone(),
             });
         }
@@ -281,6 +298,15 @@ internal static class BattleOracleRecord
         }
         return JsonSerializer.SerializeToUtf8Bytes(new { cache, units = records });
     }
+
+    /// <summary>The harness's <c>hasClosedDoor</c>: a tile with a swinging door part or a UFO door part whose frame is not set.</summary>
+    private static bool HasClosedDoor(BattleState battle, BattlePosition position) => ClosedDoorParts(battle, battle.Map.TileIndex(position)) > 0;
+
+    private static int ClosedDoorParts(BattleState battle, int tile) =>
+        Enumerable.Range(0, 4).Count(part => battle.Map.IsDoor(tile, (BattleTilePart)part) || battle.Map.MapData(tile, (BattleTilePart)part) is { IsUfoDoor: true } && !battle.Map.IsUfoDoorOpen(tile, (BattleTilePart)part));
+
+    /// <summary>The harness's <c>closedDoors</c>: the closed door parts of the whole map.</summary>
+    private static int ClosedDoors(BattleState battle) => Enumerable.Range(0, battle.Map.TileCount).Sum(tile => ClosedDoorParts(battle, tile));
 
     internal static byte[] Build(BattleState battle)
     {

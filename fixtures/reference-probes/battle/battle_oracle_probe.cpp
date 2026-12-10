@@ -27,6 +27,7 @@
 #include "Battlescape/BattlescapeState.h"
 #include "Battlescape/BriefingState.h"
 #include "Battlescape/InfoboxState.h"
+#include "Battlescape/InfoboxOKState.h"
 #include "Battlescape/DebriefingState.h"
 #include "Battlescape/NextTurnState.h"
 #include "Battlescape/Pathfinding.h"
@@ -632,6 +633,7 @@ std::string legalRecord(SavedBattleGame *battle)
 //   kneel   the first unit whose armor allows kneeling and that does not float (BattlescapeGame::kneel, btnKneelClick)
 //   turn    the first unit, towards the first hostile unit in play (secondaryAction: UnitTurnBState)
 //   walk    the first unit with more than one reachable tile, to the middle tile of its reach by cost (primaryAction: UnitWalkBState)
+//   door    the first unit with a reachable tile (by cost, as the walk's) whose path enters or starts on a tile with a closed door part (a swinging door, or a UFO door without its frame set), walked to that tile as the walk step does; the record's doors count the closed door parts of the map
 //   updown  the first unit whose up button is enabled, else its down button (cancelAllActions and moveUpDown, as btnUnitUpClick does)
 //   reserve the aimed shot reserve and kneelreserve the kneel reserve, as the buttons set them (setTUReserved, setKneelReserved), for the first unit (the reference needs none)
 //   prime   the first hand (right, then left) of the first unit whose action menu offers the priming, primed as the menu and handleNonTargetAction do
@@ -651,8 +653,8 @@ bool drive(Game &game, State *&initialised)
 		if (dynamic_cast<CutsceneState*>(top)) { endState = "CutsceneState"; return true; }
 		if (top != initialised) { initialised = top; top->init(); top->resetAll(); }
 		if (dynamic_cast<NextTurnState*>(top)) { static_cast<NextTurnState*>(top)->close(); continue; }
-		// A message box (a panic, a reinforcement, a bonus) is dismissed.
-		if (dynamic_cast<InfoboxState*>(top)) { game.popState(); continue; }
+		// A message box (a panic, a reinforcement, a bonus, a notice that a unit died or fell unconscious) is dismissed.
+		if (dynamic_cast<InfoboxState*>(top) || dynamic_cast<InfoboxOKState*>(top)) { game.popState(); continue; }
 		if (dynamic_cast<DebriefingState*>(top)) { endState = "DebriefingState"; return true; }
 		BattlescapeState *state = dynamic_cast<BattlescapeState*>(top);
 		if (!state) throw std::runtime_error(std::string("unexpected state on top: ") + typeid(*top).name());
@@ -675,6 +677,29 @@ bool drive(Game &game, State *&initialised)
 		throw std::runtime_error("the battle does not settle: turn " + std::to_string(bg->getSave()->getTurn()) + " side " + std::to_string(bg->getSave()->getSide()) + " states " + std::to_string(queue.size())
 			+ (queue.empty() || !queue.front() ? std::string(" front none") : std::string(" front ") + typeid(*queue.front()).name()));
 	}
+}
+
+// A closed door part: a swinging door part (the tile's isDoor) or a UFO door part whose frame is not set (Tile::openDoor's two cases).
+int closedDoorParts(Tile *tile)
+{
+	int count = 0;
+	if (!tile) return 0;
+	for (int part = 0; part < 4; ++part)
+		if (tile->isDoor(static_cast<TilePart>(part)) || (tile->isUfoDoor(static_cast<TilePart>(part)) && !tile->isUfoDoorOpen(static_cast<TilePart>(part)))) count++;
+	return count;
+}
+
+bool hasClosedDoor(Tile *tile)
+{
+	return closedDoorParts(tile) > 0;
+}
+
+int closedDoors(SavedBattleGame *battle)
+{
+	int count = 0;
+	for (int index = 0; index < battle->getMapSizeXYZ(); ++index)
+		count += closedDoorParts(battle->getTile(index));
+	return count;
 }
 
 std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::string> &steps, State *&initialised)
@@ -719,6 +744,33 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 				actor = unit;
 				break;
 			}
+			else if (name == "door")
+			{
+				if (!unit->getArmor()->allowsMoving()) continue;
+				bool ranOut = false;
+				std::vector<std::vector<int>> byCost;
+				for (auto *node : pathfinding->findReachablePathFindingNodes(unit, BattleActionCost(), ranOut))
+					byCost.push_back({node->getTUCost(false).time, node->getTUCost(false).energy, battle->getTileIndex(node->getPosition())});
+				std::sort(byCost.begin(), byCost.end());
+				for (const auto &node : byCost)
+				{
+					int index = node[2];
+					Position candidate(index % battle->getMapSizeX(), (index / battle->getMapSizeX()) % battle->getMapSizeY(), index / (battle->getMapSizeX() * battle->getMapSizeY()));
+					if (candidate == unit->getPosition()) continue;
+					pathfinding->calculate(unit, candidate, BAM_NORMAL);
+					std::vector<int> directions(pathfinding->getPath().rbegin(), pathfinding->getPath().rend());
+					if (directions.empty()) continue;
+					Position position = unit->getPosition();
+					bool crosses = hasClosedDoor(battle->getTile(position));
+					for (size_t i = 0; i < directions.size() && !crosses; ++i)
+					{
+						position = pathfinding->getTUCost(position, directions[i], unit, nullptr, BAM_NORMAL).pos;
+						crosses = hasClosedDoor(battle->getTile(position));
+					}
+					if (crosses) { target = candidate; actor = unit; break; }
+				}
+				if (actor) break;
+			}
 			else if (name == "updown")
 			{
 				if (pathfinding->validateUpDown(unit, unit->getPosition(), Pathfinding::DIR_UP)) { actor = unit; direction = Pathfinding::DIR_UP; break; }
@@ -753,7 +805,7 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 			if (std::getenv("ORACLE_TRACE")) std::cerr << "oracle: step " << name << " unit " << actor->getId() << std::endl;
 			if (name == "kneel") bg->kneel(actor);
 			else if (name == "turn") bg->secondaryAction(target);
-			else if (name == "walk") { for (int click = 0; click < 2 && !bg->isBusy(); ++click) bg->primaryAction(target); }
+			else if (name == "walk" || name == "door") { for (int click = 0; click < 2 && !bg->isBusy(); ++click) bg->primaryAction(target); }
 			else if (name == "updown") { bg->cancelAllActions(); bg->moveUpDown(actor, direction); }
 			else if (name == "reserve") bg->setTUReserved(BA_AIMEDSHOT); // btnReserveClick's aimed button
 			else if (name == "kneelreserve") bg->setKneelReserved(!bg->getKneelReserved()); // btnReserveKneelClick
@@ -780,7 +832,7 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 		}
 		// What the step set: the reserve (the saved time unit reserve and the kneel reserve) and the primed item's fuse.
 		out << ",\"reserve\":[" << static_cast<int>(battle->getTUReserved()) << "," << (battle->getKneelReserved() ? 1 : 0) << "],\"item\":" << (primedItem ? primedItem->getId() : -1)
-			<< ",\"fuse\":" << (primedItem ? primedItem->getFuseTimer() : -1);
+			<< ",\"fuse\":" << (primedItem ? primedItem->getFuseTimer() : -1) << ",\"doors\":" << closedDoors(battle);
 		out << ",\"battle\":" << battleRecord(battle) << "}";
 	}
 	out << "]";

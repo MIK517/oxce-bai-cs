@@ -142,7 +142,7 @@ foreach ($file in $files) {
     $variant = @($scenario)
     if ($kind) { $variant += "outcome $kind" }
     # The transitions (S19c): the deterministic commands of the player's turn, which the harness chooses the units of by rule and the port repeats.
-    else { $variant += @('prime', 'kneel', 'turn', 'walk', 'updown', 'reserve', 'kneelreserve', 'endturn') | ForEach-Object { "step $_" } }
+    else { $variant += @('prime', 'kneel', 'turn', 'walk', 'door', 'updown', 'reserve', 'kneelreserve', 'endturn') | ForEach-Object { "step $_" } }
     $scenarioPath = Join-Path $scenarioRoot "$oracleName.scenario"
     [IO.File]::WriteAllText($scenarioPath, ($variant -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 
