@@ -99,6 +99,23 @@ internal static class BattleAcceptanceFinish
             decisions, reloaded), tiles, units, microseconds);
     }
 
+    /// <summary>
+    /// The forced win of the plan's S19d (the reference oracle's <c>win</c> outcome and the multi-stage acceptance): each primed item is defused and each hostile unit still in play is killed by the player (health 0, dead, killed by the player's
+    /// faction: the harness's <c>instaKill</c> and <c>killedBy(FACTION_PLAYER)</c>), then the first unit of the player's faction in play, by ID, ends the turn, which records the win at the turn's end
+    /// (<c>NextTurnState.cpp:549-552</c>). A battle where killing the hostile units is not enough (objectives to destroy, units to escape) is not won, and the battle goes on. Returns the unit that ended the turn.
+    /// </summary>
+    internal static BattleUnit ForceWin(CampaignState campaign, BattleState battle)
+    {
+        // The primed items are defused first: a grenade that goes off at the end of the turn destroys the items around it by a draw, which the debriefing's recovery would then show.
+        foreach (var item in battle.Items.Where(static item => item.FuseTimer >= 0)) item.SetFuseTimer(-1, item.BattleRule);
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Position is not null))
+            (unit.Health, unit.Status, unit.KilledBy) = (0, BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        var soldier = battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).First();
+        campaign.Execute(new SelectUnit(soldier.Id));
+        Assert.DoesNotContain(campaign.Execute(new EndTurn(soldier.Id)).Events, static raised => raised is CampaignActionBlocked);
+        return soldier;
+    }
+
     private static Outcome Unfinished(string label, string ended) => new(label, ended, false, false, 0, "", 0, 0, 0, 0, 0, false);
 
     /// <summary>The plan's acceptance list for the state after the debriefing.</summary>

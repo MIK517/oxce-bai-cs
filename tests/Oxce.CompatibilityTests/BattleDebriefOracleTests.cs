@@ -1,0 +1,275 @@
+using System.Text.Json;
+using Oxce.Core.Random;
+using Oxce.FixtureSupport;
+using Oxce.Savegames.Oxce;
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
+using Oxce.TestSupport;
+using Xunit;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// Phase 7 branch 8 S19d: the reference battle oracle's outcomes. The harness (<c>fixtures/reference-probes/battle/battle_oracle_probe.cpp</c>, <c>outcomeRecord</c>) plays, from each active-battle save of the private corpus as loaded
+/// (the first think's panics handled), either the abort (the battle aborted, <c>finishBattle(true, the units in the exit)</c>) or the forced win (every hostile unit in play killed by the player, then the player's end of the turn),
+/// through <c>DebriefingState::init</c> and, after the OK button, the campaign. <see cref="Build"/> is the port's side: the same abort or <see cref="BattleAcceptanceFinish.ForceWin"/>, then <c>FinishBattle</c>, written as the harness's record
+/// (<c>debriefing</c>: the rows, the mission statistics entry, the names of the soldiers whose statistics grew, the recovered and missing items, the containment states and the commended soldiers; <c>campaign</c>: the funds, the states the OK
+/// button pushes (the port's report names them), the stores and the soldiers' missions and kills of each base, the memorial, the statistics count and the activity score of each region and country). The oracles and manifests are under
+/// <c>fixtures/private/</c>; every test skips without them.
+/// </summary>
+public sealed class BattleDebriefOracleTests
+{
+    public static TheoryData<string, string, string> Outcomes()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var kind in new[] { "abort", "win" })
+            foreach (var (family, save) in new[]
+            {
+                ("vanilla-ufo", "_autobattle_.asav"), ("vanilla-ufo", "battlescape 2.sav"), ("vanilla-ufo", "battlescape.sav"), ("vanilla-tftd", "battlescape 1.sav"), ("vanilla-tftd", "battlescape 2.sav"),
+                ("modded/rosigma", "_autobattle_.asav"), ("modded/rosigma", "battlescape 1.sav"), ("modded/rosigma", "battlescape 2.sav"),
+            })
+                data.Add(family, save, kind);
+        return data;
+    }
+
+    /// <summary>The oracle's name: the save's, with the outcome.</summary>
+    internal static string OracleOf(string family, string save, string kind) => "battle-debrief-" + BattleOracleTests.OracleOf(family, save)["battle-oracle-".Length..] + "-" + kind;
+
+    /// <summary>
+    /// The port's side of the harness's <c>outcomeRecord</c> on a loaded campaign: <c>{kind, inExit (abort), ended, state, debriefing, campaign}</c>; <c>ended</c> is false when the battle goes on after the win's end of the turn.
+    /// <c>state</c> is what the battle ended on: <c>DebriefingState</c>, <c>BriefingState</c> (a next stage) or <c>CutsceneState</c> (the campaign's ending).
+    /// </summary>
+    internal static byte[] Build(CampaignState campaign, string kind)
+    {
+        var battle = BattleStartTests.Battle(campaign);
+        var record = new Dictionary<string, object> { ["kind"] = kind };
+        if (kind == "abort")
+        {
+            var soldier = battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).First();
+            var pending = Assert.Single(campaign.Execute(new AbortMission(soldier.Id)).Events.OfType<BattleOutcomePending>());
+            record["inExit"] = pending.Count;
+        }
+        else if (kind == "win") BattleAcceptanceFinish.ForceWin(campaign, battle);
+        else throw new InvalidOperationException($"Unknown outcome '{kind}'.");
+        var ended = battle.PendingOutcome is not null;
+        record["ended"] = ended;
+        if (ended)
+        {
+            var result = campaign.Execute(new FinishBattle());
+            if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked) throw new InvalidOperationException($"{kind} was refused: {blocked.Code}.");
+            if (result.Events.OfType<BattleStarted>().Any()) record["state"] = "BriefingState";
+            else if (result.Events.OfType<MissionDebriefed>().SingleOrDefault() is not { } debriefed) record["state"] = "CutsceneState";
+            else
+            {
+                record["state"] = "DebriefingState";
+                record["debriefing"] = DebriefingOf(debriefed.Report);
+                record["campaign"] = CampaignOf(campaign.Capture(), debriefed.Report);
+            }
+        }
+        return JsonSerializer.SerializeToUtf8Bytes(record);
+    }
+
+    private static object DebriefingOf(MissionDebriefReport report)
+    {
+        var mission = report.Mission;
+        return new
+        {
+            rows = report.Rows.Where(static row => row.Quantity != 0).Select(static row => new object[] { row.Item, row.Quantity, row.Score, row.Recovery ? 1 : 0 }),
+            mission = new
+            {
+                markerName = mission.MarkerName,
+                region = mission.Region,
+                country = mission.Country,
+                type = mission.Type,
+                ufo = mission.Ufo,
+                success = mission.Success,
+                score = mission.Score,
+                rating = mission.Rating,
+                alienRace = mission.AlienRace,
+                daylight = mission.Daylight,
+                valiantCrux = mission.ValiantCrux,
+                lootValue = mission.LootValue,
+            },
+            growth = report.SoldierStats.Select(static growth => growth.Name),
+            recovered = report.RecoveredItems.Where(static item => item.Quantity != 0).OrderBy(static item => item.Item, StringComparer.Ordinal).Select(static item => new object[] { item.Item, item.Quantity }),
+            missing = report.MissingItems.Select(static item => new object[] { item.Item, item.Quantity, item.CraftType + "-" + item.CraftId }),
+            containment = report.ContainmentStates.OrderBy(static pair => pair.Key).Select(static pair => new[] { pair.Key, pair.Value }),
+            commended = report.SoldiersCommended.Select(static award => award.SoldierId).Distinct(),
+            deadCommended = report.DeadSoldiersCommended,
+            destroyBase = report.DestroyBase,
+            promotions = report.Promotions,
+        };
+    }
+
+    /// <summary>The states <c>btnOkClick</c> pushes over the geoscape, in the order it pushes them (<c>DebriefingState.cpp:877-981</c>), from the report that fixed what it pushes.</summary>
+    internal static IEnumerable<string> PushedStates(MissionDebriefReport report)
+    {
+        yield return "GeoscapeState";
+        if (report.Save is not null) yield return "SaveGameState";
+        if (report.EventOpened) yield return "GeoscapeEventState";
+        if (report.DeadSoldiersCommended.Count != 0) yield return "CommendationLateState";
+        if (report.SoldiersCommended.Count != 0) yield return "CommendationState";
+        if (report.DestroyBase) yield break;
+        if (report.Promotions) yield return "PromotionsState";
+        if (report.MissingItems.Count != 0) yield return "CannotReequipState";
+        foreach (var pair in report.ContainmentStates.OrderBy(static pair => pair.Key))
+        {
+            if (pair.Value == 2) { yield return "ManageAlienContainmentState"; yield return "ErrorMessageState"; }
+            else if (pair.Value == 1) yield return "ErrorMessageState";
+        }
+        if (report.StoresOverfull) { yield return "SellState"; yield return "ErrorMessageState"; }
+    }
+
+    private static object CampaignOf(CampaignSnapshot snapshot, MissionDebriefReport report) => new
+    {
+        funds = snapshot.Funds[^1],
+        states = PushedStates(report),
+        bases = snapshot.Bases.Select(static owner => new
+        {
+            items = owner.Items.Where(static pair => pair.Value != 0).OrderBy(static pair => pair.Key, StringComparer.Ordinal).Select(static pair => new object[] { pair.Key, pair.Value }),
+            soldiers = owner.Soldiers.Select(static soldier => new[] { soldier.Id, soldier.Personal?.Missions ?? 0, soldier.Personal?.Kills ?? 0 }),
+        }),
+        dead = snapshot.DeadSoldiers.Select(static dead => dead.Soldier.Id),
+        statistics = snapshot.MissionStatistics.Count,
+        regions = snapshot.Regions.Select(static region => new object[] { region.RuleId, region.ActivityXcom.Count == 0 ? 0 : region.ActivityXcom[^1] }),
+        countries = snapshot.Countries.Select(static country => new object[] { country.RuleId, country.ActivityXcom.Count == 0 ? 0 : country.ActivityXcom[^1] }),
+    };
+
+    /// <summary>
+    /// The fields of the outcome that differ, named <c>outcome.&lt;field&gt;</c>, <c>outcome.debriefing.&lt;field&gt;</c> or <c>outcome.campaign.&lt;field&gt;</c> (a base's or a region's list is one field), after the masks:
+    /// <c>inExit</c> (the reference's tally of the units in the exit, the port's count of the pending outcome) is compared as it is; the missing items are compared in any order (the reference lists them by the
+    /// address of the item's rule) with the craft by its number (the reference's name is the translated type and the number); and a clip's count in the stores may differ by one, since the clips that come
+    /// from the rounds of the recovered ones are rolled (<c>DebriefingState.cpp:2097</c>: <c>(rounds + rand(0, size - 1)) / size</c>), which <paramref name="isClip"/> tells (a recovered clip or one the craft takes back).
+    /// </summary>
+    internal static string[] Differing(JsonElement reference, JsonElement port, Func<string, bool> isClip)
+    {
+        var names = new List<string>();
+        foreach (var field in new[] { "kind", "inExit", "ended", "state" })
+            if (Canon(Raw(reference, field)) != Canon(Raw(port, field))) names.Add("outcome." + field);
+        foreach (var section in new[] { "debriefing", "campaign" })
+        {
+            if (!reference.TryGetProperty(section, out var left) || !port.TryGetProperty(section, out var right)) continue;
+            foreach (var property in left.EnumerateObject())
+            {
+                var same = right.TryGetProperty(property.Name, out var other) && (section, property.Name) switch
+                {
+                    ("debriefing", "missing") => Missing(property.Value).SequenceEqual(Missing(other)),
+                    ("debriefing", "recovered") => SameItems(property.Value, other, isClip),
+                    ("campaign", "bases") => SameBases(property.Value, other, isClip),
+                    _ => Canon(property.Value.GetRawText()) == Canon(other.GetRawText()),
+                };
+                if (!same) names.Add("outcome." + section + "." + property.Name);
+            }
+        }
+        return [.. names];
+    }
+
+    private static string[] Missing(JsonElement list) =>
+        [.. list.EnumerateArray().Select(static entry => entry[0].GetString() + "|" + entry[1].GetInt32() + "|" + entry[2].GetString()![(entry[2].GetString()!.LastIndexOf('-') + 1)..]).Order(StringComparer.Ordinal)];
+
+    private static bool SameItems(JsonElement reference, JsonElement port, Func<string, bool> isClip)
+    {
+        var left = reference.EnumerateArray().ToDictionary(static entry => entry[0].GetString()!, static entry => entry[1].GetInt32());
+        var right = port.EnumerateArray().ToDictionary(static entry => entry[0].GetString()!, static entry => entry[1].GetInt32());
+        return left.Keys.Union(right.Keys).All(item => Math.Abs(left.GetValueOrDefault(item) - right.GetValueOrDefault(item)) <= (isClip(item) ? 1 : 0));
+    }
+
+    private static bool SameBases(JsonElement reference, JsonElement port, Func<string, bool> isClip) =>
+        reference.GetArrayLength() == port.GetArrayLength() && reference.EnumerateArray().Zip(port.EnumerateArray())
+            .All(pair => Canon(pair.First.GetProperty("soldiers").GetRawText()) == Canon(pair.Second.GetProperty("soldiers").GetRawText()) && SameItems(pair.First.GetProperty("items"), pair.Second.GetProperty("items"), isClip));
+
+    /// <summary>The text of a value as canonical JSON: the port writes with the default encoder, which escapes characters the harness writes as they are.</summary>
+    private static string Canon(string json) => json.Length == 0 ? "" : CanonicalJson.Normalize(System.Text.Encoding.UTF8.GetBytes(json));
+
+    /// <summary>The clip predicate of the comparison: a count may differ by one only where the reference rolls it (<c>DebriefingState.cpp:2094-2103</c>, under the mod's <c>statisticalBulletConservation</c>).</summary>
+    internal static Func<string, bool> RolledClips(bool conservation, Func<string, bool> isClip) => item => conservation && isClip(item);
+
+    private static string Raw(JsonElement element, string name) => element.TryGetProperty(name, out var value) ? value.GetRawText() : "";
+
+    /// <summary>
+    /// S19d: the abort and the forced win of each corpus save equal the reference's debriefing and its campaign after the OK button, field by field (<see cref="Differing"/>). The oracles the port disagrees on are listed in
+    /// <see cref="BattleOracleTests.KnownDisagreements"/> (<c>outcome.debriefing.rows</c> and the like, with the oracle's name).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Outcomes))]
+    public void TheOutcomeEqualsTheOracleExceptWhereAKnownDisagreementNamesIt(string family, string save, string kind)
+    {
+        var oracle = OracleOf(family, save, kind);
+        using var expected = TestFixtures.ReadVerifiedExpected(oracle, privateOracle: true);
+        var scenario = BattleOracleTests.ScenarioOf(oracle);
+        Assert.Equal("outcome " + kind, "outcome " + (scenario.Outcome ?? ""));
+        var (content, loadOptions) = BattleOracleTests.PrivateContent(family);
+        var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
+        var loaded = OxceSaveAdapter.LoadFile(BattleOracleTests.SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
+        var built = Build(loaded.Campaign, kind);
+        using var actual = JsonDocument.Parse(built);
+        var rules = content.RuntimeRules;
+        var differing = Differing(expected.RootElement.GetProperty("outcome"), actual.RootElement, RolledClips(rules.Campaign.Combat.StatisticalBulletConservation,
+            item => rules.Items.TryGet(item, out var handle) && rules.Items[handle].Value is { } rule && rule.BattleType == RuntimeBattleItem.AmmoBattleType && rule.ClipSize > 0));
+        BattleOracleTests.AssertOnlyKnownDifferences(oracle, differing, BattleOracleTests.KnownDisagreements, "outcome");
+    }
+
+    private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static string[] DifferingOf(string reference, string port, Func<string, bool>? isClip = null)
+    {
+        using var left = JsonDocument.Parse(reference);
+        using var right = JsonDocument.Parse(port);
+        return Differing(left.RootElement, right.RootElement, isClip ?? (static item => item == "CLIP"));
+    }
+
+    [Fact]
+    public void TheOutcomeMasksNameWhatDiffersAndLetOnlyTheClipsCountAndTheMissingOrderPass()
+    {
+        const string Base = """{"kind":"win","ended":true,"state":"DebriefingState","debriefing":{"rows":[["A",1,2,0]],"missing":[["X",2,"STR_SHIP-3"],["Y",1,"STR_SHIP-4"]],"recovered":[["CLIP",3],["GUN",1]]},"campaign":{"funds":5,"bases":[{"items":[["CLIP",4],["GUN",2]],"soldiers":[[1,2,3]]}]}}""";
+        Assert.Empty(DifferingOf(Base, Base));
+        // The missing items in another order, and the craft by its number whatever the translated name.
+        Assert.Empty(DifferingOf(Base, Base.Replace("""[["X",2,"STR_SHIP-3"],["Y",1,"STR_SHIP-4"]]""", """[["Y",1,"Ship-4"],["X",2,"Ship-3"]]""")));
+        // A clip differs by one in the recovery and the stores; a clip two apart, another item one apart, a different craft number or quantity are named.
+        Assert.Empty(DifferingOf(Base, Base.Replace("""["CLIP",3]""", """["CLIP",2]""").Replace("""["CLIP",4]""", """["CLIP",5]""")));
+        Assert.Equal(["outcome.debriefing.recovered"], DifferingOf(Base, Base.Replace("""["CLIP",3]""", """["CLIP",1]""")));
+        Assert.Equal(["outcome.debriefing.recovered"], DifferingOf(Base, Base.Replace("""["GUN",1]""", """["GUN",2]""")));
+        Assert.Equal(["outcome.campaign.bases"], DifferingOf(Base, Base.Replace("""["GUN",2]""", """["GUN",3]""")));
+        Assert.Equal(["outcome.campaign.bases"], DifferingOf(Base, Base.Replace("[[1,2,3]]", "[[1,2,4]]")));
+        Assert.Equal(["outcome.debriefing.missing"], DifferingOf(Base, Base.Replace("STR_SHIP-3", "STR_SHIP-5")));
+        Assert.Equal(["outcome.debriefing.missing"], DifferingOf(Base, Base.Replace("""["X",2,""", """["X",1,""")));
+        // The other fields are exact.
+        Assert.Equal(["outcome.debriefing.rows"], DifferingOf(Base, Base.Replace("[[\"A\",1,2,0]]", "[[\"A\",1,3,0]]")));
+        Assert.Equal(["outcome.campaign.funds"], DifferingOf(Base, Base.Replace("\"funds\":5", "\"funds\":6")));
+        Assert.Equal(["outcome.state"], DifferingOf(Base, Base.Replace("DebriefingState", "BriefingState")));
+        Assert.Equal(["outcome.ended"], DifferingOf(Base, Base.Replace("\"ended\":true", "\"ended\":false")));
+        // The tolerance is the clips' roll under the option only: with it off, a clip one apart is named.
+        var oneApart = Base.Replace("""["CLIP",3]""", """["CLIP",2]""");
+        Assert.Empty(Differing(Parse(Base), Parse(oneApart), RolledClips(true, static item => item == "CLIP")));
+        Assert.Equal(["outcome.debriefing.recovered"], Differing(Parse(Base), Parse(oneApart), RolledClips(false, static item => item == "CLIP")));
+        // A section one side lacks is not compared; a clip tolerance does not reach a name the predicate rejects.
+        Assert.Empty(DifferingOf(Base, """{"kind":"win","ended":true,"state":"DebriefingState"}"""));
+        Assert.Equal(["outcome.debriefing.recovered", "outcome.campaign.bases"], DifferingOf(Base, Base.Replace("""["CLIP",3]""", """["CLIP",2]""").Replace("""["CLIP",4]""", """["CLIP",5]"""), static _ => false));
+    }
+
+    private static MissionDebriefReport Report(Func<MissionDebriefReport, MissionDebriefReport> edit) => edit(new MissionDebriefReport(
+        "t", true, false, "r", 0, true, [], "h", new ReportMission("m", "r", "c", "t", "u", true, 0, "r", "a", 0, false, 0, new Dictionary<int, int>()), false, false, false, 1, [], [], false, [], [],
+        new Dictionary<int, int>(), [], "", "", false, null, [], false));
+
+    [Fact]
+    public void TheOkButtonPushesTheStatesInTheOrderOfBtnOkClickAndAbandonsThemAfterADestroyedBase()
+    {
+        Assert.Equal(["GeoscapeState"], BattleDebriefOracleTests.PushedStates(Report(static report => report)));
+        var everything = Report(static report => report with
+        {
+            Save = CampaignSaveKind.Autosave,
+            EventOpened = true,
+            DeadSoldiersCommended = [2],
+            SoldiersCommended = [new CommendationAward(1, "c", "n", 1)],
+            Promotions = true,
+            MissingItems = [new ReportMissingItem("X", 1, "SHIP", 1)],
+            ContainmentStates = new Dictionary<int, int> { [2] = 1, [1] = 2, [3] = 0 },
+            StoresOverfull = true,
+        });
+        Assert.Equal(["GeoscapeState", "SaveGameState", "GeoscapeEventState", "CommendationLateState", "CommendationState", "PromotionsState", "CannotReequipState",
+            "ManageAlienContainmentState", "ErrorMessageState", "ErrorMessageState", "SellState", "ErrorMessageState"], BattleDebriefOracleTests.PushedStates(everything));
+        Assert.Equal(["GeoscapeState", "SaveGameState", "GeoscapeEventState", "CommendationLateState", "CommendationState"], BattleDebriefOracleTests.PushedStates(everything with { DestroyBase = true }));
+    }
+}

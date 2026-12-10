@@ -44,10 +44,10 @@ public sealed class BattleOracleTests
     internal static string OracleOf(string family, string save) =>
         "battle-oracle-" + Regex.Replace(family + "-" + save, "[^A-Za-z0-9]+", "-").Trim('-').ToLowerInvariant();
 
-    private static string SavePath(string family, string save) =>
+    internal static string SavePath(string family, string save) =>
         TestFixtures.RepositoryPath("fixtures", "private", "saves", family.Replace('/', Path.DirectorySeparatorChar), "battlescape", save);
 
-    private static BattleOracleRecord.Scenario ScenarioOf(string oracle) =>
+    internal static BattleOracleRecord.Scenario ScenarioOf(string oracle) =>
         BattleOracleRecord.Scenario.Parse(File.ReadAllText(TestFixtures.RepositoryPath("fixtures", "private", "scenarios", oracle + ".scenario")));
 
     /// <summary>The save's <c>options</c> snapshot (<c>SavedGame.cpp:895-899</c>): the flat <c>key: value</c> lines of the node.</summary>
@@ -517,9 +517,9 @@ public sealed class BattleOracleTests
     /// </summary>
     internal static void AssertOnlyKnownDifferences(string oracle, string[] differing, IEnumerable<KnownDisagreement> list, string? scope = null)
     {
-        // The field names of the legal, transitions and fov records start with their record's name; the battle record's are the others.
+        // The field names of the legal, transitions, fov and outcome (S19d) records start with their record's name; the battle record's are the others.
         static bool InScope(string field, string? scope) => scope is null
-            ? !field.StartsWith("legal", StringComparison.Ordinal) && !field.StartsWith("transitions", StringComparison.Ordinal) && !field.StartsWith("fov", StringComparison.Ordinal)
+            ? !field.StartsWith("legal", StringComparison.Ordinal) && !field.StartsWith("transitions", StringComparison.Ordinal) && !field.StartsWith("fov", StringComparison.Ordinal) && !field.StartsWith("outcome", StringComparison.Ordinal)
             : field.StartsWith(scope, StringComparison.Ordinal);
         var listed = list.Where(entry => entry.Oracle == oracle && InScope(entry.Field, scope)).Select(static entry => entry.Field).Order(StringComparer.Ordinal).ToArray();
         // The names in full (a collection assertion truncates its long lists).
@@ -584,7 +584,7 @@ public sealed class BattleOracleTests
         return [.. fields];
     }
 
-    private static (Oxce.Mods.Rulesets.Content.RuntimeContent Content, OxceSaveLoadOptions Options) PrivateContent(string family)
+    internal static (Oxce.Mods.Rulesets.Content.RuntimeContent Content, OxceSaveLoadOptions Options) PrivateContent(string family)
     {
         var installation = TestFixtures.RequirePrivateInstallation();
         var (master, addOn) = Mods(family);

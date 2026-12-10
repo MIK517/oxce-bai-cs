@@ -965,6 +965,22 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
+    public void TheForcedWinDefusesAPrimedItemSoItsBlastDoesNotRunAtTheEndOfTheTurn()
+    {
+        // The forced win (the oracle's and the acceptance battles') defuses primed items first: a grenade that goes off at the turn's end would destroy the items around it by a draw.
+        var arena = Duel(grenade: "damageType: 3\ndamageAlter: {RandomType: 3}\npower: 80\ncostPrime: {time: 10}");
+        var grenade = arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE"), arena.Soldier.Position);
+        grenade.SetFuseTimer(0, arena.Rules.BattleItem("GRENADE"));
+        var health = arena.Soldier.Health;
+        BattleAcceptanceFinish.ForceWin(arena.Campaign, arena.Battle);
+        Assert.Equal(BattleUnitStatus.Dead, arena.Alien.Status);
+        Assert.Equal(-1, grenade.FuseTimer);
+        Assert.Contains(grenade, arena.Battle.Items);
+        Assert.Equal(health, arena.Soldier.Health);
+        Assert.NotNull(arena.Battle.PendingOutcome);
+    }
+
+    [Fact]
     public void ALoadedBattleKeepsAPanicPendingWhileAGateRefusesItsCommands()
     {
         // The load's panics are gated like a command: a mod that fixes the autoCombat option under the save is refused, so the soldier's flight waits, and every command is

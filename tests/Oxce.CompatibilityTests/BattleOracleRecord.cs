@@ -19,11 +19,11 @@ namespace Oxce.CompatibilityTests;
 internal static class BattleOracleRecord
 {
     /// <summary>The lines of a scenario file (<c>tools/capture-battle-oracle-reference.ps1</c>): <c>master</c>, <c>mod</c>, <c>save</c>, <c>option</c> and <c>override</c> with their text.</summary>
-    internal sealed record Scenario(string Master, IReadOnlyList<string> Mods, string Save, IReadOnlyList<string> Options, IReadOnlyList<string> Overrides, IReadOnlyList<string> Steps)
+    internal sealed record Scenario(string Master, IReadOnlyList<string> Mods, string Save, IReadOnlyList<string> Options, IReadOnlyList<string> Overrides, IReadOnlyList<string> Steps, string? Outcome = null)
     {
         internal static Scenario Parse(string text)
         {
-            string master = "", save = "";
+            string master = "", save = "", outcome = "";
             List<string> mods = [], options = [], overrides = [], steps = [];
             foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -37,10 +37,11 @@ internal static class BattleOracleRecord
                     case "option": options.Add(rest); break;
                     case "override": overrides.Add(rest); break;
                     case "step": steps.Add(rest); break;
+                    case "outcome": outcome = rest; break;
                     default: throw new InvalidDataException($"Unknown scenario word '{word}'.");
                 }
             }
-            return new(master, mods, save, options, overrides, steps);
+            return new(master, mods, save, options, overrides, steps, outcome.Length == 0 ? null : outcome);
         }
     }
 

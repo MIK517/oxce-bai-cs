@@ -25,6 +25,7 @@
 #include "Battlescape/BattleState.h"
 #include "Battlescape/BattlescapeGame.h"
 #include "Battlescape/BattlescapeState.h"
+#include "Battlescape/BriefingState.h"
 #include "Battlescape/InfoboxState.h"
 #include "Battlescape/DebriefingState.h"
 #include "Battlescape/NextTurnState.h"
@@ -40,11 +41,19 @@
 #include "Engine/State.h"
 #include "Engine/Yaml.h"
 #include "Geoscape/GeoscapeState.h"
+#include "Menu/CutsceneState.h"
 #include "Mod/Armor.h"
 #include "Mod/Mod.h"
+#include "Mod/RuleCountry.h"
 #include "Mod/RuleInventory.h"
+#include "Mod/RuleRegion.h"
 #include "Mod/RuleItem.h"
 #include "Mod/RuleSkill.h"
+#include "Savegame/Base.h"
+#include "Savegame/Country.h"
+#include "Savegame/ItemContainer.h"
+#include "Savegame/MissionStatistics.h"
+#include "Savegame/Region.h"
 #include "Savegame/Soldier.h"
 #include "Savegame/BattleItem.h"
 #include "Savegame/BattleUnit.h"
@@ -77,6 +86,25 @@ template struct StealAuto<&TileEngine::_blockVisibility, BlockCacheTag>;
 // The battle game's own state queue (private), named by the failure of drive.
 struct GameBattleStates { typedef std::list<BattleState*> BattlescapeGame::*type; friend type Get(GameBattleStates); };
 template struct Steal<GameBattleStates, &BattlescapeGame::_states>;
+// The debriefing state's own lists (private, S19d): the rows, the soldiers' growth, the recovered items, the missing ones, the containment states, the commended soldiers and two flags.
+struct DebriefStatsTag { friend auto Get(DebriefStatsTag); };
+template struct StealAuto<&DebriefingState::_stats, DebriefStatsTag>;
+struct DebriefSoldierStatsTag { friend auto Get(DebriefSoldierStatsTag); };
+template struct StealAuto<&DebriefingState::_soldierStats, DebriefSoldierStatsTag>;
+struct DebriefRecoveredTag { friend auto Get(DebriefRecoveredTag); };
+template struct StealAuto<&DebriefingState::_recoveredItems, DebriefRecoveredTag>;
+struct DebriefMissingTag { friend auto Get(DebriefMissingTag); };
+template struct StealAuto<&DebriefingState::_missingItems, DebriefMissingTag>;
+struct DebriefContainmentTag { friend auto Get(DebriefContainmentTag); };
+template struct StealAuto<&DebriefingState::_containmentStateInfo, DebriefContainmentTag>;
+struct DebriefCommendedTag { friend auto Get(DebriefCommendedTag); };
+template struct StealAuto<&DebriefingState::_soldiersCommended, DebriefCommendedTag>;
+struct DebriefDeadCommendedTag { friend auto Get(DebriefDeadCommendedTag); };
+template struct StealAuto<&DebriefingState::_deadSoldiersCommended, DebriefDeadCommendedTag>;
+struct DebriefDestroyBaseTag { friend auto Get(DebriefDestroyBaseTag); };
+template struct StealAuto<&DebriefingState::_destroyBase, DebriefDestroyBaseTag>;
+struct DebriefPromotionsTag { friend auto Get(DebriefPromotionsTag); };
+template struct StealAuto<&DebriefingState::_promotions, DebriefPromotionsTag>;
 
 namespace
 {
@@ -84,6 +112,7 @@ struct Scenario
 {
 	std::string data, user, master, save;
 	std::vector<std::string> mods, options, overrides, steps;
+	std::string outcome;
 };
 
 Scenario readScenario(const std::string &path)
@@ -104,6 +133,7 @@ Scenario readScenario(const std::string &path)
 		else if (word == "option") scenario.options.push_back(rest);
 		else if (word == "override") scenario.overrides.push_back(rest);
 		else if (word == "step") scenario.steps.push_back(rest);
+		else if (word == "outcome") scenario.outcome = rest;
 		else throw std::runtime_error("unknown scenario word: " + word);
 	}
 	return scenario;
@@ -609,16 +639,19 @@ std::string legalRecord(SavedBattleGame *battle)
 // panic of the player's units is the reference's own at the first step of a save loaded after turn 1 (BattlescapeGame::init arms it): the port's load runs it too (CampaignBattles.RunLoadedPanics),
 // and the record masks what a draw decides.
 // It returns true when the battle ended instead (a DebriefingState on top: the outcome is S19d's, so the step records "ended" and nothing else).
+std::string endState; // S19d: what the battle ended on: "DebriefingState", or "BriefingState" (a next stage) or "CutsceneState" (an ending cutscene), which are not run
 bool drive(Game &game, State *&initialised)
 {
 	for (long guard = 0; guard < 300000; ++guard)
 	{
 		State *top = states(game).back();
+		if (dynamic_cast<BriefingState*>(top)) { endState = "BriefingState"; return true; }
+		if (dynamic_cast<CutsceneState*>(top)) { endState = "CutsceneState"; return true; }
 		if (top != initialised) { initialised = top; top->init(); top->resetAll(); }
 		if (dynamic_cast<NextTurnState*>(top)) { static_cast<NextTurnState*>(top)->close(); continue; }
 		// A message box (a panic, a reinforcement, a bonus) is dismissed.
 		if (dynamic_cast<InfoboxState*>(top)) { game.popState(); continue; }
-		if (dynamic_cast<DebriefingState*>(top)) return true;
+		if (dynamic_cast<DebriefingState*>(top)) { endState = "DebriefingState"; return true; }
 		BattlescapeState *state = dynamic_cast<BattlescapeState*>(top);
 		if (!state) throw std::runtime_error(std::string("unexpected state on top: ") + typeid(*top).name());
 		BattlescapeGame *bg = state->getBattleGame();
@@ -705,6 +738,143 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 		out << ",\"battle\":" << battleRecord(battle) << "}";
 	}
 	out << "]";
+	return out.str();
+}
+
+// The outcome (S19d): from the loaded battle (after the first think), either the abort (the abort button's AbortMissionState::btnOkClick: the battle aborted and finishBattle(true, the units in the
+// exit)) or the forced win (every primed item defused, every hostile unit still in play killed by the player, BattleUnit::instaKill and killedBy(FACTION_PLAYER), then the player's end of the turn, which records the win,
+// NextTurnState.cpp:549-552), through finishBattle and DebriefingState::init (prepareDebriefing). The record is the debriefing's report (the rows, the mission statistics entry, the soldiers' growth (the
+// names only: the growth is a draw), the recovered items, the missing items, the containment states, the commended soldiers) and, after btnOkClick, what the campaign holds (the funds, the states the
+// click pushed, the stores and the soldiers of each base, the memorial, the activity score of each region and country, the soldiers' missions and kills).
+std::string shortName(State *state)
+{
+	std::string name = typeid(*state).name();
+	auto colon = name.rfind("::");
+	return colon == std::string::npos ? name.substr(name.find(' ') + 1) : name.substr(colon + 2);
+}
+
+std::string itemsRecord(const std::map<const RuleItem*, int> &items)
+{
+	std::vector<std::pair<std::string, int>> sorted;
+	for (const auto &pair : items) if (pair.second != 0) sorted.push_back({pair.first->getType(), pair.second});
+	std::sort(sorted.begin(), sorted.end());
+	std::string text = "[";
+	for (size_t i = 0; i < sorted.size(); ++i) text += (i ? "," : "") + std::string("[") + quote(sorted[i].first) + "," + std::to_string(sorted[i].second) + "]";
+	return text + "]";
+}
+
+std::string debriefingRecord(Game &game, DebriefingState *debriefing)
+{
+	std::ostringstream out;
+	out << "{\"rows\":[";
+	bool first = true;
+	for (auto *row : debriefing->*Get(DebriefStatsTag()))
+	{
+		if (row->qty == 0) continue;
+		out << (first ? "" : ",") << "[" << quote(row->item) << "," << row->qty << "," << row->score << "," << (row->recovery ? 1 : 0) << "]";
+		first = false;
+	}
+	MissionStatistics *mission = game.getSavedGame()->getMissionStatistics()->back();
+	out << "],\"mission\":{\"markerName\":" << quote(mission->markerName) << ",\"region\":" << quote(mission->region) << ",\"country\":" << quote(mission->country) << ",\"type\":" << quote(mission->type)
+		<< ",\"ufo\":" << quote(mission->ufo) << ",\"success\":" << (mission->success ? "true" : "false") << ",\"score\":" << mission->score << ",\"rating\":" << quote(mission->rating)
+		<< ",\"alienRace\":" << quote(mission->alienRace) << ",\"daylight\":" << mission->daylight << ",\"valiantCrux\":" << (mission->valiantCrux ? "true" : "false") << ",\"lootValue\":" << mission->lootValue << "}";
+	out << ",\"growth\":[";
+	first = true;
+	for (const auto &entry : debriefing->*Get(DebriefSoldierStatsTag())) { out << (first ? "" : ",") << quote(entry.first); first = false; }
+	out << "],\"recovered\":" << itemsRecord(debriefing->*Get(DebriefRecoveredTag())) << ",\"missing\":[";
+	first = true;
+	for (const auto &entry : debriefing->*Get(DebriefMissingTag())) { out << (first ? "" : ",") << "[" << quote(entry.item) << "," << entry.qty << "," << quote(entry.craft) << "]"; first = false; }
+	out << "],\"containment\":[";
+	first = true;
+	for (const auto &pair : debriefing->*Get(DebriefContainmentTag())) { out << (first ? "" : ",") << "[" << pair.first << "," << pair.second << "]"; first = false; }
+	out << "],\"commended\":[";
+	first = true;
+	for (auto *soldier : debriefing->*Get(DebriefCommendedTag())) { out << (first ? "" : ",") << soldier->getId(); first = false; }
+	out << "],\"deadCommended\":[";
+	first = true;
+	for (auto *soldier : debriefing->*Get(DebriefDeadCommendedTag())) { out << (first ? "" : ",") << soldier->getId(); first = false; }
+	out << "],\"destroyBase\":" << (debriefing->*Get(DebriefDestroyBaseTag()) ? "true" : "false") << ",\"promotions\":" << (debriefing->*Get(DebriefPromotionsTag()) ? "true" : "false") << "}";
+	return out.str();
+}
+
+std::string campaignRecord(Game &game)
+{
+	SavedGame *saved = game.getSavedGame();
+	std::ostringstream out;
+	out << "{\"funds\":" << saved->getFunds() << ",\"states\":[";
+	bool first = true;
+	for (auto *state : states(game)) { out << (first ? "" : ",") << quote(shortName(state)); first = false; }
+	out << "],\"bases\":[";
+	first = true;
+	for (auto *base : *saved->getBases())
+	{
+		out << (first ? "" : ",") << "{\"items\":" << itemsRecord(*base->getStorageItems()->getContents()) << ",\"soldiers\":[";
+		first = false;
+		bool firstSoldier = true;
+		for (auto *soldier : *base->getSoldiers()) { out << (firstSoldier ? "" : ",") << "[" << soldier->getId() << "," << soldier->getMissions() << "," << soldier->getKills() << "]"; firstSoldier = false; }
+		out << "]}";
+	}
+	out << "],\"dead\":[";
+	first = true;
+	for (auto *soldier : *saved->getDeadSoldiers()) { out << (first ? "" : ",") << soldier->getId(); first = false; }
+	out << "],\"statistics\":" << saved->getMissionStatistics()->size() << ",\"regions\":[";
+	first = true;
+	for (auto *region : *saved->getRegions()) { out << (first ? "" : ",") << "[" << quote(region->getRules()->getType()) << "," << region->getActivityXcom().back() << "]"; first = false; }
+	out << "],\"countries\":[";
+	first = true;
+	for (auto *country : *saved->getCountries()) { out << (first ? "" : ",") << "[" << quote(country->getRules()->getType()) << "," << country->getActivityXcom().back() << "]"; first = false; }
+	out << "]}";
+	return out.str();
+}
+
+std::string outcomeRecord(Game &game, SavedBattleGame *battle, const std::string &kind, State *&initialised)
+{
+	BattlescapeGame *bg = battle->getBattleGame();
+	BattlescapeState *state = static_cast<BattlescapeState*>(states(game).back());
+	std::ostringstream out;
+	out << "{\"kind\":" << quote(kind);
+	endState = "";
+	bool ended = true;
+	if (kind == "abort")
+	{
+		auto tally = bg->tallyUnits();
+		out << ",\"inExit\":" << tally.inExit;
+		battle->setAborted(true);
+		state->finishBattle(true, tally.inExit);
+		drive(game, initialised);
+	}
+	else if (kind == "win")
+	{
+		// The primed items are defused first: a grenade that goes off at the end of the turn destroys the items around it by a draw, which the end of the turn's recovery would then show.
+		for (auto *item : *battle->getItems()) if (item->getFuseTimer() >= 0) item->setFuseTimer(-1);
+		BattleUnit *actor = nullptr;
+		std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
+		std::sort(sortedUnits.begin(), sortedUnits.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
+		for (auto *unit : sortedUnits)
+		{
+			if (unit->isOut() || unit->getPosition().x < 0) continue;
+			if (unit->getFaction() == FACTION_HOSTILE) { unit->instaKill(); unit->killedBy(FACTION_PLAYER); }
+			else if (unit->getFaction() == FACTION_PLAYER && !actor) actor = unit;
+		}
+		if (!actor) throw std::runtime_error("no unit of the player's faction in play");
+		battle->setSelectedUnit(actor);
+		bg->requestEndTurn(false);
+		ended = drive(game, initialised);
+	}
+	else throw std::runtime_error("unknown outcome: " + kind);
+	out << ",\"ended\":" << (ended ? "true" : "false");
+	if (ended)
+	{
+		out << ",\"state\":" << quote(endState);
+		if (endState == "DebriefingState")
+		{
+			DebriefingState *debriefing = static_cast<DebriefingState*>(states(game).back());
+			out << ",\"debriefing\":" << debriefingRecord(game, debriefing);
+			debriefing->btnOkClick(nullptr);
+			out << ",\"campaign\":" << campaignRecord(game);
+		}
+	}
+	out << "}";
 	return out.str();
 }
 
@@ -824,7 +994,16 @@ int main(int argc, char *argv[])
 		step("settled", saved->getSavedBattle());
 		std::ofstream out(named["-output"], std::ios::binary);
 		out << "{\"scenario\":{\"master\":" << quote(scenario.master) << ",\"mods\":" << quoteAll(scenario.mods) << ",\"options\":" << quoteAll(scenario.options)
-			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << ",\"loadPanics\":" << loadPanics << ",\"legal\":" << legalRecord(saved->getSavedBattle());
+			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << ",\"loadPanics\":" << loadPanics;
+			if (!scenario.outcome.empty())
+			{
+				// S19d: an outcome scenario records the debriefing after the battle record (the outcome destroys the battle, and each outcome is a process of its own).
+				out << ",\"outcome\":" << outcomeRecord(*game, saved->getSavedBattle(), scenario.outcome, initialised) << "}\n";
+				out.close();
+				std::fflush(nullptr);
+				std::_Exit(0);
+			}
+			out << ",\"legal\":" << legalRecord(saved->getSavedBattle());
 			out << ",\"fov\":" << fovRecord(saved->getSavedBattle());
 			if (!scenario.steps.empty()) out << ",\"transitions\":" << transitionsRecord(saved->getSavedBattle(), scenario.steps, initialised);
 			out << "}\n";

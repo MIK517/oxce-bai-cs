@@ -46,10 +46,7 @@ public sealed class BattleMultiStageAcceptanceTests
     private static void WinTheStage(Arena arena)
     {
         var battle = Live(arena);
-        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut))
-            (unit.Status, unit.KilledBy) = (BattleUnitStatus.Dead, (int)BattleFaction.Player);
-        var soldier = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
-        Assert.DoesNotContain(arena.Campaign.Execute(new EndTurn(soldier.Id)).Events, static raised => raised is CampaignActionBlocked);
+        BattleAcceptanceFinish.ForceWin(arena.Campaign, battle);
         Assert.NotNull(battle.PendingOutcome);
     }
 
