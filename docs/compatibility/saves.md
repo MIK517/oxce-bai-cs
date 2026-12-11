@@ -88,3 +88,5 @@ Existing crashed UFOs now reveal, count down and expire in reference order,
 return followers and release mission live counts. Pure forecasts preserve landing
 and tactical boundaries; fresh/cache, reload, resource and 72-hour scenarios are
 recorded in [crashed UFO status](../strategic-world-crashed-ufo-status.md).
+
+Known save difference: a craft sent to a destination (a flight home after a battle included) is saved with a speed vector of 0 (`speedLon`, `speedLat`) until it next moves, where the reference's `Craft::setDestination` computes the vector at once (`MovingTarget::calculateSpeed`). Gameplay is unaffected, as the port derives the vector before it moves the craft; the reference battle oracle's saves name it in `BattleOracleSaveTests.OutcomeMasks`.

@@ -411,6 +411,31 @@ public sealed class BattleOracleTests
     }
 
     [Fact]
+    public void TheObserverGetsTheUnitsEachStepTouchedCumulativelyAndNothingForAStepThatEndedOrFollowsADivergence()
+    {
+        var none = new HashSet<int>();
+        string Battle(int armor = 5, int status = 0) => TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]", armor: armor, status: status), TransitionUnit(3, 1, "[5,5,0]"));
+        var initial = ParseJson(Battle());
+        var seen = new List<string>();
+        void Observe(string step, IReadOnlySet<int> touched, bool diverged) => seen.Add($"{step}:{string.Join(",", touched.Order())}:{diverged}");
+        var ended = """{"step":"endturn","unit":1,"target":[0,0,0],"ended":true}""";
+        // A step that hit unit 2 in the reference only, a clean step after it (the touched unit stays touched), and a step that ended: the ended step is not observed.
+        DifferingTransitions(initial, initial, TransitionSteps(TransitionStep("kneel", Battle(armor: 3)), TransitionStep("turn", Battle(armor: 3)), ended), TransitionSteps(TransitionStep("kneel", Battle()), TransitionStep("turn", Battle()), ended), none, Observe);
+        Assert.Equal(["kneel:2:False", "turn:2:False"], seen);
+        // A clean first step touches nothing; the load panic's unit is touched from the first step.
+        seen.Clear();
+        DifferingTransitions(initial, initial, TransitionSteps(TransitionStep("kneel", Battle())), TransitionSteps(TransitionStep("kneel", Battle())), new HashSet<int> { 3 }, Observe);
+        Assert.Equal(["kneel:3:False"], seen);
+        seen.Clear();
+        DifferingTransitions(initial, initial, TransitionSteps(TransitionStep("kneel", Battle())), TransitionSteps(TransitionStep("kneel", Battle())), none, Observe);
+        Assert.Equal(["kneel::False"], seen);
+        // A casualty in one side only diverges the sides: that step is observed as diverged (the casualty touched), the steps after it are not observed.
+        seen.Clear();
+        DifferingTransitions(initial, initial, TransitionSteps(TransitionStep("kneel", Battle(status: 6)), TransitionStep("turn", Battle(status: 6))), TransitionSteps(TransitionStep("kneel", Battle()), TransitionStep("turn", Battle())), none, Observe);
+        Assert.Equal(["kneel:2:True"], seen);
+    }
+
+    [Fact]
     public void TheTransitionMasksNameTheStepFieldsAndLetAUnitOneSideGainedPassOnlyWithAKnockout()
     {
         var none = new HashSet<int>();
@@ -503,7 +528,7 @@ public sealed class BattleOracleTests
     /// the turn, the side, the unit IDs and, for each unit it touched in neither side, its health, stun and status and, a player unit's, its time units and energy (the invariants of the hostile turn: the turn and side
     /// order, the recovery of the units no event touched, no unit gained but with a unit that died or was knocked out in that side's record).
     /// </summary>
-    internal static string[] DifferingTransitions(JsonElement initialReference, JsonElement initialPort, JsonElement reference, JsonElement port, IReadOnlySet<int> loadPanics)
+    internal static string[] DifferingTransitions(JsonElement initialReference, JsonElement initialPort, JsonElement reference, JsonElement port, IReadOnlySet<int> loadPanics, Action<string, IReadOnlySet<int>, bool>? observe = null)
     {
         var fields = new SortedSet<string>(StringComparer.Ordinal);
         var left = reference.EnumerateArray().ToArray();
@@ -579,6 +604,8 @@ public sealed class BattleOracleTests
                 foreach (var field in endTurn ? (player ? EndTurnFields.Concat(RecoveryFields) : RecoveryFields) : x.EnumerateObject().Select(static property => property.Name).Where(property => (property != "sees" || touched.Count == 0) && (property != "morale" || !diverged)))
                     if (Raw(x, field) != Raw(y, field)) fields.Add(Field($"units[{id}].{field}"));
             }
+            // The units a step touched (and whether the sides diverged), for the comparison of the saves (S19i): a step that returned earlier names none, and a caller takes that as every unit touched.
+            observe?.Invoke(name, new HashSet<int>(touched), diverged);
             if (touched.Count == 0 && !endTurn)
                 foreach (var field in WholeRecordFields)
                     if (Raw(one, field) != Raw(other, field)) fields.Add(Field(field));

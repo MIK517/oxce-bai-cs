@@ -5,6 +5,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Savegames.Oxce;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
@@ -155,10 +156,10 @@ internal static class BattleOracleRecord
     /// The port's side of the harness's <c>transitionsRecord</c> (S19c): the scenario's steps run as commands of the host on the loaded campaign, each choosing its unit and target by the harness's rule
     /// (<c>prime</c>: the first unit whose hand (right, then left) has a menu that offers the priming, for two turns, a fixed fuse being the item's default; <c>reserve</c> and <c>kneelreserve</c>: the first unit, the aimed shot reserve and the kneel reserve's toggle, which come after <c>updown</c> as a reserve refuses a move down the unit cannot pay with it; <c>door</c>: the first unit, in ID order, with a reachable tile by cost whose path starts on or enters a tile with a closed door part, walked to that tile (the record's <c>doors</c> counts the closed door parts of the map); <c>kneel</c>: the first unit of the player's faction in play by ID that can kneel; <c>turn</c>: the first unit, towards the first hostile unit; <c>walk</c>: the first unit that can walk
     /// with more than one reachable tile, to the middle tile of its reach by cost; <c>updown</c>: the first unit whose up button is enabled, else its down button; <c>endturn</c>: the first unit), and
-    /// the battle record after each (<see cref="Build"/>): <c>[{step, unit, target, reserve, item, fuse, doors, battle}]</c> (the ended step has none of the three), <c>unit</c> -1 when no unit can do the step. The unit is selected first (the harness
+    /// the battle record after each (<see cref="Build"/>): <c>[{step, unit, target, reserve, item, fuse, doors, save, battle}]</c> (the ended step has none of the three), <c>unit</c> -1 when no unit can do the step. The unit is selected first (the harness
     /// selects it), as a client's click would.
     /// </summary>
-    internal static byte[] BuildTransitions(CampaignState campaign, IReadOnlyList<string> steps)
+    internal static byte[] BuildTransitions(CampaignState campaign, IReadOnlyList<string> steps, OxceSaveDocument? source = null)
     {
         var viewer = BattleViewer.LocalPlayer;
         var records = new List<object>();
@@ -256,6 +257,7 @@ internal static class BattleOracleRecord
                 fuse = primed is null ? -1 : after.Items.First(item => item.Id == primed.Id).FuseTimer,
                 doors = ClosedDoors(after),
                 battle = JsonDocument.Parse(Build(after)).RootElement.Clone(),
+                save = source is null ? null : OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), source),
             });
         }
         return JsonSerializer.SerializeToUtf8Bytes(records);

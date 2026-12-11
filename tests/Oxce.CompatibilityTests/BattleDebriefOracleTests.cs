@@ -38,10 +38,10 @@ public sealed class BattleDebriefOracleTests
     internal static string OracleOf(string family, string save, string kind) => "battle-debrief-" + BattleOracleTests.OracleOf(family, save)["battle-oracle-".Length..] + "-" + kind;
 
     /// <summary>
-    /// The port's side of the harness's <c>outcomeRecord</c> on a loaded campaign: <c>{kind, inExit (abort), ended, state, debriefing, campaign}</c>; <c>ended</c> is false when the battle goes on after the win's end of the turn.
+    /// The port's side of the harness's <c>outcomeRecord</c> on a loaded campaign: <c>{kind, inExit (abort), ended, state, debriefing, campaign, save}</c>; <c>ended</c> is false when the battle goes on after the win's end of the turn.
     /// <c>state</c> is what the battle ended on: <c>DebriefingState</c>, <c>BriefingState</c> (a next stage) or <c>CutsceneState</c> (the campaign's ending).
     /// </summary>
-    internal static byte[] Build(CampaignState campaign, string kind)
+    internal static byte[] Build(CampaignState campaign, string kind, OxceSaveDocument? source = null)
     {
         var battle = BattleStartTests.Battle(campaign);
         var record = new Dictionary<string, object> { ["kind"] = kind };
@@ -66,6 +66,7 @@ public sealed class BattleDebriefOracleTests
                 record["state"] = "DebriefingState";
                 record["debriefing"] = DebriefingOf(debriefed.Report);
                 record["campaign"] = CampaignOf(campaign.Capture(), debriefed.Report);
+                if (source is not null) record["save"] = OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), source);
             }
         }
         return JsonSerializer.SerializeToUtf8Bytes(record);

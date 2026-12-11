@@ -702,6 +702,22 @@ int closedDoors(SavedBattleGame *battle)
 	return count;
 }
 
+// The reference's own save of the game as it stands (SavedGame::save, the body after the header), as the text the port's writer is compared with after masks (S19i): a battle in play holds
+// the whole campaign and the battleGame node, a finished one the campaign alone.
+std::string saveText(Game &game)
+{
+	const std::string name = "oracle-save.tmp";
+	game.getSavedGame()->save(name, game.getMod());
+	std::ifstream in(Options::getMasterUserFolder() + name, std::ios::binary);
+	std::ostringstream text;
+	text << in.rdbuf();
+	in.close();
+	std::remove((Options::getMasterUserFolder() + name).c_str());
+	const std::string all = text.str();
+	const size_t body = all.find("\n---\n");
+	return quote(body == std::string::npos ? all : all.substr(body + 5));
+}
+
 std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::string> &steps, State *&initialised)
 {
 	std::ostringstream out;
@@ -833,7 +849,7 @@ std::string transitionsRecord(SavedBattleGame *battle, const std::vector<std::st
 		// What the step set: the reserve (the saved time unit reserve and the kneel reserve) and the primed item's fuse.
 		out << ",\"reserve\":[" << static_cast<int>(battle->getTUReserved()) << "," << (battle->getKneelReserved() ? 1 : 0) << "],\"item\":" << (primedItem ? primedItem->getId() : -1)
 			<< ",\"fuse\":" << (primedItem ? primedItem->getFuseTimer() : -1) << ",\"doors\":" << closedDoors(battle);
-		out << ",\"battle\":" << battleRecord(battle) << "}";
+		out << ",\"battle\":" << battleRecord(battle) << ",\"save\":" << saveText(*oracleGame) << "}";
 	}
 	out << "]";
 	return out.str();
@@ -969,7 +985,7 @@ std::string outcomeRecord(Game &game, SavedBattleGame *battle, const std::string
 			DebriefingState *debriefing = static_cast<DebriefingState*>(states(game).back());
 			out << ",\"debriefing\":" << debriefingRecord(game, debriefing);
 			debriefing->btnOkClick(nullptr);
-			out << ",\"campaign\":" << campaignRecord(game);
+			out << ",\"campaign\":" << campaignRecord(game) << ",\"save\":" << saveText(game);
 		}
 	}
 	out << "}";
@@ -1092,7 +1108,7 @@ int main(int argc, char *argv[])
 		step("settled", saved->getSavedBattle());
 		std::ofstream out(named["-output"], std::ios::binary);
 		out << "{\"scenario\":{\"master\":" << quote(scenario.master) << ",\"mods\":" << quoteAll(scenario.mods) << ",\"options\":" << quoteAll(scenario.options)
-			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << ",\"loadPanics\":" << loadPanics;
+			<< ",\"overrides\":" << quoteAll(scenario.overrides) << "},\"options\":" << optionsAfterLoad << ",\"battle\":" << battleRecord(saved->getSavedBattle()) << ",\"loadPanics\":" << loadPanics << ",\"save\":" << saveText(*game);
 			if (!scenario.outcome.empty())
 			{
 				// S19d: an outcome scenario records the debriefing after the battle record (the outcome destroys the battle, and each outcome is a process of its own).
