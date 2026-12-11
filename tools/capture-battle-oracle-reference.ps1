@@ -108,15 +108,18 @@ function Find-ModMetadata([string]$Id) {
     }
     throw "Mod $Id is not in the installation."
 }
-$files = Get-ChildItem -LiteralPath $saves -Recurse -File | Where-Object { $_.Directory.Name -in 'battlescape', 'deployments' -and $_.Extension -in '.sav', '.asav' } |
+$files = Get-ChildItem -LiteralPath $saves -Recurse -File | Where-Object { $_.Directory.Name -in 'battlescape', 'deployments', 'generation' -and $_.Extension -in '.sav', '.asav' } |
     Sort-Object { $_.FullName.Replace('\', '/') }
 if (@($files | Where-Object { $_.Directory.Name -eq 'battlescape' }).Count -ne 8) { throw 'Expected eight active-battle saves.' }
 if (@($files | Where-Object { $_.Directory.Name -eq 'deployments' }).Count -ne 8) { throw 'Expected eight deployment saves (run PrivateBattleDeploymentSaveTests with OXCE_WRITE_DEPLOYMENT_SAVES=1).' }
+if (@($files | Where-Object { $_.Directory.Name -eq 'generation' }).Count -ne 9) { throw 'Expected nine generation saves (run PrivateBattleDeploymentSaveTests with OXCE_WRITE_DEPLOYMENT_SAVES=1).' }
+foreach ($file in $files | Where-Object { $_.Directory.Name -eq 'generation' }) { if (-not [IO.File]::Exists("$($file.FullName).generate")) { throw "$($file.Name) has no .generate request." } }
 foreach ($file in $files) {
     $relative = [IO.Path]::GetRelativePath($saves, $file.FullName).Replace('\', '/')
-    $name = ($relative -replace '/(battlescape|deployments)/', '-' -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
+    $name = ($relative -replace '/(battlescape|deployments)/', '-' -replace '/generation/', '-generation-' -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
     if ($Only -and $name -notmatch $Only) { continue }
     $deployment = $file.Directory.Name -eq 'deployments'
+    $generation = $file.Directory.Name -eq 'generation'
     $text = [IO.File]::ReadAllLines($file.FullName)
     $modsAt = [Array]::IndexOf($text, 'mods:')
     # Assumption: a save lists a mod as `  - id ver: ...` with no space in the id, and its options snapshot as flat one-line `  key: value` scalars (true of the
@@ -141,12 +144,13 @@ foreach ($file in $files) {
     $scenario += 'option oxceRecommendedOptionsWereSet: true'
     $scenario += $overrides | ForEach-Object { "override $_" }
     # The oracle of each save, then its outcomes (S19d: the abort and the forced win, each a process of its own, as the outcome destroys the battle).
-    # The debriefing of Rosigma's Middle.sav campaign (the customUfo deployment) is refused by the port's mission research forecast limit (PrivateBattleDeploymentSaveTests), so no outcome is captured for it.
-    foreach ($kind in $(if ($deployment -and $name -match 'custom-ufo') { @('') } elseif ($deployment) { @('', 'abort', 'win') } else { @('', 'abort', 'win', 'autowin', 'autoloss') })) {
+    foreach ($kind in $(if ($generation) { @('') } elseif ($deployment) { @('', 'abort', 'win') } else { @('', 'abort', 'win', 'autowin', 'autoloss') })) {
     $oracleName = if ($kind) { "battle-debrief-$name-$kind" } else { "battle-oracle-$name" }
     $expectedName = if ($kind) { "$name-$kind" } else { $name }
     $variant = @($scenario | ForEach-Object { if ($kind -like 'auto*' -and $_ -eq 'override battleAutoEnd: false') { 'override battleAutoEnd: true' } else { $_ } })
     if ($kind) { $variant += "outcome $kind" }
+    # The generation entry (S19e2): the request's words, which the harness runs the generator with.
+    elseif ($generation) { $variant += "generate $([IO.File]::ReadAllText("$($file.FullName).generate").Trim())" }
     # The transitions (S19c): the deterministic commands of the player's turn, which the harness chooses the units of by rule and the port repeats.
     else { $variant += @('prime', 'kneel', 'turn', 'walk', 'door', 'updown', 'reserve', 'kneelreserve', 'endturn') | ForEach-Object { "step $_" } }
     $scenarioPath = Join-Path $scenarioRoot "$oracleName.scenario"
@@ -169,11 +173,11 @@ foreach ($file in $files) {
     }
     # The staged installation's content manifest lists the SHA-256 of every file the mods and the owned data hold (tools/stage-private-install.ps1;
     # TestFixtures.RequirePrivateInstallation checks the tree against it), so pinning it pins the rulesets, maps and data both sides load.
-    $inputs = @($file.FullName, $scenarioPath, $probe, $PSCommandPath, (Join-Path $Installation '.oxce-private-install-manifest.json')) + @($mods | ForEach-Object { Find-ModMetadata $_ })
+    $inputs = @($file.FullName) + @($(if ($generation) { "$($file.FullName).generate" })) + @($scenarioPath, $probe, $PSCommandPath, (Join-Path $Installation '.oxce-private-install-manifest.json')) + @($mods | ForEach-Object { Find-ModMetadata $_ })
     $manifest = [ordered]@{
         schemaVersion = 1
         id = $oracleName
-        description = $(if ($kind) { "The reference's debriefing of $relative after the $kind (the save as loaded with its own options and the first think's panics handled; the abort: the battle aborted and finished with the units in the exit; the win: every hostile unit in play killed by the player and the player's end of the turn; the autowin and the autoloss, with battleAutoEnd on: every hostile unit, or every unit of the player's faction, in play killed on the player's turn, which autoEndBattle ends): the report's rows, the mission statistics entry, the names of the soldiers whose statistics grew, the recovered and missing items, the containment states and the commended soldiers, and, after the OK button, the funds, the states it pushed, the stores and soldiers of each base, the memorial, the regions' and countries' activity and the soldiers' missions and kills, from a build of the pinned reference with a headless harness." } else {
+        description = $(if ($generation) { "The reference's generation of the battle of $relative (S19e2: the campaign save the port wrote when its request was raised, the request's words in the scenario's generate line, RNG::setSeed, then ConfirmLandingState::btnYesClick's or GeoscapeState::handleBaseDefense's generator run): the battle record and the save as generated, before the briefing, from a build of the pinned reference with a headless harness." } elseif ($kind) { "The reference's debriefing of $relative after the $kind (the save as loaded with its own options and the first think's panics handled; the abort: the battle aborted and finished with the units in the exit; the win: every hostile unit in play killed by the player and the player's end of the turn; the autowin and the autoloss, with battleAutoEnd on: every hostile unit, or every unit of the player's faction, in play killed on the player's turn, which autoEndBattle ends): the report's rows, the mission statistics entry, the names of the soldiers whose statistics grew, the recovered and missing items, the containment states and the commended soldiers, and, after the OK button, the funds, the states it pushed, the stores and soldiers of each base, the memorial, the regions' and countries' activity and the soldiers' missions and kills, from a build of the pinned reference with a headless harness." } else {
         "The reference's battle record of $relative as loaded with its own options (the first think's panics handled, the battleAutoEnd override): turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, and the legal actions of each player unit (the panel's buttons, the reachable tiles with their costs, the previewed paths, the action and skill menus, and for the classic accuracy the cursor's aim of each shot and throw at five targets), the field of view of every unit (the visibility cache, the tiles each unit sees, the same view from three tiles of its reach), and the transitions of the scenario's steps (priming, kneel, turn, walk, up or down, the aimed and kneel reserves, the end of the turn through the hostile turn), from a build of the pinned reference with a headless harness." })
         reference = [ordered]@{ kind = 'cpp-reference'; repository = 'oxce-bai'; commit = $commit
             buildOptions = [ordered]@{ harness = 'fixtures/reference-probes/battle/battle_oracle_probe.cpp'; capture = 'tools/capture-battle-oracle-reference.ps1'

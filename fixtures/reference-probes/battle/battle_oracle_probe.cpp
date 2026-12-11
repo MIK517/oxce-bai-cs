@@ -23,6 +23,7 @@
 #include "Battlescape/ActionMenuItem.h"
 #include "Battlescape/ActionMenuState.h"
 #include "Battlescape/BattleState.h"
+#include "Battlescape/BattlescapeGenerator.h"
 #include "Battlescape/BattlescapeGame.h"
 #include "Battlescape/BattlescapeState.h"
 #include "Battlescape/BriefingState.h"
@@ -39,21 +40,30 @@
 #include "Engine/Exception.h"
 #include "Engine/Game.h"
 #include "Engine/Options.h"
+#include "Engine/RNG.h"
 #include "Engine/Screen.h"
 #include "Engine/State.h"
 #include "Engine/Yaml.h"
 #include "Geoscape/GeoscapeState.h"
 #include "Menu/CutsceneState.h"
+#include "Mod/AlienDeployment.h"
+#include "Mod/AlienRace.h"
 #include "Mod/Armor.h"
 #include "Mod/Mod.h"
 #include "Mod/RuleCountry.h"
+#include "Mod/RuleGlobe.h"
 #include "Mod/RuleInventory.h"
 #include "Mod/RuleRegion.h"
 #include "Mod/RuleItem.h"
 #include "Mod/RuleSkill.h"
+#include "Mod/RuleUfo.h"
+#include "Mod/Texture.h"
+#include "Savegame/AlienBase.h"
 #include "Savegame/Base.h"
 #include "Savegame/Country.h"
+#include "Savegame/Craft.h"
 #include "Savegame/ItemContainer.h"
+#include "Savegame/MissionSite.h"
 #include "Savegame/MissionStatistics.h"
 #include "Savegame/Region.h"
 #include "Savegame/Soldier.h"
@@ -62,6 +72,7 @@
 #include "Savegame/SavedBattleGame.h"
 #include "Savegame/SavedGame.h"
 #include "Savegame/Tile.h"
+#include "Savegame/Ufo.h"
 
 using namespace OpenXcom;
 
@@ -114,7 +125,7 @@ struct Scenario
 {
 	std::string data, user, master, save;
 	std::vector<std::string> mods, options, overrides, steps;
-	std::string outcome;
+	std::string outcome, generate;
 };
 
 Scenario readScenario(const std::string &path)
@@ -136,6 +147,7 @@ Scenario readScenario(const std::string &path)
 		else if (word == "override") scenario.overrides.push_back(rest);
 		else if (word == "step") scenario.steps.push_back(rest);
 		else if (word == "outcome") scenario.outcome = rest;
+		else if (word == "generate") scenario.generate = rest;
 		else throw std::runtime_error("unknown scenario word: " + word);
 	}
 	return scenario;
@@ -1052,6 +1064,104 @@ std::string optionsRecord()
 	return out.str();
 }
 
+// S19e2: the generation entry. The campaign save holds no battle and the request is the scenario's `generate` line (key=value words): `kind` landing (ConfirmLandingState::btnYesClick,
+// ConfirmLandingState.cpp:243-305, the craft's destination being the UFO, mission site or alien base) or basedefense (GeoscapeState::handleBaseDefense, GeoscapeState.cpp:3696-3708),
+// `base` (the index in the save's bases), `craftType` and `craft` (the landing craft), `mission` and `globe` (the textures the geoscape looked up,
+// -1 for none), `shade`, `damage` (the UFO's damage percentage), `race` and `custom` (a base defense's race and custom deployment: the attacking UFO is gone from the save by then, the port having consumed it) and `seed` (RNG::setSeed before the generator runs). The record is the generated battle before the briefing.
+std::map<std::string, std::string> words(const std::string &text)
+{
+	std::map<std::string, std::string> result;
+	std::istringstream in(text);
+	std::string word;
+	while (in >> word)
+	{
+		auto equals = word.find('=');
+		if (equals == std::string::npos) throw std::runtime_error("bad generate word: " + word);
+		result[word.substr(0, equals)] = word.substr(equals + 1);
+	}
+	return result;
+}
+
+std::string generatedRecord(Game &game, const std::string &line)
+{
+	auto request = words(line);
+	auto need = [&](const char *key) -> std::string { if (!request.count(key)) throw std::runtime_error(std::string("generate lacks ") + key); return request[key]; };
+	SavedGame *saved = game.getSavedGame();
+	Base *base = saved->getBases()->at(std::stoi(need("base")));
+	Texture *missionTexture = game.getMod()->getGlobe()->getTexture(std::stoi(need("mission")));
+	Texture *globeTexture = game.getMod()->getGlobe()->getTexture(std::stoi(need("globe")));
+	RNG::setSeed(std::stoull(need("seed")));
+	SavedBattleGame *bgame = new SavedBattleGame(game.getMod(), game.getLanguage());
+	saved->setBattleGame(bgame);
+	BattlescapeGenerator bgen(&game);
+	if (need("kind") == "basedefense")
+	{
+		// GeoscapeState.cpp:1079 sets the defenses up when the UFO arrives (the base's vehicles come out of its stores): the save was written after it in the port, so the harness repeats it with the mission the save holds last.
+		if (saved->getAlienMissions().empty()) throw std::runtime_error("the base defense needs an alien mission to set the defenses up with");
+		base->setupDefenses(saved->getAlienMissions().back());
+		bgame->setMissionType("STR_BASE_DEFENSE");
+		bgen.setBase(base);
+		bgen.setAlienCustomDeploy(game.getMod()->getDeployment(need("custom")));
+		bgen.setAlienRace(need("race"));
+		bgen.setWorldShade(std::stoi(need("shade")));
+		bgen.setWorldTexture(globeTexture, globeTexture);
+		bgen.setUfoDamagePercentage(std::stoi(need("damage")));
+	}
+	else
+	{
+		Craft *craft = nullptr;
+		for (auto *candidate : *base->getCrafts()) if (candidate->getRules()->getType() == need("craftType") && candidate->getId() == std::stoi(need("craft"))) craft = candidate;
+		if (craft == nullptr) throw std::runtime_error("the landing craft is not in the save");
+		Ufo *u = dynamic_cast<Ufo*>(craft->getDestination());
+		MissionSite *m = dynamic_cast<MissionSite*>(craft->getDestination());
+		AlienBase *b = dynamic_cast<AlienBase*>(craft->getDestination());
+		// ConfirmLandingState::checkStartingCondition (ConfirmLandingState.cpp:170-235) can send the craft home or destroy its required items before the generator runs: the harness does not play it, so a deployment with a starting condition is refused.
+		const AlienDeployment *conditioned = nullptr;
+		if (u != 0) conditioned = game.getMod()->getDeployment(u->getRules()->getType() + ((missionTexture && missionTexture->isFakeUnderwater()) ? "_UNDERWATER" : ""));
+		else if (m != 0) conditioned = game.getMod()->getDeployment(m->getDeployment()->getType());
+		else if (b != 0)
+		{
+			conditioned = game.getMod()->getDeployment(game.getMod()->getAlienRace(b->getAlienRace())->getBaseCustomMission());
+			if (!conditioned) conditioned = game.getMod()->getDeployment(b->getDeployment()->getType());
+		}
+		if ((conditioned && !conditioned->getStartingCondition().empty()) || (missionTexture && !missionTexture->getStartingCondition().empty()))
+			throw std::runtime_error("the landing has a starting condition, which the harness does not play");
+		bgen.setWorldTexture(missionTexture, globeTexture);
+		bgen.setWorldShade(std::stoi(need("shade")));
+		bgen.setCraft(craft);
+		if (u != 0)
+		{
+			bgame->setMissionType(u->getStatus() == Ufo::CRASHED ? "STR_UFO_CRASH_RECOVERY" : "STR_UFO_GROUND_ASSAULT");
+			bgen.setUfo(u);
+			const AlienDeployment *customWeaponDeploy = game.getMod()->getDeployment(u->getCraftStats().craftCustomDeploy);
+			if (missionTexture && missionTexture->isFakeUnderwater())
+				bgen.setAlienCustomDeploy(customWeaponDeploy, game.getMod()->getDeployment(u->getRules()->getType() + "_UNDERWATER", true));
+			else
+				bgen.setAlienCustomDeploy(customWeaponDeploy);
+			bgen.setAlienRace(u->getAlienRace());
+		}
+		else if (m != 0)
+		{
+			bgame->setMissionType(m->getDeployment()->getType());
+			bgen.setMissionSite(m);
+			bgen.setAlienCustomDeploy(m->getMissionCustomDeploy());
+			bgen.setAlienRace(m->getAlienRace());
+		}
+		else if (b != 0)
+		{
+			AlienRace *race = game.getMod()->getAlienRace(b->getAlienRace());
+			bgame->setMissionType(b->getDeployment()->getType());
+			bgen.setAlienBase(b);
+			bgen.setAlienRace(b->getAlienRace());
+			bgen.setAlienCustomDeploy(game.getMod()->getDeployment(race->getBaseCustomDeploy()), game.getMod()->getDeployment(race->getBaseCustomMission()));
+			bgen.setWorldTexture(0, globeTexture);
+		}
+		else throw std::runtime_error("the craft has no destination to land on");
+	}
+	bgen.run();
+	return "{\"battle\":" + battleRecord(bgame) + ",\"save\":" + saveText(game) + "}";
+}
+
 std::string quoteAll(const std::vector<std::string> &lines)
 {
 	std::string result = "[";
@@ -1104,6 +1214,18 @@ int main(int argc, char *argv[])
 		SavedGame *saved = new SavedGame();
 		step("save");
 		saved->load(scenario.save, game->getMod(), game->getLanguage());
+		if (!scenario.generate.empty())
+		{
+			// S19e2: a campaign save and a request, no battle to load.
+			game->setSavedGame(saved);
+			if (saved->getSavedBattle() != nullptr) throw std::runtime_error("a generation save holds a battle");
+			const std::string generated = generatedRecord(*game, scenario.generate);
+			std::ofstream out(named["-output"], std::ios::binary);
+			out << "{\"scenario\":{\"master\":" << quote(scenario.master) << ",\"mods\":" << quoteAll(scenario.mods) << ",\"generate\":" << quote(scenario.generate) << "},\"generated\":" << generated << "}\n";
+			out.close();
+			std::fflush(nullptr);
+			std::_Exit(0);
+		}
 		game->setSavedGame(saved);
 		if (saved->getSavedBattle() == nullptr) throw std::runtime_error("the save holds no battle");
 		Options::baseXResolution = Options::baseXGeoscape;

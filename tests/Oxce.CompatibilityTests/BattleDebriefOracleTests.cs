@@ -33,7 +33,7 @@ public sealed class BattleDebriefOracleTests
                 data.Add(family, save, kind);
         // S19e: the deployments' saves the port generated have the abort and the forced win (the capture plays no auto-end outcome on them).
         foreach (var kind in new[] { "abort", "win" })
-            foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments.Where(static deployment => deployment.Debriefs)) data.Add(deployment.Family, deployment.Save, kind);
+            foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments) data.Add(deployment.Family, deployment.Save, kind);
         return data;
     }
 

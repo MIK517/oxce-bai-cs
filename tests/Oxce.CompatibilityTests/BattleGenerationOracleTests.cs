@@ -1,0 +1,176 @@
+using System.Globalization;
+using Oxce.Formats.Yaml;
+using Oxce.TestSupport;
+using Xunit;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// Phase 7 branch 8 S19e2: the generation entry. The harness loads the campaign save the port wrote when its deployment request was raised
+/// (<c>fixtures/private/saves/&lt;family&gt;/generation</c>), sets the request's words and <c>RNG::setSeed</c>, and runs the reference's generator as
+/// <c>ConfirmLandingState::btnYesClick</c> or <c>GeoscapeState::handleBaseDefense</c> do; its save of the generated battle is compared with the port's save
+/// of the same request after <c>StartBattle</c>. The two sides draw from their own streams, so the map blocks, the tile data, the places of the units and
+/// items, the aliens' stats and how many of each alien the deployment's range rolled are not compared; <see cref="Summary"/> is what is.
+/// </summary>
+public sealed class BattleGenerationOracleTests
+{
+    public static TheoryData<string, string> Saves()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments.Concat(PrivateBattleDeploymentSaveTests.GenerationOnly)) data.Add(deployment.Family, deployment.Save);
+        return data;
+    }
+
+    internal static string OracleOf(string family, string save) =>
+        "battle-oracle-" + System.Text.RegularExpressions.Regex.Replace(family + "-generation-" + save, "[^A-Za-z0-9]+", "-").Trim('-').ToLowerInvariant();
+
+    private static YamlNode? Get(YamlNode node, string key) => ((YamlMappingNode)node).Entries.FirstOrDefault(entry => entry.ScalarKey == key)?.Value;
+
+    private static string Text(YamlNode node, string key) => Get(node, key) is YamlScalarNode scalar ? scalar.Value : "";
+
+    private static IEnumerable<YamlNode> List(YamlNode node, string key) => Get(node, key) is YamlSequenceNode sequence ? sequence.Items : [];
+
+    /// <summary>The item types X-COM brings to the battle: those of its bases' stores and of its crafts' cargo in the campaign save the request was raised from.</summary>
+    internal static HashSet<string> XcomTypes(string campaignSave)
+    {
+        var types = new HashSet<string>(StringComparer.Ordinal);
+        var root = YamlCompatibilityReader.Parse(campaignSave, "request.sav").Documents[1].Root;
+        foreach (var owner in List(root, "bases"))
+        {
+            if (Get(owner, "items") is YamlMappingNode stores) types.UnionWith(stores.Entries.Select(static entry => entry.ScalarKey!));
+            foreach (var craft in List(owner, "crafts"))
+                if (Get(craft, "items") is YamlMappingNode cargo) types.UnionWith(cargo.Entries.Select(static entry => entry.ScalarKey!));
+        }
+        return types;
+    }
+
+    /// <summary>
+    /// The compared part of a generated battle's save (the <c>battleGame</c> node), as lines: the map's size, the mission, what the generator was told, the player's units (ID, type, armor, stats and loadout)
+    /// with each carried item and its count by slot, the unowned items of the types X-COM brought (<paramref name="xcomTypes"/>) with their counts, and the kinds of every other unit and item.
+    /// </summary>
+    internal static List<string> Summary(YamlNode root, IReadOnlySet<string> xcomTypes)
+    {
+        var battle = Get(root, "battleGame")!;
+        var lines = new List<string>();
+        foreach (var key in new[] { "width", "length", "height", "missionType", "strTarget", "strCraftOrBase", "alienCustomDeploy", "alienCustomMission", "alienItemLevel", "globalshade", "depth", "turn" })
+            lines.Add($"{key}: {Text(battle, key)}");
+        var units = List(battle, "units").ToList();
+        var players = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var unit in units.Where(unit => Text(unit, "faction") == "0").OrderBy(unit => int.Parse(Text(unit, "id"), CultureInfo.InvariantCulture)))
+        {
+            players.Add(Text(unit, "id"));
+            var stats = Get(unit, "currStats") is { } current ? string.Join(",", ((YamlMappingNode)current).Entries.Select(entry => entry.ScalarKey + "=" + ((YamlScalarNode)entry.Value).Value)) : "";
+            lines.Add($"player {Text(unit, "id")} {Text(unit, "genUnitType")} {Text(unit, "genUnitArmor")} {stats}");
+        }
+        foreach (var kind in units.Where(unit => Text(unit, "faction") != "0").Select(unit => $"{Text(unit, "faction")} {Text(unit, "genUnitType")} {Text(unit, "genUnitArmor")}").Distinct().Order(StringComparer.Ordinal))
+            lines.Add("kind " + kind);
+        var items = List(battle, "items").ToList();
+        foreach (var group in items.Where(item => players.Contains(Text(item, "owner"))).GroupBy(item => $"{Text(item, "owner")} {Text(item, "inventoryslot")} {Text(item, "type")}").OrderBy(group => group.Key, StringComparer.Ordinal))
+            lines.Add($"carried {group.Key} x{group.Count()}");
+        var everyUnit = units.Select(static unit => Text(unit, "id")).ToHashSet(StringComparer.Ordinal);
+        var unowned = items.Where(item => !everyUnit.Contains(Text(item, "owner"))).Select(item => Text(item, "type")).ToList();
+        foreach (var group in unowned.Where(xcomTypes.Contains).GroupBy(static type => type).OrderBy(static group => group.Key, StringComparer.Ordinal))
+            lines.Add($"xcom {group.Key} x{group.Count()}");
+        foreach (var kind in unowned.Where(type => !xcomTypes.Contains(type)).Distinct().Order(StringComparer.Ordinal))
+            lines.Add("other " + kind);
+        foreach (var kind in items.Where(item => everyUnit.Contains(Text(item, "owner")) && !players.Contains(Text(item, "owner"))).Select(static item => Text(item, "type")).Distinct().Order(StringComparer.Ordinal))
+            lines.Add("foe " + kind);
+        return lines;
+    }
+
+    /// <summary>
+    /// The lines the two sides must agree on. Everything X-COM brings is compared exactly: the player's units, every carried item with its count and the unowned items of the types it brought
+    /// (the craft's cargo or the base's stores left on the inventory tile). What the streams decide is left out: which civilian kinds were drawn
+    /// (<c>kind 2</c>), which of the item sets' types the aliens and civilians carry (<c>foe</c>) or lie on the ground (<c>other</c>) and, when the race has random member sets (<paramref name="randomHostiles"/>), which hostile kinds were
+    /// drawn, of which the sides must share one; a race with fixed members must produce the same hostile kinds. Outside the summary the map blocks and the tile data, the places of the units and
+    /// items, the aliens' stats and how many of each the range rolled are left out. <c>depth</c> is compared though the generator draws it from its range (<c>RNG::generate(minDepth, maxDepth)</c>):
+    /// the nine deployments' ranges are degenerate, and a deployment with a real range must move it to the drawn lines.
+    /// </summary>
+    internal static string[] Differences(IReadOnlyList<string> reference, IReadOnlyList<string> port, bool randomHostiles)
+    {
+        bool Drawn(string line) => line.StartsWith("other ", StringComparison.Ordinal) || line.StartsWith("foe ", StringComparison.Ordinal) || line.StartsWith("kind 2 ", StringComparison.Ordinal) ||
+            randomHostiles && line.StartsWith("kind ", StringComparison.Ordinal);
+        var found = reference.Except(port).Where(line => !Drawn(line)).Select(static line => "reference only: " + line)
+            .Concat(port.Except(reference).Where(line => !Drawn(line)).Select(static line => "port only: " + line)).ToList();
+        static IEnumerable<string> Hostile(IReadOnlyList<string> lines) => lines.Where(static line => line.StartsWith("kind 1 ", StringComparison.Ordinal));
+        if (randomHostiles && (Hostile(reference).Any() != Hostile(port).Any() || Hostile(reference).Any() && !Hostile(reference).Intersect(Hostile(port)).Any())) found.Add("the sides share no hostile kind");
+        return [.. found];
+    }
+
+    /// <summary>Whether the request's race (or its underwater variant) has random member sets: <c>AlienRace::getMember</c> then draws each rank's unit.</summary>
+    private static bool HasRandomMembers(string family, string request)
+    {
+        var race = request.Split(' ').Single(static word => word.StartsWith("race=", StringComparison.Ordinal))["race=".Length..];
+        var random = false;
+        PrivateBattleGenerationTests.WithFamily(TestFixtures.RequirePrivateInstallation(), family, loaded =>
+            random = loaded.Content.RuntimeRules.AlienRaces.Rules.Any(candidate => (candidate.Id == race || candidate.Id == race + "_UNDERWATER") && candidate.Value.RandomMembers.Count != 0));
+        return random;
+    }
+
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void TheGeneratedBattleAgreesWithTheReferencesOnWhatTheStreamsDoNotDecide(string family, string save)
+    {
+        var deployment = PrivateBattleDeploymentSaveTests.Deployments.Concat(PrivateBattleDeploymentSaveTests.GenerationOnly).Single(candidate => candidate.Family == family && candidate.Save == save);
+        using var expected = TestFixtures.ReadVerifiedExpected(OracleOf(family, save), privateOracle: true);
+        var (_, entry) = PrivateBattleDeploymentSaveTests.GenerateAll(deployment);
+        var referenceRoot = YamlCompatibilityReader.Parse(expected.RootElement.GetProperty("generated").GetProperty("save").GetString()!, "oracle.sav").Documents[0].Root;
+        var portRoot = YamlCompatibilityReader.Parse(entry.Battle, "port.sav").Documents[1].Root;
+        var xcom = XcomTypes(entry.Pre);
+        var reference = Summary(referenceRoot, xcom);
+        var port = Summary(portRoot, xcom);
+        Assert.Contains(reference, static line => line.StartsWith("player ", StringComparison.Ordinal));
+        Assert.Contains(reference, static line => line.StartsWith("xcom ", StringComparison.Ordinal));
+        Assert.Empty(Differences(reference, port, HasRandomMembers(family, entry.Request)));
+    }
+
+    [Fact]
+    public void TheSummaryCountsDuplicateItemsAndSplitsTheUnownedOnesByWhoBroughtThem()
+    {
+        const string Save = """
+            battleGame:
+              width: 20
+              units:
+                - {id: 1, faction: 0, genUnitType: SOLDIER, genUnitArmor: A}
+                - {id: 2, faction: 1, genUnitType: ALIEN, genUnitArmor: B}
+              items:
+                - {id: 1, type: STR_CLIP, owner: 1, inventoryslot: STR_BELT}
+                - {id: 2, type: STR_CLIP, owner: 1, inventoryslot: STR_BELT}
+                - {id: 3, type: STR_CLIP, owner: 1, inventoryslot: STR_BACK_PACK}
+                - {id: 4, type: STR_GRENADE, owner: -1}
+                - {id: 5, type: STR_GRENADE, owner: -1}
+                - {id: 6, type: STR_GRENADE, owner: 2}
+                - {id: 7, type: STR_PLASMA, owner: -1}
+            """;
+        var root = YamlCompatibilityReader.Parse(Save, "summary.sav").Documents[0].Root;
+        var lines = Summary(root, new HashSet<string> { "STR_CLIP", "STR_GRENADE" });
+        Assert.Contains("carried 1 STR_BELT STR_CLIP x2", lines);
+        Assert.Contains("carried 1 STR_BACK_PACK STR_CLIP x1", lines);
+        Assert.Contains("xcom STR_GRENADE x2", lines);
+        Assert.Contains("other STR_PLASMA", lines);
+        Assert.Contains("foe STR_GRENADE", lines);
+        Assert.Contains("kind 1 ALIEN B", lines);
+    }
+
+    private static string[] Sorted(string[] differences) => [.. differences.Order(StringComparer.Ordinal)];
+
+    [Fact]
+    public void TheComparisonNamesAPlayerLineACarriedCountAndAnXcomItemAndLeavesTheDrawnKindsAlone()
+    {
+        string[] reference = ["width: 50", "player 1 SOLDIER STR_NONE_UC tu=50", "carried 1 STR_RIGHT_HAND STR_RIFLE x1", "carried 1 STR_BELT STR_RIFLE_CLIP x3", "xcom STR_GRENADE x4",
+            "kind 1 STR_SECTOID A", "kind 1 STR_FLOATER B", "kind 2 CIVILIAN C", "other STR_PLASMA"];
+        string[] sameStreams = ["width: 50", "player 1 SOLDIER STR_NONE_UC tu=50", "carried 1 STR_RIGHT_HAND STR_RIFLE x1", "carried 1 STR_BELT STR_RIFLE_CLIP x3", "xcom STR_GRENADE x4",
+            "kind 1 STR_SECTOID A", "kind 1 STR_MUTON C", "kind 2 CIVILIAN D", "other STR_HEAVY_PLASMA"];
+        Assert.Empty(Differences(reference, sameStreams, randomHostiles: true));
+        string[] With(string from, string to) => [.. sameStreams.Select(line => line.Replace(from, to, StringComparison.Ordinal))];
+        Assert.Equal(["port only: player 1 SOLDIER STR_NONE_UC tu=51", "reference only: player 1 SOLDIER STR_NONE_UC tu=50"], Sorted(Differences(reference, With("tu=50", "tu=51"), true)));
+        Assert.Equal(["port only: carried 1 STR_RIGHT_HAND STR_PISTOL x1", "reference only: carried 1 STR_RIGHT_HAND STR_RIFLE x1"], Sorted(Differences(reference, With("STR_RIFLE x1", "STR_PISTOL x1"), true)));
+        // Identical lines but for the count of a duplicated item (the line is one per type and slot, so a set comparison would not see it).
+        Assert.Equal(["port only: carried 1 STR_BELT STR_RIFLE_CLIP x1", "reference only: carried 1 STR_BELT STR_RIFLE_CLIP x3"], Sorted(Differences(reference, With("STR_RIFLE_CLIP x3", "STR_RIFLE_CLIP x1"), true)));
+        Assert.Equal(["port only: xcom STR_GRENADE x3", "reference only: xcom STR_GRENADE x4"], Sorted(Differences(reference, With("STR_GRENADE x4", "STR_GRENADE x3"), true)));
+        string[] noCommonKind = [.. sameStreams.Where(static line => !line.StartsWith("kind 1 STR_SECTOID", StringComparison.Ordinal))];
+        Assert.Equal(["the sides share no hostile kind"], Differences(reference, [.. noCommonKind.Where(static line => !line.StartsWith("kind 1 STR_FLOATER", StringComparison.Ordinal))], true));
+        // A race with fixed members makes the hostile kinds a comparison too: the drawn kind of the second side is a difference.
+        Assert.Equal(["port only: kind 1 STR_MUTON C", "reference only: kind 1 STR_FLOATER B"], Sorted(Differences(reference, sameStreams, randomHostiles: false)));
+    }
+}

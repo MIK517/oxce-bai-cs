@@ -670,14 +670,15 @@ public sealed class PrivateBattleGenerationTests
     /// Runs at the one-day speed for up to 40 days to the first deployment request. The headless player acknowledges
     /// every window, disengages interceptions, holds fire at base defenses and answers Yes to landings; with
     /// <paramref name="dispatch"/> it also sends a manned craft to the first landed or crashed UFO or mission site in
-    /// view while none is out.
+    /// view while none is out. <paramref name="stage"/> sees the campaign before each dispatch and returns the one to go on with (a staging that replaces it by a restored copy).
     /// </summary>
-    internal static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch)
+    internal static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch, Func<CampaignState, CampaignState>? stage = null)
     {
         const int Limit = 40 * 17280;
         var ticks = 0;
         while (ticks < Limit)
         {
+            if (stage is not null) campaign = stage(campaign);
             if (dispatch) Dispatch(campaign);
             var result = campaign.Execute(new AdvanceCampaignTime(Math.Min(Limit - ticks, 1440)) { SelectedSpeed = CampaignTimeSpeed.OneDay });
             ticks += result.Events.OfType<CampaignTimeAdvanced>().SingleOrDefault()?.Summary.TickCount ?? 0;

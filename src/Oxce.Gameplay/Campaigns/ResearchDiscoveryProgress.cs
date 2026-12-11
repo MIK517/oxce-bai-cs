@@ -55,11 +55,17 @@ internal sealed class ResearchDiscoveryProgress(
             HashSet<string>? unlocked = null;
             foreach (var candidate in rules.ResearchInMapOrder)
             {
+                // A topic with a cost is skipped by one comparison; only the free ones are examined, and charged by their size.
+                if (candidate.Value.Cost != 0)
+                {
+                    if (++work > maximumWork) return false;
+                    continue;
+                }
                 work += 1L + candidate.Value.Dependencies.Count + candidate.Value.Requirements.Count +
                     candidate.Value.GetOneFree.Count + candidate.Value.Unlocks.Count;
                 foreach (var group in candidate.Value.GetOneFreeProtected) work += 1L + group.Topics.Count;
                 if (work > maximumWork) return false;
-                if (candidate.Value.Cost != 0 || queued.Contains(candidate.Id)) continue;
+                if (queued.Contains(candidate.Id)) continue;
                 if (candidate.Value.Requirements.Count != 0)
                 {
                     work += rule.Unlocks.Count;
