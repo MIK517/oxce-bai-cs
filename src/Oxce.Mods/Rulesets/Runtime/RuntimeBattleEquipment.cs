@@ -126,10 +126,21 @@ public sealed class RuntimeBattleEquipment
         };
     }
 
-    /// <summary>The battle's fields of an armor rule.</summary>
-    internal static RuntimeBattleArmor ArmorOf(TypedRule<ArmorRule> rule) =>
+    private static string SelfDestructItemOf(ArmorRule rule, IReadOnlyDictionary<string, int> itemPowers)
+    {
+        var explicitItem = rule.Strings["selfDestructItem"];
+        if (explicitItem.Length != 0) return explicitItem;
+        var corpse = rule.Strings["corpseGeo"];
+        return corpse.Length != 0 && itemPowers.TryGetValue(corpse, out var power) && power > 0 ? corpse : "";
+    }
+
+    /// <summary>
+    /// The battle's fields of an armor rule. <c>Armor::getSelfDestructItem</c> falls back to the geoscape corpse item when it has power (<paramref name="itemPowers"/> is the items' power by type):
+    /// a cyberdisc explodes on death with no <c>selfDestructItem</c> of its own.
+    /// </summary>
+    internal static RuntimeBattleArmor ArmorOf(TypedRule<ArmorRule> rule, IReadOnlyDictionary<string, int> itemPowers) =>
         new RuntimeBattleArmor(
-            List(rule.Value.BuiltInWeapons), rule.Value.Strings["specialWeapon"], rule.Value.Strings["selfDestructItem"],
+            List(rule.Value.BuiltInWeapons), rule.Value.Strings["specialWeapon"], SelfDestructItemOf(rule.Value, itemPowers),
             rule.Value.Booleans["allowTwoMainWeapons"], rule.Value.Booleans["allowInv"], rule.Value.Integers["weight"])
         {
             Sides = List([rule.Value.Integers["frontArmor"], unchecked(rule.Value.Integers["sideArmor"] + rule.Value.Integers["leftArmorDiff"]),

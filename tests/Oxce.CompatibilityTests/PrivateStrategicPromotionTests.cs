@@ -43,7 +43,7 @@ public sealed class PrivateStrategicPromotionTests
                 var options = new OxceSaveLoadOptions(request.MasterId, request.ActiveMods.ToHashSet(StringComparer.Ordinal),
                     new Oxce.Formats.Yaml.YamlReadOptions { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 });
                 var directory = TestFixtures.RepositoryPath("fixtures", "private", "saves", family);
-                foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Where(static path => !PrivateBattleDeploymentSaveTests.IsGenerated(path))
                     .Where(path => Path.GetExtension(path) is ".sav" or ".asav").Order(StringComparer.Ordinal))
                 {
                     var name = Path.GetRelativePath(directory, file).Replace('\\', '/');

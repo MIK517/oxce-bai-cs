@@ -31,6 +31,9 @@ public sealed class BattleDebriefOracleTests
                 ("modded/rosigma", "_autobattle_.asav"), ("modded/rosigma", "battlescape 1.sav"), ("modded/rosigma", "battlescape 2.sav"),
             })
                 data.Add(family, save, kind);
+        // S19e: the deployments' saves the port generated have the abort and the forced win (the capture plays no auto-end outcome on them).
+        foreach (var kind in new[] { "abort", "win" })
+            foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments.Where(static deployment => deployment.Debriefs)) data.Add(deployment.Family, deployment.Save, kind);
         return data;
     }
 

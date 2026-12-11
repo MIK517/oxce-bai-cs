@@ -7,7 +7,9 @@
 param(
     [string]$ReferenceRoot = 'D:\Development\Projects\CPP\oxce-bai',
     [string]$Installation,
-    [switch]$BuildOnly)
+    [switch]$BuildOnly,
+    # A regular expression on the save's oracle name (the part after `battle-oracle-`): captures only the matching saves.
+    [string]$Only = '')
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $reference = (Resolve-Path -LiteralPath $ReferenceRoot).Path
@@ -81,7 +83,7 @@ Invoke-Cl $linkResponse 'Harness link' "/link /LIBPATH:`"$reference\deps\lib\x64
 Get-ChildItem -LiteralPath "$reference\deps\lib\x64" -Filter *.dll | Copy-Item -Destination $work -Force
 if ($BuildOnly) { Write-Output $exe; return }
 
-# The corpus: the eight active-battle saves (the family's master and add-on mods are the save header's `mods`).
+# The corpus: the eight active-battle saves and the eight deployments' saves the port generated (S19e: PrivateBattleDeploymentSaveTests; the family's master and add-on mods are the save header's `mods`).
 $saves = Join-Path $repository 'fixtures/private/saves'
 $overrides = @('battleXcomSpeed: 1', 'battleAlienSpeed: 1', 'skipNextTurnScreen: true', 'displayWidth: 640', 'displayHeight: 400', 'geoscapeScale: 0', 'battlescapeScale: 0', 'battleAutoEnd: false')
 $overrideKeys = @($overrides | ForEach-Object { $_.Split(':')[0] }) + 'oxceRecommendedOptionsWereSet'
@@ -106,18 +108,21 @@ function Find-ModMetadata([string]$Id) {
     }
     throw "Mod $Id is not in the installation."
 }
-$files = Get-ChildItem -LiteralPath $saves -Recurse -File | Where-Object { $_.Directory.Name -eq 'battlescape' -and $_.Extension -in '.sav', '.asav' } |
+$files = Get-ChildItem -LiteralPath $saves -Recurse -File | Where-Object { $_.Directory.Name -in 'battlescape', 'deployments' -and $_.Extension -in '.sav', '.asav' } |
     Sort-Object { $_.FullName.Replace('\', '/') }
-if ($files.Count -ne 8) { throw "Expected eight active-battle saves, found $($files.Count)." }
+if (@($files | Where-Object { $_.Directory.Name -eq 'battlescape' }).Count -ne 8) { throw 'Expected eight active-battle saves.' }
+if (@($files | Where-Object { $_.Directory.Name -eq 'deployments' }).Count -ne 8) { throw 'Expected eight deployment saves (run PrivateBattleDeploymentSaveTests with OXCE_WRITE_DEPLOYMENT_SAVES=1).' }
 foreach ($file in $files) {
     $relative = [IO.Path]::GetRelativePath($saves, $file.FullName).Replace('\', '/')
-    $name = ($relative -replace '/battlescape/', '-' -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
+    $name = ($relative -replace '/(battlescape|deployments)/', '-' -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
+    if ($Only -and $name -notmatch $Only) { continue }
+    $deployment = $file.Directory.Name -eq 'deployments'
     $text = [IO.File]::ReadAllLines($file.FullName)
     $modsAt = [Array]::IndexOf($text, 'mods:')
     # Assumption: a save lists a mod as `  - id ver: ...` with no space in the id, and its options snapshot as flat one-line `  key: value` scalars (true of the
     # eight corpus saves: 374 one-line options each); the test reads the snapshot the same way.
     $mods = @()
-    for ($i = $modsAt + 1; $i -lt $text.Length -and $text[$i] -match "^  - '?([^' ]+) ver:"; $i++) { $mods += $Matches[1] }
+    for ($i = $modsAt + 1; $i -lt $text.Length -and $text[$i] -match '^  - [''"]?([^'' "]+) ver:'; $i++) { $mods += $Matches[1] }
     if ($mods.Count -lt 1) { throw "No mods in $relative." }
     $optionsAt = [Array]::IndexOf($text, 'options:')
     if ($optionsAt -lt 0) { throw "No options snapshot in $relative." }
@@ -136,7 +141,8 @@ foreach ($file in $files) {
     $scenario += 'option oxceRecommendedOptionsWereSet: true'
     $scenario += $overrides | ForEach-Object { "override $_" }
     # The oracle of each save, then its outcomes (S19d: the abort and the forced win, each a process of its own, as the outcome destroys the battle).
-    foreach ($kind in @('', 'abort', 'win', 'autowin', 'autoloss')) {
+    # The debriefing of Rosigma's Middle.sav campaign (the customUfo deployment) is refused by the port's mission research forecast limit (PrivateBattleDeploymentSaveTests), so no outcome is captured for it.
+    foreach ($kind in $(if ($deployment -and $name -match 'custom-ufo') { @('') } elseif ($deployment) { @('', 'abort', 'win') } else { @('', 'abort', 'win', 'autowin', 'autoloss') })) {
     $oracleName = if ($kind) { "battle-debrief-$name-$kind" } else { "battle-oracle-$name" }
     $expectedName = if ($kind) { "$name-$kind" } else { $name }
     $variant = @($scenario | ForEach-Object { if ($kind -like 'auto*' -and $_ -eq 'override battleAutoEnd: false') { 'override battleAutoEnd: true' } else { $_ } })

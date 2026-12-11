@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 447 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 448 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -1528,7 +1528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 447 files.
+`tests/Oxce.CompatibilityTests` - 448 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1546,7 +1546,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>435 test classes</summary>
+<details><summary>436 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1679,6 +1679,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PersonnelTacticalRulesFixtureTests` ([PersonnelTacticalRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PersonnelTacticalRulesFixtureTests.cs))
 - `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))
 - `PresentationRulesFixtureTests` ([PresentationRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PresentationRulesFixtureTests.cs))
+- `PrivateBattleDeploymentSaveTests` ([PrivateBattleDeploymentSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleDeploymentSaveTests.cs))
 - `PrivateBattleGenerationRosigmaEarlyTests` ([PrivateBattleGenerationRosigmaEarlyTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationRosigmaEarlyTests.cs))
 - `PrivateBattleGenerationStagedTests` ([PrivateBattleGenerationStagedTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationStagedTests.cs))
 - `PrivateBattleGenerationTests` ([PrivateBattleGenerationTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationTests.cs))

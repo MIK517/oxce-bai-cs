@@ -592,6 +592,32 @@ public sealed class BattleDamageTests
         Hurt(bare, 500, Plain);
     }
 
+    /// <summary>Phase 7 branch 8 S19e: <c>Armor::getSelfDestructItem</c> falls back to the geoscape corpse item when that has power, so a unit explodes on death with no <c>selfDestructItem</c> of its own (a cyberdisc).</summary>
+    [Fact]
+    public void AnArmorWithNoSelfDestructItemExplodesWithItsGeoscapeCorpseWhenThatHasPower()
+    {
+        var powered = Duel(more: rules => Replaced(rules, GrenadeText, "- type: CORPSE\n    battleType: 11\n    power: 30\n  " + GrenadeText), unitExtra: "    specab: 1\n");
+        Assert.NotNull(powered.Battle.Items.SingleOrDefault(item => item.ItemType == "CORPSE" && item.OwnerUnitId == powered.Alien.Id && item.IsSpecialWeapon));
+        powered.Battle.Random = new ScriptedDraws(99, 0);
+        Hurt(powered, 500, Plain);
+        Assert.True(powered.Battle.HasPendingStates);
+        // A corpse without power is no self-destruct item.
+        var weak = Duel(unitExtra: "    specab: 1\n");
+        Assert.DoesNotContain(weak.Battle.Items, item => item.ItemType == "CORPSE" && item.IsSpecialWeapon);
+        weak.Battle.Random = new ScriptedDraws(99, 0);
+        Hurt(weak, 500, Plain);
+        Assert.False(weak.Battle.HasPendingStates);
+    }
+
+    /// <summary>S19e: the armor's own <c>selfDestructItem</c> wins over a geoscape corpse that has power (<c>Armor.h:238</c>).</summary>
+    [Fact]
+    public void AnExplicitSelfDestructItemWinsOverAPoweredGeoscapeCorpse()
+    {
+        var both = Duel(more: rules => Replaced(rules, GrenadeText, "- type: CORPSE\n    battleType: 11\n    power: 30\n  " + GrenadeText), alienExtra: "    selfDestructItem: GRENADE\n", unitExtra: "    specab: 1\n");
+        Assert.Contains(both.Battle.Items, item => item.ItemType == "GRENADE" && item.OwnerUnitId == both.Alien.Id && item.IsSpecialWeapon);
+        Assert.DoesNotContain(both.Battle.Items, item => item.ItemType == "CORPSE" && item.OwnerUnitId == both.Alien.Id && item.IsSpecialWeapon);
+    }
+
     [Fact]
     public void AHitThatTakesAUnitOutByHealthOrStunLeavesItToTheCasualtyCheck()
     {

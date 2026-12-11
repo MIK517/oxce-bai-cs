@@ -45,7 +45,8 @@ public sealed class PrivateCampaignSaveTests
             new YamlReadOptions { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 })
         { BattleTerrainFiles = terrain };
         var familyRoot = Path.Combine(saves, family.Replace('/', Path.DirectorySeparatorChar));
-        var files = Directory.EnumerateFiles(familyRoot, "*.*", SearchOption.AllDirectories)
+        // The corpus's owned saves: the port-generated deployment saves of the battle oracle (S19e, PrivateBattleDeploymentSaveTests) are not among them.
+        var files = Directory.EnumerateFiles(familyRoot, "*.*", SearchOption.AllDirectories).Where(static path => !PrivateBattleDeploymentSaveTests.IsGenerated(path))
             .Where(static path => path.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) ||
                 path.EndsWith(".asav", StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.Ordinal)

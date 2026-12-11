@@ -58,6 +58,7 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         "bases[].soldiers[].craft.lon+reference",
         "bases[].crafts[].speedLat",
         "bases[].crafts[].speedLon",
+        "missionSites[].city+port",
     ];
 
     /// <summary>
@@ -74,6 +75,9 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         new("options.*", "the options snapshot is a debugging copy of the user options that neither side reads (SavedGame.cpp:895-899): the reference's holds the harness's overrides, the port's its own user store"),
         new("bases[].soldiers[].craft.lat+reference", "Craft::saveId writes the craft's position beside its type and ID; the loader reads the type and ID only, and the port writes those two"),
         new("bases[].soldiers[].craft.lon+reference", "Craft::saveId writes the craft's position beside its type and ID; the loader reads the type and ID only, and the port writes those two"),
+        new("bases[].crafts[].speedLat", "a PORT SAVE DIFFERENCE (docs/compatibility/saves.md), no draw: Craft::setDestination computes the speed vector at once (MovingTarget::calculateSpeed), the port's CampaignWorldCrafts.SetDestination writes 0 and derives it when the craft next moves, so only the saved value differs; in a generated deployment's save the reference recomputes the vector from the position it loads (Craft::load calls setDestination or returnToBase, Craft.cpp:200-250, then MovingTarget::calculateSpeed, MovingTarget.cpp:110), while the port re-emits the value it read"),
+        new("bases[].crafts[].speedLon", "a PORT SAVE DIFFERENCE (docs/compatibility/saves.md), no draw: Craft::setDestination computes the speed vector at once (MovingTarget::calculateSpeed), the port's CampaignWorldCrafts.SetDestination writes 0 and derives it when the craft next moves, so only the saved value differs; in a generated deployment's save the reference recomputes the vector from the position it loads (Craft::load calls setDestination or returnToBase, Craft.cpp:200-250, then MovingTarget::calculateSpeed, MovingTarget.cpp:110), while the port re-emits the value it read"),
+        new("missionSites[].city+port", "a PORT SAVE DIFFERENCE (docs/compatibility/saves.md): the port saves a mission site's city, which MissionSite::save omits (the reference's reload loses it); the port's generated deployments' saves carry it"),
     ];
 
     /// <summary>
@@ -104,8 +108,6 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         new("bases[].soldiers[].diary.statGainTotal*", "the growth's running total, a draw"),
         new("bases[].transfers[].soldier.*", "the soldiers that arrived in the end of the turn's or the debriefing's transfers are drawn (stats, name, look)"),
         new("bases[].items.*", "the stores are compared by the campaign record, which allows the clip roll's difference of one (DebriefingState.cpp:2097)"),
-        new("bases[].crafts[].speedLat", "a PORT SAVE DIFFERENCE (docs/compatibility/saves.md), no draw: Craft::setDestination computes the speed vector at once (MovingTarget::calculateSpeed), the port's CampaignWorldCrafts.SetDestination writes 0 and derives it when the craft next moves, so only the saved value differs"),
-        new("bases[].crafts[].speedLon", "a PORT SAVE DIFFERENCE (docs/compatibility/saves.md), no draw: Craft::setDestination computes the speed vector at once (MovingTarget::calculateSpeed), the port's CampaignWorldCrafts.SetDestination writes 0 and derives it when the craft next moves, so only the saved value differs"),
     ];
 
     /// <summary>The masks of a save whose oracle lists <paramref name="panicked"/> units.</summary>

@@ -121,7 +121,7 @@ public sealed class PrivateStrategicLogisticsTests
         var options = new OxceSaveLoadOptions(request.MasterId, request.ActiveMods.ToHashSet(StringComparer.Ordinal),
             new Oxce.Formats.Yaml.YamlReadOptions { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 })
         { BattleTerrainFiles = terrain };
-        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Where(static path => !PrivateBattleDeploymentSaveTests.IsGenerated(path))
             .Where(f => Path.GetExtension(f).Equals(".sav", StringComparison.OrdinalIgnoreCase) ||
                 Path.GetExtension(f).Equals(".asav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
         {

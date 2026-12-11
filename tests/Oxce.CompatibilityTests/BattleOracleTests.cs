@@ -32,20 +32,27 @@ public sealed class BattleOracleTests
 
     internal static readonly KnownDisagreement[] KnownDisagreements = [];
 
-    /// <summary>The eight active-battle saves: the corpus family folder and the file name. A save's oracle is named by <see cref="OracleOf"/>.</summary>
-    public static TheoryData<string, string> Saves() => new()
+    /// <summary>The eight active-battle saves of the corpus and the eight generated deployments (S19e): the family folder (and, for a deployment, its folder) and the file name. A save's oracle is named by <see cref="OracleOf"/>.</summary>
+    public static TheoryData<string, string> Saves()
     {
-        { "vanilla-ufo", "_autobattle_.asav" }, { "vanilla-ufo", "battlescape 2.sav" }, { "vanilla-ufo", "battlescape.sav" },
-        { "vanilla-tftd", "battlescape 1.sav" }, { "vanilla-tftd", "battlescape 2.sav" },
-        { "modded/rosigma", "_autobattle_.asav" }, { "modded/rosigma", "battlescape 1.sav" }, { "modded/rosigma", "battlescape 2.sav" },
-    };
+        var data = new TheoryData<string, string>
+        {
+            { "vanilla-ufo", "_autobattle_.asav" }, { "vanilla-ufo", "battlescape 2.sav" }, { "vanilla-ufo", "battlescape.sav" },
+            { "vanilla-tftd", "battlescape 1.sav" }, { "vanilla-tftd", "battlescape 2.sav" },
+            { "modded/rosigma", "_autobattle_.asav" }, { "modded/rosigma", "battlescape 1.sav" }, { "modded/rosigma", "battlescape 2.sav" },
+        };
+        // S19e: the saves the port generated for the representative deployments (PrivateBattleDeploymentSaveTests).
+        foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments) data.Add(deployment.Family, deployment.Save);
+        return data;
+    }
 
     /// <summary>The oracle's name, as the capture script derives it from the save's path under the corpus.</summary>
     internal static string OracleOf(string family, string save) =>
         "battle-oracle-" + Regex.Replace(family + "-" + save, "[^A-Za-z0-9]+", "-").Trim('-').ToLowerInvariant();
 
-    internal static string SavePath(string family, string save) =>
-        TestFixtures.RepositoryPath("fixtures", "private", "saves", family.Replace('/', Path.DirectorySeparatorChar), "battlescape", save);
+    internal static string SavePath(string family, string save) => PrivateBattleDeploymentSaveTests.IsDeployment(save)
+        ? PrivateBattleDeploymentSaveTests.PathOf(PrivateBattleDeploymentSaveTests.Deployments.Single(deployment => deployment.Family == family && deployment.Save == save))
+        : TestFixtures.RepositoryPath("fixtures", "private", "saves", family.Replace('/', Path.DirectorySeparatorChar), "battlescape", save);
 
     internal static BattleOracleRecord.Scenario ScenarioOf(string oracle) =>
         BattleOracleRecord.Scenario.Parse(File.ReadAllText(TestFixtures.RepositoryPath("fixtures", "private", "scenarios", oracle + ".scenario")));
@@ -375,6 +382,14 @@ public sealed class BattleOracleTests
         Assert.Equal(["transitions[kneel].units[3].timeUnits"], DifferingTransitions(initial, initial, One("kneel", Base()), One("kneel", Base(hostileTime: 30)), none));
         // A reactor that spent time units in both sides is touched: its direction, which a shot turns, is not compared.
         Assert.Empty(DifferingTransitions(initial, initial, One("kneel", Base(hostileTime: 30)), One("kneel", Base(hostileTime: 20, hostileDirection: 3)), none));
+        // S19e: a reactor that fired in one side only is a draw's consequence when the side where it did not fire had a player unit taken out (a kill ends the chain of reactors): touched, not named.
+        // A hit that took no unit out, a kill in the side where it fired, and no hit at all name it.
+        string Hit(int hostileTime, int armor, int status = 0) => TransitionBattle(1, TransitionUnit(1, 0, armor: armor, status: status), TransitionUnit(2, 0, "[2,1,0]"), TransitionUnit(3, 1, "[5,5,0]", timeUnits: hostileTime));
+        Assert.Empty(DifferingTransitions(initial, initial, One("walk", Hit(30, 5)), One("walk", Hit(40, 3, 7)), none));
+        Assert.Empty(DifferingTransitions(initial, initial, One("walk", Hit(40, 3, 7)), One("walk", Hit(30, 5)), none));
+        Assert.Equal(["transitions[walk].units[3].timeUnits"], DifferingTransitions(initial, initial, One("walk", Hit(30, 3)), One("walk", Hit(40, 3)), none));
+        Assert.Equal(["transitions[walk].units[3].timeUnits"], DifferingTransitions(initial, initial, One("walk", Hit(30, 3, 7)), One("walk", Hit(40, 5)), none));
+        Assert.Equal(["transitions[walk].units[3].timeUnits"], DifferingTransitions(initial, initial, One("walk", Hit(30, 5)), One("walk", Hit(40, 5)), none));
         // In the hostile turn the hostile units' moves, facings and time units are draws, in either side; a player unit's flight (position or direction) too.
         Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Base(2)), One("endturn", Base(2, hostilePosition: "[6,5,0]")), none));
         Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Base(2, hostileDirection: 2)), One("endturn", Base(2)), none));
@@ -575,6 +590,14 @@ public sealed class BattleOracleTests
             }
             var touched = touchedBefore;
             var endTurn = name == "endturn";
+            // A reaction chain ends when its target is taken out (S19e): a queued reactor spends nothing once its target is out (`ProjectileFlyBState::init`). So a hostile unit that spent time units in
+            // one side only is a draw's consequence when the other side, where it did not, had a player unit taken out in the step (dead, unconscious or stunned past its health); otherwise it is named.
+            bool TakenOut(IEnumerable<JsonElement> side, Dictionary<int, JsonElement> before) => !endTurn && side.Any(unit => unit.GetProperty("faction").GetInt32() == 0
+                && before.TryGetValue(unit.GetProperty("id").GetInt32(), out var was)
+                && (unit.GetProperty("status").GetInt32() is 6 or 7 || unit.GetProperty("stun").GetInt32() >= unit.GetProperty("health").GetInt32())
+                && (Raw(unit, "status") != Raw(was, "status") || Raw(unit, "stun") != Raw(was, "stun")));
+            var outOne = TakenOut(unitsOne, beforeReference);
+            var outOther = TakenOut(unitsOther, beforePort);
             foreach (var (x, y) in unitsOne.Zip(unitsOther))
             {
                 var id = x.GetProperty("id").GetInt32();
@@ -589,6 +612,7 @@ public sealed class BattleOracleTests
                 if (Hit(x, wasReference) || Hit(y, wasPort)) touched.Add(id);
                 else if (endTurn && (hostile ? Changed(x, wasReference, HostileMoveFields) || Changed(y, wasPort, HostileMoveFields) : Changed(x, wasReference, "position", "direction") || Changed(y, wasPort, "position", "direction"))) touched.Add(id);
                 else if (hostile && !endTurn && Changed(x, wasReference, "timeUnits") && Changed(y, wasPort, "timeUnits")) touched.Add(id);
+                else if (hostile && !endTurn && ((Changed(x, wasReference, "timeUnits") && !Changed(y, wasPort, "timeUnits") && outOther) || (Changed(y, wasPort, "timeUnits") && !Changed(x, wasReference, "timeUnits") && outOne))) touched.Add(id);
             }
             // A unit that died or fell unconscious in one side only is a hit's outcome (a draw), and the morale of the others follows it (the morale rule of `checkForCasualties` is no draw, but its input is): the
             // morale of the step's units is not compared, and the later steps are not compared by unit (above). The casualty itself is touched as a hit, and the other fields stay compared; a casualty of both sides

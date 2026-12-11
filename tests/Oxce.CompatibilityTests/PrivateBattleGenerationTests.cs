@@ -490,7 +490,7 @@ public sealed class PrivateBattleGenerationTests
         return new(local, local.Battle!, new ScreenNavigator());
     }
 
-    private static void Press(ScreenNavigator screens, uint key) =>
+    internal static void Press(ScreenNavigator screens, uint key) =>
         Assert.True(screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None)));
 
     /// <summary>The battlescape draws the viewer's level, runs on ticks and answers the soldier buttons.</summary>
@@ -621,7 +621,7 @@ public sealed class PrivateBattleGenerationTests
     /// the base, so <c>GeoscapeState::handleBaseDefense</c> raises the request itself (holding fire if the base has
     /// defenses). Returns the request, or null with the attack's events when no battle starts.
     /// </summary>
-    private static (CampaignState Campaign, CampaignDeploymentRequest? Request, IReadOnlyList<ICampaignEvent> Events) StageBaseAttack(
+    internal static (CampaignState Campaign, CampaignDeploymentRequest? Request, IReadOnlyList<ICampaignEvent> Events) StageBaseAttack(
         LoadedFamily loaded, CampaignState campaign)
     {
         // A new game's month counter is -1 until the world begins (GeoscapeState::init).

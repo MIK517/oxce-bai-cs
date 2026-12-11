@@ -61,6 +61,7 @@ public static class RuntimeRuleLinker
         var craftWeaponHandles = Handles<CraftWeaponRuleFamily, CraftWeaponRule>(
             generation, content.EquipmentProduction.CraftWeapons);
         var itemHandles = Handles<ItemRuleFamily, ItemRule>(generation, content.Items.Items);
+        var itemPowers = content.Items.Items.Rules.ToDictionary(static rule => rule.Id, static rule => rule.Value.Values.GetInteger("power"), StringComparer.Ordinal);
         var soldierHandles = Handles<SoldierRuleFamily, SoldierRule>(generation, content.PersonnelTactical.Soldiers);
         var armorHandles = Handles<ArmorRuleFamily, ArmorRule>(generation, content.PersonnelTactical.Armors);
         var unitHandles = Handles<UnitRuleFamily, UnitRule>(generation, content.PersonnelTactical.Units);
@@ -345,7 +346,7 @@ public static class RuntimeRuleLinker
                     rule.Value.Integers["personalLightHostile"],
                     rule.Value.Integers["personalLightNeutral"]),
                 Script = ArmorScriptFields(rule.Value, itemHandles, researchHandles),
-                Battle = RuntimeBattleEquipment.ArmorOf(rule),
+                Battle = RuntimeBattleEquipment.ArmorOf(rule, itemPowers),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
