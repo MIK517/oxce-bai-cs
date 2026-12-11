@@ -188,7 +188,8 @@ internal sealed partial class BattleState
             var rule = item.Rule;
             var tile = item.Tile;
             var unit = item.OwnerUnitId is { } owner ? UnitById(owner) : null;
-            if (tile is null && unit is not null && item.FuseTimer != -1)
+            // (a carried fuse stays when the battle auto-ended with every alien down)
+            if (tile is null && unit is not null && item.FuseTimer != -1 && !AllEnemiesNeutralized)
             {
                 var explodeAnyway = item.BattleRule.Combat.ExplodeInventory;
                 if (explodeAnyway >= 2 || explodeAnyway == 1 && Section(item.Slot) is not { Type: RuntimeBattleInventory.Hand }) tile = unit.Position;

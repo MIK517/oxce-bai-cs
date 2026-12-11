@@ -160,6 +160,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             var link = BattleRestoreCampaign.From(campaign);
             if (battle.EndTurnRefusal(command.UnitId, campaign.Content, link) is { } refusal) return Blocked(refusal);
             battle.RunEndTurn(link);
+            // The end of the turn X-COM's new turn asked for itself (battleAutoEnd), as a command's own does (BattleRuntime.Execute).
+            runtime.RunRequestedEndTurns(campaign.Content, link);
             return new CampaignCommandResult([]);
         });
     }
@@ -200,6 +202,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             OpenLoadedBattlescape(_battle);
             RunLoadedPanics();
+            _runtime?.RunLoadedAutoEnd();
         }
         // A battle before its first turn is briefed again: the briefing's craft or base is the one the campaign flags in the battlescape.
         // A save keeps the lines the briefing set (not that it ran): lines present mean the briefing already named the mission, so

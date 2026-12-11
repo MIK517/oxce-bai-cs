@@ -75,7 +75,7 @@ internal static class BattleEventAudience
     internal static readonly IReadOnlySet<Type> UnitLess = new HashSet<Type>
     {
         typeof(BattleStarted), typeof(BriefingOpened), typeof(BriefingConfirmed), typeof(BattleSideChanged), typeof(BattleOutcomePending), typeof(MissionDebriefed), typeof(ContainmentManaged), typeof(PrisonsCleaned), typeof(ContainmentDecisionClosed), typeof(ReinforcementsArrived), typeof(EnvironmentalConditionApplied),
-        typeof(NextTurnScreenPushed), typeof(BugHuntModeActive), typeof(BattleExploded),
+        typeof(NextTurnScreenPushed), typeof(BugHuntModeActive), typeof(EndMissionConfirmationAsked), typeof(BattleExploded),
     };
 
     /// <summary>The event types with a rule (a unit-naming one).</summary>

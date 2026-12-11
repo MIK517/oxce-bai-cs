@@ -45,7 +45,7 @@ internal static class BattleFlowReasons
         "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");
 
     internal static readonly CampaignReason FixedOptionUnsupported = new("battle.fixed-option-unsupported",
-        "A loaded mod fixes, or the user's own options set, a battle option to a value other than the one the battle rules model (battleAutoEnd, battleInstantGrenade, weaponSelfDestruction or instantPrime on); their rules arrive with Phase 8's options.");
+        "A loaded mod fixes, or the user's own options set, a battle option to a value other than the one the battle rules model (battleInstantGrenade, weaponSelfDestruction or instantPrime on); their rules arrive with Phase 8's options.");
 
     internal static readonly CampaignReason EnvironmentalConditionItemUnknown = new("battle.environmental-condition-item-unknown",
         "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it.");

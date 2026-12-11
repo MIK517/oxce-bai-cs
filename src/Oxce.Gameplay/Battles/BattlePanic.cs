@@ -193,7 +193,8 @@ internal sealed partial class BattleState
             foreach (var id in unit.VisibleUnits)
             {
                 if (UnitById(id) is not { } seen) continue;
-                var seenAt = seen.RequiredPosition;
+                // (a unit killed by an earlier shot of the burst is still on the list and keeps its position, as getPosition gives it)
+                var seenAt = RestingPosition(seen) ?? new BattlePosition(-1, -1, -1);
                 var near = Distance2d(origin, seenAt);
                 if (near >= distance) continue;
                 target = seenAt;

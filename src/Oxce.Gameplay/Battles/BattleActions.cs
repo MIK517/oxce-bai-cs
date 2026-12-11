@@ -47,6 +47,12 @@ internal sealed record BattleOptions
     /// <summary><c>Options::allowPsionicCapture</c>: a hostile unit that X-COM mind controls is not counted among the live aliens (off).</summary>
     public bool AllowPsionicCapture { get; init; }
 
+    /// <summary>
+    /// <c>Options::battleAutoEnd</c> (off): when the last live alien or the last live soldier is out (a unit's fall on X-COM's turn, a mind control under <see cref="AllowPsionicCapture"/>,
+    /// the last objective destroyed), the battle ends its turn at once (<c>BattlescapeGame::autoEndBattle</c>, <see cref="BattleState.AutoEndBattle"/>).
+    /// </summary>
+    public bool AutoEnd { get; init; }
+
     /// <summary><c>Options::allowPsiStrengthImprovement</c>: a psi attack trains its victim's psi strength (off).</summary>
     public bool AllowPsiStrengthImprovement { get; init; }
 
@@ -165,6 +171,7 @@ internal sealed record BattleOptions
             options = key switch
             {
                 "allowPsionicCapture" => options with { AllowPsionicCapture = Flag(text) },
+                "battleAutoEnd" => options with { AutoEnd = Flag(text) },
                 "allowPsiStrengthImprovement" => options with { AllowPsiStrengthImprovement = Flag(text) },
                 "strafe" => options with { Strafe = Flag(text) },
                 "battleRealisticAccuracy" => options with { RealisticAccuracy = Flag(text) },
@@ -219,7 +226,7 @@ internal sealed record BattleOptions
     /// </summary>
     private static readonly (string Key, bool Integer, int Modelled)[] Unported =
     [
-        ("battleAutoEnd", false, 0), ("battleInstantGrenade", false, 0), ("weaponSelfDestruction", false, 0), ("instantPrime", false, 0),
+        ("battleInstantGrenade", false, 0), ("weaponSelfDestruction", false, 0), ("instantPrime", false, 0),
     ];
 
     /// <summary>The first battle option a mod fixes to a value other than the one the rules model (<see cref="Unported"/>, read as <c>OptionInfo::load</c> reads its type), or null.</summary>

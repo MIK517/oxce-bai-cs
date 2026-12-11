@@ -803,7 +803,7 @@ public sealed class BattleEndTurnTests
     [Fact]
     public void AModThatFixesABattleOptionOnThatTheRulesModelOnlyOffRefusesTheBriefingAndTheTurnEnd()
     {
-        foreach (var option in new[] { "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
+        foreach (var option in new[] { "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
         {
             var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
             BattleStartTests.Started(campaign);
@@ -813,8 +813,12 @@ public sealed class BattleEndTurnTests
             AssertTurnEndRefused(campaign, BattleFlowReasons.FixedOptionUnsupported);
         }
         // A value is compared with the one the rules model as OptionInfo::load reads it: "1" and "True" read false for a bool.
-        foreach (var (text, refused) in new[] { ("true", "battleAutoEnd"), ("false", null), ("1", null), ("True", null) })
-            Assert.Equal(refused, BattleOptions.UnportedFixed(new Dictionary<string, string> { ["battleAutoEnd"] = text }));
+        foreach (var (text, refused) in new[] { ("true", "instantPrime"), ("false", null), ("1", null), ("True", null) })
+            Assert.Equal(refused, BattleOptions.UnportedFixed(new Dictionary<string, string> { ["instantPrime"] = text }));
+        // battleAutoEnd is read (S19j), not refused.
+        Assert.Null(BattleOptions.UnportedFixed(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }));
+        Assert.True(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }).AutoEnd);
+        Assert.False(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "True" }).AutoEnd);
         // Fixed off (what the rules model) the battle plays.
         var off = Make(global: "fixedUserOptions:\n  battleRealisticAccuracy: false\n  battleInstantGrenade: false");
         AssertPlayed(End(off, off.Soldier), off);

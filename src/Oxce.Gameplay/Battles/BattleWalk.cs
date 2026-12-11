@@ -193,6 +193,7 @@ internal sealed partial class BattleState
             {
                 // The step is over: unit moved from one tile to the other, update the tiles.
                 stepDone = false;
+                AfterWalkStep?.Invoke(unit);
                 // updateSoldierInfo (the time units display's refresh): the selected unit, which a walk of the player's side is (playableUnitSelected), sees its tiles and units from the tile it reached.
                 if (unit.Faction == BattleFaction.Player) sight.CalculateFov(unit);
                 var position = unit.Position!.Value;
@@ -418,8 +419,21 @@ internal sealed partial class BattleState
 
         var limit = 64 + 16 * (Map.Width + Map.Length + Map.Height);
         var holdsBack = HoldBackPushes();
-        for (var cycle = 0; !Think(); cycle++)
-            if (cycle > limit) throw new InvalidOperationException($"The walk of battle unit {unit.Id} does not end.");
+        // UnitWalkBState::cancel (battleAutoEnd's cancelCurrentAction reaches the walk when it is the state in front): after its first step, on X-COM's side with the panics handled, the path is dropped.
+        var outerCancel = _walkCancel;
+        _walkCancel = () =>
+        {
+            if (!beforeFirstStep && Side == BattleFaction.Player && !PanicsRunning) pathfinder.AbortPath();
+        };
+        try
+        {
+            for (var cycle = 0; !Think(); cycle++)
+                if (cycle > limit) throw new InvalidOperationException($"The walk of battle unit {unit.Id} does not end.");
+        }
+        finally
+        {
+            _walkCancel = outerCancel;
+        }
 
         // The states the walk pushed (the explosion of a unit that blew itself up) run behind the walk state. BattlescapeGame::think pushes the fall state only once the list is empty:
         // a unit a burnt floor or a blast dropped falls after the explosions and the reactions the walk drew, which the caller runs and then resolves the falls.

@@ -33,6 +33,11 @@ internal sealed partial class BattleState
         public abstract void Init();
 
         public abstract void Think();
+
+        /// <summary><c>BattleState::cancel</c>, called by <c>cancelCurrentAction(true)</c> on the front state: nothing by default.</summary>
+        public virtual void Cancel()
+        {
+        }
     }
 
     // A running state has no refusal to leave behind: a command that refuses does so before its first change (ADR 0038's failure model; the commands run on the live
@@ -112,7 +117,15 @@ internal sealed partial class BattleState
 
         public override void Think()
         {
-            if (battle.RunDeath(death) is { } casualty) battle._stateCasualties.Add(casualty);
+            var ran = !death.Finished;
+            if (battle.RunDeath(death, endsMission: false) is { } casualty)
+            {
+                battle._stateCasualties.Add(casualty);
+                battle.PopState();
+                // UnitDieBState::think: popState, then autoEndBattle (the next state has started by then and is the one in front).
+                if (ran) battle.AutoEndAfterDeath(0);
+                return;
+            }
             battle.PopState();
         }
     }

@@ -28,7 +28,7 @@ public sealed class BattlePsiTests
     /// <summary>The roll that succeeds at five tiles (30 + 10 - 30 - 5 is above 0); a roll of 0 fails.</summary>
     private const int Success = 10;
 
-    private static (Arena Arena, BattleItem Amp) Psi(string amp = Amp, string alienExtra = "", string unitExtra = "", int distance = 5, Func<string, string>? more = null)
+    internal static (Arena Arena, BattleItem Amp) Psi(string amp = Amp, string alienExtra = "", string unitExtra = "", int distance = 5, Func<string, string>? more = null)
     {
         var arena = Duel(alienExtra: alienExtra, unitExtra: unitExtra, more: rules =>
         {
@@ -54,7 +54,7 @@ public sealed class BattlePsiTests
         return amp;
     }
 
-    private static CampaignReason? Act(Arena arena, BattleItem amp, BattleAimKind kind, BattleResearchGate? research = null) =>
+    internal static CampaignReason? Act(Arena arena, BattleItem amp, BattleAimKind kind, BattleResearchGate? research = null) =>
         arena.Battle.PsiAttackAction(research ?? BattleResearchGate.Everything, arena.Soldier.Id, amp.Id, kind, arena.Alien.Position!.Value);
 
     private static BattleAttack Attack(Arena arena, BattleItem amp, BattleActionType type) => new(type, arena.Soldier, amp, amp);

@@ -293,6 +293,12 @@ internal sealed partial class BattleState
         /// <summary>Whether a shot left the weapon.</summary>
         public bool Fired { get; private set; }
 
+        /// <summary><c>ProjectileFlyBState::cancel</c>: when the battle auto-ends with every alien down, the burst's remaining shots are not fired.</summary>
+        public override void Cancel()
+        {
+            if (battle.AllEnemiesNeutralized) action.AutoShotCounter = 1000;
+        }
+
         /// <summary><c>targetFloor</c>: a launch leg whose waypoint is the tile it starts from aims at the floor.</summary>
         public bool TargetFloor { get; init; }
 

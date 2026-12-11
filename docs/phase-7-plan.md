@@ -1015,7 +1015,7 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
   - `battleUFOExtenderAccuracy` off, `battleExplosionHeight` 0 and `alienBleeding` off, which the AI and the rules read
     and the two corpus mods fix: carried the same way (branch audit);
   - `battleRealisticAccuracy`, `oxceEnableOffCentreShooting`, `battleAutoEnd`, `battleInstantGrenade`,
-    `weaponSelfDestruction` and `instantPrime` off: the rules are modelled only off, and a mod that fixes one on is
+    `weaponSelfDestruction` and `instantPrime` off (`battleAutoEnd` is read since S19j): the rules are modelled only off, and a mod that fixes one on is
     refused with `battle.fixed-option-unsupported` (Phase 8's);
   - these are defaults, not constants: a mod's `fixedUserOptions` are loaded over them (`Mod::loadAll`), so the battle
     reads the fixed value of each option it models (branch audit; ADR 0042, "The options a mod fixes");
@@ -1052,7 +1052,7 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     stats, options and minimap are Phase 8's), the wave briefing's button (`battle.reinforcement-briefing-unsupported`,
     `BriefingState`) and the inventory screen's layout, clear, auto equip, template and rename flows;
   - Phase 8: the battle options the rules model only off (`battleRealisticAccuracy`, `oxceEnableOffCentreShooting`,
-    `battleAutoEnd`, `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`: `battle.fixed-option-unsupported`)
+    `battleAutoEnd` (read since S19j), `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`: `battle.fixed-option-unsupported`)
     and the player's Ctrl and Alt walks (run, strafe, sneak, the turret's strafe) under a mod that fixes `strafe` on;
   - not battle options, though a mod can fix them (the battlescape, AI and auto keys of `Options.cpp` that no battle
     rule reads; second branch audit's inventory): the client's and the UI's (`battleDragScrollInvert`,
@@ -1447,7 +1447,7 @@ defaults below).
     `GlobalAlienContainmentState`, and the debriefing's art and music.
   - The quick battle (`monthsPassed == -1`, the new battle menu) and the craft deployment preview (`isPreview`, branch 3's
     refusal).
-  - `battleAutoEnd` (`ConfirmEndMissionState`, `areAllEnemiesNeutralized`): it stays `battle.fixed-option-unsupported` (Phase 8).
+  - `battleAutoEnd` (`ConfirmEndMissionState`, `areAllEnemiesNeutralized`): decided to stay `battle.fixed-option-unsupported` (Phase 8); overturned by branch 8 S19j, which ported it (ADR 0042, "`battleAutoEnd`").
   - Branch 8: the `returnFromMissionUnit` binding.
   - Phase 8: `oxceAlternateCraftEquipmentManagement`'s reserved craft equipment (`battle.debriefing-unsupported` for a soldier of the mission's base with a craft and a layout who is wounded or has lost health or mana, since `setCraftAndMoveEquipment` would move his equipment), and the cutscene and the Ufopaedia articles an event's OK opens after the debriefing (`event.follow-ups-unsupported`).
 
@@ -1581,7 +1581,7 @@ Reference (`../oxce-bai/src`):
   - the oracles and their manifests live under `fixtures/private/`, and their tests skip without the corpus (the reference
     battle oracle);
   - Final Mod Pack Extended's first-load battle options (`oxceEnableOffCentreShooting`, `battleAutoEnd`) stay refused with
-    `battle.fixed-option-unsupported` until Phase 8 (recommended user options);
+    `battle.fixed-option-unsupported` until Phase 8 (recommended user options); since S19j `battleAutoEnd` is read, not refused;
   - a loaded save keeps its recorded campaign options, and only the battle options follow the user options (recommended user
     options);
   - the oracle slices S19a–S20 stay in this branch (above).

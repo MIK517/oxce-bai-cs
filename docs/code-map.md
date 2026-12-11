@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 344 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 345 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 446 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 447 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -393,7 +393,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 344 files.
+`src/Oxce.Gameplay` - 345 files.
 
 ### `Oxce.Gameplay`
 
@@ -851,6 +851,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `EndTurn` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The end turn button (`BattlescapeGame::requestEndTurn`): the side on turn ends its turn, and the battle runs every side change up to the...
 - `UnitPanicked` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - A unit's panic or berserk was handled (`BattlescapeGame::handlePanickingUnit`): the unit panicked (`Berserk` false) or went berserk, and...
 - `NextTurnScreenPushed` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - `NextTurnState` was pushed for the side that is now on turn (`BattlescapeGame::endTurn` pushes it at every side's start but the neutral s...
+- `EndMissionConfirmationAsked` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The mission is over by the option `battleAutoEnd` with every alien down, but `Soldiers` soldiers of X-COM still have fatal wounds (`Battl...
 - `BugHuntModeActive` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - X-COM's turn started with bug hunt mode on (`NextTurnState::checkBugHuntMode`, then `BattlescapeState::bugHuntMessage`): the battlescape...
 - `ClearTimeUnits` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The zero time units button (`BattlescapeState::btnZeroTUsClick`, `BattleUnit::clearTimeUnits`): the unit gives up its time units.
 - `TimeUnitsCleared` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - A unit's time units were cleared by `ClearTimeUnits`; its own side's event.
@@ -1527,7 +1528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 446 files.
+`tests/Oxce.CompatibilityTests` - 447 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1545,7 +1546,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>434 test classes</summary>
+<details><summary>435 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1563,6 +1564,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAiPsiTests` ([BattleAiPsiTests.cs](../tests/Oxce.CompatibilityTests/BattleAiPsiTests.cs))
 - `BattleAiReachTests` ([BattleAiReachTests.cs](../tests/Oxce.CompatibilityTests/BattleAiReachTests.cs))
 - `BattleAiTurnTests` ([BattleAiTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleAiTurnTests.cs))
+- `BattleAutoEndTests` ([BattleAutoEndTests.cs](../tests/Oxce.CompatibilityTests/BattleAutoEndTests.cs))
 - `BattleCampaignSaveTests` ([BattleCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/BattleCampaignSaveTests.cs))
 - `BattleCasualtyFollowUpTests` ([BattleCasualtyFollowUpTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyFollowUpTests.cs))
 - `BattleCasualtyTests` ([BattleCasualtyTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyTests.cs))

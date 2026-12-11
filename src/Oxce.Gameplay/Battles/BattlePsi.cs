@@ -10,7 +10,7 @@ namespace Oxce.Gameplay.Battles;
 /// <c>TileEngine::psiAttackCalculate</c> and <c>psiAttack</c> (the experience, the panic, the mind control with its controller, faction, recovered time units and
 /// recalculated sight), <c>BattleUnit::getPsiAccuracy</c> and the armor's psi defence, with the <c>tryPsiAttackItem</c> and <c>tryPsiAttackUnit</c> hooks. The psi form of
 /// <c>ExplosionBState</c> is in <c>BattleExplosions.cs</c>. The result message (<c>psiAttackMessage</c>) is a screen's infobox and the animation presentation: the
-/// events say what happened. <c>Options::battleAutoEnd</c> is off, so the end of a mind control does not end the battle.
+/// events say what happened. A mind control under <c>allowPsionicCapture</c> on X-COM's turn calls <see cref="AutoEndBattle"/> (<c>Options::battleAutoEnd</c>).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -172,6 +172,8 @@ internal sealed partial class BattleState
             victim.DontReselect = false;
             if (victim.Ai is { } victimAi) victimAi.WantToEndTurn = false;
             victim.AbortTurn();
+            // If all units from either faction are mind controlled, auto-end the mission.
+            if (Side == BattleFaction.Player && Options.AllowPsionicCapture) AutoEndBattle();
             Events.Add(new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
         }
         return true;

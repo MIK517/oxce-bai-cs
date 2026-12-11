@@ -140,13 +140,13 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// SavedBattleGame::addDestroyedObjective: counts one more objective destroyed. When that is the last one the reference tells the player (a
-    /// popup) or, with the option <c>battleAutoEnd</c> (off by default), ends a destroy mission: the popup is presentation and the option is at its
-    /// default, so only the count changes.
+    /// popup) or, with the option <c>battleAutoEnd</c> (off by default), ends a destroy mission (<see cref="AutoEndBattle"/>): the popup is presentation.
     /// </summary>
     internal void AddDestroyedObjective()
     {
         if (ObjectiveCount > 0 && ObjectivesDestroyed == ObjectiveCount) return;
         ObjectivesDestroyed++;
+        if (AllObjectivesDestroyed && ObjectiveType == MustDestroyObjective) AutoEndBattle();
     }
 
     /// <summary>

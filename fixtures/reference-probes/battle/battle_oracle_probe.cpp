@@ -26,6 +26,7 @@
 #include "Battlescape/BattlescapeGame.h"
 #include "Battlescape/BattlescapeState.h"
 #include "Battlescape/BriefingState.h"
+#include "Battlescape/ConfirmEndMissionState.h"
 #include "Battlescape/InfoboxState.h"
 #include "Battlescape/InfoboxOKState.h"
 #include "Battlescape/DebriefingState.h"
@@ -643,6 +644,7 @@ std::string legalRecord(SavedBattleGame *battle)
 // panic of the player's units is the reference's own at the first step of a save loaded after turn 1 (BattlescapeGame::init arms it): the port's load runs it too (CampaignBattles.RunLoadedPanics),
 // and the record masks what a draw decides.
 // It returns true when the battle ended instead (a DebriefingState on top: the outcome is S19d's, so the step records "ended" and nothing else).
+int confirmations = 0; // S19j: the fatal wounds windows (ConfirmEndMissionState) the drive confirmed with their OK button
 std::string endState; // S19d: what the battle ended on: "DebriefingState", or "BriefingState" (a next stage) or "CutsceneState" (an ending cutscene), which are not run
 bool drive(Game &game, State *&initialised)
 {
@@ -656,6 +658,8 @@ bool drive(Game &game, State *&initialised)
 		// A message box (a panic, a reinforcement, a bonus, a notice that a unit died or fell unconscious) is dismissed.
 		if (dynamic_cast<InfoboxState*>(top) || dynamic_cast<InfoboxOKState*>(top)) { game.popState(); continue; }
 		if (dynamic_cast<DebriefingState*>(top)) { endState = "DebriefingState"; return true; }
+		// The fatal wounds window of an auto-ended mission (battleAutoEnd): its OK button, which requests the end of the turn again.
+		if (dynamic_cast<ConfirmEndMissionState*>(top)) { ++confirmations; static_cast<ConfirmEndMissionState*>(top)->btnOkClick(nullptr); continue; }
 		BattlescapeState *state = dynamic_cast<BattlescapeState*>(top);
 		if (!state) throw std::runtime_error(std::string("unexpected state on top: ") + typeid(*top).name());
 		BattlescapeGame *bg = state->getBattleGame();
@@ -974,6 +978,28 @@ std::string outcomeRecord(Game &game, SavedBattleGame *battle, const std::string
 		battle->setSelectedUnit(actor);
 		bg->requestEndTurn(false);
 		ended = drive(game, initialised);
+	}
+	else if (kind == "autowin" || kind == "autoloss")
+	{
+		// S19j, battleAutoEnd on: the units of one side lose all their health on the player's turn (BattleUnit::kill, not instaKill, whose dead status checkForCasualties skips) and the casualties are checked, so each UnitDieBState's last frame calls autoEndBattle, which ends the turn (the win:
+		// every hostile unit in play, as the forced win; the loss: every unit of the player's faction in play, killed by the hostile faction). The turn is not ended by hand.
+		if (!Options::battleAutoEnd) throw std::runtime_error("the auto-end outcomes need the override battleAutoEnd: true");
+		for (auto *item : *battle->getItems()) if (item->getFuseTimer() >= 0) item->setFuseTimer(-1);
+		BattleUnit *actor = nullptr;
+		std::vector<BattleUnit*> sortedUnits = *battle->getUnits();
+		std::sort(sortedUnits.begin(), sortedUnits.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
+		const bool win = kind == "autowin";
+		for (auto *unit : sortedUnits)
+		{
+			if (unit->isOut() || unit->getPosition().x < 0) continue;
+			if (win && unit->getFaction() == FACTION_HOSTILE) { unit->kill(); unit->killedBy(FACTION_PLAYER); }
+			else if (!win && unit->getFaction() == FACTION_PLAYER) { unit->kill(); unit->killedBy(FACTION_HOSTILE); }
+			else if (win && unit->getFaction() == FACTION_PLAYER && !actor) actor = unit;
+		}
+		battle->setSelectedUnit(actor);
+		bg->checkForCasualties(nullptr, BattleActionAttack{ }, false, false);
+		ended = drive(game, initialised);
+		out << ",\"confirmations\":" << confirmations;
 	}
 	else throw std::runtime_error("unknown outcome: " + kind);
 	out << ",\"ended\":" << (ended ? "true" : "false");

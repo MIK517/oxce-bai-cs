@@ -126,7 +126,7 @@ foreach ($file in $files) {
         $line = $text[$i].Substring(2)
         if ($overrideKeys -notcontains $line.Split(':')[0]) { $options += $line }
     }
-    # battleAutoEnd is overridden off on both sides: its reader (autoEndBattle, after a unit of the player's side dies or falls unconscious) is unported (S19d's), so the port refuses a battle that plays it on.
+    # battleAutoEnd is overridden off on both sides (the save's own value is not played), and on for the two auto-end outcomes (S19j) alone, where the harness kills a whole side on the player's turn and autoEndBattle ends the mission.
     # Both sides play with the save's options (the reference never reads a save's `options` node), the recommended options already applied,
     # and the harness's own presentation overrides, which the port does not read.
     $scenario = @("master $($mods[0])")
@@ -136,10 +136,10 @@ foreach ($file in $files) {
     $scenario += 'option oxceRecommendedOptionsWereSet: true'
     $scenario += $overrides | ForEach-Object { "override $_" }
     # The oracle of each save, then its outcomes (S19d: the abort and the forced win, each a process of its own, as the outcome destroys the battle).
-    foreach ($kind in @('', 'abort', 'win')) {
+    foreach ($kind in @('', 'abort', 'win', 'autowin', 'autoloss')) {
     $oracleName = if ($kind) { "battle-debrief-$name-$kind" } else { "battle-oracle-$name" }
     $expectedName = if ($kind) { "$name-$kind" } else { $name }
-    $variant = @($scenario)
+    $variant = @($scenario | ForEach-Object { if ($kind -like 'auto*' -and $_ -eq 'override battleAutoEnd: false') { 'override battleAutoEnd: true' } else { $_ } })
     if ($kind) { $variant += "outcome $kind" }
     # The transitions (S19c): the deterministic commands of the player's turn, which the harness chooses the units of by rule and the port repeats.
     else { $variant += @('prime', 'kneel', 'turn', 'walk', 'door', 'updown', 'reserve', 'kneelreserve', 'endturn') | ForEach-Object { "step $_" } }
@@ -167,7 +167,7 @@ foreach ($file in $files) {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = $oracleName
-        description = $(if ($kind) { "The reference's debriefing of $relative after the $kind (the save as loaded with its own options and the first think's panics handled; the abort: the battle aborted and finished with the units in the exit; the win: every hostile unit in play killed by the player and the player's end of the turn): the report's rows, the mission statistics entry, the names of the soldiers whose statistics grew, the recovered and missing items, the containment states and the commended soldiers, and, after the OK button, the funds, the states it pushed, the stores and soldiers of each base, the memorial, the regions' and countries' activity and the soldiers' missions and kills, from a build of the pinned reference with a headless harness." } else {
+        description = $(if ($kind) { "The reference's debriefing of $relative after the $kind (the save as loaded with its own options and the first think's panics handled; the abort: the battle aborted and finished with the units in the exit; the win: every hostile unit in play killed by the player and the player's end of the turn; the autowin and the autoloss, with battleAutoEnd on: every hostile unit, or every unit of the player's faction, in play killed on the player's turn, which autoEndBattle ends): the report's rows, the mission statistics entry, the names of the soldiers whose statistics grew, the recovered and missing items, the containment states and the commended soldiers, and, after the OK button, the funds, the states it pushed, the stores and soldiers of each base, the memorial, the regions' and countries' activity and the soldiers' missions and kills, from a build of the pinned reference with a headless harness." } else {
         "The reference's battle record of $relative as loaded with its own options (the first think's panics handled, the battleAutoEnd override): turn, side, selection, every unit and item, the units each unit sees and the player's discovered tile parts, and the legal actions of each player unit (the panel's buttons, the reachable tiles with their costs, the previewed paths, the action and skill menus, and for the classic accuracy the cursor's aim of each shot and throw at five targets), the field of view of every unit (the visibility cache, the tiles each unit sees, the same view from three tiles of its reach), and the transitions of the scenario's steps (priming, kneel, turn, walk, up or down, the aimed and kneel reserves, the end of the turn through the hostile turn), from a build of the pinned reference with a headless harness." })
         reference = [ordered]@{ kind = 'cpp-reference'; repository = 'oxce-bai'; commit = $commit
             buildOptions = [ordered]@{ harness = 'fixtures/reference-probes/battle/battle_oracle_probe.cpp'; capture = 'tools/capture-battle-oracle-reference.ps1'

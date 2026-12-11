@@ -30,6 +30,13 @@ public sealed record UnitPanicked(int UnitId, bool Berserk, bool Flees) : ICampa
 /// </summary>
 public sealed record NextTurnScreenPushed(int Turn, BattleFaction Side) : ICampaignEvent;
 
+/// <summary>
+/// The mission is over by the option <c>battleAutoEnd</c> with every alien down, but <paramref name="Soldiers"/> soldiers of X-COM still have fatal wounds
+/// (<c>BattlescapeGame::requestEndTurn</c> raises <c>ConfirmEndMissionState</c>): the turn goes on until the client sends <see cref="EndTurn"/> (the window's OK button) or
+/// plays on (its Cancel). It names no unit, so every viewer gets it.
+/// </summary>
+public sealed record EndMissionConfirmationAsked(int Soldiers) : ICampaignEvent;
+
 /// <summary>X-COM's turn started with bug hunt mode on (<c>NextTurnState::checkBugHuntMode</c>, then <c>BattlescapeState::bugHuntMessage</c>): the battlescape shows "STR_BUG_HUNT_ACTIVATED".</summary>
 public sealed record BugHuntModeActive : ICampaignEvent;
 

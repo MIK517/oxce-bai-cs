@@ -438,6 +438,30 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
+    public void AMissionThatBattleAutoEndEndedWithEveryAlienDownDeploysNoWaveAndAWaveTheReferenceCouldNotDeployRefusesItsCommands()
+    {
+        // NextTurnState skips the reinforcements when _allEnemiesNeutralized is set (the control above, with the option off, brings the wave).
+        var arena = Played(Wave(Aliens(1)));
+        arena.Battle.Options = arena.Battle.Options with { AutoEnd = true };
+        arena.Alien.Health = 0;
+        arena.Battle.CheckForCasualties(null, default);
+        Assert.True(arena.Battle.AllEnemiesNeutralized);
+        var before = arena.Battle.Units.Count;
+        var result = arena.Campaign.Execute(new EndTurn(arena.Soldier.Id));
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        Assert.Empty(result.Events.OfType<ReinforcementsArrived>());
+        Assert.Equal(before, arena.Battle.Units.Count);
+        Assert.Single(result.Events.OfType<BattleOutcomePending>());
+        // A command that could lead to the end of the turn is refused up front when the wave of that turn's start could not be deployed, and changes nothing; the abort is not stopped.
+        var invalid = Played(Wave("{customUnitType: NO_SUCH_UNIT, lowQty: 1, highQty: 1, itemSets: [[]]}"));
+        invalid.Battle.Options = invalid.Battle.Options with { AutoEnd = true };
+        var frozen = Frozen(invalid);
+        Assert.Equal("battle.reinforcements-invalid", Refusal(invalid.Campaign.Execute(new KneelUnit(invalid.Soldier.Id))));
+        Assert.Equal(frozen, Frozen(invalid));
+        Assert.DoesNotContain(invalid.Campaign.Execute(new AbortMission(invalid.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+    }
+
+    [Fact]
     public void AWaveThatBringsUnitsToASideTheAiPlaysIsPlayedWithTheBrutalOrTheClassicAi()
     {
         // The alien is out of the battle, so the aliens' side has only the wave's unit (brutal by the option's default), which thinks in the turn it arrives.

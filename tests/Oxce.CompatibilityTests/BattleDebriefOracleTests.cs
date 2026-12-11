@@ -24,7 +24,7 @@ public sealed class BattleDebriefOracleTests
     public static TheoryData<string, string, string> Outcomes()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var kind in new[] { "abort", "win" })
+        foreach (var kind in new[] { "abort", "win", "autowin", "autoloss" })
             foreach (var (family, save) in new[]
             {
                 ("vanilla-ufo", "_autobattle_.asav"), ("vanilla-ufo", "battlescape 2.sav"), ("vanilla-ufo", "battlescape.sav"), ("vanilla-tftd", "battlescape 1.sav"), ("vanilla-tftd", "battlescape 2.sav"),
@@ -52,6 +52,7 @@ public sealed class BattleDebriefOracleTests
             record["inExit"] = pending.Count;
         }
         else if (kind == "win") BattleAcceptanceFinish.ForceWin(campaign, battle);
+        else if (kind is "autowin" or "autoloss") record["confirmations"] = AutoEnd(campaign, battle, kind == "autowin");
         else throw new InvalidOperationException($"Unknown outcome '{kind}'.");
         var ended = battle.PendingOutcome is not null;
         record["ended"] = ended;
@@ -70,6 +71,33 @@ public sealed class BattleDebriefOracleTests
             }
         }
         return JsonSerializer.SerializeToUtf8Bytes(record);
+    }
+
+    /// <summary>
+    /// The port's side of the harness's <c>autowin</c> and <c>autoloss</c> (<c>battleAutoEnd</c> on): the units of one side in play lose all their health on X-COM's turn (<c>BattleUnit::kill</c>: the dead status <c>instaKill</c> sets is skipped by <c>checkForCasualties</c>) (the win: every hostile unit; the loss: every unit of the
+    /// player's faction, killed by the hostile faction) and the casualties checked, so each death's last frame calls <see cref="BattleState.AutoEndBattle"/>, which asks for the end of the turn; the primed items are defused
+    /// first, as the forced win does. The turn ends as the runtime ends it after a command that asked (<see cref="BattleRuntime"/>), by <see cref="BattleState.RunEndTurn"/>, or, when a fatal wounds window was asked (<see cref="EndMissionConfirmationAsked"/>), by the
+    /// <see cref="EndTurn"/> command, its OK button. Returns the windows' count.
+    /// </summary>
+    internal static int AutoEnd(CampaignState campaign, BattleState battle, bool win)
+    {
+        Assert.True(battle.Options.AutoEnd, "The scenario's override battleAutoEnd: true is not in the port's options.");
+        foreach (var item in battle.Items.Where(static item => item.FuseTimer >= 0)) item.SetFuseTimer(-1, item.BattleRule);
+        var soldier = battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).First();
+        foreach (var unit in battle.Units.Where(unit => unit.Faction == (win ? BattleFaction.Hostile : BattleFaction.Player) && !unit.IsOut && unit.Position is not null).ToArray())
+        {
+            unit.Health = 0;
+            unit.KilledBy = (int)(win ? BattleFaction.Player : BattleFaction.Hostile);
+        }
+        battle.SelectedUnitId = win ? soldier.Id : null;
+        battle.Events.Clear();
+        battle.CheckForCasualties(null, default);
+        var confirmations = battle.Events.All.OfType<EndMissionConfirmationAsked>().Count();
+        Assert.True(battle.EndTurnRequested || confirmations != 0 || battle.PendingOutcome is not null, "The casualties did not ask for the end of the turn.");
+        // The runtime ends the turn after the command that asked (no unit sends it: the loss has none alive), then the window's OK button is the end turn command of a live unit.
+        if (battle.EndTurnRequested) battle.RunEndTurn(BattleRestoreCampaign.From(campaign));
+        else if (confirmations != 0) Assert.DoesNotContain(campaign.Execute(new EndTurn(soldier.Id)).Events, static raised => raised is CampaignActionBlocked);
+        return confirmations;
     }
 
     private static object DebriefingOf(MissionDebriefReport report)
@@ -147,7 +175,7 @@ public sealed class BattleDebriefOracleTests
     internal static string[] Differing(JsonElement reference, JsonElement port, Func<string, bool> isClip)
     {
         var names = new List<string>();
-        foreach (var field in new[] { "kind", "inExit", "ended", "state" })
+        foreach (var field in new[] { "kind", "inExit", "ended", "state", "confirmations" })
             if (Canon(Raw(reference, field)) != Canon(Raw(port, field))) names.Add("outcome." + field);
         foreach (var section in new[] { "debriefing", "campaign" })
         {

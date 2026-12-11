@@ -541,13 +541,25 @@ internal sealed partial class BattleState
     internal IReadOnlyList<BattleCasualty> RunDeaths(IEnumerable<PendingDeath> pending)
     {
         var casualties = new List<BattleCasualty>();
-        foreach (var death in pending)
-            if (RunDeath(death) is { } casualty) casualties.Add(casualty);
+        var deaths = pending as IReadOnlyList<PendingDeath> ?? [.. pending];
+        try
+        {
+            for (var index = 0; index < deaths.Count; index++)
+            {
+                // The deaths after this one are states in front of whatever the running state leaves (autoEndBattle's cancel then reaches one of them).
+                _deathsBehind = deaths.Count - index - 1;
+                if (RunDeath(deaths[index]) is { } casualty) casualties.Add(casualty);
+            }
+        }
+        finally
+        {
+            _deathsBehind = 0;
+        }
         return casualties;
     }
 
     /// <summary><c>UnitDieBState::init</c> and <c>think</c> to the state's end; the outcome, or null when the state skipped the unit.</summary>
-    private BattleCasualty? RunDeath(PendingDeath death)
+    private BattleCasualty? RunDeath(PendingDeath death, bool endsMission = true)
     {
         var unit = death.Unit;
         if (death.Finished) return new(unit.Id, unit.Status);
@@ -611,6 +623,8 @@ internal sealed partial class BattleState
             }
         }
         MarkChanged();
+        // The state's last frame: a unit that went out on X-COM's turn may end the mission (battleAutoEnd). A death state pops first (its caller calls this after the pop).
+        if (endsMission) AutoEndAfterDeath();
         return new(unit.Id, unit.Status, convertedTo);
     }
 

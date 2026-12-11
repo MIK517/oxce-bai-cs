@@ -148,9 +148,10 @@ public sealed class UserOptionFirstLoadTests
     [Fact]
     public void ABattleOptionTheRulesModelOnlyOffIsFoundOnTheAppliedOptions()
     {
-        var applied = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("battleAutoEnd", "true"), ("oxceEnableOffCentreShooting", "true"), ("autoCombat", "true")), Map());
+        var applied = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("instantPrime", "true"), ("oxceEnableOffCentreShooting", "true"), ("autoCombat", "true"), ("battleAutoEnd", "true")), Map());
         var options = BattleOptions.FromUserOptions(applied);
-        Assert.Equal("battleAutoEnd", options.UnportedOption);
+        Assert.Equal("instantPrime", options.UnportedOption);
+        Assert.True(options.AutoEnd); // (ported, S19j)
         Assert.True(options.AutoCombat);
         Assert.True(options.OffCentreShooting); // (ported, S19b5: it is read and no longer refused)
         Assert.Null(BattleOptions.FromUserOptions(UserOptions.Defaults).UnportedOption);
@@ -160,9 +161,9 @@ public sealed class UserOptionFirstLoadTests
     [Fact]
     public void ACampaignThatPlaysUnderTheAppliedOptionsOfAModPackRefusesItsBattleAsAFixedOptionWould()
     {
-        // Final Mod Pack Extended recommends oxceEnableOffCentreShooting and battleAutoEnd: its first load turns them on, and the battle that does not model battleAutoEnd is refused.
+        // A mod pack that recommends oxceEnableOffCentreShooting and instantPrime: its first load turns them on, and the battle that does not model instantPrime is refused.
         var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
-        campaign.UserOptions = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("oxceEnableOffCentreShooting", "true"), ("battleAutoEnd", "true")), Map());
+        campaign.UserOptions = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("oxceEnableOffCentreShooting", "true"), ("instantPrime", "true")), Map());
         BattleStartTests.Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));

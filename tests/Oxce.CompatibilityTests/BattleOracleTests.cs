@@ -17,7 +17,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleOracleTests
 {
-    /// <summary>The options the harness overrides (the presentation options, which the port does not read, and <c>battleAutoEnd</c>, which it reads and refuses when true) and the flag it sets, which the scenario names apart from the save's snapshot.</summary>
+    /// <summary>The options the harness overrides (the presentation options, which the port does not read, and <c>battleAutoEnd</c>, which both sides play off, and on for the auto-end outcomes (S19j)) and the flag it sets, which the scenario names apart from the save's snapshot.</summary>
     private static readonly string[] OverrideKeys = ["battleXcomSpeed", "battleAlienSpeed", "skipNextTurnScreen", "displayWidth", "displayHeight", "geoscapeScale", "battlescapeScale", "battleAutoEnd"];
 
     private static readonly string[] BattleOptionIds = ["strafe", "alienBleeding", "battleExplosionHeight", "sneakyAI", "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleRealisticImprovedAimed", "battleRealisticImprovedLof", "battleRealisticCoverEfficiency", "battleRealisticShotDispersion"];

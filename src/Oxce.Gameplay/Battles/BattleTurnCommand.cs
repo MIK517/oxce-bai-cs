@@ -61,9 +61,34 @@ internal sealed partial class BattleState
     {
         // requestEndTurn starts with cancelCurrentAction: no aim a skill left outlives the turn.
         EndSkillAims();
+        RunSideChanges(campaign);
+        // A request the run left (battleAutoEnd: X-COM's new turn began with a death that ended the mission, or the objective of a destroy mission fell during a turn nobody was left to end)
+        // belongs to a side nobody ends here: only X-COM's request is answered, by the runtime once the command is over.
+        if (Side != BattleFaction.Player) EndTurnRequested = false;
+    }
+
+    /// <summary>
+    /// <c>BattlescapeGame::endTurn</c>: <c>_endTurnRequested</c> stays set until the function has run, so a request its own deaths make (battleAutoEnd) asks for nothing more; the panics,
+    /// the AI's turn and everything after it are in front of a state list of their own, where a request is a new one.
+    /// </summary>
+    private BattleTurnEnd EndTurnRequesting(BattleRestoreCampaign campaign)
+    {
+        EndTurnRequested = true;
+        try
+        {
+            return EndTurn(campaign);
+        }
+        finally
+        {
+            EndTurnRequested = false;
+        }
+    }
+
+    private void RunSideChanges(BattleRestoreCampaign campaign)
+    {
         while (true)
         {
-            var end = EndTurn(campaign);
+            var end = EndTurnRequesting(campaign);
             if (end.Outcome is not null)
             {
                 // endTurn returned before NextTurnState: the battle is over, with what the turn started settled.
@@ -74,7 +99,8 @@ internal sealed partial class BattleState
             if (Side != BattleFaction.Neutral || end.BattleComplete)
             {
                 Events.Add(new NextTurnScreenPushed(Turn, Side));
-                ApplyEnvironmentalConditions();
+                // (a battle that auto-ended with every alien down skips the conditions and the reinforcements)
+                if (!AllEnemiesNeutralized) ApplyEnvironmentalConditions();
                 // NextTurnState's constructor, at X-COM's turn: the bug hunt check, then the battlescape's message when the mode is on.
                 if (Side == BattleFaction.Player)
                 {
@@ -82,7 +108,7 @@ internal sealed partial class BattleState
                     if (BughuntMode) Events.Add(new BugHuntModeActive());
                 }
                 // The aliens' start of a turn: the reinforcements (the units they bring count in close's end check below).
-                RunReinforcements(campaign.Difficulty);
+                if (!AllEnemiesNeutralized) RunReinforcements(campaign.Difficulty);
                 if (CloseTurn())
                 {
                     RunStates();
@@ -145,6 +171,7 @@ internal sealed partial class BattleState
     private bool CloseTurn()
     {
         var tally = Tally();
+        ResolveAllEnemiesNeutralized(ref tally);
         var killingAllAliensIsNotEnough = ObjectiveType == MustDestroyObjective || VipSurvivalPercentage > 0 && VipEscapeType != 0;
         if (!(!killingAllAliensIsNotEnough && tally.LiveAliens == 0 || tally.LiveSoldiers == 0)) return false;
         RecordOutcome(new BattleOutcome(false, false, tally.LiveSoldiers));
