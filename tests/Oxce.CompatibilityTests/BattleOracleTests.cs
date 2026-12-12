@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using System.Reflection;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
 using Oxce.FixtureSupport;
@@ -38,22 +38,28 @@ public sealed class BattleOracleTests
     ];
 
     /// <summary>The eight active-battle saves of the corpus and the eight generated deployments (S19e): the family folder (and, for a deployment, its folder) and the file name. A save's oracle is named by <see cref="OracleOf"/>.</summary>
+    internal static (string Family, string Save)[] AllSaves() =>
+    [
+        ("vanilla-ufo", "_autobattle_.asav"), ("vanilla-ufo", "battlescape 2.sav"), ("vanilla-ufo", "battlescape.sav"),
+        ("vanilla-tftd", "battlescape 1.sav"), ("vanilla-tftd", "battlescape 2.sav"),
+        ("modded/rosigma", "_autobattle_.asav"), ("modded/rosigma", "battlescape 1.sav"), ("modded/rosigma", "battlescape 2.sav"),
+        // S19e: the saves the port generated for the representative deployments (PrivateBattleDeploymentSaveTests).
+        .. PrivateBattleDeploymentSaveTests.Deployments.Select(static deployment => (deployment.Family, deployment.Save)),
+    ];
+
+    /// <summary>The saves of <see cref="AllSaves"/> whose name the pattern selects (S19k: <see cref="BattleOracleRun.Selects"/>, every one without a pattern).</summary>
+    internal static (string Family, string Save)[] SavesSelectedBy(string? pattern) => [.. AllSaves().Where(entry => BattleOracleRun.Selects(BattleOracleRun.NameOf(entry.Family, entry.Save), pattern))];
+
+    /// <summary>The saves the run selects (<c>OXCE_ORACLE</c>).</summary>
     public static TheoryData<string, string> Saves()
     {
-        var data = new TheoryData<string, string>
-        {
-            { "vanilla-ufo", "_autobattle_.asav" }, { "vanilla-ufo", "battlescape 2.sav" }, { "vanilla-ufo", "battlescape.sav" },
-            { "vanilla-tftd", "battlescape 1.sav" }, { "vanilla-tftd", "battlescape 2.sav" },
-            { "modded/rosigma", "_autobattle_.asav" }, { "modded/rosigma", "battlescape 1.sav" }, { "modded/rosigma", "battlescape 2.sav" },
-        };
-        // S19e: the saves the port generated for the representative deployments (PrivateBattleDeploymentSaveTests).
-        foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments) data.Add(deployment.Family, deployment.Save);
+        var data = new TheoryData<string, string>();
+        foreach (var (family, save) in SavesSelectedBy(BattleOracleRun.Pattern)) data.Add(family, save);
         return data;
     }
 
     /// <summary>The oracle's name, as the capture script derives it from the save's path under the corpus.</summary>
-    internal static string OracleOf(string family, string save) =>
-        "battle-oracle-" + Regex.Replace(family + "-" + save, "[^A-Za-z0-9]+", "-").Trim('-').ToLowerInvariant();
+    internal static string OracleOf(string family, string save) => "battle-oracle-" + BattleOracleRun.NameOf(family, save);
 
     internal static string SavePath(string family, string save) => PrivateBattleDeploymentSaveTests.IsDeployment(save)
         ? PrivateBattleDeploymentSaveTests.PathOf(PrivateBattleDeploymentSaveTests.Deployments.Single(deployment => deployment.Family == family && deployment.Save == save))
@@ -73,7 +79,8 @@ public sealed class BattleOracleTests
 
     private static string KeyOf(string line) => line[..line.IndexOf(':', StringComparison.Ordinal)];
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Saves))]
     public void TheScenarioPlaysTheSaveWithItsOwnOptionsAndNamesItsOverrides(string family, string save)
     {
@@ -105,7 +112,8 @@ public sealed class BattleOracleTests
         Assert.Equal(1, options.GetInt("battleXcomSpeed"));
     }
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Saves))]
     public void TheBattleRecordEqualsTheOracleExceptWhereAKnownDisagreementNamesIt(string family, string save)
     {
@@ -138,7 +146,8 @@ public sealed class BattleOracleTests
     /// with the time units and energy left on each step, the action menu of each hand and the skill menu. The ones the port disagrees on are listed in <see cref="KnownDisagreements"/>
     /// (<c>legal[&lt;unit&gt;].&lt;field&gt;</c>), as the battle record's are.
     /// </summary>
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Saves))]
     public void TheLegalActionsEqualTheOracleExceptWhereAKnownDisagreementNamesIt(string family, string save)
     {
@@ -159,7 +168,8 @@ public sealed class BattleOracleTests
     /// S19c: the transitions after each deterministic command of the player's turn (<c>transitionsRecord</c> of the harness: kneel, turn, walk, up or down, and the end of the turn through the hostile
     /// turn), compared after <see cref="DifferingTransitions"/>'s masks. The ones the port disagrees on are listed in <see cref="KnownDisagreements"/> (<c>transitions[&lt;step&gt;].&lt;field&gt;</c>).
     /// </summary>
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Saves))]
     public void TheTransitionsEqualTheOracleAfterTheMasksExceptWhereAKnownDisagreementNamesIt(string family, string save)
     {
@@ -182,7 +192,8 @@ public sealed class BattleOracleTests
     /// <summary>
     /// S19c: a full recalculation of each unit's field of view sees the tiles the reference sees (<c>fovRecord</c> of the harness): the tile indexes by unit ID, compared as whole lists, named <c>fov[&lt;unit&gt;]</c>.
     /// </summary>
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Saves))]
     public void TheFieldOfViewOfEveryUnitEqualsTheOracleExceptWhereAKnownDisagreementNamesIt(string family, string save)
     {
@@ -523,6 +534,71 @@ public sealed class BattleOracleTests
         Assert.Equal(["fov[2]"], DifferingFov(ParseJson(Base), ParseJson(Base.Replace("\"tiles\":[5]", "\"tiles\":[6]")), new HashSet<int>()));
     }
 
+    /// <summary>
+    /// S19k: <c>OXCE_ORACLE</c> keeps the rows of the saves whose name (as the capture script's <c>-Only</c> matches it) its expression matches, each provider by its own save's name, and a failure names the
+    /// first paths and how many it left out.
+    /// </summary>
+    [Fact]
+    public void TheSelectionKeepsTheOraclesTheExpressionMatchesAndAFailureNamesOnlyTheFirstPaths()
+    {
+        Assert.Equal(AllSaves(), SavesSelectedBy(null));
+        Assert.Equal(AllSaves(), SavesSelectedBy(""));
+        Assert.Equal(BattleDebriefOracleTests.AllOutcomes(), BattleDebriefOracleTests.OutcomesSelectedBy(null));
+        Assert.Equal(PrivateBattleDeploymentSaveTests.Deployments.Length + PrivateBattleDeploymentSaveTests.GenerationOnly.Length, BattleGenerationOracleTests.GenerationsSelectedBy(null).Length);
+        Assert.Equal(PrivateBattleDeploymentSaveTests.Deployments.Count(static deployment => deployment.Reach == PrivateBattleDeploymentSaveTests.Reach.Final), BattleGenerationOracleTests.FinalsSelectedBy(null).Length);
+        // One word takes a deployment's first turn (five theories of this class and two of the saves'), its two outcomes (debriefing and save), its generation and its next stage.
+        Assert.Equal(13, BattleOracleRun.Rows("ufo-cydonia"));
+        Assert.Equal(13, BattleOracleRun.Rows("ufo-cydonia-sav$"));
+        // Each provider matches its own save's name: the first turn's and the outcomes' is the save's, the generation's has -generation-, the final takes either.
+        static int[] Counts(string pattern) => [SavesSelectedBy(pattern).Length, BattleDebriefOracleTests.OutcomesSelectedBy(pattern).Length, BattleGenerationOracleTests.GenerationsSelectedBy(pattern).Length, BattleGenerationOracleTests.FinalsSelectedBy(pattern).Length];
+        Assert.Equal([1, 2, 0, 1], Counts("^vanilla-ufo-ufo-cydonia-sav$"));
+        Assert.Equal([0, 0, 1, 1], Counts("^vanilla-ufo-generation-ufo-cydonia-sav$"));
+        Assert.Equal([1, 4, 0, 0], Counts("^vanilla-ufo-battlescape-sav$"));
+        Assert.Equal([0, 0, 0, 0], Counts("^battle-oracle-"));
+        Assert.Equal("vanilla-ufo-ufo-cydonia-sav", OracleOf("vanilla-ufo", "ufo-cydonia.sav")["battle-oracle-".Length..]);
+        Assert.Equal("3:\na\nb\n... and 1 more (OXCE_ORACLE_PATHS=0 names all)", BattleOracleRun.Short(["a", "b", "c"], 2));
+        Assert.Equal("3:\na\nb\nc", BattleOracleRun.Short(["a", "b", "c"], 0));
+        Assert.Equal("2:\na\nb", BattleOracleRun.Short(["a", "b"], 2));
+        Assert.Equal(new string('x', BattleOracleRun.ShownValueLength) + "... (100 chars)", BattleOracleRun.Cut(new string('x', 100)));
+        Assert.Equal("short", BattleOracleRun.Cut("short"));
+        // The differing names of a failure are cut too (AssertOnlyKnownDifferences), to OXCE_ORACLE_PATHS of them when it is set.
+        var failure = Assert.ThrowsAny<Exception>(() => AssertOnlyKnownDifferences("o", [.. Enumerable.Range(0, 50).Select(static index => $"units[{index:D2}].sees")], []));
+        Assert.Contains("differing but not listed 50:\nunits[00].sees", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(BattleOracleRun.ShownPaths is 0 or >= 50, failure.Message.Contains("units[49].sees", StringComparison.Ordinal));
+        // A duplicate listed entry fails with both lists named, as neither difference names it.
+        var duplicate = Assert.ThrowsAny<Exception>(() => AssertOnlyKnownDifferences("o", ["a"], [new("o", "a", "", ""), new("o", "a", "", "")]));
+        Assert.Contains("listed 2:\na\na", duplicate.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// S19k: every theory whose rows come from a selecting provider carries <c>Category=BattleOracle</c> and skips without rows, and no other test of the four classes carries it, so the trait
+    /// takes exactly the oracle comparisons and leaves the rule tests in a routine run.
+    /// </summary>
+    [Fact]
+    public void EveryOracleTheoryAndNoOtherTestCarriesTheTrait()
+    {
+        var methods = BattleOracleRun.Methods().ToArray();
+        Assert.Equal(11, methods.Count(static method => method.Provider >= 0));
+        foreach (var (method, category, provider) in methods)
+        {
+            Assert.True((provider >= 0) == (category == BattleOracleRun.Category), $"{method.DeclaringType!.Name}.{method.Name}: provider {provider}, trait {category}");
+            if (provider >= 0) Assert.True(method.GetCustomAttribute<TheoryAttribute>()?.SkipTestWithoutData, $"{method.Name} is a theory that skips without rows");
+        }
+        Assert.Equal(279, BattleOracleRun.Rows(null));
+    }
+
+    /// <summary>
+    /// S19k: a run with <c>OXCE_ORACLE</c> set takes fewer oracle rows and does not check the masks' use (<see cref="BattleOracleSaveTests.MaskUse"/>), so it says so in its summary as a skipped
+    /// test with the selection and its count; a run without it passes this test.
+    /// </summary>
+    [Fact]
+    public void ARunWithASelectionNamesItAsASkippedTest()
+    {
+        var pattern = BattleOracleRun.Pattern;
+        if (string.IsNullOrEmpty(pattern)) return;
+        Assert.Skip($"{BattleOracleRun.SelectionVariable}={pattern} selects {BattleOracleRun.Rows(pattern)} of {BattleOracleRun.Rows(null)} oracle rows; the masks' use is not checked.");
+    }
+
     [Fact]
     public void AKnownDisagreementIsCheckedOnlyInTheScopeOfItsRecord()
     {
@@ -704,8 +780,13 @@ public sealed class BattleOracleTests
             ? !field.StartsWith("legal", StringComparison.Ordinal) && !field.StartsWith("transitions", StringComparison.Ordinal) && !field.StartsWith("fov", StringComparison.Ordinal) && !field.StartsWith("outcome", StringComparison.Ordinal)
             : field.StartsWith(scope, StringComparison.Ordinal);
         var listed = list.Where(entry => entry.Oracle == oracle && InScope(entry.Field, scope)).Select(static entry => entry.Field).Order(StringComparer.Ordinal).ToArray();
-        // The names in full (a collection assertion truncates its long lists).
-        Assert.True(listed.SequenceEqual(differing), $"Listed {string.Join(", ", listed)}; differing {string.Join(", ", differing)}.");
+        // S19k: the names that differ but are not listed and the listed ones that no longer differ, each cut to the first few (BattleOracleRun.Short).
+        if (listed.SequenceEqual(differing)) return;
+        string[] unlisted = [.. differing.Except(listed, StringComparer.Ordinal)], stale = [.. listed.Except(differing, StringComparer.Ordinal)];
+        // A duplicate or an unordered entry differs in neither set: both lists are named then.
+        Assert.Fail(unlisted.Length + stale.Length > 0
+            ? $"{oracle}: differing but not listed {BattleOracleRun.Short(unlisted)}\nlisted but not differing {BattleOracleRun.Short(stale)}"
+            : $"{oracle}: listed {BattleOracleRun.Short(listed)}\ndiffering {BattleOracleRun.Short(differing)}");
     }
 
     [Fact]

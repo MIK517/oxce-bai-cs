@@ -22,19 +22,30 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleDebriefOracleTests
 {
+    /// <summary>The outcomes of <see cref="AllOutcomes"/> whose save's name the pattern selects, as the capture script takes a save with its outcomes (S19k: <see cref="BattleOracleRun.Selects"/>, every one without a pattern).</summary>
+    internal static (string Family, string Save, string Kind)[] OutcomesSelectedBy(string? pattern) => [.. AllOutcomes().Where(entry => BattleOracleRun.Selects(BattleOracleRun.NameOf(entry.Family, entry.Save), pattern))];
+
+    /// <summary>The outcomes the run selects (<c>OXCE_ORACLE</c>).</summary>
     public static TheoryData<string, string, string> Outcomes()
     {
         var data = new TheoryData<string, string, string>();
+        foreach (var (family, save, kind) in OutcomesSelectedBy(BattleOracleRun.Pattern)) data.Add(family, save, kind);
+        return data;
+    }
+
+    internal static List<(string Family, string Save, string Kind)> AllOutcomes()
+    {
+        var data = new List<(string Family, string Save, string Kind)>();
         foreach (var kind in new[] { "abort", "win", "autowin", "autoloss" })
             foreach (var (family, save) in new[]
             {
                 ("vanilla-ufo", "_autobattle_.asav"), ("vanilla-ufo", "battlescape 2.sav"), ("vanilla-ufo", "battlescape.sav"), ("vanilla-tftd", "battlescape 1.sav"), ("vanilla-tftd", "battlescape 2.sav"),
                 ("modded/rosigma", "_autobattle_.asav"), ("modded/rosigma", "battlescape 1.sav"), ("modded/rosigma", "battlescape 2.sav"),
             })
-                data.Add(family, save, kind);
+                data.Add((family, save, kind));
         // S19e: the deployments' saves the port generated have the abort and the forced win (the capture plays no auto-end outcome on them).
         foreach (var kind in new[] { "abort", "win" })
-            foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments) data.Add(deployment.Family, deployment.Save, kind);
+            foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments) data.Add((deployment.Family, deployment.Save, kind));
         return data;
     }
 
@@ -276,7 +287,8 @@ public sealed class BattleDebriefOracleTests
     /// S19d: the abort and the forced win of each corpus save equal the reference's debriefing and its campaign after the OK button, field by field (<see cref="Differing"/>). The oracles the port disagrees on are listed in
     /// <see cref="BattleOracleTests.KnownDisagreements"/> (<c>outcome.debriefing.rows</c> and the like, with the oracle's name).
     /// </summary>
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Outcomes))]
     public void TheOutcomeEqualsTheOracleExceptWhereAKnownDisagreementNamesIt(string family, string save, string kind)
     {

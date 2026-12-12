@@ -136,6 +136,18 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   entries.
 - Verify with `dotnet test` from the repository root.
 - Private corpus tests (`Private*`, `Phase3ContentCorpusTests`, `ModLoadingFixtureTests`) need `fixtures/private/` and `data/` and are slow; the fast check is the unit tests plus the remaining compatibility tests.
+- The reference battle oracle's per-oracle theories (`BattleOracleTests`, `BattleOracleSaveTests`,
+  `BattleDebriefOracleTests`, `BattleGenerationOracleTests`) carry the trait `Category=BattleOracle`. A plain
+  `dotnet test` runs them all; a routine run leaves them out with `--filter-not-trait "Category=BattleOracle"`
+  (and `PrivateBattleDeploymentSaveTests`, which has no trait, with
+  `--filter-not-class "Oxce.CompatibilityTests.PrivateBattleDeploymentSaveTests"`).
+  One deployment's comparison: `dotnet test --project tests/Oxce.CompatibilityTests -e DOTNET_gcServer=1
+  -e OXCE_ORACLE=ufo-cydonia --filter-trait "Category=BattleOracle"` (`OXCE_ORACLE` is a regular expression of
+  the save's name as the capture script's `-Only` matches it, such as `vanilla-ufo-ufo-cydonia-sav`; one word
+  takes the deployment's first turn, outcomes, generation and next stage). Unset it after: a run with it set
+  takes fewer oracle rows and reports `ARunWithASelectionNamesItAsASkippedTest` skipped. A failure names the
+  first 20 differing paths (`-e OXCE_ORACLE_PATHS=0` names all). See the S19k record in
+  `docs/battle-scripts-corpus-status.md`.
 - Do not lower test strictness just because they fail, consider wheter it weakens the coverage first
 - Run formatting and checksum tests before major branch push
 

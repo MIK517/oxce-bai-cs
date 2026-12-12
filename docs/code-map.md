@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 449 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 450 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -1528,7 +1528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 449 files.
+`tests/Oxce.CompatibilityTests` - 450 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1537,6 +1537,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAcceptanceFinish` (internal class) [BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs) - Phase 7 branch 7 S11: the end of the acceptance battles.
 - `BattleAcceptanceTurns` (internal class) [BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
 - `BattleOracleRecord` (internal class) [BattleOracleRecord.cs](../tests/Oxce.CompatibilityTests/BattleOracleRecord.cs) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
+- `BattleOracleRun` (internal class) [BattleOracleRun.cs](../tests/Oxce.CompatibilityTests/BattleOracleRun.cs) - Phase 7 branch 8 S19k: how a run takes the reference battle oracle.
 - `DebriefStage` (internal enum) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - The last part of the debriefing a test runs (the parts before it run too).
 - `BattleOutcomeTestSupport` (internal class) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - Helpers the branch 7 outcome tests (the debriefing, finishing, containment and next stage) share: rule text, snapshot edits, a debriefing...
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
@@ -2216,6 +2217,11 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleOracleRecord` (class) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
 - `BattleOracleRecord.Scenario` (record) - The lines of a scenario file (`tools/capture-battle-oracle-reference.ps1`): `master`, `mod`, `save`, `option` and `override` with their t...
 - members: `Parse`, `UserOptionsOf`, `BuildLegal`, `BuildTransitions`, `BuildFov`, `Build`
+
+### [tests/Oxce.CompatibilityTests/BattleOracleRun.cs](../tests/Oxce.CompatibilityTests/BattleOracleRun.cs)
+
+- `BattleOracleRun` (class) - Phase 7 branch 8 S19k: how a run takes the reference battle oracle.
+- members: `Trait`, `Category`, `SelectionVariable`, `PathsVariable`, `ShownValueLength`, `Pattern`, `NameOf`, `Selects`, `ShownPaths`, `Short`, `Short`, `Cut`, `Classes`, `Providers`, `Methods`, `Rows`
 
 ### [tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs)
 

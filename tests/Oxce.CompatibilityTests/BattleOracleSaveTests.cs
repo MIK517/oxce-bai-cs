@@ -44,7 +44,7 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
 
         public void Dispose()
         {
-            if (_loaded != BattleOracleTests.Saves().Count || _steps != BattleOracleTests.Saves().Count || _outcomes != BattleDebriefOracleTests.Outcomes().Count) return;
+            if (_loaded != BattleOracleTests.AllSaves().Length || _steps != BattleOracleTests.AllSaves().Length || _outcomes != BattleDebriefOracleTests.AllOutcomes().Count) return;
             var stale = FixedArtifacts.Where(path => !_matched.ContainsKey(path)).ToArray();
             Assert.True(stale.Length == 0, "The masks match no differing path any more: " + string.Join(", ", stale));
         }
@@ -146,7 +146,7 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         switch (left)
         {
             case YamlScalarNode one:
-                if (!SameScalar(one.Value, ((YamlScalarNode)right).Value)) { Add(path); examples.TryAdd(path, one.Value + " | " + ((YamlScalarNode)right).Value); }
+                if (!SameScalar(one.Value, ((YamlScalarNode)right).Value)) { Add(path); examples.TryAdd(path, BattleOracleRun.Cut(one.Value) + " | " + BattleOracleRun.Cut(((YamlScalarNode)right).Value)); }
                 break;
             case YamlSequenceNode many:
                 var other = (YamlSequenceNode)right;
@@ -186,12 +186,13 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
     private static bool SameScalar(string one, string other) =>
         one == other || (double.TryParse(one, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) && double.TryParse(other, NumberStyles.Float, CultureInfo.InvariantCulture, out var b) && a == b);
 
-    /// <summary>The differing paths, one to a line, so a failure names every one.</summary>
-    private static void AssertSame(IReadOnlyCollection<string> differing) => Assert.True(differing.Count == 0, "The saves differ at:\n" + string.Join("\n", differing));
+    /// <summary>The differing paths, one to a line: the first <see cref="BattleOracleRun.ShownPaths"/> of them (S19k).</summary>
+    private static void AssertSame(IReadOnlyCollection<string> differing) => Assert.True(differing.Count == 0, "The saves differ at " + BattleOracleRun.Short(differing));
 
     private static string SaveOf(JsonElement record) => record.GetProperty("save").GetString()!;
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(BattleOracleTests.Saves), MemberType = typeof(BattleOracleTests))]
     public void TheLoadedBattlesSaveEqualsTheOracleAfterTheMasks(string family, string save)
     {
@@ -235,7 +236,8 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         return [.. list];
     }
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(BattleOracleTests.Saves), MemberType = typeof(BattleOracleTests))]
     public void TheSaveAfterEachStepEqualsTheOracleAfterTheMasks(string family, string save)
     {
@@ -275,7 +277,8 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
 
     private static readonly string[] NotDebriefed = ["BriefingState", "CutsceneState"];
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(BattleDebriefOracleTests.Outcomes), MemberType = typeof(BattleDebriefOracleTests))]
     public void TheSaveAfterTheOkButtonEqualsTheOracleAfterTheMasks(string family, string save, string kind)
     {

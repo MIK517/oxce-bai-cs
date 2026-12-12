@@ -17,15 +17,21 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleGenerationOracleTests
 {
+    /// <summary>The generation entries whose name (<c>&lt;family&gt;-generation-&lt;save&gt;</c>) the pattern selects (S19k: <see cref="BattleOracleRun.Selects"/>, every one without a pattern).</summary>
+    internal static (string Family, string Save)[] GenerationsSelectedBy(string? pattern) =>
+        [.. PrivateBattleDeploymentSaveTests.Deployments.Concat(PrivateBattleDeploymentSaveTests.GenerationOnly).Where(deployment => BattleOracleRun.Selects(NameOf(deployment.Family, deployment.Save), pattern)).Select(static deployment => (deployment.Family, deployment.Save))];
+
+    /// <summary>The generation entries the run selects (<c>OXCE_ORACLE</c>).</summary>
     public static TheoryData<string, string> Saves()
     {
         var data = new TheoryData<string, string>();
-        foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments.Concat(PrivateBattleDeploymentSaveTests.GenerationOnly)) data.Add(deployment.Family, deployment.Save);
+        foreach (var (family, save) in GenerationsSelectedBy(BattleOracleRun.Pattern)) data.Add(family, save);
         return data;
     }
 
-    internal static string OracleOf(string family, string save) =>
-        "battle-oracle-" + System.Text.RegularExpressions.Regex.Replace(family + "-generation-" + save, "[^A-Za-z0-9]+", "-").Trim('-').ToLowerInvariant();
+    private static string NameOf(string family, string save) => BattleOracleRun.NameOf(family + "-generation", save);
+
+    internal static string OracleOf(string family, string save) => "battle-oracle-" + NameOf(family, save);
 
     private static YamlNode? Get(YamlNode node, string key) => ((YamlMappingNode)node).Entries.FirstOrDefault(entry => entry.ScalarKey == key)?.Value;
 
@@ -103,6 +109,9 @@ public sealed class BattleGenerationOracleTests
         return [.. found];
     }
 
+    /// <summary>S19k: no line differs; a failure names the first <see cref="BattleOracleRun.ShownPaths"/> differing lines.</summary>
+    private static void AssertNoDifferences(string[] differences) => Assert.True(differences.Length == 0, "The generations differ in " + BattleOracleRun.Short(differences));
+
     /// <summary>Whether the request's race (or its underwater variant) has random member sets: <c>AlienRace::getMember</c> then draws each rank's unit.</summary>
     internal static bool HasRandomMembers(string family, string request)
     {
@@ -113,7 +122,8 @@ public sealed class BattleGenerationOracleTests
         return random;
     }
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Saves))]
     public void TheGeneratedBattleAgreesWithTheReferencesOnWhatTheStreamsDoNotDecide(string family, string save)
     {
@@ -128,13 +138,19 @@ public sealed class BattleGenerationOracleTests
         Assert.Contains(reference, static line => line.StartsWith("player ", StringComparison.Ordinal));
         // Every deployment has the stores or the cargo on the inventory tile (the final's staged craft keeps the cargo and vehicles of the corpus craft it converts).
         Assert.Contains(reference, static line => line.StartsWith("xcom ", StringComparison.Ordinal));
-        Assert.Empty(Differences(reference, port, HasRandomMembers(family, entry.Request), DepthDrawn.Contains(save)));
+        AssertNoDifferences(Differences(reference, port, HasRandomMembers(family, entry.Request), DepthDrawn.Contains(save)));
     }
 
+    /// <summary>The finals whose save's name or generation entry's name the pattern selects: the test plays the save's win and compares the next stage's generation (S19k).</summary>
+    internal static (string Family, string Save)[] FinalsSelectedBy(string? pattern) =>
+        [.. PrivateBattleDeploymentSaveTests.Deployments.Where(candidate => candidate.Reach == PrivateBattleDeploymentSaveTests.Reach.Final
+            && (BattleOracleRun.Selects(BattleOracleRun.NameOf(candidate.Family, candidate.Save), pattern) || BattleOracleRun.Selects(NameOf(candidate.Family, candidate.Save), pattern))).Select(static deployment => (deployment.Family, deployment.Save))];
+
+    /// <summary>The finals the run selects (<c>OXCE_ORACLE</c>).</summary>
     public static TheoryData<string, string> Finals()
     {
         var data = new TheoryData<string, string>();
-        foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments.Where(static candidate => candidate.Reach == PrivateBattleDeploymentSaveTests.Reach.Final)) data.Add(deployment.Family, deployment.Save);
+        foreach (var (family, save) in FinalsSelectedBy(BattleOracleRun.Pattern)) data.Add(family, save);
         return data;
     }
 
@@ -143,7 +159,8 @@ public sealed class BattleGenerationOracleTests
     /// next stage as the first stage's generation is (<see cref="Summary"/>, <see cref="Differences"/>: the units and items X-COM brought, the kinds of the others), and the last stage's win, with its objectives destroyed, ends
     /// the campaign on its cutscene with the ending won in both (<c>outcome.final</c>, which <c>BattleDebriefOracleTests.TheOutcomeEqualsTheOracleExceptWhereAKnownDisagreementNamesIt</c> also compares field by field).
     /// </summary>
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [Trait(BattleOracleRun.Trait, BattleOracleRun.Category)]
     [MemberData(nameof(Finals))]
     public void TheNextStageOfAFinalIsGeneratedAsTheReferenceGeneratesItAndTheLastStageEndsTheCampaign(string family, string save)
     {
@@ -176,7 +193,7 @@ public sealed class BattleGenerationOracleTests
             var right = Summary(portRoot, xcom);
             Assert.Contains(left, static line => line.StartsWith("player ", StringComparison.Ordinal));
             Assert.Contains(left, static line => line.StartsWith("kind 1 ", StringComparison.Ordinal));
-            Assert.Empty(Differences(left, right, random));
+            AssertNoDifferences(Differences(left, right, random));
         }
     }
 
