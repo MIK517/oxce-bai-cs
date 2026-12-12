@@ -599,6 +599,14 @@ public sealed class BattleOracleTests
         Assert.Skip($"{BattleOracleRun.SelectionVariable}={pattern} selects {BattleOracleRun.Rows(pattern)} of {BattleOracleRun.Rows(null)} oracle rows; the masks' use is not checked.");
     }
 
+    /// <summary>
+    /// The Phase 7 closure (branch 8 S20, <c>docs/phase-7-status.md</c>): the oracle's agreement is the evidence for "scenario snapshots agree" only with no known disagreement, so the list
+    /// stays empty. A disagreement found later is fixed, or named in this list with its follow-up and the closure record reopened (the plan's disagreement rule).
+    /// </summary>
+    [Fact]
+    public void TheKnownDisagreementListIsEmptyAtThePhase7Closure() =>
+        Assert.Empty(KnownDisagreements);
+
     [Fact]
     public void AKnownDisagreementIsCheckedOnlyInTheScopeOfItsRecord()
     {

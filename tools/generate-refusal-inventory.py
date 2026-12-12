@@ -1,4 +1,4 @@
-"""Generates docs/phase-6-refusal-inventory.md: every reason sentence in the strategic code, by class.
+"""Generates docs/phase-6-refusal-inventory.md: every reason sentence in the strategic and battle code, by class.
 
 A reason sentence is a string literal (plain or interpolated, outside comments) of at least twelve characters that
 contains a space and ends with a period, in src/Oxce.Gameplay, src/Oxce.Savegames or src/Oxce.Extensions. Each is put
@@ -15,21 +15,21 @@ OUTPUT = 'docs/phase-6-refusal-inventory.md'
 LITERAL = re.compile(r'\$?"((?:[^"\\]|\\.){12,}?\.)"')
 
 CLASSES = [
-    ('hold', 'Modal holds and the ended campaign (reference behaviour: the windows and the game over stop time and input)',
+    ('phase8', 'Phase 8 boundaries (options, screens and inventory flows the implementation plan gives to Phase 8)', r'phase 8'),
+    ('hold', 'Modal holds and the ended campaign (reference behaviour: the windows and the game over stop time and input; the port\'s faulted battle, ADR 0038)',
      r'is open|are open|pending|stop the clock|stops the clock|campaign has ended|until it is|answered'),
     ('invariant', 'Internal consistency checks (a stage, provider, recomputation or registration the code itself guarantees)',
      r'not preflighted|changed after|shadow|more than one|could not compile|disagreed|lost ufos|not reserved|did not stop|'
      r'differs from its recomputation|failed after|lost its preflighted|was not'),
-    ('phase7', 'Tactical and battle boundaries (Phase 7)', r'tactical|battle|battlescape'),
     ('bound', 'Port work and range bounds (deterministic limits on forecast work, identities and values the reference leaves unbounded)',
      r'work limit|exceed|supported range|capacity|exhaust|outside the supported|reaches the reference|out of range|outside its range|'
      r'overflow|too many|more soldiers than supported|population limit'),
-    ('action', 'Player command refusals the reference also makes (its states disable or refuse the action)',
+    ('action', 'Player command refusals the reference also makes (its states disable or refuse the action; the session\'s refusals of a battle with no player unit)',
      r'^required |lift is in use|maximum|insufficient|needs two different|one to four|only to its own base|overlap|conflicts with|'
      r'do not fit|not enough|no free|cannot afford|already|is full|no room|limit reached|in use|place the starting base|is hidden|'
      r'no facility at|does not support autosell|signed an alien pact|requires base abandonment|^no |^cannot |not complete|incomplete|'
      r'was not found|is too low|has expired'),
-    ('restriction', 'Named restrictions: strategic transitions and same-tick interactions the port does not run yet (R3-R6 and the other capability boundaries)',
+    ('mark', 'Marks: a tick the forecasts cannot prove runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045',
      r'forecast|ambiguous|shares|may reuse|unsupported|not supported|requires? world simulation|simulation is unavailable|latitude domain|'
      r'namespace|alternatives|guaranteed|bounded|compiler-owned|dormant ufo|reference the same|unavailable world transition|repair|require'),
     ('input', 'Invalid content or save input (the reference throws, crashes or misbehaves; ADR 0036 and earlier decision records hold the choices)',
@@ -93,19 +93,17 @@ OVERRIDES = {
     "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map.": 'input',
     # The AI's start node is set only on units the generator gives an AI module.
     'Battle unit {Id} has no AI module.': 'invariant',
-    # A port boundary owned by Phase 8 (the player's AI turn), not invalid content (branch 6 audit).
-    "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.": 'phase7',
     # An item built by hand and never added to a battle with rules (every real item is bound when created or restored).
     'Item {ItemType} has no bound rule.': 'invariant',
     # Branch 7's reasons, placed by what they are rather than by the words the patterns match (the branch audit): input validation is an action refusal, the permanent pending-outcome hold is a hold,
-    # the equipment move is a named restriction (Phase 8 owns it), and the lost defense's failure event is the reference's own undefined behaviour with no base left (ADR 0044), so it is invalid input, not a restriction.
+    # and the lost defense's failure event is the reference's own undefined behaviour with no base left (ADR 0044), so it is invalid input, not a restriction (the equipment move's
+    # restriction is gone since branch 8 S10 ported it).
     'The battle has no recorded outcome to finish.': 'action',
     'No pending containment decision has this ID.': 'action',
     'The battle is over (its outcome was recorded) and waits for FinishBattle, which runs the debriefing; no other battle command runs and the campaign is not saved until then.': 'hold',
-    "A wounded soldier leaving his craft would move the equipment reserved for him (oxceAlternateCraftEquipmentManagement), which arrives with Phase 8's craft equipment screens.": 'restriction',
     "The mission's failure event would run after the defense of the first base was lost, with the base removed: the reference's event reads the first base of the list, which may be none.": 'input',
     # Phase 7 branch 8 S12's triage of the named restrictions: the generator misfiled save input, extension input, content
-    # checks, state invariants and command refusals the reference also makes. What stays a restriction is given a family below.
+    # checks, state invariants and command refusals the reference also makes. What stayed a restriction was a mark or decided by S20 (below).
     "Missing required mapping '{key}'.": 'input',
     "Missing required string '{key}'.": 'input',
     'Research diary date requires three unsigned values.': 'input',
@@ -150,29 +148,83 @@ OVERRIDES = {
     # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
     'Production rule contains an unsupported negative value.': 'input',
     'Item flight fuel refunds require a positive refuel rate.': 'input',
+    # The Phase 7 closure (branch 8 S20): the restrictions S13-S16 decided rather than marked (ADR 0045, "The strategic scripts
+    # (S13)" and "The rest of S15"): the reference crashes, reads past a table or is undefined there, and the port refuses the
+    # tick with the campaign untouched. "UFO destination" is an invariant of the shadow's execution (a restore gives every UFO
+    # a destination).
+    'Country script requires unsupported binding {binding.Name}.': 'input',
+    'Detection inventory movement requires a nonnull destination.': 'input',
+    'Detection inventory movement requires missing cost {sourceInventory.Id} -> {targetInventory.Id}.': 'input',
+    'Detection script requires missing inventory {DetectionInventoryRole(name)}.': 'input',
+    'Detection script requires unsupported binding {binding.Name}.': 'input',
+    'Price inventory movement requires a nonnull destination.': 'input',
+    'Price inventory movement requires missing cost {source.Id} -> {target.Id}.': 'input',
+    'Price script requires missing inventory {role}.': 'input',
+    'Price script requires unsupported binding {binding.Name}.': 'input',
+    '{caller} random damage requires a null profile or null state.': 'input',
+    'Alien mission wave spawning requires world simulation.': 'input',
+    'Immediate generated mission source identity is ambiguous.': 'input',
+    'Immediate generated mission waves require creation-tick lifecycle forecasts.': 'input',
+    'Mission script requires site or another unavailable world transition.': 'input',
+    'Regional newborn leader followers require flying escort forecasts.': 'input',
+    'UFO mission link requires world simulation.': 'input',
+    'UFO waypoint arrival requires mission simulation.': 'input',
+    'UFO destination requires world simulation.': 'invariant',
+    # The Phase 7 closure (S20): the battle's reasons, which the patterns put in a Phase 7 class until then, placed by what they are.
+    # The reference's own refusals and the states that disable a command: the player's command is refused.
+    'The battle is past its briefing.': 'action',
+    'The first turn starts when the pre-battle inventory closes after the briefing.': 'action',
+    "The inventory opens after the briefing, and in the battle only on X-COM's turn.": 'action',
+    "The inventory primes only before the battle (the right click closes the battle's inventory); the action menu primes in the battle.": 'action',
+    'In the battle only a weapon held in a hand is Shift-unloaded; the reference does nothing.': 'action',
+    'In the battle only a weapon held in a hand takes the quick swap; the reference refuses without a message.': 'action',
+    'The player controls no unit of the battle, so it has no view of it.': 'action',
+    'The session has no battle whose units can be commanded.': 'action',
+    'The attack kind is not one the battle knows (the hit, the throw, the shots, the launch, the mind control, the panic and the use are attacks; priming has its own commands).': 'action',
+    'There is no deployment request to start a battle from.': 'action',
+    # The reference saves only on X-COM's turn and from the first turn on (ADR 0039, ADR 0042): permanent, the reference's behaviour.
+    "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved.": 'action',
+    'A reinforcement wave of the first turn came when the briefing was confirmed; the reference saves only from the first turn on, and a save made now would run the wave again from the reloaded briefing, so the battle is not saved before the first turn starts.': 'action',
+    # A battle holds the campaign until its debriefing, a confirmed landing until its battle starts, and a faulted battle refuses
+    # every command until a save is loaded (ADR 0038).
+    'A battle is in progress; the campaign continues after its debriefing.': 'hold',
+    'A confirmed landing waits for its battle to start.': 'hold',
+    'The battle stopped after an internal error and refuses further commands; load the last save.': 'hold',
+    # Caller invariants of the battle: a state list that ends, a trial copy with its runtime, a command that refuses before it
+    # changes anything, a walk that ends, the rules the runtime binds, units the caller took from the battle.
+    'A battle state did not finish.': 'invariant',
+    "A trial copy needs the battle's runtime.": 'invariant',
+    "The battle's rules are not the campaign's.": 'invariant',
+    "The command was refused with '{refusal.Code}' after it had changed the battle.": 'invariant',
+    "The restored battle does not hold the live battle's items.": 'invariant',
+    'The walk of battle unit {unit.Id} does not end.': 'invariant',
+    'The battle does not know this command.': 'invariant',
+    'The battle has no rules.': 'invariant',
+    'The battle has no rules to see by.': 'invariant',
+    'The battle has no campaign link to read the difficulty from.': 'invariant',
+    'Battle unit {unit.Id} already exists.': 'invariant',
+    'Battle unit {unit.Id} is not in this battle.': 'invariant',
+    'Battle unit {unit.Id} has not started its first turn.': 'invariant',
+    'Battle unit {Id} is not on the map.': 'invariant',
+    'Battle unit {unit.Id} falls but is not on the map.': 'invariant',
+    # Content the battle's generation requires (RuleInventory sections): invalid content, not a restriction.
+    'The rules define no inventory section {id}, which battle generation requires.': 'input',
 }
 
-# The family that owns each named restriction (Phase 7 branch 8 S12; plan rows S13-S18): the first pattern that matches the
-# lowered sentence. Every restriction must match one, so a new one cannot be added without an owner.
-FAMILIES = [
-    ('S17', r'^alien base |^retaliation |immediate hunting retaliation'),
-    ('S13', r'^detection |^price |^country script|^production prices|^production price scripts|^\{caller\} random damage'),
-    ('S16', r'marker|latitude domain|mission site|^direct mission|^landing base|^late hunting|^base objective|^mission operation base|'
-            r'^new base|^ufo site conversion|^crashed ufo'),
-    ('S14', r'production|retargeting requires|item flight fuel'),
-    ('S15', r'^ufo |wave|escort|newborn|^mission script|destroyed craft removal|craft target removal|airborne craft coordinates|'
-            r'auto-patrol|a world mission|globe|^immediate generated mission'),
-    ('S18', r'.'),
-]
-
-
-def family(text):
-    lowered = text.lower()
-    for key, pattern in FAMILIES:
-        if re.search(pattern, lowered):
-            return key
-    raise SystemExit('no family for ' + text)
-
+# The marks (Phase 7 closure, S20): every sentence of the mark class is one of these, so a new sentence the patterns put there
+# needs a decision (a mark with a test that completes and reloads, or an override to its class).
+MARKS = {
+    'Detection scripts are not proven by a forecast.',  # S13, "detection scripts"
+    'Production price scripts are not proven by a forecast.',  # S13
+    'Production and stock forecasts of the UFO retargeting inputs are not proven.',  # S14, "UFO retargeting inputs"
+    'UFO state requires world simulation.',  # S15a, "UFO movement"
+    'Loaded idle escorts require same-tick newborn craft pursuit forecasts.',  # S15e, "UFO waves"
+    'Loaded idle escorts require same-tick newborn waypoint forecasts.',  # S15e, "UFO waves"
+    'New UFO escorts require craft retarget forecasts.',  # S15g, "UFO waves"
+    "A base or site marker's identity can repeat one the forecast does not follow.",  # S16b, S16c
+    "A mission site's research grant can follow a state the forecast does not order.",  # S16d
+    'New base hunting supply waves require a live source forecast.',  # S16d, "UFO waves"
+}
 
 def literals():
     for root in ROOTS:
@@ -198,7 +250,7 @@ def classify(text):
         return OVERRIDES[text]
     lowered = text.lower()
     if ('inventory' in lowered or 'danger zone' in lowered) and ('not ported yet' in lowered or 'turn processing' in lowered):
-        return 'phase7'
+        return 'phase8'
     # Corrupted battle saves (Phase 7 branch 2) are input validation, not a battle boundary.
     if lowered.startswith('battle save '):
         return 'input'
@@ -215,24 +267,23 @@ def render():
     groups = {key: [] for key, _, _ in CLASSES}
     for text in sorted(places):
         groups[classify(text)].append(text)
-    owners = {text: family(text) for text in groups['restriction']}
-    counts = {}
-    for owner in owners.values():
-        counts[owner] = counts.get(owner, 0) + 1
-    lines = ['# Phase 6 refusal inventory', '',
+    for text in groups['mark']:
+        if text not in MARKS:
+            raise SystemExit('no decision for the mark ' + text)
+    for text in sorted(MARKS - set(groups['mark'])):
+        raise SystemExit('a decided mark is not in the mark class: ' + text)
+    lines = ['# Refusal inventory', '',
              'Generated by `tools/generate-refusal-inventory.py` for the Phase 6 closure (branch 6 S9,',
-             '[plan D5](phase-6-campaign-cycle-plan.md#decisions)): every reason sentence in `src/Oxce.Gameplay`,',
-             '`src/Oxce.Savegames` and `src/Oxce.Extensions`, in one class each. The classes and their owners are in',
-             '[Phase 6 status](phase-6-status.md#refusal-inventory). Counts: ' +
-             ', '.join(f'{key} {len(groups[key])}' for key, _, _ in CLASSES) + f'; {len(places)} in all. Owners of the restrictions (branch 8 S12): ' +
-             ', '.join(f'{key} {counts[key]}' for key in sorted(counts)) + '.', '']
+             '[plan D5](phase-6-campaign-cycle-plan.md#decisions)) and kept for the Phase 7 closure (branch 8 S20): every reason',
+             'sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`, in one class each. The classes and',
+             'their owners are in [Phase 7 status](phase-7-status.md#refusal-inventory). Counts: ' +
+             ', '.join(f'{key} {len(groups[key])}' for key, _, _ in CLASSES) + f'; {len(places)} in all.', '']
     for key, title, _ in CLASSES:
         lines += [f'## {title}', '']
         for text in groups[key]:
             first = places[text][0].replace('src/', '')
             more = f' (+{len(places[text]) - 1})' if len(places[text]) > 1 else ''
-            owner = f' — {owners[text]}' if key == 'restriction' else ''
-            lines.append(f'- "{text}" — `{first}`{more}{owner}')
+            lines.append(f'- "{text}" — `{first}`{more}')
         lines.append('')
     return '\n'.join(lines)
 

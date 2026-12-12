@@ -299,13 +299,17 @@ merged: [battle session and UI status](battle-session-ui-status.md). Branch 4 (b
 (PR #81): [battle movement status](battle-movement-status.md). Branch 5 (battle combat) is complete and merged
 (PR #82): [battle combat status](battle-combat-status.md). Branch 6 (battle turns and AI) is complete and merged
 (PR #83): [battle turns and AI status](battle-turns-ai-status.md). Branch 7 (battle outcome) is complete and merged
-(PR #84): [battle outcome status](battle-outcome-status.md). Branch 8 (battle scripts, the corpus and Phase 7 closure) is in
-progress: [battle scripts and corpus status](battle-scripts-corpus-status.md).
+(PR #84): [battle outcome status](battle-outcome-status.md). Branch 8 (battle scripts, the corpus and Phase 7 closure) closes the
+phase ([battle scripts and corpus status](battle-scripts-corpus-status.md)); its branch audit follows the closure. The
+closure's evidence, the refusal inventory's owners and what Phase 8 inherits are in [Phase 7 status](phase-7-status.md).
 
 Phase 7 inherits the Phase 6 named restrictions: every string in the
 [refusal inventory](phase-6-refusal-inventory.md)'s "Named restrictions" and "Tactical and battle boundaries"
 classes (the 4c R3–R6 among them; [Phase 6 status](phase-6-status.md#refusal-inventory)). Its planning slice checks
-them against the battle transitions and retires each through staged ticks or names its remaining owner.
+them against the battle transitions and retires each through staged ticks or names its remaining owner. At the closure none
+is left with a Phase 7 owner: the named restrictions are marks (a tick run on a shadow) or decided refusals of ADR 0045, and
+the battle's own reasons are classified by what they are, eight of them owned by Phase 8
+([Phase 7 status](phase-7-status.md#refusal-inventory)).
 
 Suggested order:
 
@@ -323,6 +327,9 @@ Exit gate:
   deployments can be completed under the compatibility corpus.
 - Scenario snapshots agree on legal actions and rule-driven transitions; individual
   random outcomes and pixels may differ.
+
+Both are met at the closure ([Phase 7 status](phase-7-status.md#exit-gate)); the acceptance play of the alien bases and
+finals is a Phase 8 deliverable (below).
 
 ## Phase 8 — Feature breadth and user experience
 
