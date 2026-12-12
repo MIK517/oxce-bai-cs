@@ -46,6 +46,7 @@
 #include "Engine/Yaml.h"
 #include "Geoscape/GeoscapeState.h"
 #include "Menu/CutsceneState.h"
+#include "Menu/SaveGameState.h"
 #include "Mod/AlienDeployment.h"
 #include "Mod/AlienRace.h"
 #include "Mod/Armor.h"
@@ -665,6 +666,8 @@ bool drive(Game &game, State *&initialised)
 		State *top = states(game).back();
 		if (dynamic_cast<BriefingState*>(top)) { endState = "BriefingState"; return true; }
 		if (dynamic_cast<CutsceneState*>(top)) { endState = "CutsceneState"; return true; }
+		// S19f: an ironman game's ending (BattlescapeState.cpp:3683-3686) pushes its autosave over the cutscene: the save is not written, the cutscene is the end state.
+		if (dynamic_cast<SaveGameState*>(top)) { game.popState(); continue; }
 		if (top != initialised) { initialised = top; top->init(); top->resetAll(); }
 		if (dynamic_cast<NextTurnState*>(top)) { static_cast<NextTurnState*>(top)->close(); continue; }
 		// A message box (a panic, a reinforcement, a bonus, a notice that a unit died or fell unconscious) is dismissed.
@@ -1064,7 +1067,7 @@ std::string optionsRecord()
 	return out.str();
 }
 
-// S19e2: the generation entry. The campaign save holds no battle and the request is the scenario's `generate` line (key=value words): `kind` landing (ConfirmLandingState::btnYesClick,
+// S19e2: the generation entry. The campaign save holds no battle and the request is the scenario's `generate` line (key=value words): `kind` final (ConfirmCydoniaState::btnYesClick, ConfirmCydoniaState.cpp:88-102), landing (ConfirmLandingState::btnYesClick,
 // ConfirmLandingState.cpp:243-305, the craft's destination being the UFO, mission site or alien base) or basedefense (GeoscapeState::handleBaseDefense, GeoscapeState.cpp:3696-3708),
 // `base` (the index in the save's bases), `craftType` and `craft` (the landing craft), `mission` and `globe` (the textures the geoscape looked up,
 // -1 for none), `shade`, `damage` (the UFO's damage percentage), `race` and `custom` (a base defense's race and custom deployment: the attacking UFO is gone from the save by then, the port having consumed it) and `seed` (RNG::setSeed before the generator runs). The record is the generated battle before the briefing.
@@ -1106,6 +1109,24 @@ std::string generatedRecord(Game &game, const std::string &line)
 		bgen.setWorldShade(std::stoi(need("shade")));
 		bgen.setWorldTexture(globeTexture, globeTexture);
 		bgen.setUfoDamagePercentage(std::stoi(need("damage")));
+	}
+	else if (need("kind") == "final")
+	{
+		// S19f: ConfirmCydoniaState::btnYesClick (ConfirmCydoniaState.cpp:88-102): the first final-destination deployment is the mission type and its race the aliens', the craft is set and nothing else (no textures, no shade).
+		Craft *craft = nullptr;
+		for (auto *candidate : *base->getCrafts()) if (candidate->getRules()->getType() == need("craftType") && candidate->getId() == std::stoi(need("craft"))) craft = candidate;
+		if (craft == nullptr) throw std::runtime_error("the final mission's craft is not in the save");
+		for (auto &ad : game.getMod()->getDeploymentsList())
+		{
+			AlienDeployment *deployment = game.getMod()->getDeployment(ad);
+			if (deployment->isFinalDestination())
+			{
+				bgame->setMissionType(ad);
+				bgen.setAlienRace(deployment->getRace());
+				break;
+			}
+		}
+		bgen.setCraft(craft);
 	}
 	else
 	{

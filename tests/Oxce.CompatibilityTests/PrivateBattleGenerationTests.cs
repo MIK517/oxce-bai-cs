@@ -670,16 +670,16 @@ public sealed class PrivateBattleGenerationTests
     /// Runs at the one-day speed for up to 40 days to the first deployment request. The headless player acknowledges
     /// every window, disengages interceptions, holds fire at base defenses and answers Yes to landings; with
     /// <paramref name="dispatch"/> it also sends a manned craft to the first landed or crashed UFO or mission site in
-    /// view while none is out. <paramref name="stage"/> sees the campaign before each dispatch and returns the one to go on with (a staging that replaces it by a restored copy).
+    /// view while none is out. <paramref name="stage"/> sees the campaign before each dispatch and returns the one to go on with (a staging that replaces it by a restored copy); <paramref name="only"/> sends the craft to the first target of that kind.
     /// </summary>
-    internal static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch, Func<CampaignState, CampaignState>? stage = null)
+    internal static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch, Func<CampaignState, CampaignState>? stage = null, WorldTargetKind? only = null)
     {
         const int Limit = 40 * 17280;
         var ticks = 0;
         while (ticks < Limit)
         {
             if (stage is not null) campaign = stage(campaign);
-            if (dispatch) Dispatch(campaign);
+            if (dispatch) Dispatch(campaign, only);
             var result = campaign.Execute(new AdvanceCampaignTime(Math.Min(Limit - ticks, 1440)) { SelectedSpeed = CampaignTimeSpeed.OneDay });
             ticks += result.Events.OfType<CampaignTimeAdvanced>().SingleOrDefault()?.Summary.TickCount ?? 0;
             if (result.Events.OfType<DeploymentRequested>().FirstOrDefault() is { } requested) return (ticks, requested.Request, null);
@@ -715,11 +715,11 @@ public sealed class PrivateBattleGenerationTests
         return (ticks, null, "limit");
     }
 
-    private static void Dispatch(CampaignState campaign)
+    private static void Dispatch(CampaignState campaign, WorldTargetKind? only)
     {
         var world = campaign.GetQuery<ICampaignWorldQuery>()!.QueryWorld();
         if (world.Crafts.Any(static craft => craft.Destination is { Kind: not WorldTargetKind.Base })) return;
-        var target = world.Targets.FirstOrDefault(static target => target.Kind == WorldTargetKind.MissionSite ||
+        var target = only is { } kind ? world.Targets.FirstOrDefault(target => target.Kind == kind) : world.Targets.FirstOrDefault(static target => target.Kind == WorldTargetKind.MissionSite ||
             target.Kind == WorldTargetKind.Ufo && target.Detected && target.Status is "Landed" or "Crashed");
         if (target is null) return;
         foreach (var craft in world.Crafts.Where(static craft => craft.Soldiers > 0 && craft.DispatchUnavailable is null))

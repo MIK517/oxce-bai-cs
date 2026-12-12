@@ -210,7 +210,7 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
     /// The masks of the save after a transition step: the reference's animation frame (the harness's state loop ticks it, the port has no animation), and, once a hit or a flight touched a unit, what the draw decides
     /// (the tiles' fire and smoke, the items' owners and places, the casualties' records, the random seed); a step whose sides diverged (a unit fell in one side only) leaves out the units and the casualties.
     /// </summary>
-    internal static SaveMask[] StepMasks(IReadOnlyList<SaveMask> masks, string step, int touched, bool diverged)
+    internal static SaveMask[] StepMasks(IReadOnlyList<SaveMask> masks, string step, int touched, bool diverged, bool selectionMoved = false)
     {
         var list = new List<SaveMask>(masks) { new("battleGame.animFrame", "the harness's state loop advances the reference's animation frame; the port keeps and writes the loaded value but never advances it") };
         if (step == "endturn")
@@ -229,6 +229,9 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
             list.Add(new("deadSoldiers*", "a casualty's record follows the shot that decided it"));
         }
         if (diverged || step == "endturn") list.Add(new("battleGame.units*", "the sides' units differ by a casualty or a hostile turn"));
+        // S19f: the selected unit is the one a casualty or a panic leaves selected, and a soldier a shot killed in one side only leaves the base's list.
+        if (diverged || step == "endturn" && selectionMoved) list.Add(new("battleGame.selectedUnit", "a casualty or a panic in one side only leaves another unit selected"));
+        if (diverged) list.Add(new("bases[].soldiers*", "a soldier a shot killed in one side only leaves the base's list"));
         return [.. list];
     }
 
@@ -248,8 +251,8 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         var reference = expected.RootElement.GetProperty("transitions");
         var panicked = BattleOracleTests.LoadPanics(expected.RootElement);
         // The units each step touched, as the transitions comparison finds them: their saved fields are a hit's or a flight's draws.
-        var touchedBy = new Dictionary<string, (IReadOnlySet<int> Touched, bool Diverged)>();
-        BattleOracleTests.DifferingTransitions(expected.RootElement.GetProperty("battle"), before, reference, actual.RootElement, panicked, (step, touched, diverged) => touchedBy[step] = (touched, diverged));
+        var touchedBy = new Dictionary<string, (IReadOnlySet<int> Touched, bool Diverged, bool Panicked)>();
+        BattleOracleTests.DifferingTransitions(expected.RootElement.GetProperty("battle"), before, reference, actual.RootElement, panicked, (step, touched, diverged, panicked) => touchedBy[step] = (touched, diverged, panicked));
         var differing = new List<string>();
         var compared = 0;
         foreach (var (one, other) in reference.EnumerateArray().Zip(actual.RootElement.EnumerateArray()))
@@ -262,13 +265,15 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
             compared++;
             // A step the comparison of the records left before it named the touched units: every unit is taken as touched.
             var known = touchedBy.TryGetValue(step, out var seen);
-            var masks = StepMasks(MasksOf(panicked), step, known ? seen.Touched.Count : int.MaxValue, !known || seen.Diverged);
+            var masks = StepMasks(MasksOf(panicked), step, known ? seen.Touched.Count : int.MaxValue, !known || seen.Diverged, !known || seen.Panicked);
             differing.AddRange(Differing(left.GetString()!, right.GetString()!, masks, known ? seen.Touched : null, use).Select(path => $"{step}: {path}"));
         }
         Assert.True(compared > 0, "No step's save was compared.");
         use.Ran("steps");
         AssertSame(differing);
     }
+
+    private static readonly string[] NotDebriefed = ["BriefingState", "CutsceneState"];
 
     [Theory]
     [MemberData(nameof(BattleDebriefOracleTests.Outcomes), MemberType = typeof(BattleDebriefOracleTests))]
@@ -282,7 +287,13 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         var loaded = OxceSaveAdapter.LoadFile(BattleOracleTests.SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
         using var actual = JsonDocument.Parse(BattleDebriefOracleTests.Build(loaded.Campaign, kind, loaded.Source));
         var reference = expected.RootElement.GetProperty("outcome");
-        Assert.True(reference.TryGetProperty("save", out var one), "The oracle's outcome has no save.");
+        // S19f: a mission that goes on to its next stage (a final mission's win) or to an ending cutscene (its abort) ends in no debriefing and so no save after the OK button: the port ends the same way and has none.
+        if (!reference.TryGetProperty("save", out var one))
+        {
+            Assert.Contains(reference.GetProperty("state").GetString(), NotDebriefed);
+            Assert.False(actual.RootElement.TryGetProperty("save", out _), "The port's outcome has a save where the reference's has none.");
+            return;
+        }
         Assert.True(actual.RootElement.TryGetProperty("save", out var other), "The port's outcome has no save.");
         use.Ran("outcome");
         AssertSame(Differing(one.GetString()!, other.GetString()!, [.. MasksOf(BattleOracleTests.LoadPanics(expected.RootElement)), .. OutcomeMasks], null, use));
@@ -334,5 +345,12 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         Assert.Contains("battleGame.units*", StepMasks([], "kneel", 1, true).Select(static mask => mask.Path));
         Assert.Contains("battleGame.nodes*", StepMasks([], "endturn", 0, false).Select(static mask => mask.Path));
         Assert.DoesNotContain("battleGame.nodes*", StepMasks([], "walk", 3, true).Select(static mask => mask.Path));
+        // S19f: a casualty in one side only leaves another unit selected and a soldier out of the base's list; a hostile turn leaves the selection only when a hit differed the morale of a player unit (a panic); neither without.
+        Assert.Contains("bases[].soldiers*", StepMasks([], "walk", 0, true).Select(static mask => mask.Path));
+        Assert.Contains("battleGame.selectedUnit", StepMasks([], "walk", 0, true).Select(static mask => mask.Path));
+        Assert.Contains("battleGame.selectedUnit", StepMasks([], "endturn", 2, false, true).Select(static mask => mask.Path));
+        Assert.DoesNotContain("battleGame.selectedUnit", StepMasks([], "endturn", 2, false).Select(static mask => mask.Path));
+        Assert.DoesNotContain("battleGame.selectedUnit", StepMasks([], "endturn", 0, false).Select(static mask => mask.Path));
+        Assert.DoesNotContain("battleGame.selectedUnit", StepMasks([], "walk", 2, false).Select(static mask => mask.Path));
     }
 }

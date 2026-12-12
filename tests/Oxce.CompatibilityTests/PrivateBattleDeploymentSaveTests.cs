@@ -6,6 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Xunit;
+using LoadedFamily = Oxce.CompatibilityTests.PrivateBattleGenerationTests.LoadedFamily;
 
 namespace Oxce.CompatibilityTests;
 
@@ -20,7 +21,7 @@ namespace Oxce.CompatibilityTests;
 public sealed class PrivateBattleDeploymentSaveTests
 {
     /// <summary>The deployment kinds of the gate this slice covers: how the battle is reached from the corpus save.</summary>
-    internal enum Reach { Landing, Terror, BaseDefense, CrashedLanding }
+    internal enum Reach { Landing, Terror, BaseDefense, CrashedLanding, AlienBase, Final }
 
     /// <summary>A deployment: the corpus family, the early save it starts from, how the request is reached and the name of its battle save; every one debriefs.</summary>
     internal sealed record Deployment(string Family, string Source, Reach Reach, string Name)
@@ -39,6 +40,11 @@ public sealed class PrivateBattleDeploymentSaveTests
         new("vanilla-ufo", "Middle.sav", Reach.BaseDefense, "ufo-base-defense"),
         new("vanilla-tftd", "IronMode.sav", Reach.BaseDefense, "tftd-base-defense"),
         new("modded/rosigma", "Early.sav", Reach.BaseDefense, "rosigma-base-defense"),
+        new("vanilla-tftd", "IronMode.sav", Reach.Landing, "tftd-sunk-ufo-landing"),
+        new("vanilla-ufo", "Begining.sav", Reach.AlienBase, "ufo-alien-base"),
+        new("vanilla-tftd", "Begining.sav", Reach.AlienBase, "tftd-alien-base"),
+        new("vanilla-ufo", "Begining.sav", Reach.Final, "ufo-cydonia"),
+        new("vanilla-tftd", "Begining.sav", Reach.Final, "tftd-tleth"),
     ];
 
     /// <summary>
@@ -90,6 +96,17 @@ public sealed class PrivateBattleDeploymentSaveTests
                 case Reach.BaseDefense:
                     (campaign, request, _) = PrivateBattleGenerationTests.StageBaseAttack(loaded, campaign);
                     break;
+                case Reach.AlienBase:
+                    // A discovered alien base of the first race, a few degrees from the first base, and the first craft with soldiers sent to it: ConfirmLandingState's setAlienBase branch.
+                    var running = campaign;
+                    (_, request, var baseStop) = PrivateBattleGenerationTests.RunToDeployment(campaign, dispatch: true, stage: current => running = AddAlienBase(loaded, current), only: WorldTargetKind.AlienBase);
+                    campaign = running;
+                    Assert.True(request is not null, $"{deployment.Name} stopped without a deployment request: {baseStop}");
+                    Assert.Equal(WorldTargetKind.AlienBase, request.Target.Kind);
+                    break;
+                case Reach.Final:
+                    (campaign, request) = StageFinal(loaded, campaign);
+                    break;
                 case Reach.CrashedLanding:
                     {
                         // Each UFO that lands is crashed where it lies (the same site and deployment) before a craft is sent to it, so the landing's request is a crash recovery as the reference's
@@ -125,9 +142,11 @@ public sealed class PrivateBattleDeploymentSaveTests
                 : throw new InvalidOperationException("The campaign was not loaded by LoadSave.");
             var snapshot = campaign.Capture();
             var pre = OxceSaveAdapter.EmitLoadedCampaign(snapshot, source);
-            var words = $"kind={(deployment.Reach == Reach.BaseDefense ? "basedefense" : "landing")} base={snapshot.Bases.ToList().FindIndex(owner => owner.Id == request.BaseId)} craftType={request.CraftTypeId} craft={request.CraftId} " +
+            var words = $"kind={deployment.Reach switch { Reach.BaseDefense => "basedefense", Reach.Final => "final", _ => "landing" }} base={snapshot.Bases.ToList().FindIndex(owner => owner.Id == request.BaseId)} craftType={request.CraftTypeId} craft={request.CraftId} " +
                 $"race={request.Race} custom={(request.AlienCustomDeploymentId.Length == 0 ? "-" : request.AlienCustomDeploymentId)} mission={request.MissionTexture} globe={request.GlobeTexture} shade={request.Shade} damage={request.UfoDamagePercentage} seed={GenerationSeed}";
             var battle = PrivateBattleGenerationTests.Start(campaign);
+            // The alien bases and the final missions are in no acceptance class: their generated battle reloads here.
+            if (deployment.Reach is Reach.AlienBase or Reach.Final) PrivateBattleGenerationTests.AssertReloads(loaded, campaign, battle);
             entry = new(pre, words, OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), source));
             if (deployment.Reach == Reach.CrashedLanding) { text = ""; return; }
             var context = PrivateBattleGenerationTests.Context(campaign);
@@ -142,6 +161,68 @@ public sealed class PrivateBattleDeploymentSaveTests
             BattleSaveConformance.CheckSave(text);
         });
         return (text ?? throw new InvalidOperationException("No save was generated."), entry!);
+    }
+
+    /// <summary>The first race's alien base (the base deployment <c>STR_ALIEN_BASE_ASSAULT</c>, discovered) three hundredths of a radian east of the first base, added once.</summary>
+    private static CampaignState AddAlienBase(LoadedFamily loaded, CampaignState running)
+    {
+        var snapshot = running.Capture();
+        if (snapshot.World.AlienBases.Count != 0) return running;
+        var owner = snapshot.Bases[0];
+        var race = loaded.Content.RuntimeRules.AlienRaces.Rules[0].Id;
+        var staged = CampaignState.Restore(snapshot with
+        {
+            World = snapshot.World with { AlienBases = [new AlienBaseSnapshot(1, "STR_ALIEN_BASE_ASSAULT", race, owner.Longitude + 0.03, owner.Latitude) { Discovered = true }] },
+        }, loaded.Content, new SplitMix64RandomSource(17));
+        staged.BattleTerrainFiles = loaded.Files;
+        if (PrivateBattleGenerationTests.Sources.TryGetValue(running, out var source)) PrivateBattleGenerationTests.Sources.AddOrUpdate(staged, source);
+        return staged;
+    }
+
+    /// <summary>
+    /// The final mission (SelectDestinationState's Cydonia button, ConfirmCydoniaState): the first base's first craft becomes the first spacecraft, fully fuelled, with the soldiers of the base
+    /// aboard up to its capacity and the research that unlocks the final mission done.
+    /// </summary>
+    private static (CampaignState Campaign, CampaignDeploymentRequest? Request) StageFinal(LoadedFamily loaded, CampaignState campaign)
+    {
+        Assert.Empty(campaign.Execute(new EnterCampaignWorld()).Events.OfType<CampaignActionBlocked>());
+        var rules = loaded.Content.RuntimeRules;
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        var ship = rules.Crafts.Rules.First(static candidate => candidate.Value.Spacecraft);
+        var type = ship.Id;
+        var topic = rules.Research.Rules.First(static research => research.Value.UnlockFinalMission).Id;
+        var old = owner.Crafts[0];
+        var craft = old with
+        {
+            RuleId = type,
+            Logistics = old.Logistics! with
+            {
+                Fuel = ship.Value.FuelMaximum,
+                Status = "STR_READY",
+                Destination = null,
+                Damage = 0,
+                Weapons = [.. Enumerable.Repeat<CraftWeaponSnapshot?>(null, ship.Value.WeaponSlots)],
+            },
+        };
+        var aboard = owner.Soldiers.Take(ship.Value.SoldierCapacity).Select(static soldier => soldier.Id).ToHashSet();
+        var staged = CampaignState.Restore(snapshot with
+        {
+            CompletedResearch = [.. snapshot.CompletedResearch, topic],
+            Bases = [owner with
+            {
+                Crafts = [craft, .. owner.Crafts.Skip(1)],
+                Soldiers = [.. owner.Soldiers.Select(soldier => soldier with
+                {
+                    Personal = soldier.Personal! with { CraftType = aboard.Contains(soldier.Id) ? type : "", CraftId = aboard.Contains(soldier.Id) ? craft.Id : 0 },
+                })],
+            }, .. snapshot.Bases.Skip(1)],
+        }, loaded.Content, new SplitMix64RandomSource(17));
+        staged.BattleTerrainFiles = loaded.Files;
+        if (PrivateBattleGenerationTests.Sources.TryGetValue(campaign, out var source)) PrivateBattleGenerationTests.Sources.AddOrUpdate(staged, source);
+        var events = staged.Execute(new LaunchFinalMission(owner.Id, type, craft.Id)).Events;
+        Assert.DoesNotContain(events, static evt => evt is CampaignActionBlocked);
+        return (staged, events.OfType<DeploymentRequested>().SingleOrDefault()?.Request);
     }
 
     /// <summary>
@@ -177,6 +258,7 @@ public sealed class PrivateBattleDeploymentSaveTests
             {
                 Reach.Landing => PrivateBattleGenerationTests.StagedLandings.ContainsKey(key),
                 Reach.BaseDefense => PrivateBattleGenerationTests.StagedBaseDefenses.ContainsKey(key),
+                Reach.AlienBase or Reach.Final => true, // reloaded by GenerateAll itself
                 Reach.Terror => key == ("modded/rosigma", "Early.sav") && typeof(PrivateBattleGenerationRosigmaEarlyTests).IsPublic,
                 _ => false,
             };

@@ -84,11 +84,14 @@ public sealed class BattleGenerationOracleTests
     /// (<c>kind 2</c>), which of the item sets' types the aliens and civilians carry (<c>foe</c>) or lie on the ground (<c>other</c>) and, when the race has random member sets (<paramref name="randomHostiles"/>), which hostile kinds were
     /// drawn, of which the sides must share one; a race with fixed members must produce the same hostile kinds. Outside the summary the map blocks and the tile data, the places of the units and
     /// items, the aliens' stats and how many of each the range rolled are left out. <c>depth</c> is compared though the generator draws it from its range (<c>RNG::generate(minDepth, maxDepth)</c>):
-    /// the nine deployments' ranges are degenerate, and a deployment with a real range must move it to the drawn lines.
+    /// the ranges of the deployments but <see cref="DepthDrawn"/>'s are degenerate, and a deployment with a real range is named there, which moves its depth to the drawn lines.
     /// </summary>
-    internal static string[] Differences(IReadOnlyList<string> reference, IReadOnlyList<string> port, bool randomHostiles)
+    /// <summary>S19f: the deployments whose depth is drawn from a range (TFTD's sunk UFO site: the terrain's <c>minDepth</c> to <c>maxDepth</c>, <c>setDepth</c>'s <c>RNG::generate</c>), so the two streams draw their own.</summary>
+    internal static readonly HashSet<string> DepthDrawn = ["tftd-sunk-ufo-landing.sav"];
+
+    internal static string[] Differences(IReadOnlyList<string> reference, IReadOnlyList<string> port, bool randomHostiles, bool depthDrawn = false)
     {
-        bool Drawn(string line) => line.StartsWith("other ", StringComparison.Ordinal) || line.StartsWith("foe ", StringComparison.Ordinal) || line.StartsWith("kind 2 ", StringComparison.Ordinal) ||
+        bool Drawn(string line) => depthDrawn && line.StartsWith("depth: ", StringComparison.Ordinal) || line.StartsWith("other ", StringComparison.Ordinal) || line.StartsWith("foe ", StringComparison.Ordinal) || line.StartsWith("kind 2 ", StringComparison.Ordinal) ||
             randomHostiles && line.StartsWith("kind ", StringComparison.Ordinal);
         var found = reference.Except(port).Where(line => !Drawn(line)).Select(static line => "reference only: " + line)
             .Concat(port.Except(reference).Where(line => !Drawn(line)).Select(static line => "port only: " + line)).ToList();
@@ -120,8 +123,9 @@ public sealed class BattleGenerationOracleTests
         var reference = Summary(referenceRoot, xcom);
         var port = Summary(portRoot, xcom);
         Assert.Contains(reference, static line => line.StartsWith("player ", StringComparison.Ordinal));
+        // Every deployment has the stores or the cargo on the inventory tile (the final's staged craft keeps the cargo and vehicles of the corpus craft it converts).
         Assert.Contains(reference, static line => line.StartsWith("xcom ", StringComparison.Ordinal));
-        Assert.Empty(Differences(reference, port, HasRandomMembers(family, entry.Request)));
+        Assert.Empty(Differences(reference, port, HasRandomMembers(family, entry.Request), DepthDrawn.Contains(save)));
     }
 
     [Fact]
@@ -170,6 +174,11 @@ public sealed class BattleGenerationOracleTests
         Assert.Equal(["port only: xcom STR_GRENADE x3", "reference only: xcom STR_GRENADE x4"], Sorted(Differences(reference, With("STR_GRENADE x4", "STR_GRENADE x3"), true)));
         string[] noCommonKind = [.. sameStreams.Where(static line => !line.StartsWith("kind 1 STR_SECTOID", StringComparison.Ordinal))];
         Assert.Equal(["the sides share no hostile kind"], Differences(reference, [.. noCommonKind.Where(static line => !line.StartsWith("kind 1 STR_FLOATER", StringComparison.Ordinal))], true));
+        // The depth is compared unless the deployment draws it from a range.
+        string[] deeper = [.. sameStreams.Append("depth: 2")];
+        string[] shallower = [.. sameStreams.Append("depth: 1")];
+        Assert.Equal(["port only: depth: 1", "reference only: depth: 2"], Sorted(Differences(deeper, shallower, true)));
+        Assert.Empty(Differences(deeper, shallower, true, depthDrawn: true));
         // A race with fixed members makes the hostile kinds a comparison too: the drawn kind of the second side is a difference.
         Assert.Equal(["port only: kind 1 STR_MUTON C", "reference only: kind 1 STR_FLOATER B"], Sorted(Differences(reference, sameStreams, randomHostiles: false)));
     }

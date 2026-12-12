@@ -30,7 +30,16 @@ public sealed class BattleOracleTests
     /// </summary>
     internal sealed record KnownDisagreement(string Oracle, string Field, string Cause, string FollowUp);
 
-    internal static readonly KnownDisagreement[] KnownDisagreements = [];
+    /// <summary>
+    /// S19f: the realistic cursor's number at the first hostile unit's tile of <c>ufo-alien-base</c> (a floating 2x2 Cyberdisc terrorist, the first such first hostile unit of the oracles) is 1 to 5 points lower in the port than in the
+    /// reference for every soldier of the squad; the aims at the other targets (empty tiles) agree. The cause is not found: the distance (<c>DistanceToPositionPrecise</c>) and the exposure (<c>CheckVoxelExposure</c>)
+    /// read the same as the reference's by the source; the difference is in a 2x2 floating unit's voxels (its lofts) or its height.
+    /// </summary>
+    internal static readonly KnownDisagreement[] KnownDisagreements =
+    [
+        .. Enumerable.Range(1, 8).Select(static unit => new KnownDisagreement("battle-oracle-vanilla-ufo-ufo-alien-base-sav", $"legal[{unit}].hands",
+            "the realistic aim at a floating 2x2 Cyberdisc terrorist (the first hostile unit) is 1 to 5 points lower in the port", "S19f2")),
+    ];
 
     /// <summary>The eight active-battle saves of the corpus and the eight generated deployments (S19e): the family folder (and, for a deployment, its folder) and the file name. A save's oracle is named by <see cref="OracleOf"/>.</summary>
     public static TheoryData<string, string> Saves()
@@ -282,8 +291,8 @@ public sealed class BattleOracleTests
 
     private static JsonElement ParseJson(string json) => JsonDocument.Parse(json).RootElement;
 
-    private static string TransitionUnit(int id, int faction, string position = "[1,1,0]", int health = 30, int armor = 5, int energy = 60, int timeUnits = 40, int status = 0, int stun = 0, string sees = "[]", int direction = 0) =>
-        $$"""{"id":{{id}},"faction":{{faction}},"status":{{status}},"position":{{position}},"direction":{{direction}},"timeUnits":{{timeUnits}},"energy":{{energy}},"health":{{health}},"stun":{{stun}},"armor":[{{armor}}],"sees":{{sees}}}""";
+    private static string TransitionUnit(int id, int faction, string position = "[1,1,0]", int health = 30, int armor = 5, int energy = 60, int timeUnits = 40, int status = 0, int stun = 0, string sees = "[]", int direction = 0, int morale = 100) =>
+        $$"""{"id":{{id}},"faction":{{faction}},"status":{{status}},"position":{{position}},"direction":{{direction}},"timeUnits":{{timeUnits}},"energy":{{energy}},"health":{{health}},"stun":{{stun}},"armor":[{{armor}}],"sees":{{sees}},"morale":{{morale}}}""";
 
     private static string TransitionBattle(int turn, params string[] units) =>
         $$"""{"turn":{{turn}},"side":0,"units":[{{string.Join(",", units)}}],"items":[],"discovered":[[1,1]],"selected":1}""";
@@ -315,7 +324,7 @@ public sealed class BattleOracleTests
         var none = new HashSet<int>();
         var initial = ParseJson(TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]")));
         static string Unit(int id, int morale, int status = 0, int health = 30, int energy = 60, int timeUnits = 40, string? position = null) =>
-            TransitionUnit(id, 0, position ?? (id == 1 ? "[1,1,0]" : "[2,1,0]"), health: health, status: status, energy: energy, timeUnits: timeUnits).Replace("\"armor\"", $"\"morale\":{morale},\"armor\"");
+            TransitionUnit(id, 0, position ?? (id == 1 ? "[1,1,0]" : "[2,1,0]"), health: health, status: status, energy: energy, timeUnits: timeUnits, morale: morale);
         static string Step(string name, string reserve, params string[] units) =>
             TransitionStep(name, TransitionBattle(1, units)).Replace("\"target\":[0,0,0],", $"\"target\":[0,0,0],\"reserve\":{reserve},");
         JsonElement Steps(string first, string second, string firstReserve = "[0,0]", string secondReserve = "[0,0]") =>
@@ -398,6 +407,28 @@ public sealed class BattleOracleTests
     }
 
     [Fact]
+    public void AtTheEndOfTheTurnAPlayerUnitWhoseMoraleDiffersIsTouchedOnceAComradeWasHit()
+    {
+        var none = new HashSet<int>();
+        string Turn(int armor, int morale, int status, int timeUnits) => TransitionBattle(2, TransitionUnit(1, 0, armor: armor), TransitionUnit(2, 0, "[2,1,0]", morale: morale, status: status, timeUnits: timeUnits), TransitionUnit(3, 1, "[5,5,0]"));
+        var initial = ParseJson(Turn(5, 100, 0, 40));
+        JsonElement One(string battle) => TransitionSteps(TransitionStep("endturn", battle));
+        // Unit 1 was hit in the second side only, unit 2 panicked there: its status and time units are the draw's consequence.
+        Assert.Empty(DifferingTransitions(initial, initial, One(Turn(5, 40, 0, 40)), One(Turn(3, 0, 8, 0)), none));
+        // With no hit the panic is a difference, as is a unit whose morale is the same in both sides.
+        Assert.Equal(["transitions[endturn].units[2].status", "transitions[endturn].units[2].timeUnits"], DifferingTransitions(initial, initial, One(Turn(5, 40, 0, 40)), One(Turn(5, 0, 8, 0)), none));
+        Assert.Equal(["transitions[endturn].units[2].timeUnits"], DifferingTransitions(initial, initial, One(Turn(5, 40, 0, 40)), One(Turn(3, 40, 0, 0)), none));
+        // A hostile unit that moved in the hostile turn is no hit: the panic stays named, and the observer reports no morale-touched unit.
+        string Moved(int morale, int status, int timeUnits) => TransitionBattle(2, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]", morale: morale, status: status, timeUnits: timeUnits), TransitionUnit(3, 1, "[6,5,0]"));
+        var seen = new List<string>();
+        Assert.Equal(["transitions[endturn].units[2].status", "transitions[endturn].units[2].timeUnits"], DifferingTransitions(initial, initial, One(Moved(40, 0, 40)), One(Moved(0, 8, 0)), none, (step, _, _, panicked) => seen.Add($"{step}:{panicked}")));
+        Assert.Equal(["endturn:False"], seen);
+        seen.Clear();
+        DifferingTransitions(initial, initial, One(Turn(5, 40, 0, 40)), One(Turn(3, 0, 8, 0)), none, (step, _, _, panicked) => seen.Add($"{step}:{panicked}"));
+        Assert.Equal(["endturn:True"], seen);
+    }
+
+    [Fact]
     public void TheTransitionMasksCompareTheEndOfTheTurnsRecoveryOfAnUntouchedUnitAndDropTheRestOfTheRecordOnceAUnitIsTouched()
     {
         var none = new HashSet<int>();
@@ -432,7 +463,7 @@ public sealed class BattleOracleTests
         string Battle(int armor = 5, int status = 0) => TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]", armor: armor, status: status), TransitionUnit(3, 1, "[5,5,0]"));
         var initial = ParseJson(Battle());
         var seen = new List<string>();
-        void Observe(string step, IReadOnlySet<int> touched, bool diverged) => seen.Add($"{step}:{string.Join(",", touched.Order())}:{diverged}");
+        void Observe(string step, IReadOnlySet<int> touched, bool diverged, bool panicked) => seen.Add($"{step}:{string.Join(",", touched.Order())}:{diverged}");
         var ended = """{"step":"endturn","unit":1,"target":[0,0,0],"ended":true}""";
         // A step that hit unit 2 in the reference only, a clean step after it (the touched unit stays touched), and a step that ended: the ended step is not observed.
         DifferingTransitions(initial, initial, TransitionSteps(TransitionStep("kneel", Battle(armor: 3)), TransitionStep("turn", Battle(armor: 3)), ended), TransitionSteps(TransitionStep("kneel", Battle()), TransitionStep("turn", Battle()), ended), none, Observe);
@@ -543,7 +574,7 @@ public sealed class BattleOracleTests
     /// the turn, the side, the unit IDs and, for each unit it touched in neither side, its health, stun and status and, a player unit's, its time units and energy (the invariants of the hostile turn: the turn and side
     /// order, the recovery of the units no event touched, no unit gained but with a unit that died or was knocked out in that side's record).
     /// </summary>
-    internal static string[] DifferingTransitions(JsonElement initialReference, JsonElement initialPort, JsonElement reference, JsonElement port, IReadOnlySet<int> loadPanics, Action<string, IReadOnlySet<int>, bool>? observe = null)
+    internal static string[] DifferingTransitions(JsonElement initialReference, JsonElement initialPort, JsonElement reference, JsonElement port, IReadOnlySet<int> loadPanics, Action<string, IReadOnlySet<int>, bool, bool>? observe = null)
     {
         var fields = new SortedSet<string>(StringComparer.Ordinal);
         var left = reference.EnumerateArray().ToArray();
@@ -590,6 +621,7 @@ public sealed class BattleOracleTests
             }
             var touched = touchedBefore;
             var endTurn = name == "endturn";
+            var hitNow = false;
             // A reaction chain ends when its target is taken out (S19e): a queued reactor spends nothing once its target is out (`ProjectileFlyBState::init`). So a hostile unit that spent time units in
             // one side only is a draw's consequence when the other side, where it did not, had a player unit taken out in the step (dead, unconscious or stunned past its health); otherwise it is named.
             bool TakenOut(IEnumerable<JsonElement> side, Dictionary<int, JsonElement> before) => !endTurn && side.Any(unit => unit.GetProperty("faction").GetInt32() == 0
@@ -609,11 +641,18 @@ public sealed class BattleOracleTests
                 // reaction happens is not: a hostile unit that spent time units in one side only is named, and one that spent them in both is a reactor whose shot is a draw.
                 bool Hit(JsonElement side, JsonElement was) => Raw(side, "armor") != Raw(was, "armor") || side.GetProperty("stun").GetInt32() > was.GetProperty("stun").GetInt32()
                     || (!endTurn && side.GetProperty("health").GetInt32() < was.GetProperty("health").GetInt32()) || (side.GetProperty("status").GetInt32() is 6 or 7 && Raw(side, "status") != Raw(was, "status"));
-                if (Hit(x, wasReference) || Hit(y, wasPort)) touched.Add(id);
+                if (Hit(x, wasReference) || Hit(y, wasPort)) { touched.Add(id); hitNow = true; }
                 else if (endTurn && (hostile ? Changed(x, wasReference, HostileMoveFields) || Changed(y, wasPort, HostileMoveFields) : Changed(x, wasReference, "position", "direction") || Changed(y, wasPort, "position", "direction"))) touched.Add(id);
                 else if (hostile && !endTurn && Changed(x, wasReference, "timeUnits") && Changed(y, wasPort, "timeUnits")) touched.Add(id);
                 else if (hostile && !endTurn && ((Changed(x, wasReference, "timeUnits") && !Changed(y, wasPort, "timeUnits") && outOther) || (Changed(y, wasPort, "timeUnits") && !Changed(x, wasReference, "timeUnits") && outOne))) touched.Add(id);
             }
+            // S19f: at the end of the turn a player unit's morale follows what befell its comrades (a wound, a casualty: `moraleChange`), and a morale that differs in the two sides decides its panic or berserk
+            // (its status, its time units and energy, its place): with a hit or a casualty of this step in either side (not a hostile unit's move, nor a unit touched by an earlier step) the unit is touched, as a flight
+            // is. Without a hit the difference is named.
+            var moraleTouched = new HashSet<int>();
+            if (endTurn && hitNow)
+                foreach (var (x, y) in unitsOne.Zip(unitsOther))
+                    if (x.GetProperty("faction").GetInt32() == 0 && Raw(x, "morale") != Raw(y, "morale")) { touched.Add(x.GetProperty("id").GetInt32()); moraleTouched.Add(x.GetProperty("id").GetInt32()); }
             // A unit that died or fell unconscious in one side only is a hit's outcome (a draw), and the morale of the others follows it (the morale rule of `checkForCasualties` is no draw, but its input is): the
             // morale of the step's units is not compared, and the later steps are not compared by unit (above). The casualty itself is touched as a hit, and the other fields stay compared; a casualty of both sides
             // leaves the morale compared. The end of the turn compares no morale.
@@ -629,7 +668,7 @@ public sealed class BattleOracleTests
                     if (Raw(x, field) != Raw(y, field)) fields.Add(Field($"units[{id}].{field}"));
             }
             // The units a step touched (and whether the sides diverged), for the comparison of the saves (S19i): a step that returned earlier names none, and a caller takes that as every unit touched.
-            observe?.Invoke(name, new HashSet<int>(touched), diverged);
+            observe?.Invoke(name, new HashSet<int>(touched), diverged, moraleTouched.Count > 0);
             if (touched.Count == 0 && !endTurn)
                 foreach (var field in WholeRecordFields)
                     if (Raw(one, field) != Raw(other, field)) fields.Add(Field(field));

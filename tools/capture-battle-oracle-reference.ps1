@@ -83,7 +83,7 @@ Invoke-Cl $linkResponse 'Harness link' "/link /LIBPATH:`"$reference\deps\lib\x64
 Get-ChildItem -LiteralPath "$reference\deps\lib\x64" -Filter *.dll | Copy-Item -Destination $work -Force
 if ($BuildOnly) { Write-Output $exe; return }
 
-# The corpus: the eight active-battle saves and the eight deployments' saves the port generated (S19e: PrivateBattleDeploymentSaveTests; the family's master and add-on mods are the save header's `mods`).
+# The corpus: the eight active-battle saves and the thirteen deployments' saves the port generated (S19e: PrivateBattleDeploymentSaveTests; the family's master and add-on mods are the save header's `mods`).
 $saves = Join-Path $repository 'fixtures/private/saves'
 $overrides = @('battleXcomSpeed: 1', 'battleAlienSpeed: 1', 'skipNextTurnScreen: true', 'displayWidth: 640', 'displayHeight: 400', 'geoscapeScale: 0', 'battlescapeScale: 0', 'battleAutoEnd: false')
 $overrideKeys = @($overrides | ForEach-Object { $_.Split(':')[0] }) + 'oxceRecommendedOptionsWereSet'
@@ -111,8 +111,8 @@ function Find-ModMetadata([string]$Id) {
 $files = Get-ChildItem -LiteralPath $saves -Recurse -File | Where-Object { $_.Directory.Name -in 'battlescape', 'deployments', 'generation' -and $_.Extension -in '.sav', '.asav' } |
     Sort-Object { $_.FullName.Replace('\', '/') }
 if (@($files | Where-Object { $_.Directory.Name -eq 'battlescape' }).Count -ne 8) { throw 'Expected eight active-battle saves.' }
-if (@($files | Where-Object { $_.Directory.Name -eq 'deployments' }).Count -ne 8) { throw 'Expected eight deployment saves (run PrivateBattleDeploymentSaveTests with OXCE_WRITE_DEPLOYMENT_SAVES=1).' }
-if (@($files | Where-Object { $_.Directory.Name -eq 'generation' }).Count -ne 9) { throw 'Expected nine generation saves (run PrivateBattleDeploymentSaveTests with OXCE_WRITE_DEPLOYMENT_SAVES=1).' }
+if (@($files | Where-Object { $_.Directory.Name -eq 'deployments' }).Count -ne 13) { throw 'Expected thirteen deployment saves (run PrivateBattleDeploymentSaveTests with OXCE_WRITE_DEPLOYMENT_SAVES=1).' }
+if (@($files | Where-Object { $_.Directory.Name -eq 'generation' }).Count -ne 14) { throw 'Expected fourteen generation saves (run PrivateBattleDeploymentSaveTests with OXCE_WRITE_DEPLOYMENT_SAVES=1).' }
 foreach ($file in $files | Where-Object { $_.Directory.Name -eq 'generation' }) { if (-not [IO.File]::Exists("$($file.FullName).generate")) { throw "$($file.Name) has no .generate request." } }
 foreach ($file in $files) {
     $relative = [IO.Path]::GetRelativePath($saves, $file.FullName).Replace('\', '/')
