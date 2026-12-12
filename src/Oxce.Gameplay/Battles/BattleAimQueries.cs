@@ -328,7 +328,8 @@ internal sealed partial class BattleState
         {
             cursor.Target = target;
             var origin = sight.OriginVoxel(cursor);
-            var targetVoxel = sight.AdjustTargetVoxelFromTileType(origin, targetTile, shooter);
+            // getOriginVoxel has moved the action's target to the tile of the centre of the unit on it (a 2x2 unit's, one tile down and across), and the reference takes its tile after that call.
+            var targetVoxel = sight.AdjustTargetVoxelFromTileType(origin, Map.TileIndex(cursor.Target), shooter);
             // (Position::distance is a float, and the difference truncates into an int.)
             distanceVoxels = (int)((float)Math.Sqrt(VoxelDistanceSquared(origin, targetVoxel)) - shooter.RadiusVoxels(RequiredRules));
         }

@@ -432,6 +432,31 @@ public sealed class BattleRealisticCursorTests
     }
 
     [Fact]
+    public void AnUnseenUnitOfSizeTwoIsAimedAtThroughTheTileOfItsCentreAfterTheOriginMovedTheTarget()
+    {
+        // Map::drawTerrain takes the target tile after getOriginVoxel, which moved the action's target to the tile of the centre of the unit on it: a 2x2 unit the player has not seen at (15, 10)
+        // is aimed at as the empty tile (16, 11) (S19f2: the Cyberdisc of ufo-alien-base). A post on that tile makes the voxel differ from the floor of (15, 10).
+        var (arena, _, _) = BattleLineOfFireTests.Armed(gun: "accuracyAimed: 100\ntuAimed: 30\ndropoff: 10\naimRange: 3", more: BigAlien());
+        arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = true, RealisticCoverEfficiency = 3 };
+        arena.Put(16, 11, 0, BattleTilePart.ObjectPart, BattleSightTests.Post);
+        arena.Forget();
+        var gun = GunOf(arena);
+        Assert.False(arena.Alien.IsVisibleToPlayer(arena.Rules));
+        var sight = arena.Battle.Sight();
+        var action = new BattleAimAction(arena.Soldier, BattleActionType.AimedShot, gun, new BattlePosition(15, 10, 0));
+        var origin = sight.OriginVoxel(action);
+        Assert.Equal(new BattlePosition(16, 11, 0), action.Target);
+        var voxel = sight.AdjustTargetVoxelFromTileType(origin, arena.Tile(16, 11), arena.Soldier);
+        Assert.NotEqual(voxel, sight.AdjustTargetVoxelFromTileType(origin, arena.Tile(15, 10), arena.Soldier));
+        var dx = origin.X - voxel.X;
+        var dy = origin.Y - voxel.Y;
+        var dz = origin.Z - voxel.Z;
+        var distance = (int)((float)Math.Sqrt(dx * dx + dy * dy + dz * dz) - arena.Soldier.RadiusVoxels(arena.Rules)) / 16.0;
+        var accuracy = Round(arena.Battle.FiringAccuracy(arena.Soldier, gun, BattleActionType.AimedShot) - Math.Max(distance - 3, 0) * 10);
+        Assert.Equal(accuracy, Aim(arena, gun).Accuracy);
+    }
+
+    [Fact]
     public void ANoLineOfSightPenaltyMultipliesTheAccuracyOfATileOutOfSight()
     {
         // The penalty is a double multiplication (an odd accuracy times 0.5 rounds up), applied to an empty tile behind a wall and not to one in the open.

@@ -336,6 +336,11 @@ Deliverables:
   strategy, and migration documentation.
 - The user folder's `mods` folder (scanned for mods) and log file, which the reference creates beside `options.cfg`
   (`Options.cpp:1264-1268`, `:956-957`, `:905`); Phase 7 resolves the folder only (ADR 0046).
+- The acceptance play of the alien base and final deployments: a staged acceptance class per UFO and TFTD
+  alien base and final (`PrivateBattleDeploymentSaveTests.StageStrategic`), played for ten turns with a
+  reload after each like the other deployments' classes. Phase 7 generates, reloads and compares them with
+  the reference oracle only (`docs/battle-scripts-corpus-status.md`, "S19f2"; maintainer's decision
+  2026-12-12).
 - Close every remaining rule, script, asset, save, and gameplay matrix entry.
 
 ## Phase 9 — Compatibility hardening and release

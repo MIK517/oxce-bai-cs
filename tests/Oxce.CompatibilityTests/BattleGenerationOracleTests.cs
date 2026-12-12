@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Text.Json;
+using Oxce.Core.Random;
 using Oxce.Formats.Yaml;
+using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Xunit;
 
@@ -101,7 +104,7 @@ public sealed class BattleGenerationOracleTests
     }
 
     /// <summary>Whether the request's race (or its underwater variant) has random member sets: <c>AlienRace::getMember</c> then draws each rank's unit.</summary>
-    private static bool HasRandomMembers(string family, string request)
+    internal static bool HasRandomMembers(string family, string request)
     {
         var race = request.Split(' ').Single(static word => word.StartsWith("race=", StringComparison.Ordinal))["race=".Length..];
         var random = false;
@@ -126,6 +129,55 @@ public sealed class BattleGenerationOracleTests
         // Every deployment has the stores or the cargo on the inventory tile (the final's staged craft keeps the cargo and vehicles of the corpus craft it converts).
         Assert.Contains(reference, static line => line.StartsWith("xcom ", StringComparison.Ordinal));
         Assert.Empty(Differences(reference, port, HasRandomMembers(family, entry.Request), DepthDrawn.Contains(save)));
+    }
+
+    public static TheoryData<string, string> Finals()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var deployment in PrivateBattleDeploymentSaveTests.Deployments.Where(static candidate => candidate.Reach == PrivateBattleDeploymentSaveTests.Reach.Final)) data.Add(deployment.Family, deployment.Save);
+        return data;
+    }
+
+    /// <summary>
+    /// S19f2b: the win of a final mission's first stage goes on to its next stage (<c>BattlescapeState::finishBattle</c>: <c>nextStage</c> then the briefing). The harness's save at that briefing is compared with the port's
+    /// next stage as the first stage's generation is (<see cref="Summary"/>, <see cref="Differences"/>: the units and items X-COM brought, the kinds of the others), and the last stage's win, with its objectives destroyed, ends
+    /// the campaign on its cutscene with the ending won in both (<c>outcome.final</c>, which <c>BattleDebriefOracleTests.TheOutcomeEqualsTheOracleExceptWhereAKnownDisagreementNamesIt</c> also compares field by field).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Finals))]
+    public void TheNextStageOfAFinalIsGeneratedAsTheReferenceGeneratesItAndTheLastStageEndsTheCampaign(string family, string save)
+    {
+        var deployment = PrivateBattleDeploymentSaveTests.Deployments.Single(candidate => candidate.Family == family && candidate.Save == save);
+        var oracle = BattleDebriefOracleTests.OracleOf(family, save, "win");
+        using var expected = TestFixtures.ReadVerifiedExpected(oracle, privateOracle: true);
+        var scenario = BattleOracleTests.ScenarioOf(oracle);
+        var (content, loadOptions) = BattleOracleTests.PrivateContent(family);
+        var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
+        var loaded = OxceSaveAdapter.LoadFile(BattleOracleTests.SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
+        using var actual = JsonDocument.Parse(BattleDebriefOracleTests.Build(loaded.Campaign, "win", loaded.Source));
+        var reference = expected.RootElement.GetProperty("outcome");
+        Assert.Equal("BriefingState", reference.GetProperty("state").GetString());
+        // The last stage ends the campaign on its win cutscene in the reference; the port ends the same way.
+        static (string?, int, bool) Ending(JsonElement final) => (final.GetProperty("state").GetString(), final.GetProperty("ending").GetInt32(), final.GetProperty("ended").GetBoolean());
+        Assert.Equal(("CutsceneState", 1, true), Ending(reference.GetProperty("final")));
+        Assert.Equal(Ending(reference.GetProperty("final")), Ending(actual.RootElement.GetProperty("final")));
+        // Every stage after the first (the next stage and the later ones: T'leth has two) is compared at its briefing; both sides reach the same number of them.
+        var referenceStages = new[] { reference.GetProperty("next") }.Concat(reference.GetProperty("later").EnumerateArray()).Select(static stage => stage.GetProperty("save").GetString()!).ToArray();
+        var portStages = new[] { actual.RootElement.GetProperty("next") }.Concat(actual.RootElement.GetProperty("later").EnumerateArray()).Select(static stage => stage.GetProperty("save").GetString()!).ToArray();
+        Assert.Equal(referenceStages.Length, portStages.Length);
+        Assert.Equal(family == "vanilla-tftd" ? 2 : 1, referenceStages.Length);
+        var xcom = XcomTypes(File.ReadAllText(PrivateBattleDeploymentSaveTests.GenerationPath(deployment)));
+        var random = HasRandomMembers(family, File.ReadAllText(PrivateBattleDeploymentSaveTests.GenerationPath(deployment) + ".generate"));
+        for (var index = 0; index < referenceStages.Length; ++index)
+        {
+            var referenceRoot = YamlCompatibilityReader.Parse(referenceStages[index], "oracle.sav").Documents[0].Root;
+            var portRoot = YamlCompatibilityReader.Parse(portStages[index], "port.sav").Documents[1].Root;
+            var left = Summary(referenceRoot, xcom);
+            var right = Summary(portRoot, xcom);
+            Assert.Contains(left, static line => line.StartsWith("player ", StringComparison.Ordinal));
+            Assert.Contains(left, static line => line.StartsWith("kind 1 ", StringComparison.Ordinal));
+            Assert.Empty(Differences(left, right, random));
+        }
     }
 
     [Fact]

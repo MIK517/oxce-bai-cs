@@ -27,6 +27,7 @@
 #include "Battlescape/BattlescapeGame.h"
 #include "Battlescape/BattlescapeState.h"
 #include "Battlescape/BriefingState.h"
+#include "Battlescape/InventoryState.h"
 #include "Battlescape/ConfirmEndMissionState.h"
 #include "Battlescape/InfoboxState.h"
 #include "Battlescape/InfoboxOKState.h"
@@ -670,6 +671,8 @@ bool drive(Game &game, State *&initialised)
 		if (dynamic_cast<SaveGameState*>(top)) { game.popState(); continue; }
 		if (top != initialised) { initialised = top; top->init(); top->resetAll(); }
 		if (dynamic_cast<NextTurnState*>(top)) { static_cast<NextTurnState*>(top)->close(); continue; }
+		// S19f2b: the pre-battle inventory of a next stage (BriefingState::btnOkClick pushes it over the first NextTurnState): its OK button starts the first turn (SavedBattleGame::startFirstTurn).
+		if (dynamic_cast<InventoryState*>(top)) { static_cast<InventoryState*>(top)->btnOkClick(nullptr); continue; }
 		// A message box (a panic, a reinforcement, a bonus, a notice that a unit died or fell unconscious) is dismissed.
 		if (dynamic_cast<InfoboxState*>(top) || dynamic_cast<InfoboxOKState*>(top)) { game.popState(); continue; }
 		if (dynamic_cast<DebriefingState*>(top)) { endState = "DebriefingState"; return true; }
@@ -1027,6 +1030,49 @@ std::string outcomeRecord(Game &game, SavedBattleGame *battle, const std::string
 			out << ",\"debriefing\":" << debriefingRecord(game, debriefing);
 			debriefing->btnOkClick(nullptr);
 			out << ",\"campaign\":" << campaignRecord(game) << ",\"save\":" << saveText(game);
+		}
+		else if (endState == "BriefingState" && kind == "win")
+		{
+			// S19f2b: the win went on to the next stage, which BattlescapeState::finishBattle has generated (`bgen.nextStage()`, BattlescapeState.cpp:3607-3615): its save at the briefing (`next`), then each stage's first turn (the briefing's
+			// and the inventory's OK buttons) and the same forced win, with the stage's objectives destroyed when it is a destroy mission (a destroy mission ends only so: NextTurnState.cpp:549, BattlescapeGame.cpp:709), until a stage does not
+			// go on to another (T'leth has three): the saves of the later stages at their briefings are `later`, and `final` is how the last ended, which a win cutscene ends on the campaign's ending (BattlescapeState.cpp:3672-3677).
+			out << ",\"next\":{\"save\":" << saveText(game) << "}";
+			std::ostringstream later;
+			bool stageEnded = true;
+			for (int stages = 0; stages < 6; ++stages)
+			{
+				static_cast<BriefingState*>(states(game).back())->btnOkClick(nullptr);
+				endState = "";
+				if (drive(game, initialised)) throw std::runtime_error("the next stage ended before its first turn: " + endState);
+				SavedBattleGame *stage = game.getSavedGame()->getSavedBattle();
+				for (auto *item : *stage->getItems()) if (item->getFuseTimer() >= 0) item->setFuseTimer(-1);
+				BattleUnit *actor = nullptr;
+				std::vector<BattleUnit*> staged = *stage->getUnits();
+				std::sort(staged.begin(), staged.end(), [](BattleUnit *a, BattleUnit *b) { return a->getId() < b->getId(); });
+				for (auto *unit : staged)
+				{
+					if (unit->isOut() || unit->getPosition().x < 0) continue;
+					if (unit->getFaction() == FACTION_HOSTILE) { unit->instaKill(); unit->killedBy(FACTION_PLAYER); }
+					else if (unit->getFaction() == FACTION_PLAYER && !actor) actor = unit;
+				}
+				if (!actor) throw std::runtime_error("no unit of the player's faction in play in the next stage");
+				if (stage->getObjectiveType() == MUST_DESTROY)
+				{
+					for (int count = 0; !stage->allObjectivesDestroyed(); ++count)
+					{
+						if (count > 1000) throw std::runtime_error("the next stage has no objectives to destroy");
+						stage->addDestroyedObjective();
+					}
+				}
+				stage->setSelectedUnit(actor);
+				stage->getBattleGame()->requestEndTurn(false);
+				endState = "";
+				stageEnded = drive(game, initialised);
+				if (!stageEnded || endState != "BriefingState") break;
+				later << (later.tellp() > 0 ? "," : "") << "{\"save\":" << saveText(game) << "}";
+			}
+			out << ",\"later\":[" << later.str() << "]";
+			out << ",\"final\":{\"ended\":" << (stageEnded ? "true" : "false") << ",\"state\":" << quote(endState) << ",\"ending\":" << (int)game.getSavedGame()->getEnding() << "}";
 		}
 	}
 	out << "}";

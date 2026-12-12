@@ -96,16 +96,8 @@ public sealed class PrivateBattleDeploymentSaveTests
                 case Reach.BaseDefense:
                     (campaign, request, _) = PrivateBattleGenerationTests.StageBaseAttack(loaded, campaign);
                     break;
-                case Reach.AlienBase:
-                    // A discovered alien base of the first race, a few degrees from the first base, and the first craft with soldiers sent to it: ConfirmLandingState's setAlienBase branch.
-                    var running = campaign;
-                    (_, request, var baseStop) = PrivateBattleGenerationTests.RunToDeployment(campaign, dispatch: true, stage: current => running = AddAlienBase(loaded, current), only: WorldTargetKind.AlienBase);
-                    campaign = running;
-                    Assert.True(request is not null, $"{deployment.Name} stopped without a deployment request: {baseStop}");
-                    Assert.Equal(WorldTargetKind.AlienBase, request.Target.Kind);
-                    break;
-                case Reach.Final:
-                    (campaign, request) = StageFinal(loaded, campaign);
+                case Reach.AlienBase or Reach.Final:
+                    (campaign, request) = StageStrategic(loaded, deployment, campaign);
                     break;
                 case Reach.CrashedLanding:
                     {
@@ -163,16 +155,44 @@ public sealed class PrivateBattleDeploymentSaveTests
         return (text ?? throw new InvalidOperationException("No save was generated."), entry!);
     }
 
+    /// <summary>
+    /// How an alien base assault or a final mission is reached from the corpus campaign <paramref name="campaign"/>: a discovered alien base of the first race, a few degrees from the first base, and the first craft with
+    /// soldiers sent to it (ConfirmLandingState's setAlienBase branch), or the first spacecraft launched at Cydonia or T'leth (<see cref="StageFinal"/>).
+    /// </summary>
+    internal static (CampaignState Campaign, CampaignDeploymentRequest Request) StageStrategic(LoadedFamily loaded, Deployment deployment, CampaignState campaign)
+    {
+        CampaignDeploymentRequest? request;
+        if (deployment.Reach == Reach.AlienBase)
+        {
+            var running = campaign;
+            (_, request, var baseStop) = PrivateBattleGenerationTests.RunToDeployment(campaign, dispatch: true, stage: current => running = AddAlienBase(loaded, current), only: WorldTargetKind.AlienBase);
+            campaign = running;
+            Assert.True(request is not null, $"{deployment.Name} stopped without a deployment request: {baseStop}");
+            Assert.Equal(WorldTargetKind.AlienBase, request.Target.Kind);
+            // The staged base took the counter's ID (the corpus save has no counter, so the first alien base of the game is 1 and the counter 2 after it, as AlienMission::spawnAlienBase's SavedGame::getId leaves it).
+            Assert.Equal(2, campaign.Capture().NextIds["STR_ALIEN_BASE"]);
+        }
+        else
+        {
+            Assert.Equal(Reach.Final, deployment.Reach);
+            (campaign, request) = StageFinal(loaded, campaign);
+        }
+        Assert.NotNull(request);
+        return (campaign, request);
+    }
+
     /// <summary>The first race's alien base (the base deployment <c>STR_ALIEN_BASE_ASSAULT</c>, discovered) three hundredths of a radian east of the first base, added once.</summary>
-    private static CampaignState AddAlienBase(LoadedFamily loaded, CampaignState running)
+    internal static CampaignState AddAlienBase(LoadedFamily loaded, CampaignState running)
     {
         var snapshot = running.Capture();
         if (snapshot.World.AlienBases.Count != 0) return running;
         var owner = snapshot.Bases[0];
         var race = loaded.Content.RuntimeRules.AlienRaces.Rules[0].Id;
-        var staged = CampaignState.Restore(snapshot with
+        // AlienMission::spawnAlienBase takes the base's ID from SavedGame::getId of the deployment's marker (STR_ALIEN_BASE): the counter's value, or 1 with no counter, and the counter one past it.
+        var id = snapshot.NextIds.TryGetValue("STR_ALIEN_BASE", out var next) ? next : 1;
+        var staged = CampaignState.Restore(snapshot.WithNextId("STR_ALIEN_BASE", id + 1) with
         {
-            World = snapshot.World with { AlienBases = [new AlienBaseSnapshot(1, "STR_ALIEN_BASE_ASSAULT", race, owner.Longitude + 0.03, owner.Latitude) { Discovered = true }] },
+            World = snapshot.World with { AlienBases = [new AlienBaseSnapshot(id, "STR_ALIEN_BASE_ASSAULT", race, owner.Longitude + 0.03, owner.Latitude) { Discovered = true }] },
         }, loaded.Content, new SplitMix64RandomSource(17));
         staged.BattleTerrainFiles = loaded.Files;
         if (PrivateBattleGenerationTests.Sources.TryGetValue(running, out var source)) PrivateBattleGenerationTests.Sources.AddOrUpdate(staged, source);
@@ -183,7 +203,7 @@ public sealed class PrivateBattleDeploymentSaveTests
     /// The final mission (SelectDestinationState's Cydonia button, ConfirmCydoniaState): the first base's first craft becomes the first spacecraft, fully fuelled, with the soldiers of the base
     /// aboard up to its capacity and the research that unlocks the final mission done.
     /// </summary>
-    private static (CampaignState Campaign, CampaignDeploymentRequest? Request) StageFinal(LoadedFamily loaded, CampaignState campaign)
+    internal static (CampaignState Campaign, CampaignDeploymentRequest? Request) StageFinal(LoadedFamily loaded, CampaignState campaign)
     {
         Assert.Empty(campaign.Execute(new EnterCampaignWorld()).Events.OfType<CampaignActionBlocked>());
         var rules = loaded.Content.RuntimeRules;
@@ -258,7 +278,7 @@ public sealed class PrivateBattleDeploymentSaveTests
             {
                 Reach.Landing => PrivateBattleGenerationTests.StagedLandings.ContainsKey(key),
                 Reach.BaseDefense => PrivateBattleGenerationTests.StagedBaseDefenses.ContainsKey(key),
-                Reach.AlienBase or Reach.Final => true, // reloaded by GenerateAll itself
+                Reach.AlienBase or Reach.Final => true, // reloaded by GenerateAll itself and by the reference oracle's own load of the saves (Phase 8 owns the acceptance play: docs/implementation-plan.md's Phase 8 deliverables, and the status record's "S19f2")
                 Reach.Terror => key == ("modded/rosigma", "Early.sav") && typeof(PrivateBattleGenerationRosigmaEarlyTests).IsPublic,
                 _ => false,
             };

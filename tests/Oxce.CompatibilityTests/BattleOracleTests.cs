@@ -31,14 +31,10 @@ public sealed class BattleOracleTests
     internal sealed record KnownDisagreement(string Oracle, string Field, string Cause, string FollowUp);
 
     /// <summary>
-    /// S19f: the realistic cursor's number at the first hostile unit's tile of <c>ufo-alien-base</c> (a floating 2x2 Cyberdisc terrorist, the first such first hostile unit of the oracles) is 1 to 5 points lower in the port than in the
-    /// reference for every soldier of the squad; the aims at the other targets (empty tiles) agree. The cause is not found: the distance (<c>DistanceToPositionPrecise</c>) and the exposure (<c>CheckVoxelExposure</c>)
-    /// read the same as the reference's by the source; the difference is in a 2x2 floating unit's voxels (its lofts) or its height.
+    /// The list is empty since S19f2 (the realistic cursor at an unseen 2x2 unit took its target tile before <c>getOriginVoxel</c> moved the target, as <c>Map::drawTerrain</c> takes it after); S20 requires it empty.
     /// </summary>
     internal static readonly KnownDisagreement[] KnownDisagreements =
     [
-        .. Enumerable.Range(1, 8).Select(static unit => new KnownDisagreement("battle-oracle-vanilla-ufo-ufo-alien-base-sav", $"legal[{unit}].hands",
-            "the realistic aim at a floating 2x2 Cyberdisc terrorist (the first hostile unit) is 1 to 5 points lower in the port", "S19f2")),
     ];
 
     /// <summary>The eight active-battle saves of the corpus and the eight generated deployments (S19e): the family folder (and, for a deployment, its folder) and the file name. A save's oracle is named by <see cref="OracleOf"/>.</summary>

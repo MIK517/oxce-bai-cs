@@ -290,13 +290,30 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         // S19f: a mission that goes on to its next stage (a final mission's win) or to an ending cutscene (its abort) ends in no debriefing and so no save after the OK button: the port ends the same way and has none.
         if (!reference.TryGetProperty("save", out var one))
         {
-            Assert.Contains(reference.GetProperty("state").GetString(), NotDebriefed);
-            Assert.False(actual.RootElement.TryGetProperty("save", out _), "The port's outcome has a save where the reference's has none.");
+            AssertNoSaveOnBothSides(reference, actual.RootElement);
             return;
         }
         Assert.True(actual.RootElement.TryGetProperty("save", out var other), "The port's outcome has no save.");
         use.Ran("outcome");
         AssertSame(Differing(one.GetString()!, other.GetString()!, [.. MasksOf(BattleOracleTests.LoadPanics(expected.RootElement)), .. OutcomeMasks], null, use));
+    }
+
+    /// <summary>A reference outcome with no save must be a mission that goes on to a next stage or an ending cutscene (<see cref="NotDebriefed"/>), and the port's outcome has none either.</summary>
+    internal static void AssertNoSaveOnBothSides(JsonElement reference, JsonElement port)
+    {
+        Assert.Contains(reference.GetProperty("state").GetString(), NotDebriefed);
+        Assert.False(port.TryGetProperty("save", out _), "The port's outcome has a save where the reference's has none.");
+    }
+
+    [Fact]
+    public void AnOutcomeWithNoSaveIsOnlyAMissionThatWentOnToANextStageOrAnEndingAndTheSideThatHasOneIsNamed()
+    {
+        static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+        foreach (var state in new[] { "BriefingState", "CutsceneState" }) AssertNoSaveOnBothSides(Parse($$"""{"state":"{{state}}"}"""), Parse($$"""{"state":"{{state}}","ended":true}"""));
+        // The port writes a save the reference does not: a difference.
+        Assert.ThrowsAny<Exception>(() => AssertNoSaveOnBothSides(Parse("""{"state":"BriefingState"}"""), Parse("""{"state":"BriefingState","save":"x"}""")));
+        // A reference outcome that ended on its debriefing without a save is not one of the two missions that have none: the comparison refuses to pass it.
+        Assert.ThrowsAny<Exception>(() => AssertNoSaveOnBothSides(Parse("""{"state":"DebriefingState"}"""), Parse("""{"state":"DebriefingState"}""")));
     }
 
     [Fact]

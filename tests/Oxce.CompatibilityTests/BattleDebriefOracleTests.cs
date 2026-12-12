@@ -4,6 +4,7 @@ using Oxce.FixtureSupport;
 using Oxce.Savegames.Oxce;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
@@ -63,7 +64,11 @@ public sealed class BattleDebriefOracleTests
         {
             var result = campaign.Execute(new FinishBattle());
             if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked) throw new InvalidOperationException($"{kind} was refused: {blocked.Code}.");
-            if (result.Events.OfType<BattleStarted>().Any()) record["state"] = "BriefingState";
+            if (result.Events.OfType<BattleStarted>().Any())
+            {
+                record["state"] = "BriefingState";
+                if (kind == "win") PlayTheNextStage(campaign, record, source);
+            }
             else if (result.Events.OfType<MissionDebriefed>().SingleOrDefault() is not { } debriefed) record["state"] = "CutsceneState";
             else
             {
@@ -74,6 +79,50 @@ public sealed class BattleDebriefOracleTests
             }
         }
         return JsonSerializer.SerializeToUtf8Bytes(record);
+    }
+
+    /// <summary>
+    /// S19f2b, the port's side of the harness's next stages after a forced win that went on to one (a final mission's first stage): the next stage's save at its briefing (the battle <c>BattlescapeState::finishBattle</c>
+    /// generated, <c>next.save</c>), then each stage's briefing and inventory passed (the screens' two OK buttons) and the same forced win, with the stage's objectives destroyed when it is a destroy mission (a destroy mission
+    /// ends only so, <c>NextTurnState.cpp:549</c>, <c>BattlescapeGame.cpp:709</c>), finished, until a stage does not go on to another (T'leth has three): the later stages' saves at their briefings are <c>later</c>, and
+    /// <c>final</c> is whether the last ended, what it ended on (<c>CutsceneState</c> for the campaign's ending, <c>DebriefingState</c>) and the campaign's ending (0 none, 1 won, 2 lost).
+    /// The reference pushes <c>CutsceneState</c> over the debriefing for any win cutscene (<c>BattlescapeState.cpp:3651-3667</c>) and the harness's <c>drive</c> stops there; the port records it only for the campaign's
+    /// ending (<see cref="CampaignEnded"/>), so a stage whose win cutscene does not end the game would be named as <c>outcome.final.state</c> (no corpus final has one: both end on the ending's cutscene). <c>Build</c>'s first stage is the same.
+    /// </summary>
+    private static void PlayTheNextStage(CampaignState campaign, Dictionary<string, object> record, OxceSaveDocument? source)
+    {
+        if (source is not null) record["next"] = new Dictionary<string, object> { ["save"] = OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), source) };
+        List<object> later = [];
+        record["later"] = later;
+        var (ended, state, ending) = (false, "BriefingState", 0);
+        for (var stages = 0; stages < 6 && state == "BriefingState"; ++stages)
+        {
+            var context = PrivateBattleGenerationTests.Context(campaign);
+            Assert.True(context.Open("Target", "Craft"));
+            PrivateBattleGenerationTests.Press(context.Screens, 13);
+            PrivateBattleGenerationTests.Press(context.Screens, 27);
+            var stage = BattleStartTests.Battle(campaign);
+            Assert.Equal((BattlePhase.InProgress, 1), (stage.Phase, stage.Turn));
+            if (stage.ObjectiveType == BattleState.MustDestroyObjective)
+                for (var count = 0; !stage.AllObjectivesDestroyed; ++count)
+                {
+                    Assert.True(count <= 1000, "The next stage has no objectives to destroy.");
+                    stage.AddDestroyedObjective();
+                }
+            BattleAcceptanceFinish.ForceWin(campaign, stage);
+            (ended, state, ending) = (stage.PendingOutcome is not null, "", 0);
+            if (!ended) break;
+            var result = campaign.Execute(new FinishBattle());
+            Assert.DoesNotContain(result.Events, static raised => raised is CampaignActionBlocked);
+            if (result.Events.OfType<CampaignEnded>().FirstOrDefault() is { } campaignEnded) (state, ending) = ("CutsceneState", campaignEnded.Ending);
+            else if (result.Events.OfType<BattleStarted>().Any())
+            {
+                state = "BriefingState";
+                if (source is not null) later.Add(new Dictionary<string, object> { ["save"] = OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), source) });
+            }
+            else state = "DebriefingState";
+        }
+        record["final"] = new Dictionary<string, object> { ["ended"] = ended, ["state"] = state, ["ending"] = ending };
     }
 
     /// <summary>
@@ -170,7 +219,7 @@ public sealed class BattleDebriefOracleTests
     };
 
     /// <summary>
-    /// The fields of the outcome that differ, named <c>outcome.&lt;field&gt;</c>, <c>outcome.debriefing.&lt;field&gt;</c> or <c>outcome.campaign.&lt;field&gt;</c> (a base's or a region's list is one field), after the masks:
+    /// The fields of the outcome that differ, named <c>outcome.&lt;field&gt;</c>, <c>outcome.debriefing.&lt;field&gt;</c>, <c>outcome.campaign.&lt;field&gt;</c> or <c>outcome.final.&lt;field&gt;</c> (a base's or a region's list is one field; <c>outcome.final</c> when one side only has the last stage's record), after the masks:
     /// <c>inExit</c> (the reference's tally of the units in the exit, the port's count of the pending outcome) is compared as it is; the missing items are compared in any order (the reference lists them by the
     /// address of the item's rule) with the craft by its number (the reference's name is the translated type and the number); and a clip's count in the stores may differ by one, since the clips that come
     /// from the rounds of the recovered ones are rolled (<c>DebriefingState.cpp:2097</c>: <c>(rounds + rand(0, size - 1)) / size</c>), which <paramref name="isClip"/> tells (a recovered clip or one the craft takes back).
@@ -180,9 +229,12 @@ public sealed class BattleDebriefOracleTests
         var names = new List<string>();
         foreach (var field in new[] { "kind", "inExit", "ended", "state", "confirmations" })
             if (Canon(Raw(reference, field)) != Canon(Raw(port, field))) names.Add("outcome." + field);
-        foreach (var section in new[] { "debriefing", "campaign" })
+        foreach (var section in new[] { "debriefing", "campaign", "final" })
         {
-            if (!reference.TryGetProperty(section, out var left) || !port.TryGetProperty(section, out var right)) continue;
+            var (inReference, inPort) = (reference.TryGetProperty(section, out var left), port.TryGetProperty(section, out var right));
+            // Both sides record the last stage only when a win went on to a next stage, so a final in one side only is a difference; the other sections are left out by the cases that have none.
+            if (section == "final" && inReference != inPort) names.Add("outcome.final");
+            if (!inReference || !inPort) continue;
             foreach (var property in left.EnumerateObject())
             {
                 var same = right.TryGetProperty(property.Name, out var other) && (section, property.Name) switch
@@ -276,7 +328,15 @@ public sealed class BattleDebriefOracleTests
         var oneApart = Base.Replace("""["CLIP",3]""", """["CLIP",2]""");
         Assert.Empty(Differing(Parse(Base), Parse(oneApart), RolledClips(true, static item => item == "CLIP")));
         Assert.Equal(["outcome.debriefing.recovered"], Differing(Parse(Base), Parse(oneApart), RolledClips(false, static item => item == "CLIP")));
-        // A section one side lacks is not compared; a clip tolerance does not reach a name the predicate rejects.
+        // The last stage of a final: each field is compared, and a record in one side only is named.
+        const string Final = """{"kind":"win","ended":true,"state":"BriefingState","final":{"ended":true,"state":"CutsceneState","ending":1}}""";
+        Assert.Empty(DifferingOf(Final, Final));
+        Assert.Equal(["outcome.final.ending"], DifferingOf(Final, Final.Replace("\"ending\":1", "\"ending\":2")));
+        Assert.Equal(["outcome.final.state"], DifferingOf(Final, Final.Replace("CutsceneState", "DebriefingState")));
+        Assert.Equal(["outcome.final.ended"], DifferingOf(Final, Final.Replace("\"ended\":true,\"state\":\"Cutscene", "\"ended\":false,\"state\":\"Cutscene")));
+        Assert.Equal(["outcome.final"], DifferingOf(Final, """{"kind":"win","ended":true,"state":"BriefingState"}"""));
+        Assert.Equal(["outcome.final"], DifferingOf("""{"kind":"win","ended":true,"state":"BriefingState"}""", Final));
+        // A debriefing or campaign section one side lacks is not compared; a clip tolerance does not reach a name the predicate rejects.
         Assert.Empty(DifferingOf(Base, """{"kind":"win","ended":true,"state":"DebriefingState"}"""));
         Assert.Equal(["outcome.debriefing.recovered", "outcome.campaign.bases"], DifferingOf(Base, Base.Replace("""["CLIP",3]""", """["CLIP",2]""").Replace("""["CLIP",4]""", """["CLIP",5]"""), static _ => false));
     }

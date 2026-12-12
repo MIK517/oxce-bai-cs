@@ -36,7 +36,7 @@ internal sealed record BattleTurnEnd(BattleFaction Side, int Turn, IReadOnlyList
 internal sealed partial class BattleState
 {
     /// <summary>SpecialTileType MUST_DESTROY: the objective type of a mission that is over when every such tile is destroyed.</summary>
-    private const int MustDestroyObjective = 14;
+    internal const int MustDestroyObjective = 14;
 
     /// <summary>ChronoTrigger FORCE_ABORT, FORCE_WIN and FORCE_WIN_SURRENDER (FORCE_LOSE is 0, and the default).</summary>
     private const int ForceAbort = 1;
