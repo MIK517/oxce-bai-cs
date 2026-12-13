@@ -343,7 +343,7 @@ public sealed partial class CampaignState
         for (var index = 0; index < sources.Count; index++)
         {
             var craft = sources[index];
-            var state = CraftServicing.ReuseItem(craft.Logistics!, rules.Crafts[craft.Rule].Value, rules, item);
+            var state = CraftServicing.ReuseItem(craft.Logistics, rules.Crafts[craft.Rule].Value, rules, item);
             if (!ReferenceEquals(state, craft.Logistics)) sources[index] = craft with { Logistics = state };
         }
         return null;

@@ -153,7 +153,7 @@ C-L5, X-L5, X-L6, X-L7 and RA-L3 ([battle outcome status](battle-outcome-status.
 ## Refusal inventory
 
 `tools/generate-refusal-inventory.py` lists every reason sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and
-`src/Oxce.Extensions` in the [refusal inventory](phase-6-refusal-inventory.md), 1116 in all after the branch audit,
+`src/Oxce.Extensions` in the [refusal inventory](refusal-inventory.md), 1116 in all after the branch audit,
 each in one class, by patterns with hand-reviewed overrides. The Phase 6 classes "Tactical and battle boundaries
 (Phase 7)" (81) and "Named restrictions" (28, owned by branch 8 S13-S16) are gone: no sentence names a Phase 7 branch
 as its owner.

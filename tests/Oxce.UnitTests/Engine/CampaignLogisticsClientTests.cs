@@ -122,22 +122,6 @@ public sealed class CampaignLogisticsClientTests
     }
 
     [Fact]
-    public void OpaqueCraftInventoryIsReportedInsteadOfAssumedEmpty()
-    {
-        var content = CampaignLogisticsTests.LoadFixture();
-        var campaign = TestFixtures.CreateLogisticsCampaign(content, "UI");
-        var snapshot = campaign.Capture();
-        campaign = CampaignState.Restore(snapshot with { Bases = [snapshot.Bases[0] with { Name = "Alpha", Crafts = [new("SHIP", 1)] }] },
-            content, new SplitMix64RandomSource(0));
-        var screen = new CampaignLogisticsScreen(campaign, campaign, 0);
-        Assert.NotNull(screen.Stores.CapacityLimitation);
-        var before = campaign.Capture();
-        Assert.False(screen.OpenOrder(LogisticsOperation.Purchase));
-        Assert.Contains("Craft inventory", screen.Message, StringComparison.Ordinal);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
-    [Fact]
     public void StoresQueriesAndRedrawsDoNotConsumeRandomOrMutateOrders()
     {
         var content = CampaignLogisticsTests.LoadFixture();

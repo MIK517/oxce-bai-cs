@@ -14,7 +14,7 @@ internal sealed record ScheduleMonthlyWorldMissions(int Score, long Funds) : ICa
 internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
 {
     private const string MissionScriptBoundary =
-        "Mission script requires site or another unavailable world transition.";
+        "A mission script reaches a mission, region or race the content does not define or cannot start.";
     private const string MissionSpawnTimerBound = "A mission script's first wave spawn timer exceeds the supported range of the saved timer.";
 
     private void RegisterMissionScripts(CampaignCapabilityRegistry registry)

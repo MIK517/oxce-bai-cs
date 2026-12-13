@@ -8,7 +8,7 @@ public sealed partial class CampaignState
     /// <summary>Ordered, bounded alternative outcomes of world research grants; never consumes RNG.</summary>
     internal sealed class MissionResearchForecast
     {
-        private const long MaximumWork = ForecastLimits.Work;
+        private static long MaximumWork => ForecastLimits.Work;
         private const string WorkReason = "Mission research exceeds the supported discovery work limit.";
         private readonly CampaignState _campaign;
         private readonly RuntimeRuleCatalog _rules;

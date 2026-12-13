@@ -116,7 +116,7 @@ internal sealed partial class CampaignWorld
         // Not more than four interceptions at a time, but hunter-killers are always allowed.
         if (!ufo.HunterKiller && OpenAndPendingInterceptions.Count() >= 4) return;
         if (CraftInDogfight(owner.Id, type, craft.Id)) return;
-        if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, craft.Logistics!.Weapons, rules, out var speed) || ufo.Speed > speed) return;
+        if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, craft.Logistics.Weapons, rules, out var speed) || ufo.Speed > speed) return;
         if (ufo.HunterKiller)
         {
             if (OpenAndPendingInterceptions.Any(static d => d.UfoIsAttacking)) return;
@@ -131,7 +131,7 @@ internal sealed partial class CampaignWorld
             return;
         }
         // Hunter-killers ignore these restrictions; otherwise they would be easy to avoid.
-        var state = owner.Crafts[craftIndex].Logistics!;
+        var state = owner.Crafts[craftIndex].Logistics;
         if (rule.IsWaterOnly && WorldAltitudes.Index(ufo.Altitude) > rule.MaximumAltitude)
         {
             _pendingInterceptionErrors[window] = "STR_UNABLE_TO_ENGAGE_DEPTH";
@@ -167,7 +167,7 @@ internal sealed partial class CampaignWorld
     {
         var rules = campaign.Content.RuntimeRules;
         if (!rules.Campaign.Interception.EscortsJoinFightAgainstHK) return;
-        var main = mainOwner.Crafts[mainIndex].Logistics!;
+        var main = mainOwner.Crafts[mainIndex].Logistics;
         var mainPosition = new WorldPosition(main.Longitude, main.Latitude);
         var range = WorldGeometry.Nautical(rules.Campaign.EscortRange);
         var secondary = 0;

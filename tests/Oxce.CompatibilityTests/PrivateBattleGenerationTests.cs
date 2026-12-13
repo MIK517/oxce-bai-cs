@@ -30,6 +30,7 @@ namespace Oxce.CompatibilityTests;
 /// Phase 7 branch 2 S6: each acceptance battle, written by the battle save module, reloads with the same saved and derived
 /// state and the same viewer overviews.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationTests
 {
     private static readonly string[] DoorsOpened = ["CULTA/FARM", "ISLAND/ISLAND_TERROR", "MSUNK/THREEBIG", "PORT/PORT_TERROR", "XBASE/XBASE", "XBASES/BASE_DRILL"];

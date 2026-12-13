@@ -8,7 +8,17 @@ namespace Oxce.Gameplay.Campaigns;
 internal static class ForecastLimits
 {
     /// <summary>Work one campaign forecast pass may spend before it refuses the tick.</summary>
-    public const long Work = 1_000_000;
+    public static long Work => Scaled(1_000_000);
+
+    /// <summary>
+    /// Test-only (audit ST1): every forecast work bound is divided by this on the current thread, so a measurement can
+    /// find how far below its bounds a real campaign's peak charge stays (the largest divisor a day still plays with).
+    /// One by default; the campaign and its shadows run on the caller's thread.
+    /// </summary>
+    [ThreadStatic] internal static long WorkBoundDivisor;
+
+    /// <summary>A work bound as the measurement divides it (<see cref="WorkBoundDivisor"/>).</summary>
+    internal static long Scaled(long bound) => WorkBoundDivisor > 1 ? bound / WorkBoundDivisor : bound;
 
     public const string AlienBaseMissionWeightsRange = "Alien base mission weights exceed the supported range.";
     public const string AlienMissionActivityForecastsWork = "Alien mission activity forecasts exceed the supported work limit.";

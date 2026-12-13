@@ -351,10 +351,11 @@ public static partial class OxceSaveAdapter
                     facility.ReadBoolean("hadPreviousFacility", false))
                 { PreservationKey = facility.ReadString("oxcePortEntityKey", string.Empty) };
             }).ToArray();
+            var position = (Longitude: map.ReadDouble("lon", 0), Latitude: map.ReadDouble("lat", 0));
             var crafts = Sequence(map, "crafts").Select(item =>
             {
                 var craft = RequireMap(item, "craft");
-                return ReadCraft(craft, markers, content);
+                return ReadCraft(craft, position, markers, content);
             }).ToArray();
             var soldiers = Sequence(map, "soldiers").Select(item =>
             {
@@ -374,12 +375,12 @@ public static partial class OxceSaveAdapter
                 production => content.RuntimeRules.Manufacture.TryGet(production.RuleId, out _),
                 production => production.Assigned, ref engineers);
             return new BaseSnapshot(
-                identified.Id, map.ReadString("name", string.Empty), map.ReadDouble("lon", 0),
-                map.ReadDouble("lat", 0), Array.AsReadOnly(facilities), Array.AsReadOnly(crafts),
+                identified.Id, map.ReadString("name", string.Empty), position.Longitude,
+                position.Latitude, Array.AsReadOnly(facilities), Array.AsReadOnly(crafts),
                 Array.AsReadOnly(soldiers), items, scientists, engineers)
             {
                 Transfers = Array.AsReadOnly(Maps(map, "transfers").Select(transfer =>
-                    ReadTransfer(transfer, entityIndex.TransferIds[transfer], defaultSoldier, markers, content)).ToArray()),
+                    ReadTransfer(transfer, entityIndex.TransferIds[transfer], defaultSoldier, position, markers, content)).ToArray()),
                 FakeUnderwater = map.ReadBoolean("fakeUnderwater", false),
                 RetaliationTarget = map.ReadBoolean("retaliationTarget", false),
                 InBattlescape = map.ReadBoolean("inBattlescape", false),
@@ -753,7 +754,7 @@ public static partial class OxceSaveAdapter
         var identity = Overlay(source,
             [Pair("type", Scalar(value.RuleId)), Pair("id", Integer(value.Id)), Pair("oxcePortEntityKey", Scalar(value.PreservationKey)),
                 Pair("tags", ScriptValues(value.ScriptValues))]);
-        if (value.Logistics is not { } state) return identity;
+        var state = value.Logistics;
         var originalWeapons = Maps(source, "weapons").ToArray();
         var originalVehicles = Maps(source, "vehicles").Select((node, slot) => new
         {
@@ -983,16 +984,22 @@ public static partial class OxceSaveAdapter
             p => p.Key, p => checked((short)p.Value), StringComparer.Ordinal));
     }
 
-    private static CraftSnapshot ReadCraft(YamlMappingNode map, WorldMarkerIndex markers, RuntimeContent content)
+    private static CraftSnapshot ReadCraft(YamlMappingNode map, (double Longitude, double Latitude) basePosition,
+        WorldMarkerIndex markers, RuntimeContent content)
     {
         var type = RequiredString(map, "type");
         var id = map.ReadInt32("id", 0);
         var preservationKey = map.ReadString("oxcePortEntityKey", $"craft:{type}:{id}");
-        var logistics = ReadCraftLogistics(map, preservationKey, markers);
-        // Craft::load: a skin above the craft rule's maxSkinIndex, even a negative one, falls back to 0.
-        if (logistics is not null && content.RuntimeRules.Crafts.TryGet(type, out var rule) &&
-            logistics.SkinIndex > content.RuntimeRules.Crafts[rule].Value.MaximumSkinIndex)
-            logistics = logistics with { SkinIndex = 0 };
+        var logistics = ReadCraftLogistics(map, preservationKey, basePosition, markers);
+        if (content.RuntimeRules.Crafts.TryGet(type, out var handle))
+        {
+            var rule = content.RuntimeRules.Crafts[handle].Value;
+            // Craft::Craft: one empty weapon slot per slot of the rule, which a craft without saved weapons keeps.
+            if (!map.TryGet("weapons", out _) && rule.WeaponSlots is > 0 and <= MaximumCraftWeaponSlots)
+                logistics = logistics with { Weapons = Array.AsReadOnly(new CraftWeaponSnapshot?[rule.WeaponSlots]) };
+            // Craft::load: a skin above the craft rule's maxSkinIndex, even a negative one, falls back to 0.
+            if (logistics.SkinIndex > rule.MaximumSkinIndex) logistics = logistics with { SkinIndex = 0 };
+        }
         return new(type, id)
         {
             PreservationKey = preservationKey,
@@ -1044,17 +1051,26 @@ public static partial class OxceSaveAdapter
         return options;
     }
 
-    private static CraftLogisticsState? ReadCraftLogistics(
-        YamlMappingNode map, string craftPreservationKey, WorldMarkerIndex markers)
+    /// <summary>RuleCraft's weapon slot range (<c>Craft</c> keeps at most four weapons).</summary>
+    private const int MaximumCraftWeaponSlots = 4;
+
+    /// <summary>
+    /// Craft::load over the defaults of Craft::Craft: a missing key keeps the constructor's value (no fuel, damage or shield,
+    /// <c>STR_READY</c>, no items or vehicles, the owning base's position through <c>setBase</c>).
+    /// </summary>
+    private static CraftLogisticsState ReadCraftLogistics(YamlMappingNode map, string craftPreservationKey,
+        (double Longitude, double Latitude) basePosition, WorldMarkerIndex markers)
     {
-        if (!map.TryGet("status", out _) && !map.TryGet("weapons", out _) && !map.TryGet("items", out _)) return null;
-        var state = ReadCraftLogisticsState(map, craftPreservationKey, markers);
+        var state = ReadCraftLogisticsState(map, craftPreservationKey, basePosition, markers);
         // Craft::load: a craft in the battlescape stands still (setSpeed(0)).
         return state.InBattlescape ? state with { Speed = 0, SpeedLongitude = 0, SpeedLatitude = 0, SpeedRadian = 0 } : state;
     }
 
-    private static CraftLogisticsState ReadCraftLogisticsState(YamlMappingNode map, string craftPreservationKey, WorldMarkerIndex markers)
+    private static CraftLogisticsState ReadCraftLogisticsState(YamlMappingNode map, string craftPreservationKey,
+        (double Longitude, double Latitude) basePosition, WorldMarkerIndex markers)
     {
+        var longitude = map.ReadDouble("lon", basePosition.Longitude);
+        var latitude = map.ReadDouble("lat", basePosition.Latitude);
         return new(map.ReadInt32("fuel", 0), map.ReadInt32("damage", 0), map.ReadString("status", "STR_READY"),
             Array.AsReadOnly(Maps(map, "weapons").Select(w => w.ReadString("type", "0") == "0" ? null :
                 new CraftWeaponSnapshot(RequiredString(w, "type"), w.ReadInt32("ammo", 0), w.ReadBoolean("rearming", false), w.ReadBoolean("disabled", false))).ToArray()),
@@ -1066,14 +1082,14 @@ public static partial class OxceSaveAdapter
                     PreservationKey = v.ReadString("oxcePortEntityKey", $"{craftPreservationKey}:vehicle:{slot}"),
                 }).ToArray()))
         {
-            Longitude = map.ReadDouble("lon", 0),
-            Latitude = map.ReadDouble("lat", 0),
+            Longitude = longitude,
+            Latitude = latitude,
             Name = map.ReadString("name", ""),
             ExcessFuel = map.ReadInt32("excessFuel", 0),
             LowFuel = map.ReadBoolean("lowFuel", false),
             IsAutoPatrolling = map.ReadBoolean("isAutoPatrolling", false),
             Shield = map.ReadInt32("shield", 0),
-            Destination = ReadTargetReference(map, markers, map.ReadDouble("lon", 0), map.ReadDouble("lat", 0)),
+            Destination = ReadTargetReference(map, markers, longitude, latitude),
             Takeoff = map.ReadInt32("takeoff", 0),
             MissionComplete = map.ReadBoolean("mission", false),
             InBattlescape = map.ReadBoolean("inBattlescape", false),
@@ -1111,8 +1127,8 @@ public static partial class OxceSaveAdapter
         return (x, y, z);
     }
 
-    private static TransferSnapshot ReadTransfer(
-        YamlMappingNode map, int id, string defaultSoldier, WorldMarkerIndex markers, RuntimeContent content)
+    private static TransferSnapshot ReadTransfer(YamlMappingNode map, int id, string defaultSoldier,
+        (double Longitude, double Latitude) basePosition, WorldMarkerIndex markers, RuntimeContent content)
     {
         RejectDuplicateKnownKeys(map, ["hours", "soldier", "craft", "itemId", "itemQty", "scientists", "engineers", "delivered", "oxcePortTransferId"]);
         var payloads = TransferPayloadKeys.Count(key => map.TryGet(key, out _));
@@ -1128,7 +1144,7 @@ public static partial class OxceSaveAdapter
         if (map.TryGet("craft", out var craftNode))
         {
             var craft = RequireMap(craftNode!, "transfer craft");
-            var value = ReadCraft(craft, markers, content);
+            var value = ReadCraft(craft, basePosition, markers, content);
             return Preserve(new(id, hours, CampaignTransferKind.Craft, value.RuleId, 1, Craft: value, Delivered: delivered));
         }
         if (map.TryGet("itemId", out _))

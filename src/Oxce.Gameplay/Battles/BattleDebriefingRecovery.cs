@@ -306,7 +306,7 @@ internal sealed partial class BattleDebriefing
     internal void ReequipCraft(CampaignState.BaseState owner, int craftIndex)
     {
         var craft = owner.Crafts[craftIndex];
-        if (craft.Logistics is not { } state) return;
+        var state = craft.Logistics;
         var items = new Dictionary<string, int>(state.Items, StringComparer.Ordinal);
         foreach (var pair in ListOrdered(state.Items))
         {

@@ -172,7 +172,7 @@ internal sealed partial class CampaignWorld
             foreach (var craft in _pass.HuntingCraftSources![owner.Id])
             {
                 if (++work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
-                var state = _pass.HuntingCraftForecast!.GetValueOrDefault((rules.Crafts.GetExternalId(craft.Rule), craft.Id), craft.Logistics!);
+                var state = _pass.HuntingCraftForecast!.GetValueOrDefault((rules.Crafts.GetExternalId(craft.Rule), craft.Id), craft.Logistics);
                 if (state.Status != "STR_OUT") continue;
                 var rule = rules.Crafts[craft.Rule].Value;
                 if (includeIgnored || !rule.Undetectable && !WorldHunting.IsIgnored(state.LowFuel, state.MissionComplete) &&

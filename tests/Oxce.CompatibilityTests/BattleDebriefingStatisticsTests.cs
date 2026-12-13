@@ -370,12 +370,25 @@ public sealed class BattleDebriefingStatisticsTests
     [Fact]
     public void ASoldiersPerRankOfZeroIsRefusedBeforeAnythingChangesUnlessThePromotionsAreOff()
     {
-        var arena = Open("\nsoldiersPerCaptain: 0\n");
-        var refusal = BattleDebriefing.Refusal(arena.Campaign, arena.Battle);
+        var (campaign, battle) = Reloaded("\nsoldiersPerCaptain: 0\n", promotions: true);
+        var refusal = BattleDebriefing.Refusal(campaign, battle);
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, refusal!.Code);
 
-        var off = Open("\nsoldiersPerCaptain: 0\n", WithOptions(static options => options with { AutomaticPromotions = false }));
-        Assert.Null(BattleDebriefing.Refusal(off.Campaign, off.Battle));
+        var (off, offBattle) = Reloaded("\nsoldiersPerCaptain: 0\n", promotions: false);
+        Assert.Null(BattleDebriefing.Refusal(off, offBattle));
+    }
+
+    /// <summary>
+    /// A battle with a zero soldiers per rank cannot start with automatic promotions (audit BA3); the debriefing's check is
+    /// left for one loaded from a save that has them on, made here by starting without them and reloading with them.
+    /// </summary>
+    private static (CampaignState Campaign, BattleState Battle) Reloaded(string extra, bool promotions)
+    {
+        var arena = Open(extra, WithOptions(static options => options with { AutomaticPromotions = false }));
+        var snapshot = arena.Campaign.Capture();
+        snapshot = snapshot with { Options = snapshot.Options with { AutomaticPromotions = promotions } };
+        var campaign = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), arena.Campaign.BattleTerrainFiles);
+        return (campaign, BattleStartTests.Battle(campaign));
     }
 
     [Fact]
@@ -495,8 +508,8 @@ public sealed class BattleDebriefingStatisticsTests
     [InlineData("soldiersPerColonel")]
     public void AnyOfTheThreeDividingRanksWithZeroSoldiersIsRefusedByName(string key)
     {
-        var arena = Open($"\n{key}: 0\n");
-        var refusal = BattleDebriefing.Refusal(arena.Campaign, arena.Battle);
+        var (campaign, battle) = Reloaded($"\n{key}: 0\n", promotions: true);
+        var refusal = BattleDebriefing.Refusal(campaign, battle);
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, refusal!.Code);
         Assert.Contains(key, refusal.Text, StringComparison.Ordinal);
     }

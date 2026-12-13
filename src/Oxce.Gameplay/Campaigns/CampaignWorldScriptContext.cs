@@ -20,9 +20,8 @@ public sealed partial class CampaignState
             foreach (var item in owner.Items)
                 if (item.Value > 0) items.Add(rules.Items.GetExternalId(item.Key));
             foreach (var craft in owner.Crafts)
-                if (craft.Logistics is { } state)
-                    foreach (var item in state.Items)
-                        if (item.Value > 0 && rules.Items.TryGet(item.Key, out _)) items.Add(item.Key);
+                foreach (var item in craft.Logistics.Items)
+                    if (item.Value > 0 && rules.Items.TryGet(item.Key, out _)) items.Add(item.Key);
             foreach (var facility in owner.Facilities)
                 if (facility.BuildTime == 0) facilities.Add(rules.Facilities.GetExternalId(facility.Rule));
             foreach (var soldier in owner.Soldiers) soldiers.Add(rules.Soldiers.GetExternalId(soldier.Rule));

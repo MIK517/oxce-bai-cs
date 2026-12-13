@@ -18,16 +18,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 346 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 450 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 451 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 121 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -393,7 +393,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 346 files.
+`src/Oxce.Gameplay` - 348 files.
 
 ### `Oxce.Gameplay`
 
@@ -466,7 +466,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `DeadSoldierSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs) - A soldier in the memorial (SavedGame deadSoldiers): the soldier as it was at death and the death time.
 - `CampaignTransferKind` (enum) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `TransferSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
-- `CampaignRestriction` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `ResearchProjectSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `ProductionSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `BaseSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
@@ -910,9 +909,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleUnitControllers` (class) [BattleUnitControllers.cs](../src/Oxce.Gameplay/Sessions/BattleUnitControllers.cs) - The battle's unit ownership for the session (ADR 0037 rule 2), read from the battle's controller table for every faction: a unit controll...
 - `CampaignSession` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - The host's session layer (ADR 0037): players attach to it, every command carries its sender, unit commands are authorized before the simu...
 - `SessionHandle` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - One player's view of the session: commands are sent as that player and queries are read for that player.
+- `HostCrashReport` (class) [HostCrashReport.cs](../src/Oxce.Gameplay/Sessions/HostCrashReport.cs) - The host's last resort (audit UI7): an exception that escaped the frame loop is written to a crash report in the user folder, and the exi...
 - `HostSaveGuard` (class) [HostSaveGuard.cs](../src/Oxce.Gameplay/Sessions/HostSaveGuard.cs) - The host's save, load and exit around a session whose background command may be running (ADR 0043): a save or load while the session is b...
 - `SessionClockStep` (record struct) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - The outcome of one host tick of the geoscape clock.
 - `SessionClock` (class) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - GeoscapeState::timeAdvance driven by the host clock.
+- `SessionQueryProxy<TQuery>` (class) [SessionQueryProxy.cs](../src/Oxce.Gameplay/Sessions/SessionQueryProxy.cs) - A typed campaign query as a session hands it to a client (audit UI7): every call is refused while the session runs a background command (...
 - `ISessionCommandScheduler` (interface) [SessionRun.cs](../src/Oxce.Gameplay/Sessions/SessionRun.cs) - Starts the work of a background command (`IBackgroundCommand`) for the session (ADR 0043).
 - `InlineSessionScheduler` (class) [SessionRun.cs](../src/Oxce.Gameplay/Sessions/SessionRun.cs) - Runs the work before `ISessionCommandScheduler.Start` returns: the default, so every caller behaves as before the worker existed.
 - `ThreadSessionScheduler` (class) [SessionRun.cs](../src/Oxce.Gameplay/Sessions/SessionRun.cs) - Runs each piece of work on a dedicated background thread that carries the starting thread's execution context, so `AsyncLocal{T}` test sw...
@@ -1528,7 +1529,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 450 files.
+`tests/Oxce.CompatibilityTests` - 451 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1547,7 +1548,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>437 test classes</summary>
+<details><summary>438 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1705,6 +1706,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PrivatePckCorpusTests` ([PrivatePckCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePckCorpusTests.cs))
 - `PrivateResourceBrowserTests` ([PrivateResourceBrowserTests.cs](../tests/Oxce.CompatibilityTests/PrivateResourceBrowserTests.cs))
 - `PrivateStrategicLogisticsTests` ([PrivateStrategicLogisticsTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicLogisticsTests.cs))
+- `PrivateStrategicOneDayTests` ([PrivateStrategicOneDayTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicOneDayTests.cs))
 - `PrivateStrategicPromotionTests` ([PrivateStrategicPromotionTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicPromotionTests.cs))
 - `PrivateStrategicWorldTests` ([PrivateStrategicWorldTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicWorldTests.cs))
 - `PrivateTerrainDataCorpusTests` ([PrivateTerrainDataCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateTerrainDataCorpusTests.cs))
@@ -2000,7 +2002,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 120 files.
+`tests/Oxce.UnitTests` - 121 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2020,7 +2022,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>119 test classes</summary>
+<details><summary>120 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2078,6 +2080,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignTimeSpeedTests` ([CampaignTimeSpeedTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignTimeSpeedTests.cs))
 - `CraftLogisticsTests` ([CraftLogisticsTests.cs](../tests/Oxce.UnitTests/Gameplay/CraftLogisticsTests.cs))
 - `CraftServicingTests` ([CraftServicingTests.cs](../tests/Oxce.UnitTests/Gameplay/CraftServicingTests.cs))
+- `HostCrashReportTests` ([HostCrashReportTests.cs](../tests/Oxce.UnitTests/Gameplay/HostCrashReportTests.cs))
 - `HostSaveGuardTests` ([HostSaveGuardTests.cs](../tests/Oxce.UnitTests/Gameplay/HostSaveGuardTests.cs))
 - `ProductionAccountingCapacityTests` ([ProductionAccountingCapacityTests.cs](../tests/Oxce.UnitTests/Gameplay/ProductionAccountingCapacityTests.cs))
 - `ProductionOutputEnvelopeTests` ([ProductionOutputEnvelopeTests.cs](../tests/Oxce.UnitTests/Gameplay/ProductionOutputEnvelopeTests.cs))
@@ -2313,7 +2316,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TestFixtures.FixedClock` (class)
 - `TestFixtures.CountingMinimumRandomSource` (class)
 - `TestFixtures.RecordingMinimumRandomSource` (class)
-- members: `LogisticsModId`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
+- members: `LogisticsModId`, `CategoryTrait`, `PrivateCorpus`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
 
 ### Helpers nested in test classes
 

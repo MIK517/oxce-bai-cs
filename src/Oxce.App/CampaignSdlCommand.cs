@@ -114,8 +114,21 @@ internal static class CampaignSdlCommand
         int result;
         try
         {
-            result = host.Run();
+            try
+            {
+                result = host.Run();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // Audit UI7: an exception the frame loop let through (a session run's, rethrown by a client's tick) ends the
+                // window with a crash report, and no save follows: the campaign may hold a half-applied step.
+                var report = HostCrashReport.Write(userFolder.Folder, error, DateTimeOffset.UtcNow);
+                Console.Error.WriteLine($"The game stopped after an internal error and wrote no save: {error.GetType().Name}: {error.Message}");
+                Console.Error.WriteLine(report is null ? error.ToString() : $"Crash report: {report}");
+                return 3;
+            }
             // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
+            if (hostLoop?.Busy == true) Console.WriteLine("Waiting for the AI's turn to finish before saving...");
             if (HostSaveGuard.Close(hostLoop, savePath is null ? null : () => Save(savePath), FinishBattleOnExit) is { } failure) Console.Error.WriteLine(failure);
         }
         finally
@@ -167,6 +180,8 @@ internal static class CampaignSdlCommand
             var local = host.Attach(PlayerId.Local, feed);
             // Every battle unit is the local player's to command until a second player attaches.
             host.UseCampaign(campaign);
+            // The window's frame loop is the only thread that pumps the session and submits commands (audit UI7).
+            host.BindFrameThread();
             hostSession = local;
             hostLoop = host;
             return CampaignUiSession.ForSession(local) with { BattleFeed = feed };

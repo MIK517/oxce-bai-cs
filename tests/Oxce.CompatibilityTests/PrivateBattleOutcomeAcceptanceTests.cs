@@ -19,6 +19,7 @@ namespace Oxce.CompatibilityTests;
 /// the debriefing. Cydonia's two stages on the corpus' own rules, with the cost of the stage's generation. Rosigma's <c>Early.sav</c> runs to its branch 8 refusal at the briefing (the first test of
 /// <see cref="PrivateBattleGenerationTests"/>).
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleOutcomeAcceptanceTests
 {
     public PrivateBattleOutcomeAcceptanceTests() => CampaignWorld.ProductionWorkBounds = true;

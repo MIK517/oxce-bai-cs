@@ -163,10 +163,5 @@ internal static class BattleNextStage
         {
             return new CampaignReason(BattleHostReasons.GenerationFailedCode, failure.Message);
         }
-        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or KeyNotFoundException or InvalidDataException or IndexOutOfRangeException)
-        {
-            // A state or a mod the port cannot carry through the stage (the reference would throw or crash): a named refusal, never an escape from the finish command.
-            return new CampaignReason(BattleHostReasons.GenerationFailedCode, $"The next stage cannot be generated: {failure.Message}");
-        }
     }
 }

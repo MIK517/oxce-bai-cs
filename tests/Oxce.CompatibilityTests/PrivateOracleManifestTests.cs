@@ -8,6 +8,7 @@ namespace Oxce.CompatibilityTests;
 /// Phase 7 branch 8 S19a: the private manifest root of the oracle helpers (<see cref="TestFixtures.LoadVerifiedManifest(string, bool)"/>): an oracle under <c>fixtures/private/manifests/</c> is read
 /// the way a public one is, its pinned inputs checked, and its absence skips the test, while a public manifest that is missing stays a failure. The checks run in a scratch repository root.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateOracleManifestTests : IDisposable
 {
     private static readonly string[] Normalization = ["canonical-json-v1"];
@@ -31,7 +32,7 @@ public sealed class PrivateOracleManifestTests : IDisposable
             schemaVersion = 1,
             id = "oracle",
             description = "a scratch oracle",
-            reference = new { kind = "cpp-reference", repository = "oxce-bai", commit = new string('a', 40), buildOptions = new Dictionary<string, string>() },
+            reference = new { kind = "cpp-reference", repository = "oxce-bai", commit = new string('a', 40), buildOptions = new Dictionary<string, string> { ["capture"] = "none: a scratch oracle" } },
             inputs = new[] { new { path = input, size = digest.Size, sha256 = digest.Sha256 } },
             normalization = Normalization,
             expected = "fixtures/private/expected/oracle.json",

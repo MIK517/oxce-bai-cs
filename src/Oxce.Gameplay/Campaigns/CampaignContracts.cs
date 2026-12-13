@@ -204,7 +204,7 @@ public sealed record CraftSnapshot(string RuleId, int Id)
 {
     public IReadOnlyList<ScriptValueEntry> ScriptValues { get; init; } = [];
     public string PreservationKey { get; init; } = string.Empty;
-    public CraftLogisticsState? Logistics { get; init; }
+    public required CraftLogisticsState Logistics { get; init; }
 }
 
 public sealed record SoldierSnapshot(string RuleId, int Id)
@@ -231,8 +231,6 @@ public sealed record TransferSnapshot(
 {
     public string PreservationKey { get; init; } = string.Empty;
 }
-
-public sealed record CampaignRestriction(string Feature, int? BaseId, bool BlocksLogistics, bool BlocksTime);
 
 public sealed record ResearchProjectSnapshot(string RuleId, int Assigned, int Spent, int Cost);
 
@@ -281,7 +279,6 @@ public sealed record CampaignSnapshot(
     IReadOnlyList<BaseSnapshot> Bases,
     IReadOnlyList<ScriptValueEntry> ScriptValues)
 {
-    public IReadOnlyList<CampaignRestriction> Restrictions { get; init; } = [];
     /// <summary>The memorial, in death order.</summary>
     public IReadOnlyList<DeadSoldierSnapshot> DeadSoldiers { get; init; } = [];
     public IReadOnlyList<string> CompletedResearch { get; init; } = [];

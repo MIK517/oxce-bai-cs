@@ -298,7 +298,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
                 waves: []
             """);
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content, "NO_TRAJECTORY"), content, new MinimumChoices()),
-            "Alien mission wave changed after world preflight.");
+            "Alien mission wave spawning requires world simulation.");
         // A mission with no waves is a decided refusal: AlienMission::start reads the first wave unchecked (ADR 0045, S17a).
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content, "NO_WAVES"), content, new MinimumChoices()),
             "Alien base generation requires a valid mission objective, operation and first wave.");

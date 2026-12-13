@@ -32,7 +32,7 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
         {
             foreach (var craft in owner.Crafts)
             {
-                if (craft.Logistics is not { } state) return "Craft servicing requires resolved craft state.";
+                var state = craft.Logistics;
                 var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
                 if (rule.RepairRate < 0 || rule.RefuelRate < 0 || (long)state.Fuel + rule.RefuelRate > int.MaxValue)
                     return ForecastLimits.CraftServiceRateRange;
@@ -65,7 +65,7 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
             for (var index = 0; index < owner.Crafts.Count; index++)
             {
                 var craft = owner.Crafts[index];
-                var state = craft.Logistics!;
+                var state = craft.Logistics;
                 var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
                 if (state.Status == "STR_REPAIRS") state = CraftServicing.Repair(state, rule);
                 else if (state.Status == "STR_REARMING")

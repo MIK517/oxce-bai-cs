@@ -177,6 +177,63 @@ public sealed class ResourceDescriptorResolverTests
         Assert.Equal((1010, 2, 1011), (ufo.Marker, ufo.LandedMarker, ufo.CrashedMarker));
     }
 
+    [Fact]
+    public void ACompactedRunOfCellsReadsBackAsEveryCellAndAReplacedCellStaysItsOwn()
+    {
+        // Audit ST9: the catalog keeps a run of cells as one block and builds each cell's descriptor when it is read.
+        // Twelve cells in four columns; a later declaration replaces frame 5 in place, which splits the run.
+        using var fixture = ResourceModFixture.Create(
+            """
+            extraSprites:
+              - type: CELLS
+                width: 12
+                height: 9
+                subX: 3
+                subY: 3
+                files: {0: Resources/cells.png}
+              - type: CELLS
+                width: 3
+                height: 3
+                files: {5: Resources/single.png}
+            """, "");
+        fixture.WriteMaster("Resources/cells.png", "cells");
+        fixture.WriteMaster("Resources/single.png", "single");
+
+        var snapshot = ContentSnapshotBuilder.Build(fixture.CreatePlan());
+
+        Assert.True(snapshot.Capabilities.Has(ContentLoadStage.ResourcesResolved),
+            string.Join(Environment.NewLine, snapshot.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        var resources = snapshot.Content.Resources;
+        var cells = resources.Descriptors.Where(static descriptor => descriptor.OwnerId == "CELLS").ToArray();
+        Assert.Equal(Enumerable.Range(0, 12), cells.Select(static descriptor => descriptor.RuntimeIndex!.Value));
+        Assert.Equal(new ResourceSubFrame(9, 3, 3, 3), cells[7].SubFrame);
+        Assert.Equal(new ResourceSubFrame(0, 6, 3, 3), cells[8].SubFrame);
+        Assert.Equal((null, "Resources/single.png"), (cells[5].SubFrame, cells[5].CanonicalPath), new PathComparer());
+        Assert.All(cells.Where(static cell => cell.RuntimeIndex != 5),
+            static cell => Assert.Equal("Resources/cells.png", cell.CanonicalPath, ignoreCase: true));
+        foreach (var cell in cells)
+        {
+            // Read again by handle, by ID and through the index: the same descriptor each way.
+            Assert.Equal(cell, resources[cell.Handle]);
+            Assert.True(resources.TryGet(cell.Id, out var byId));
+            Assert.Equal(cell.Handle, byId);
+            Assert.True(resources.TryResolveIndex(ResourceKind.Sprite, "CELLS", "resource-master", cell.RuntimeIndex!.Value, out var indexed));
+            Assert.Equal((cell.RuntimeIndex, cell.Handle), (indexed!.RuntimeIndex, indexed.Handle));
+        }
+        Assert.False(resources.TryGet("sprite/CELLS/12", out _));
+        Assert.False(resources.TryResolveIndex(ResourceKind.Sprite, "CELLS", "resource-master", 12, out _));
+        Assert.Equal(resources.Descriptors.Count, resources.Descriptors.ToArray().Length);
+        Assert.Equal(resources.Indexes.Count, resources.Indexes.ToArray().Length);
+    }
+
+    private sealed class PathComparer : IEqualityComparer<(ResourceSubFrame?, string)>
+    {
+        public bool Equals((ResourceSubFrame?, string) x, (ResourceSubFrame?, string) y) =>
+            x.Item1 == y.Item1 && string.Equals(x.Item2, y.Item2, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((ResourceSubFrame?, string) value) => value.Item1.GetHashCode();
+    }
+
     [Theory]
     [InlineData("width: 32768\n    height: 32768\n    subX: 1\n    subY: 1", "Resources/cells.png")]
     [InlineData("width: 6\n    height: 3\n    subX: 3\n    subY: 3", "Resources/missing.png")]

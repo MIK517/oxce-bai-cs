@@ -229,26 +229,25 @@ public sealed class BattleNextStageDeploymentTests
     }
 
     [Fact]
-    public void AStateThePortCannotCarryRefusesTheFinishAsAGenerationFailureWithNothingChanged()
+    public void APortFailureInTheNextStageFaultsTheBattleInsteadOfReadingAsInvalidContent()
     {
+        // Audit BA3 (ADR 0038): an exception of the port's own while the stage is generated is a defect, not a mod the
+        // reference refuses, so the finish faults the battle and the save is refused until a load.
         var arena = Stages();
         Win(arena);
         var real = arena.Campaign.BattleTerrainFiles!;
-        var before = arena.Campaign.Capture();
-        var stream = arena.Campaign.Random.State;
         arena.Campaign.BattleTerrainFiles = new BrokenFiles();
         try
         {
-            var result = arena.Campaign.Execute(new FinishBattle());
-            Assert.Equal("battle.generation-failed", Refusal(result));
-            Assert.Contains("The next stage cannot be generated: broken terrain files", result.Events.OfType<CampaignActionBlocked>().Single().Reason, StringComparison.Ordinal);
+            Assert.Equal(BattleHostReasons.Faulted.Code, Refusal(arena.Campaign.Execute(new FinishBattle())));
         }
         finally
         {
             arena.Campaign.BattleTerrainFiles = real;
         }
-        Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
-        Assert.Equal(stream, arena.Campaign.Random.State);
+        Assert.Contains("broken terrain files", (arena.Campaign.GetQuery<IBattleQuery>() as CampaignBattles)!.Runtime!.Fault, StringComparison.Ordinal);
+        Assert.Equal(BattleHostReasons.Faulted.Code, Refusal(arena.Campaign.Execute(new FinishBattle())));
+        Assert.Equal(BattleHostReasons.Faulted.Text, arena.Campaign.QuerySaveRefusal());
         Assert.Same(arena.Battle, Live(arena));
     }
 

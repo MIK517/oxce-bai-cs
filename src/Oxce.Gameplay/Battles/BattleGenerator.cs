@@ -16,9 +16,12 @@ namespace Oxce.Gameplay.Battles;
 internal static class BattleGenerator
 {
 
-    /// <summary>Why no battle can be generated from the request, or null.</summary>
+    /// <summary>
+    /// Why no battle can be generated from the request, or null. A debriefing check that depends only on the content
+    /// and the options refuses here too, so a won battle is never left with a finish it cannot run (audit BA3).
+    /// </summary>
     public static CampaignReason? Refusal(CampaignState campaign, CampaignDeploymentRequest request) =>
-        Deployment(campaign, request) is null ? BattleHostReasons.NoBattleDeployment : null;
+        Deployment(campaign, request) is null ? BattleHostReasons.NoBattleDeployment : BattleDebriefing.PromotionRulesReason(campaign);
 
     public static BattleState Generate(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader, IBattleCampaignLink? link = null)
     {
@@ -373,7 +376,7 @@ internal static class BattleGenerator
         var condition = conditionId.Length != 0 && rules.StartingConditions.TryGet(conditionId, out var handle)
             ? rules.StartingConditions[handle].Value : null;
         var skin = campaign.BaseById(request.BaseId) is { } owner
-            ? campaign.CraftById(owner, request.CraftId, request.CraftTypeId)?.Logistics?.SkinIndex ?? 0 : 0;
+            ? campaign.CraftById(owner, request.CraftId, request.CraftTypeId)?.Logistics.SkinIndex ?? 0 : 0;
         return new BattleMapInputs(craft, ufo, deployment.Battle.CustomUfo, condition)
         {
             StartingConditionId = condition is null ? "" : conditionId,

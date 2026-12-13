@@ -1,11 +1,13 @@
 using Oxce.Core.Diagnostics;
-using Oxce.Mods;
 using Oxce.Mods.Discovery;
 using Oxce.Mods.Loading;
+using Oxce.Mods;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class ModLoadingFixtureTests
 {
     [Fact]

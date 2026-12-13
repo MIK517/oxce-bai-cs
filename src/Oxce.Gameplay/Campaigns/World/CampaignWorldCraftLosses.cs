@@ -66,7 +66,7 @@ internal sealed partial class CampaignWorld
     {
         var rules = campaign.Content.RuntimeRules;
         var craft = owner.Crafts[index];
-        var state = craft.Logistics!;
+        var state = craft.Logistics;
         var rule = rules.Crafts[craft.Rule].Value;
         var type = rules.Crafts.GetExternalId(craft.Rule);
         AddXcomActivity(new WorldPosition(state.Longitude, state.Latitude), -rule.Score,

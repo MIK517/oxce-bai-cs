@@ -17,6 +17,12 @@ internal static class TestFixtures
 {
     internal const string LogisticsModId = "logistics";
 
+    /// <summary>The trait key of the slow test classes a routine run leaves out (AGENTS.md, test conventions).</summary>
+    internal const string CategoryTrait = "Category";
+
+    /// <summary>The trait value of the classes that need the private corpus (<c>fixtures/private/</c>, <c>data/</c>): a routine run leaves them out with <c>--filter-not-trait "Category=PrivateCorpus"</c>.</summary>
+    internal const string PrivateCorpus = "PrivateCorpus";
+
     internal static readonly CampaignId DefaultCampaignId = new(Guid.Parse("0a4c5e6f-7b8d-4e9f-a0b1-c2d3e4f5a6b7"));
 
     internal static ModEngineIdentity Engine { get; } = new("Extended", "8.6.1.0");

@@ -22,6 +22,7 @@ namespace Oxce.CompatibilityTests;
 /// rewrites each save through the campaign; S6 checks the written save with its header
 /// (<see cref="BattleSaveConformance.CheckSave"/>) and replays the SDL host's save and load.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveTests
 {
     private static readonly (string Master, string AddOn, string Family, int Saves)[] Families =

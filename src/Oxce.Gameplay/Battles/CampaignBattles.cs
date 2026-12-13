@@ -136,11 +136,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // A battle whose end was recorded (an end check, an abort, the first turn's close or the aliens' crash in the briefing) takes no more commands until the
             // debriefing (FinishBattle) retires this.
             if (command is IBattleCommand && _battle.PendingOutcome is not null && command is not FinishBattle) return Blocked(BattleFlowReasons.OutcomePending);
-            // FinishBattle consumes the outcome: the battle's script gates below are for a battle that goes on.
+            // FinishBattle consumes the outcome: the options gate below is for a battle that goes on.
             if (command is FinishBattle) return null;
             if (_battle is not { Phase: BattlePhase.InProgress }) return null;
-            // A visibility script that calls a binding the script host lacks is refused.
-            if (command is IBattleCommand && BattleState.ScriptRefusal(campaign.Content, _battle.Options) is { } refusal) return Blocked(refusal);
+            // An option the battle does not play (autoCombat on, or a fixed option at a value the rules do not model) refuses every battle command.
+            if (command is IBattleCommand && BattleState.UnplayedOptionRefusal(campaign.Content, _battle.Options) is { } refusal) return Blocked(refusal);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
@@ -236,13 +236,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// Runs the panics a loaded save holds (<see cref="BattleState.PanicsPending"/>) as a command of the runtime, so a failure faults the battle and the step ends as a
-    /// command's does. Left pending when a refusal (a script the battle cannot run, a line-of-fire data fault) is
+    /// command's does. Left pending when a refusal (an option the battle does not play, a line-of-fire data fault) is
     /// there: every command is refused then, so the battle holds still.
     /// </summary>
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (BattleState.ScriptRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
+        if (BattleState.UnplayedOptionRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {
@@ -560,36 +560,53 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     }
 
     public BattleSelectionView? QuerySelection(BattleViewer viewer) =>
-        campaign.Read(() => _battle?.SelectionView(viewer));
+        ReadBattle(battle => battle.SelectionView(viewer));
 
-    public BattleLevelView? QueryLevel(BattleViewer viewer, int level) => campaign.Read(() => _battle?.LevelView(viewer, level));
+    public BattleLevelView? QueryLevel(BattleViewer viewer, int level) => ReadBattle(battle => battle.LevelView(viewer, level));
 
     public BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.UnitInfo(viewer, unitId));
+        ReadBattle(battle => battle.UnitInfo(viewer, unitId));
 
     public BattleLegalActions? QueryLegalActions(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.LegalActions(viewer, unitId));
+        ReadBattle(battle => battle.LegalActions(viewer, unitId));
 
     public BattlePathView? QueryPath(BattleViewer viewer, int unitId, BattlePosition target, BattleMoveType move) =>
-        campaign.Read(() => _battle?.PathView(viewer, unitId, target, move));
+        ReadBattle(battle => battle.PathView(viewer, unitId, target, move));
 
     public BattleReachableView? QueryReachable(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.ReachableView(viewer, unitId));
+        ReadBattle(battle => battle.ReachableView(viewer, unitId));
 
     public BattleAimMenuView? QueryAimMenu(BattleViewer viewer, int unitId, int itemId) =>
-        campaign.Read(() => _battle?.AimMenu(ResearchGate(), viewer, unitId, itemId));
+        ReadBattle(battle => battle.AimMenu(ResearchGate(), viewer, unitId, itemId));
 
     public BattleSkillMenuView? QuerySkillMenu(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.SkillMenu(viewer, unitId));
+        ReadBattle(battle => battle.SkillMenu(viewer, unitId));
 
     public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
-        campaign.Read(() => _battle?.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
+        ReadBattle(battle => battle.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
+
+    /// <summary>
+    /// A view of the battle, or null with none. The views run the rules (the aim's sight runs the visibility scripts):
+    /// an exception there is a defect like one in a command, so it faults the battle instead of reaching the client
+    /// (audit BA10, ADR 0038), and the view is null. As for the campaign's commands, an <see cref="ArgumentException"/> does not fault.
+    /// </summary>
+    private T? ReadBattle<T>(Func<BattleState, T?> read) where T : class => campaign.Read(() =>
+    {
+        if (_battle is not { } battle) return null;
+        try { return read(battle); }
+        // An ArgumentException is the caller's argument (an unknown viewer), refused before the rules run: it reaches the caller.
+        catch (Exception failure) when (failure is not (OutOfMemoryException or ArgumentException) && _runtime is { } runtime)
+        {
+            runtime.FaultWith(failure);
+            return null;
+        }
+    });
 
     /// <summary>What the battle asks of the saved game about research (<c>isResearched</c>, true in the debug mode).</summary>
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;
 
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.InventoryView(viewer, unitId));
+        ReadBattle(battle => battle.InventoryView(viewer, unitId));
 
     public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => campaign.Read(() =>
     {

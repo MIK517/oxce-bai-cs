@@ -45,7 +45,7 @@ internal sealed partial class CampaignWorld
         : throw new InvalidOperationException($"The mark '{reason}' is not a decided mark.");
 
     private const string LoadedEscortWaypointReason = "Loaded idle escorts require same-tick newborn waypoint forecasts.";
-    private const string RegionalLeaderFollowerReason = "Regional newborn leader followers require flying escort forecasts.";
+    private const string RegionalLeaderFollowerReason = "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make.";
 
     /// <summary>
     /// A forecast of what a same-tick newborn leader does to the saved escorts that cannot be proven is left to a shadow run:
@@ -388,8 +388,10 @@ internal sealed partial class CampaignWorld
                 throw new UnsupportedTickException("Mission wave work changed after preflight.");
             var spawnsUfo = CanRunOrdinaryUfoWave(mission, rule);
             var spawnsSite = IsDirectSiteWave(mission, rule);
+            // Reached on a promoted shadow when the tick created the mission after the forecast ran (S17a): the same
+            // decided refusal the forecast gives a wave it can see, so a staged and an unstaged shadow agree (ADR 0045).
             if (!spawnsUfo && !spawnsSite && !CanAdvanceNoObjectWave(mission, rule))
-                throw new UnsupportedTickException("Alien mission wave changed after world preflight.");
+                throw new UnsupportedTickException(OrdinaryWaveRefusal(mission, rule, WaveSpawnReason));
             var wave = rule.Waves[mission.NextWave];
             if (InstantRetaliationWithoutTarget(mission, rule)) mission = mission with { Interrupted = true };
             if (spawnsUfo) _ufos.Add(SpawnOrdinaryUfo(mission, wave));
@@ -686,8 +688,8 @@ internal sealed partial class CampaignWorld
             if (work > MaximumWorldWork) return false;
             foreach (var craft in owner.Crafts)
                 if (!campaign.Content.RuntimeRules.Crafts[craft.Rule].Value.Undetectable &&
-                    craft.Logistics is { } state &&
-                    (state.Status == "STR_OUT" && !WorldHunting.IsIgnored(state.LowFuel, state.MissionComplete) || state.IsAutoPatrolling &&
+                    (craft.Logistics.Status == "STR_OUT" && !WorldHunting.IsIgnored(craft.Logistics.LowFuel, craft.Logistics.MissionComplete) ||
+                        craft.Logistics.IsAutoPatrolling &&
                         campaign.Content.RuntimeRules.Crafts[craft.Rule].Value.AutoPatrol)) return false;
             foreach (var transfer in owner.Transfers)
                 if (_pass.NewbornHighestTrigger >= CampaignTimeTrigger.OneHour && transfer.Hours <= 1 &&
@@ -830,7 +832,7 @@ internal sealed partial class CampaignWorld
     // globes need far more than the fixture globes did: on Rosigma's 3,253-point globe each newborn replacement is
     // charged about 5,560,000; one month tick of Early.sav about 183,000,000 (branch 6 S3) and of Begining.sav about
     // 2,550,000,000 (branch 6 S5).
-    private static long MaximumSpawnLandWork => FixtureWorkBounds ? 10_000_000 : 10_000_000_000;
+    private static long MaximumSpawnLandWork => ForecastLimits.Scaled(FixtureWorkBounds ? 10_000_000 : 10_000_000_000);
 
     private long SpawnOriginLandWork(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule,
         RuntimeUfoTrajectoryRule trajectory, RuntimeRegionRule region)

@@ -259,8 +259,8 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
                         for (var index = 0; index < owner.Crafts.Count; index++)
                         {
                             var craft = owner.Crafts[index];
-                            var carried = craft.Logistics?.Items.GetValueOrDefault(id) ?? 0;
-                            if (carried > 0 && craft.Logistics!.Status != "STR_OUT")
+                            var carried = craft.Logistics.Items.GetValueOrDefault(id);
+                            if (carried > 0 && craft.Logistics.Status != "STR_OUT")
                             {
                                 var take = Math.Min(carried, remaining);
                                 var cargo = new Dictionary<string, int>(craft.Logistics.Items, StringComparer.Ordinal);

@@ -63,6 +63,11 @@ nothing. Clients refresh from viewer-scoped queries and the battle revision.
 - An exception during resolution is a defect. It faults the battle: the battle refuses every later command and the
   host offers the last save, as a determinism mismatch does for staged ticks.
 - Battles have no preflight, no forecast and no per-action copy.
+- Since the 2026-12-13 audit: the battle's views (the aim's sight runs the visibility scripts) fault the battle the
+  same way when they throw, and answer null (BA10); the next stage's port exceptions fault the battle instead of
+  reading as a `battle.generation-failed` refusal (BA3); and the campaign has the same model for its own commands: a
+  command that throws (other than an `ArgumentException`, the caller's argument refused before any change) faults
+  the campaign, which then refuses every command and the save until a load (`CampaignState.QueryFault`, ST7).
 - Battle generation is a function of the request, the campaign, the terrain files and the random source. Some of its
   failures depend on random choices and cannot be checked first (a block that cannot be placed, a map that does not
   fill); the reference throws there. The port builds the battle aside and adopts it only when generation completes.

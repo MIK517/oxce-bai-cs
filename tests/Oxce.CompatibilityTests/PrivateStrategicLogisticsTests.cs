@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Oxce.CompatibilityTests;
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateStrategicLogisticsTests
 {
     // Real mods run with the production forecast work bounds (branch 6 S3).

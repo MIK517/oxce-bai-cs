@@ -43,7 +43,6 @@ public sealed partial class CampaignState
         Replace(_bases, shadow._bases.Select(static owner => owner.Clone()).ToList());
         Replace(_deadSoldiers, shadow._deadSoldiers);
         _scriptValues = shadow._scriptValues;
-        _restrictions = shadow._restrictions;
         _debugMode = shadow._debugMode;
         _randomSaleRights = new(shadow._randomSaleRights);
         Warned = shadow.Warned;

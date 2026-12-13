@@ -38,16 +38,32 @@ public sealed class FixtureManifestTests
         Assert.Throws<InvalidDataException>(() => FixtureManifestLoader.Validate(manifest));
     }
 
+    [Fact]
+    public void ValidateRequiresTheCaptureScriptForCppReference()
+    {
+        var manifest = CreateManifest("fixtures/public/input.json", "cpp-reference", new string('a', 40));
+
+        var failure = Assert.Throws<InvalidDataException>(() => FixtureManifestLoader.Validate(manifest));
+        Assert.Contains("buildOptions.capture", failure.Message, StringComparison.Ordinal);
+        FixtureManifestLoader.Validate(CreateManifest("fixtures/public/input.json", "cpp-reference", new string('a', 40), "tools/capture.ps1"));
+    }
+
     private static FixtureManifest CreateManifest(
         string inputPath,
         string referenceKind = "tool-self-test",
-        string commit = "") =>
+        string commit = "",
+        string? capture = null) =>
         new()
         {
             SchemaVersion = 1,
             Id = "manifest-test",
             Description = "Synthetic manifest used by unit tests.",
-            Reference = new ReferenceMetadata { Kind = referenceKind, Commit = commit },
+            Reference = new ReferenceMetadata
+            {
+                Kind = referenceKind,
+                Commit = commit,
+                BuildOptions = capture is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["capture"] = capture },
+            },
             Inputs =
             [
                 new FixtureInput

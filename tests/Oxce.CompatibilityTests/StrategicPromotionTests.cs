@@ -22,6 +22,7 @@ public sealed class StrategicPromotionTests
     private const string InvalidData = "Test invalid data in the day handler.";
     private const string InvalidState = "Test invalid state after the day handler.";
     private const string LateMark = "Test restriction found after the day handler.";
+    private const string Defect = "Test defect after the day handler's changes.";
 
     /// <summary>Gives the first craft a live destination that a load would rewrite: its own base with stale coordinates.</summary>
     private static void MoveCraft(CampaignState campaign)
@@ -41,7 +42,7 @@ public sealed class StrategicPromotionTests
     private enum Variant
     {
         Control, Marked, MarkedFailing, MarkedGuarded, MarkedWithHardRefusal, MarkedLateRefusal, MarkedInvalidData,
-        MarkedInvalidState, UnmarkedLateMark,
+        MarkedInvalidState, UnmarkedLateMark, ControlDefect,
     }
 
     /// <summary>State a snapshot drops, copied by a transient registration like the world's windows and queues.</summary>
@@ -62,7 +63,7 @@ public sealed class StrategicPromotionTests
             var own = new Window();
             if (window is not null) window[0] ??= own;
             registry.Transient("promotion test window", own, static (source, shadow) => shadow.Value = source.Value);
-            if (variant is not (Variant.Control or Variant.UnmarkedLateMark))
+            if (variant is not (Variant.Control or Variant.UnmarkedLateMark or Variant.ControlDefect))
                 registry.Restriction(9_990, "test restriction", (_, highest, _) => highest >= CampaignTimeTrigger.OneDay ? Mark : null);
             if (variant == Variant.MarkedInvalidState)
                 registry.Validate(() =>
@@ -94,6 +95,7 @@ public sealed class StrategicPromotionTests
                 if (moveCraft) MoveCraft(campaign);
                 if (variant == Variant.MarkedInvalidData) throw new InvalidDataException(InvalidData);
                 if (variant == Variant.MarkedFailing) throw new UnsupportedTickException(Unsupported);
+                if (variant == Variant.ControlDefect) throw new InvalidOperationException(Defect);
             });
         })];
         try { return CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState)); }
@@ -120,8 +122,39 @@ public sealed class StrategicPromotionTests
         Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
         Assert.Equal(control.Random.State, promoted.Random.State);
         // The capabilities restored the shadow's state: the campaign, the shadow and the adoption each restore once.
-        Assert.Equal((3, 1), (restores[0], controlRestores[0]));
+        // A staging verification run also stages the control's tick on a shadow, which restores once more.
+        Assert.Equal((3, CampaignState.StageEveryTick ? 2 : 1), (restores[0], controlRestores[0]));
     }
+
+    [Fact]
+    public void ACommandThatThrowsAfterItsFirstChangeFaultsTheCampaignUntilALoad()
+    {
+        // Audit ST7 (the battle's fault model, ADR 0038): the unmarked day handler numbers and draws, then throws. The tick
+        // stopped half way, so the campaign refuses every later command and the save; a load of the last save goes on.
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = MidnightSnapshot(content);
+        var campaign = Build(content, snapshot, Variant.ControlDefect);
+        Assert.Null(campaign.QueryFault());
+
+        var failure = Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(3)));
+        Assert.Equal(Defect, failure.Message);
+        var fault = campaign.QueryFault();
+        Assert.Equal($"The campaign stopped after an internal error (InvalidOperationException: {Defect}) and refuses further commands; load the last save.", fault);
+        var refused = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.Equal(fault, Assert.IsType<CampaignActionBlocked>(Assert.Single(refused.Events)).Reason);
+        Assert.Equal(fault, campaign.QuerySaveRefusal());
+        Assert.Null(campaign.CaptureForSave(out var refusal));
+        Assert.Equal(fault, refusal);
+
+        // A caller's argument is refused before anything changes: it does not fault.
+        var control = Build(content, snapshot, Variant.Control);
+        Assert.Throws<ArgumentException>(() => control.Execute(new UnregisteredCommand()));
+        Assert.Null(control.QueryFault());
+        control.Execute(new AdvanceCampaignTime(3));
+        Assert.Equal(2, control.PeekNextId(Counter));
+    }
+
+    private sealed record UnregisteredCommand : ICampaignCommand;
 
     [Fact]
     public void AdoptedStateSavesReloadsAndContinuesLikeTheControl()

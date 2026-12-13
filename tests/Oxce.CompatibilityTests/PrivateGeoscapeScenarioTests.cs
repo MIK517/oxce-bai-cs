@@ -15,6 +15,7 @@ namespace Oxce.CompatibilityTests;
 /// resources: every target can be opened, a game day runs with the alerts answered, and a quick
 /// save and load continue the same campaign.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateGeoscapeScenarioTests
 {
     // Real mods run with the production forecast work bounds (branch 6 S3).

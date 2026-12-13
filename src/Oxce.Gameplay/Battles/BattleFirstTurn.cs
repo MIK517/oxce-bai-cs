@@ -343,14 +343,18 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// What stops <see cref="StartFirstTurn"/> before it changes anything: the fixed user options the battle does not play (<see cref="ScriptRefusal"/>) and unusable line of fire data.
+    /// What stops <see cref="StartFirstTurn"/> before it changes anything: the user options the battle does not play (<see cref="UnplayedOptionRefusal"/>) and unusable line of fire data.
     /// </summary>
-    internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
-    {
-        if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
-        if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
-        return VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null;
-    }
+    internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign) =>
+        UnplayedOptionRefusal(content, Options) ?? (VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null);
+
+    /// <summary>
+    /// The options gate of the briefing, the first turn and a running battle's every command: <c>autoCombat</c> on (<see cref="AutoCombatRefusal"/>) or an option the
+    /// battle fixes at a value the rules do not model (<see cref="FixedOptionRefusal"/>), from the content's fixed user options or the battle's own, so a loaded save under
+    /// such a mod or options takes no command, as the briefing and the end turn refuse it.
+    /// </summary>
+    internal static CampaignReason? UnplayedOptionRefusal(RuntimeContent content, BattleOptions? options = null) =>
+        AutoCombatRefusal(content, options) ?? FixedOptionRefusal(content, options);
 
     /// <summary>A mod that fixes <c>autoCombat</c> on hands the player's units to the AI, which the battle does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>).</summary>
     internal static CampaignReason? AutoCombatRefusal(RuntimeContent content, BattleOptions? options = null) =>

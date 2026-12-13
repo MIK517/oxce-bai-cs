@@ -411,6 +411,44 @@ public sealed class CampaignLogisticsTests
         Assert.Equivalent(arrived, reloaded.Campaign.Capture(), strict: true);
     }
 
+    [Fact]
+    public void ASavedCraftWithoutStatusWeaponsOrItemsLoadsWithTheConstructorsDefaultsAndLeavesLogisticsOpen()
+    {
+        // Craft::Craft (Craft.cpp:59-84) then Craft::load (:118-273): every missing key keeps the constructor's value, an empty
+        // slot per weapon slot of the rule and the owning base's position (setBase); the fixed weapon is not installed by a load.
+        var content = LoadFixture();
+        var rules = content.RuntimeRules;
+        var initial = Create(content).Capture();
+        var owner = initial.Bases[0] with
+        {
+            Longitude = 1.25,
+            Latitude = 0.5,
+            Crafts = [new("SHIP", 1) { Logistics = CraftLogistics.Purchase(rules.Crafts.GetRequiredValue("SHIP"), rules, 1.25, 0.5) }],
+        };
+        var yaml = OxceSaveAdapter.EmitNewCampaign(CampaignState.Restore(initial with { Bases = [owner] }, content,
+            new SplitMix64RandomSource(0)).Capture()).ReplaceLineEndings("\n");
+        var start = yaml.IndexOf("        type: SHIP\n        id: 1\n", StringComparison.Ordinal);
+        var end = yaml.IndexOf("        vehicles: []\n", start, StringComparison.Ordinal) + "        vehicles: []\n".Length;
+        Assert.True(start >= 0 && end > start);
+        yaml = string.Concat(yaml.AsSpan(0, start), "        type: SHIP\n        id: 1\n", yaml.AsSpan(end));
+
+        var loaded = TestFixtures.LoadLogisticsSave(yaml, content, seed: 0, name: "bare-craft.sav");
+        var craft = Assert.Single(loaded.Campaign.Capture().Bases[0].Crafts).Logistics;
+        Assert.Equal(("STR_READY", 0, 0, 0), (craft.Status, craft.Fuel, craft.Damage, craft.Shield));
+        Assert.Equal([null, null], craft.Weapons);
+        Assert.Empty(craft.Items);
+        Assert.Empty(craft.Vehicles);
+        Assert.Equal((1.25, 0.5), (craft.Longitude, craft.Latitude));
+
+        var campaign = loaded.Campaign;
+        var quote = Quote(campaign);
+        var supply = quote.Rows.Single(r => r.RuleId == "SUPPLY");
+        Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(supply.Id, 1)])).Events));
+        var snapshot = campaign.Capture();
+        var reloaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitLoadedCampaign(snapshot, loaded.Source), content, seed: 0, name: "bare-craft-rewritten.sav");
+        Assert.Equivalent(snapshot, reloaded.Campaign.Capture(), strict: true);
+    }
+
     internal static CampaignState CreateUnplaced(RuntimeContent content) => CampaignFoundationTests.Create(
         content,
         CampaignFoundationTests.Request() with { MasterId = "logistics", ActiveMods = ["logistics"] });

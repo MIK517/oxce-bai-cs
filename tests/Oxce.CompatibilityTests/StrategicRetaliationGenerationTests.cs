@@ -96,7 +96,7 @@ public sealed class StrategicRetaliationGenerationTests
                             {
                                 Crafts = owner.Crafts.Select(craft => craft with
                                 {
-                                    Logistics = craft.Logistics is { } state ? state with { LowFuel = true } : null,
+                                    Logistics = craft.Logistics with { LowFuel = true },
                                 }).ToArray(),
                             }).ToArray(),
                         };
@@ -171,7 +171,7 @@ public sealed class StrategicRetaliationGenerationTests
         Assert.Equal(new WorldPosition(after.Bases[0].Longitude, after.Bases[0].Latitude), assault.Destination!.Position);
         // A hunting wave with no UFO rule has nothing to spawn at the discovered base: the shadow stops where the wave cannot run.
         AssertTimeBlocked(CampaignState.Restore(initial, content, new TestFixtures.CountingMinimumRandomSource()),
-            "Alien mission wave changed after world preflight.");
+            "Alien mission wave spawning requires world simulation.");
         var distant = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { Longitude = 1.4, Latitude = 0.4 }] } };
         var campaign = CampaignState.Restore(distant, content, new TestFixtures.CountingMinimumRandomSource());
         AdvanceUnblocked(campaign, 1);

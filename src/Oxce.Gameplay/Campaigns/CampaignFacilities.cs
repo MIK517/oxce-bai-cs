@@ -24,9 +24,8 @@ public sealed partial class CampaignState
         return (a.X + ar.SizeX == b.X || b.X + br.SizeX == a.X) && a.Y < b.Y + br.SizeY && b.Y < a.Y + ar.SizeY ||
             (a.Y + ar.SizeY == b.Y || b.Y + br.SizeY == a.Y) && a.X < b.X + br.SizeX && b.X < a.X + ar.SizeX;
     }
-    private string? FacilityActionRestriction(BaseState owner) =>
-        !owner.IsPlaced ? "Place the starting base first." : _restrictions.FirstOrDefault(r =>
-            r.BlocksLogistics && (r.BaseId is null || r.BaseId == owner.Id))?.Feature ?? MissingCraftInventory(owner);
+    private static string? FacilityActionRestriction(BaseState owner) =>
+        !owner.IsPlaced ? "Place the starting base first." : null;
 
     private CampaignCommandResult BuildFacility(BuildCampaignFacility command)
     {

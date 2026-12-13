@@ -69,7 +69,7 @@ internal sealed partial class CampaignWorld
                 if (!landing && !hunting && NewObjectiveBaseHuntingReason(rules.AlienDeployments.GetExternalId(candidate), deployment, area, position, highest, ref work, ref canHunt) is { } huntingReason)
                     return huntingReason;
                 var marker = deployment.MarkerName;
-                if (IsTargetKindMarker(marker)) return "Base objective uses an unsupported marker namespace.";
+                if (IsTargetKindMarker(marker)) return "Base objective marker is another kind of target's type name.";
                 if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();
                 markers.Add(marker);
             }
@@ -254,7 +254,7 @@ internal sealed partial class CampaignWorld
                 var mission = rules.AlienMissions[handle].Value;
                 // A mission with no waves reads past the end of the reference's wave list (AlienMissionRule::getWave): decided, ADR 0045.
                 if (mission.Waves.Count == 0)
-                    return "New base objective hunting requires creation-tick mission forecasts.";
+                    return "New base objective hunting names a mission with no waves.";
                 // The newborn base is the live source of an immediate supply wave: the forecast cannot follow it, so a shadow runs it.
                 if (mission.Waves[0].SpawnTimer / 30 / 2 <= 1 && mission.Objective == RuntimeMissionObjective.Supply &&
                     mission.Waves.Any(wave => wave.Ufo is not null))

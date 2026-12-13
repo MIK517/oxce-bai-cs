@@ -82,17 +82,17 @@ internal sealed partial class CampaignWorld
         foreach (var owner in campaign.BaseStates)
         {
             foreach (var craft in owner.Crafts)
-                if (craft.Logistics is { } state && FollowsAlienBase(state.Destination, alienBase) &&
-                    UncertainCraftBaseReturnReason(owner, craft, state, ref work) is { } returnReason)
+                if (FollowsAlienBase(craft.Logistics.Destination, alienBase) &&
+                    UncertainCraftBaseReturnReason(owner, craft, craft.Logistics, ref work) is { } returnReason)
                 {
                     if (returnReason is not (CraftSpeedAlternativesSignal or EscortSpeedAlternativesSignal)) return returnReason;
                     MarkUfoMovement(returnReason);
                 }
             foreach (var transfer in owner.Transfers)
-                if (FollowsAlienBase(transfer.Craft?.Logistics?.Destination, alienBase))
+                if (FollowsAlienBase(transfer.Craft?.Logistics.Destination, alienBase))
                     // A transferred craft is loaded with no saved game (Transfer::load) and Craft::load dereferences it for an alien
                     // base destination: the reference cannot load this input (ADR 0045, S17a), a decided refusal.
-                    return "Alien base self-destruction requires linked-target alternatives for uncertain research.";
+                    return "A transferred craft follows the alien base, which a reference save cannot hold.";
         }
         // Both generation callers retain their full surviving-source choice,
         // capacity and activity envelopes. Immediate research births are proved
@@ -162,8 +162,8 @@ internal sealed partial class CampaignWorld
             foreach (var craft in owner.Crafts)
             {
                 if (++work > MaximumWorldWork) return AlienBaseWorkReason;
-                if (craft.Logistics is { } state && FollowsCraft(state.Destination, type, source.Id) &&
-                    UncertainEscortFuelReason(owner, rules.Crafts[craft.Rule].Value, state, oldSpeed, returnSpeed, true, sourcePosition, ref work) is { } reason)
+                if (FollowsCraft(craft.Logistics.Destination, type, source.Id) &&
+                    UncertainEscortFuelReason(owner, rules.Crafts[craft.Rule].Value, craft.Logistics, oldSpeed, returnSpeed, true, sourcePosition, ref work) is { } reason)
                     return reason;
             }
             foreach (var transfer in owner.Transfers)

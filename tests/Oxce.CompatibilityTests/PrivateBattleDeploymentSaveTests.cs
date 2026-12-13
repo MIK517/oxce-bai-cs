@@ -18,6 +18,7 @@ namespace Oxce.CompatibilityTests;
 /// same file. <see cref="EachDeploymentsSaveIsWhatThePortGeneratesToday"/> keeps the file honest: it fails when the generator's output no longer equals the pinned file (set
 /// <c>OXCE_WRITE_DEPLOYMENT_SAVES=1</c> to write the files, then capture the oracles again).
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleDeploymentSaveTests
 {
     /// <summary>The deployment kinds of the gate this slice covers: how the battle is reached from the corpus save.</summary>

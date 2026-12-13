@@ -16,7 +16,7 @@ public sealed partial class CampaignState
     /// <summary>The fuel the craft needs to reach a base from where it is (<c>Craft::getFuelLimit(Base*)</c>).</summary>
     private int FuelLimitTo(CraftState craft, BaseState destination)
     {
-        var state = craft.Logistics!;
+        var state = craft.Logistics;
         var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
         if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, _content.RuntimeRules, out var speed))
             throw new InvalidDataException(WorldCommandReasons.SpeedRange);
@@ -38,7 +38,7 @@ public sealed partial class CampaignState
 
     private string? FuelReason(BaseState destination, CraftState craft)
     {
-        try { return craft.Logistics!.Fuel < FuelLimitTo(craft, destination) ? WorldCommandReasons.FuelToBase : null; }
+        try { return craft.Logistics.Fuel < FuelLimitTo(craft, destination) ? WorldCommandReasons.FuelToBase : null; }
         catch (InvalidDataException e) when (e.Message is WorldCommandReasons.FuelLimitUndefined or WorldCommandReasons.SpeedRange) { return e.Message; }
     }
 
@@ -55,9 +55,9 @@ public sealed partial class CampaignState
         var crew = rule.EffectiveMaximumUnits == 0 ? 0 : Crew(origin, _content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id).Count();
         if ((!transferScreen || crew > 0) && crew > AvailableQuarters(destination) - UsedQuarters(destination))
             return WorldCommandReasons.NoCrewQuarters;
-        if (Options.StorageLimitsEnforced && craft.Logistics is { } state)
+        if (Options.StorageLimitsEnforced)
         {
-            var size = CraftLogistics.StoredSize(state, _content.RuntimeRules);
+            var size = CraftLogistics.StoredSize(craft.Logistics, _content.RuntimeRules);
             if ((!transferScreen || size > 0) && StrategicLogisticsMath.StoresOverfull(AvailableStores(destination), UsedStores(destination), size))
                 return WorldCommandReasons.NoCraftStorage;
         }
@@ -73,7 +73,7 @@ public sealed partial class CampaignState
     {
         var rules = _content.RuntimeRules;
         var type = rules.Crafts.GetExternalId(craft.Rule);
-        var state = craft.Logistics!;
+        var state = craft.Logistics;
         var rule = rules.Crafts[craft.Rule].Value;
         // Everything that can throw comes before the first change.
         if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, rules, out var speed))

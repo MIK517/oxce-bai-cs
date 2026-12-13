@@ -778,7 +778,7 @@ Reviewed `git diff main...HEAD` again against `BattlescapeGenerator::run`, `depl
   - A deployment request for an alien base saved before S3a recorded the missing mission texture as 0 (the reference
     passes null), so the battle would take texture 0's starting condition or terrains. The save reader now gives an
     alien base request no mission texture whatever it recorded.
-  - `docs/phase-6-refusal-inventory.md` had not been regenerated on this branch (`--check` failed): it now lists the
+  - `docs/refusal-inventory.md` had not been regenerated on this branch (`--check` failed): it now lists the
     battle reasons (931 in all).
 - Checked and matching: the generation order of draws (terrain, depth, scripts, globe and base terrain, map, enviro
   conditions, X-COM, civilians, aliens, music); the base defense's separate map stream, restored only for

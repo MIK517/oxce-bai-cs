@@ -46,7 +46,7 @@ persisted deployment request (branch 5), which Phase 7 consumes.
 ## Refusal inventory
 
 Plan D5: `tools/generate-refusal-inventory.py` lists every reason sentence in `src/Oxce.Gameplay`,
-`src/Oxce.Savegames` and `src/Oxce.Extensions` in the [refusal inventory](phase-6-refusal-inventory.md), 810 in all,
+`src/Oxce.Savegames` and `src/Oxce.Extensions` in the [refusal inventory](refusal-inventory.md), 810 in all,
 each in one class. Classes are assigned by patterns, with hand-reviewed overrides for the cases the closure audit
 named. The classification is per class, not a per-string review. A string the patterns misfile keeps the class it
 shows until it is moved.

@@ -18,7 +18,7 @@ internal sealed partial class CampaignWorld
             return Blocked(WorldCommandReasons.TargetSelf);
         if (target.Kind == WorldTargetKind.Base && target.Id != owner.Id)
             return Blocked(WorldCommandReasons.ForeignBase);
-        var state = craft.Logistics!;
+        var state = craft.Logistics;
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, campaign.Content.RuntimeRules, out var speed);
         owner.Crafts[index] = craft with
@@ -205,7 +205,7 @@ internal sealed partial class CampaignWorld
         switch (destination.Kind)
         {
             case WorldTargetKind.Craft:
-                returnHome = TargetCraft(destination)?.Logistics?.Status != "STR_OUT";
+                returnHome = TargetCraft(destination)?.Logistics.Status != "STR_OUT";
                 break;
             case WorldTargetKind.Ufo when TargetUfo(destination) is { Status: UfoStatus.Landed or UfoStatus.Crashed or UfoStatus.Destroyed } ufo:
                 if (CanLand(owner, craft, state))

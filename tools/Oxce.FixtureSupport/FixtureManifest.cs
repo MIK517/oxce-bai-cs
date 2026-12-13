@@ -125,6 +125,12 @@ public static partial class FixtureManifestLoader
         {
             throw new InvalidDataException("C++ reference fixtures must record a full 40-character commit hash.");
         }
+
+        if (string.Equals(manifest.Reference.Kind, "cpp-reference", StringComparison.Ordinal) &&
+            (!manifest.Reference.BuildOptions.TryGetValue("capture", out var capture) || string.IsNullOrWhiteSpace(capture)))
+        {
+            throw new InvalidDataException("C++ reference fixtures must name their capture script in buildOptions.capture (or 'none: <reason>').");
+        }
     }
 
     private static void ValidateRelativePath(string path, string label)

@@ -7,6 +7,7 @@
     "repository": "oxce-bai",
     "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
     "buildOptions": {
+      "capture": "tools/capture-xcom-palette-reference.ps1",
       "architecture": "x64",
       "compiler": "MSVC 19.51",
       "probe": "xcom-palettes-v1",

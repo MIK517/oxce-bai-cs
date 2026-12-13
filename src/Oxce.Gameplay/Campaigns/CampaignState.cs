@@ -27,7 +27,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private readonly object _transactionGate = new();
     private readonly CampaignHandlerTable _handlers;
     private ScriptValueState? _scriptValues;
-    private IReadOnlyList<CampaignRestriction> _restrictions = [];
     private HashSet<string> _completedResearch = new(StringComparer.Ordinal);
     private Dictionary<string, int> _researchRuleStatus = new(StringComparer.Ordinal);
     private Dictionary<string, int> _manufactureRuleStatus = new(StringComparer.Ordinal);
@@ -156,8 +155,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private CampaignCommandResult ExecuteCore(ICampaignCommand command)
     {
         if (_faulted is { } faulted) return new CampaignCommandResult([new CampaignActionBlocked(faulted)]);
-        var restriction = _restrictions.FirstOrDefault(r => r.BaseId is null && r.BlocksLogistics && r.BlocksTime);
-        if (restriction is not null) return new CampaignCommandResult([new CampaignActionBlocked(restriction.Feature)]);
         if (Ending != 0) return new CampaignCommandResult([new CampaignActionBlocked("This campaign has ended.")]);
         if (!_handlers.TryGetCommand(command.GetType(), out var handler))
         {
@@ -167,9 +164,26 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             throw new ArgumentException($"Unsupported campaign command '{command.GetType().Name}'.",
                 nameof(command));
         }
-        var result = _handlers.CommandGate(command) ?? handler(command);
-        // A command that makes the prison type fit (the containment screen's Transfer) closes its decision.
-        return _containmentDecisions.Count != 0 ? CloseContainmentAfter(result) : result;
+        try
+        {
+            var result = _handlers.CommandGate(command) ?? handler(command);
+            // A command that makes the prison type fit (the containment screen's Transfer) closes its decision.
+            return _containmentDecisions.Count != 0 ? CloseContainmentAfter(result) : result;
+        }
+        catch (Exception failure) when (failure is not (OutOfMemoryException or ArgumentException))
+        {
+            // The battle's fault model for the campaign (audit ST7, ADR 0038): a command that throws may have changed some
+            // of the campaign (a dogfight step that wrote one window's damage), so every later command and the save are
+            // refused until a load. An ArgumentException is the caller's argument, refused before anything changes.
+            _faulted ??= $"The campaign stopped after an internal error ({failure.GetType().Name}: {failure.Message}) and refuses further commands; load the last save.";
+            throw;
+        }
+    }
+
+    /// <summary>Why the campaign refuses every command until a load (a command threw, audit ST7), or null.</summary>
+    public string? QueryFault()
+    {
+        lock (_transactionGate) return _faulted;
     }
 
     /// <summary>
@@ -182,7 +196,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     }
 
     // An ended campaign's open windows are moot: the reference's game-over video drops its queued popups (ADR 0036).
-    private string? SaveRefusal() => Ending != 0 ? null : _handlers.SaveGate();
+    // A faulted campaign may hold a half-applied command: it is never saved (audit ST7).
+    private string? SaveRefusal() => _faulted ?? (Ending != 0 ? null : _handlers.SaveGate());
 
     /// <summary>The snapshot to save, taken under the same lock as the refusal check; null with the reason when refused.</summary>
     public CampaignSnapshot? CaptureForSave(out string? refusal)
@@ -281,8 +296,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     _ => t.RuleId,
                 }), t.Quantity, t.Hours));
             return new(baseId, UsedStores(state), AvailableStores(state), UsedQuarters(state), AvailableQuarters(state),
-                CampaignSnapshot.ReadOnly(items), CampaignSnapshot.ReadOnly(transfers))
-            { CapacityLimitation = MissingCraftInventory(state) };
+                CampaignSnapshot.ReadOnly(items), CampaignSnapshot.ReadOnly(transfers));
         }
     }
 
@@ -305,7 +319,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             CampaignSnapshot.ReadOnly(_bases.Select(CaptureBase)),
             CampaignSnapshot.ReadOnly(_scriptValues?.Capture() ?? []))
     {
-        Restrictions = CampaignSnapshot.ReadOnly(_restrictions),
         DeadSoldiers = CampaignSnapshot.ReadOnly(_deadSoldiers),
         DebugMode = _debugMode,
         Warned = Warned,
@@ -442,7 +455,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 _battleTerrainFiles = battleTerrainFiles,
                 // Set before the handlers restore the saved battle, which plays with them (BattleOptions.For).
                 UserOptions = userOptions,
-                _restrictions = CampaignSnapshot.ReadOnly(snapshot.Restrictions),
                 _debugMode = snapshot.DebugMode,
                 Warned = snapshot.Warned,
                 TogglePersonalLight = snapshot.TogglePersonalLight,
@@ -682,7 +694,10 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// </summary>
     internal static bool VerifyStagedSnapshots { get; set; }
 
-    /// <summary>Set when a staged recheck disagreed after the tick's higher levels ran; every later command refuses.</summary>
+    /// <summary>
+    /// Set when a command threw (a staged recheck that disagreed after the tick's higher levels ran, an adoption that failed
+    /// half way, any other defect); every later command and the save refuse.
+    /// </summary>
     private string? _faulted;
 
     /// <summary>A copy for staged preflights: the save-neutral state, this random source and transient state.</summary>
@@ -704,12 +719,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         registry.Operation<ICampaignInitialWorldCalendar>(this);
         registry.Command<AdvanceCampaignTime>(Advance);
         registry.Command<PlaceStartingBase>(Place);
-        registry.Preflight(CampaignPreflightOrder.Restrictions, "restrictions", (_, _) =>
-        {
-            foreach (var restriction in _restrictions)
-                if (restriction.BlocksTime) return restriction.Feature;
-            return null;
-        });
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthCalendar, "months passed",
             _ => MonthsPassed++);
         registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayCalendar, "days passed",
@@ -732,9 +741,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         target.Longitude = command.Longitude;
         target.Latitude = command.Latitude;
         for (var index = 0; index < target.Crafts.Count; index++)
-            if (target.Crafts[index].Logistics is { } state)
-                target.Crafts[index] = target.Crafts[index] with
-                { Logistics = state with { Longitude = command.Longitude, Latitude = command.Latitude } };
+            target.Crafts[index] = target.Crafts[index] with
+            { Logistics = target.Crafts[index].Logistics with { Longitude = command.Longitude, Latitude = command.Latitude } };
         _quotes.Clear();
         return new CampaignCommandResult(
             [new StartingBasePlaced(command.BaseIndex, command.Name, command.Longitude, command.Latitude)]);
@@ -1162,7 +1170,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     {
         public ScriptValueState? ScriptValues { get; init; }
         public string PreservationKey { get; init; } = string.Empty;
-        public CraftLogisticsState? Logistics { get; init; }
+        public required CraftLogisticsState Logistics { get; init; }
     }
 
     internal sealed record SoldierState(RuleHandle<SoldierRuleFamily> Rule, int Id)

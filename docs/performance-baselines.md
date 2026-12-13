@@ -771,31 +771,6 @@ steps only, so it says little there. Paths of 11 to 14 steps on the 40x40 to 60x
 and about 0.7 to 1.1 s on the 8-level Rosigma maps in a Debug build; **the Rosigma figure is `RecalculateFov` called directly: the port does not run it on loading those battles (their visibility script is refused,
 branch 8), so it is a cost branch 8 will add, not one measured at a load.** For the other battles it runs once per load (`recalculateFOV`); a walk's own field of view is the sector around the unit. **But each `WalkUnit` and `MoveUnitUpDown` on a battle with terrain files also restores a trial copy of the battle first (`CampaignBattles.TrialRefusal`), and that restore rebuilds the map and runs a full lighting calculation and `RecalculateFov` again, so a walk command costs about one of these figures (11 to 255 ms on the 4-level maps in Debug) on top of the walk itself. The walk command's total was not measured.** A Release build was not measured. (S11 deleted that per-command copy; see the next section for the cost it had and what stays.)
 
-## Generated deployments at their first player turn (branch 8 S19e2, 2026-12-11)
-
-The same quantities as the table above, measured by `PrivateBattleDeploymentSaveTests.EachDeploymentsFirstTurnCostIsMeasured` on the eight deployments the port generates from the corpus campaigns (the UFO farm
-landing, the TFTD island and port terror sites, Rosigma's terror site and `customUfo` landing, the three base defenses), at the first player turn (briefing and inventory passed), run alone, Debug build,
-recorded in `artifacts/private-battle-acceptance-timings.json` under `deployment/<name>`. Microseconds except the field of view (ms). The first eight rows are the run of 2026-12-11 21:08, the S19f rows of 2026-12-12 (a heavier machine load) (the test fails when the artifact was not written by its own run).
-
-| Deployment | Map | Units | Path steps | QueryPath (us) | QueryReachable (us) | RecalculateFov (ms) | QueryLevel (us) |
-|---|---|---|---|---|---|---|---|
-| Rosigma base defense | 60x60x4 | 41 | 14 | 6,701 | 7,916 | 185.1 | 931 |
-| Rosigma `customUfo` landing | 40x40x9 | 27 | 13 | 2,343 | 3,707 | 241.9 | 315 |
-| Rosigma terror site | 60x60x8 | 44 | 12 | 2,988 | 4,366 | 301.4 | 552 |
-| TFTD base defense | 60x60x4 | 33 | 13 | 143 | 3,058 | 51.3 | 950 |
-| TFTD island terror site | 50x50x4 | 41 | 12 | 2,482 | 4,726 | 98.5 | 627 |
-| TFTD port terror site | 50x50x4 | 38 | 13 | 3,624 | 5,513 | 83.1 | 603 |
-| UFO base defense | 60x60x2 | 18 | 8 | 1,032 | 2,358 | 17.9 | 1,044 |
-| UFO farm landing | 40x40x4 | 12 | 12 | 3,070 | 4,964 | 41.4 | 479 |
-| TFTD alien base assault (S19f) | 60x60x4 | 44 | 12 | 2,397 | 5,233 | 131.1 | 559 |
-| TFTD sunk UFO landing (S19f) | 50x50x4 | 15 | 12 | 2,092 | 4,147 | 25.3 | 403 |
-| T'leth (S19f) | 60x60x2 | 28 | 6 | 66 | 3,232 | 39.0 | 1,086 |
-| UFO alien base assault (S19f) | 50x50x2 | 25 | 7 | 1,007 | 3,067 | 44.0 | 387 |
-| Cydonia (S19f) | 50x50x4 | 24 | 12 | 3,203 | 5,182 | 66.0 | 377 |
-
-None is above the corpus battles' figures by more than their map's size explains: the largest map (Rosigma's 60x60x8 terror site, 28,800 tiles) takes 0.30 s for a whole field of view, the Rosigma saves' own
-direct call 0.7 to 1.1 s above (those ran on a busier machine). The save and reload of these battles before the briefing and over their turns is the acceptance's (`PrivateBattleGenerationTests` plays the corpus campaigns' landings, terror sites and staged base attacks with a reload after each turn); the oracle tests load each deployment's first-turn save in the reference.
-
 ## Battle attack and explosion commands (branch 5 S11, 2026-11-15)
 
 Measured by the acceptance tests (`BattleAcceptanceCombat`, called from `PrivateBattleGenerationTests` after the first turn of each played battle and from `PrivateBattleSaveTests` on each loaded
@@ -942,3 +917,125 @@ battle and every corpus save. Run beside the other classes (in their own process
 suite's wall is its longest battle: Rosigma's `Early.sav` base defense (60x60x4, 31 AI units, 9 turns each played twice for the reload check, 920 s of AI turns alone).
 **The timings these classes record (the turn, attack, finish and script-family artifacts above) are measured with the other battles running beside them on
 the same machine**, which slows a turn by about 5% to 60% against a run of the class alone (Rosigma's `Middle.sav` landing 101 s to 160 s, the `_autobattle_.asav` save 208 s to 281 s, the `Early.sav` base defense 460 s to 577 s, the others 4% to 12%); their order of magnitude is what they say.
+
+## Generated deployments at their first player turn (branch 8 S19e2, 2026-12-11)
+
+The same quantities as the table of [battle movement queries and field of view](#battle-movement-queries-and-field-of-view-branch-4-s11-2026-11-08), measured by `PrivateBattleDeploymentSaveTests.EachDeploymentsFirstTurnCostIsMeasured` on the eight deployments the port generates from the corpus campaigns (the UFO farm
+landing, the TFTD island and port terror sites, Rosigma's terror site and `customUfo` landing, the three base defenses), at the first player turn (briefing and inventory passed), run alone, Debug build,
+recorded in `artifacts/private-battle-acceptance-timings.json` under `deployment/<name>`. Microseconds except the field of view (ms). The first eight rows are the run of 2026-12-11 21:08, the S19f rows of 2026-12-12 (a heavier machine load) (the test fails when the artifact was not written by its own run).
+
+| Deployment | Map | Units | Path steps | QueryPath (us) | QueryReachable (us) | RecalculateFov (ms) | QueryLevel (us) |
+|---|---|---|---|---|---|---|---|
+| Rosigma base defense | 60x60x4 | 41 | 14 | 6,701 | 7,916 | 185.1 | 931 |
+| Rosigma `customUfo` landing | 40x40x9 | 27 | 13 | 2,343 | 3,707 | 241.9 | 315 |
+| Rosigma terror site | 60x60x8 | 44 | 12 | 2,988 | 4,366 | 301.4 | 552 |
+| TFTD base defense | 60x60x4 | 33 | 13 | 143 | 3,058 | 51.3 | 950 |
+| TFTD island terror site | 50x50x4 | 41 | 12 | 2,482 | 4,726 | 98.5 | 627 |
+| TFTD port terror site | 50x50x4 | 38 | 13 | 3,624 | 5,513 | 83.1 | 603 |
+| UFO base defense | 60x60x2 | 18 | 8 | 1,032 | 2,358 | 17.9 | 1,044 |
+| UFO farm landing | 40x40x4 | 12 | 12 | 3,070 | 4,964 | 41.4 | 479 |
+| TFTD alien base assault (S19f) | 60x60x4 | 44 | 12 | 2,397 | 5,233 | 131.1 | 559 |
+| TFTD sunk UFO landing (S19f) | 50x50x4 | 15 | 12 | 2,092 | 4,147 | 25.3 | 403 |
+| T'leth (S19f) | 60x60x2 | 28 | 6 | 66 | 3,232 | 39.0 | 1,086 |
+| UFO alien base assault (S19f) | 50x50x2 | 25 | 7 | 1,007 | 3,067 | 44.0 | 387 |
+| Cydonia (S19f) | 50x50x4 | 24 | 12 | 3,203 | 5,182 | 66.0 | 377 |
+
+None is above the corpus battles' figures by more than their map's size explains: the largest map (Rosigma's 60x60x8 terror site, 28,800 tiles) takes 0.30 s for a whole field of view, the Rosigma saves' own
+direct call 0.7 to 1.1 s above (those ran on a busier machine). The save and reload of these battles before the briefing and over their turns is the acceptance's (`PrivateBattleGenerationTests` plays the corpus campaigns' landings, terror sites and staged base attacks with a reload after each turn); the oracle tests load each deployment's first-turn save in the reference.
+
+## Audit measurements before Phase 8 (2026-12-13)
+
+Step 3 of the [2026-12-13 project audit](project-audit-2026-12-13.md#part-f--recommended-order). Windows
+workstation, Release build, .NET 10.0.12, server GC, nothing else running.
+
+### Game days at the one-day speed (ST2)
+
+`PrivateStrategicOneDayTests` plays three game days (17,280 ticks each) of every staged campaign save at the one-day
+speed, a headless player answering every window, without staging verification; raw values in
+`artifacts/private-one-day-measurements.json`. "Steady" is the mean of days 2 and 3 (day 1 pays the JIT and, on some
+saves, the month tick's staged copies).
+
+| Save | Steady day (ms) | Steady allocation (MB) | Promoted ticks a day |
+|---|---:|---:|---:|
+| UFO `Begining.sav` | 90.7 | 0.5 | 0 |
+| UFO `IronMode.sav` | 83.2 | 0.0 | 0 |
+| UFO `Middle.sav` | 131.2 | 1.9 | 0 |
+| UFO `_autogeo_.asav` | 36.1 | 1.9 | 0 |
+| TFTD `Begining.sav` | 21.2 | 0.1 | 0 |
+| TFTD `IronMode.sav` | 9.6 | 0.0 | 0 |
+| TFTD `Middle.sav` | 9.3 | 0.1 | 0 |
+| Rosigma `Begining.sav` | 38.3 | 11.3 | 48 |
+| Rosigma `Early.sav` | 53.0 | 15.3 | 48 |
+| Rosigma `Middle.sav` | 56.8 | 14.3 | 48 |
+| Rosigma `_autogeo_.asav` | 40.4 | 14.3 | 48 |
+
+Rosigma's global `detectUfoFromCraft` script marks every half-hour tick, so all 48 run on a shadow and are adopted.
+A whole Rosigma day costs 36–64 ms with them, under the reference's 80 ms one-day frame and far under the 0.31–1.0 s
+a day the [geoscape budget](#geoscape-frame-and-one-day-speed-result-2026-10-12) allows; the allocation is 11–16 MB a
+day, about a third of what the audit inferred from the copy size. Promotion is not a one-day-speed problem today. These are
+isolated runs; inside a full `tools/verify-local.py` run, beside the other private classes, the same days take 3 to
+10 times as long (177–607 ms a steady day), so compare only isolated runs.
+
+### Forecast work headroom (ST1)
+
+The same test plays each save's first day again with every forecast work bound divided by 2, 5, 10, 20, 50 and so on
+up to 10,000 (`ForecastLimits.WorkBoundDivisor`, test-only). The largest divisor that still plays the day is how far
+the production bounds stand above the save's peak charge:
+
+| Save | Headroom (at least) | First bound reached at the next divisor |
+|---|---:|---|
+| UFO `IronMode.sav`, `Middle.sav`, `_autogeo_.asav`; TFTD `IronMode.sav` | 5,000 | research custom counters |
+| UFO `Begining.sav`, TFTD `Begining.sav` | 2,000 | UFO waypoint land selection |
+| TFTD `Middle.sav` | 1,000 | research diary forecasts |
+| Rosigma `Begining.sav`, `Early.sav` | 500 | research custom counters |
+| Rosigma `Middle.sav`, `_autogeo_.asav` | 5 | new UFO retargeting |
+
+The two later Rosigma saves stand only 5–10 times below a bound: the production population forecast that new
+hunter-killer UFOs charge (`CraftPopulationBound`, against `ForecastLimits.Work`, 1,000,000) peaks between 100,000
+and 200,000 in their first day. The charge grows with bases, crafts, transfers and production assignments, so a
+longer Rosigma campaign can reach the bound, and a tick it refuses never passes.
+
+### Startup and memory (ST9)
+
+The staged 40k/Rosigma installation through the fixture tool, each run its own process (raw JSON in ignored
+`artifacts/startup-stages-20261213/`): three `measure-content-install` fresh builds, then one cache miss and three
+warm hits of `measure-cached-content-install` on a new cache directory. The content is the same size as in September:
+512 files, 3,536 scripts, 24,623 resource descriptors, 12,542 runtime rules and scripts.
+
+| Measure | 2026-09 | 2026-12-13 |
+|---|---:|---:|
+| Fresh build | 7.0 s, 1.81 GiB allocated | 9.6–9.9 s, 2.52 GiB |
+| Retained `RuntimeContent` after a full collection | 30.2 MiB | 244.6 MiB |
+| Peak working set of a fresh build | — | 766–781 MiB |
+| Cache miss (build and write the 21.1 MB cache) | — | 13.8 s |
+| Warm start (cache hit), median of three | 6.9 s, 0.95 GiB | 7.3 s, 1.79 GiB |
+| of which cache read and deserialization | 5.8 s | 5.5 s |
+| of which resource restoration | 57 ms | 340 ms |
+| of which runtime rule linking | 145 ms | 680 ms |
+
+Warm start stays above the 5 s target and is still mostly the cache read.
+
+**Attribution and fix.** Measuring `measure-content-install` at each `main` merge and bisecting put the retained
+growth in one commit, `45af5a80` (2026-10-11, the geoscape assets of Phase 6 branch 4d): subdivided extra sprites
+resolve one descriptor per cell, as `ExtraSprites::loadSurfaceSet` makes one frame per cell, and Rosigma's unit
+sprite sheets (2,256 images, 1,454 sets, mostly 32x40 frames) became 415,819 cells: 437,610 descriptors instead of
+24,623, each with its record, ID string, index entry and two dictionary entries (about 400 bytes a cell). The resource
+counts above were the same only because the September column predates the change. The retained content went from
+52.0 MiB just before it to 218.3 MiB after, and grew to 244.6 MiB with the battle phases' rules since.
+
+`ResolvedResourceCatalog` now keeps a run of cells that differ only in handle, ID, runtime index and position as
+one block, and index entries that step together as one run; a cell's descriptor is built when it is read, and a
+cell a later declaration replaced stays explicit. The resolver, the cache format and every consumer are unchanged.
+
+| Measure (2026-12-13) | Before the fix | After |
+|---|---:|---:|
+| Retained `RuntimeContent` | 244.6 MiB | 81.7 MiB |
+| Peak working set of a fresh build | 766–781 MiB | 696–699 MiB |
+| Fresh build | 9.6–9.9 s, 2.52 GiB | 9.8–10.3 s, 2.53 GiB |
+| Warm start, median of three | 7.3 s, 1.79 GiB | 7.5 s, 1.80 GiB |
+
+What remains above September (30.2 MiB) is the strategic world's and the battle phases' rules (52.0 MiB on
+2026-10-11 before the change, about 26 MiB more since). Startup time is unchanged: a cache read still deserializes
+every cell and the resolver still builds them before the catalog compacts them, and resource restoration and rule
+linking still walk 437,610 entries. Storing the runs in the cache and resolving cells as runs would cut those; that
+is part of the warm-start work, not of this fix.

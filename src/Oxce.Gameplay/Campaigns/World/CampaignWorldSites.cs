@@ -24,7 +24,7 @@ internal static class WorldSiteTimer
 internal sealed partial class CampaignWorld
 {
     private const string SiteUfoFollowerBoundary =
-        "Targeted mission site despawn requires UFO follower destination repair.";
+        "A despawning mission site has a UFO follower with no original waypoint to return to.";
 
     private void RegisterSiteOperations(CampaignCapabilityRegistry registry)
     {
@@ -95,9 +95,8 @@ internal sealed partial class CampaignWorld
                 foreach (var owner in campaign.BaseStates)
                     foreach (var craft in owner.Crafts)
                     {
-                        if (!FollowsSite(craft.Logistics?.Destination, site)) continue;
-                        if (craft.Logistics is not { } state)
-                            return "A mission site follower craft cannot return to its base.";
+                        if (!FollowsSite(craft.Logistics.Destination, site)) continue;
+                        var state = craft.Logistics;
                         if (!CraftLogistics.TryEffectiveSpeedMaximum(
                                 rules.Crafts[craft.Rule].Value, state.Weapons, rules, out _))
                             return SpeedRangeReason;
@@ -316,7 +315,7 @@ internal sealed partial class CampaignWorld
 
     private bool SiteHasFollowers(MissionSiteSnapshot site)
     {
-        return campaign.BaseStates.Any(owner => owner.Crafts.Any(craft => FollowsSite(craft.Logistics?.Destination, site))) ||
+        return campaign.BaseStates.Any(owner => owner.Crafts.Any(craft => FollowsSite(craft.Logistics.Destination, site))) ||
             _ufos.Any(ufo => FollowsSite(ufo.Destination, site));
     }
 

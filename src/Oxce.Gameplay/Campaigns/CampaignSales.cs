@@ -11,10 +11,10 @@ public sealed partial class CampaignState
         foreach (var pair in state.Items)
             Add(_content.RuntimeRules.Items.GetExternalId(pair.Key), pair.Value);
         foreach (var craft in state.Crafts)
-            if (craft.Logistics is { } logistics) AddCraft(logistics);
+            AddCraft(craft.Logistics);
         foreach (var transfer in state.Transfers.Where(t => !t.Delivered))
             if (transfer.Kind == CampaignTransferKind.Item) Add(transfer.RuleId, transfer.Quantity);
-            else if (transfer.Craft?.Logistics is { } logistics) AddCraft(logistics);
+            else if (transfer.Craft is { } craft) AddCraft(craft.Logistics);
         return new ReadOnlyDictionary<string, int>(items);
 
         void AddCraft(CraftLogisticsState logistics)
@@ -52,7 +52,7 @@ public sealed partial class CampaignState
                 }
                 if (row.Kind == CampaignTransferKind.Craft)
                 {
-                    foreach (var pair in CraftLogistics.UnloadedItems(FindCraft(planned, row).Logistics!, _content.RuntimeRules)) Store(planned, pair.Key, pair.Value);
+                    foreach (var pair in CraftLogistics.UnloadedItems(FindCraft(planned, row).Logistics, _content.RuntimeRules)) Store(planned, pair.Key, pair.Value);
                     for (var i = 0; i < planned.Soldiers.Count; i++)
                         if (planned.Soldiers[i].Personal is { } p && p.CraftType == row.RuleId && p.CraftId == row.EntityId)
                             planned.Soldiers[i] = planned.Soldiers[i] with { Personal = p with { CraftType = "", CraftId = 0 } };
@@ -85,7 +85,7 @@ public sealed partial class CampaignState
         for (var i = 0; i < state.Crafts.Count && count > 0; i++)
             state.Crafts[i] = state.Crafts[i] with
             {
-                Logistics = RemoveFromCraft(state.Crafts[i].Logistics!,
+                Logistics = RemoveFromCraft(state.Crafts[i].Logistics,
                 _content.RuntimeRules.Crafts[state.Crafts[i].Rule].Value,
                 _content.RuntimeRules.Crafts.GetExternalId(state.Crafts[i].Rule), state.Crafts[i].Id)
             };
@@ -105,7 +105,7 @@ public sealed partial class CampaignState
                 {
                     Craft = craft with
                     {
-                        Logistics = RemoveFromCraft(craft.Logistics!,
+                        Logistics = RemoveFromCraft(craft.Logistics,
                     _content.RuntimeRules.Crafts.GetRequiredValue(craft.RuleId), craft.RuleId, craft.Id)
                     }
                 };

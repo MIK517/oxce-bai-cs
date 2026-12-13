@@ -1,9 +1,11 @@
 using Oxce.Core.Graphics;
 using Oxce.Formats.Video;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateFlcCorpusTests
 {
     [Fact]
