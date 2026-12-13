@@ -479,4 +479,54 @@ detail in the record.
 
 ## Progress
 
-2026-12-13: audit recorded. Nothing is implemented.
+2026-12-13: audit recorded.
+
+### Housekeeping branch (`claude/audit-housekeeping`, step 1)
+
+Done:
+
+- **Documentation drift:** every item of the list above, except two closed records that still quote the old
+  refusal sentences (`battle-scripts-corpus-status.md`, and this audit). The October 4c checkpoints moved from the
+  implementation plan to the [4c plan](phase-6-world-integration-plan.md#checkpoints-formerly-in-the-implementation-plan-2026-10-03).
+  [`docs/README.md`](README.md) indexes every document as current or closed (TD5). The closed records stay where
+  they are rather than move to `docs/archive/`, so their many inbound links keep working.
+- **ST6:** the matrices are re-baselined against the code (gameplay 34 compatible and 3 partial, was 23 and 14;
+  saves 17, 1 and 1 not started; scripting 25 and 7, none not started). They gained a presentation-parser row and
+  the list of opaque top-level save keys (16 key families, not 15). The re-baseline found a gap this audit missed:
+  manufacture shortcuts (`RuleManufacture::breakDown`) are loaded but never expanded into projects (Phase 8).
+- **ST4:** the inventory generator has no fallback class, so an unplaced sentence fails `--check`. An override for
+  a sentence no longer in the code is listed for removal. `--check` runs in CI. The file is
+  [`refusal-inventory.md`](refusal-inventory.md). After ST10's deletions the counts are 10 Phase 8, 17 holds,
+  134 internal checks, 248 bounds, 183 player refusals, 20 marks and 494 invalid input: 1,106 in all, plus 4
+  sentences that are not refusals. Nine decided-defect sentences now name their cause. `Oxce.Mods` and
+  `Oxce.Scripting` stay out of scope: their sentences are coded diagnostics that stop the load (recorded in the
+  inventory's header).
+- **TD1, TD2:** `tools/verify-local.py` (adapted from the workflow's driver script) runs the build, the checks and
+  the suites in Release. It has `--routine`, `--quick`, `--staging` and `--fail-on-skip`, and writes a dated JSON
+  summary to `artifacts/verify/`. The 47 private corpus classes carry `Category=PrivateCorpus`. AGENTS.md, the README
+  and [testing strategy](testing-strategy.md#running-the-suites) (with the timing table) name the routine filter.
+- **TD6:** `buildOptions.capture` is required for reference manifests (schema and `FixtureManifestLoader`). The 37
+  manifests without it name their script, or `none: <reason>` for the four that have none.
+  `convert-script-api-metadata.ps1` is not dead: `capture-script-api-reference.ps1` calls it (the finding was wrong).
+- **TD7:** the Linux CI leg runs the suites with coverage, and the separate coverage job is gone.
+- **ST10:** `CampaignRestriction` and the nullable craft logistics are deleted. A saved craft without `status`,
+  `weapons` or `items` loads over `Craft::Craft`'s defaults. Six refusal sentences that only that state reached are
+  deleted.
+- **BA4 (rename only):** the gate is `BattleState.UnplayedOptionRefusal`. The set-options command stays with
+  Phase 8.
+
+**Verify (2026-12-13, `4281a08e`, Release with the server GC):** `python tools/verify-local.py --fail-on-skip`
+passed in 1,658 s. That covers the build, format, the code map, the inventory, 1,047 unit tests, 6,324
+compatibility tests and 86 private corpus tests, none skipped. The staging mode (`OXCE_VERIFY_STAGING=1`, every
+tick on a shadow) was run for the first time since Phase 6, over the routine set: 6,043 of 6,045 passed. The two
+failures also fail on `main` (`074717c4`), so they predate this branch:
+
+- `StrategicPromotionTests.AMarkedTickRunsOnAShadowAndIsAdoptedLikeAnUnmarkedControl` expects the unmarked
+  control to restore once; under staging the control is staged too and restores twice. This is probably the
+  test's assumption, not a defect.
+- `StrategicWorldAlienBaseGenerationTests.AnImmediateWaveTheForecastCannotFollowIsLeftToAShadowThatStopsAtAWaveItCannotRun`
+  expects "Alien mission wave changed after world preflight."; under staging the tick stops earlier, with "Alien
+  mission wave spawning requires world simulation…". This needs a look: the staged and the promoted paths should
+  refuse alike.
+
+Both open the correctness step (step 2). Left for later steps: everything in steps 2 to 6.
