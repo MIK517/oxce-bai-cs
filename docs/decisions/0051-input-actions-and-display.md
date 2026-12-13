@@ -1,0 +1,39 @@
+# ADR 0051: Input actions over the key options; the display's size, density and modes
+
+Status: accepted for Phase 8 (planning slice, 2026-12-13). Implemented by Phase 8 branch 1 S13 and S14; the key
+binding screen is branch 2's ([Phase 8 plan](../phase-8-plan.md)).
+
+## Context
+
+`Oxce.Engine` compares raw SDL3 key codes (about 80 comparisons), and the battlescape uses keys the port chose. The
+user options hold the reference's 140 key bindings as SDL 1.2 key codes (`keyBattleEndTurn` is 8), with no
+translation, and no Engine file reads `UserOptions` ([ADR 0046](0046-user-options.md);
+[audit](../project-audit-2026-12-13.md), UI4). The window has no high-pixel-density flag, its frame size is fixed at
+creation, and its scaling is a non-integer letterbox.
+
+## Decision
+
+**Actions.** Each key option is an input action. A fixed table translates the option's SDL 1.2 key code to the SDL3
+key code and back, so `options.cfg` stays the reference's file; codes the table lacks are kept and reported once.
+Screens ask whether an input event is an action (`keyOk`, `keyCancel`, `keyBattleEndTurn` …), never for a raw code.
+Modifier behaviour stays the reference's (Ctrl, Shift and Alt read where its states read them). Text entry uses
+SDL3 text input events, separate from actions.
+
+**Mouse.** The reference's cursor sprite (`Cursor`), the drag-scroll options (button, time and pixel tolerance), the
+wheel's options and the mouse capture option are honoured.
+
+**Display.** The window requests high pixel density; the logical size comes from the base resolution (ADR 0049) and
+can change at a state change, so the host recreates its texture when it does. Window modes (fullscreen, borderless,
+windowed with its saved position, resizable) follow the options and the options screen changes them live.
+
+**Not in Phase 8: controller and touch** (maintainer, 2026-12-13). The reference has touch support (`TouchState`,
+the `touchEnabled`, `oxceBattleTouchButtonsEnabled` and `oxceBaseTouchButtons` options) and no gamepad support, so a
+controller would be a port-only feature. `TouchState` is not ported, its options are kept unread, and
+`GameInputEventKind` gains no gamepad or touch kinds; Phase 9 decides them, and the action map is where they would
+attach. The platforms matrix says so.
+
+## Consequences
+
+- Key bindings changed in the reference work in the port and the other way round.
+- Every screen ported in Phase 8 is driven by actions; the harness (ADR 0049) scripts actions, not codes.
+- High DPI and window modes are checked on each operating system in branch 12.

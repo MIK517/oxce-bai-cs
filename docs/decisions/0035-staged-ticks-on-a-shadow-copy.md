@@ -128,7 +128,9 @@ named restrictions that a forecast cannot prove.
   destinations before the transient copy puts them back.
   The test-only counter `CampaignState.PromotedTicks` (an `AsyncLocal`, so per test flow and no process-wide state) counts the
   adopted ticks for `AssertTimePromoted`; the simulation increments it and reads nothing from it.
-- **Forecasts kept (S14).** The production stock, craft and staffing forecasts stay, with their refusals for what they bound
+- **Forecasts kept (S14).** Amended by [ADR 0048](0048-forecast-budgets-and-promotion.md) (Phase 8): an exhausted
+  work budget is a mark, and branch 6 deletes the forecasts of half-hour and longer ticks.
+  The production stock, craft and staffing forecasts stay, with their refusals for what they bound
   exactly (ranges, identities, work), because a tick they prove is not marked and so skips the shadow copy: the plan row's
   "deleted" meant their unproven cases. Those 17 cases return one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick
   runs on the shadow with the crafts as they stand; an exact forecast is not rebuilt for them.

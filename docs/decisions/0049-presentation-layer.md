@@ -1,0 +1,75 @@
+# ADR 0049: A presentation layer in the reference's logical coordinates
+
+Status: accepted for Phase 8 (planning slice, 2026-12-13; maintainer's choice of reference layouts). Implemented by
+Phase 8 branch 1 S4–S16 ([Phase 8 plan](../phase-8-plan.md)). Supersedes
+[ADR 0032](0032-geoscape-ui-intentional-differences.md)'s "One 640×400 frame with popups" once branch 7 rebuilds the
+geoscape.
+
+## Context
+
+Phase 8 ports the reference's screens (the [screen inventory](../phase-8-plan.md#screen-inventory) lists them). The
+port has a screen stack (`ScreenNavigator`) but three drawing idioms (`PopupWidgets`, `BattleScreenBase`, the
+logistics client's own), invented palettes, 640x400 layouts, one font, a fixed `en-US` language with its line breaks
+flattened, and no screen tests ([audit](../project-audit-2026-12-13.md), UI1, UI3, TD4). The reference lays every
+state out in 320x200 coordinates, and mods restyle states through the `interfaces` rules (`RuleInterface`: element
+positions, sizes, colours, borders, backgrounds) that `State::add` applies, so a mod's screens look as designed only
+if the port reads them the same way. Exact pixels stay a non-goal (the
+[compatibility contract](../compatibility-contract.md)).
+
+## Decision
+
+**Coordinates and resolution.** Screens are built in the reference's logical coordinates. A 320x200 state is
+centred in the base resolution (`State::centerAllSurfaces`); the geoscape and the battlescape fill it. The base
+resolution follows the options as `Screen` does (`baseXResolution`, `baseYResolution`, `geoscapeScale`,
+`battlescapeScale`, `Screen::updateScale` on a state change). The frame is scaled to the window as the reference's
+options say: `keepAspectRatio` letterboxes, `nonSquarePixelRatio` stretches 320x200 to 4:3, nearest-neighbour by
+default. The scalers and smoothing (`useScaleFilter`, `useHQXFilter`, `useXBRZFilter`, the OpenGL options) are
+branch 12's.
+
+**Widgets.** `Oxce.Engine` gets one widget layer ported from `src/Interface` (`Window` with its background and popup
+animation, `Text`, `TextButton` and groups, `ToggleTextButton`, `ArrowButton`, `TextList`, `ScrollBar`, `TextEdit`,
+`ComboBox`, `Slider`, `Frame`, `Bar`, `NumberText`, `ImageButton`, `ProgressBar`, `BattlescapeButton`, `Cursor`,
+`FpsCounter`). They draw on `Oxce.Rendering`'s indexed surfaces and keep the reference's colour, shade and contrast
+rules (`Text::setHighContrast`) where the player sees them. A screen's base class adds a widget with an interface ID
+and category as `State::add` does, applying the rule's position, size, colours and border; `applyBattlescapeTheme`,
+`setInterface`'s palette choice and the state palettes (`setStatePalette`, `setStandardPalette`, `setCustomPalette`)
+are ported with it. The existing drawing idioms are removed as their screens move. `TouchState`'s nine subclasses
+(the craft, purchase, sell, transfer, containment and new research and manufacture lists) are ported without its
+touch buttons: their `touchComponentsAdd` elements are not read (ADR 0051).
+
+**Content.** `RuntimePresentationContent` projects what the screens read: interfaces, palettes (the game's, custom
+palettes, background palettes), fonts (big, small, the geoscape's, per language), window backgrounds, the cursor, and
+the `Mod.cpp` presentation keys the loaders now defer. Families are linked by per-family registration, not by growing
+`RuntimeRuleLinker.Link` (ST8).
+
+**Language.** A language service looks strings up with the reference's fallback, keeps `{NEWLINE}`, `{SMALLLINE}`
+and `{ALT}` as `Language.cpp` turns them into tokens for `Text`, formats arguments and plurality per language
+(`LanguagePlurality`), and takes the `language` option. English literals in `Oxce.Engine` become keys (port-only
+strings get port-owned keys in an English table).
+
+**Composition.** A root compositor draws the stack as `Game::run` does: from the last screen that fills the window
+up to the top, with the top screen's palette for the whole frame. Screens own their modal state; nullable mode fields
+in clients are replaced by screens (the geoscape's in branch 7).
+
+**The transition.** Until branches 3, 7, 8 and 9 replace them, the 640x400 battlescape, geoscape and logistics screens
+stay. Such a legacy screen counts as a full screen. While one is the bottom of the drawn stack, the compositor builds a
+640x400 frame: logical screens above it are drawn at twice their size, centred. The frame still takes the top screen's
+palette: the legacy screen's indices are remapped to it by a 256-entry nearest-colour table, built when either palette
+changes. A legacy screen never draws a logical widget, and a logical screen never draws a legacy idiom.
+
+**Screen tests.** A harness in `tests/Shared` pushes a screen over a session port (ADR 0053), scripts input (actions,
+clicks at logical coordinates, text) and reads a structural dump: each widget's ID, type, rectangle, visibility, text
+and colours, and the frame's palette. Optional indexed-frame snapshots (pixels and palette) are compared with an update
+switch (`OXCE_UPDATE_SNAPSHOTS=1`). Public tests use a synthetic font and interface fixture mod, and their snapshots
+are PNG files beside the test. A snapshot drawn from owned assets is derived from them, so it is never committed: such
+tests compare a hash kept with the test, and their PNG files are written under the ignored `fixtures/private/`. Every
+ported screen has a structural test; snapshots are for drawing code (widgets, the map renderer, the globe).
+
+## Consequences
+
+- One look and one input path for every screen, and a mod's interface changes reach the port's screens.
+- Today's 640x400 screens are rebuilt: the battle's in branches 1, 3 and 4, the geoscape's in branch 7, the logistics
+  client's in branches 8 and 9; until then the transition rule above composes them with the new screens.
+- ADR 0032's "One 640×400 frame with popups" is superseded at branch 7, which reviews its other decisions (commands go
+  through headless validation, chunked time, selection) and amends those the rebuilt screens change.
+- Layout differences from the reference that a branch accepts are recorded in that branch's ADR, as ADR 0032 did.
