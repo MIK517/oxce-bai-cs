@@ -1013,7 +1013,29 @@ warm hits of `measure-cached-content-install` on a new cache directory. The cont
 | of which resource restoration | 57 ms | 340 ms |
 | of which runtime rule linking | 145 ms | 680 ms |
 
-Warm start stays above the 5 s target and is still mostly the cache read. The retained runtime content grew about
-eightfold since the September hot/cold split, with the rule counts unchanged: Phases 6 and 7 keep far more per rule
-(battle terrains, map data, routes, unit and item battle rules are candidates), and restoration and linking cost five
-times as much. Neither has been attributed yet.
+Warm start stays above the 5 s target and is still mostly the cache read.
+
+**Attribution and fix.** Measuring `measure-content-install` at each `main` merge and bisecting put the retained
+growth in one commit, `45af5a80` (2026-10-11, the geoscape assets of Phase 6 branch 4d): subdivided extra sprites
+resolve one descriptor per cell, as `ExtraSprites::loadSurfaceSet` makes one frame per cell, and Rosigma's unit
+sprite sheets (2,256 images, 1,454 sets, mostly 32x40 frames) became 415,819 cells: 437,610 descriptors instead of
+24,623, each with its record, ID string, index entry and two dictionary entries (about 400 bytes a cell). The resource
+counts above were the same only because the September column predates the change. The retained content went from
+52.0 MiB just before it to 218.3 MiB after, and grew to 244.6 MiB with the battle phases' rules since.
+
+`ResolvedResourceCatalog` now keeps a run of cells that differ only in handle, ID, runtime index and position as
+one block, and index entries that step together as one run; a cell's descriptor is built when it is read, and a
+cell a later declaration replaced stays explicit. The resolver, the cache format and every consumer are unchanged.
+
+| Measure (2026-12-13) | Before the fix | After |
+|---|---:|---:|
+| Retained `RuntimeContent` | 244.6 MiB | 81.7 MiB |
+| Peak working set of a fresh build | 766–781 MiB | 696–699 MiB |
+| Fresh build | 9.6–9.9 s, 2.52 GiB | 9.8–10.3 s, 2.53 GiB |
+| Warm start, median of three | 7.3 s, 1.79 GiB | 7.5 s, 1.80 GiB |
+
+What remains above September (30.2 MiB) is the strategic world's and the battle phases' rules (52.0 MiB on
+2026-10-11 before the change, about 26 MiB more since). Startup time is unchanged: a cache read still deserializes
+every cell and the resolver still builds them before the catalog compacts them, and resource restoration and rule
+linking still walk 437,610 entries. Storing the runs in the cache and resolving cells as runs would cut those; that
+is part of the warm-start work, not of this fix.

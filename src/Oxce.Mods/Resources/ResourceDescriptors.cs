@@ -91,11 +91,39 @@ public sealed record ResolvedResourceIndex(
 
 public sealed class ResolvedResourceCatalog
 {
-    private readonly ResolvedResourceDescriptor[] _descriptors;
-    private readonly ResolvedResourceIndex[] _indexEntries;
+    // Subdivided extra sprites resolve one descriptor per cell (ExtraSprites::loadSurfaceSet), about 416,000 on Rosigma.
+    // Kept as objects they held 166 MiB of the runtime content (audit ST9), so the catalog keeps a run of cells that
+    // differ only in their handle, ID, runtime index and cell position as one block, and builds a cell's descriptor
+    // when it is read. A cell a later declaration replaced, or one that breaks the run, stays an explicit descriptor.
+    private readonly ResolvedResourceDescriptor?[] _explicit;
+    private readonly CellBlock[] _blocks;
+    private readonly Dictionary<string, CellBlock[]> _blocksByOwner;
     private readonly ReadOnlyDictionary<string, ResourceHandle> _handlesById;
-    private readonly FrozenDictionary<(ResourceKind Kind, string SetId, string ModId, int DeclaredIndex), ResolvedResourceIndex>
-        _indexes;
+    private readonly IndexRun[] _indexRuns;
+    private readonly int[] _indexRunPositions;
+    private readonly FrozenDictionary<(ResourceKind Kind, string SetId, string ModId), IndexRun[]> _indexes;
+
+    /// <summary>Cells <see cref="Start"/>.. of one image: cell k is the template's cell moved k places, row by row.</summary>
+    private sealed record CellBlock(int Start, int Count, ResolvedResourceDescriptor Template, int FirstColumn, int FirstRow, int Columns)
+    {
+        public bool Contains(int index) => index >= Start && index < Start + Count;
+
+        public int RuntimeIndexAt(int offset) => Template.RuntimeIndex!.Value + offset;
+
+        public ResourceSubFrame SubFrameAt(int offset)
+        {
+            var cell = Template.SubFrame!.Value;
+            if (Columns == 0) return cell with { X = (FirstColumn + offset) * cell.Width };
+            var linear = (long)FirstRow * Columns + FirstColumn + offset;
+            return cell with { X = (int)(linear % Columns) * cell.Width, Y = (int)(linear / Columns) * cell.Height };
+        }
+
+        public static string IdOf(string ownerId, int runtimeIndex) => "sprite/" + ownerId + "/" + runtimeIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Index entries whose declared index, runtime index and handle all step by one.</summary>
+    private sealed record IndexRun(ResourceKind Kind, string SetId, string ModId, int FirstDeclared, int FirstRuntime, int FirstHandle,
+        ResourceKind HandleKind, int Count);
 
     internal ResolvedResourceCatalog(
         ContentGenerationId generation,
@@ -112,16 +140,15 @@ public sealed class ResolvedResourceCatalog
             new Dictionary<string, int>(modOffsets ?? new Dictionary<string, int>(), StringComparer.Ordinal));
         SharedSoundCounts = new ReadOnlyDictionary<string, int>(
             new Dictionary<string, int>(sharedSoundCounts ?? new Dictionary<string, int>(), StringComparer.Ordinal));
-        _descriptors = descriptors.ToArray();
-        if (_descriptors.Select(static descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count() !=
-            _descriptors.Length)
+        var all = descriptors.ToArray();
+        if (all.Select(static descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count() != all.Length)
         {
             throw new ArgumentException("Resolved resource descriptor IDs must be unique.", nameof(descriptors));
         }
 
-        for (var index = 0; index < _descriptors.Length; index++)
+        for (var index = 0; index < all.Length; index++)
         {
-            var descriptor = _descriptors[index];
+            var descriptor = all[index];
             if (descriptor.Handle.Generation != generation || descriptor.Handle.Index != index ||
                 descriptor.Handle.Kind != descriptor.Kind)
             {
@@ -130,25 +157,139 @@ public sealed class ResolvedResourceCatalog
             }
         }
 
-        _handlesById = new ReadOnlyDictionary<string, ResourceHandle>(
-            _descriptors.ToDictionary(static descriptor => descriptor.Id, static descriptor => descriptor.Handle,
-                StringComparer.Ordinal));
-        _indexEntries = (indexes ?? []).ToArray();
-        _indexes = _indexEntries.ToFrozenDictionary(
-            static index => (index.Kind, index.SetId, index.ModId, index.DeclaredIndex));
+        _explicit = new ResolvedResourceDescriptor?[all.Length];
+        List<CellBlock> blocks = [];
+        Dictionary<string, ResourceHandle> handlesById = new(StringComparer.Ordinal);
+        for (var index = 0; index < all.Length;)
+        {
+            var block = CellBlockAt(all, index);
+            if (block is not null)
+            {
+                blocks.Add(block);
+                index += block.Count;
+                continue;
+            }
+            _explicit[index] = all[index];
+            handlesById.Add(all[index].Id, all[index].Handle);
+            index++;
+        }
+        _blocks = [.. blocks];
+        _blocksByOwner = _blocks.GroupBy(static block => block.Template.OwnerId, StringComparer.Ordinal)
+            .ToDictionary(static group => group.Key, static group => group.ToArray(), StringComparer.Ordinal);
+        _handlesById = new ReadOnlyDictionary<string, ResourceHandle>(handlesById);
+        Count = all.Length;
+        Descriptors = new DescriptorList(this);
+
+        List<IndexRun> runs = [];
+        foreach (var entry in indexes ?? [])
+        {
+            if (runs.Count != 0 && runs[^1] is var last && last.Kind == entry.Kind && last.SetId == entry.SetId &&
+                last.ModId == entry.ModId && entry.Handle.Generation == generation && entry.Handle.Kind == last.HandleKind &&
+                entry.DeclaredIndex == last.FirstDeclared + last.Count && entry.RuntimeIndex == last.FirstRuntime + last.Count &&
+                entry.Handle.Index == last.FirstHandle + last.Count)
+            {
+                runs[^1] = last with { Count = last.Count + 1 };
+                continue;
+            }
+            if (entry.Handle.Generation != generation)
+            {
+                throw new ArgumentException("Resolved resource indexes must name handles of the catalog's generation.", nameof(indexes));
+            }
+            runs.Add(new IndexRun(entry.Kind, entry.SetId, entry.ModId, entry.DeclaredIndex, entry.RuntimeIndex,
+                entry.Handle.Index, entry.Handle.Kind, 1));
+        }
+        _indexRuns = [.. runs];
+        _indexRunPositions = new int[_indexRuns.Length + 1];
+        for (var run = 0; run < _indexRuns.Length; run++) _indexRunPositions[run + 1] = _indexRunPositions[run] + _indexRuns[run].Count;
+        var byKey = _indexRuns.GroupBy(static run => (run.Kind, run.SetId, run.ModId))
+            .ToDictionary(static group => group.Key, static group => group.OrderBy(static run => run.FirstDeclared).ToArray());
+        foreach (var sorted in byKey.Values)
+            for (var run = 1; run < sorted.Length; run++)
+                if (sorted[run].FirstDeclared < sorted[run - 1].FirstDeclared + sorted[run - 1].Count)
+                    throw new ArgumentException("Resolved resource indexes must be unique.", nameof(indexes));
+        _indexes = byKey.ToFrozenDictionary();
+        Indexes = new IndexList(this);
     }
 
-    public ContentGenerationId Generation { get; }
-    public IReadOnlyList<ResolvedResourceDescriptor> Descriptors => _descriptors;
+    /// <summary>The run of cells that starts at <paramref name="start"/>, when at least two cells form one.</summary>
+    private static CellBlock? CellBlockAt(ResolvedResourceDescriptor[] all, int start)
+    {
+        var template = all[start];
+        if (template is not { Kind: ResourceKind.Sprite, SubFrame: { } first, RuntimeIndex: { } runtime } ||
+            first.Width <= 0 || first.Height <= 0 || first.X % first.Width != 0 || first.Y % first.Height != 0 ||
+            template.Width != first.Width || template.Height != first.Height ||
+            template.Id != CellBlock.IdOf(template.OwnerId, runtime))
+            return null;
+        var block = new CellBlock(start, 1, template, first.X / first.Width, first.Y / first.Height, 0);
+        for (var offset = 1; start + offset < all.Length && runtime + offset > runtime; offset++)
+        {
+            var next = all[start + offset];
+            if (next.SubFrame is not { } cell || next.RuntimeIndex != runtime + offset ||
+                next.Kind != template.Kind || next.LoadPolicy != template.LoadPolicy || next.Width != template.Width ||
+                next.Height != template.Height || next.CanonicalPath != template.CanonicalPath ||
+                next.SourcePath != template.SourcePath || next.OwnerSection != template.OwnerSection ||
+                next.OwnerId != template.OwnerId || !Equals(next.Provenance, template.Provenance) ||
+                cell.Width != first.Width || cell.Height != first.Height)
+                break;
+            var candidate = block with { Count = offset + 1 };
+            if (candidate.Columns == 0 && cell != candidate.SubFrameAt(offset))
+            {
+                // The first wrap to the next row's first cell fixes the row length.
+                if (cell.X != 0 || cell.Y != (block.FirstRow + 1) * first.Height) break;
+                candidate = candidate with { Columns = block.FirstColumn + offset };
+            }
+            if (cell != candidate.SubFrameAt(offset) || next.Id != CellBlock.IdOf(template.OwnerId, runtime + offset)) break;
+            block = candidate;
+        }
+        return block.Count >= 2 ? block : null;
+    }
 
-    public IReadOnlyList<ResolvedResourceIndex> Indexes => _indexEntries;
+    private ResolvedResourceDescriptor DescriptorAt(int index)
+    {
+        if (_explicit[index] is { } descriptor) return descriptor;
+        var block = BlockAt(index);
+        var offset = index - block.Start;
+        var runtime = block.RuntimeIndexAt(offset);
+        return block.Template with
+        {
+            Handle = new ResourceHandle(Generation, index, block.Template.Kind),
+            Id = CellBlock.IdOf(block.Template.OwnerId, runtime),
+            RuntimeIndex = runtime,
+            SubFrame = block.SubFrameAt(offset),
+        };
+    }
+
+    private CellBlock BlockAt(int index)
+    {
+        int low = 0, high = _blocks.Length - 1;
+        while (low <= high)
+        {
+            var middle = (low + high) >>> 1;
+            var block = _blocks[middle];
+            if (index < block.Start) high = middle - 1;
+            else if (index >= block.Start + block.Count) low = middle + 1;
+            else return block;
+        }
+        throw new InvalidOperationException("A resource descriptor is neither explicit nor in a cell block.");
+    }
+
+    private ResourceKind KindAt(int index) => _explicit[index]?.Kind ?? BlockAt(index).Template.Kind;
+
+    private int Count { get; }
+
+    public ContentGenerationId Generation { get; }
+
+    /// <summary>Every descriptor in handle order; a cell of a block is built when it is read.</summary>
+    public IReadOnlyList<ResolvedResourceDescriptor> Descriptors { get; }
+
+    public IReadOnlyList<ResolvedResourceIndex> Indexes { get; }
 
     public ResolvedResourceDescriptor this[ResourceHandle handle]
     {
         get
         {
             Validate(handle);
-            return _descriptors[handle.Index];
+            return DescriptorAt(handle.Index);
         }
     }
 
@@ -167,15 +308,93 @@ public sealed class ResolvedResourceCatalog
     /// </summary>
     public IReadOnlyDictionary<string, int> SharedSpriteCounts { get; }
 
-    public bool TryGet(string id, out ResourceHandle handle) => _handlesById.TryGetValue(id, out handle);
+    public bool TryGet(string id, out ResourceHandle handle)
+    {
+        if (_handlesById.TryGetValue(id, out handle)) return true;
+        // A cell's ID is sprite/<set>/<runtime index>.
+        var slash = id.LastIndexOf('/');
+        if (id.StartsWith("sprite/", StringComparison.Ordinal) && slash > 7 &&
+            int.TryParse(id.AsSpan(slash + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var runtime) &&
+            _blocksByOwner.TryGetValue(id[7..slash], out var blocks))
+        {
+            foreach (var block in blocks)
+            {
+                var offset = runtime - block.Template.RuntimeIndex!.Value;
+                if (offset < 0 || offset >= block.Count || CellBlock.IdOf(block.Template.OwnerId, runtime) != id) continue;
+                handle = new ResourceHandle(Generation, block.Start + offset, block.Template.Kind);
+                return true;
+            }
+        }
+        handle = default;
+        return false;
+    }
 
     public bool TryResolveIndex(
         ResourceKind kind,
         string setId,
         string modId,
         int declaredIndex,
-        out ResolvedResourceIndex? resolved) =>
-        _indexes.TryGetValue((kind, setId, modId, declaredIndex), out resolved);
+        out ResolvedResourceIndex? resolved)
+    {
+        resolved = null;
+        if (!_indexes.TryGetValue((kind, setId, modId), out var runs)) return false;
+        int low = 0, high = runs.Length - 1;
+        while (low <= high)
+        {
+            var middle = (low + high) >>> 1;
+            var run = runs[middle];
+            if (declaredIndex < run.FirstDeclared) high = middle - 1;
+            else if (declaredIndex >= run.FirstDeclared + run.Count) low = middle + 1;
+            else
+            {
+                resolved = IndexEntry(run, declaredIndex - run.FirstDeclared);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private ResolvedResourceIndex IndexEntry(IndexRun run, int offset) =>
+        new(run.Kind, run.SetId, run.ModId, run.FirstDeclared + offset, run.FirstRuntime + offset,
+            new ResourceHandle(Generation, run.FirstHandle + offset, run.HandleKind));
+
+    private ResolvedResourceIndex IndexAt(int position)
+    {
+        var run = Array.BinarySearch(_indexRunPositions, position);
+        if (run < 0) run = ~run - 1;
+        return IndexEntry(_indexRuns[run], position - _indexRunPositions[run]);
+    }
+
+    private sealed class DescriptorList(ResolvedResourceCatalog catalog) : IReadOnlyList<ResolvedResourceDescriptor>
+    {
+        public int Count => catalog.Count;
+
+        public ResolvedResourceDescriptor this[int index] =>
+            (uint)index < (uint)catalog.Count ? catalog.DescriptorAt(index) : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public IEnumerator<ResolvedResourceDescriptor> GetEnumerator()
+        {
+            for (var index = 0; index < catalog.Count; index++) yield return catalog.DescriptorAt(index);
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class IndexList(ResolvedResourceCatalog catalog) : IReadOnlyList<ResolvedResourceIndex>
+    {
+        public int Count => catalog._indexRunPositions[^1];
+
+        public ResolvedResourceIndex this[int index] =>
+            (uint)index < (uint)Count ? catalog.IndexAt(index) : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public IEnumerator<ResolvedResourceIndex> GetEnumerator()
+        {
+            foreach (var run in catalog._indexRuns)
+                for (var offset = 0; offset < run.Count; offset++) yield return catalog.IndexEntry(run, offset);
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     public ResourceHandle GetRequired(string id) => TryGet(id, out var handle)
         ? handle
@@ -188,7 +407,7 @@ public sealed class ResolvedResourceCatalog
             throw new InvalidOperationException(
                 $"Resource handle belongs to content generation {handle.Generation.Value}, not {Generation.Value}.");
         }
-        if ((uint)handle.Index >= (uint)_descriptors.Length || _descriptors[handle.Index].Kind != handle.Kind)
+        if ((uint)handle.Index >= (uint)Count || KindAt(handle.Index) != handle.Kind)
         {
             throw new ArgumentOutOfRangeException(nameof(handle), "Resource handle is outside its descriptor catalog.");
         }

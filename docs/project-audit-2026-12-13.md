@@ -584,8 +584,12 @@ speed and replays the first with the forecast work bounds divided (a test-only `
   measure.
 - **ST9:** startup and memory regressed since September with the same content size: warm start 7.3 s (6.9 s) and
   1.79 GiB allocated (0.95 GiB), a fresh build 9.6–9.9 s and 2.52 GiB (7.0 s, 1.81 GiB), and the retained
-  `RuntimeContent` 244.6 MiB (30.2 MiB); resource restoration and rule linking take five times as long. New
-  finding for the Phase 8 plan: attribute the retained growth (Phases 6 and 7's battle rules and terrain data are
-  the candidates) before the presentation layer adds assets.
+  `RuntimeContent` 244.6 MiB (30.2 MiB); resource restoration and rule linking take five times as long.
+  Attributed and fixed on this branch: a bisect put the growth in `45af5a80` (2026-10-11), which resolves every cell
+  of a subdivided extra sprite as its own descriptor (Rosigma: 415,819 cells, 437,610 descriptors instead of
+  24,623). `ResolvedResourceCatalog` now keeps runs of cells and index entries as blocks and builds a cell when it is
+  read; the retained content is 81.7 MiB, the rest being the strategic world's and the battles' rules. Warm start is
+  unchanged (7.5 s): the cache and the resolver still handle every cell, so storing runs in the cache is warm-start
+  work for the Phase 8 plan.
 
 Left for later steps: steps 4 to 6.
