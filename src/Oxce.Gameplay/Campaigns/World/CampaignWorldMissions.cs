@@ -832,7 +832,7 @@ internal sealed partial class CampaignWorld
     // globes need far more than the fixture globes did: on Rosigma's 3,253-point globe each newborn replacement is
     // charged about 5,560,000; one month tick of Early.sav about 183,000,000 (branch 6 S3) and of Begining.sav about
     // 2,550,000,000 (branch 6 S5).
-    private static long MaximumSpawnLandWork => FixtureWorkBounds ? 10_000_000 : 10_000_000_000;
+    private static long MaximumSpawnLandWork => ForecastLimits.Scaled(FixtureWorkBounds ? 10_000_000 : 10_000_000_000);
 
     private long SpawnOriginLandWork(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule,
         RuntimeUfoTrajectoryRule trajectory, RuntimeRegionRule region)

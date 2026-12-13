@@ -568,4 +568,24 @@ The rest of step 2, also on this branch:
 Verify of the step 2 fixes (2026-12-13, Release with the server GC): `python tools/verify-local.py --fail-on-skip`
 passed in 2,006 s: 1,051 unit tests, 6,327 compatibility tests and 86 private corpus tests, none skipped.
 
-Left for later steps: steps 3 to 6.
+**Step 3, measurements (2026-12-13; details in
+[performance baselines](performance-baselines.md#audit-measurements-before-phase-8-2026-12-13)).**
+`PrivateStrategicOneDayTests` (private corpus) plays three game days of every staged campaign save at the one-day
+speed and replays the first with the forecast work bounds divided (a test-only `ForecastLimits.WorkBoundDivisor`).
+
+- **ST2:** Rosigma promotes 48 ticks a game day, as predicted, but a whole day costs 36–64 ms and 11–16 MB in Release,
+  under the reference's 80 ms one-day frame. The inferred cost was too high; promotion is not a speed problem now,
+  so the "skip the real preflight when the mark is certain" fix is not needed for speed.
+- **ST1:** the vanilla saves stand 1,000–5,000 times below every bound, Rosigma's two early saves 500 times, but
+  Rosigma `Middle.sav` and `_autogeo_.asav` only 5–10 times: the production population forecast that new
+  hunter-killer UFOs charge (`CraftPopulationBound`, `ForecastLimits.Work`) peaks at 100,000–200,000 of 1,000,000
+  in one day. A longer or larger campaign can reach it and stop for good. This supports the fix (an exhausted
+  budget marks the tick instead of refusing it) as a Phase 8 decision, and the headroom table is now a regression
+  measure.
+- **ST9:** startup and memory regressed since September with the same content size: warm start 7.3 s (6.9 s) and
+  1.79 GiB allocated (0.95 GiB), a fresh build 9.6–9.9 s and 2.52 GiB (7.0 s, 1.81 GiB), and the retained
+  `RuntimeContent` 244.6 MiB (30.2 MiB); resource restoration and rule linking take five times as long. New
+  finding for the Phase 8 plan: attribute the retained growth (Phases 6 and 7's battle rules and terrain data are
+  the candidates) before the presentation layer adds assets.
+
+Left for later steps: steps 4 to 6.

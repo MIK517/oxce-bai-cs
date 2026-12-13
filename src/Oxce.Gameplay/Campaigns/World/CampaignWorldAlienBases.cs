@@ -9,7 +9,7 @@ internal sealed partial class CampaignWorld
     // forecasts' own work and the worst case they admit. Geometry terms grow with the globe: one base
     // objective on Rosigma's 3,253-point globe is charged about 650,000 (branch 6 S3), so the fixture-calibrated
     // 1,000,000 stopped real campaigns.
-    private static long MaximumWorldWork => FixtureWorkBounds ? 1_000_000 : 100_000_000;
+    private static long MaximumWorldWork => ForecastLimits.Scaled(FixtureWorkBounds ? 1_000_000 : 100_000_000);
 
     private static readonly AsyncLocal<bool?> ProductionWorkBoundsOnThisFlow = new();
 

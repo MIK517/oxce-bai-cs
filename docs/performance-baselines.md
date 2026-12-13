@@ -942,3 +942,78 @@ recorded in `artifacts/private-battle-acceptance-timings.json` under `deployment
 
 None is above the corpus battles' figures by more than their map's size explains: the largest map (Rosigma's 60x60x8 terror site, 28,800 tiles) takes 0.30 s for a whole field of view, the Rosigma saves' own
 direct call 0.7 to 1.1 s above (those ran on a busier machine). The save and reload of these battles before the briefing and over their turns is the acceptance's (`PrivateBattleGenerationTests` plays the corpus campaigns' landings, terror sites and staged base attacks with a reload after each turn); the oracle tests load each deployment's first-turn save in the reference.
+
+## Audit measurements before Phase 8 (2026-12-13)
+
+Step 3 of the [2026-12-13 project audit](project-audit-2026-12-13.md#part-f--recommended-order). Windows
+workstation, Release build, .NET 10.0.12, server GC, nothing else running.
+
+### Game days at the one-day speed (ST2)
+
+`PrivateStrategicOneDayTests` plays three game days (17,280 ticks each) of every staged campaign save at the one-day
+speed, a headless player answering every window, without staging verification; raw values in
+`artifacts/private-one-day-measurements.json`. "Steady" is the mean of days 2 and 3 (day 1 pays the JIT and, on some
+saves, the month tick's staged copies).
+
+| Save | Steady day (ms) | Steady allocation (MB) | Promoted ticks a day |
+|---|---:|---:|---:|
+| UFO `Begining.sav` | 90.7 | 0.5 | 0 |
+| UFO `IronMode.sav` | 83.2 | 0.0 | 0 |
+| UFO `Middle.sav` | 131.2 | 1.9 | 0 |
+| UFO `_autogeo_.asav` | 36.1 | 1.9 | 0 |
+| TFTD `Begining.sav` | 21.2 | 0.1 | 0 |
+| TFTD `IronMode.sav` | 9.6 | 0.0 | 0 |
+| TFTD `Middle.sav` | 9.3 | 0.1 | 0 |
+| Rosigma `Begining.sav` | 38.3 | 11.3 | 48 |
+| Rosigma `Early.sav` | 53.0 | 15.3 | 48 |
+| Rosigma `Middle.sav` | 56.8 | 14.3 | 48 |
+| Rosigma `_autogeo_.asav` | 40.4 | 14.3 | 48 |
+
+Rosigma's global `detectUfoFromCraft` script marks every half-hour tick, so all 48 run on a shadow and are adopted.
+A whole Rosigma day costs 36–64 ms with them, under the reference's 80 ms one-day frame and far under the 0.31–1.0 s
+a day the [geoscape budget](#geoscape-frame-and-one-day-speed-result-2026-10-12) allows; the allocation is 11–16 MB a
+day, about a third of what the audit inferred from the copy size. Promotion is not a one-day-speed problem today. These are
+isolated runs; inside a full `tools/verify-local.py` run, beside the other private classes, the same days take 3 to
+10 times as long (177–607 ms a steady day), so compare only isolated runs.
+
+### Forecast work headroom (ST1)
+
+The same test plays each save's first day again with every forecast work bound divided by 2, 5, 10, 20, 50 and so on
+up to 10,000 (`ForecastLimits.WorkBoundDivisor`, test-only). The largest divisor that still plays the day is how far
+the production bounds stand above the save's peak charge:
+
+| Save | Headroom (at least) | First bound reached at the next divisor |
+|---|---:|---|
+| UFO `IronMode.sav`, `Middle.sav`, `_autogeo_.asav`; TFTD `IronMode.sav` | 5,000 | research custom counters |
+| UFO `Begining.sav`, TFTD `Begining.sav` | 2,000 | UFO waypoint land selection |
+| TFTD `Middle.sav` | 1,000 | research diary forecasts |
+| Rosigma `Begining.sav`, `Early.sav` | 500 | research custom counters |
+| Rosigma `Middle.sav`, `_autogeo_.asav` | 5 | new UFO retargeting |
+
+The two later Rosigma saves stand only 5–10 times below a bound: the production population forecast that new
+hunter-killer UFOs charge (`CraftPopulationBound`, against `ForecastLimits.Work`, 1,000,000) peaks between 100,000
+and 200,000 in their first day. The charge grows with bases, crafts, transfers and production assignments, so a
+longer Rosigma campaign can reach the bound, and a tick it refuses never passes.
+
+### Startup and memory (ST9)
+
+The staged 40k/Rosigma installation through the fixture tool, each run its own process (raw JSON in ignored
+`artifacts/startup-stages-20261213/`): three `measure-content-install` fresh builds, then one cache miss and three
+warm hits of `measure-cached-content-install` on a new cache directory. The content is the same size as in September:
+512 files, 3,536 scripts, 24,623 resource descriptors, 12,542 runtime rules and scripts.
+
+| Measure | 2026-09 | 2026-12-13 |
+|---|---:|---:|
+| Fresh build | 7.0 s, 1.81 GiB allocated | 9.6–9.9 s, 2.52 GiB |
+| Retained `RuntimeContent` after a full collection | 30.2 MiB | 244.6 MiB |
+| Peak working set of a fresh build | — | 766–781 MiB |
+| Cache miss (build and write the 21.1 MB cache) | — | 13.8 s |
+| Warm start (cache hit), median of three | 6.9 s, 0.95 GiB | 7.3 s, 1.79 GiB |
+| of which cache read and deserialization | 5.8 s | 5.5 s |
+| of which resource restoration | 57 ms | 340 ms |
+| of which runtime rule linking | 145 ms | 680 ms |
+
+Warm start stays above the 5 s target and is still mostly the cache read. The retained runtime content grew about
+eightfold since the September hot/cold split, with the rule counts unchanged: Phases 6 and 7 keep far more per rule
+(battle terrains, map data, routes, unit and item battle rules are candidates), and restoration and linking cost five
+times as much. Neither has been attributed yet.

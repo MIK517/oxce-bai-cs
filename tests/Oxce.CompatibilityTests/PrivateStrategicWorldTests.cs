@@ -331,7 +331,7 @@ public sealed class PrivateStrategicWorldTests
         [("modded/rosigma", "early/_autogeo_.asav")] = (691200, LimitStop),
     }, AnswerBranchFiveChoices);
 
-    private static bool AnswerBranchFiveChoices(CampaignState campaign, string reason)
+    internal static bool AnswerBranchFiveChoices(CampaignState campaign, string reason)
     {
         // Branch 6 S3: the monthly report is acknowledged like any other window.
         if (reason == CampaignState.MonthlyReportOpen)

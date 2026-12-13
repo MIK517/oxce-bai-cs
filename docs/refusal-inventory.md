@@ -205,21 +205,21 @@ below are about what the running game and its saves refuse.
 - "Alien base hunting mission fields exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs:135`
 - "Alien base hunting timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs:37`
 - "Alien base mission initial timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs:20`
-- "Alien base mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:13`
+- "Alien base mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:23`
 - "Alien base monthly processing exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseMonthly.cs:20`
 - "Alien containment usage for prison type {prisonType} exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs:961`
-- "Alien mission IDs or population exceed the supported limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:15`
-- "Alien mission activity forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:14`
-- "Alien mission land selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:16`
+- "Alien mission IDs or population exceed the supported limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:25`
+- "Alien mission activity forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:24`
+- "Alien mission land selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:26`
 - "Alien mission source base lookups exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:106`
 - "Alien mission spawn countdown exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs:329`
-- "Alien mission spawn geometry exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:17`
+- "Alien mission spawn geometry exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:27`
 - "Alien race evolution reaches the reference 100-transition limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseMonthly.cs:19`
 - "Arc research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs:146`
 - "Arc research exceeds the supported automatic-topic limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs:136`
 - "Arc research score exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs:144`
 - "Arc scripts exceed the supported reference limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs:84`
-- "Arc scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:18`
+- "Arc scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:28`
 - "Arrival exceeds the item quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:589`
 - "Arrival exceeds the personnel quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:601`
 - "Arrival item reuse exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:600`
@@ -230,7 +230,7 @@ below are about what the running game and its saves refuse.
 - "Base identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs:108`
 - "Base objective IDs are exhausted or collide." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs:132`
 - "Base objective birth sequence is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs:50`
-- "Base objective creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:19`
+- "Base objective creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:29`
 - "Base objective patrol discovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs:282`
 - "Base objective population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs:48`
 - "Base objective search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldObjectiveBaseSpawn.cs:69`
@@ -242,7 +242,7 @@ below are about what the running game and its saves refuse.
 - "Country scripts exceed the supported event execution limit." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs:307`
 - "Craft flight fuel checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldFlightFuel.cs:19`
 - "Craft flight fuel refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldFlightFuel.cs:127`
-- "Craft flight fuel refunds exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:20`
+- "Craft flight fuel refunds exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:30`
 - "Craft flight fuel values exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldFlightFuel.cs:7`
 - "Craft fuel limit is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldFlight.cs:23`
 - "Craft geoscape shield stats exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs:328`
@@ -250,35 +250,35 @@ below are about what the running game and its saves refuse.
 - "Craft identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:298`
 - "Craft logistics values exceed their supported range." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs:33`
 - "Craft production ID forecasts exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionForecast.cs:130`
-- "Craft production ID forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:21`
+- "Craft production ID forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:31`
 - "Craft production exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionCraftPreflight.cs:44`
-- "Craft production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:22`
+- "Craft production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:32`
 - "Craft production exhausts the craft identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionCraftPreflight.cs:61` (+2)
 - "Craft refuelling stock exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHuntingCrafts.cs:216`
-- "Craft service capacity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:23`
-- "Craft service rate exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:24`
+- "Craft service capacity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:33`
+- "Craft service rate exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:34`
 - "Craft speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:14`
 - "Craft target removal exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/CampaignProductionForecast.cs:31` (+1)
 - "Craft vehicle identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:273`
 - "Craft weapon bonuses exceed the capacity range." — `Oxce.Gameplay/Campaigns/CampaignCrafts.cs:136`
-- "Craft weapon bonuses exceed the supported capacity range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:26`
+- "Craft weapon bonuses exceed the supported capacity range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:36`
 - "Craft weapon bonuses exceed the supported fuel capacity range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs:343`
-- "Craft weapon service values exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:27`
+- "Craft weapon service values exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:37`
 - "Craft weapon sight bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs:125`
 - "Craft weapon speed bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs:119`
 - "Custom craft deployments exceed their supported size." — `Oxce.Gameplay/Campaigns/CampaignState.cs:429`
 - "Daily research exceeds the supported world outcome limit." — `Oxce.Gameplay/Campaigns/CampaignResearchStockAlternatives.cs:79`
 - "Deployment {id} asks for a {battle.Width}x{battle.Length}x{battle.Height} map, outside the supported size." — `Oxce.Gameplay/Battles/BattleGenerator.cs:93`
-- "Destroyed UFO cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:28`
+- "Destroyed UFO cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:38`
 - "Destroyed UFO cleanup with new waves exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:275`
-- "Destroyed UFO follower cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:29`
+- "Destroyed UFO follower cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:39`
 - "Detection script exceeds the supported event execution limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionScripts.cs:60`
-- "Direct mission site creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:30`
+- "Direct mission site creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:40`
 - "Direct mission site duration is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteResearch.cs:322` (+1)
 - "Encoded extension state is {stream.Length} bytes; the limit is {limits.MaximumEncodedBytes}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs:157`
 - "Encoded extension state is {utf8Json.Length} bytes; the limit is {limits.MaximumEncodedBytes}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs:169`
 - "Endless infiltration restart timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInfiltration.cs:28`
-- "Event scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:31`
+- "Event scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:41`
 - "Extension manifest exceeds the {maximumBytes}-byte limit." — `Oxce.Extensions/ManagedExtensionHost.cs:285`
 - "Extension root contains {directories.Length} directories; the limit is {options.MaximumExtensions}." — `Oxce.Extensions/ManagedExtensionHost.cs:72`
 - "Extension state exceeds the depth limit of {limits.MaximumDepth}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs:74`
@@ -301,41 +301,41 @@ below are about what the running game and its saves refuse.
 - "Immediate mission waves exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:1003`
 - "Incoming quantity for item '{transfer.RuleId}' exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs:949`
 - "Infiltration country search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldInfiltration.cs:73`
-- "Infiltration country search exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:32`
+- "Infiltration country search exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:42`
 - "Lost craft count exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCraftLosses.cs:48`
 - "Marker identity range is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs:540`
 - "Mission counter forecasts exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs:82`
 - "Mission operation base IDs are exhausted or collide." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs:78`
-- "Mission operation base activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:33`
+- "Mission operation base activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:43`
 - "Mission operation base birth sequence is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs:19`
-- "Mission operation base creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:34`
+- "Mission operation base creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:44`
 - "Mission operation base population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs:20`
 - "Mission research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/MissionResearchForecast.cs:374`
-- "Mission research exceeds the supported discovery work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:35` (+1)
-- "Mission research exceeds the supported outcome limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:36`
-- "Mission research score exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:37`
+- "Mission research exceeds the supported discovery work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:45` (+1)
+- "Mission research exceeds the supported outcome limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:46`
+- "Mission research score exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:47`
 - "Mission script base targeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionBaseTargets.cs:11`
 - "Mission script condition is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs:158`
 - "Mission script delay exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs:174`
 - "Mission script run counter is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs:318`
-- "Mission scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:38`
+- "Mission scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:48`
 - "Mission site UFO follower repair exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs:280`
 - "Mission site UFO reactivation speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs:111`
-- "Mission site activity forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:39`
+- "Mission site activity forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:49`
 - "Mission site custom counter exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignCustomCounters.cs:90`
 - "Mission site custom counter forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs:140`
 - "Mission site despawn checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs:117`
 - "Mission site discovery postponement exceeds the supported timer range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs:46`
 - "Mission site follower lookups exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs:294`
 - "Mission site marker IDs are exhausted or collide with a saved target." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs:196` (+1)
-- "Mission site marker forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:40` (+2)
+- "Mission site marker forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:50` (+2)
 - "Mission site research UFO link checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteResearch.cs:352`
-- "Mission site research item stocks exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:41`
+- "Mission site research item stocks exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:51`
 - "New UFO escort movement exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:264`
 - "New UFO escort origin forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldNewbornEscortOrigins.cs:7`
-- "New UFO escort selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:43`
+- "New UFO escort selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:53`
 - "New UFO retargeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/CampaignProductionPopulationForecast.cs:11` (+1)
-- "New base hunting region forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:42`
+- "New base hunting region forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:52`
 - "New base objective hunting timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs:174`
 - "OXCE save exceeds the {maximumBytes}-byte YAML input limit." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:38`
 - "Operation-base search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldOperationBaseSpawn.cs:30`
@@ -344,39 +344,39 @@ below are about what the running game and its saves refuse.
 - "Order exceeds the reference 32-bit transaction range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:251`
 - "Pilot interception totals exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs:172`
 - "Price events exceed the supported event execution limit." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs:67`
-- "Produced craft service values exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:44`
-- "Production accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:45`
+- "Produced craft service values exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:54`
+- "Production accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:55`
 - "Production accounting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs:581`
-- "Production arrivals exceed the supported quantity range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:46`
-- "Production arrivals exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:47`
+- "Production arrivals exceed the supported quantity range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:56`
+- "Production arrivals exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:57`
 - "Production arrivals exhaust the transfer identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionPersonnelPreflight.cs:48` (+3)
 - "Production captive populations exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs:294`
 - "Production craft unload quantities exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs:199`
 - "Production craft unload stocks exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs:204`
-- "Production outputs exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:48`
+- "Production outputs exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:58`
 - "Production personnel arrivals exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionPersonnelPreflight.cs:72`
 - "Production personnel exceed the supported population range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs:597`
-- "Production progress exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:49`
+- "Production progress exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:59`
 - "Production staffing exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/CampaignProductionStaffingForecast.cs:13`
 - "Random production history exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionHistoryPreflight.cs:32`
-- "Random production history exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:50`
-- "Random production weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:51`
+- "Random production history exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:60`
+- "Random production weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:61`
 - "Research and production scores exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchScorePreflight.cs:45` (+2)
-- "Research arrivals exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:53`
+- "Research arrivals exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:63`
 - "Research arrivals exhaust the transfer identity range." — `Oxce.Gameplay/Campaigns/CampaignResearchStockForecast.cs:238`
 - "Research cost exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs:306`
 - "Research custom counters exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchCounterPreflight.cs:24` (+1)
 - "Research custom counters exceed the supported work limit." — `Oxce.Gameplay/Campaigns/CampaignResearchCounterPreflight.cs:25` (+1)
 - "Research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs:99`
 - "Research diary exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs:105` (+3)
-- "Research diary forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:54`
+- "Research diary forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:64`
 - "Research diary identity sequence is exhausted." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs:118`
 - "Research progress exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs:517`
-- "Research recovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:55`
-- "Research refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:56`
+- "Research recovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:65`
+- "Research refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:66`
 - "Research score forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/CampaignResearchScorePreflight.cs:56` (+1)
 - "Retaliation mission cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:295`
-- "Retaliation mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:58`
+- "Retaliation mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:68`
 - "Retaliation target selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs:23`
 - "Returned armor exceeds the supported stock range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs:109`
 - "Sale inventory exceeds the supported quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:121`
@@ -388,7 +388,7 @@ below are about what the running game and its saves refuse.
 - "Soldier look weights exceed the random range." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs:103`
 - "Soldier nationality weights exceed the random range." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs:99`
 - "Soldier production exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs:83`
-- "Soldier production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:59`
+- "Soldier production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:69`
 - "Soldier production exhausts the soldier identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs:28` (+1)
 - "Soldier production template weights exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs:54`
 - "Soldier transformation history exceeds the entry limit." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs:16`
@@ -396,8 +396,8 @@ below are about what the running game and its saves refuse.
 - "Strategic event item weights exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs:231`
 - "Strategic event population or generation count exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs:18`
 - "Strategic event timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs:17` (+1)
-- "Strategic event weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:60`
-- "Strategic script weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:61`
+- "Strategic event weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:70`
+- "Strategic script weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:71`
 - "The UFO waiting on the mission site cannot take off again." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs:51`
 - "The battle map size is outside the supported range." — `Oxce.Gameplay/Battles/BattleMap.cs:91`
 - "The deployment's event weights exceed the supported range." — `Oxce.Gameplay/Battles/BattleDebriefing.cs:358`
@@ -411,31 +411,31 @@ below are about what the running game and its saves refuse.
 - "Transformation event weights exceed the supported random range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs:30`
 - "Transformation history exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs:99`
 - "Transformation identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs:71` (+1)
-- "UFO alien activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:62`
+- "UFO alien activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:72`
 - "UFO arrival follower checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs:382`
 - "UFO contact marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs:57` (+2)
 - "UFO escort movement exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs:61`
-- "UFO escort speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:63`
-- "UFO hunt speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:64`
-- "UFO hunting stats exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:65`
+- "UFO escort speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:73`
+- "UFO hunt speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:74`
+- "UFO hunting stats exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:75`
 - "UFO initial trajectory speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldNewbornHunting.cs:60`
 - "UFO landing marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs:345`
 - "UFO mission site duration is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfoSites.cs:111`
 - "UFO operation-base lookup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs:210`
-- "UFO retargeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:72`
+- "UFO retargeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:82`
 - "UFO retargeting with generated missions exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs:111`
-- "UFO shield arithmetic exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:73`
-- "UFO site conversion exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:74`
+- "UFO shield arithmetic exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:83`
+- "UFO site conversion exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:84`
 - "UFO takeoff target lookup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs:632`
 - "UFO unique IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:287`
-- "UFO waypoint land selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:75`
+- "UFO waypoint land selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:85`
 - "Vehicle dimensions exceed their supported range." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs:47`
 - "Waypoint IDs are exhausted or collide with a saved waypoint." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:28`
 - "Weighted option totals exceed the supported range." — `Oxce.Gameplay/Campaigns/World/WorldWeightedOptions.cs:88`
 - "World UFO population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:286`
-- "World mission site population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:76`
+- "World mission site population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:86`
 - "Wound recovery exceeds its finite range." — `Oxce.Gameplay/Campaigns/SoldierReadiness.cs:36`
-- "X-COM activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:77`
+- "X-COM activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:87`
 
 ## Player command refusals the reference also makes (its states disable or refuse the action; the session's refusals of a battle with no player unit)
 
@@ -639,7 +639,7 @@ below are about what the running game and its saves refuse.
 - "Loaded idle escorts require same-tick newborn waypoint forecasts." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:47`
 - "New UFO escorts require craft retarget forecasts." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:998`
 - "New base hunting supply waves require a live source forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs:8`
-- "Production and stock forecasts of the UFO retargeting inputs are not proven." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:71`
+- "Production and stock forecasts of the UFO retargeting inputs are not proven." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs:81`
 - "Production price scripts are not proven by a forecast." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs:487`
 - "UFO destination requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs:62`
 - "UFO mission link requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs:64`
