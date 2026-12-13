@@ -58,7 +58,6 @@ public sealed partial class CampaignState
         for (var index = 0; index < owner.Crafts.Count; index++)
         {
             var craft = owner.Crafts[index];
-            if (craft.Logistics is null) continue;
             owner.Crafts[index] = craft with { Logistics = CraftServicing.ReuseItem(craft.Logistics, _content.RuntimeRules.Crafts[craft.Rule].Value, _content.RuntimeRules, item) };
         }
     }

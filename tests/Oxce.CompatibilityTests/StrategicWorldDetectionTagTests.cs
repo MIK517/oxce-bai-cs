@@ -309,16 +309,13 @@ public sealed class StrategicWorldDetectionTagTests
         Reload(content, campaign, 108, "craft-tag-arrival.sav");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DeletedCraftTagsDoNotResurrectDuringOpaqueFieldRewrites(bool logistics)
+    [Fact]
+    public void DeletedCraftTagsDoNotResurrectDuringOpaqueFieldRewrites()
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-detection-tags.rul"]);
         var snapshot = CreateSnapshot(content, "Craft tag rewrite").WithCraft("SHIP", craft => craft with
         {
             ScriptValues = [new("DETECT_CRAFT", "int", 37)],
-            Logistics = logistics ? craft.Logistics : null,
         });
         var yaml = OxceSaveAdapter.EmitNewCampaign(snapshot);
         var line = yaml.Split('\n').Single(item => item.Contains("type: SHIP", StringComparison.Ordinal));

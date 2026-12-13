@@ -58,7 +58,7 @@ internal sealed partial class CampaignWorld
         {
             if (!world.TryFindCraft(key.BaseId, key.TypeId, key.Id, out var owner, out var index))
                 throw new InvalidOperationException("An intercepting craft no longer exists.");
-            return (owner, index, _crafts.TryGetValue(key, out var state) ? state : owner.Crafts[index].Logistics!);
+            return (owner, index, _crafts.TryGetValue(key, out var state) ? state : owner.Crafts[index].Logistics);
         }
 
         private void SetCraft(InterceptionCraftKey key, CraftLogisticsState state)
@@ -283,7 +283,6 @@ internal sealed partial class CampaignWorld
                 for (var index = 0; index < owner.Crafts.Count; index++)
                 {
                     var craft = owner.Crafts[index];
-                    if (craft.Logistics is null) continue;
                     var key = new InterceptionCraftKey(owner.Id, Rules.Crafts.GetExternalId(craft.Rule), craft.Id);
                     var state = Craft(key).State;
                     if (!FollowsUfo(state.Destination, snapshot)) continue;

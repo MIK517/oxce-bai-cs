@@ -96,7 +96,7 @@ public sealed class StrategicRetaliationGenerationTests
                             {
                                 Crafts = owner.Crafts.Select(craft => craft with
                                 {
-                                    Logistics = craft.Logistics is { } state ? state with { LowFuel = true } : null,
+                                    Logistics = craft.Logistics with { LowFuel = true },
                                 }).ToArray(),
                             }).ToArray(),
                         };

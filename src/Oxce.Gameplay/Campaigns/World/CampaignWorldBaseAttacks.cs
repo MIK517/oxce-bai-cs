@@ -110,7 +110,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
     {
         var rules = campaign.Content.RuntimeRules;
         if (rules.Ufos.GetRequiredValue(ufoRuleId).MissilePower <= 0) return null;
-        var crafts = owner.Crafts.Where(static craft => craft.Logistics?.Status != "STR_OUT")
+        var crafts = owner.Crafts.Where(static craft => craft.Logistics.Status != "STR_OUT")
             .Select(craft => (rules.Crafts.GetExternalId(craft.Rule), craft.Id)).ToArray();
         if (((ICampaignCraftRemoval)this).PlanReason(crafts) is { } removal) return removal;
         foreach (var craft in owner.Crafts)
@@ -522,7 +522,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             if (soldier.Personal is not { } personal) continue;
             if (personal.CraftType.Length != 0)
             {
-                if (campaign.CraftById(owner, personal.CraftId, personal.CraftType)?.Logistics?.Status != "STR_OUT") soldiers.Add(soldier.Id);
+                if (campaign.CraftById(owner, personal.CraftId, personal.CraftType)?.Logistics.Status != "STR_OUT") soldiers.Add(soldier.Id);
                 continue;
             }
             if (!SoldierReadiness.IsWounded(personal, rules.Campaign.ManaWoundThreshold, rules.Campaign.HealthWoundThreshold) ||
@@ -530,8 +530,8 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         }
         var vehicles = new List<string>();
         foreach (var craft in owner.Crafts)
-            if (craft.Logistics is { } state && state.Status != "STR_OUT")
-                vehicles.AddRange(state.Vehicles.Select(static vehicle => vehicle.RuleId));
+            if (craft.Logistics.Status != "STR_OUT")
+                vehicles.AddRange(craft.Logistics.Vehicles.Select(static vehicle => vehicle.RuleId));
         vehicles.AddRange(StoredDefenders(owner).Vehicles);
         return (soldiers, vehicles);
     }

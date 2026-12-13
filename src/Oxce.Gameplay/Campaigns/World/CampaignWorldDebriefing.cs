@@ -22,7 +22,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
             anyBattleBase |= owner.InBattlescape;
             foreach (var craft in owner.Crafts)
             {
-                if (craft.Logistics is not { } state) continue;
+                var state = craft.Logistics;
                 anyBattleBase |= state.InBattlescape;
                 // A craft that goes home needs its speed: the craft in the battle, and the ones bound for what is going or is in the battle's way.
                 if ((state.InBattlescape || GoesHomeWithTheBattle(state.Destination, owner)) &&
@@ -95,7 +95,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
             for (var index = 0; index < owner.Crafts.Count; index++)
             {
                 var craft = owner.Crafts[index];
-                if (craft.Logistics is not { } state) continue;
+                var state = craft.Logistics;
                 if (state.InBattlescape)
                 {
                     var type = rules.Crafts.GetExternalId(craft.Rule);

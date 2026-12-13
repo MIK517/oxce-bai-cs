@@ -126,7 +126,7 @@ public static class CampaignFactory
         {
             var preservationKey = FormattableString.Invariant(
                 $"created:{request.Id}:craft:{rules.Crafts.GetExternalId(crafts[index].Rule)}:{crafts[index].Id}");
-            var logistics = crafts[index].Logistics!;
+            var logistics = crafts[index].Logistics;
             crafts[index] = crafts[index] with
             {
                 PreservationKey = preservationKey,
@@ -155,7 +155,7 @@ public static class CampaignFactory
         for (var index = 0; index < crafts.Length; index++)
         {
             var craft = crafts[index];
-            var state = craft.Logistics!;
+            var state = craft.Logistics;
             if (!CraftLogistics.HasNegativeCapacity(state, rules.Crafts[craft.Rule].Value, rules)) continue;
             foreach (var item in CraftLogistics.UnloadedWeaponItems(state, rules))
             {

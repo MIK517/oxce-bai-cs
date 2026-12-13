@@ -90,7 +90,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
         var rules = campaign.Content.RuntimeRules;
         var craft = owner.Crafts[index];
         if (FinalMissionReason(owner, craft) is { } reason) return Blocked(reason);
-        var state = craft.Logistics!;
+        var state = craft.Logistics;
         // SelectDestinationState::btnCydoniaClick does nothing for a craft without units.
         if (!CraftHasUnits(owner, craft, state)) return Blocked(WorldCommandReasons.FinalMissionUnavailable);
         var final = rules.AlienDeployments.Rules.FirstOrDefault(static deployment => deployment.Value.FinalDestination);
@@ -120,7 +120,8 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
     {
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Crafts[craft.Rule].Value;
-        if (craft.Logistics is not { } state || DispatchReason(owner, craft) is not null) return WorldCommandReasons.FinalMissionUnavailable;
+        if (DispatchReason(owner, craft) is not null) return WorldCommandReasons.FinalMissionUnavailable;
+        var state = craft.Logistics;
         var finals = _finalResearch ??= [.. rules.Research.Rules.Where(static research => research.Value.UnlockFinalMission)
             .Select(static research => research.Id)];
         var fuelled = rule.FuelMaximum > 0 && (int)Math.Floor((double)state.Fuel / rule.FuelMaximum * 100) >= 100;
@@ -373,7 +374,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
 
     private bool IsStaleLanding(CampaignLandingConfirmation landing) =>
         !TryFindCraft(landing.BaseId, landing.CraftTypeId, landing.CraftId, out var owner, out var index) ||
-        owner.Crafts[index].Logistics?.Destination is null or { Kind: WorldTargetKind.Base };
+        owner.Crafts[index].Logistics.Destination is null or { Kind: WorldTargetKind.Base };
 
     private CampaignCommandResult AnswerLanding(AnswerLanding command)
     {
@@ -386,7 +387,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
         if (!TryFindCraft(landing.BaseId, landing.CraftTypeId, landing.CraftId, out var owner, out var index))
             return Blocked(WorldCommandReasons.NoLandingConfirmation);
         var craft = owner.Crafts[index];
-        var state = craft.Logistics!;
+        var state = craft.Logistics;
         if (!CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value, state.Weapons,
                 campaign.Content.RuntimeRules, out var maximum))
             return Blocked(SpeedRangeReason);
@@ -450,6 +451,6 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
         _landings.RemoveAt(0);
         CloseStaleLandings();
         return new CampaignCommandResult([new CraftDestinationChanged(owner.Id, landing.CraftTypeId, landing.CraftId,
-            owner.Crafts[index].Logistics!.Destination)]);
+            owner.Crafts[index].Logistics.Destination)]);
     }
 }

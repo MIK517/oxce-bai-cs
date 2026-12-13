@@ -297,20 +297,20 @@ internal sealed partial class CampaignWorld
 
     private int DetectionCraftValue(string name, CampaignState.CraftState craft)
     {
-        if (name == "Craft.getDamage") return craft.Logistics?.Damage ?? 0;
-        if (name == "Craft.getShield") return craft.Logistics?.Shield ?? 0;
+        if (name == "Craft.getDamage") return craft.Logistics.Damage;
+        if (name == "Craft.getShield") return craft.Logistics.Shield;
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         if (name is "Craft.getDamageMax" or "Craft.getDamagePercentage")
         {
             var maximum = unchecked((int)DetectionCraftStat(rule, craft.Logistics, "damageMax"));
             return name == "Craft.getDamageMax" ? maximum :
-                DetectionInt(Math.Floor((double)(craft.Logistics?.Damage ?? 0) / maximum * 100));
+                DetectionInt(Math.Floor((double)craft.Logistics.Damage / maximum * 100));
         }
         if (name is "Craft.getShieldMax" or "Craft.getShieldPercentage")
         {
             var maximum = unchecked((int)DetectionCraftStat(rule, craft.Logistics, "shieldCapacity"));
             return name == "Craft.getShieldMax" ? maximum : maximum == 0 ? 0 :
-                unchecked((craft.Logistics?.Shield ?? 0) * 100) / maximum;
+                unchecked(craft.Logistics.Shield * 100) / maximum;
         }
         var key = DetectionCraftStatKey(name)
             ?? throw new InvalidOperationException("Detection craft provider was not preflighted.");
@@ -318,10 +318,9 @@ internal sealed partial class CampaignWorld
             craft.Logistics, key));
     }
 
-    private long DetectionCraftStat(RuntimeCraftRule rule, CraftLogisticsState? state, string key)
+    private long DetectionCraftStat(RuntimeCraftRule rule, CraftLogisticsState state, string key)
     {
         long value = rule.DefaultStats.GetValueOrDefault(key);
-        if (state is null) return value;
         var rules = campaign.Content.RuntimeRules;
         for (var index = 0; index < state.Weapons.Count; index++)
             if (state.Weapons[index] is { } weapon)

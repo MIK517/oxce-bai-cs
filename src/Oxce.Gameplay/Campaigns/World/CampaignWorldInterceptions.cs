@@ -156,7 +156,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
     private CampaignInterception QueryInterception(Dogfight d)
     {
         var key = (InterceptionCraftKey)d.Craft.Key;
-        var state = FindInterceptionCraft(key).Craft.Logistics!;
+        var state = FindInterceptionCraft(key).Craft.Logistics;
         var weapons = new List<CampaignInterceptionWeapon>();
         for (var slot = 0; slot < Math.Min(d.WeaponCount, state.Weapons.Count); slot++)
             if (state.Weapons[slot] is { } weapon) weapons.Add(new(slot, weapon.RuleId, weapon.Ammo, d.WeaponEnabled(slot)));
@@ -254,7 +254,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         // land, keeps waiting with DogfightErrorState's message.
         var (_, craft) = FindInterceptionCraft((InterceptionCraftKey)dogfight.Craft.Key);
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
-        var state = craft.Logistics!;
+        var state = craft.Logistics;
         var ufo = _ufos[UfoIndex((int)dogfight.Ufo.Key)];
         if (rule.IsWaterOnly && WorldAltitudes.Index(ufo.Altitude) > rule.MaximumAltitude)
         {
@@ -291,7 +291,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         foreach (var dogfight in _interceptions)
         {
             var (owner, craft) = FindInterceptionCraft((InterceptionCraftKey)dogfight.Craft.Key);
-            var state = craft.Logistics!;
+            var state = craft.Logistics;
             dogfight.Craft.Damage = state.Damage;
             dogfight.Craft.Shield = state.Shield;
             dogfight.Craft.LowFuel = state.LowFuel;
@@ -504,8 +504,9 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
     private void WriteBack(Dogfight dogfight)
     {
         var key = (InterceptionCraftKey)dogfight.Craft.Key;
-        if (TryFindCraft(key.BaseId, key.TypeId, key.Id, out var owner, out var index) && owner.Crafts[index].Logistics is { } state)
+        if (TryFindCraft(key.BaseId, key.TypeId, key.Id, out var owner, out var index))
         {
+            var state = owner.Crafts[index].Logistics;
             var weapons = state.Weapons.ToArray();
             for (var slot = 0; slot < weapons.Length; slot++)
                 if (weapons[slot] is { } saved && slot < dogfight.Craft.Weapons.Count && dogfight.Craft.Weapons[slot] is { } weapon)

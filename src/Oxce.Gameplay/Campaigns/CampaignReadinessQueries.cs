@@ -46,25 +46,24 @@ public sealed partial class CampaignState : ICampaignReadinessQuery
             {
                 var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
                 var state = craft.Logistics;
-                var weapons = state?.Weapons.Select(weapon =>
+                var weapons = state.Weapons.Select(weapon =>
                 {
                     if (weapon is null) return null;
                     var definition = _content.RuntimeRules.CraftWeapons.GetRequiredValue(weapon.RuleId);
                     return new CampaignWeaponReadiness(weapon.RuleId, weapon.Ammo, definition.AmmoMaximum, weapon.Rearming, weapon.Disabled);
-                }).ToArray() ?? [];
+                }).ToArray();
                 serviceCapacitySupported &= CraftLogistics.TryEffectiveServiceCapacities(
-                    rule, state?.Weapons ?? [], _content.RuntimeRules, out var effective);
+                    rule, state.Weapons, _content.RuntimeRules, out var effective);
                 return new CampaignCraftReadiness(_content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id,
-                    state?.Name ?? "", state?.Status ?? "Unresolved craft state", state?.Fuel ?? 0, effective.FuelMaximum,
-                    state?.Damage ?? 0, state?.Shield ?? 0, effective.ShieldMaximum, Array.AsReadOnly(weapons),
-                    CampaignSnapshot.ReadOnly(state?.Vehicles.Select(v => v.RuleId) ?? []));
+                    state.Name, state.Status, state.Fuel, effective.FuelMaximum,
+                    state.Damage, state.Shield, effective.ShieldMaximum, Array.AsReadOnly(weapons),
+                    CampaignSnapshot.ReadOnly(state.Vehicles.Select(v => v.RuleId)));
             });
             var defenses = owner.Facilities.Select(f => new CampaignDefenseReadiness(
                 _content.RuntimeRules.Facilities.GetExternalId(f.Rule), f.X, f.Y, f.Ammo,
                 _content.RuntimeRules.Facilities[f.Rule].Value.AmmoMaximum, f.BuildTime, f.Disabled));
             var craftReadiness = CampaignSnapshot.ReadOnly(crafts);
-            var serviceLimitation = _restrictions.FirstOrDefault(r => r.BlocksTime)?.Feature ??
-                (!serviceCapacitySupported ? ForecastLimits.CraftServiceCapacityRange : PreflightServicing());
+            var serviceLimitation = !serviceCapacitySupported ? ForecastLimits.CraftServiceCapacityRange : PreflightServicing();
             return new(craftReadiness, CampaignSnapshot.ReadOnly(defenses), serviceLimitation);
         }
     }

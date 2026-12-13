@@ -8,7 +8,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// </summary>
 public static class WorldCommandReasons
 {
-    internal const string Unresolved = "Craft dispatch requires resolved craft state.";
     internal const string BaseUnplaced = "A craft cannot depart from an unplaced base.";
     internal const string NotReady = "The craft is not ready to depart.";
     internal const string Returning = "The craft is returning to base.";
@@ -50,7 +49,6 @@ public static class WorldCommandReasons
 
     private static readonly FrozenDictionary<string, CampaignReason> Known = new CampaignReason[]
     {
-        new("craft.unresolved", Unresolved),
         new("craft.base-unplaced", BaseUnplaced),
         new("craft.not-ready", NotReady),
         new("craft.returning", Returning),

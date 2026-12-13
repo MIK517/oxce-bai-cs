@@ -102,7 +102,7 @@ internal sealed partial class CampaignWorld
     /// <summary>InterceptState::lstCraftsLeftClick's allowStart plus the port's speed guard.</summary>
     private string? LaunchReason(CampaignState.BaseState owner, CampaignState.CraftState craft)
     {
-        if (craft.Logistics is not { } state) return WorldCommandReasons.Unresolved;
+        var state = craft.Logistics;
         if (!owner.IsPlaced) return WorldCommandReasons.BaseUnplaced;
         // InterceptState::lstCraftsLeftClick: a READY craft always starts. An airborne craft,
         // or any craft under craftLaunchAlways, starts only while it is not returning for
@@ -123,7 +123,7 @@ internal sealed partial class CampaignWorld
         campaign.HasAllowedArmorsOnboard(owner, craft) ? null : WorldCommandReasons.ArmorForbidden;
 
     private string? ItemsReason(CampaignState.CraftState craft) =>
-        CraftLogistics.TooManyItemsOnboard(craft.Logistics!, campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
+        CraftLogistics.TooManyItemsOnboard(craft.Logistics, campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
             campaign.Content.RuntimeRules) ? WorldCommandReasons.TooManyItems : null;
 
     private string? PilotsReason(CampaignState.BaseState owner, CampaignState.CraftState craft) =>
@@ -177,7 +177,7 @@ internal sealed partial class CampaignWorld
         if (reason is not null) return Blocked(reason);
         var destination = campaign.BaseStates.Single(baseState => baseState.Id == command.DestinationBaseId);
         return new CampaignCommandResult([new CraftDestinationChanged(destination.Id, command.CraftTypeId, craft.Id,
-            destination.Crafts.Single(c => c.Id == craft.Id && c.Rule == craft.Rule).Logistics!.Destination)]);
+            destination.Crafts.Single(c => c.Id == craft.Id && c.Rule == craft.Rule).Logistics.Destination)]);
     }
 
     private CampaignCommandResult Recall(RecallCraft command)
@@ -250,7 +250,7 @@ internal sealed partial class CampaignWorld
             for (var craftIndex = 0; craftIndex < owner.Crafts.Count; craftIndex++)
             {
                 var craft = owner.Crafts[craftIndex];
-                if (craft.Logistics is not { } state) continue;
+                var state = craft.Logistics;
                 var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
                 // A destroyed craft is lost before it moves; DestroyedCraftReason checks that loss.
                 if (IsLostCraft(state, rule)) continue;
@@ -364,7 +364,7 @@ internal sealed partial class CampaignWorld
             for (var index = 0; index < owner.Crafts.Count; index++)
             {
                 var craft = owner.Crafts[index];
-                if (craft.Logistics is not { } state) continue;
+                var state = craft.Logistics;
                 if (IsLostCraft(state, campaign.Content.RuntimeRules.Crafts[craft.Rule].Value))
                 {
                     LoseDestroyedCraft(owner, index--);
@@ -439,7 +439,7 @@ internal sealed partial class CampaignWorld
         {
             var crafts = bases[baseIndex].Crafts;
             for (var craftIndex = 0; craftIndex < crafts.Count; craftIndex++)
-                if (crafts[craftIndex].Logistics?.Destination is { Kind: WorldTargetKind.Waypoint } destination)
+                if (crafts[craftIndex].Logistics.Destination is { Kind: WorldTargetKind.Waypoint } destination)
                     _followedWaypointIds.Add(destination.Id);
         }
         for (var index = _waypoints.Count - 1; index >= 0; index--)

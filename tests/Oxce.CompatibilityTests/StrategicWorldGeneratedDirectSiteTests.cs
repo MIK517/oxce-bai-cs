@@ -549,7 +549,11 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var site = new MissionSiteSnapshot(5, "DIRECT_OVERRIDE", "DIRECT_DEPLOY", "RACE_A", 0.2, 0.1, 10_000) { Detected = true };
         initial = initial with
         {
-            Bases = [initial.Bases[0] with { Crafts = [.. initial.Bases[0].Crafts, new("DIRECT_MARKER", 5)] }],
+            Bases = [initial.Bases[0] with { Crafts = [.. initial.Bases[0].Crafts, new("DIRECT_MARKER", 5)
+            {
+                Logistics = CraftLogistics.Purchase(content.RuntimeRules.Crafts.GetRequiredValue("DIRECT_MARKER"), content.RuntimeRules,
+                    initial.Bases[0].Longitude, initial.Bases[0].Latitude),
+            }] }],
             World = initial.World with { MissionSites = [site] },
         };
         var target = new WorldTargetReference(WorldTargetKind.MissionSite, "DIRECT_MARKER", 5, site.Longitude, site.Latitude);

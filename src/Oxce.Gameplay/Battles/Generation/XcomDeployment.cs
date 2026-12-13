@@ -149,7 +149,7 @@ internal sealed class XcomDeployment
         _battle.BaseStorageItems = storage.AsReadOnly();
         foreach (var (handle, quantity) in taken) _battle.TakeFromBase(_rules.Items.GetExternalId(handle), quantity);
 
-        var crafts = owner.Crafts.Where(static craft => craft.Logistics is { Status: not "STR_OUT" }).Select(static craft => craft.Logistics!).ToArray();
+        var crafts = owner.Crafts.Where(static craft => craft.Logistics is { Status: not "STR_OUT" }).Select(static craft => craft.Logistics).ToArray();
         var vehicles = crafts.SelectMany(static craft => craft.Vehicles).Select(vehicle => Vehicle(vehicle.RuleId, vehicle.Ammo))
             .Concat(storedVehicles.Select(id => Vehicle(id, VehicleClipSize(id)))).ToArray();
         foreach (var vehicle in vehicles) AddVehicle(vehicle);
@@ -192,7 +192,7 @@ internal sealed class XcomDeployment
         if (SoldierReadiness.IsWounded(personal, _rules.Campaign.ManaWoundThreshold, _rules.Campaign.HealthWoundThreshold) &&
             !CampaignWorld.CanDefendBase(personal, campaign.Options)) return false;
         if (personal.CraftType.Length == 0) return true;
-        return campaign.CraftById(owner, personal.CraftId, personal.CraftType)?.Logistics?.Status != "STR_OUT";
+        return campaign.CraftById(owner, personal.CraftId, personal.CraftType)?.Logistics.Status != "STR_OUT";
     }
 
     /// <summary>

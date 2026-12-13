@@ -875,7 +875,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             if (material.Item is { } item) ChangeStock(owner.Items, item, -material.Quantity);
             else if (material.Craft is { } removed)
             {
-                foreach (var unloaded in CraftLogistics.UnloadedItems(removed.Logistics!, _content.RuntimeRules))
+                foreach (var unloaded in CraftLogistics.UnloadedItems(removed.Logistics, _content.RuntimeRules))
                     ChangeStock(owner.Items, _content.RuntimeRules.Items.GetRequired(unloaded.Key), unloaded.Value);
                 owner.Crafts.Remove(removed);
                 _handlers.Operation<World.ICampaignCraftRemoval>().Removed(material.Id, removed.Id, effects);
@@ -923,7 +923,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             if (material.Craft is not { } craft) continue;
             // Native eligibility counts grounded craft, while startItem removes
             // the first matching craft once, irrespective of the requested quantity.
-            if (crafts.Count(value => value.Rule == craft && value.Logistics?.Status != "STR_OUT") < material.Quantity)
+            if (crafts.Count(value => value.Rule == craft && value.Logistics.Status != "STR_OUT") < material.Quantity)
             {
                 plan = [];
                 reason = "STR_NOT_ENOUGH_MATERIALS";
@@ -931,12 +931,6 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             }
             var selected = crafts.FirstOrDefault(value => value.Rule == craft);
             if (selected is null) continue;
-            if (selected.Logistics is null)
-            {
-                plan = [];
-                reason = "Required craft material has unresolved logistics state.";
-                return false;
-            }
             (craftPlan ??= []).Add(new(material.Id, 1, null, selected));
         }
         // startItem consumes every item before unloading any craft, preserving
@@ -1072,7 +1066,6 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 for (var craftIndex = 0; craftIndex < owner.Crafts.Count; craftIndex++)
                 {
                     var craft = owner.Crafts[craftIndex];
-                    if (craft.Logistics is null) continue;
                     owner.Crafts[craftIndex] = craft with
                     {
                         Logistics = CraftServicing.ReuseItem(craft.Logistics,

@@ -58,7 +58,7 @@ internal sealed partial class CampaignWorld
             foreach (var craft in owner.Crafts)
             {
                 if (++work > MaximumWorldWork) return ForecastLimits.CraftFlightFuelRefundsWork;
-                if (craft.Logistics is not { } state) continue;
+                var state = craft.Logistics;
                 var rule = rules.Crafts[craft.Rule].Value;
                 if (state.Status != "STR_OUT" &&
                     !(highest >= CampaignTimeTrigger.ThirtyMinutes && state.IsAutoPatrolling && rule.AutoPatrol)) continue;
@@ -112,7 +112,7 @@ internal sealed partial class CampaignWorld
                 foreach (var craft in sources[owner.Id])
                 {
                     if (++work > MaximumWorldWork) return ForecastLimits.CraftFlightFuelRefundsWork;
-                    var state = forecast?.GetValueOrDefault((rules.Crafts.GetExternalId(craft.Rule), craft.Id)) ?? craft.Logistics!;
+                    var state = forecast?.GetValueOrDefault((rules.Crafts.GetExternalId(craft.Rule), craft.Id)) ?? craft.Logistics;
                     var rule = rules.Crafts[craft.Rule].Value;
                     if (state.Status != "STR_OUT" || state.Destination is null && rule.PatrolWithoutFuel) continue;
                     work += state.Weapons.Count * 3L;

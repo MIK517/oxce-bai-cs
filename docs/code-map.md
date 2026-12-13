@@ -466,7 +466,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `DeadSoldierSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs) - A soldier in the memorial (SavedGame deadSoldiers): the soldier as it was at death and the death time.
 - `CampaignTransferKind` (enum) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `TransferSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
-- `CampaignRestriction` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `ResearchProjectSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `ProductionSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)
 - `BaseSnapshot` (record) [CampaignContracts.cs](../src/Oxce.Gameplay/Campaigns/CampaignContracts.cs)

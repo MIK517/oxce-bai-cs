@@ -79,7 +79,7 @@ public sealed partial class CampaignState
             foreach (var craft in owner.Crafts)
             {
                 if (placed.Count == rule.DrawnCraftSlots) break;
-                if (craft.Logistics?.Status == "STR_OUT" || assigned.Contains(craft) ||
+                if (craft.Logistics.Status == "STR_OUT" || assigned.Contains(craft) ||
                     _content.RuntimeRules.Crafts[craft.Rule].Value.HangarType != rule.HangarType) continue;
                 placed.Add(craft);
                 assigned.Add(craft);
@@ -129,12 +129,11 @@ public sealed partial class CampaignState
                     for (var index = 0; index < owner.Soldiers.Count; index++)
                         if (owner.Soldiers[index].Personal is { } personal && personal.CraftType == type && personal.CraftId == craft.Id)
                             owner.Soldiers[index] = owner.Soldiers[index] with { Personal = personal with { CraftType = "", CraftId = 0 } };
-                    if (craft.Logistics is { } state)
-                        foreach (var (item, quantity) in state.Items)
-                        {
-                            var handle = rules.Items.GetRequired(item);
-                            owner.Items[handle] = checked(owner.Items.GetValueOrDefault(handle) + quantity);
-                        }
+                    foreach (var (item, quantity) in craft.Logistics.Items)
+                    {
+                        var handle = rules.Items.GetRequired(item);
+                        owner.Items[handle] = checked(owner.Items.GetValueOrDefault(handle) + quantity);
+                    }
                     owner.Crafts.Remove(craft);
                     craftDestroyed(craft);
                 }
