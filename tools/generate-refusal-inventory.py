@@ -150,6 +150,12 @@ OVERRIDES = {
     'Item flight fuel refunds require a positive refuel rate.': 'input',
     # A world mark's guard (branch audit X-M1): MarkUfoWave and MarkUfoMovement take only CampaignWorld.WorldMarkReasons.
     "The mark '{reason}' is not a decided mark.": 'invariant',
+    # The script catalog's lookups by the port's own parser and input names (branch 8 S1, branch audit A-L2 and A-L3): a call site
+    # names a parser or input the catalog lacks, a defect of the code, not of the content.
+    'The parser {parser} has no input {name}.': 'invariant',
+    'The parser {Parser} has no input {name}.': 'invariant',
+    'Unknown script parser {parser}.': 'invariant',
+    'The script catalog has no parser {parser}.': 'invariant',
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit

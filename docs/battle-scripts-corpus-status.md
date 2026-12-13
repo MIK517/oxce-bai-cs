@@ -56,7 +56,7 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S19f2 the realistic cursor at an unseen 2x2 unit, the finals' later stages and ending | Done, committed `ad128787` (2026-12-12): the Cyberdisc aim disagreement is closed (`RealisticCursor` takes the target tile after `getOriginVoxel` moved the target) and `KnownDisagreements` is empty; the harness plays a final's win on through every later stage (T'leth has three) to the campaign's ending and the port's later stages' generation and ending agree with it; `AddAlienBase` takes the base's ID from the counter; the OK button's no-save branch has a test (see "S19f2"); 93 oracles captured again |
 | S19k the oracle cheap to run | Done, committed `65c261e5` (2026-12-12): `OXCE_ORACLE` selects one deployment's oracle rows, the per-oracle theories carry the trait `Category=BattleOracle`, a failure names the first 20 differing paths; see "S19k" |
 | S20 Phase 7 closure | Done, committed `9a5eb2db` (2026-12-12): [Phase 7 status](phase-7-status.md) records the closure; the refusal inventory has no Phase 7 owner left (the battle's reasons classified, eight Phase 8 boundaries, ten marks, the decided restrictions as invalid input); the matrices, the implementation plan, the testing strategy, `fixtures/README.md` and AGENTS.md updated; the known-disagreement list is pinned empty; the oracles captured again at the pinned commit (see "S20") |
-| Branch audit | Done, uncommitted (2026-12-12): every finding of the four parts closed (High 2, Medium 9, Low 14), the oracle masks' narrowing left to the maintainer (see "Branch audit") |
+| Branch audit | Done, committed `3ff84d10` (2026-12-13): every finding of the four parts closed (High 2, Medium 9, Low 14), the oracle masks narrowed (C-M1, C-M2); the re-audit's three findings closed (see "Branch audit") |
 
 ## S0 — Planning (2026-12-05)
 
@@ -1047,7 +1047,7 @@ Plan: S20's row and the decision "Phase 7 closure (S20)" of the branch 8 section
 - **Left to the driver and the branch audit.** The root `dotnet test` with the private corpus and the oracle (the
   driver's verify) and its counts in the Phase 7 status record's "Validation" (recorded by the branch audit).
 
-## Branch audit (2026-12-12, uncommitted)
+## Branch audit (2026-12-12, committed `3ff84d10`)
 
 The audit of `git diff main...HEAD` in four parts: A (`main..996e5052`, S0-S13), B (S14-S18b), C (`8cefb789..9a5eb2db`,
 S19a-S20) and X (cross-cutting); findings High 2, Medium 9, Low 14 (`.agent-tmp/audit/battle-scripts-corpus-branch-{A,B,C,X}.md`).
@@ -1093,7 +1093,7 @@ fail, the change restored.
 - X-M4 ("What Phase 8 inherits" incomplete): it lists the pre-battle inventory's armor change with its `initUnit` call site and the
   newborn wave of X-M2; the guard of X-H2 is gone. ADR 0045 S9 points to it.
 - X-M5 (the decided refusals' counts and wording): the status record's refusal table has the regenerated counts (phase8 9, hold 13,
-  invariant 80, bound 262, action 95, mark 20, input 635; 1114) and says what the 28 named restrictions became (15 marks, three
+  invariant 84, bound 262, action 95, mark 20, input 633; 1116, after the re-audit below) and says what the 28 named restrictions became (15 marks, three
   invariants, ten decided invalid input); ADR 0045 S15f's "S15 12" sentence is rewritten.
 - X-M6 (an override with no decision): the decided refusals are `DECIDED` entries citing their ADR 0045 heading, which the
   generator checks the record holds (scratch-checked).
@@ -1149,6 +1149,14 @@ fail, the change restored.
 **Scripted edits** (each diff read): the slice headings and the S20 row of this record; the roll parameter, the realistic tables,
 the input index and the detection buffer in the C# named above; ADR 0045, the Phase 7 status record, the architecture document and
 the two matrices.
+
+**Re-audit (2026-12-13).** A second review of `3ff84d10` and spot checks of the branch (every binding the null receivers accept
+run with a null host and null arguments, none throws; the strategic parsers' inputs are all const; `BattleAutoEnd`, the layout
+and diary writers checked against the reference) found no code defect and three record findings, closed: the script catalog's
+lookups by the port's own names (A-L2's and A-L3's two new sentences, S1's two older ones) were in the invalid input class by the
+generator's default and the counts above and in the Phase 7 status record were those before A-L2 and A-L3; they are internal
+consistency checks (`tools/generate-refusal-inventory.py`), and the counts are regenerated (invariant 84, input 633; 1116). The
+progress row and this heading said "uncommitted" and the row left the masks' narrowing open.
 
 ## Next
 
