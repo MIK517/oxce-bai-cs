@@ -529,4 +529,16 @@ failures also fail on `main` (`074717c4`), so they predate this branch:
   mission wave spawning requires world simulation…". This needs a look: the staged and the promoted paths should
   refuse alike.
 
-Both open the correctness step (step 2). Left for later steps: everything in steps 2 to 6.
+Both open the correctness step (step 2), and both are fixed on this branch:
+
+- The promotion test was wrong: under staging the control's tick gets a stage point and `PreflightStages` builds a
+  shadow, so it restores twice. The test now expects that count when `CampaignState.StageEveryTick` is on.
+- The wave refusal was a misleading sentence, not a different outcome: either way the tick is refused with nothing
+  changed. Unstaged, the promoted shadow created the mission at the day level and `ThinkMission` stopped at the
+  wave with a sentence the inventory filed as an internal check; staged, the shadow's recheck after the day level
+  saw the new mission and the forecast refused first. `ThinkMission` now refuses with the forecast's own reason
+  (`OrdinaryWaveRefusal`, "Alien mission wave spawning requires world simulation." here), so both agree; the old
+  sentence is gone from the inventory (invariant 133, 1,105 in all) and ADR 0045 notes the change.
+  `StrategicRetaliationGenerationTests` reached the same sentence and expects the new one.
+
+Left for later steps: the rest of step 2 (BA3, ST7, BA10, UI7) and steps 3 to 6.

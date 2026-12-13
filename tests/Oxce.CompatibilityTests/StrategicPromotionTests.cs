@@ -120,7 +120,8 @@ public sealed class StrategicPromotionTests
         Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
         Assert.Equal(control.Random.State, promoted.Random.State);
         // The capabilities restored the shadow's state: the campaign, the shadow and the adoption each restore once.
-        Assert.Equal((3, 1), (restores[0], controlRestores[0]));
+        // A staging verification run also stages the control's tick on a shadow, which restores once more.
+        Assert.Equal((3, CampaignState.StageEveryTick ? 2 : 1), (restores[0], controlRestores[0]));
     }
 
     [Fact]
