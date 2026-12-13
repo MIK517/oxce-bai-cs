@@ -2313,7 +2313,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TestFixtures.FixedClock` (class)
 - `TestFixtures.CountingMinimumRandomSource` (class)
 - `TestFixtures.RecordingMinimumRandomSource` (class)
-- members: `LogisticsModId`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
+- members: `LogisticsModId`, `CategoryTrait`, `PrivateCorpus`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
 
 ### Helpers nested in test classes
 

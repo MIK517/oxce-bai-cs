@@ -1,3 +1,4 @@
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
@@ -9,6 +10,7 @@ namespace Oxce.CompatibilityTests;
 /// collection; the tests of one run one after another), and each loads its family's content afresh.
 /// <see cref="PrivateBattleSaveTests.EachActiveBattleSaveHasAClassThatLoadsRewritesAndPlaysIt"/> checks that the classes cover the corpus.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public abstract class PrivateBattleSavePlayTests(string family, string save)
 {
     internal string Family { get; } = family;
@@ -19,18 +21,26 @@ public abstract class PrivateBattleSavePlayTests(string family, string save)
     public void LoadsAndRewritesToItsSourceAndPlays() => PrivateBattleSaveTests.VerifySave(Family, Save);
 }
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveUfoAutobattleTests() : PrivateBattleSavePlayTests("vanilla-ufo", "_autobattle_.asav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveUfoBattlescape2Tests() : PrivateBattleSavePlayTests("vanilla-ufo", "battlescape 2.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveUfoBattlescapeTests() : PrivateBattleSavePlayTests("vanilla-ufo", "battlescape.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveTftdBattlescape1Tests() : PrivateBattleSavePlayTests("vanilla-tftd", "battlescape 1.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveTftdBattlescape2Tests() : PrivateBattleSavePlayTests("vanilla-tftd", "battlescape 2.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveRosigmaAutobattleTests() : PrivateBattleSavePlayTests("modded/rosigma", "_autobattle_.asav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveRosigmaBattlescape1Tests() : PrivateBattleSavePlayTests("modded/rosigma", "battlescape 1.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleSaveRosigmaBattlescape2Tests() : PrivateBattleSavePlayTests("modded/rosigma", "battlescape 2.sav");

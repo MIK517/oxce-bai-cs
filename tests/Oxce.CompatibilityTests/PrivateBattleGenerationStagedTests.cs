@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
@@ -10,6 +11,7 @@ namespace Oxce.CompatibilityTests;
 /// after another), and each loads its family's content afresh. <see cref="PrivateBattleGenerationTests.EveryStagedBattleHasAClassThatPlaysIt"/> checks
 /// that the classes cover every staged battle.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public abstract class PrivateBattleGenerationStagedTests(bool baseDefense, string family, string save)
 {
     internal bool BaseDefense { get; } = baseDefense;
@@ -28,18 +30,26 @@ public abstract class PrivateBattleGenerationStagedTests(bool baseDefense, strin
     }
 }
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedUfoBeginingLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-ufo", "Begining.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedTftdBeginingLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-tftd", "Begining.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedTftdIronModeLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-tftd", "IronMode.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedTftdMiddleLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-tftd", "Middle.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedRosigmaMiddleLandingTests() : PrivateBattleGenerationStagedTests(false, "modded/rosigma", "Middle.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedUfoMiddleBaseDefenseTests() : PrivateBattleGenerationStagedTests(true, "vanilla-ufo", "Middle.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedTftdIronModeBaseDefenseTests() : PrivateBattleGenerationStagedTests(true, "vanilla-tftd", "IronMode.sav");
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationStagedRosigmaEarlyBaseDefenseTests() : PrivateBattleGenerationStagedTests(true, "modded/rosigma", "Early.sav");

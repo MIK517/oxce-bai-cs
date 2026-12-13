@@ -68,7 +68,8 @@ runtime objects directly.
 
 Use exact indexed-buffer assertions for software primitives and resource decoders. For
 complete screens use structural assertions and tolerant snapshots; UI and final pixels
-are allowed to differ. Always test that gameplay-relevant information is present.
+are allowed to differ. No screen harness or snapshot tooling exists yet: Phase 8 builds it with its
+widget layer ([2026-12-13 audit](project-audit-2026-12-13.md), TD4). Always test that gameplay-relevant information is present.
 
 The path-scoped `SDL validation` workflow publishes `Oxce.App` and stages a
 checksum-pinned SDL 3.4.10 native library beside it. Linux and macOS build the pinned
@@ -128,6 +129,24 @@ case pairs, compatibility characters, and composed/decomposed spellings. Generat
 directory and ZIP tests separately prove collision, prefix, original-spelling, and
 loose-over-archive behavior on every CI platform. Physical-path tests cover Unicode mod
 directories, archive names, save directories, and save filenames.
+
+## Running the suites
+
+`python tools/verify-local.py` is the local verify (AGENTS.md, test conventions). CI runs the build, format, the
+code map and refusal inventory checks and both suites on three systems, without the private corpus, so the
+`Category=PrivateCorpus` classes and the `Category=BattleOracle` theories skip there: their evidence is the local
+run's summary in `artifacts/verify/`. Recorded times (Release with the server GC unless noted):
+
+| Run | Time | Source |
+|---|---|---|
+| Full verify (`verify-local.py`; the driver's `verify.py` before it) | 21–37 min | [Phase 7 status](phase-7-status.md#validation-at-the-closure), the branch 8 records |
+| Without the slow private battle classes and the oracle (`--routine` keeps fewer) | about 7 min | branch 8 S19k |
+| The 279 oracle rows (`Category=BattleOracle`) | 13 min; 1 h 30 min in Debug | [Phase 7 status](phase-7-status.md#costs) |
+| One deployment's oracle rows (`OXCE_ORACLE`) | about 3 min in Debug | branch 8 S19k |
+| A private acceptance class (one or a few battles) | 9–25 min | [performance baselines](performance-baselines.md#the-private-acceptance-battles-one-class-each-2026-12-07) |
+
+The summary files of `verify-local.py` record later runs; update this table when a run's time changes by more than
+a third.
 
 ## Test and fixture runners
 

@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
@@ -7,6 +8,7 @@ namespace Oxce.CompatibilityTests;
 /// Rosigma's chain of <see cref="PrivateBattleOutcomeAcceptanceTests"/>, in a class of its own so that xUnit runs it beside the other chains (a class is
 /// a collection; the tests of one run one after another): its AI turns on a 60x60x8 map are the longest of them.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleOutcomeAcceptanceRosigmaTests
 {
     public PrivateBattleOutcomeAcceptanceRosigmaTests() => CampaignWorld.ProductionWorkBounds = true;

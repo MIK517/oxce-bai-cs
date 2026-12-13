@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Oxce.CompatibilityTests;
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateIndexedGifCorpusTests
 {
     [Fact]

@@ -14,6 +14,7 @@ namespace Oxce.CompatibilityTests;
 /// one hour is played on a shadow and adopted, which must leave the campaign where a control that played the hour directly is.
 /// The measurements go to artifacts/private-promotion-measurements.json.
 /// </summary>
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateStrategicPromotionTests
 {
     // Real mods run with the production forecast work bounds (branch 6 S3).

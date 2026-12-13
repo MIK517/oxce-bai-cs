@@ -1,9 +1,11 @@
 using Oxce.Mods.Files;
 using Oxce.ResourceBrowser;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateResourceBrowserTests
 {
     [Theory]

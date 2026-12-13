@@ -1,9 +1,11 @@
 using Oxce.Formats.Binary;
 using Oxce.Formats.Images;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
 
+[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivatePckCorpusTests
 {
     [Fact]

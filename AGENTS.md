@@ -134,13 +134,19 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   `ForEachCorpusFile` (names the failing file).
 - Order file-system enumerations (`StringComparer.Ordinal`) before selecting
   entries.
-- Verify with `dotnet test` from the repository root.
-- Private corpus tests (`Private*`, `Phase3ContentCorpusTests`, `ModLoadingFixtureTests`) need `fixtures/private/` and `data/` and are slow; the fast check is the unit tests plus the remaining compatibility tests.
+- Verify with `python tools/verify-local.py` from the repository root: the build, `dotnet format`, the code map,
+  the refusal inventory and every test suite in Release with the server GC; `--routine` leaves out the slow classes
+  below, `--quick` runs the checks only, `--staging` stages every tick on a shadow copy (`OXCE_VERIFY_STAGING=1`,
+  ADR 0035), `--fail-on-skip` fails on a skipped test (proves the private corpus was present). Each run writes a
+  summary to `artifacts/verify/`. A plain `dotnet test` runs everything in Debug, over an hour; for a routine run by
+  hand use `dotnet test --filter-not-trait "Category=PrivateCorpus" --filter-not-trait "Category=BattleOracle"`.
+  Run times are in `docs/testing-strategy.md`, "Running the suites".
+- Private corpus classes (`Private*`, `Phase3ContentCorpusTests`, `ModLoadingFixtureTests`) need `fixtures/private/`
+  and `data/` and carry `[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]`; a new class that needs the
+  private corpus carries it too. `OXCE_WRITE_DEPLOYMENT_SAVES=1` rewrites the deployment saves
+  (`PrivateBattleDeploymentSaveTests`), after which the oracles are captured again.
 - The reference battle oracle's per-oracle theories (`BattleOracleTests`, `BattleOracleSaveTests`,
-  `BattleDebriefOracleTests`, `BattleGenerationOracleTests`) carry the trait `Category=BattleOracle`. A plain
-  `dotnet test` runs them all; a routine run leaves them out with `--filter-not-trait "Category=BattleOracle"`
-  (and `PrivateBattleDeploymentSaveTests`, which has no trait, with
-  `--filter-not-class "Oxce.CompatibilityTests.PrivateBattleDeploymentSaveTests"`).
+  `BattleDebriefOracleTests`, `BattleGenerationOracleTests`) carry the trait `Category=BattleOracle`.
   One deployment's comparison: `dotnet test --project tests/Oxce.CompatibilityTests -e DOTNET_gcServer=1
   -e OXCE_ORACLE=ufo-cydonia --filter-trait "Category=BattleOracle"` (`OXCE_ORACLE` is a regular expression of
   the save's name as the capture script's `-Only` matches it, such as `vanilla-ufo-ufo-cydonia-sav`; one word
@@ -150,7 +156,7 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   `docs/battle-scripts-corpus-status.md`. `BattleOracleTests.KnownDisagreements` stays empty since the Phase 7
   closure (`TheKnownDisagreementListIsEmptyAtThePhase7Closure`): a new disagreement is fixed, or listed with its
   follow-up and `docs/phase-7-status.md` reopened.
-- Do not lower test strictness just because they fail, consider wheter it weakens the coverage first
+- Do not lower test strictness just because they fail, consider whether it weakens the coverage first
 - Run formatting and checksum tests before major branch push
 
 ## Documentation ownership
