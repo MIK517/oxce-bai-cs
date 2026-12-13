@@ -40,7 +40,7 @@ internal sealed partial class CampaignWorld
             if (deployment.HuntMissionMaxFrequency < 0)
                 return "Mission operation base hunting timer cannot be negative.";
             var marker = deployment.MarkerName;
-            if (IsTargetKindMarker(marker)) return "Mission operation base uses an unsupported marker namespace.";
+            if (IsTargetKindMarker(marker)) return "Mission operation base marker is another kind of target's type name.";
             markers.Add(marker);
             var region = rules.Regions.GetRequiredValue(choice.Region);
             if (region.MissionRegion is { } remap) region = rules.Regions[remap].Value;

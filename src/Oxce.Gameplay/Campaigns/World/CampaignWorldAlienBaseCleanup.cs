@@ -92,7 +92,7 @@ internal sealed partial class CampaignWorld
                 if (FollowsAlienBase(transfer.Craft?.Logistics?.Destination, alienBase))
                     // A transferred craft is loaded with no saved game (Transfer::load) and Craft::load dereferences it for an alien
                     // base destination: the reference cannot load this input (ADR 0045, S17a), a decided refusal.
-                    return "Alien base self-destruction requires linked-target alternatives for uncertain research.";
+                    return "A transferred craft follows the alien base, which a reference save cannot hold.";
         }
         // Both generation callers retain their full surviving-source choice,
         // capacity and activity envelopes. Immediate research births are proved

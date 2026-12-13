@@ -18,7 +18,7 @@ internal static class WorldGenerationRegions
         if (!double.IsFinite(rawLeft) || !double.IsFinite(rawRight) || !double.IsFinite(rawBottom) || !double.IsFinite(rawTop) ||
             rawBottom < -1.5 * Math.PI || rawTop > 1.5 * Math.PI ||
             Math.Abs(rawLeft) > WorldPosition.CoordinateLimit || Math.Abs(rawRight) > WorldPosition.CoordinateLimit)
-            throw new InvalidDataException("New base hunting requires normalized source-region bounds.");
+            throw new InvalidDataException("New base hunting's source region runs past a second pole or outside the coordinate range.");
         var bands = new List<(double Bottom, double Top, double Shift)>();
         if (rawBottom < -Math.PI / 2)
             bands.Add((-Math.PI - Math.Min(rawTop, -Math.PI / 2), -Math.PI - rawBottom, Math.PI));

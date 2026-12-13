@@ -198,7 +198,7 @@ public sealed class StrategicWorldSiteExpiryTests
         }, content, new SplitMix64RandomSource(17));
         ((List<UfoSnapshot>)((CampaignWorld)unsafeCampaign.GetQuery<ICampaignWorldQuery>()!).Ufos)[0] =
             ufo with { OriginalWaypoint = null };
-        AssertTimeBlocked(unsafeCampaign, "Targeted mission site despawn requires UFO follower destination repair.");
+        AssertTimeBlocked(unsafeCampaign, "A despawning mission site has a UFO follower with no original waypoint to return to.");
     }
 
     [Fact]

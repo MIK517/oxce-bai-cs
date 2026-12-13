@@ -346,7 +346,7 @@ public sealed class StrategicOperationBaseSpawnTests
         var control = Load(2);
         Assert.Empty(control.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
         Assert.NotNull(Assert.Single(control.Capture().World.Missions).AlienBase);
-        AssertCommandBlocked(Load(1), "Mission script requires site or another unavailable world transition.");
+        AssertCommandBlocked(Load(1), "A mission script reaches a mission, region or race the content does not define or cannot start.");
     }
 
     [Theory]
@@ -445,7 +445,7 @@ public sealed class StrategicOperationBaseSpawnTests
             "Alien mission IDs or population exceed the supported limit.");
     }
 
-    private const string TargetKindReason = "Mission operation base uses an unsupported marker namespace.";
+    private const string TargetKindReason = "Mission operation base marker is another kind of target's type name.";
 
     [Fact]
     public void IncomingCraftMarkerIdentityAlsoPreventsAmbiguousBaseCreation()
