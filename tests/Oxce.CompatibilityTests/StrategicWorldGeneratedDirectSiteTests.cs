@@ -4,6 +4,7 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -397,6 +398,8 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void LateHuntingCannotReuseSurvivingDailyBirthIdAfterExpiryDecreases()
     {
+        // The expiring saved site (id 3) lies in the forecast window although it expires before the hunting birth, so this
+        // tick is stopped by the window, a conservative named refusal, not by the S16c mark (those are tested below).
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
         var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, bothCallers: true);
@@ -410,7 +413,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             { MissionSites = [new(3, "DIRECT_OVERRIDE", "GENERATED_EXPIRY_SHIFT", "RACE_A", 0.2, 0.1, 0) { Detected = true }] },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Late hunting site allocation may reuse an earlier newborn marker ID after counter decreases.");
+            "Mission site marker IDs are exhausted or collide with a saved target.");
         var safe = initial with { World = initial.World with { MissionSites = [] } };
         var campaign = CampaignState.Restore(safe, content, new SplitMix64RandomSource(41));
         AdvanceUnblocked(campaign, 1);
@@ -429,6 +432,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void LateHuntingCannotReuseProducedCraftIdAfterExpiryDecreases()
     {
+        // As above: the expiring saved site is in the forecast window, which refuses before the S16c mark matters.
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         TestFixtures.LoadVerifiedManifest("strategic-research-production");
         var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, produceMarkerCraft: true);
@@ -445,13 +449,119 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             { MissionSites = [new(3, "DIRECT_OVERRIDE", "GENERATED_EXPIRY_SHIFT", "RACE_A", 0.2, 0.1, 0) { Detected = true }] },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Late hunting site allocation shares decreased marker counters with same-tick craft production.");
+            "Mission site marker IDs are exhausted or collide with a saved target.");
         var safe = initial with { World = initial.World with { MissionSites = [] } };
         var campaign = CampaignState.Restore(safe, content, new SplitMix64RandomSource(41));
         AdvanceUnblocked(campaign, 1);
         Assert.Equal(5, Assert.Single(campaign.Capture().Bases[0].Crafts, craft => craft.RuleId == "DIRECT_MARKER").Id);
         Assert.Equal(6, Assert.Single(campaign.Capture().World.MissionSites).Id);
         Reload(content, campaign, 41, "produced-craft-and-hunting-site.sav");
+    }
+
+    private static CampaignSnapshot ExpiringSites(CampaignSnapshot initial, int count) => initial with
+    {
+        World = initial.World with
+        {
+            MissionSites = [.. Enumerable.Range(3, count).Select(id =>
+                new MissionSiteSnapshot(id, "DIRECT_OVERRIDE", "GENERATED_EXPIRY_SHIFT", "RACE_A", 0.2, 0.1, 0) { Detected = true })],
+        },
+    };
+
+    private static CampaignSnapshot MarkerWorkshop(CampaignSnapshot initial) => initial with
+    {
+        Bases = [initial.Bases[0] with
+        {
+            Facilities = [.. initial.Bases[0].Facilities, new("GENERATED_MARKER_WORKSHOP", 5, 5, 0, 0, false, false, false)],
+            Productions = [new("GENERATED_MARKER_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
+        }],
+    };
+
+    [Fact]
+    public void LateHuntingAfterTwoExpiryDecreasesDrawsBelowTheNewbornDailyBirthOnAShadow()
+    {
+        // The daily birth draws 5 and two expiring sites decrease the counter to 4 before the late hunting birth draws 4: the
+        // forecast cannot follow the order, so the tick is marked and the allocation's check finds no collision (S16c). The
+        // fixture with one expiring site draws 5 twice and is refused above, where the birth is.
+        TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, bothCallers: true);
+        var initial = ExpiringSites(GeneratedDirectSiteSnapshot(content, 41, hunting: true).WithNextId("DIRECT_MARKER", 5), 2) with
+        {
+            Time = new(1, 1, 1, 1999, 23, 59, 55),
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(41));
+        AssertWaveTickPromoted(campaign);
+        var sites = campaign.Capture().World.MissionSites.Where(site => site.DeploymentId == "DIRECT_DEPLOY").ToArray();
+        Assert.Equal([4, 5], sites.Select(site => site.Id).Order());
+        Reload(content, campaign, 41, "daily-and-hunting-site-ids-below.sav");
+    }
+
+    [Fact]
+    public void LateHuntingWhoseDrawRepeatsTheNewbornDailyBirthIsRefused()
+    {
+        // One expiring site brings the counter back to the daily birth's 5, which the hunting birth would draw. The tick is
+        // marked and played on the shadow, where the forecast window sees the daily birth as a saved site and refuses before
+        // the allocation's own check does (S16c).
+        TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, bothCallers: true);
+        var initial = ExpiringSites(GeneratedDirectSiteSnapshot(content, 41, hunting: true).WithNextId("DIRECT_MARKER", 5), 1) with
+        {
+            Time = new(1, 1, 1, 1999, 23, 59, 55),
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
+            "Mission site marker IDs are exhausted or collide with a saved target.");
+    }
+
+    [Fact]
+    public void LateHuntingAfterTwoExpiryDecreasesDrawsBelowAProducedCraftOnAShadow()
+    {
+        // The craft production draws 5 (it precedes the world's births in the tick) and the two decreases bring the hunting
+        // site's draw to 4, not onto the craft's number.
+        TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
+        TestFixtures.LoadVerifiedManifest("strategic-research-production");
+        var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, produceMarkerCraft: true);
+        var initial = MarkerWorkshop(ExpiringSites(
+            GeneratedDirectSiteSnapshot(content, 41, hunting: true).WithNextId("DIRECT_MARKER", 5), 2)) with
+        {
+            Time = new(1, 1, 1, 1999, 23, 59, 55),
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(41));
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal(5, Assert.Single(after.Bases[0].Crafts, craft => craft.RuleId == "DIRECT_MARKER").Id);
+        Assert.Equal(4, Assert.Single(after.World.MissionSites, site => site.DeploymentId == "DIRECT_DEPLOY").Id);
+        Reload(content, campaign, 41, "produced-craft-and-hunting-site-below.sav");
+    }
+
+    [Fact]
+    public void ACraftHeadingForASiteOfTheNameAndIdOfAnotherCraftReloadsHeadingForThatCraft()
+    {
+        // Craft::finishLoading resolves a destination among all crafts after Craft::load has read it among the sites and
+        // bases, so a site and a craft of one type name and id redirect a craft heading for the site to the other craft
+        // (Craft.cpp:281-302). The restore classifies the same way. A world birth that would make such a pair is refused
+        // (the allocation's check); a craft born after a site, by production, an event or a transfer, has no refusal channel
+        // and the pair reloads as the reference's does (S16c, ADR 0045).
+        TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
+        TestFixtures.LoadVerifiedManifest("strategic-research-production");
+        var content = GeneratedDirectSiteContent(produceMarkerCraft: true);
+        var initial = GeneratedDirectSiteSnapshot(content, 41);
+        var site = new MissionSiteSnapshot(5, "DIRECT_OVERRIDE", "DIRECT_DEPLOY", "RACE_A", 0.2, 0.1, 10_000) { Detected = true };
+        initial = initial with
+        {
+            Bases = [initial.Bases[0] with { Crafts = [.. initial.Bases[0].Crafts, new("DIRECT_MARKER", 5)] }],
+            World = initial.World with { MissionSites = [site] },
+        };
+        var target = new WorldTargetReference(WorldTargetKind.MissionSite, "DIRECT_MARKER", 5, site.Longitude, site.Latitude);
+        initial = initial.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with { Status = "STR_OUT", Destination = target },
+        });
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(41));
+        Assert.Equal(WorldTargetKind.MissionSite, Assert.Single(campaign.Capture().Bases[0].Crafts, craft => craft.RuleId == "SHIP").Logistics!.Destination!.Kind);
+        var reloaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(campaign.Capture()), content, 41, "craft-and-site-of-one-id.sav").Campaign;
+        Assert.Equal(WorldTargetKind.Craft, Assert.Single(reloaded.Capture().Bases[0].Crafts, craft => craft.RuleId == "SHIP").Logistics!.Destination!.Kind);
+        Assert.Equal(5, Assert.Single(reloaded.Capture().World.MissionSites).Id);
     }
 
     private static RuntimeContent GeneratedDirectSiteContent(bool hunting = false, string deployment = "DIRECT_DEPLOY",

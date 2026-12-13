@@ -385,8 +385,8 @@ public sealed class BattleAbortTests
     [Fact]
     public void ACrashIsDecidedBeforeTheScriptAndWaveRefusalsAndRecordsTheSurrenderTheTallyMade()
     {
-        // A mod that binds a new-turn script on the unit refuses a first turn it could run; with no live alien the battle never gets there.
-        var rules = SightRules(0, unitExtra: "    autoSurrender: true\n").Replace("\narmors:\n", "\narmors:\n  - type: SMALL_VEHICLE_ARMOR\n    scripts:\n      newTurnUnit: |\n        return;\n", StringComparison.Ordinal);
+        // A mod that fixes autoCombat on refuses a first turn it could run (FirstTurnRefusal, which the crash path does not ask); with no live alien the battle never gets there.
+        var rules = SightRules(0, unitExtra: "    autoSurrender: true\n") + "\nfixedUserOptions:\n  autoCombat: true\n";
         var (campaign, _) = Requested(rules + "\nsurrenderMode: 1\n", "UFO_SUITED");
         Started(campaign);
         campaign.Execute(new BeginBriefing("T", "C"));

@@ -98,8 +98,8 @@ public sealed class CampaignCapabilityRegistryTests
             "interception start", "destroyed UFO interception cleanup", "destroyed UFO cleanup", "interception waits"],
             table.HandlerNames(CampaignTimeTrigger.FiveSeconds));
         Assert.Equal<string>(
-            ["restrictions", "monthly report", "event windows", "containment decision", "interceptions", "battle", "landing confirmations", "destroyed crafts", "world simulation", "craft movement", "monthly world scheduling", "craft servicing",
-                "research and production", "craft target removal", "transfers"],
+            ["restrictions", "monthly report", "event windows", "containment decision", "interceptions", "battle", "landing confirmations", "destroyed crafts", "world simulation", "detection scripts", "UFO retargeting inputs", "UFO movement", "UFO waves", "mission marker identities", "mission site research", "craft movement", "monthly world scheduling", "craft servicing",
+                "research and production", "production price scripts", "craft target removal", "transfers"],
             table.PreflightNames);
         var commandTypes = typeof(ICampaignCommand).Assembly.GetTypes()
             // Clock requests are answered by the session (ADR 0037), not by a campaign handler.

@@ -1,0 +1,45 @@
+using Oxce.Gameplay.Campaigns.World;
+using Xunit;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>
+/// One staged landing or base defense of <see cref="PrivateBattleGenerationTests"/> (<see cref="PrivateBattleGenerationTests.StagedLandings"/>,
+/// <see cref="PrivateBattleGenerationTests.StagedBaseDefenses"/>): generated with its pinned structure, reloaded and played through its turns, the abort
+/// and the debriefing. Each battle is a class of its own, so that xUnit plays the battles in parallel (a class is a collection; the tests of one run one
+/// after another), and each loads its family's content afresh. <see cref="PrivateBattleGenerationTests.EveryStagedBattleHasAClassThatPlaysIt"/> checks
+/// that the classes cover every staged battle.
+/// </summary>
+public abstract class PrivateBattleGenerationStagedTests(bool baseDefense, string family, string save)
+{
+    internal bool BaseDefense { get; } = baseDefense;
+
+    internal string Family { get; } = family;
+
+    internal string Save { get; } = save;
+
+    [Fact]
+    public void GeneratesAValidatedBattleWithItsPinnedStructureThatReloadsAndPlays()
+    {
+        // Real mods run with the production forecast work bounds (branch 6 S3).
+        CampaignWorld.ProductionWorkBounds = true;
+        if (BaseDefense) PrivateBattleGenerationTests.AssertStagedBaseDefense(Family, Save);
+        else PrivateBattleGenerationTests.AssertStagedLanding(Family, Save);
+    }
+}
+
+public sealed class PrivateBattleGenerationStagedUfoBeginingLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-ufo", "Begining.sav");
+
+public sealed class PrivateBattleGenerationStagedTftdBeginingLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-tftd", "Begining.sav");
+
+public sealed class PrivateBattleGenerationStagedTftdIronModeLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-tftd", "IronMode.sav");
+
+public sealed class PrivateBattleGenerationStagedTftdMiddleLandingTests() : PrivateBattleGenerationStagedTests(false, "vanilla-tftd", "Middle.sav");
+
+public sealed class PrivateBattleGenerationStagedRosigmaMiddleLandingTests() : PrivateBattleGenerationStagedTests(false, "modded/rosigma", "Middle.sav");
+
+public sealed class PrivateBattleGenerationStagedUfoMiddleBaseDefenseTests() : PrivateBattleGenerationStagedTests(true, "vanilla-ufo", "Middle.sav");
+
+public sealed class PrivateBattleGenerationStagedTftdIronModeBaseDefenseTests() : PrivateBattleGenerationStagedTests(true, "vanilla-tftd", "IronMode.sav");
+
+public sealed class PrivateBattleGenerationStagedRosigmaEarlyBaseDefenseTests() : PrivateBattleGenerationStagedTests(true, "modded/rosigma", "Early.sav");

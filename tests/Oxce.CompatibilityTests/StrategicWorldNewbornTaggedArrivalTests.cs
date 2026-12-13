@@ -40,11 +40,11 @@ public sealed class StrategicWorldNewbornTaggedArrivalTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void RelevantPostBirthGrantRetainsTheTerminalArrivalBoundary(bool optional)
+    public void RelevantPostBirthGrantLeavesTheTerminalArrivalToAShadow(bool optional)
     {
+        // The forecast cannot follow the newborn to its terminal arrival (S15e): a shadow plays the tick, which it adopts.
         var content = Content(optional ? "BONUS" : "CORE", "CORE");
-        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17, true), content, new SplitMix64RandomSource(17)),
-            "Alien mission wave spawning requires world simulation.");
+        AssertWaveTickPromoted(CampaignState.Restore(Snapshot(content, 17, true), content, new SplitMix64RandomSource(17)));
     }
 
     [Fact]

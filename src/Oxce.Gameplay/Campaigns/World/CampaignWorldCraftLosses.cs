@@ -119,7 +119,7 @@ internal sealed partial class CampaignWorld
     {
         foreach (var owner in campaign.BaseStates)
             for (var index = 0; index < owner.Soldiers.Count; index++)
-                if (owner.Soldiers[index].Personal is { DailyDogfightExperience.IsEmpty: false } personal)
+                if (owner.Soldiers[index].Personal is { } personal && !(personal.DailyDogfightExperience.IsEmpty && personal.DailyDogfightExperience.Others.Count == 0))
                     owner.Soldiers[index] = owner.Soldiers[index] with
                     {
                         Personal = personal with { DailyDogfightExperience = SoldierDogfightExperience.None },

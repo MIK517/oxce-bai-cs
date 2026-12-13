@@ -168,13 +168,10 @@ internal sealed partial class BattleDebriefing
 
     /// <summary>The reason the debriefing cannot be run now, or null; nothing has changed when it is not null.</summary>
     public static CampaignReason? Refusal(CampaignState campaign, BattleState battle, bool summonedRemoved = false) =>
-        // The units loop runs each returning soldier's returnFromMissionUnit script (S5a); a battle that reached its end without a gate (a restored save) is refused here.
-        battle.ReturnFromMissionScriptRefusal(campaign.Content) ??
         SoldierRecoveryReason(campaign, battle) ??
         OutcomeRulesReason(campaign, battle, summonedRemoved) ??
         LostBaseEventReason(campaign, battle, summonedRemoved) ??
         PromotionRulesReason(campaign) ??
-        ReservedEquipmentReason(campaign, battle) ??
         // The reference runs a lost landed UFO's retaliation only when the battle was not aborted and a unit survives.
         (campaign.Handlers.Operation<ICampaignDebriefingWorld>().Refusal(battle.Aborted, battle.AnySurvivorAfterDebriefing(battle.Aborted, StartPoint, EndPoint, summonedRemoved)) is { } reason
             ? new CampaignReason(DebriefingRefusalCode, reason) : null);
@@ -193,7 +190,6 @@ internal sealed partial class BattleDebriefing
             var restriction = SoldierGeneration.GenerationRestriction(rules.Soldiers[soldier].Value);
             if (rules.Units[handle].Value.SpawnedTemplate is { } template)
             {
-                if (template.UnsupportedFields.Count != 0) restriction ??= $"The unit's soldier template requires state for {string.Join(", ", template.UnsupportedFields)}.";
                 if (template is { TransformationBonusesCount: > 0, RandomTransformationBonuses: { } weights } &&
                     weights.Any(pair => pair.Value > 0 && pair.Key.Length != 0 && pair.Key != "\0" && template.TransformationBonuses?.GetValueOrDefault(pair.Key) == int.MaxValue))
                     restriction ??= "A possible bonus of the unit's soldier template exceeds the counter range.";
@@ -201,26 +197,6 @@ internal sealed partial class BattleDebriefing
             if (restriction is not null) return new CampaignReason(DebriefingRefusalCode, $"Unit {type} is recovered as a soldier that cannot be generated: {restriction}");
         }
         return null;
-    }
-
-    /// <summary>
-    /// <c>btnOkClick</c> takes a wounded soldier off his craft with <c>setCraftAndMoveEquipment</c>, which with <c>oxceAlternateCraftEquipmentManagement</c> moves the equipment reserved for him from the craft to the
-    /// stores. The port keeps no reserved craft equipment (Phase 8's craft equipment screens), so the debriefing stops while the option is on and a soldier of the mission's base with a craft and an equipment layout
-    /// may be wounded when it ends (<c>DebriefingState.cpp:912-929</c>: only that base, only after the first month, and the move takes the items of his layout). Only a soldier who is wounded already, or whose unit has lost
-    /// health or mana in the battle (wounds are set from those losses in the units loop), can be wounded: a soldier who stayed at the base unhurt, or fought unhurt, does not stop it. The mission's base is the one in the
-    /// battlescape or with the craft in it.
-    /// </summary>
-    private static CampaignReason? ReservedEquipmentReason(CampaignState campaign, BattleState battle)
-    {
-        if (!campaign.Options.AlternateCraftEquipmentManagement || campaign.MonthsPassed == -1) return null;
-        var rules = campaign.Content.RuntimeRules.Campaign;
-        bool MayBeWounded(SoldierPersonalState personal, int soldierId) =>
-            SoldierReadiness.IsWounded(personal, rules.ManaWoundThreshold, rules.HealthWoundThreshold) ||
-            battle.Units.Any(unit => unit.SoldierId == soldierId && unit.Status != BattleUnitStatus.Dead && (unit.Stats.Health > unit.Health || unit.Stats.Mana > unit.Mana));
-        return campaign.BaseStates.Any(owner => (owner.InBattlescape || owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true })) &&
-            owner.Soldiers.Any(soldier => soldier.Personal is { CraftType.Length: > 0, EquipmentLayout.Count: > 0 } personal && MayBeWounded(personal, soldier.Id)))
-            ? new CampaignReason(DebriefingRefusalCode, "A wounded soldier leaving his craft would move the equipment reserved for him (oxceAlternateCraftEquipmentManagement), which arrives with Phase 8's craft equipment screens.")
-            : null;
     }
 
     /// <summary>

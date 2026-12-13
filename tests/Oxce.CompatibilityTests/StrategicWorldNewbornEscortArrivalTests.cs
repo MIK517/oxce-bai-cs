@@ -151,12 +151,13 @@ public sealed class StrategicWorldNewbornEscortArrivalTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DeferredHuntingProofCannotHideInterruptionOrAttractionFailure(bool malformed)
+    public void DeferredHuntingProofCannotHideAttractionFailureAndOtherwiseLeavesTheTickToAShadow(bool malformed)
     {
         var content = ResearchContent(true, malformed ? "OTHER" : "CORE",
             malformed ? "  - {type: SHIP, soldiers: 2147483647}\n" : "");
-        AssertTimeBlocked(CampaignState.Restore(ResearchSnapshot(content, 17, false), content, new SplitMix64RandomSource(17)),
-            malformed ? "Craft hunter attraction exceeds the supported range." : "Alien mission wave spawning requires world simulation.");
+        var campaign = CampaignState.Restore(ResearchSnapshot(content, 17, false), content, new SplitMix64RandomSource(17));
+        if (malformed) AssertTimeBlocked(campaign, "Craft hunter attraction exceeds the supported range.");
+        else AssertWaveTickPromoted(campaign);
     }
 
     private static RuntimeContent ResearchContent(bool escort, string interrupt, string crafts = "", bool ground = false) =>

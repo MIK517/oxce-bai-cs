@@ -65,7 +65,7 @@ public sealed class StrategicWorldDailyResearchQuantityTests
         long work = 0;
         Assert.False(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out _));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
-        AssertTimeBlocked(campaign, "UFO retargeting requires daily research fuel-stock forecasts.");
+        AssertTimePromoted(campaign);
     }
 
     internal static RuntimeContent Content(bool withSite, int minimum = 2, int maximum = 3, string extra = "", string extraResearch = "") =>

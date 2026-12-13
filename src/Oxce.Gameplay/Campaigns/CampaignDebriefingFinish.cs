@@ -21,8 +21,8 @@ public sealed partial class CampaignState
     }
 
     /// <summary>
-    /// <c>btnOkClick</c>'s loop over the base's soldiers: a soldier with a craft who is wounded leaves it (<c>setCraftAndMoveEquipment(nullptr, ...)</c>; the port keeps no equipment reserved for a craft, so
-    /// only the assignment changes). Returns the number of soldiers who left.
+    /// <c>btnOkClick</c>'s loop over the base's soldiers (<c>DebriefingState.cpp:921-929</c>): a soldier with a craft who is wounded leaves it, with <c>setCraftAndMoveEquipment(nullptr, ...)</c> moving
+    /// the equipment of his layout from the craft to the stores first when <c>oxceAlternateCraftEquipmentManagement</c> is on (<see cref="MoveLayoutToStores"/>). Returns the number of soldiers who left.
     /// </summary>
     internal int RemoveWoundedFromCrafts(BaseState owner)
     {
@@ -32,10 +32,37 @@ public sealed partial class CampaignState
         {
             var soldier = owner.Soldiers[index];
             if (soldier.Personal is not { CraftType.Length: > 0 } personal || !SoldierReadiness.IsWounded(personal, campaign.ManaWoundThreshold, campaign.HealthWoundThreshold)) continue;
+            if (Options.AlternateCraftEquipmentManagement) MoveLayoutToStores(owner, personal);
             owner.Soldiers[index] = soldier with { Personal = personal with { CraftType = "", CraftId = 0 } };
             left++;
         }
         return left;
+    }
+
+    /// <summary>
+    /// <c>Soldier::autoMoveEquipment(craft, base, 1)</c> (<c>Soldier.cpp:491-545</c>): for each item of the soldier's layout, a fixed weapon excepted, and for each ammunition loaded in it, fixed or not, one
+    /// piece goes from the craft to the base's stores if the craft has one. The craft's reserved list (<c>Craft::getSoldierItems</c>) is derived from the layouts of the soldiers aboard and not saved,
+    /// so the move has no state to keep for it.
+    /// </summary>
+    private void MoveLayoutToStores(BaseState owner, SoldierPersonalState personal)
+    {
+        if (personal.EquipmentLayout.Count == 0) return;
+        var craftIndex = CraftIndex(owner, personal.CraftId, personal.CraftType);
+        if (craftIndex < 0 || owner.Crafts[craftIndex].Logistics is not { } logistics) return;
+        var items = new Dictionary<string, int>(logistics.Items, StringComparer.Ordinal);
+        var rules = _content.RuntimeRules;
+        void Move(string type)
+        {
+            if (type.Length == 0 || items.GetValueOrDefault(type) <= 0 || !rules.Items.TryGet(type, out var handle)) return;
+            AddToStores(owner, handle, 1);
+            if (--items[type] <= 0) items.Remove(type);
+        }
+        foreach (var item in personal.EquipmentLayout)
+        {
+            if (!item.Fixed) Move(item.ItemType);
+            foreach (var ammunition in item.AmmoItems) Move(ammunition);
+        }
+        owner.Crafts[craftIndex] = owner.Crafts[craftIndex] with { Logistics = logistics with { Items = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(items) } };
     }
 
     /// <summary>

@@ -356,6 +356,127 @@ public sealed class StrategicWorldEscortSpawnTests
         AssertNewbornHuntRuns(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
 
+    // S15g: a newborn escort whose hunting the forecast cannot prove (its own spawn zone has 257 areas, one more than the
+    // forecast enumerates, all the same point; its saved leader gives the origins) marks the tick and a shadow plays it. The control has 256 areas, which the forecast
+    // proves, and the same point, so the draws and the result are the same. The promoted tick completes and reloads (the open interception window the hunter's attack may leave is not saved, so there is no next-tick comparison).
+    [Fact]
+    public void NewEscortWithMoreSpawnAreasThanTheForecastEnumeratesRunsOnAShadow()
+    {
+        var captures = new List<CampaignSnapshot>();
+        foreach (var count in new[] { 256, 257 })
+        {
+            var content = AreasContent(count, """
+                      - {ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_SPAWN_FIXED, timer: 9000}
+                      - {ufo: POSITIVE_RADAR_ESCORT, count: 1, trajectory: TRAJ_ESCORT_SPAWN, timer: 9000, hunterKillerPercentage: 100, escort: true}
+                """);
+            var initial = AreasSnapshot(content, null);
+            var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+            var promoted = CampaignState.PromotedTicks;
+            AssertNewbornHuntRuns(campaign);
+            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(2, campaign.Capture().World.Ufos.Count);
+            captures.Add(campaign.Capture());
+            Reload(content, campaign, 81, "new-escort-areas.sav");
+        }
+        Assert.Equivalent(captures[0], captures[1], strict: true);
+    }
+
+    // S15g, the origins' site: no saved leader, and an earlier same-tick wave (a possible leader) whose origins the forecast
+    // cannot enumerate (257 areas), so the escort's origins cannot be proven. The newborn escort's own zone is a point.
+    [Fact]
+    public void NewEscortAfterAnEarlierWaveWithMoreSpawnAreasThanTheForecastEnumeratesRunsOnAShadow()
+    {
+        var captures = new List<CampaignSnapshot>();
+        foreach (var count in new[] { 256, 257 })
+        {
+            var content = AreasContent(count, """
+                      - {ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_SPAWN_FIXED, timer: 9000, hunterKillerPercentage: 0}
+                      - {ufo: POSITIVE_RADAR_ESCORT, count: 1, trajectory: TRAJ_ESCORT_DISTINCT, timer: 0, hunterKillerPercentage: 100, escort: true}
+                """);
+            var initial = AreasSnapshot(content, WorldPosition.Create(Degrees(8), Degrees(2)));
+            var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+            var promoted = CampaignState.PromotedTicks;
+            AssertNewbornHuntRuns(campaign);
+            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(2, campaign.Capture().World.Ufos.Count);
+            captures.Add(campaign.Capture());
+            Reload(content, campaign, 81, "new-escort-origins.sav");
+        }
+        Assert.Equivalent(captures[0], captures[1], strict: true);
+    }
+
+    // S15g audit M1: a marked escort wave the execution cannot run (a one-waypoint trajectory) is the decided wave spawn
+    // refusal, not the shadow's consistency failure.
+    [Fact]
+    public void UnprovenNewEscortWaveTheExecutionCannotRunKeepsTheWaveSpawnRefusal()
+    {
+        var content = AreasContent(257, """
+                  - {ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_SPAWN_FIXED, timer: 9000}
+                  - {ufo: POSITIVE_RADAR_ESCORT, count: 1, trajectory: TRAJ_ESCORT_ONE, timer: 9000, hunterKillerPercentage: 100, escort: true}
+            """, """
+            ufoTrajectories:
+              - id: TRAJ_ESCORT_ONE
+                waypoints:
+                  - [4, 3, 25]
+            """);
+        var campaign = CampaignState.Restore(AreasSnapshot(content, null), content, new SplitMix64RandomSource(81));
+        AssertTimeBlocked(campaign, "Alien mission wave spawning requires world simulation.");
+    }
+
+    private static RuntimeContent AreasContent(int count, string waves, string extra = "") => Load(overlay: $$"""
+        regions:
+          - type: ESCORT_AREAS_REGION
+            cost: 0
+            areas: [[0, 360, -90, 90]]
+            missionZones:
+              - [[2, 28, -18, 18, 10]]
+              - [[8, 8, 2, 2, 10, CITY_ALPHA], [12, 12, -2, -2, 10, CITY_BETA]]
+              - [[22, 28, -8, 8, 11]]
+              - [[362, 362, 2, 2, 10, CITY_WRAPPED]]
+              - [{{string.Join(", ", Enumerable.Repeat("[10, 10, 8, 8, 10, CITY_SPAWN]", count))}}]
+              - [[8, 8, 2, 2, 10, LANDING_POINT]]
+              - [[8.01, 8.01, 2, 2, 10, DEPARTURE_POINT]]
+        ufos:
+          - {type: POSITIVE_RADAR_ESCORT, speedMax: 2200, damageMax: 50, radarRange: 300}
+        alienMissions:
+          - type: POSITIVE_RADAR_ESCORT_MISSION
+            objective: 0
+            waves:
+        {{waves}}
+        {{extra}}
+        """);
+
+    // A mission in the 257-area region with a hunt candidate craft; a saved leader at the craft when
+    // <paramref name="noLeaderCraftAt"/> is null, no leader and the craft there otherwise.
+    private static CampaignSnapshot AreasSnapshot(RuntimeContent content, WorldPosition? noLeaderCraftAt)
+    {
+        var initial = SpawnSnapshot(content, UfoStatus.Flying).WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with { Status = "STR_OUT", LowFuel = false, MissionComplete = false, Fuel = 300 },
+        });
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions = [initial.World.Missions[0] with { RuleId = "POSITIVE_RADAR_ESCORT_MISSION", RegionId = "ESCORT_AREAS_REGION" }],
+            },
+        };
+        if (noLeaderCraftAt is not null)
+            initial = initial with
+            {
+                World = initial.World with
+                {
+                    Ufos = [],
+                    Missions = [initial.World.Missions[0] with { NextWave = 0, LiveUfos = 0 }],
+                },
+            };
+        // A craft over the leader (or the newborn's origin) is a hunt candidate, so the newborn's hunting has to be proven.
+        var at = noLeaderCraftAt ?? initial.World.Ufos[0].Position;
+        initial = initial.WithCraft("SHIP", craft => craft with
+        { Logistics = craft.Logistics! with { Longitude = at.Longitude, Latitude = at.Latitude } });
+        return initial with { Bases = [initial.Bases[0] with { Longitude = at.Longitude, Latitude = at.Latitude }] };
+    }
+
     [Fact]
     public void ImmediateEscortOrderMatchesPinnedCreationAndRetargetFragments()
     {
@@ -411,6 +532,7 @@ public sealed class StrategicWorldEscortSpawnTests
                 }],
             },
         };
+        AssertShadowPlaysLikeThePlainTick(content, initial, 81, 3);
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
         AdvanceOne(campaign);
         var world = campaign.Capture().World;
@@ -540,7 +662,7 @@ public sealed class StrategicWorldEscortSpawnTests
     }
 
     [Fact]
-    public void ClosePursuitStillRequiresForecastForAProbabilisticLeader()
+    public void ClosePursuitOfAProbabilisticLeaderPromotes()
     {
         var content = Load("""
             alienMissions:
@@ -562,8 +684,10 @@ public sealed class StrategicWorldEscortSpawnTests
                 Destination = new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 9, 0.4, 0.2) { UniqueId = 9 },
             },
         });
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Loaded idle escorts require same-tick newborn craft pursuit forecasts.");
+        AssertPromotedInterceptionStarts(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
+        // The mark goes on checking what the rest of the preflight refuses: the births still reserve their unique IDs.
+        AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content, new SplitMix64RandomSource(81)),
+            "UFO unique IDs are exhausted or collide with a saved UFO.");
     }
 
     [Theory]
@@ -599,7 +723,7 @@ public sealed class StrategicWorldEscortSpawnTests
             if (!same || fast)
             {
                 if (fast) AssertInterceptionStarts(campaign);
-                else AssertTimeBlocked(campaign, "Loaded idle escorts require same-tick newborn craft pursuit forecasts.");
+                else AssertWaveTickPromoted(campaign);
                 continue;
             }
             AdvanceUnblocked(campaign, 1);
@@ -952,7 +1076,7 @@ public sealed class StrategicWorldEscortSpawnTests
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
         if (!regional)
         {
-            AssertTimeBlocked(campaign, "Loaded idle escorts require same-tick newborn waypoint forecasts.");
+            AssertWaveTickPromoted(campaign);
             return;
         }
         AdvanceUnblocked(campaign, 1);

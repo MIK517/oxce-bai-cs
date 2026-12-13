@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
+using Oxce.Formats.Yaml;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
 
@@ -11,6 +13,9 @@ public sealed record SoldierCommendation(string RuleId, string Noun, int Decorat
 /// ammo slots ("" for none), the fuse timer (-1 unprimed) and whether it is a fixed weapon.
 /// </summary>
 public sealed record SoldierLayoutItem(string ItemType, string Slot, int SlotX, int SlotY, IReadOnlyList<string> AmmoItems, int FuseTimer, bool Fixed);
+
+/// <summary>SoldierDeath: the time (<c>GameTime</c>'s fields, zero when not read) and the kill that caused it (none: missing in action).</summary>
+public sealed record SoldierDeathState(int Second, int Minute, int Hour, int Weekday, int Day, int Month, int Year, SoldierKill? Cause);
 
 public sealed record SoldierPersonalState(
     string Name, string Callsign, int Nationality, int Gender, int Look, int LookVariant,
@@ -40,6 +45,13 @@ public sealed record SoldierPersonalState(
     /// Soldier::load logs and skips them). The save keeps writing the soldier's own node.
     /// </summary>
     public IReadOnlyList<SoldierLayoutItem> EquipmentLayout { get; init; } = [];
+    /// <summary>Soldier::getPersonalEquipmentLayout as loaded (the layout of the alternate equipment management; the entries are skipped as <see cref="EquipmentLayout"/>'s are).</summary>
+    public IReadOnlyList<SoldierLayoutItem> PersonalEquipmentLayout { get; init; } = [];
+    /// <summary>
+    /// Soldier::getDeath of a soldier who is still on a base's list (a template's <c>death</c>; <c>Soldier::die</c> moves a dead soldier to
+    /// the memorial instead). It makes the soldier a dead one for the transformations, and one of them clears it.
+    /// </summary>
+    public SoldierDeathState? Death { get; init; }
     public float Recovery { get; init; }
     public IReadOnlyDictionary<string, int> PreviousTransformations { get; init; } = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
     public IReadOnlyDictionary<string, int> TransformationBonuses { get; init; } = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
@@ -51,11 +63,25 @@ public sealed record SoldierPersonalState(
     public int UfosDamageTotal { get; init; }
     /// <summary>Soldier::_dailyDogfightExperienceCache: today's interception stat gains, cleared each day.</summary>
     public SoldierDogfightExperience DailyDogfightExperience { get; init; } = SoldierDogfightExperience.None;
+    /// <summary>Soldier::_scriptValues, saved as <c>tags</c> (the owner <c>GeoscapeSoldier</c>): the non-zero values in tag order, which a battle script writes.</summary>
+    public IReadOnlyList<ScriptValueEntry> ScriptValues { get; init; } = [];
 }
 
-/// <summary>The interception stat gains a pilot earned today (firing, reactions, bravery).</summary>
+/// <summary>
+/// The interception stat gains a pilot earned today (firing, reactions, bravery). The cache is a <c>UnitStats</c>, whose other stats nothing reads
+/// but the save writes (<see cref="Others"/>, those a template's or a save's cache names).
+/// </summary>
 public sealed record SoldierDogfightExperience(int Firing, int Reactions, int Bravery)
 {
+    internal static readonly string[] OtherStats = ["tu", "stamina", "health", "throwing", "strength", "psiStrength", "psiSkill", "melee", "mana"];
+    private static readonly IReadOnlyDictionary<string, int> NoOthers = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
+
+    public IReadOnlyDictionary<string, int> Others { get; init; } = NoOthers;
+
+    public bool Equals(SoldierDogfightExperience? other) => other is not null && Firing == other.Firing && Reactions == other.Reactions && Bravery == other.Bravery &&
+        Others.Count == other.Others.Count && Others.All(pair => other.Others.TryGetValue(pair.Key, out var value) && value == pair.Value);
+
+    public override int GetHashCode() => HashCode.Combine(Firing, Reactions, Bravery, Others.Count);
     public static SoldierDogfightExperience None { get; } = new(0, 0, 0);
 
     public bool IsEmpty => Firing <= 0 && Reactions <= 0 && Bravery <= 0;
@@ -91,18 +117,18 @@ public static class SoldierGeneration
     /// mana (manufacture and event spawns always load their template).
     /// </summary>
     public static RuntimeSoldierTemplate EmptyTemplate { get; } = new(new Dictionary<string, int>(), new Dictionary<string, bool>(),
-        new Dictionary<string, string>(), new Dictionary<string, short>(), new Dictionary<string, short>(), null, []);
+        new Dictionary<string, string>(), new Dictionary<string, short>(), new Dictionary<string, short>(), null);
 
     public static SoldierPersonalState LoadStarting(RuntimeSoldierRule rule, RuntimeSoldierTemplate? template,
-        RuntimeRuleCatalog rules, IRandomSource random, bool autoCombatDefault = true)
+        RuntimeRuleCatalog rules, IRandomSource random, bool autoCombatDefault = true, ScriptTagCatalog? tags = null)
     {
         var zero = new ReadOnlyDictionary<string, short>(GeneratedStats.Append("psiSkill")
             .ToDictionary(key => key, _ => (short)0, StringComparer.Ordinal));
         var state = new SoldierPersonalState("", "", 0, 0, 0, random.NextExclusive(64), "", zero, zero)
         { AllowAutoCombat = autoCombatDefault };
         template ??= new RuntimeSoldierTemplate(new Dictionary<string, int>(), new Dictionary<string, bool>(),
-            new Dictionary<string, string>(), zero, zero, null, []);
-        return ApplyTemplate(state, template, rule, rules, random, mergeStats: false);
+            new Dictionary<string, string>(), zero, zero, null);
+        return ApplyTemplate(state, template, rule, rules, random, mergeStats: false, tags: tags);
     }
 
     public static SoldierPersonalState Generate(RuntimeSoldierRule rule, string armor, int nationality,
@@ -150,10 +176,9 @@ public static class SoldierGeneration
     }
 
     public static SoldierPersonalState ApplyTemplate(SoldierPersonalState state, RuntimeSoldierTemplate template,
-        RuntimeSoldierRule rule, RuntimeRuleCatalog rules, IRandomSource random, bool mergeStats = true)
+        RuntimeSoldierRule rule, RuntimeRuleCatalog rules, IRandomSource random, bool mergeStats = true, ScriptTagCatalog? tags = null)
     {
         ArgumentNullException.ThrowIfNull(template);
-        if (template.UnsupportedFields.Count != 0) throw new InvalidOperationException("Soldier template was not preflighted.");
         var updated = state with
         {
             Nationality = template.Integers.GetValueOrDefault("nationality", state.Nationality),
@@ -186,6 +211,7 @@ public static class SoldierGeneration
             PreviousTransformations = template.PreviousTransformations ?? state.PreviousTransformations,
             TransformationBonuses = template.TransformationBonuses ?? state.TransformationBonuses,
         };
+        if (template.Source is { } source) updated = ApplyNested(updated, source, rules, tags);
         if (!rules.Armors.TryGet(updated.Armor, out _))
             updated = updated with { Armor = rules.Armors.GetExternalId(rules.Soldiers.Rules[0].Value.Armor) };
         if (updated.CurrentStats.GetValueOrDefault("mana") == 0 && rule.MaximumStats.GetValueOrDefault("mana") > 0)
@@ -224,6 +250,40 @@ public static class SoldierGeneration
                     merged[key] = mergeStats && value == -1 ? (short)0 : value;
             return new(merged);
         }
+    }
+
+    /// <summary>
+    /// <c>Soldier::load</c>'s nested parts of a template, over the new soldier's empty ones: the diary replaces it (with its commendations
+    /// and interception totals), the layout entries (and the personal ones) are added, the tags are loaded (an unknown tag is skipped) and the interception cache is read.
+    /// </summary>
+    private static SoldierPersonalState ApplyNested(SoldierPersonalState state, YamlMappingNode source, RuntimeRuleCatalog rules, ScriptTagCatalog? tags)
+    {
+        // SoldierDeath::load of a node that is not a mapping reads nothing: a death at the default time.
+        if (source.TryGet("death", out var deathNode)) state = state with { Death = SoldierNodeReader.ReadDeath(deathNode!) };
+        if (source.TryGet("dailyDogfightExperienceCache", out _)) state = state with { DailyDogfightExperience = SoldierNodeReader.ReadDogfightExperience(source) };
+        if (source.TryGet("equipmentLayout", out _)) state = state with { EquipmentLayout = [.. state.EquipmentLayout, .. SoldierNodeReader.ReadEquipmentLayout(source, rules)] };
+        if (source.TryGet("personalEquipmentLayout", out _))
+            state = state with { PersonalEquipmentLayout = [.. state.PersonalEquipmentLayout, .. SoldierNodeReader.ReadEquipmentLayout(source, rules, "personalEquipmentLayout")] };
+        if (source.TryGet("diary", out var diaryNode))
+        {
+            // SoldierDiary::load of a node that is not a mapping reads nothing: the soldier gets an empty diary.
+            var diary = diaryNode as YamlMappingNode;
+            state = state with
+            {
+                Diary = SoldierNodeReader.ReadDiary(diary),
+                Commendations = SoldierNodeReader.ReadCommendations(diary, rules),
+                UfosShotDownTotal = diary?.ReadInt32("ufosShotDownTotal", 0) ?? 0,
+                UfosDamageTotal = diary?.ReadInt32("ufosDamageTotal", 0) ?? 0,
+            };
+        }
+        // A tag of value zero is no value: Soldier::save omits it.
+        if (source.TryGet("tags", out _))
+            state = state with
+            {
+                ScriptValues = SoldierNodeReader.ReadScriptValues(source, tags ?? throw new InvalidOperationException("A soldier template with tags needs the script tag catalog."), "GeoscapeSoldier", dropUnknown: true)
+                .Where(static entry => entry.Value != 0).ToArray()
+            };
+        return state;
     }
 
     private static (string Name, string Callsign, int Nationality, int Gender, int Look) GenerateName(

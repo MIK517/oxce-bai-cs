@@ -38,6 +38,14 @@ Random behavior can be compared by one of these methods:
 Different next random outcomes are acceptable; different available actions or formulas
 are not.
 
+The battlescape's differential test is the reference battle oracle (Phase 7 branch 8, S19a-S19k): a headless
+harness over the pinned reference loads each private battle save, records the battle, the legal actions, the field
+of view, the rule-driven transitions, the saves, the outcomes through the debriefing and the generation, and the
+port builds the same records from its host queries. What a draw decides is masked by a named rule with its cause
+(method 2 above); a disagreement is fixed or listed in `BattleOracleTests.KnownDisagreements`, which is empty since
+the Phase 7 closure ([Phase 7 status](phase-7-status.md#scenario-snapshots-agree), storage in `fixtures/README.md`).
+The oracle theories carry the trait `Category=BattleOracle` and `OXCE_ORACLE` selects one deployment (AGENTS.md).
+
 ### Scenario tests
 
 Headless scenarios exercise player-visible flows:

@@ -571,58 +571,107 @@ public sealed class BattleDebriefingUnitsTests
         Assert.Equal(((1, -10), (1, -6)), (Stat(debriefing, "STR_CIVILIANS_KILLED_BY_XCOM_OPERATIVES"), Stat(debriefing, "STR_CIVILIANS_KILLED_BY_ALIENS")));
     }
 
-    // ---- the script that is not ported ----
+    // ---- the returnFromMissionUnit script (Phase 7 branch 8 S10) ----
+
+    private static string ReturnArmor(string body) => $"    scripts:\n      returnFromMissionUnit: |\n        {body}\n";
+
+    private static Func<string, string> OnTheSuit(string body) =>
+        rules => Replaced(rules, "  - type: SUIT\n", "  - type: SUIT\n" + ReturnArmor(body));
+
+    private const string ReturnOutputs = "return recovery_time final_mana_loss final_health_loss;";
 
     [Fact]
-    public void AReturnFromMissionScriptIsRefusedAtTheBriefingTheEndOfTurnTheAbortAndTheDebriefing()
+    public void AReturnFromMissionScriptReadsTheGrownSoldierAndChangesHisGrowthAndRecovery()
     {
-        var scripted = SightRules(0).Replace("\narmors:\n", "\narmors:\n  - type: SUIT\n    scripts:\n      returnFromMissionUnit: |\n        return;\n", StringComparison.Ordinal);
-        var (campaign, _) = Requested(scripted, "UFO_SUITED");
-        Started(campaign);
-        const string Code = "battle.return-from-mission-script-unsupported";
-        var battle = Battle(campaign);
-        // The briefing is refused before it changes anything.
-        campaign.Execute(new BeginBriefing("T", "C"));
-        var briefing = campaign.Execute(new ConfirmBriefing()).Events;
-        Assert.Equal(Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(briefing)).Code);
-        Assert.Equal(Code, battle.TurnEndRefusal(campaign.Content, BattleRestoreCampaign.From(campaign))!.Code);
-        Assert.Equal(Code, BattleDebriefing.Refusal(campaign, battle)!.Code);
-        // An abort in a battle that is under way (as a restored save may hold one) is refused too.
-        battle.Phase = BattlePhase.InProgress;
-        battle.Turn = 1;
-        var soldier = battle.Units.First(static unit => unit.SoldierId is not null);
-        Assert.Equal(Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new AbortMission(soldier.Id)).Events)).Code);
-        Assert.Null(battle.PendingOutcome);
+        // The script sees the soldier with the statistics and rank the experience gave him, the growth so far and the statistics before it, and the losses of the battle; it adds to the soldier's firing
+        // and to the recovery, and sets the mana and health he misses.
+        var script = "var int g; var int p; var int f; var int r; statChange.getFiring g; statPrevious.getFiring p; soldier.Stats.getFiring f; soldier.getRank r; soldier.Stats.addFiring 7; " +
+            "set recovery_time g; add recovery_time 100; set final_mana_loss f; set final_health_loss health_loss; add final_health_loss r; add final_health_loss p; " + ReturnOutputs;
+        var arena = Open(adjust: Stats(Plain()), edit: OnTheSuit(script));
+        var soldier = arena.Soldier;
+        soldier.Health = 80;
+        soldier.Experience = soldier.Experience with { Firing = 11 };
+        var healthLoss = soldier.Stats.Health - soldier.Health;
+        var debriefing = Run(arena, false, out var start);
 
-        // The aliens' crash is decided before the other refusals, but ends in the same debriefing: it is refused at the briefing too, with no outcome recorded.
-        var (crashing, _) = Requested(scripted, "UFO_SUITED");
-        Started(crashing);
-        crashing.Execute(new BeginBriefing("T", "C"));
-        var crashed = Battle(crashing);
-        foreach (var unit in crashed.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
-        Assert.Equal(Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(crashing.Execute(new ConfirmBriefing()).Events)).Code);
-        Assert.Null(crashed.PendingOutcome);
-        Assert.Equal(BattlePhase.Briefing, crashed.Phase);
+        var replay = new SplitMix64RandomSource(start);
+        replay.NextUnit();
+        var growth = replay.NextInclusive(2, 6);
+        var personal = Personal(arena, soldier);
+        // The script read firing 50 + growth, a squaddie's rank 1, and wrote 7 more.
+        Assert.Equal((short)(50 + growth + 7), personal.CurrentStats["firing"]);
+        Assert.Equal((float)(100 + growth), personal.Recovery);
+        Assert.Equal(50 + growth, personal.ManaMissing);
+        Assert.Equal(healthLoss + 1 + 50, personal.HealthMissing);
+        // The report lists the growth the script made too.
+        Assert.Equal(growth + 7, Assert.Single(debriefing.SoldierStats).Growth["firing"]);
+    }
 
-        // The other refusals of the debriefing are asked at the crash too: a wounded soldier with a craft and a layout leaving it under oxceAlternateCraftEquipmentManagement.
-        var equipment = WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithSoldier(static personal => personal with
-        {
-            Recovery = 5,
-            EquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 0, 0, [], 0, false)],
-        }));
-        var (hurt, _) = Requested(SightRules(0), "UFO_SUITED", adjust: equipment);
-        Started(hurt);
-        hurt.Execute(new BeginBriefing("T", "C"));
-        var wounded = Battle(hurt);
-        foreach (var unit in wounded.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, Assert.IsType<CampaignActionBlocked>(Assert.Single(hurt.Execute(new ConfirmBriefing()).Events)).Code);
-        Assert.Null(wounded.PendingOutcome);
-        Assert.Equal(BattlePhase.Briefing, wounded.Phase);
+    [Fact]
+    public void AReturnFromMissionScriptReadsTheManaAndHealthTheBattleCostEvenWhenTheyAreReplenished()
+    {
+        // mana_loss and health_loss are the losses of the battle (the unit's statistic less what it has), whatever the replenish switches give as the starting outputs: the script copies each, plus a
+        // different amount, into the outputs, so an input that held the other loss, zero or the replenished value would show.
+        var arena = Open("\nmana:\n  trainingPrimary: true\n  replenishAfterMission: true\n", Stats(Capped(20)), OnTheSuit("set final_mana_loss mana_loss; add final_mana_loss 3; set final_health_loss health_loss; add final_health_loss 1000; " + ReturnOutputs));
+        arena.Soldier.Stats = arena.Soldier.Stats with { Mana = 30 };
+        arena.Soldier.Mana = 4;
+        arena.Soldier.Health = 80;
+        var healthLoss = arena.Soldier.Stats.Health - arena.Soldier.Health;
+        Run(arena);
+        var personal = Personal(arena, arena.Soldier);
+        Assert.Equal((26 + 3, healthLoss + 1000), (personal.ManaMissing, personal.HealthMissing));
+    }
 
-        // The same mod with the event in the rules instead of the armor.
-        var events = SightRules(0) + "\nextended:\n  scripts:\n    returnFromMissionUnit:\n      - new: global-return\n        offset: 1\n        code: |\n          return;\n";
-        var (eventful, _) = Requested(events, "UFO_SUITED");
-        Started(eventful);
-        Assert.Equal(Code, BattleDebriefing.Refusal(eventful, Battle(eventful))!.Code);
+    [Fact]
+    public void ASoldierWithoutAReturnScriptIsUnchangedAndAnEventOnlyRunsAroundTheScriptInOrder()
+    {
+        var control = Open(adjust: Stats(Plain()));
+        control.Soldier.Health = 80;
+        Run(control, false, out var start);
+        Assert.Equal((float)(int)(10 + new SplitMix64RandomSource(start).NextUnit() * (30 - 10)), Personal(control, control.Soldier).Recovery);
+
+        // The events before and after the armor's script, which doubles the recovery between them: (10 * 2) + 5.
+        const string Events = "extended:\n  scripts:\n    returnFromMissionUnit:\n" +
+            "      - new: before\n        offset: -1\n        code: |\n          set recovery_time 10; " + ReturnOutputs + "\n" +
+            "      - new: after\n        offset: 1\n        code: |\n          add recovery_time 5; " + ReturnOutputs + "\n";
+        var scripted = Open(Events, Stats(Plain()), OnTheSuit("mul recovery_time 2; " + ReturnOutputs));
+        scripted.Soldier.Health = 80;
+        Run(scripted);
+        Assert.Equal(25f, Personal(scripted, scripted.Soldier).Recovery);
+
+        // A mod with only the event runs it for the soldier too.
+        var eventful = Open(Events, Stats(Plain()));
+        eventful.Soldier.Health = 80;
+        Run(eventful);
+        Assert.Equal(15f, Personal(eventful, eventful.Soldier).Recovery);
+    }
+
+    [Fact]
+    public void AReturnFromMissionScriptRunsForASoldierWhoComesBackAndListsNoGrowthForOneLeftBehindOrDead()
+    {
+        // The script would leave a mark nobody can miss: the soldier's firing set to 99.
+        var script = OnTheSuit("soldier.Stats.setFiring 99; " + ReturnOutputs);
+        // Aborted with the soldier outside the exit: he is missing, and the script lists no growth (his record is gone with him; the hook is only called by postMissionProcedures, which the reference runs for returning soldiers alone).
+        var missing = Open(adjust: Stats(Plain()), edit: script, mission: "STR_BASE_DEFENSE");
+        Assert.Empty(Run(missing, abort: true).SoldierStats);
+        var dead = Open(adjust: Stats(Plain()), edit: script);
+        dead.Soldier.Status = BattleUnitStatus.Dead;
+        Assert.Empty(Run(dead).SoldierStats);
+        var back = Open(adjust: Stats(Plain()), edit: script);
+        Assert.Equal(49, Assert.Single(Run(back).SoldierStats).Growth["firing"]);
+        Assert.Equal((short)99, Personal(back, back.Soldier).CurrentStats["firing"]);
+    }
+
+    [Fact]
+    public void AReturnFromMissionScriptThatWritesTheSoldierDirectlyIsOverriddenByTheOutputsForHisRecoveryAndLosses()
+    {
+        // The reference sets the recovery, the mana and the health missing from the outputs after the script, so the soldier's own setters inside it do not last.
+        var arena = Open(adjust: Stats(Plain()), edit: OnTheSuit("soldier.setWoundRecovery 77; soldier.setManaMissing 5; soldier.setHealthMissing 6; soldier.Stats.setMelee 12; " + ReturnOutputs));
+        arena.Soldier.Health = 80;
+        Run(arena);
+        var personal = Personal(arena, arena.Soldier);
+        Assert.NotEqual(77f, personal.Recovery);
+        Assert.Equal((0, 0), (personal.ManaMissing, personal.HealthMissing));
+        Assert.Equal((short)12, personal.CurrentStats["melee"]);
     }
 }

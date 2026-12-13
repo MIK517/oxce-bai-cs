@@ -68,7 +68,8 @@ internal readonly record struct DogfightPilot(int Firing, int Reactions, int Bra
 /// fields the dogfight reads and writes, and the world copies them back after each step.</summary>
 internal sealed class DogfightCraft
 {
-    public required object Key { get; init; }
+    /// <summary>The craft's identity in the world; a craft that changes base keeps its window under its new base.</summary>
+    public required object Key { get; set; }
     public required DogfightStats Stats { get; init; }
     public int Damage { get; set; }
     public int Shield { get; set; }

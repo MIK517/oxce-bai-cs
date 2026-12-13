@@ -31,8 +31,10 @@ public sealed class ScriptTagCatalog
     internal ScriptTagCatalog(
         IEnumerable<ScriptTagTypeDefinition> types,
         IEnumerable<string> valueTypes,
-        IEnumerable<ScriptTagDefinition> tags)
+        IEnumerable<ScriptTagDefinition> tags,
+        IEnumerable<string>? ruleListNames = null)
     {
+        RuleListNames = Array.AsReadOnly((ruleListNames ?? []).ToArray());
         Types = Array.AsReadOnly(types.ToArray());
         ValueTypes = Array.AsReadOnly(valueTypes.ToArray());
         Tags = Array.AsReadOnly(tags.ToArray());
@@ -43,6 +45,14 @@ public sealed class ScriptTagCatalog
     public IReadOnlyList<ScriptTagTypeDefinition> Types { get; }
     public IReadOnlyList<string> ValueTypes { get; }
     public IReadOnlyList<ScriptTagDefinition> Tags { get; }
+
+    /// <summary>
+    /// The mods' names in load order: a <c>RuleList</c> tag value is an index into them (<c>ModScriptGlobal::loadRuleList</c>; 0 is the master mod, -1 a name no mod has).
+    /// </summary>
+    public IReadOnlyList<string> RuleListNames { get; }
+
+    /// <summary><c>ModScriptGlobal::saveRuleList</c>: the name of the mod a value indexes, null for a value no mod has.</summary>
+    public string? RuleListName(int value) => (uint)value < (uint)RuleListNames.Count ? RuleListNames[value] : null;
 
     public bool TryGetType(ScriptTagTypeId id, out ScriptTagTypeDefinition? type) =>
         _types.TryGetValue(id, out type);
@@ -67,6 +77,14 @@ public sealed class ScriptTagCatalogBuilder
     private readonly Dictionary<ScriptTagTypeId, int> _tagCounts = [];
     private readonly HashSet<string> _globalNames = new(StringComparer.Ordinal);
     private int _revision;
+    private string[] _ruleListNames = [];
+
+    /// <summary>The mods' names in load order, which the <c>RuleList</c> value type names (<see cref="ScriptTagCatalog.RuleListNames"/>).</summary>
+    public void SetRuleListNames(IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        _ruleListNames = [.. names];
+    }
 
     public int Revision => _revision;
 
@@ -146,10 +164,12 @@ public sealed class ScriptTagCatalogBuilder
     public ScriptTagCatalog Build() => new(
         _types.Values.OrderBy(static type => type.Id.Value),
         _valueTypes.Order(StringComparer.Ordinal),
-        _tags);
+        _tags,
+        _ruleListNames);
 }
 
-public sealed record ScriptValueEntry(string TagName, string ValueType, int Value);
+/// <summary>A tag's value; a <c>RuleList</c> value also names its mod in <paramref name="Text"/> (null for a value no mod has), as the reference saves it.</summary>
+public sealed record ScriptValueEntry(string TagName, string ValueType, int Value, string? Text = null);
 
 public sealed class ScriptValueState
 {
@@ -180,7 +200,8 @@ public sealed class ScriptValueState
 
     public IReadOnlyList<ScriptValueEntry> Capture() => _catalog.Tags
         .Where(tag => tag.OwnerType == _ownerType && _values[tag.Index - 1] != 0)
-        .Select(tag => new ScriptValueEntry(tag.Name["Tag.".Length..], tag.ValueType, _values[tag.Index - 1]))
+        .Select(tag => new ScriptValueEntry(tag.Name["Tag.".Length..], tag.ValueType, _values[tag.Index - 1],
+            tag.ValueType == "RuleList" ? _catalog.RuleListName(_values[tag.Index - 1]) : null))
         .ToArray();
 
     public static bool TryRestore(

@@ -101,12 +101,14 @@ internal sealed partial class CampaignWorld
         CampaignTimeTrigger highest, bool needPosition = true, double? knownDistance = null)
     {
         if (ufo.Status == UfoStatus.Landed)
-            return ufo.SecondsRemaining == 5 ? (ufo.Position, UfoStatus.Flying,
-                campaign.Content.RuntimeRules.UfoTrajectories[
-                    campaign.Content.RuntimeRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value.Speed(
-                        ufo.TrajectoryPoint, campaign.Content.RuntimeRules.Ufos[
-                            campaign.Content.RuntimeRules.Ufos.GetRequired(ufo.RuleId)].Value.StatsForRace(
-                                FindMission(ufo.MissionId)!.Race).SpeedMaximum)) : (ufo.Position, ufo.Status, ufo.Speed);
+        {
+            if (ufo.SecondsRemaining != 5) return (ufo.Position, ufo.Status, ufo.Speed);
+            var liftRules = campaign.Content.RuntimeRules;
+            var ufoRule = liftRules.Ufos.GetRequiredValue(ufo.RuleId);
+            var maximum = ufoRule.Stats.WithBonus(UfoRaceBonus(ufoRule, ufo)).SpeedMaximum;
+            return (ufo.Position, UfoStatus.Flying,
+                liftRules.UfoTrajectories[liftRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value.Speed(ufo.TrajectoryPoint, maximum));
+        }
         if (ufo.Status != UfoStatus.Flying) return (ufo.Position, ufo.Status, ufo.Speed);
         var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
         var distance = knownDistance ?? UfoDestinationDistance(ufo);
@@ -131,7 +133,17 @@ internal sealed partial class CampaignWorld
         var rule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         var landing = trajectory.Altitude(ufo.TrajectoryPoint + 1) == 0;
         return (position, landing ? UfoStatus.Landed : UfoStatus.Flying,
-            landing ? 0 : trajectory.Speed(ufo.TrajectoryPoint + 1, rule.StatsForRace(mission.Race).SpeedMaximum));
+            landing ? 0 : ArrivalSpeed(trajectory, ufo.TrajectoryPoint + 1, rule.StatsForRace(mission.Race).SpeedMaximum));
+    }
+
+    /// <summary>
+    /// The speed a UFO takes at its next waypoint. The reference's int product wraps; a product outside the range is read as 0
+    /// here and the arrival's own check (<see cref="CanAdvanceOrdinaryWaypoint"/>) refuses the tick with a named reason (S15e).
+    /// </summary>
+    private static int ArrivalSpeed(RuntimeUfoTrajectoryRule trajectory, int waypoint, int baseSpeed)
+    {
+        try { return trajectory.Speed(waypoint, baseSpeed); }
+        catch (OverflowException) { return 0; }
     }
 
     /// <summary>Whether the saved UFO at <paramref name="index"/> ends this tick's flight pass (its arrival

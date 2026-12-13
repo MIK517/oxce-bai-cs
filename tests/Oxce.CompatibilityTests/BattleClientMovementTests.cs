@@ -176,6 +176,30 @@ public sealed class BattleClientMovementTests
     }
 
     [Fact]
+    public void ThePreviewAndTheReachBehindTheQueriesAnswerWhatTheViewerDoesNotKnowAndTheQueriesDoNot()
+    {
+        // The reference oracle (S19b) compares the unfiltered preview and reach: the queries are those with the viewer's knowledge applied.
+        var arena = Make();
+        var query = Queries(arena);
+        var soldier = arena.Soldier;
+        var known = query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10))!;
+        var onTheWay = arena.Tile(12, 10);
+        arena.Map.SetDiscovered(onTheWay, BattleTilePart.Floor, false, BattleFaction.Player);
+        Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10)));
+        Assert.DoesNotContain(At(12, 10), query.QueryReachable(BattleViewer.LocalPlayer, soldier.Id)!.Tiles);
+        var preview = arena.Battle.PathPreview(soldier, At(13, 10), BattleMoveType.Normal);
+        Assert.Equal(known.Steps, preview.Steps);
+        Assert.Equal((known.TimeUnitsCost, known.EnergyCost, known.NoPathReason), (preview.TimeUnitsCost, preview.EnergyCost, preview.NoPathReason));
+        var reach = arena.Battle.ReachableOf(soldier)!;
+        Assert.Contains(At(12, 10), reach.Nodes.Select(static node => node.Position));
+        Assert.True(reach.Nodes.Count > query.QueryReachable(BattleViewer.LocalPlayer, soldier.Id)!.Tiles.Count);
+        Assert.Empty(query.QueryReachable(BattleViewer.LocalPlayer, soldier.Id)!.Tiles.Except(reach.Nodes.Select(static node => node.Position)));
+        Assert.Equal(0, reach.Nodes[0].Cost.Time);
+        var still = Make(suitExtra: "    allowsMoving: false\n");
+        Assert.Null(still.Battle.ReachableOf(still.Soldier));
+    }
+
+    [Fact]
     public void ANoPathViewNamesItsReasonAndAnArmorThatCannotMoveOrRunHasNone()
     {
         var arena = Make();
@@ -254,6 +278,13 @@ public sealed class BattleClientMovementTests
         Assert.DoesNotContain(BattleActionKind.Kneel, none);
         Assert.DoesNotContain(BattleActionKind.Walk, none);
         Assert.Contains(BattleActionKind.Turn, none);
+        // btnUnitUpClick looks at validateUpDown alone: an armor that does not move still lists up for a flier, and its kneeled soldier stands up on the command.
+        var still = Make(flying: true, suitExtra: "    allowsMoving: false\n");
+        still.Soldier.Kneeled = true;
+        Assert.Contains(BattleActionKind.MoveUp, Queries(still).QueryLegalActions(BattleViewer.LocalPlayer, still.Soldier.Id)!.Actions);
+        Assert.DoesNotContain(BattleActionKind.MoveDown, Queries(still).QueryLegalActions(BattleViewer.LocalPlayer, still.Soldier.Id)!.Actions);
+        Events(still.Campaign.Execute(new MoveUnitUpDown(still.Soldier.Id, true)));
+        Assert.False(still.Soldier.Kneeled);
         // Another side's turn lists none of them.
         arena.Battle.Side = BattleFaction.Hostile;
         Assert.DoesNotContain(BattleActionKind.Walk, Queries(arena).QueryLegalActions(BattleViewer.LocalPlayer, arena.Soldier.Id)!.Actions);

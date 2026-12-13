@@ -120,7 +120,7 @@ public sealed class StrategicWorldOptionalSupplySourceTests
     }
 
     [Fact]
-    public void ConditionalSupplyTerminalLeadersRetainTheirArrivalBoundary()
+    public void ConditionalSupplyTerminalLeadersAreLeftToAShadow()
     {
         var content = Content(0);
         var initial = Snapshot(content, 17);
@@ -133,8 +133,7 @@ public sealed class StrategicWorldOptionalSupplySourceTests
             { Speed = 2200, HunterKiller = true, Escort = true, MissionWaveNumber = 0, Destination = WorldTargetReference.ForWaypoint(0, new(0.4, 0.2)) }],
             }
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Loaded idle escorts require same-tick newborn waypoint forecasts.");
+        AssertWaveTickPromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
     }
 
     [Fact]

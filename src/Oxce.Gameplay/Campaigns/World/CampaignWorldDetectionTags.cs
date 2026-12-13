@@ -76,7 +76,7 @@ internal sealed partial class CampaignWorld
     }
 
     private ScriptTagName? GetDetectionTagName(ushort owner, int index) =>
-        (_detectionTags ??= new ScriptTagTable(campaign.Content)).NameOf(owner, index);
+        (_detectionTags ??= ScriptTagTable.For(campaign.Content)).NameOf(owner, index);
 
     private int DetectionRuleTag(object owner, string name) => _detectionTags!.RuleValue(owner, name);
 }

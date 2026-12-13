@@ -102,9 +102,12 @@ public sealed class ResolvedResourceCatalog
         IEnumerable<ResolvedResourceDescriptor> descriptors,
         IEnumerable<ResolvedResourceIndex>? indexes = null,
         IReadOnlyDictionary<string, int>? modOffsets = null,
-        IReadOnlyDictionary<string, int>? sharedSoundCounts = null)
+        IReadOnlyDictionary<string, int>? sharedSoundCounts = null,
+        IReadOnlyDictionary<string, int>? sharedSpriteCounts = null)
     {
         Generation = generation;
+        SharedSpriteCounts = new ReadOnlyDictionary<string, int>(
+            new Dictionary<string, int>(sharedSpriteCounts ?? new Dictionary<string, int>(), StringComparer.Ordinal));
         ModOffsets = new ReadOnlyDictionary<string, int>(
             new Dictionary<string, int>(modOffsets ?? new Dictionary<string, int>(), StringComparer.Ordinal));
         SharedSoundCounts = new ReadOnlyDictionary<string, int>(
@@ -157,6 +160,12 @@ public sealed class ResolvedResourceCatalog
     /// offset into the mod's range (Mod::loadOffsetNode).
     /// </summary>
     public IReadOnlyDictionary<string, int> SharedSoundCounts { get; }
+
+    /// <summary>
+    /// <c>SurfaceSet::getMaxSharedFrames</c> per sprite set: the frames every mod shares; the battle's script offsets
+    /// (<c>RuleMod.getSpriteOffset*</c>) move a sprite index at or above it into a mod's range.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> SharedSpriteCounts { get; }
 
     public bool TryGet(string id, out ResourceHandle handle) => _handlesById.TryGetValue(id, out handle);
 

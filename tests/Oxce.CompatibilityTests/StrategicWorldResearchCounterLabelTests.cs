@@ -56,20 +56,31 @@ public sealed class StrategicWorldResearchCounterLabelTests
     }
 
     [Theory]
-    [InlineData("", 1)]
+    [InlineData("", 0)]
+    [InlineData("", -1)]
     [InlineData(" ", 0)]
     [InlineData("\t", -1)]
     [InlineData("ordinary", 0)]
     [InlineData("ordinary", -1)]
-    public void EmptyCounterNamesAndNonpositiveIdsRemainInvalid(string label, int value)
+    public void NonpositiveIdsRemainInvalid(string label, int value)
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = StrategicWorldDailyResearchQuantityTests.Content(false);
         var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, false);
         initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { [label] = value } };
-        if (label.Length == 0)
-            Assert.Throws<ArgumentException>(() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
-        else
-            Assert.Throws<ArgumentOutOfRangeException>(() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
+    }
+
+    // SavedGame::getId("") is a valid key of the saved ids (an empty markerName draws from it); only the research
+    // custom counters skip the empty name (increaseCustomCounter), so a saved empty key loads and reloads.
+    [Fact]
+    public void LoadedEmptyCounterNameIsAValidIdentityKey()
+    {
+        TestFixtures.LoadVerifiedManifest("strategic-hunting");
+        var content = StrategicWorldDailyResearchQuantityTests.Content(false);
+        var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, false);
+        initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { [""] = 1 } };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        Assert.Equal(1, campaign.Capture().NextIds[""]);
     }
 }

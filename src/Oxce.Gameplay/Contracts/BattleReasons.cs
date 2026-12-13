@@ -35,35 +35,17 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason TurnEndUnitUnknown = new("battle.end-turn-unit-unknown",
         "The unit that ends the turn is not a unit of the side on turn.");
 
-    internal static readonly CampaignReason StatBonusScriptUnsupported = new("battle.stat-bonus-script-unsupported",
-        "An item or armor in the battle writes a stat bonus (a damage bonus, melee bonus, accuracy or melee or throw or close quarters multiplier, psi defence or melee dodge) as script code, or the rules bind a global event for one; script bindings in battle arrive with Phase 7 branch 8.");
-
-    internal static readonly CampaignReason CombatScriptUnsupported = new("battle.combat-script-unsupported",
-        "The battle's rules bind a combat script (hitUnit, damageUnit, damageSpecialUnit or their ammunition forms, tryMeleeAttack, tryPsiAttackItem, tryPsiAttackUnit, reactionWeaponAction, reactionUnitAction, reactionUnitReaction, aiCalculateTargetWeight, awardExperience or healUnit); script bindings in battle arrive with Phase 7 branch 8.");
-
     internal static readonly CampaignReason SpawnContentInvalid = new("battle.generation-failed",
         "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.");
 
-    internal static readonly CampaignReason VisibilityScriptBindingUnsupported = new("battle.visibility-script-binding-unsupported",
-        "A visibility script of the battle (an armor's or a global event's visibilityUnit) calls a binding the battle's script host lacks: the mod's runtime sound and sprite offsets (RuleMod getSoundOffset and getSpriteOffset), which the port does not build, or the geoscape soldier's own tags, which it does not keep.");
-
     internal static readonly CampaignReason LineOfFireDataInvalid = new("battle.line-of-fire-data-invalid",
         "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.");
-
-    internal static readonly CampaignReason NewTurnScriptUnsupported = new("battle.new-turn-script-unsupported",
-        "The battle's rules bind a new-turn script (newTurnUnit or newTurnItem); script bindings in battle arrive with Phase 7 branch 8.");
-
-    internal static readonly CampaignReason TurnRecoveryScriptUnsupported = new("battle.turn-recovery-script-unsupported",
-        "A unit's time, energy, health, mana, morale or stun recovery is scripted (the armor's or a soldier bonus's, or a global event); recovery scripts arrive with Phase 7 branch 8.");
-
-    internal static readonly CampaignReason ReturnFromMissionScriptUnsupported = new("battle.return-from-mission-script-unsupported",
-        "A soldier's armor, or a global event of the rules, binds a returnFromMissionUnit script, which the debriefing runs for each soldier who comes back; script bindings in battle arrive with Phase 7 branch 8.");
 
     internal static readonly CampaignReason AutoCombatUnsupported = new("battle.auto-combat-unsupported",
         "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");
 
     internal static readonly CampaignReason FixedOptionUnsupported = new("battle.fixed-option-unsupported",
-        "A loaded mod fixes a battle option to a value other than the one the battle rules model (battleRealisticAccuracy, oxceEnableOffCentreShooting, battleAutoEnd, battleInstantGrenade, weaponSelfDestruction or instantPrime on); their rules arrive with Phase 8's options.");
+        "A loaded mod fixes, or the user's own options set, a battle option to a value other than the one the battle rules model (battleInstantGrenade, weaponSelfDestruction or instantPrime on); their rules arrive with Phase 8's options.");
 
     internal static readonly CampaignReason EnvironmentalConditionItemUnknown = new("battle.environmental-condition-item-unknown",
         "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it.");

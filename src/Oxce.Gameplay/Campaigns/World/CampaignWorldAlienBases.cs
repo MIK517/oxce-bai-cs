@@ -165,7 +165,7 @@ internal sealed partial class CampaignWorld
         if (_alienBases.Count == 0 || state.Destination is not null) return;
         var rules = campaign.Content.RuntimeRules;
         if (!CraftLogistics.TryEffectiveSightRange(rules.Crafts[craftRule].Value, state.Weapons, rules, out var range))
-            throw new InvalidOperationException("Craft sight range changed after world preflight.");
+            throw new UnsupportedTickException("Craft sight range changed after world preflight.");
         if (range <= 0) return;
         for (var index = 0; index < _alienBases.Count; index++)
         {

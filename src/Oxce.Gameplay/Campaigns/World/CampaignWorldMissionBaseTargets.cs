@@ -22,6 +22,9 @@ internal sealed partial class CampaignWorld
             master.RemoveAll(region => !_strategy.ValidMissionRegion(region));
             if (master.Count == 0) return null;
             var region = master[campaign.Random.NextInclusive(0, master.Count - 1)];
+            // Weights that all total zero draw no mission, and processCommand fails the script at the empty mission
+            // (GeoscapeState.cpp:4667-4689, :4772-4776): only a script with no mission list asks the strategy.
+            if (script.Missions.Count != 0) return null;
             var mission = _strategy.ChooseRandomMission(region, campaign.Random);
             return mission.Length == 0 ? null : (region, mission);
         }

@@ -3,6 +3,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
+using Oxce.Savegames.Oxce;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
@@ -38,6 +39,11 @@ public sealed class BattleFinishTests
         var craft = snapshot.Bases[0].Crafts.Single(static candidate => candidate.RuleId == "SHIP");
         return WithSoldier(personal => personal with { CraftType = craft.RuleId, CraftId = craft.Id })(snapshot);
     };
+
+    /// <summary>A battle whose won debriefing the campaign refuses: the mission may choose an event that cannot run (<c>E_BAD</c> has no region to happen in).</summary>
+    internal static Arena RefusedByAnEvent() =>
+        Open(Deployment("EVENT_BAD", "    successEvents: {E_BAD: 1}\n"), "EVENT_BAD",
+            "\nevents:\n  - {name: E_BAD, timer: 60, regionList: [STR_NULL], city: true}\n  - {name: E_OK, timer: 60, funds: 500}\n");
 
     internal static Func<CampaignSnapshot, CampaignSnapshot> WithLayout(Func<CampaignSnapshot, CampaignSnapshot> next) => snapshot =>
         WithSoldier(static personal => personal with { EquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 0, 0, [], 0, false)] })(next(snapshot));
@@ -82,9 +88,7 @@ public sealed class BattleFinishTests
     [Fact]
     public void ADebriefingTheCampaignCannotRunIsRefusedAndTheOutcomeStaysPending()
     {
-        // oxceAlternateCraftEquipmentManagement would move a wounded soldier's reserved equipment off his craft, which the port does not keep.
-        var arena = Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithLayout(OnTheCraft())));
-        arena.Soldier.Health -= 1;
+        var arena = RefusedByAnEvent();
         Win(arena);
         var before = arena.Campaign.Capture();
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, Refusal(arena.Campaign, new FinishBattle()));
@@ -365,10 +369,9 @@ public sealed class BattleFinishTests
         Assert.Null(Oxce.Gameplay.Sessions.HostSaveGuard.FinishPendingBattle(pending.Campaign));
         Assert.Null(pending.Campaign.Capture().Battle);
 
-        var refused = Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithLayout(OnTheCraft())));
-        refused.Soldier.Health -= 1;
+        var refused = RefusedByAnEvent();
         Win(refused);
-        Assert.Contains("equipment", Oxce.Gameplay.Sessions.HostSaveGuard.FinishPendingBattle(refused.Campaign), StringComparison.Ordinal);
+        Assert.Contains("E_BAD", Oxce.Gameplay.Sessions.HostSaveGuard.FinishPendingBattle(refused.Campaign), StringComparison.Ordinal);
         Assert.NotNull(refused.Battle.PendingOutcome);
     }
 
@@ -410,31 +413,145 @@ public sealed class BattleFinishTests
 
     private sealed record BattleDebriefingResult(Arena Arena, CampaignReason? Refusal);
 
-    [Fact]
-    public void TheEquipmentRefusalNeedsALayoutTheMissionsBaseAndTheFirstMonth()
+    /// <summary>
+    /// The first soldier on the craft SHIP with a layout of a gun, a fixed grenade carrying a clip, and a second gun. The debriefing's stores and the craft's items after it, with the option on or
+    /// off and the soldier hurt or not (what the craft holds is what the battle left on it).
+    /// </summary>
+    private static (IReadOnlyDictionary<string, int> Stores, IReadOnlyDictionary<string, int> Craft, string CraftType) Debriefed(bool option, bool hurt, bool withLayout = true, int months = 0)
     {
-        var option = WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, WithLayout(OnTheCraft()));
-        var withLayout = Open(adjust: option);
-        // A soldier who fought unhurt is not wounded when the debriefing ends: nothing moves off his craft.
-        Assert.Null(BattleDebriefing.Refusal(withLayout.Campaign, withLayout.Battle));
-        withLayout.Soldier.Health -= 1;
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(withLayout.Campaign, withLayout.Battle)!.Code);
-        // The mana he lost counts as well (his wounds come from mana missing over the threshold too).
-        var spent = Open(adjust: option);
-        Assert.Null(BattleDebriefing.Refusal(spent.Campaign, spent.Battle));
-        spent.Soldier.Stats = spent.Soldier.Stats with { Mana = 20 };
-        spent.Soldier.Mana = 19;
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(spent.Campaign, spent.Battle)!.Code);
-        // One who was wounded before the battle leaves the craft too, whether or not he fought.
-        var wounded = Open(adjust: snapshot => option(snapshot) with { Bases = [.. option(snapshot).Bases.Select(static owner => owner with { Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { Recovery = 5 } })] })] });
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(wounded.Campaign, wounded.Battle)!.Code);
-        // No layout: the move takes nothing.
-        var bare = Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true }, OnTheCraft()));
-        Assert.Null(BattleDebriefing.Refusal(bare.Campaign, bare.Battle));
-        // Before the first month btnOkClick moves nobody.
-        var early = Open(adjust: option);
-        typeof(CampaignState).GetProperty(nameof(CampaignState.MonthsPassed))!.SetValue(early.Campaign, -1);
-        Assert.Null(BattleDebriefing.Refusal(early.Campaign, early.Battle));
+        var arena = DebriefedArena(option, hurt, withLayout, months);
+        var owner = arena.Campaign.Capture().Bases[0];
+        return (owner.Items, owner.Crafts.Single(static craft => craft.RuleId == "SHIP").Logistics!.Items, owner.Soldiers[0].Personal!.CraftType);
+    }
+
+    /// <summary>The campaign of <see cref="Debriefed"/> after its debriefing (<paramref name="more"/> are rules added to the mod).</summary>
+    private static Arena DebriefedArena(bool option, bool hurt, bool withLayout = true, int months = 0, string more = "")
+    {
+        SoldierLayoutItem[] layout =
+        [
+            new("GUN", "STR_RIGHT_HAND", 0, 0, ["", "", "", ""], 0, false),
+            new("GRENADE", "STR_BELT", 0, 0, ["CLIP", "", "", ""], 0, true),
+            new("GUN", "STR_LEFT_HAND", 0, 0, [], 0, false),
+        ];
+        var arena = Open(more: more, adjust: snapshot => WithOptions(options => options with { AlternateCraftEquipmentManagement = option },
+            snapshot => WithSoldier(personal => withLayout ? personal with { EquipmentLayout = layout } : personal)(OnTheCraft()(snapshot)))(snapshot).WithCraft("SHIP", craft => craft with
+            {
+                Logistics = craft.Logistics! with { Items = new Dictionary<string, int> { ["GUN"] = 1, ["CLIP"] = 1, ["GRENADE"] = 5, ["AMP"] = 3 } },
+            }));
+        typeof(CampaignState).GetProperty(nameof(CampaignState.MonthsPassed))!.SetValue(arena.Campaign, months);
+        Win(arena);
+        if (hurt) arena.Soldier.Health = 5;
+        Assert.IsType<MissionDebriefed>(arena.Campaign.Execute(new FinishBattle()).Events[0]);
+        return arena;
+    }
+
+    [Fact]
+    public void AWoundedSoldiersLayoutMovesFromTheCraftToTheStoresUnderTheAlternateEquipmentManagement()
+    {
+        var (control, kept, _) = Debriefed(option: false, hurt: true);
+        Assert.Equal(1, kept.GetValueOrDefault("GUN"));
+        Assert.Equal(1, kept.GetValueOrDefault("CLIP"));
+        var (stores, craft, left) = Debriefed(option: true, hurt: true);
+        Assert.Equal("", left);
+        // A gun (the craft had one for the two the layout asks), the clip of the fixed grenade; the fixed grenade itself stays on the craft.
+        Assert.Equal(kept.Where(static pair => pair.Key is not ("GUN" or "CLIP")).OrderBy(static pair => pair.Key, StringComparer.Ordinal), craft.OrderBy(static pair => pair.Key, StringComparer.Ordinal));
+        Assert.Equal((1, 1, 0), (stores.GetValueOrDefault("GUN") - control.GetValueOrDefault("GUN"), stores.GetValueOrDefault("CLIP") - control.GetValueOrDefault("CLIP"),
+            stores.GetValueOrDefault("GRENADE") - control.GetValueOrDefault("GRENADE")));
+    }
+
+    private static string Flat(IReadOnlyDictionary<string, int> items) => string.Join(',', items.OrderBy(static pair => pair.Key, StringComparer.Ordinal).Select(static pair => pair.Key + '=' + pair.Value));
+
+    [Fact]
+    public void NothingMovesForAnUnhurtSoldierNoLayoutOrTheMonthBeforeTheFirst()
+    {
+        var (_, all, _) = Debriefed(option: false, hurt: true);
+        // Unhurt: he stays on his craft with his equipment.
+        var (_, unhurt, stays) = Debriefed(option: true, hurt: false);
+        Assert.Equal((Flat(all), "SHIP"), (Flat(unhurt), stays));
+        // No layout: he leaves the craft and takes nothing.
+        var (_, bare, gone) = Debriefed(option: true, hurt: true, withLayout: false);
+        Assert.Equal((Flat(all), ""), (Flat(bare), gone));
+        // Before the first month btnOkClick goes back to the main menu and moves nobody.
+        var (_, early, aboard) = Debriefed(option: true, hurt: true, months: -1);
+        Assert.Equal((Flat(all), "SHIP"), (Flat(early), aboard));
+    }
+
+    [Fact]
+    public void ADebriefedGameReloadsWithTheMovedEquipmentAndTheReturnScriptsGrowthAndContinuesLikeTheNeverSavedOne()
+    {
+        // Neither the move of the wounded soldier's layout to the stores nor the script's write to his statistics adds saved state: both live in the base, its craft and the soldier.
+        const string Grow = "\nextended:\n  scripts:\n    returnFromMissionUnit:\n      - new: grow\n        offset: 1\n        code: |\n          soldier.Stats.addFiring 7; return recovery_time final_mana_loss final_health_loss;\n";
+        var control = DebriefedArena(option: true, hurt: true, more: Grow).Campaign;
+        var plain = DebriefedArena(option: true, hurt: true).Campaign.Capture().Bases[0].Soldiers[0].Personal!;
+        var snapshot = control.Capture();
+        Assert.Equal(plain.CurrentStats["firing"] + 7, snapshot.Bases[0].Soldiers[0].Personal!.CurrentStats["firing"]);
+        var kept = DebriefedArena(option: false, hurt: true).Campaign.Capture().Bases[0].Items;
+        Assert.Equal(("", 1), (snapshot.Bases[0].Soldiers[0].Personal!.CraftType, snapshot.Bases[0].Items.GetValueOrDefault("GUN") - kept.GetValueOrDefault("GUN")));
+
+        // The save writer writes the soldier's equipmentLayout (S11), so the layout the debriefing left is compared as it is.
+        // (The load pads a layout item's ammunition to four slots as EquipmentLayoutItem's constructor does, so the compared layout is padded the same.)
+        var stripped = WithSoldier(static personal => personal with { EquipmentLayout = [.. personal.EquipmentLayout.Select(static item => item with { AmmoItems = [.. item.AmmoItems, .. Enumerable.Repeat("", Math.Max(0, 4 - item.AmmoItems.Count))] })] })(snapshot);
+        var never = CampaignState.Restore(stripped, control.Content, new SplitMix64RandomSource(5));
+        var text = OxceSaveAdapter.EmitNewCampaign(stripped);
+        var options = new OxceSaveLoadOptions(control.Identity.MasterId, control.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = TerrainFiles() };
+        var reloaded = OxceSaveAdapter.Load(text, "debriefed.sav", control.Content, new SplitMix64RandomSource(5), options).Campaign;
+        Assert.Equivalent(stripped, reloaded.Capture(), strict: true);
+        StrategicWorldTestSupport.AssertContinuesLike(never, reloaded, 3);
+    }
+
+    [Fact]
+    public void ASoldiersPersonalLayoutAndDeathReloadAsSoldierSaveWritesThemAndADiaryWithoutMissionsIsNotSaved()
+    {
+        var snapshot = WithSoldier(static personal => personal with
+        {
+            // The entry that names a missing item is skipped when the save is read (EquipmentLayoutItem fails to load, Soldier::load logs it).
+            PersonalEquipmentLayout = [new SoldierLayoutItem("GUN", "STR_RIGHT_HAND", 1, 2, ["", "", "", ""], -1, false), new SoldierLayoutItem("MISSING", "STR_RIGHT_HAND", 0, 0, ["", "", "", ""], -1, false)],
+            Death = new SoldierDeathState(1, 2, 3, 4, 5, 6, 2001, null),
+            Commendations = [],
+            // Soldier::save writes the diary for missions, commendations, months of service or a UFO shot down; these counters alone are lost.
+            Diary = new SoldierDiaryState { Counters = new Dictionary<string, int> { ["daysWoundedTotal"] = 3 } },
+        })(DebriefedArena(option: false, hurt: false).Campaign.Capture());
+        var control = DebriefedArena(option: false, hurt: false).Campaign;
+        var text = OxceSaveAdapter.EmitNewCampaign(snapshot);
+        Assert.DoesNotContain("daysWoundedTotal", text, StringComparison.Ordinal);
+        var options = new OxceSaveLoadOptions(control.Identity.MasterId, control.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = TerrainFiles() };
+        var personal = OxceSaveAdapter.Load(text, "personal.sav", control.Content, new SplitMix64RandomSource(5), options).Campaign.Capture().Bases[0].Soldiers[0].Personal!;
+        Assert.Equal(("GUN", 1, 2), (Assert.Single(personal.PersonalEquipmentLayout).ItemType, personal.PersonalEquipmentLayout[0].SlotX, personal.PersonalEquipmentLayout[0].SlotY));
+        Assert.Equal(new SoldierDeathState(1, 2, 3, 4, 5, 6, 2001, null), personal.Death);
+        Assert.Equal(0, personal.Diary.Counter("daysWoundedTotal"));
+        // With a month of service the diary is written with its counters.
+        var served = WithSoldier(static personal => personal with { Diary = new SoldierDiaryState { Counters = new Dictionary<string, int> { ["daysWoundedTotal"] = 3, ["monthsService"] = 1 } } })(snapshot);
+        var kept = OxceSaveAdapter.Load(OxceSaveAdapter.EmitNewCampaign(served), "served.sav", control.Content, new SplitMix64RandomSource(5), options).Campaign.Capture().Bases[0].Soldiers[0].Personal!;
+        Assert.Equal((3, 1), (kept.Diary.Counter("daysWoundedTotal"), kept.Diary.Counter("monthsService")));
+    }
+
+    [Fact]
+    public void TheAliensCrashIsDebriefedWithTheReturnScriptAndRefusedAtTheBriefingWhenItsDebriefingWouldRefuse()
+    {
+        const string Events = "\nevents:\n  - {name: E_BAD, timer: 60, regionList: [STR_NULL], city: true}\n  - {name: E_OK, timer: 60, funds: 500}\n";
+        var scripted = Rules.Replace("\narmors:\n", "\narmors:\n  - type: SUIT\n    scripts:\n      returnFromMissionUnit: |\n        soldier.Stats.setFiring 99; return recovery_time final_mana_loss final_health_loss;\n", StringComparison.Ordinal);
+        (CampaignState Campaign, BattleState Battle) Crash(string eventName)
+        {
+            var rules = scripted.Replace("  - type: UFO_SUITED\n    width: 30", "  - type: UFO_SUITED\n    successEvents: {" + eventName + ": 1}\n    width: 30", StringComparison.Ordinal) + Events;
+            var (campaign, _) = Requested(rules, "UFO_SUITED");
+            Started(campaign);
+            campaign.Execute(new BeginBriefing("T", "C"));
+            var battle = Battle(campaign);
+            foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+            return (campaign, battle);
+        }
+
+        // The crash ends in the debriefing: one that the campaign cannot run is refused at the briefing, with no outcome recorded.
+        var (refused, refusedBattle) = Crash("E_BAD");
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, Blocked(refused.Execute(new ConfirmBriefing())).Code);
+        Assert.Null(refusedBattle.PendingOutcome);
+        Assert.Equal(BattlePhase.Briefing, refusedBattle.Phase);
+
+        // One it can run debriefs the soldier who comes back through the armor's returnFromMissionUnit script.
+        var (campaign, _) = Crash("E_OK");
+        Assert.True(campaign.Execute(new ConfirmBriefing()).Events.OfType<BattleOutcomePending>().Single().Crash);
+        Assert.IsType<MissionDebriefed>(campaign.Execute(new FinishBattle()).Events[0]);
+        Assert.Equal((short)99, campaign.Capture().Bases[0].Soldiers[0].Personal!.CurrentStats["firing"]);
     }
 
     [Fact]

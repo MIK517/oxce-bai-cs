@@ -119,6 +119,8 @@ internal sealed partial class BattleState
         for (var guard = 0; ; guard++)
         {
             if (guard > limit) throw new InvalidOperationException("The AI's turn does not end.");
+            // A request for the end of the turn (battleAutoEnd's: the last objective of a destroy mission) leaves a 0 in the list: the AI gets no further action.
+            if (EndTurnRequested) return;
             // think: the falls first.
             ResolveFalls(out _);
             ResetUnitHitStates();

@@ -20,16 +20,15 @@ internal static class BattleGenerator
     public static CampaignReason? Refusal(CampaignState campaign, CampaignDeploymentRequest request) =>
         Deployment(campaign, request) is null ? BattleHostReasons.NoBattleDeployment : null;
 
-    public static BattleState Generate(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader)
+    public static BattleState Generate(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader, IBattleCampaignLink? link = null)
     {
-        var (state, generated, inputs, terrain, id, deployment) = GenerateMap(campaign, request, loader);
+        var (state, generated, inputs, terrain, id, deployment) = GenerateMap(campaign, request, loader, link);
         var rules = campaign.Content.RuntimeRules;
         var random = campaign.Random;
         var battle = deployment.Battle;
         var map = state.Map;
         // run: the deployment's environmental effects, else the terrain's; deployXCOM: applyEnviroEffects, before any unit exists.
         var enviro = ApplyEnviroEffects(state, rules, random, battle.EnviroEffects, terrain);
-        CreateMapItems(state, rules, random, generated.Items);
         SetupObjectives(state, battle, rules);
         var unitSequence = XcomDeployment.Deploy(campaign, request, state, generated, inputs.StartingCondition, enviro);
         // run: the alien item level is the month, capped at the last month the mod lists.
@@ -46,14 +45,13 @@ internal static class BattleGenerator
         // The line of fire templates sight reads: a template past the file's end is where the reference's vector::at throws.
         if (state.VoxelDataFault() is { } voxelFault) throw new MapGenerationException(voxelFault);
         // The options the explosions read (the terrain's squishyness, the explosion height) are the mods' fixed ones there too; the runtime sets the whole set again.
-        var options = BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions);
+        var options = BattleOptions.For(rules.Campaign.FixedUserOptions, campaign.UserOptions);
         // The lighting of the finished map, with its units and items, and the personal light the new battle's tile engine starts with (the campaign's under
         // oxceTogglePersonalLightType 2).
         state.StartPersonalLighting(options.TogglePersonalLightType, campaign.TogglePersonalLight);
         state.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
         // run's last steps: a crashed UFO's power sources explode, then the grenades the map primed. The units they take out are the battlescape's
         // opening casualty check (OpenBattlescape).
-        state.Random = random;
         state.Options = options;
         if (inputs.UfoCrashed) state.ExplodePowerSources();
         state.ExplodeOtherJunk();
@@ -109,7 +107,7 @@ internal static class BattleGenerator
         string DeploymentId, RuntimeAlienDeploymentRule Deployment);
 
     /// <summary>run up to generateMap: the terrain, depth, shade and script, then the map (throws as <see cref="Generate"/>).</summary>
-    internal static GeneratedMap GenerateMap(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader)
+    internal static GeneratedMap GenerateMap(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader, IBattleCampaignLink? link = null)
     {
         var (id, deployment) = Deployment(campaign, request)
             ?? throw new InvalidOperationException("The deployment request was not checked before generation.");
@@ -128,26 +126,38 @@ internal static class BattleGenerator
         var inputs = Inputs(campaign, request, deployment);
         IRandomSource mapRandom = random;
         if (request.MissionType == BaseDefenseMissionType) (inputs, mapRandom) = WithBase(campaign, request, inputs, random);
+        // The battle exists as the map is laid down: loadMAP creates each block's items then, and their creation scripts read and write the battle.
+        BattleState? made = null;
         var generated = BattleMapGenerator.Generate(rules, loader, mapRandom, request.MissionType, terrain, globeTerrain, script,
-            battle.Width, battle.Length, battle.Height, inputs);
-        var map = generated.Map;
-        RequireNonEmptyMap(scriptId, map);
-        var state = new BattleState(request.MissionType, id, map, battle.TurnLimit, battle.ChronoTrigger, battle.CheatTurn)
-        {
-            TerrainId = terrain.Id,
-            MapScriptId = scriptId,
-            StartingConditionId = inputs.StartingConditionId,
-            AlienCustomDeploy = request.AlienCustomDeploymentId,
-            AlienCustomMission = request.AlienCustomMissionId,
-            Depth = depth,
-            GlobalShade = shade,
-            StorageSpace = generated.StorageSpace,
-            BaseModules = generated.BaseModules,
-            // generateBaseMap's inventory tile, which deployXCOM keeps.
-            CraftInventoryTile = generated.BaseInventoryTile,
-            ScriptValues = BattleState.EmptyScriptValues(campaign.Content),
-            Rules = rules,
-        };
+            battle.Width, battle.Length, battle.Height, inputs, map =>
+            {
+                made = new BattleState(request.MissionType, id, map, battle.TurnLimit, battle.ChronoTrigger, battle.CheatTurn)
+                {
+                    TerrainId = terrain.Id,
+                    MapScriptId = scriptId,
+                    StartingConditionId = inputs.StartingConditionId,
+                    AlienCustomDeploy = request.AlienCustomDeploymentId,
+                    AlienCustomMission = request.AlienCustomMissionId,
+                    Depth = depth,
+                    GlobalShade = shade,
+                    ScriptValues = BattleState.EmptyScriptValues(campaign.Content),
+                    Rules = rules,
+                    // The creation scripts that run as the items and units are made read and write the campaign and the soldiers too (getGeoscapeSave answers while the battle is being made).
+                    CampaignLink = link,
+                };
+                // They draw from the battle's stream, which is the stream the map is drawn from (the base's own for a base defense, the campaign's else).
+                made.Random = mapRandom;
+                // The lighting and the junk explosions read stat bonuses (a flare's glow, a grenade's power), which run the content's scripts: the hooks come first.
+                if (BattleScriptHooks.For(campaign.Content) is { } scripts) made.Hooks = scripts;
+                return new MapItemSink(made, rules, mapRandom);
+            });
+        var state = made!;
+        state.Random = random;
+        RequireNonEmptyMap(scriptId, generated.Map);
+        state.StorageSpace = generated.StorageSpace;
+        state.BaseModules = generated.BaseModules;
+        // generateBaseMap's inventory tile, which deployXCOM keeps.
+        state.CraftInventoryTile = generated.BaseInventoryTile;
         // generateMap: the terrain's ambience. Its first delay draws from RNG::seedless, a stream of its own, so the
         // game's draws are unchanged; the port seeds it from the campaign stream's state without drawing (ADR 0039).
         // The same stream then draws the units' presentation values (BattleUnit's recolor and a civilian's unified rank).
@@ -286,25 +296,26 @@ internal static class BattleGenerator
         state.SendToLimbo(leaving);
     }
 
-    /// <summary>The map blocks' items, created in loadMAP's order (their fuse timers, ammo quantities and loaded ammo).</summary>
-    internal static void CreateMapItems(BattleState state, RuntimeRuleCatalog rules, IRandomSource random, IReadOnlyList<BattleMapItem> items)
+    /// <summary>The map blocks' items as loadMAP creates them: with their script, then their fuse timer, ammo quantity and loaded ammo (<see cref="IBattleMapItemSink"/>).</summary>
+    internal sealed class MapItemSink(BattleState state, RuntimeRuleCatalog rules, IRandomSource random) : IBattleMapItemSink
     {
-        var equipment = new UnitEquipment(state, rules, random);
-        var created = new List<BattleItem>(items.Count);
-        foreach (var placement in items)
+        private readonly UnitEquipment _equipment = new(state, rules, random);
+        private readonly List<BattleItem> _created = [];
+
+        public void Create(string itemType, BattlePosition tile) => _created.Add(_equipment.CreateItemForTile(itemType, tile));
+
+        public void SetFuseTimer(int item, int fuse) => _created[item].SetFuseTimer(fuse, _created[item].BattleRule);
+
+        public void SetAmmoQuantity(int item, int quantity) => _created[item].AmmoQuantity = quantity;
+
+        public void Load(int weapon, int slot, int ammo)
         {
-            var item = equipment.CreateItemForTile(placement.ItemType, placement.Tile);
-            if (placement.FuseTimer is { } fuse) item.SetFuseTimer(fuse, item.BattleRule);
-            if (placement.AmmoQuantity is { } quantity) item.AmmoQuantity = quantity;
-            if (placement.LoadInto >= 0)
-            {
-                // BattleItem::setAmmoForSlot: the ammo leaves the tile and goes into the weapon.
-                created[placement.LoadInto].AmmoSlots[placement.Slot] = item.Id;
-                UnitEquipment.MoveToOwner(item, null);
-                item.Slot = "";
-                item.IsAmmo = true;
-            }
-            created.Add(item);
+            // BattleItem::setAmmoForSlot: the ammo leaves the tile and goes into the weapon.
+            var item = _created[ammo];
+            _created[weapon].AmmoSlots[slot] = item.Id;
+            UnitEquipment.MoveToOwner(item, null);
+            item.Slot = "";
+            item.IsAmmo = true;
         }
     }
 

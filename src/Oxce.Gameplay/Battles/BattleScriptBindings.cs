@@ -37,6 +37,9 @@ internal sealed partial class BattleScriptHost(BattleState battle, ScriptTagTabl
 
     private readonly Dictionary<int, BattleScriptTile> _tiles = [];
 
+    /// <summary>The geoscape time a script was last handed (<c>GeoscapeGame.getTime</c>), the same object while the time stands.</summary>
+    public object? GameTime { get; set; }
+
     private readonly Dictionary<object, ScriptHostBindings> _providers = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The provider of every binding of <paramref name="program"/> this host has, for the script VM; the others stay unbound.</summary>
@@ -89,7 +92,7 @@ internal static partial class BattleScriptBindings
     private static readonly ScriptTypeId PositionType = ReferenceScriptApiCatalog.Instance.TryGetType("Position", out var position) ? position!.Id : default;
 
     /// <summary>UnitSide's <c>SIDE_MAX</c> and UnitBodyPart's <c>BODYPART_MAX</c>.</summary>
-    private const int SideMax = 5, BodyPartMax = 6;
+    private const int SideMax = BattleUnit.ArmorSides, BodyPartMax = 6;
 
     public static bool TryGet(string name, out BattleScriptHandler handler) => Handlers.TryGetValue(name, out handler!);
 
@@ -102,11 +105,16 @@ internal static partial class BattleScriptBindings
         RegisterTile();
         RegisterItem();
         RegisterUnit();
+        RegisterUnitWrites();
+        RegisterItemWrites();
+        RegisterTileWrites();
         RegisterRules();
         RegisterSoldier();
         RegisterInventory();
         RegisterTags();
-        RegisterNullOnly();
+        RegisterGame();
+        RegisterGameWrites();
+        RegisterBonusStats();
     }
 
     /// <summary>
@@ -124,34 +132,6 @@ internal static partial class BattleScriptBindings
                 !ScriptCompiler.ReferenceUncallableBindings.Contains(binding.Name))
             .OrderBy(static binding => binding.Id.Value)
             .ToArray();
-    }
-
-    /// <summary>
-    /// The const getters of the types no binding hands a script (<c>BattleGame</c>, <c>GeoscapeGame</c>, <c>Time</c>, <c>Country</c>, <c>RuleCountry</c>):
-    /// a script only holds a null of these, and a getter of a null receiver answers the default of each result (0, null, empty text).
-    /// </summary>
-    private static void RegisterNullOnly()
-    {
-        var catalog = ReferenceScriptApiCatalog.Instance;
-        foreach (var binding in Reachable(catalog, "visibilityUnit"))
-        {
-            if (Handlers.ContainsKey(binding.Name) || !catalog.TryGetType(binding.Parameters[0].Type.Id, out var owner) ||
-                owner!.Name is not ("BattleGame" or "GeoscapeGame" or "Time" or "Country" or "RuleCountry")) continue;
-            Raw(binding.Name, (_, declaration, args) =>
-            {
-                var runtime = 0;
-                foreach (var parameter in declaration.Parameters)
-                {
-                    if (parameter.Type.Id == ScriptPrimitiveTypes.Separator) continue;
-                    if (runtime > 0 && parameter.Writable)
-                        args[runtime] = parameter.Type.Id == ScriptPrimitiveTypes.Text ? ScriptRuntimeValue.FromText("")
-                            : parameter.Type.IsReference ? ScriptRuntimeValue.FromReference(null)
-                            : parameter.Type.Id == PositionType ? ScriptRuntimeValue.FromPosition(0, 0, 0)
-                            : ScriptRuntimeValue.FromScalar(0);
-                    runtime++;
-                }
-            });
-        }
     }
 
     // ---- helpers ----

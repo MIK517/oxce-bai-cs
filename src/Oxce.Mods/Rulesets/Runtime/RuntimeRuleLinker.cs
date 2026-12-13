@@ -61,10 +61,16 @@ public static class RuntimeRuleLinker
         var craftWeaponHandles = Handles<CraftWeaponRuleFamily, CraftWeaponRule>(
             generation, content.EquipmentProduction.CraftWeapons);
         var itemHandles = Handles<ItemRuleFamily, ItemRule>(generation, content.Items.Items);
+        var itemPowers = content.Items.Items.Rules.ToDictionary(static rule => rule.Id, static rule => rule.Value.Values.GetInteger("power"), StringComparer.Ordinal);
         var soldierHandles = Handles<SoldierRuleFamily, SoldierRule>(generation, content.PersonnelTactical.Soldiers);
         var armorHandles = Handles<ArmorRuleFamily, ArmorRule>(generation, content.PersonnelTactical.Armors);
         var unitHandles = Handles<UnitRuleFamily, UnitRule>(generation, content.PersonnelTactical.Units);
         var skillHandles = Handles<SkillRuleFamily, SkillRule>(generation, content.PersonnelTactical.Skills);
+        // Mod::loadAll: "check unique listOrder" throws for two soldier bonuses of one list order (Soldier::getBonuses sorts by it).
+        var bonusOrders = new HashSet<int>();
+        foreach (var bonus in content.PersonnelTactical.Bonuses.Rules)
+            if (!bonusOrders.Add(bonus.Value.ListOrder))
+                Report("soldierBonuses", bonus.Id, "listOrder", bonus.Value.ListOrder.ToString(CultureInfo.InvariantCulture), "List order for soldier bonus types must be unique!", bonus.LastUpdateSource);
         var researchHandles = Handles<ResearchRuleFamily, ResearchRule>(generation, content.EquipmentProduction.Research);
         var manufactureHandles = Handles<ManufactureRuleFamily, ManufactureRule>(generation, content.EquipmentProduction.Manufacture);
         var eventHandles = Handles<EventRuleFamily, EventRule>(generation, content.MissionEvents.Events);
@@ -340,7 +346,7 @@ public static class RuntimeRuleLinker
                     rule.Value.Integers["personalLightHostile"],
                     rule.Value.Integers["personalLightNeutral"]),
                 Script = ArmorScriptFields(rule.Value, itemHandles, researchHandles),
-                Battle = RuntimeBattleEquipment.ArmorOf(rule),
+                Battle = RuntimeBattleEquipment.ArmorOf(rule, itemPowers),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -1005,6 +1011,7 @@ public static class RuntimeRuleLinker
                 HireByRegionOdds = source.HireByRegionOdds,
                 PerformanceBonusFactor = source.PerformanceBonusFactor,
                 FixedUserOptions = source.FixedUserOptions,
+                RecommendedUserOptions = source.RecommendedUserOptions,
             };
         }
 

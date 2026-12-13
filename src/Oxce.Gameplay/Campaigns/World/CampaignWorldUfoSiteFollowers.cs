@@ -23,14 +23,15 @@ internal sealed partial class CampaignWorld
     // landing confirmation in the craft pass (branch 5 S6), so only the redirection itself is checked.
     private string? UfoSiteFollowersReason(UfoSnapshot ufo, MissionArea area, ref long work)
     {
-        if (!TrySpawnArea(area, out _)) return "UFO site conversion coordinates require an unsupported latitude domain.";
+        // The conversion area is the UFO's destination, a point: only its coordinates are checked.
+        ValidateWaypointPosition(area.LongitudeMinimum, area.LatitudeMinimum);
         foreach (var owner in campaign.BaseStates)
             foreach (var craft in owner.Crafts)
             {
                 work += 1L + owner.Soldiers.Count;
                 if (work > MaximumWorldWork) return ForecastLimits.UfoSiteConversionWork;
                 if (craft.Logistics is not { } state || !FollowsUfo(state.Destination, ufo)) continue;
-                if (state.Status != "STR_OUT" || !owner.IsPlaced)
+                if (state.Status != "STR_OUT")
                     return "UFO site follower craft cannot change destination.";
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
                         state.Weapons, campaign.Content.RuntimeRules, out _)) return SpeedRangeReason;
@@ -52,7 +53,7 @@ internal sealed partial class CampaignWorld
                 if (!units && !dormant) continue;
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var maximum))
-                    throw new InvalidOperationException("UFO site follower speed changed after world preflight.");
+                    throw new UnsupportedTickException("UFO site follower speed changed after world preflight.");
                 owner.Crafts[index] = craft with
                 { Logistics = SetDestination(state, maximum, units ? target : BaseReference(owner)) };
             }

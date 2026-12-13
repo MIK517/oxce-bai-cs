@@ -264,40 +264,6 @@ public sealed class StrategicWorldDetectionTagTests
         Reload(content, campaign, 104, "rule-global-detection-tags-after.sav");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void UfoTagReadsShareTheHalfHourWorkLimit(bool loop)
-    {
-        var tags = string.Join(", ", Enumerable.Range(0, 2048).Select(index => $"DETECT_{index}: int"));
-        var code = loop ? "loop var i 512; ufo.getTag detection_chance Tag.DETECT_2047; end; return;"
-            : string.Concat(Enumerable.Repeat("ufo.getTag detection_chance Tag.DETECT_2047; ", 512)) + "return;";
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            extended:
-              tags:
-                Ufo: { {{tags}} }
-            ufos:
-              - type: UFO_TAG_WORK
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: "{{code}}"
-            """);
-        var snapshot = CreateUfoTransitCampaign(content, HalfHour, "UFO_TAG_WORK", 2200).Capture();
-        snapshot = snapshot with
-        {
-            World = snapshot.World with
-            {
-                Ufos = [snapshot.World.Ufos[0] with
-                {
-                    ScriptValues = Enumerable.Range(0, 2048).Select(index => new ScriptValueEntry($"DETECT_{index}", "int", 1)).ToArray(),
-                }],
-            },
-        };
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(107));
-
-        AssertTimeBlocked(campaign, "Detection script work exceeds the supported half-hour limit.");
-    }
 
     [Fact]
     public void CraftTagsSurviveOrderedTransferAndHourlyArrival()

@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
@@ -150,12 +151,27 @@ internal sealed partial class BattleState
     private const int LeftArmPart = 3;
 
     /// <summary>
+    /// <c>RuleStatBonus::getBonus(attack, external)</c> for the attack <paramref name="type"/> of <paramref name="weapon"/> by <paramref name="unit"/>: the bonus's owner (an item's type or an armor's)
+    /// and what its scripts read of the attack. The ammunition is the attack's <paramref name="ammo"/>, else the reference's <c>UpdateAmmo</c> (a grenade or a psi amp is its own, else the weapon's ammunition
+    /// for the action; found only when the battle binds scripts).
+    /// </summary>
+    internal int AttackBonus(BattleStatBonusKind kind, string owner, RuleStatBonus bonus, BattleUnit? unit, BattleItem? weapon, BattleActionType type, int external = 0, BattleItem? ammo = null)
+    {
+        if (Hooks is DefaultBattleHooks) return bonus.Evaluate(unit, external);
+        if (ammo is null && weapon is not null)
+            ammo = weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.PsiAmpBattleType
+                ? weapon : AmmoForActionType(weapon, type);
+        return Hooks.StatBonus(this, kind, owner, bonus, new BattleBonusContext(unit, weapon, ammo, type, ActionSkillOf(unit)), external);
+    }
+
+    /// <summary>
     /// BattleUnit::getFiringAccuracy: the percentage of a shot, throw or hit with the weapon. The weapon's accuracy for the action times the unit's
     /// multiplier, less the unit's kneel bonus (a firing action only, so a kneeling hit or throw gets none) and the one-handed penalty of a two-handed
     /// weapon, all times the accuracy modifier.
     /// </summary>
     internal int FiringAccuracy(BattleUnit attacker, BattleItem weapon, BattleActionType type)
     {
+        int Multiplier(BattleStatBonusKind kind, RuleStatBonus bonus) => AttackBonus(kind, weapon.ItemType, bonus, attacker, weapon, type);
         var rule = weapon.Rule;
         var combat = weapon.BattleRule.Combat;
         var modifier = AccuracyModifier(attacker, weapon);
@@ -164,25 +180,25 @@ internal sealed partial class BattleState
         switch (type)
         {
             case BattleActionType.SnapShot:
-                result = Hooks.StatBonus(BattleStatBonusKind.Accuracy, attacker, weapon, combat.StatBonuses.Accuracy.Evaluate(attacker)) * rule.Accuracy.Snap / 100;
+                result = Multiplier(BattleStatBonusKind.Accuracy, combat.StatBonuses.Accuracy) * rule.Accuracy.Snap / 100;
                 break;
             case BattleActionType.AimedShot or BattleActionType.Launch:
-                result = Hooks.StatBonus(BattleStatBonusKind.Accuracy, attacker, weapon, combat.StatBonuses.Accuracy.Evaluate(attacker)) * rule.Accuracy.Aimed / 100;
+                result = Multiplier(BattleStatBonusKind.Accuracy, combat.StatBonuses.Accuracy) * rule.Accuracy.Aimed / 100;
                 break;
             case BattleActionType.AutoShot:
-                result = Hooks.StatBonus(BattleStatBonusKind.Accuracy, attacker, weapon, combat.StatBonuses.Accuracy.Evaluate(attacker)) * rule.Accuracy.Auto / 100;
+                result = Multiplier(BattleStatBonusKind.Accuracy, combat.StatBonuses.Accuracy) * rule.Accuracy.Auto / 100;
                 break;
             case BattleActionType.Hit:
                 kneeled = false;
-                result = Hooks.StatBonus(BattleStatBonusKind.MeleeMultiplier, attacker, weapon, combat.StatBonuses.MeleeMultiplier.Evaluate(attacker)) * rule.Accuracy.Melee / 100;
+                result = Multiplier(BattleStatBonusKind.MeleeMultiplier, combat.StatBonuses.MeleeMultiplier) * rule.Accuracy.Melee / 100;
                 break;
             case BattleActionType.Throw:
                 kneeled = false;
-                result = Hooks.StatBonus(BattleStatBonusKind.Throw, attacker, weapon, combat.StatBonuses.Throw.Evaluate(attacker)) * rule.Accuracy.Throw / 100;
+                result = Multiplier(BattleStatBonusKind.Throw, combat.StatBonuses.Throw) * rule.Accuracy.Throw / 100;
                 break;
             case BattleActionType.CloseQuarters:
                 kneeled = false;
-                result = Hooks.StatBonus(BattleStatBonusKind.CloseQuarters, attacker, weapon, combat.StatBonuses.CloseQuarters.Evaluate(attacker)) * combat.AccuracyCloseQuarters / 100;
+                result = Multiplier(BattleStatBonusKind.CloseQuarters, combat.StatBonuses.CloseQuarters) * combat.AccuracyCloseQuarters / 100;
                 break;
         }
         if (kneeled) result = result * combat.KneelBonus / 100;

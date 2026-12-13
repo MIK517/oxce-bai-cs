@@ -71,3 +71,24 @@ type, control-flow, runtime-error, event, and binding families.
 The scripts discover the conventional sibling checkout and the categorized
 `C#/...` plus `CPP/...` layout. Otherwise pass `-ReferenceRoot` or set the portable
 `OXCE_REFERENCE_ROOT` environment variable.
+
+## The reference battle oracle (private)
+
+The Phase 7 battle oracle (`tools/capture-battle-oracle-reference.ps1`, harness
+`fixtures/reference-probes/battle/battle_oracle_probe.cpp`) builds the pinned reference out of tree into
+`artifacts/reference-battle-oracle/` and loads private battle saves headlessly. Its inputs are the
+non-redistributable mods and owned data, so its files live under the ignored `private/` folder:
+
+- `private/saves/<family>/battlescape/`: the corpus's active-battle saves;
+  `private/saves/<family>/deployments/` and `.../generation/`: the first-turn and pre-battle saves the port
+  writes for the representative deployments (`PrivateBattleDeploymentSaveTests`, rewritten only with
+  `OXCE_WRITE_DEPLOYMENT_SAVES=1`);
+- `private/scenarios/<oracle>.scenario`: the harness's words for each oracle;
+- `private/expected/battle-oracle/` and `private/manifests/battle-*.json`: the 93 oracles and their manifests,
+  each pinning the reference commit and the hashes of the save, the scenario, the harness, the capture script
+  and the staged installation's manifest.
+
+Tests read them with `ReadVerifiedExpected(..., privateOracle: true)`, which checks the pinned inputs and skips
+the test when the manifest is absent. A change of the harness or the capture script captures all the oracles
+again (`.\tools\capture-battle-oracle-reference.ps1`, about 11 minutes with the reference's objects reused,
+about 20 under load; `-Only <regex>` captures the matching saves). The comparisons and their masks are described in `docs/phase-7-status.md`.

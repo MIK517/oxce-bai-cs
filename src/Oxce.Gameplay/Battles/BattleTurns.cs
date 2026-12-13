@@ -36,7 +36,7 @@ internal sealed record BattleTurnEnd(BattleFaction Side, int Turn, IReadOnlyList
 internal sealed partial class BattleState
 {
     /// <summary>SpecialTileType MUST_DESTROY: the objective type of a mission that is over when every such tile is destroyed.</summary>
-    private const int MustDestroyObjective = 14;
+    internal const int MustDestroyObjective = 14;
 
     /// <summary>ChronoTrigger FORCE_ABORT, FORCE_WIN and FORCE_WIN_SURRENDER (FORCE_LOSE is 0, and the default).</summary>
     private const int ForceAbort = 1;
@@ -73,22 +73,15 @@ internal sealed partial class BattleState
     };
 
     /// <summary>
-    /// What stops <see cref="EndTurn"/> before it changes anything: a new-turn script, a visibility or combat script the battle cannot run, or a
-    /// recovery script a waking unit or a unit that starts its turn would run, or an environmental condition the battle drew that names no item (the
+    /// What stops <see cref="EndTurn"/> before it changes anything: a script family the battle does not run yet, or an environmental condition the battle drew that names no item (the
     /// environment step after the side change would fail there, <see cref="EnvironmentalConditionRefusal"/>).
     /// </summary>
     internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
-        if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
-        if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
-        if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
-        if (VisibilityScriptRefusal(content) is { } visibility) return visibility;
+        if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
+        if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
         if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
-        if (CombatScriptRefusal(content) is { } combat) return combat;
-        if (EnvironmentalConditionRefusal() is { } environment) return environment;
-        var next = NextSide;
-        return RecoveryScriptRefusal(content, campaign, unit => StartsNewTurn(unit, next), allStats: true);
+        return EnvironmentalConditionRefusal();
     }
 
     /// <summary>
@@ -173,7 +166,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleItem::isOwnerIgnored: the item's owner is out of the game.</summary>
-    private bool OwnerIgnored(BattleItem item) =>
+    internal bool OwnerIgnored(BattleItem item) =>
         item.OwnerUnitId is { } owner && UnitById(owner) is { Status: BattleUnitStatus.IgnoreMe };
 
     // ---- the timed items ----
@@ -195,7 +188,8 @@ internal sealed partial class BattleState
             var rule = item.Rule;
             var tile = item.Tile;
             var unit = item.OwnerUnitId is { } owner ? UnitById(owner) : null;
-            if (tile is null && unit is not null && item.FuseTimer != -1)
+            // (a carried fuse stays when the battle auto-ended with every alien down)
+            if (tile is null && unit is not null && item.FuseTimer != -1 && !AllEnemiesNeutralized)
             {
                 var explodeAnyway = item.BattleRule.Combat.ExplodeInventory;
                 if (explodeAnyway >= 2 || explodeAnyway == 1 && Section(item.Slot) is not { Type: RuntimeBattleInventory.Hand }) tile = unit.Position;
@@ -360,9 +354,7 @@ internal sealed partial class BattleState
         // The danger flags are cleared after each side, as autoplay also sets them.
         for (var tile = 0; tile < Map.TileCount; tile++) Map.SetDangerous(tile, false);
 
-        // newTurnUpdateScripts (the scripts are refused beforehand): the unconscious that wake up, and the infected that turn.
-        ReviveUnconsciousUnits(noTU: false, campaign);
-        ConvertInfected();
+        NewTurnUpdateScripts(campaign);
 
         if (Side != BattleFaction.Player) SelectedUnitId = SelectPlayerUnit(SelectedUnitId is { } chosen ? UnitById(chosen) : null, 1, false, false, false)?.Id;
         Events.Add(new BattleSideChanged(Turn, Side));

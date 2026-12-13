@@ -4,7 +4,42 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
+    /// <summary>
+    /// The craft states the retargeting callers read. A case the forecast cannot bound (<see cref="ForecastLimits.RetargetingInputsUnproven"/>)
+    /// marks the tick and leaves the crafts as they stand: the shadow run reads the real states, and what it cannot run stops
+    /// with an <see cref="UnsupportedTickException"/>.
+    /// </summary>
     private string? ForecastHuntingCrafts(CampaignTimeTrigger highest, ref long work, SiteResearchItemForecast? beforeSites = null)
+    {
+        var reason = ForecastExactHuntingCrafts(highest, ref work, beforeSites);
+        if (reason != ForecastLimits.RetargetingInputsUnproven) return reason;
+        _pass.RetargetingInputsUnproven = true;
+        _pass.HuntingCraftForecast = [];
+        _pass.HuntingCraftSources = [];
+        var rules = campaign.Content.RuntimeRules;
+        foreach (var owner in campaign.BaseStates)
+        {
+            work += 1L + owner.Crafts.Count;
+            if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
+            _pass.HuntingCraftSources.Add(owner.Id, new List<CampaignState.CraftState>(owner.Crafts));
+            foreach (var craft in owner.Crafts)
+            {
+                if (craft.Logistics is not { } state) return "Craft servicing requires resolved craft state.";
+                _pass.HuntingCraftForecast.Add((rules.Crafts.GetExternalId(craft.Rule), craft.Id), state);
+            }
+        }
+        if (beforeSites is not null)
+        {
+            // The stores as they stand now, with no uncertainty: not the stores at the refuel caller (S15 reads this). The
+            // flight-fuel refund bound reads them as exact, so a marked tick can be refused or accepted on stocks the hour
+            // changes first; the shadow's checked arithmetic stops what cannot run, and a refund bound that cannot is S15's.
+            beforeSites.Stocks = campaign.BaseStates.ToDictionary(owner => owner.Id, owner => new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items));
+            beforeSites.Uncertainty = [];
+        }
+        return null;
+    }
+
+    private string? ForecastExactHuntingCrafts(CampaignTimeTrigger highest, ref long work, SiteResearchItemForecast? beforeSites)
     {
         _pass.HuntingCraftForecast = [];
         _pass.HuntingCraftSources = [];
@@ -98,7 +133,7 @@ internal sealed partial class CampaignWorld
                     if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
                     if (ForecastHuntingCraftState(owner, craft, highest, minimumStocks, out var lower) is { } lowerReason) return lowerReason;
                     if (!lower.Weapons.SequenceEqual(state.Weapons) || (lower with { Weapons = state.Weapons }) != state)
-                        return "UFO retargeting requires stochastic craft ammunition stock forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                 }
                 _pass.HuntingCraftForecast.Add((rules.Crafts.GetExternalId(craft.Rule), craft.Id), state);
             }
@@ -137,8 +172,9 @@ internal sealed partial class CampaignWorld
                         BaseDestroyedAfterDailyResearch(alienBase, _pass.DailyResearchForecast));
                 }
                 if (state.Status != "STR_OUT" && !returnHome) continue;
-                if (!owner.IsPlaced || !new WorldPosition(state.Longitude, state.Latitude).IsNormalized)
-                    return "Airborne craft coordinates require a placed base and normalized positions.";
+                // The reference reads no base name and no normalization. A position the forecast cannot bound leaves the craft to the shadow;
+                // an STR_OUT craft is refused earlier by CraftMovementReason, so this is reached by a craft returning home from a site or base.
+                if (!new WorldPosition(state.Longitude, state.Latitude).IsNormalized) return ForecastLimits.RetargetingInputsUnproven;
                 work += state.Weapons.Count * 5L;
                 if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value, state.Weapons, rules, out var maximum))
@@ -184,9 +220,9 @@ internal sealed partial class CampaignWorld
         }
         state = result.State;
         if (result.MissingFuel || state.Status != "STR_READY" || !state.IsAutoPatrolling || !rule.AutoPatrol) return null;
-        if (!owner.IsPlaced || !new WorldPosition(state.Longitude, state.Latitude).IsNormalized ||
+        if (!new WorldPosition(state.Longitude, state.Latitude).IsNormalized ||
             !new WorldPosition(state.AutoPatrolLongitude, state.AutoPatrolLatitude).IsNormalized)
-            return "Auto-patrol hunting coordinates require a placed base and normalized positions.";
+            return ForecastLimits.RetargetingInputsUnproven;
         if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, rules, out var maximum)) return SpeedRangeReason;
         // The temporary destination supplies coordinates only; preflight allocates no waypoint identity.
         state = SetDestination(state, maximum, WorldTargetReference.ForWaypoint(0,

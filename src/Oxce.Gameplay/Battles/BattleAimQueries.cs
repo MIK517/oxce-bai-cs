@@ -18,8 +18,10 @@ internal readonly record struct BattleShotTarget(BattlePosition? Voxel, BattlePo
 internal sealed partial class BattleState
 {
     /// <summary>
-    /// ProjectileFlyBState::init's choice of the target voxel for a shot that is not forced: the centre of the unit on the tile (if the player's side
-    /// sees it), the first of the voxels <c>canTargetUnit</c> finds, or for a tile without a unit the voxel <c>adjustTargetVoxelFromTileType</c> picks
+    /// ProjectileFlyBState::init's choice of the target voxel for a shot that is not forced: under <c>battleRealisticAccuracy</c> the first exposed voxel
+    /// of the origin (the centre, or with <c>oxceEnableOffCentreShooting</c> the left or right when it exposes strictly more) that exposes most of the unit on the tile; under the
+    /// classic accuracy the first of the voxels <c>canTargetUnit</c> finds, from the left and right origins too when the centre finds none and the option is on; for a tile
+    /// without a unit the voxel <c>adjustTargetVoxelFromTileType</c> picks
     /// (its object, wall or floor, in that order). A forced shot (Ctrl), a launch and a panicked unit's shot aim at the middle of the tile; an arcing
     /// shot is aimed by <see cref="BattleProjectile.CalculateThrow"/>. <paramref name="origin"/> is the tile the shot starts from (the unit's, or a
     /// waypoint's), <paramref name="targetFloor"/> a launch whose last two waypoints are the same tile. The obstacles that stopped the lines are
@@ -57,9 +59,61 @@ internal sealed partial class BattleState
                 // Don't shoot at yourself but shoot at the floor.
                 return new BattleShotTarget(new BattlePosition(tileCorner.X + 8, tileCorner.Y + 8, tileCorner.Z), originVoxel, true, false);
             }
-            // Classic accuracy: the first voxel canTargetUnit finds (off-centre shooting is off).
-            var found = sight.CanTargetUnit(originVoxel, targetTile, out var scan, actor, null, isPlayer ? obstacles : null);
-            action.RelativeOrigin = BattleActionOrigin.Centre; // the normal origin
+            var found = false;
+            var scan = default(BattlePosition);
+            if (Options.RealisticAccuracy)
+            {
+                // Realistic accuracy: the first exposed voxel of the origin that exposes most of them (the centre, and with off-centre shooting the left and right when they expose more).
+                var exposed = new List<BattlePosition>();
+                var bestOrigin = BattleActionOrigin.Centre;
+                var bestOriginVoxel = originVoxel;
+                var bestCount = 0;
+                sight.CheckVoxelExposure(originVoxel, targetTile, actor, exposed, !isPlayer);
+                if (exposed.Count > 0)
+                {
+                    found = true;
+                    bestCount = exposed.Count;
+                    scan = exposed[0];
+                }
+                if (Options.OffCentreShooting)
+                {
+                    foreach (var side in SideOrigins)
+                    {
+                        exposed.Clear();
+                        action.RelativeOrigin = side;
+                        originVoxel = sight.OriginVoxel(action, origin);
+                        sight.CheckVoxelExposure(originVoxel, targetTile, actor, exposed, !isPlayer);
+                        if (exposed.Count <= bestCount) continue;
+                        found = true;
+                        bestCount = exposed.Count;
+                        bestOrigin = side;
+                        bestOriginVoxel = originVoxel;
+                        scan = exposed[0];
+                    }
+                }
+                if (found)
+                {
+                    action.RelativeOrigin = bestOrigin;
+                    originVoxel = bestOriginVoxel;
+                }
+            }
+            else
+            {
+                // Classic accuracy: the first voxel canTargetUnit finds.
+                found = sight.CanTargetUnit(originVoxel, targetTile, out scan, actor, null, isPlayer ? obstacles : null);
+                if (!found && Options.OffCentreShooting)
+                {
+                    // If it can't be targeted from the standard shooting position, try a bit left and right from the centre.
+                    foreach (var side in SideOrigins)
+                    {
+                        action.RelativeOrigin = side;
+                        originVoxel = sight.OriginVoxel(action, origin);
+                        found = sight.CanTargetUnit(originVoxel, targetTile, out scan, actor, null, isPlayer ? obstacles : null);
+                        if (found) break;
+                    }
+                }
+            }
+            if (!found) action.RelativeOrigin = BattleActionOrigin.Centre; // reset to the normal origin
             return new BattleShotTarget(found ? scan : null, originVoxel, false, false);
         }
         return new BattleShotTarget(sight.AdjustTargetVoxelFromTileType(originVoxel, targetTile, actor, isPlayer ? obstacles : null), originVoxel, false, false);
@@ -74,7 +128,7 @@ internal sealed partial class BattleState
         _ => "",
     };
 
-    private static BattleActionType AimType(BattleAimKind kind) => kind switch
+    internal static BattleActionType AimType(BattleAimKind kind) => kind switch
     {
         BattleAimKind.Throw => BattleActionType.Throw,
         BattleAimKind.AutoShot => BattleActionType.AutoShot,
@@ -227,13 +281,110 @@ internal sealed partial class BattleState
 
     private BattleAimView? AimViewOf(BattleResearchGate research, BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire)
     {
-        // (Ctrl force-fires only under Options::forceFire.)
-        forceFire &= Options.ForceFire;
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon || !Contains(target)) return null;
+        if (!ViewerKnowsTile(viewer, Map.TileIndex(target))) return null;
+        return AimAt(research, unit, weapon, kind, target, forceFire);
+    }
+
+    /// <summary>
+    /// The number <c>Map::drawTerrain</c>'s cursor shows under <c>battleRealisticAccuracy</c> (the accuracy before the table, the chance to hit): the accuracy less its dropoff by the
+    /// distance in tiles to the target's nearest voxel (a unit the player sees: from the best of the centre, left and right origins under <c>oxceEnableOffCentreShooting</c> by the
+    /// voxels exposed, else the point of the tile a shot would aim at), times the no line of sight penalty, scaled by the exposure of the target unit with the cover efficiency (not for a
+    /// shotgun, an arcing shot or a spray's: <paramref name="sprayTargeting"/>, <c>action->sprayTargeting</c>), through the hit chance table of the target's size, plus half of an excess above 100 (<c>battleRealisticImprovedAimed</c>), 0 out of range. A
+    /// shot at the shooter's own tile shows nothing: the reference's text is empty (<c>targetSelf</c>, <c>Map.cpp:1701-1705</c>), the query answers (0, 0), and a client shows no text when the
+    /// target tile is the shooter's. With Ctrl held and voxels exposed the reference shows the exposure instead ("&gt; N% &lt;", <c>Map.cpp:1691-1700</c>); the query does not report the exposure,
+    /// which is Phase 8's client (branch audit C-L2; <c>docs/phase-7-status.md</c>, "What Phase 8 inherits").
+    /// </summary>
+    private (int Accuracy, int HitChance) RealisticCursor(BattleUnit shooter, BattleItem weapon, BattleActionType type, BattlePosition target, BattleUnit? unitOnTile, BattleSight sight, int distanceSquared, bool sprayTargeting)
+    {
+        if (unitOnTile == shooter) return (0, 0);
+        var damageItem = weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.PsiAmpBattleType ? weapon : AmmoForActionType(weapon, type);
+        var disableRealistic = damageItem is { } ammo && ammo.BattleRule.Combat.ShotgunPellets != 0 && ammo.Rule.Damage.IsDirect || ArcingShot(weapon, type) || sprayTargeting;
         var targetTile = Map.TileIndex(target);
-        if (!ViewerKnowsTile(viewer, targetTile)) return null;
+        var cursor = new BattleAimAction(shooter, type, weapon, target);
+        var visible = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules);
+        var targetSize = 1;
+        var maxVoxels = 0;
+        var maxExposure = 0.0;
+        int distanceVoxels;
+        if (visible)
+        {
+            targetSize = unitOnTile!.ArmorSize;
+            var targetTileOfUnit = Map.TileIndex(unitOnTile.RequiredPosition);
+            cursor.Target = unitOnTile.RequiredPosition; // the direction of the origin is taken from it
+            var selectedOrigin = default(BattlePosition);
+            var origins = BattleSight.RealisticOrigins(Options.OffCentreShooting);
+            var exposed = new List<BattlePosition>();
+            foreach (var relative in origins)
+            {
+                exposed.Clear();
+                cursor.RelativeOrigin = relative;
+                var origin = sight.OriginVoxel(cursor);
+                var exposure = sight.CheckVoxelExposure(origin, targetTileOfUnit, shooter, exposed, false);
+                // The centre's values are kept, and better ones of a shifted origin overwrite them.
+                if (relative == BattleActionOrigin.Centre || exposed.Count > maxVoxels) (selectedOrigin, maxVoxels, maxExposure) = (origin, exposed.Count, exposure);
+            }
+            distanceVoxels = sight.DistanceToPositionPrecise(unitOnTile, selectedOrigin) - shooter.RadiusVoxels(RequiredRules);
+        }
+        else
+        {
+            cursor.Target = target;
+            var origin = sight.OriginVoxel(cursor);
+            // getOriginVoxel has moved the action's target to the tile of the centre of the unit on it (a 2x2 unit's, one tile down and across), and the reference takes its tile after that call.
+            var targetVoxel = sight.AdjustTargetVoxelFromTileType(origin, Map.TileIndex(cursor.Target), shooter);
+            // (Position::distance is a float, and the difference truncates into an int.)
+            distanceVoxels = (int)((float)Math.Sqrt(VoxelDistanceSquared(origin, targetVoxel)) - shooter.RadiusVoxels(RequiredRules));
+        }
+
+        double accuracy = FiringAccuracy(shooter, weapon, type);
+        var distanceFloat = (double)distanceVoxels / BattleGeometry.VoxelsPerTile;
+        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
+        if (distanceFloat > upperLimit) accuracy -= (distanceFloat - upperLimit) * dropoff;
+        else if (distanceFloat < lowerLimit) accuracy -= (lowerLimit - distanceFloat) * dropoff;
+        var noLosPenalty = weapon.BattleRule.Combat.NoLosAccuracyPenalty;
+        if (noLosPenalty != -1)
+        {
+            var hasLos = visible ? sight.Visible(shooter, targetTile) : sight.IsTileInLos(cursor, targetTile, false);
+            if (!hasLos) accuracy *= noLosPenalty / 100.0;
+        }
+        var sniping = Round(accuracy) > 100 ? Round((accuracy - 100) / 2) : 0;
+        var sniperShot = sniping > 0 && !disableRealistic;
+        var coverEfficiency = BattleSight.CoverEfficiencyOf(Options.RealisticCoverEfficiency);
+        if (unitOnTile is not null && maxVoxels > 0 && coverEfficiency != 0 && !disableRealistic)
+        {
+            var coefficient = coverEfficiency / 100.0;
+            accuracy = accuracy * coefficient * maxExposure + accuracy * (1.0 - coefficient);
+        }
+        var accuracyInteger = Round(accuracy);
+        var distance = Math.Max(Round(distanceFloat), 1);
+        var hitChance = HitChance(distance, accuracyInteger, RequiredRules.Campaign.Combat.HitChances(targetSize));
+        if (Options.RealisticImprovedAimed && sniperShot) hitChance += sniping;
+        if (IsOutOfRange(weapon, distanceSquared)) hitChance = 0;
+        return (accuracyInteger, hitChance);
+    }
+
+    private static readonly BattleActionOrigin[] SideOrigins = [BattleActionOrigin.Left, BattleActionOrigin.Right];
+
+    /// <summary>std::round: halves away from zero.</summary>
+    private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    private static int VoxelDistanceSquared(BattlePosition a, BattlePosition b)
+    {
+        var x = a.X - b.X;
+        var y = a.Y - b.Y;
+        var z = a.Z - b.Z;
+        return x * x + y * y + z * z;
+    }
+
+    /// <summary>
+    /// <see cref="AimViewOf"/> before the viewer's knowledge of the tile is applied (the reference's cursor reads the tile whatever the player has discovered; the query is this one
+    /// with that filter, as <c>QueryReachable</c> is <c>ReachableOf</c>'s): what aiming <paramref name="weapon"/> at <paramref name="target"/> shows.
+    /// </summary>
+    internal BattleAimView AimAt(BattleResearchGate research, BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattlePosition target, bool forceFire, bool sprayTargeting = false)
+    {
+        var targetTile = Map.TileIndex(target);
         var type = AimType(kind);
-        var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire };
+        var action = new BattleAimAction(unit, type, weapon, target) { ForceFire = forceFire && Options.ForceFire, CtrlPressed = forceFire }; // (Ctrl force-fires only under Options::forceFire)
         var cost = OwnActionCost(type, unit, weapon);
         var shortfall = cost.Shortfall();
         var canPay = shortfall == BattleActionShortfall.None;
@@ -260,6 +411,8 @@ internal sealed partial class BattleState
         var size = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? unitOnTile.ArmorSize : 1;
         // (the chance to hit replaces the accuracy only under Options::useChanceToHit, on by default)
         var hitChance = Options.UseChanceToHit ? HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size)) : accuracy;
+        // The realistic cursor (Map.cpp:1506): the number is its own (the range the view reports and the line of fire below stay the action's).
+        if (Options.RealisticAccuracy) (accuracy, hitChance) = RealisticCursor(unit, weapon, type, target, unitOnTile, sight, distanceSquared, sprayTargeting);
 
         bool lineOfFire;
         if (type == BattleActionType.Throw || ArcingShot(weapon, type))
@@ -267,7 +420,7 @@ internal sealed partial class BattleState
             // ProjectileFlyBState::init lifts a throw to the level above a tile with a terrain level of -24.
             var arcAction = action;
             if (type == BattleActionType.Throw && Map.TerrainLevel(targetTile) == -24 && target.Z + 1 < Map.Height)
-                arcAction = new BattleAimAction(unit, type, weapon, target with { Z = target.Z + 1 }) { ForceFire = forceFire };
+                arcAction = new BattleAimAction(unit, type, weapon, target with { Z = target.Z + 1 }) { ForceFire = forceFire && Options.ForceFire, CtrlPressed = forceFire };
             var projectile = new BattleProjectile(this, RequiredRules, arcAction, unit.RequiredPosition, default);
             var arc = projectile.FindArc(null, out _, out _, out _, out var forced);
             lineOfFire = forced || arc != BattleVoxelType.OutOfBounds;

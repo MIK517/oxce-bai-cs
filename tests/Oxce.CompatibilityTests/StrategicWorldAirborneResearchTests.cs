@@ -55,8 +55,39 @@ public sealed class StrategicWorldAirborneResearchTests
     public void PossibleContinuationStillRequiresSafeWaypointAndInterceptionProofs()
     {
         var content = Content(nextSpeed: -100);
-        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17)),
-            "UFO waypoint arrival requires mission simulation.");
+        // The forecast cannot tell whether the research roll interrupts the mission, so a shadow decides: where the mission
+        // goes on the arrival reads a waypoint speed the reference reads past its table for and the tick is refused with
+        // nothing changed; where it is interrupted the UFO is destroyed and the tick completes.
+        int refused = 0, completed = 0;
+        var interruptedContent = Content("CORE", nextSpeed: -100);
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var restored = CampaignState.Restore(Snapshot(content, seed), content, new SplitMix64RandomSource(seed));
+            var before = restored.Capture();
+            var advance = restored.Execute(new AdvanceCampaignTime(1));
+            if (advance.Events[^1] is CampaignActionBlocked blocked)
+            {
+                Assert.Equal("UFO waypoint arrival requires mission simulation.", blocked.Reason);
+                Assert.Equivalent(before, restored.Capture(), strict: true);
+                refused++;
+            }
+            else
+            {
+                var after = restored.Capture();
+                Assert.Equal(UfoStatus.Destroyed, after.World.Ufos[0].Status);
+                // The same tick where the interruption is certain (the forecast alone completes it) is the control.
+                var control = CampaignState.Restore(Snapshot(interruptedContent, seed), interruptedContent, new SplitMix64RandomSource(seed));
+                AdvanceUnblocked(control, 1);
+                var expected = control.Capture();
+                Assert.Equivalent(expected.World, after.World, strict: true);
+                Assert.Equivalent(expected.Bases, after.Bases, strict: true);
+                Assert.Equal(expected.RandomState, after.RandomState);
+                Assert.Equivalent(expected.NextIds, after.NextIds, strict: true);
+                Reload(content, restored, seed, "airborne-research-promoted.sav");
+                completed++;
+            }
+        }
+        Assert.True(refused > 0 && completed > 0);
         content = Content();
         var initial = Snapshot(content, 17);
         var ufo = initial.World.Ufos[0] with { Detected = true };

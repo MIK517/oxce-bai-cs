@@ -96,7 +96,7 @@ internal sealed partial class CampaignWorld
                     foreach (var craft in owner.Crafts)
                     {
                         if (!FollowsSite(craft.Logistics?.Destination, site)) continue;
-                        if (craft.Logistics is not { } state || !owner.IsPlaced)
+                        if (craft.Logistics is not { } state)
                             return "A mission site follower craft cannot return to its base.";
                         if (!CraftLogistics.TryEffectiveSpeedMaximum(
                                 rules.Crafts[craft.Rule].Value, state.Weapons, rules, out _))
@@ -237,7 +237,12 @@ internal sealed partial class CampaignWorld
         return null;
     }
 
-    private string? LateHuntingMarkerReason(string marker, CampaignTimeTrigger highest, ref long work, bool baseAllocation = false)
+    /// <summary>
+    /// A late hunting birth after a decrease of its marker's counter can draw the identity of a target born earlier in the tick
+    /// (a newborn site or base, or a craft the production completes): the tick is marked and the allocation's check decides
+    /// on a shadow (S16c, ADR 0045).
+    /// </summary>
+    private string? LateHuntingMarkerReason(string marker, CampaignTimeTrigger highest, ref long work)
     {
         const string workReason = "Mission site marker forecasts exceed the supported work limit.";
         if (PrepareBeforeHuntingSiteCounters(highest, ref work) is { } reason) return reason;
@@ -245,19 +250,17 @@ internal sealed partial class CampaignWorld
         if (work > MaximumWorldWork) return workReason;
         if (!_pass.BeforeHuntingSiteCounterForecast.Any(forecast => forecast.Change.Name == marker && !forecast.Change.Increase))
             return null;
-        var target = baseAllocation ? "base" : "site";
-        if (_pass.EarlyLiveWorldMarkers?.Contains(marker) == true)
-            return $"Late hunting {target} allocation may reuse an earlier newborn marker ID after counter decreases.";
+        if (_pass.EarlyLiveWorldMarkers?.Contains(marker) == true) return MarkSharedMarkerIdentity();
         if (ProductionCounterWorkReason(highest, ref work, workReason) is { } decreaseWork) return decreaseWork;
-        return campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1
-            ? $"Late hunting {target} allocation shares decreased marker counters with same-tick craft production." : null;
+        return campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1 ? MarkSharedMarkerIdentity() : null;
     }
 
     private string? SiteDespawnReason(RuntimeAlienDeploymentRule deployment, IReadOnlySet<string>? researchAfterGrant = null)
     {
         var rules = campaign.Content.RuntimeRules;
+        // No ordered forecast of the grant (the research forecast was left to a shadow run): the payload runs there (S16d).
         if (researchAfterGrant is null && campaign.BaseStates.Count != 0 && rules.Research.TryGet(deployment.UnlockedResearchOnDespawnId, out _))
-            return "Generated mission site research requires ordered expiry forecasts.";
+            MarkSiteResearch();
         // The despawn event's payload runs inside the half-hour level, staged (ADR 0035); only its weights are checked here.
         _ = WorldAlienMissionGeneration.Total(deployment.DespawnEvents);
         return null;
@@ -347,7 +350,7 @@ internal sealed partial class CampaignWorld
                 if (craft.Logistics is not { } state || !FollowsSite(state.Destination, site)) continue;
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var speed))
-                    throw new InvalidOperationException("Mission site follower speed changed after world preflight.");
+                    throw new UnsupportedTickException("Mission site follower speed changed after world preflight.");
                 owner.Crafts[index] = craft with { Logistics = SetDestination(state, speed, BaseReference(owner)) with { Status = state.Status } };
             }
     }

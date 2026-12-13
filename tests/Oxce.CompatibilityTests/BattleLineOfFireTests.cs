@@ -33,7 +33,7 @@ public sealed class BattleLineOfFireTests
     };
 
     /// <summary>The soldier's own gear is replaced by a GUN in the right hand (a loaded clip) and, if asked, a GRENADE in the left.</summary>
-    private static (Arena Arena, BattleItem Gun, BattleItem? Grenade) Armed(int distance = 5, string gun = "", string grenade = "", string global = "", string clip = "",
+    internal static (Arena Arena, BattleItem Gun, BattleItem? Grenade) Armed(int distance = 5, string gun = "", string grenade = "", string global = "", string clip = "",
         bool leftHand = false, string alienExtra = "", string soldierExtra = "", Func<string, string>? more = null)
     {
         var edit = Edit(gun, grenade, global, clip);
@@ -425,6 +425,19 @@ public sealed class BattleLineOfFireTests
         var (two, _, _) = Armed(gun: "maxRange: 2");
         Assert.False(BattleState.IsOutOfRange(GunItem(two), 6));
         Assert.True(BattleState.IsOutOfRange(GunItem(two), 7));
+    }
+
+    [Fact]
+    public void TheAimBehindTheQueryAnswersATileTheViewerHasNotDiscoveredAndTheQueryDoesNot()
+    {
+        var (arena, gun, _) = Armed(5, "accuracyAimed: 100\naimRange: 6\ndropoff: 10\nmaxRange: 8\ntuAimed: 30");
+        var target = new BattlePosition(15, 10, 0);
+        arena.Map.SetDiscovered(arena.Tile(15, 10, 0), Oxce.Gameplay.Contracts.BattleTilePart.Floor, false, BattleFaction.Player);
+        // The query is silent on a tile the player has not discovered; the core the oracle's record reads answers it (S19b2).
+        Assert.Null(arena.Battle.AimView(BattleResearchGate.Everything, Player, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, target, false));
+        var core = arena.Battle.AimAt(BattleResearchGate.Everything, arena.Soldier, gun, BattleAimKind.AimedShot, target, false);
+        Assert.Equal(AimAt(arena, gun, BattleAimKind.AimedShot, 15), core);
+        Assert.True(core.Accuracy > 0);
     }
 
     private static BattleItem GunItem(Arena arena) => arena.Battle.InventoryOf(arena.Soldier).Single(static item => item.ItemType == "GUN");

@@ -148,6 +148,31 @@ public sealed class ScriptEventsAndValuesTests
             diagnostic => diagnostic.Code == ScriptDiagnosticCodes.InvalidScriptValueState);
     }
 
+    [Fact]
+    public void ARuleListValueNamesItsModAndRestoresAsAnIndex()
+    {
+        var unitType = new ScriptTagTypeId(1);
+        var builder = new ScriptTagCatalogBuilder();
+        builder.AddType(new ScriptTagTypeDefinition(unitType, "BattleUnit", ushort.MaxValue));
+        builder.AddValueType("RuleList");
+        builder.AddTag(unitType, "mod", "RuleList", "mod-a.rul");
+        builder.AddTag(unitType, "other", "RuleList", "mod-a.rul");
+        builder.SetRuleListNames(["master", "extra"]);
+        var catalog = builder.Build();
+        var state = new ScriptValueState(catalog, unitType);
+        state.Set("mod", 1);
+        state.Set("other", -1);
+
+        // saveRuleList names the mod of an index; a value no mod has names none.
+        var entries = state.Capture();
+        Assert.Equal([new ScriptValueEntry("mod", "RuleList", 1, "extra"), new ScriptValueEntry("other", "RuleList", -1)], entries);
+        Assert.Equal("master", catalog.RuleListName(0));
+        Assert.Null(catalog.RuleListName(2));
+        Assert.True(ScriptValueState.TryRestore(catalog, unitType, entries, out var restored, out _));
+        Assert.Equal(1, restored!.Get("mod"));
+        Assert.Equal(-1, restored.Get("other"));
+    }
+
     private static ScriptEventMutation Event(
         ScriptEventMutationKind kind,
         string name,

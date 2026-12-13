@@ -510,7 +510,8 @@ public sealed class BattleSaveItemTests
         var item = Read("items:\n  - {id: 1, type: CLIP, tags: {ITEM_TAG: 3, GONE_TAG: 1}}\n", diagnostics).Items[0];
         Assert.Equal([new Oxce.Scripting.Globals.ScriptValueEntry("ITEM_TAG", "int", 3)], item.ScriptValues);
         Assert.Contains(diagnostics.Snapshot(), static entry => entry.Message.Contains("GONE_TAG", StringComparison.Ordinal));
-        Assert.Equal(OxceBattleSave.UnsupportedTagType("ITEM_LIST", "RuleList"), Failure(() => Read("items:\n  - {id: 1, type: CLIP, tags: {ITEM_LIST: 1}}\n")));
+        // A RuleList tag names a mod; a name no mod has is -1 (ModScriptGlobal::loadRuleList).
+        Assert.Equal([new Oxce.Scripting.Globals.ScriptValueEntry("ITEM_LIST", "RuleList", -1)], Read("items:\n  - {id: 1, type: CLIP, tags: {ITEM_LIST: NO_SUCH_MOD}}\n").Items[0].ScriptValues);
     }
 
     [Fact]

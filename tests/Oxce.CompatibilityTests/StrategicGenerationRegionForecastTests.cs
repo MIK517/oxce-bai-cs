@@ -37,4 +37,34 @@ public sealed class StrategicGenerationRegionForecastTests
         Assert.Equal("New base hunting region forecasts exceed the supported work limit.",
             Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(area, regions, ref work)).Message);
     }
+
+    [Fact]
+    public void AnAreaPastAPoleOrTheLongitudeRangeIsLocatedAmongItsFoldedAndWrappedImages()
+    {
+        TestFixtures.LoadVerifiedManifest("strategic-world-lifecycle");
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var template = content.RuntimeRules.Regions[content.RuntimeRules.Regions.GetRequired("REGION")].Value;
+        var turn = 2 * Math.PI;
+        // Past the north pole the position is folded to the far meridian: latitudes 80..90 at longitudes 180 + 8..12 degrees.
+        var far = template with { Areas = [new(Deg(188), Deg(192), Deg(80), Deg(90))] };
+        var near = template with { Areas = [new(Deg(8), Deg(12), Deg(80), Deg(90))] };
+        long work = 0;
+        var folded = WorldGenerationRegions.Candidates(new MissionArea(Deg(8), Deg(12), Deg(85), Deg(100), 0, ""),
+            [("FAR", far), ("NEAR", near), ("REST", template with { Areas = [new(0, turn, -Math.PI / 2, Math.PI / 2)] })], ref work);
+        Assert.Equal(["FAR", "NEAR", "REST"], folded.Select(candidate => candidate.Id));
+        // A longitude below zero wraps to the end of the range, and a southern fold shifts it by half a turn the other way.
+        var wrapEnd = template with { Areas = [new(Deg(350), Deg(359.9), -Math.PI / 2, Math.PI / 2)] };
+        var wrapped = WorldGenerationRegions.Candidates(new MissionArea(Deg(-8), Deg(-2), 0, 0.1, 0, ""),
+            [("END", wrapEnd), ("REST", template with { Areas = [new(0, turn, -Math.PI / 2, Math.PI / 2)] })], ref work);
+        Assert.Equal(["END"], wrapped.Select(candidate => candidate.Id));
+        var south = WorldGenerationRegions.Candidates(new MissionArea(Deg(8), Deg(12), Deg(-100), Deg(-85), 0, ""),
+            [("FAR", template with { Areas = [new(Deg(188), Deg(192), Deg(-90), Deg(-80))] }), ("REST", template with { Areas = [new(0, turn, -Math.PI / 2, Math.PI / 2)] })], ref work);
+        Assert.Equal(["FAR", "REST"], south.Select(candidate => candidate.Id));
+        // A rectangle across the seam is two pieces.
+        var seam = WorldGenerationRegions.Candidates(new MissionArea(Deg(350), Deg(370), 0, 0.1, 0, ""),
+            [("LOW", template with { Areas = [new(0, Deg(10), -0.2, 0.2)] }), ("HIGH", template with { Areas = [new(Deg(340), turn, -0.2, 0.2)] })], ref work);
+        Assert.Equal(["LOW", "HIGH"], seam.Select(candidate => candidate.Id));
+    }
+
+    private static double Deg(double degrees) => degrees * Math.PI / 180;
 }

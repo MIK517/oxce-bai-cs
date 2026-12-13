@@ -246,10 +246,8 @@ public sealed class BattleEndClientTests
     [Fact]
     public void ADebriefingTheRulesRefuseStaysOnTheBattlescapeWithTheCodeAndEveryInputTriesAgain()
     {
-        // oxceAlternateCraftEquipmentManagement would move a wounded soldier's reserved equipment off his craft, which the port does not keep.
-        var arena = BattleFinishTests.Open(adjust: WithOptions(static options => options with { AlternateCraftEquipmentManagement = true },
-            BattleFinishTests.WithLayout(BattleFinishTests.OnTheCraft())));
-        arena.Soldier.Health -= 1;
+        // A mission event that cannot run refuses the debriefing.
+        var arena = BattleFinishTests.RefusedByAnEvent();
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
         KillByXcom(arena.Alien);

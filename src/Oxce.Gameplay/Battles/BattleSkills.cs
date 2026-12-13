@@ -28,6 +28,9 @@ internal sealed partial class BattleState
     /// </summary>
     private bool SkillRuns(BattleUnit unit) => _actionSkill is { } active && active.Unit == unit;
 
+    /// <summary>The skill of the unit's action in the running command (<c>BattleAction::skillRules</c>, which the combat scripts read), or null for an action that is no skill's.</summary>
+    internal RuntimeSkillRule? ActionSkillOf(BattleUnit? unit) => _actionSkill is { } active && active.Unit == unit ? active.Skill : null;
+
     /// <summary>
     /// <c>Soldier::hasAllRequiredBonusesForSkill</c> with the menu's other tests: the soldier has every bonus the skill needs, the skill costs time units or mana, and a psi skill is there when needed.
     /// </summary>
@@ -257,21 +260,24 @@ internal sealed partial class BattleState
 
         // From here the reference's action is the skill's (btnActionMenuItemClick set its type, weapon and skill before skillUse).
         replaced = true;
-        var values = Hooks.SkillUseUnit(unit, weapon, skill, type, haveTimeUnits, new BattleSkillUseValues(true, false));
+        var revision = Revision;
+        var values = Hooks.SkillUseUnit(this, unit, weapon, skill, type, haveTimeUnits, new BattleSkillUseValues(true, false));
+        // A script that wrote the battle (a tag, the time units, a flashed message) or paid has changed it: whatever refusal is left is an answer in the event instead, as the reference's writes stand.
+        var answered = values.SpendCost || Revision != revision;
         if (values.SpendCost)
         {
             unit.SpendCost(cost);
             MarkChanged();
         }
         // A refusal that is left once a script paid is an answer that cannot undo the payment: the choice ends with the message in the event.
-        CampaignReason? Stopped(string key) => values.SpendCost ? Done(key) : BattleAttackReasons.ForMessage(key);
+        CampaignReason? Stopped(string key) => answered ? Done(key) : BattleAttackReasons.ForMessage(key);
         CampaignReason? Done(string result = "")
         {
             Events.Add(new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost, result));
             return null;
         }
 
-        if (!values.ContinueAction || type == BattleActionType.None) return message.Length != 0 && !values.SpendCost ? BattleAttackReasons.ForMessage(message) : Done();
+        if (!values.ContinueAction || type == BattleActionType.None) return message.Length != 0 && !values.SpendCost ? (answered ? Done(message) : BattleAttackReasons.ForMessage(message)) : Done();
         if (weapon is null) return Stopped(BattleSkillReasons.NeedsItem);
         var kind = SkillAimKind(type)!.Value;
         var instantGrenade = type == BattleActionType.Throw && weapon.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType;
@@ -283,7 +289,7 @@ internal sealed partial class BattleState
             if (type is not (BattleActionType.Throw or BattleActionType.Prime or BattleActionType.Unprime))
             {
                 if (CanUseWeapon(research, weapon, unit, false, type) is { Usable: false } unusable)
-                    return aiming ? AimGoesOn(unit, skill, kind, weapon, false, unusable.Message, useResult: true) : BattleAttackReasons.ForMessage(unusable.Message);
+                    return aiming ? AimGoesOn(unit, skill, kind, weapon, false, unusable.Message, useResult: true) : answered ? Done(unusable.Message) : BattleAttackReasons.ForMessage(unusable.Message);
                 useChecked = true;
             }
             // TileEngine::skillUse only sets the action's result. A medikit's and a scanner's use go on into handleAction's own branches below (nobody to treat replaces the result, a normal
@@ -294,7 +300,7 @@ internal sealed partial class BattleState
             if (!usesItem)
             {
                 if (aiming) return AimGoesOn(unit, skill, kind, weapon, false, message, useResult: false);
-                if (type is BattleActionType.Launch or BattleActionType.Hit or BattleActionType.Prime or BattleActionType.Unprime) return BattleAttackReasons.ForMessage(message);
+                if (type is BattleActionType.Launch or BattleActionType.Hit or BattleActionType.Prime or BattleActionType.Unprime) return answered ? Done(message) : BattleAttackReasons.ForMessage(message);
                 if (instantGrenade)
                 {
                     ArmInstantGrenade(weapon);
@@ -315,7 +321,7 @@ internal sealed partial class BattleState
             }
             // A result the skill's check left (a script paid) is only shown by handleNonTargetAction.
             if (message.Length != 0) return Stopped(message);
-            return RunSkillPriming(unit, weapon, skill, type == BattleActionType.Prime, fuse, values.SpendCost);
+            return RunSkillPriming(unit, weapon, skill, type == BattleActionType.Prime, fuse, values.SpendCost, answered);
         }
 
         // handleAction: the research and the use checks come first (a throw is exempt).
@@ -332,7 +338,7 @@ internal sealed partial class BattleState
                 var before = Events.Count;
                 var done = RunSkillAction(unit, skill, () => UseItemAction(research, unit.Id, weapon.Id, default));
                 if (done is null) Events.Insert(before, new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
-                return done is { TextKey.Length: > 0 } stopped && values.SpendCost ? Done(stopped.TextKey) : done;
+                return done is { TextKey.Length: > 0 } stopped && answered ? Done(stopped.TextKey) : done;
             }
             // With an aim in progress targeting is still set: the screen opens (handleAction uses the item) and the aim goes on as one of the use kind, whose click only turns the unit. A use that
             // ended with a result (nobody to treat, a scanner that cannot be paid) leaves the same aim with the result: one choice, one event.
@@ -349,7 +355,7 @@ internal sealed partial class BattleState
             // The launch's own check, with the skill's cost and the time units left after the script. With an aim in progress the launch aim goes on with the result.
             var unready = RunSkillAction(unit, skill, () => LaunchPrecheck(unit, weapon));
             if (unready is not null && aiming && unready.TextKey is { Length: > 0 } key) return AimGoesOn(unit, skill, kind, weapon, values.SpendCost, key, useResult: false);
-            if (unready is not null) return values.SpendCost ? Done() : unready;
+            if (unready is not null) return answered ? Done() : unready;
         }
         // handleAction's BA_HIT branch only checks and pops: the time units, then a unit in the facing direction or a part of the terrain to strike (else STR_THERE_IS_NO_ONE_THERE, and the action
         // becomes none). With an aim in progress (targeting still set) nothing strikes and the aim goes on as a hit one whose click only turns the unit.
@@ -375,7 +381,7 @@ internal sealed partial class BattleState
     /// <paramref name="fuse"/> (the value the action last held; -1 primes nothing, as <c>_currentAction.value &gt; -1</c> asks) or cleared, the unit's light moves and the sight around it is updated.
     /// The weapon's own offers and <c>canUseWeapon</c> are not asked (the menu returned before <c>handleAction</c>). A time unit shortfall is the action's result: a refusal while nothing was spent.
     /// </summary>
-    private CampaignReason? RunSkillPriming(BattleUnit unit, BattleItem weapon, RuntimeSkillRule skill, bool prime, int fuse, bool spentByScript)
+    private CampaignReason? RunSkillPriming(BattleUnit unit, BattleItem weapon, RuntimeSkillRule skill, bool prime, int fuse, bool spentByScript, bool changedBattle)
     {
         CampaignReason? Done(string result = "")
         {
@@ -386,7 +392,7 @@ internal sealed partial class BattleState
         var cost = BattleActionCost.For(RequiredRules, prime ? BattleActionType.Prime : BattleActionType.Unprime, unit, weapon, skill);
         // Without a script's payment the same cost was tested by the caller and a shortfall ended there, so only the script's payment can leave one here (the refusal arm is defensive).
         if (cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None)
-            return spentByScript ? Done(ShortfallMessage(shortfall)) : BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+            return changedBattle ? Done(ShortfallMessage(shortfall)) : BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
         unit.SpendCost(cost);
         weapon.SetFuseTimer(prime ? fuse : -1, weapon.BattleRule);
         var position = unit.RequiredPosition;

@@ -771,6 +771,31 @@ steps only, so it says little there. Paths of 11 to 14 steps on the 40x40 to 60x
 and about 0.7 to 1.1 s on the 8-level Rosigma maps in a Debug build; **the Rosigma figure is `RecalculateFov` called directly: the port does not run it on loading those battles (their visibility script is refused,
 branch 8), so it is a cost branch 8 will add, not one measured at a load.** For the other battles it runs once per load (`recalculateFOV`); a walk's own field of view is the sector around the unit. **But each `WalkUnit` and `MoveUnitUpDown` on a battle with terrain files also restores a trial copy of the battle first (`CampaignBattles.TrialRefusal`), and that restore rebuilds the map and runs a full lighting calculation and `RecalculateFov` again, so a walk command costs about one of these figures (11 to 255 ms on the 4-level maps in Debug) on top of the walk itself. The walk command's total was not measured.** A Release build was not measured. (S11 deleted that per-command copy; see the next section for the cost it had and what stays.)
 
+## Generated deployments at their first player turn (branch 8 S19e2, 2026-12-11)
+
+The same quantities as the table above, measured by `PrivateBattleDeploymentSaveTests.EachDeploymentsFirstTurnCostIsMeasured` on the eight deployments the port generates from the corpus campaigns (the UFO farm
+landing, the TFTD island and port terror sites, Rosigma's terror site and `customUfo` landing, the three base defenses), at the first player turn (briefing and inventory passed), run alone, Debug build,
+recorded in `artifacts/private-battle-acceptance-timings.json` under `deployment/<name>`. Microseconds except the field of view (ms). The first eight rows are the run of 2026-12-11 21:08, the S19f rows of 2026-12-12 (a heavier machine load) (the test fails when the artifact was not written by its own run).
+
+| Deployment | Map | Units | Path steps | QueryPath (us) | QueryReachable (us) | RecalculateFov (ms) | QueryLevel (us) |
+|---|---|---|---|---|---|---|---|
+| Rosigma base defense | 60x60x4 | 41 | 14 | 6,701 | 7,916 | 185.1 | 931 |
+| Rosigma `customUfo` landing | 40x40x9 | 27 | 13 | 2,343 | 3,707 | 241.9 | 315 |
+| Rosigma terror site | 60x60x8 | 44 | 12 | 2,988 | 4,366 | 301.4 | 552 |
+| TFTD base defense | 60x60x4 | 33 | 13 | 143 | 3,058 | 51.3 | 950 |
+| TFTD island terror site | 50x50x4 | 41 | 12 | 2,482 | 4,726 | 98.5 | 627 |
+| TFTD port terror site | 50x50x4 | 38 | 13 | 3,624 | 5,513 | 83.1 | 603 |
+| UFO base defense | 60x60x2 | 18 | 8 | 1,032 | 2,358 | 17.9 | 1,044 |
+| UFO farm landing | 40x40x4 | 12 | 12 | 3,070 | 4,964 | 41.4 | 479 |
+| TFTD alien base assault (S19f) | 60x60x4 | 44 | 12 | 2,397 | 5,233 | 131.1 | 559 |
+| TFTD sunk UFO landing (S19f) | 50x50x4 | 15 | 12 | 2,092 | 4,147 | 25.3 | 403 |
+| T'leth (S19f) | 60x60x2 | 28 | 6 | 66 | 3,232 | 39.0 | 1,086 |
+| UFO alien base assault (S19f) | 50x50x2 | 25 | 7 | 1,007 | 3,067 | 44.0 | 387 |
+| Cydonia (S19f) | 50x50x4 | 24 | 12 | 3,203 | 5,182 | 66.0 | 377 |
+
+None is above the corpus battles' figures by more than their map's size explains: the largest map (Rosigma's 60x60x8 terror site, 28,800 tiles) takes 0.30 s for a whole field of view, the Rosigma saves' own
+direct call 0.7 to 1.1 s above (those ran on a busier machine). The save and reload of these battles before the briefing and over their turns is the acceptance's (`PrivateBattleGenerationTests` plays the corpus campaigns' landings, terror sites and staged base attacks with a reload after each turn); the oracle tests load each deployment's first-turn save in the reference.
+
 ## Battle attack and explosion commands (branch 5 S11, 2026-11-15)
 
 Measured by the acceptance tests (`BattleAcceptanceCombat`, called from `PrivateBattleGenerationTests` after the first turn of each played battle and from `PrivateBattleSaveTests` on each loaded
@@ -798,6 +823,8 @@ the second table.
 | UFO `battlescape 2.sav` | 40x40x4 | 15 | 245 | 9,265 | 38,595 | 108,119 |
 | UFO `battlescape.sav` | 40x40x4 | 15 | 213 | 6,548 | 26,669 | 94,807 |
 
+*(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
+
 Release build (the same runs):
 
 | Battle or save | Shot (us) | Throw (us) | Explosion (us) | Battle copy (us) |
@@ -812,11 +839,13 @@ Release build (the same runs):
 | UFO `_autobattle_.asav` | 187 | 9,411 | 40,696 | 48,027 |
 | UFO `battlescape.sav` | 154 | 1,874 | 8,001 | 28,755 |
 
+*(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
+
 Without the copy an attack is cheap: a shot costs 0.2 to 17 ms in Debug and an explosion with its casualties and falls 27 to 62 ms. **Until S11 every walk, kneel, attack, throw, launch and priming first restored a
 copy of the battle and ran the command on it** (`BattleRuntime.RunOnTrialCopy`): in the first run of this table the same shots cost 95 to 363 ms in Debug, so the copy was most of a command's cost. S11 deleted that
 copy (see the status record: no state refuses after it has changed something). What stays is the copy at the briefing, which runs once per battle: `CampaignBattles.TrialSpawnRefusal` (only for a battle with primed items
 that spawn; it refuses with `battle.no-live-aliens` or a spawned unit's script code). `TrialFirstTurnRefusal` is deleted too. A restore of the battle costs 95 to 453 ms in Debug (16 to 52 ms in Release, 49 ms on the largest map, Rosigma). The Rosigma copy is a restore with no field of view (the
-port does not run it on loading those battles, branch 8), so it is a floor for what branch 8 adds. **The attack and explosion costs on the largest map (Rosigma, 60x60x8) are not measured**: its soldiers' commands are refused (the visibility script, branch 8), so the acceptance cannot run an attack there; branch 8 measures them when it lifts that refusal. Each figure is one run, with one sample per grenade, so the Release explosion of the first UFO save being slower than
+port does not run it on loading those battles, branch 8), so it is a floor for what branch 8 adds. **The attack and explosion costs on the largest map (Rosigma, 60x60x8) are not measured**: its soldiers' commands are refused (the visibility script, branch 8), so the acceptance cannot run an attack there; branch 8 measures them when it lifts that refusal. Each figure is one run, with one sample per grenade, so the Release explosion of the first UFO save being slower than *(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
 its Debug run is the noise of different landing tiles; the tables are for the order of magnitude.
 
 ## Battle sight with a visibility script (branch 6 S8, 2026-11-21)
@@ -842,7 +871,9 @@ Measured by the acceptance tests (`BattleAcceptanceTurns`, called from `PrivateB
 | UFO `battlescape 2.sav` | 40x40x4 | 15 | 6 | 4 | 26,818 / 26,818 / 44,692 | 930 / 930 / 1,017 |
 | UFO `battlescape.sav` | 40x40x4 | 15 | 7 | 4 | 22,904 / 18,567 / 22,904 | 677 / 726 / 816 |
 
-An AI turn costs 0.7 to 11 seconds in Release (the slowest turns of the maps with 19 or more aliens are 5 to 11 seconds) and 2 to 128 seconds in Debug (a Debug figure moves by a half between runs when the run shares the machine with another); with four to seven aliens on a 40x40 map it is 0.7 to 1.3 seconds in Release. The 0.1 second of TFTD `battlescape 1.sav` is not an AI turn: its nine X-COM units are dead when the turn ends, so the end check finishes the battle before the aliens think. **This is a cost a player waits for on every end turn.** **Where it goes (the branch audit's profile, 2026-11-30):** a stopwatch inside the functions of the slowest Release turn of the private active-battle saves (8.7 s in the profiling run, 8.1 s in the table's; 130 brutal thinks, each scoring every tile its alien can reach) split the time as follows (inclusive, so the parts nest): the whole-map search `FindReachableNodes` 28% (2,073 searches of about 1.2 ms), `TileEngine::visibleTilesFrom` for the peeks 26% (29,917 calls of about 76 microseconds, one cone of lines each), the cross-vision count of each node's path (the enemy's visible-tile list walked for each tile of the path of each node, as the reference does) 8%, `hasTileSight` 6% (1.7 million calls) and the `getReachableBy` maps 18% with their searches. So the allocation residual is not the cost; the cost is the algorithm, which is the reference's (the original thinks one unit a timer tick and keeps drawing). Two changes that keep the behaviour were made: the whole-map search keeps its open set and visited list and sorts its nodes by a numeric key instead of LINQ (`OrderBy().ThenBy().Select().ToArray()`), and the cross-vision count reads a count of each enemy's visible tiles built once a think instead of walking the list; together they took the 36 AI turns of that run from 47.6 s to 44.8 s (6%). Cutting the turn to a frame needs a different approach (a cache of `visibleTilesFrom` per position and direction, a smaller search, or running the think off the frame loop) and no branch or ADR owns it (see [performance-targets.md](performance-targets.md#battle-ai-turns)). The first turn is the slowest where the aliens have not met X-COM and every alien's reach is whole (the base defense's 148 s Debug first turn, 25 aliens, falls to a median of 14 s), and the later turns cost less as the aliens' knowledge narrows the search and as units die. The three Rosigma saves stop at the first end turn with `battle.combat-script-unsupported` (a skill's or hit script of the battle that the host has not bound, branch 8's); their AI turn on the largest map is not measured, and branch 8 measures it when it lifts that refusal. The three generated Rosigma battles stay refused at the briefing (`battle.new-turn-script-unsupported`). The table is one run of the whole acceptance for each build, so its order of magnitude is what it says (a run that shares the machine with another test run moves a time by a third; both columns are of the one run whose artifact, `private-battle-acceptance-turn-timings.json`, holds each battle's Debug and Release rows, taken after the audit's fixes, with the reloads at every turn whose forgotten caches make a turn after a reload a little dearer; the cross-vision count then kept a sparse count per enemy where it first built a map-sized one, which the table does not measure); the 25 aliens of the base defense are why its Debug first turn is the slowest.
+*(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
+
+An AI turn costs 0.7 to 11 seconds in Release (the slowest turns of the maps with 19 or more aliens are 5 to 11 seconds) and 2 to 128 seconds in Debug (a Debug figure moves by a half between runs when the run shares the machine with another); with four to seven aliens on a 40x40 map it is 0.7 to 1.3 seconds in Release. The 0.1 second of TFTD `battlescape 1.sav` is not an AI turn: its nine X-COM units are dead when the turn ends, so the end check finishes the battle before the aliens think. **This is a cost a player waits for on every end turn.** **Where it goes (the branch audit's profile, 2026-11-30):** a stopwatch inside the functions of the slowest Release turn of the private active-battle saves (8.7 s in the profiling run, 8.1 s in the table's; 130 brutal thinks, each scoring every tile its alien can reach) split the time as follows (inclusive, so the parts nest): the whole-map search `FindReachableNodes` 28% (2,073 searches of about 1.2 ms), `TileEngine::visibleTilesFrom` for the peeks 26% (29,917 calls of about 76 microseconds, one cone of lines each), the cross-vision count of each node's path (the enemy's visible-tile list walked for each tile of the path of each node, as the reference does) 8%, `hasTileSight` 6% (1.7 million calls) and the `getReachableBy` maps 18% with their searches. So the allocation residual is not the cost; the cost is the algorithm, which is the reference's (the original thinks one unit a timer tick and keeps drawing). Two changes that keep the behaviour were made: the whole-map search keeps its open set and visited list and sorts its nodes by a numeric key instead of LINQ (`OrderBy().ThenBy().Select().ToArray()`), and the cross-vision count reads a count of each enemy's visible tiles built once a think instead of walking the list; together they took the 36 AI turns of that run from 47.6 s to 44.8 s (6%). Cutting the turn to a frame needs a different approach (a cache of `visibleTilesFrom` per position and direction, a smaller search, or running the think off the frame loop) and no branch or ADR owns it (see [performance-targets.md](performance-targets.md#battle-ai-turns)). The first turn is the slowest where the aliens have not met X-COM and every alien's reach is whole (the base defense's 148 s Debug first turn, 25 aliens, falls to a median of 14 s), and the later turns cost less as the aliens' knowledge narrows the search and as units die. The Rosigma saves play their end turns now that the creation scripts are bound (S9) and stop at `battle.return-from-mission-script-unsupported` (S10's); their AI turn on the largest map is not measured, and S11 owns the measurement. The three generated Rosigma battles stay refused at the briefing with the same refusal. The table is one run of the whole acceptance for each build, so its order of magnitude is what it says (a run that shares the machine with another test run moves a time by a third; both columns are of the one run whose artifact, `private-battle-acceptance-turn-timings.json`, holds each battle's Debug and Release rows, taken after the audit's fixes, with the reloads at every turn whose forgotten caches make a turn after a reload a little dearer; the cross-vision count then kept a sparse count per enemy where it first built a map-sized one, which the table does not measure); the 25 aliens of the base defense are why its Debug first turn is the slowest. *(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
 
 ## Battle end: FinishBattle and the next stage (branch 7 S11, 2026-12-05)
 
@@ -863,6 +894,51 @@ Measured by the acceptance tests (`BattleAcceptanceFinish`, called at the end of
 | TFTD `battlescape 1.sav` | 50x50x4 | 45 | 2.8 | 1.2 |
 | TFTD `battlescape 2.sav` | 50x50x4 | 45 | 2.6 | 0.6 |
 
-The first command of a process pays the jitting (the farm landing's Release figure is the first call of its run); a debriefing costs under a tenth of a second, far below a frame budget it never has to meet (it runs once per mission). The Rosigma saves and battles are not finishable (branch 8's scripts).
+The first command of a process pays the jitting (the farm landing's Release figure is the first call of its run); a debriefing costs under a tenth of a second, far below a frame budget it never has to meet (it runs once per mission). The Rosigma saves and battles are not finishable (branch 8's scripts). *(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
 
 The next stage is made twice, a trial and then for real (S8b), and both are timed the same way, the trial with the copy of the battle it is made on. Cydonia's final assault generated from the corpus' files on a 50x50x4 map: the trial costs 88 ms in Debug (41 ms in Release); the whole `FinishBattle` into the stage (trial, the stage made again, adoption) 396 ms in Debug (57 ms in Release). On the public test rules (20x20x2) the figures are 44 and 100 ms in Debug (26 and 41 ms in Release). A stage change happens once per multi-stage mission, so the trial's copy and stream were not handed to `Adopt`.
+
+## Rosigma's largest map with its scripts on (branch 8 S11, 2026-12-06)
+
+Release build, one machine, from the acceptance run of `PrivateBattleSaveTests` (recorded in `artifacts/private-battle-acceptance-timings.json`, `-attack-timings.json`, `-turn-timings.json`, `-finish-timings.json` and `private-battle-script-family-timings.json`). The three Rosigma active-battle saves are 60x60x8 (28,800 tiles) with 47 to 49 units; every script family is on (visibility, combat, heal and skill, new turn, creation, soldier bonuses, return from mission).
+
+| Cost | `_autobattle_.asav` | `battlescape 1.sav` | `battlescape 2.sav` |
+|---|---:|---:|---:|
+| Whole field of view at the load, visibility script on (ms) | 104.9 | 104.4 | 69.7 |
+| One unit's reachable query (ms) | 0.66 | 0.60 | 0.42 |
+| A level's tile query (ms) | 0.23 | 0.23 | 0.25 |
+| A grenade throw, command (ms, 2 / 2 / 5 samples) | 22.0 | 21.5 | 36.0 |
+| A snap or aimed shot, command (ms, 4 samples) | no shooter | no shooter | 4.9 |
+| An explosion's own command | no sample | no sample | no sample |
+| An AI turn, the whole `EndTurn` (s, first / median / slowest of 4) | 85.6 / 67.2 / 85.6 | 84.2 / 66.8 / 84.2 | 49.1 / 71.2 / 84.0 |
+| `FinishBattle` after the abort, with the return-from-mission scripts (ms) | 13.8 | 4.0 | 6.5 |
+
+Where a shot or a blast has no sample the soldiers of that save hold no weapon the acceptance can fire or no grenade that explodes inside its ten turns; the grenade's throw is the explosion's launch (its detonation is the same code `BattleExplosionTests` times on the smaller maps). **An AI turn on this map costs 30 to 86 seconds in Release (23 aliens, the brutal AI of the option's default, each scoring every tile it can reach on 28,800 tiles); this is the cost the player waits for on every end turn and it is the branch's largest figure.** It is of the same cause as the smaller maps' AI turns (the whole-map search of `AIModule`, see "Battle AI turns") times the map, with the scripts' share small (below).
+
+Each script family on the same battle (`battlescape 1.sav`, 47 units, 228 items), the median of seven rounds over every unit or item, microseconds per call (`EachRosigmaScriptFamilyRunsOnTheLargestMapAndItsCostIsRecorded`):
+
+| Family | Calls per round | Per call (us) | One whole round (ms) |
+|---|---:|---:|---:|
+| `newTurnUnit` (every unit's armor) | 47 | 208.3 | 9.8 |
+| `newTurnItem` (every item's rules) | 228 | 48.7 | 11.1 |
+| `createUnit` (every unit's armor) | 47 | 90.9 | 4.3 |
+| `createItem` (every item's rules) | 228 | 48.5 | 11.0 |
+| `applySoldierBonuses` (soldiers only) | soldiers | 0.1 | below 0.1 |
+| `healUnit` (one medikit use on each unit) | 47 | 27.6 | 1.3 |
+| `skillUseUnit` (each skill's own script) | the skills | 35.4 | below 0.1 |
+| Whole-map field of view with the visibility script (ms) | 1 | 162.7 ms | 162.7 |
+
+A new turn runs `newTurnUnit` and `newTurnItem` once for each unit and item still in play, so a turn's scripts cost about 20 ms of the 30-86 second AI turn, a creation pass about 15 ms; the scripts are not where the time goes. The field of view with the visibility script on is 70 to 160 ms for the whole map at a load (it also runs after each move at a smaller radius).
+
+## The private acceptance battles, one class each (2026-12-07)
+
+Since S11 the private acceptance plays Rosigma's battles through, and the compatibility suite in Release with the server GC took 2,790 s, of which the last
+35 minutes ran on about three of the sixteen threads: the battles were played one after another inside four classes (an xUnit class is a collection, whose
+tests run in sequence), `PrivateBattleSaveTests`' one test playing the eight active-battle saves in a row (1,841 s) and `PrivateBattleGenerationTests`'
+six tests the eleven generated battles (2,550 s). Each played battle is now a class of its own (`PrivateBattleSavePlayTests`' eight classes,
+`PrivateBattleGenerationStagedTests`' eight, `PrivateBattleGenerationRosigmaEarlyTests` and `PrivateBattleOutcomeAcceptanceRosigmaTests`) with the same
+assertions, scenarios, saves and turns, each loading its family's content afresh; a test in the original class checks that the classes cover every staged
+battle and every corpus save. Run beside the other classes (in their own process, all started at once), the slow classes took 1,252-1,343 s and the rest of the suite 504-688 s, so the
+suite's wall is its longest battle: Rosigma's `Early.sav` base defense (60x60x4, 31 AI units, 9 turns each played twice for the reload check, 920 s of AI turns alone).
+**The timings these classes record (the turn, attack, finish and script-family artifacts above) are measured with the other battles running beside them on
+the same machine**, which slows a turn by about 5% to 60% against a run of the class alone (Rosigma's `Middle.sav` landing 101 s to 160 s, the `_autobattle_.asav` save 208 s to 281 s, the `Early.sav` base defense 460 s to 577 s, the others 4% to 12%); their order of magnitude is what they say.

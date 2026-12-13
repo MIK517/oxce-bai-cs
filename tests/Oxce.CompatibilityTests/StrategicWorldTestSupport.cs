@@ -11,6 +11,26 @@ namespace Oxce.CompatibilityTests;
 /// <summary>Shared setup and assertions for the strategic-world compatibility tests.</summary>
 internal static class StrategicWorldTestSupport
 {
+    /// <summary>Every unit draw is the same value, so a birth inside a rectangle lands at a known interpolation of it.</summary>
+    public sealed class FixedUnitRandom(double unit) : IStatefulRandomSource
+    {
+        public ulong State { get; private set; }
+        public void Restore(ulong state) => State = state;
+        public int NextExclusive(int maximum) { State++; return 0; }
+        public uint NextUInt32() { State++; return 0; }
+        public ulong NextUInt64() { State++; return 0; }
+        public int NextInclusive(int minimum, int maximum) { State++; return minimum; }
+        public double NextUnit() { State++; return unit; }
+    }
+
+    /// <summary>A birth drawn past a pole is folded as Target::setLatitude does: to the other side of the meridian.</summary>
+    public static void AssertFoldedPastThePole(double longitude, double latitude, double drawnLongitudeDegrees, double drawnLatitudeDegrees)
+    {
+        Assert.InRange(drawnLatitudeDegrees, 90.0001, 180);
+        Assert.Equal((180 - drawnLatitudeDegrees) * Math.PI / 180, latitude, 9);
+        Assert.Equal(((drawnLongitudeDegrees + 180) % 360) * Math.PI / 180, longitude, 9);
+    }
+
     /// <summary>Executes one native-backed read script in either detection caller across reload.</summary>
     public static void AssertDetectionReadScript(string code, bool fromCraft, string extraRules = "")
     {
@@ -152,6 +172,39 @@ internal static class StrategicWorldTestSupport
     /// Branch 5 S4: the tick where a craft and a UFO meet runs and opens an interception, which pauses
     /// time. This replaces the earlier atomic interception guard at the same tick.
     /// </summary>
+    /// <summary>
+    /// The control of a promoted wave (S15e): a tick the forecast proves plays the same on a shadow as in place. One campaign
+    /// is restored with a capability that marks every tick, the other plain; after each tick their captures are equal.
+    /// </summary>
+    public static void AssertShadowPlaysLikeThePlainTick(RuntimeContent content, CampaignSnapshot snapshot, ulong seed, int ticks)
+    {
+        var previous = CampaignState.TestCapabilities.Value;
+        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
+            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
+        CampaignState forced;
+        try { forced = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed)); }
+        finally { CampaignState.TestCapabilities.Value = previous; }
+        var plain = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            var promoted = CampaignState.PromotedTicks;
+            plain.Execute(new AdvanceCampaignTime(1));
+            Assert.Equal(promoted, CampaignState.PromotedTicks);
+            forced.Execute(new AdvanceCampaignTime(1));
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equivalent(plain.Capture(), forced.Capture(), strict: true);
+        }
+    }
+
+    /// <summary>The tick plays on a shadow (one promoted tick, S15e) and ends by starting an interception.</summary>
+    public static InterceptionStarted AssertPromotedInterceptionStarts(CampaignState campaign, bool? ufoAttacking = null)
+    {
+        var promoted = CampaignState.PromotedTicks;
+        var started = AssertInterceptionStarts(campaign, ufoAttacking);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        return started;
+    }
+
     public static InterceptionStarted AssertInterceptionStarts(CampaignState campaign, bool? ufoAttacking = null)
     {
         var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -216,6 +269,107 @@ internal static class StrategicWorldTestSupport
         Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(reason, Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
+    /// <summary>
+    /// Asserts that the next tick, which a forecast could not prove once (S14), runs on a shadow and is adopted: it advances,
+    /// nothing blocks it, and the adopted campaign captures and restores to the same state (a shadow adoption that dropped
+    /// or invented state would not survive the round trip). The control run strips what marks the tick (the hunters, or what
+    /// <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores.
+    /// </summary>
+    public static IReadOnlyList<ICampaignEvent> AssertTimePromoted(CampaignState campaign,
+        Func<CampaignSnapshot, CampaignSnapshot>? withoutMark = null, bool controlAlsoMarked = false)
+    {
+        var promoted = CampaignState.PromotedTicks;
+        var before = campaign.Capture();
+        // The control: the same tick with no hunter, which needs no retargeting inputs, so the tick is not marked and runs
+        // plainly. What the production and the stocks did must be the same whether or not a hunter marked the tick.
+        var control = CampaignState.Restore(withoutMark is not null ? withoutMark(before) : before with
+        {
+            World = before.World with { Ufos = [.. before.World.Ufos.Select(static ufo => ufo with { HunterKiller = false, Hunting = false })] },
+        }, campaign.Content, new SplitMix64RandomSource(1));
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        var plain = CampaignState.PromotedTicks;
+        control.Execute(new AdvanceCampaignTime(1));
+        // (A scripted sale marks the tick whether or not a hunter is there: its control is promoted too.)
+        Assert.Equal(controlAlsoMarked ? plain + 1 : plain, CampaignState.PromotedTicks);
+        var expected = control.Capture();
+        var adopted = campaign.Capture();
+        Assert.Equivalent(expected.Funds, adopted.Funds, strict: true);
+        Assert.Equivalent(expected.Incomes, adopted.Incomes, strict: true);
+        Assert.Equivalent(expected.Expenditures, adopted.Expenditures, strict: true);
+        Assert.Equivalent(expected.ResearchScores, adopted.ResearchScores, strict: true);
+        Assert.Equivalent(expected.CompletedResearch, adopted.CompletedResearch, strict: true);
+        Assert.Equivalent(expected.Bases.Select(static b => (b.Items, b.Transfers, b.Productions, b.Research)),
+            adopted.Bases.Select(static b => (b.Items, b.Transfers, b.Productions, b.Research)), strict: true);
+        var restored = CampaignState.Restore(adopted, campaign.Content, new SplitMix64RandomSource(1));
+        Assert.Equivalent(adopted, restored.Capture(), strict: true);
+        return result.Events;
+    }
+
+    /// <summary>
+    /// Asserts that the next tick, whose newborn waves or escorts a forecast cannot follow (S15e), runs on a shadow and is adopted:
+    /// it advances, nothing blocks it, the adopted campaign restores to the same state, and a tick later it plays like the
+    /// restored copy. The shadow's execution is the same code the plain ticks run, so the tick is judged by its round trip.
+    /// </summary>
+    public static IReadOnlyList<ICampaignEvent> AssertWaveTickPromoted(CampaignState campaign)
+    {
+        var promoted = CampaignState.PromotedTicks;
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        var adopted = campaign.Capture();
+        var restored = CampaignState.Restore(adopted, campaign.Content, new SplitMix64RandomSource(1));
+        Assert.Equivalent(adopted, restored.Capture(), strict: true);
+        var next = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        var nextRestored = restored.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(next.Select(static e => e.GetType()), nextRestored.Select(static e => e.GetType()));
+        Assert.Equivalent(campaign.Capture(), restored.Capture(), strict: true);
+        return result.Events;
+    }
+
+    /// <summary>
+    /// A tick whose daily research may or may not delete an alien base that a craft follows runs on a shadow (S17a). For each of
+    /// 48 seeds the promoted tick is judged by its outcome: it advances as a promoted tick, reloads to the same state, and equals the
+    /// same tick of a control whose research outcome is certain (the base code "CORE" always deletes, "" never does), which the
+    /// forecast proves without a shadow. Both outcomes must occur, so a shadow that skipped the deletion of the followers, or the
+    /// fuel, speed or escort result that follows from it, fails against the control of the outcome that happened.
+    /// </summary>
+    public static void AssertUncertainDeletionMatchesCertainOutcomes(CampaignSnapshot initial, Func<string, RuntimeContent> content,
+        bool checkDestination = true)
+    {
+        var uncertain = content("BONUS");
+        var controls = new Dictionary<bool, RuntimeContent> { [true] = content("CORE"), [false] = content("") };
+        HashSet<bool> outcomes = [];
+        for (ulong seed = 1; seed <= 48; seed++)
+        {
+            var snapshot = initial with { RandomState = seed };
+            var promoted = CampaignState.PromotedTicks;
+            var campaign = CampaignState.Restore(snapshot, uncertain, new SplitMix64RandomSource(seed));
+            var result = campaign.Execute(new AdvanceCampaignTime(1));
+            Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+            var after = campaign.Capture();
+            var deleted = after.CompletedResearch.Contains("BONUS");
+            outcomes.Add(deleted);
+            // Target::~Target returns every follower of a deleted base to its own base; a surviving base keeps its followers (a craft that arrives in the tick has no destination). A craft whose low fuel sends it home in either outcome
+            // (checkDestination false) is judged by the control alone.
+            var followers = snapshot.Bases.SelectMany(static b => b.Crafts).Where(static c => c.Logistics?.Destination?.Kind == WorldTargetKind.AlienBase)
+                .Select(static c => c.Id).ToArray();
+            Assert.NotEmpty(followers);
+            foreach (var id in checkDestination ? followers : [])
+                Assert.Equal(!deleted, after.Bases.SelectMany(static b => b.Crafts).Single(c => c.Id == id).Logistics!.Destination?.Kind
+                    == WorldTargetKind.AlienBase);
+            var control = CampaignState.Restore(snapshot, controls[deleted], new SplitMix64RandomSource(seed));
+            AdvanceUnblocked(control, 1);
+            Assert.Equivalent(control.Capture(), after, strict: true);
+            Assert.Equivalent(after, CampaignState.Restore(after, uncertain, new SplitMix64RandomSource(seed)).Capture(), strict: true);
+        }
+        Assert.Equal(2, outcomes.Count);
     }
 
     /// <summary>Saves, reloads and asserts that the loaded campaign is equivalent.</summary>

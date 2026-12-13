@@ -281,7 +281,7 @@ public static class ResourceDescriptorResolver
         return new ResourceResolutionResult(
             new ResolvedResourceCatalog(generation, descriptors, resourceIndexes.Values,
                 allocations.ToDictionary(static pair => pair.Key, static pair => pair.Value.Offset, StringComparer.Ordinal),
-                sharedSounds),
+                sharedSounds, sharedSprites),
             Array.AsReadOnly(issues.ToArray()));
 
         ModAllocation Allocation(string modId, RuleOperationSource source, string ownerId)

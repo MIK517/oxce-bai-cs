@@ -535,8 +535,7 @@ public sealed partial class StrategicWorldHuntingTests
                 Productions = [new("RANDOM_COUNTER_BIRTH", 1, 0, 1, false, false, false, new Dictionary<string, int>())]
             }]
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Craft production requires daily research identity forecasts.");
+        AssertTimePromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
 
     [Theory]
@@ -1699,7 +1698,7 @@ public sealed partial class StrategicWorldHuntingTests
                 var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "ammo-fuel-before.sav");
                 if (row[11].GetInt32() != 0 && row[3].GetInt32() == 1)
                 {
-                    AssertTimeBlocked(campaign, "UFO retargeting requires stochastic craft ammunition stock forecasts.");
+                    AssertTimePromoted(campaign);
                     continue;
                 }
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -2800,7 +2799,7 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void MixedFutureProductionCannotUseIncompleteIdentityForecasts()
+    public void MixedFutureProductionRunsOnAShadowAndStopsAtTheTransferIdentityRange()
     {
         var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_UNFORECAST_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
         var initial = HuntingSnapshot(content).WithCraft("SHIP", craft => craft with
@@ -2829,8 +2828,31 @@ public sealed partial class StrategicWorldHuntingTests
                     new("MIXED_FIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
             }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Production arrivals require other production effect forecasts.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exhaust the transfer identity range.");
+    }
+
+    [Fact]
+    public void ItemArrivalsOfAnUnhuntedTickAreBoundedByTheTransferIdentityRange()
+    {
+        // No hunter needs the production forecast here: the preflight itself refuses the tick whose arrivals cannot be numbered.
+        var content = Load("manufacture: [{name: ITEM_ID_A, time: 1, producedItems: {SUPPLY: 1}, transferTimes: [1]}, {name: ITEM_ID_B, time: 1, producedItems: {SUPPLY: 1}, transferTimes: [1]}]\nfacilities: [{type: ITEM_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
+        var initial = CreateSnapshot(content, "Item arrival identities") with { Time = new(1, 1, 1, 1999, 1, 59, 55) };
+        initial = initial with
+        {
+            NextIds = new Dictionary<string, int>(initial.NextIds) { ["oxcePortTransfer"] = int.MaxValue - 1 },
+            Bases = [initial.Bases[0] with
+            {
+                Facilities = [.. initial.Bases[0].Facilities, new("ITEM_ID_WORKSHOP", 1, 1, 0, 0, false, false, false)],
+                Productions = [new("ITEM_ID_A", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
+                    new("ITEM_ID_B", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
+            }],
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exhaust the transfer identity range.");
+        // One arrival fits the range: the tick runs.
+        var fits = initial with { Bases = [initial.Bases[0] with { Productions = [initial.Bases[0].Productions[0]] }] };
+        var run = CampaignState.Restore(fits, content, new SplitMix64RandomSource(81));
+        Assert.DoesNotContain(run.Execute(new AdvanceCampaignTime(1)).Events, static e => e is CampaignActionBlocked);
+        Assert.Equal(int.MaxValue - 1, Assert.Single(run.Capture().Bases[0].Transfers).Id);
     }
 
     [Theory]
@@ -3040,7 +3062,7 @@ public sealed partial class StrategicWorldHuntingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InvalidGroundedFollowerBaseStopsBeforePaidProductionOutput(bool arriving)
+    public void AFollowerOfAnUnplacedBaseReturnsToItWhenItsLeaderIsConsumed(bool arriving)
     {
         var content = Load("crafts: [{type: UNPLACED_FOLLOWER, speedMax: 2000, damageMax: 100, fuelMax: 100}]\nmanufacture: [{name: UNPLACED_DELETE, time: 1, requiredItems: {SHIP: 0}, producedItems: {SUPPLY: 1}}]\nfacilities: [{type: UNPLACED_DELETE_WORKSHOP, mapName: LOGISTICS, workshops: 1}]\n");
         var initial = HuntingSnapshot(content) with { World = new(), Time = new(1, 1, 1, 1999, 1, 59, 55) };
@@ -3073,7 +3095,17 @@ public sealed partial class StrategicWorldHuntingTests
         }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "unplaced-follower-before.sav");
-        AssertTimeBlocked(campaign, "Craft target removal requires placed follower bases.");
+        // Craft::returnToBase does not read whether the base is named: the follower goes to the base's coordinates.
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        var after = campaign.Capture();
+        Assert.DoesNotContain(after.Bases[0].Crafts, craft => craft.RuleId == "SHIP");
+        // The follower, in the hangar or still in its transfer, goes to the base (Craft::returnToBase).
+        var returned = after.Bases[0].Crafts.Concat(after.Bases[0].Transfers.Select(transfer => transfer.Craft))
+            .Single(craft => craft is { RuleId: "UNPLACED_FOLLOWER" })!;
+        Assert.Equal(WorldTargetKind.Base, returned.Logistics!.Destination!.Kind);
+        Reload(content, campaign, 81, "unplaced-follower-after.sav");
     }
 
     [Fact]
@@ -3956,6 +3988,12 @@ public sealed partial class StrategicWorldHuntingTests
                         : [owner]
                 };
                 var campaign = Reload(caseContent, CampaignState.Restore(initial, caseContent, new SplitMix64RandomSource(81)), 81, "sale-product-before.sav");
+                if (scripted)
+                {
+                    // A scripted sale has no forecast: what the funds decide later in the hour waits for S14's mark.
+                    AssertTimePromoted(campaign, controlAlsoMarked: true);
+                    continue;
+                }
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
                 Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
                 var sale = Assert.Single(result.Events.OfType<CampaignProductionProgress>(), progress => progress.RuleId == "SALE_PRODUCT");
@@ -4040,9 +4078,9 @@ public sealed partial class StrategicWorldHuntingTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void ProductionFuturePriceFailuresAndAggregateWorkAreAtomic(bool hunting, bool workLimit)
+    public void AProductionPriceMeetingTheStepBoundIsAtomicAndAZeroDivisorEndsItsScript(bool hunting, bool workLimit)
     {
-        var script = workLimit ? "loop var i 200000; end; return cost_current;" :
+        var script = workLimit ? "loop var i 2147483647; end; return cost_current;" :
             "var ptr Time moment; var int second; geoscape_game.getTime moment; moment.getSecond second; div cost_current second; return cost_current;";
         var content = Load($"items: [{{type: PRICE_FAILURE_ITEM, costSell: 7, scripts: {{sellCostItem: '{script}'}}}}]\nmanufacture: [{{name: PRICE_FAILURE_PRODUCT, time: 1, producedItems: {{PRICE_FAILURE_ITEM: 1}}}}]\nfacilities: [{{type: PRICE_FAILURE_WORKSHOP, mapName: LOGISTICS, workshops: 4}}]\n");
         var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), Funds = [0] };
@@ -4056,11 +4094,19 @@ public sealed partial class StrategicWorldHuntingTests
         }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "price-failure-before.sav");
+        if (!workLimit)
+        {
+            // The hour's second is 0: the divisor ends the script (the reference's error rule) and the price stays 7.
+            AdvanceUnblocked(campaign, 1);
+            Assert.Equal(7, campaign.Capture().Funds[^1]);
+            Reload(content, campaign, 81, "price-zero-divisor-after.sav");
+            return;
+        }
         var before = campaign.Capture();
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         var reason = Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason;
-        Assert.Contains(workLimit ? "limit" : "operation 'div' failed", reason, StringComparison.Ordinal);
+        Assert.Contains("limit", reason, StringComparison.Ordinal);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Reload(content, campaign, 81, "price-failure-blocked.sav");
     }
@@ -4184,7 +4230,7 @@ public sealed partial class StrategicWorldHuntingTests
     [InlineData("unrelated")]
     [InlineData("dead")]
     [InlineData("null")]
-    public void DailyProductionPriceQueriesOnlyGuardConsumedUncertainResearch(string query)
+    public void DailyProductionPriceQueriesReadTheResearchTheTickCompletedWithoutAForecast(string query)
     {
         var script = query switch
         {
@@ -4207,14 +4253,13 @@ public sealed partial class StrategicWorldHuntingTests
         }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "query-price-before.sav");
-        if (query == "uncertain")
-            AssertTimeBlocked(campaign, "Price script failed: Script binding 'GeoscapeGame.isResearched' failed: Production prices require uncertain daily research forecasts..");
-        else
         {
             AdvanceUnblocked(campaign, 1);
-            Assert.Equal(query == "dead" ? 7 : 0, campaign.Capture().Funds[^1]);
+            // The random reward is drawn by the tick itself; the price reads what it completed.
+            var expected = query == "dead" ? 7 : query == "uncertain" && campaign.Capture().CompletedResearch.Contains("PRICE_REWARD_A") ? 1 : 0;
+            Assert.Equal(expected, campaign.Capture().Funds[^1]);
             Assert.Contains("PRICE_RANDOM_SOURCE", campaign.Capture().CompletedResearch);
-            var controlContent = Load(overlay.Replace(script, query == "dead" ? "return 7;" : "return 0;", StringComparison.Ordinal));
+            var controlContent = Load(overlay.Replace(script, $"return {expected};", StringComparison.Ordinal));
             var control = CampaignState.Restore(initial, controlContent, new SplitMix64RandomSource(81));
             AdvanceUnblocked(control, 1);
             Assert.Equal(control.Capture().RandomState, campaign.Capture().RandomState);
@@ -4234,8 +4279,8 @@ public sealed partial class StrategicWorldHuntingTests
             var script = "var ptr GeoscapeGame absent null; var ptr Time a; var ptr Time b; var int second; " +
                 $"{(row[0].GetBoolean() ? "geoscape_game" : "absent")}.getTime a; " +
                 $"{(row[0].GetBoolean() ? "geoscape_game" : "absent")}.getTime b; " +
-                $"if {(row[2].GetBoolean() ? "neq" : "eq")} a b; div cost_current 0; end; " +
-                $"if {(row[1].GetBoolean() ? "eq" : "neq")} a null; div cost_current 0; end; " +
+                $"if {(row[2].GetBoolean() ? "neq" : "eq")} a b; set cost_current 3; return cost_current; end; " +
+                $"if {(row[1].GetBoolean() ? "eq" : "neq")} a null; set cost_current 3; return cost_current; end; " +
                 "a.getSecond second; add second 7; return second;";
             var content = Load("manufacture: [{name: CLOCK_PRICE_PRODUCT, time: 1, producedItems: {CLOCK_PRICE_ITEM: 1}}]\nfacilities: [{type: CLOCK_PRICE_WORKSHOP, mapName: LOGISTICS, workshops: 1}]\n" +
                 (global ? $"items: [{{type: CLOCK_PRICE_ITEM}}]\nextended: {{scripts: {{sellCostItem: [{{new: clock-identity-price, offset: 1, code: '{script}'}}]}}}}\n" :
@@ -4264,11 +4309,11 @@ public sealed partial class StrategicWorldHuntingTests
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-detection-scripts");
         Assert.Equal(0, oracle.RootElement.GetProperty("noneItem").GetInt32());
         const string script = "var ptr RuleMod absent null; var ptr RuleResearch topic; var ptr RuleResearch lookup; var ptr RuleItem item; var ptr RuleItem wanted; var int value; " +
-            "rules.getRuleItem item \"STR_NONE\"; if neq item null; div cost_current 0; end; " +
-            "rules.getRuleResearch topic \"SUPPLY\"; topic.getNeededItem item; rules.getRuleItem wanted \"SUPPLY\"; if neq item wanted; div cost_current 0; end; " +
-            "rules.getRuleResearch topic \"SELF_PRICE_TOPIC\"; topic.getLookup lookup; if neq lookup null; div cost_current 0; end; " +
-            "absent.getRuleResearch topic \"SUPPLY\"; topic.getCost value; if neq value 0; div cost_current 0; end; " +
-            "rules.getRuleItem item \"RULE_POINTER_PRICE_ITEM\"; if neq item item_rule; div cost_current 0; end; return 7;";
+            "rules.getRuleItem item \"STR_NONE\"; if neq item null; set cost_current 3; return cost_current; end; " +
+            "rules.getRuleResearch topic \"SUPPLY\"; topic.getNeededItem item; rules.getRuleItem wanted \"SUPPLY\"; if neq item wanted; set cost_current 3; return cost_current; end; " +
+            "rules.getRuleResearch topic \"SELF_PRICE_TOPIC\"; topic.getLookup lookup; if neq lookup null; set cost_current 3; return cost_current; end; " +
+            "absent.getRuleResearch topic \"SUPPLY\"; topic.getCost value; if neq value 0; set cost_current 3; return cost_current; end; " +
+            "rules.getRuleItem item \"RULE_POINTER_PRICE_ITEM\"; if neq item item_rule; set cost_current 3; return cost_current; end; return 7;";
         var content = Load("research: [{name: SUPPLY, cost: 1, needItem: true}, {name: SELF_PRICE_TOPIC, cost: 1, lookup: SELF_PRICE_TOPIC}]\nmanufacture: [{name: RULE_POINTER_PRICE_PRODUCT, time: 1, producedItems: {RULE_POINTER_PRICE_ITEM: 1}}]\nfacilities: [{type: RULE_POINTER_PRICE_WORKSHOP, mapName: LOGISTICS, workshops: 1}]\n" +
             (global ? $"items: [{{type: STR_NONE}}, {{type: RULE_POINTER_PRICE_ITEM}}]\nextended: {{scripts: {{sellCostItem: [{{new: rule-pointer-price, offset: 1, code: '{script}'}}]}}}}\n" :
                 $"items: [{{type: STR_NONE}}, {{type: RULE_POINTER_PRICE_ITEM, scripts: {{sellCostItem: '{script}'}}}}]\n"));
@@ -4310,8 +4355,8 @@ public sealed partial class StrategicWorldHuntingTests
                     {
                         0 => "topic.getCost value; return value;",
                         1 => "topic.getPoints value; return value;",
-                        2 => "topic.getLookup lookup; rules.getRuleResearch again \"PRICE_META_LOOKUP\"; if neq lookup null; if neq lookup again; div cost_current 0; end; end; lookup.getPoints value; return value;",
-                        _ => "topic.getNeededItem item; rules.getRuleItem wanted \"SUPPLY\"; if neq item null; if neq item wanted; div cost_current 0; end; return 1; end; return 0;",
+                        2 => "topic.getLookup lookup; rules.getRuleResearch again \"PRICE_META_LOOKUP\"; if neq lookup null; if neq lookup again; set cost_current 3; return cost_current; end; end; lookup.getPoints value; return value;",
+                        _ => "topic.getNeededItem item; rules.getRuleItem wanted \"SUPPLY\"; if neq item null; if neq item wanted; set cost_current 3; return cost_current; end; return 1; end; return 0;",
                     });
                 var overlay = $"research: [{{name: PRICE_META_SOURCE, cost: {row[3].GetInt32()}, points: {row[4].GetInt32()}, needItem: {needed.ToString().ToLowerInvariant()}, neededItem: SUPPLY{(linked ? ", lookup: PRICE_META_LOOKUP" : "")}}}, {{name: PRICE_META_LOOKUP, cost: 1, points: 23}}]\n" +
                     (global ? $"extended: {{scripts: {{sellCostItem: [{{new: research-metadata-price, offset: 1, code: '{script}'}}]}}}}\nitems: [{{type: PRICE_META_ITEM}}]\n" : $"items: [{{type: PRICE_META_ITEM, scripts: {{sellCostItem: '{script}'}}}}]\n") +
@@ -4374,14 +4419,15 @@ public sealed partial class StrategicWorldHuntingTests
                     }],
                 };
                 var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "price-reward-before.sav");
-                if (!group.Key.Sequential && row[2].GetInt32() == 0 && row[3].GetInt32() == 0 && row[4].GetBoolean())
-                {
-                    AssertTimeBlocked(campaign, $"Price {(global ? "event" : "script")} failed: Script binding 'GeoscapeGame.isResearched' failed: Production prices require uncertain daily research forecasts..");
-                    continue;
-                }
                 AdvanceUnblocked(campaign, 1);
                 var expected = 100 + (row[2].GetInt32() == 1 || row[5].GetInt32() == 1 ? 1 : 0) +
                     (row[3].GetInt32() == 1 || row[5].GetInt32() == 2 ? 10 : 0);
+                if (!group.Key.Sequential && row[2].GetInt32() == 0 && row[3].GetInt32() == 0 && row[4].GetBoolean())
+                {
+                    // The reward is a draw the oracle's row leaves open: the price reads the draw the tick made.
+                    var done = campaign.Capture().CompletedResearch;
+                    expected = 100 + (done.Contains("PRICE_REWARD_A") ? 1 : 0) + (done.Contains("PRICE_REWARD_B") ? 10 : 0);
+                }
                 Assert.Equal(expected, campaign.Capture().Funds[^1]);
                 var controlContent = Load(overlay.Replace(script, $"return {expected};", StringComparison.Ordinal));
                 var control = CampaignState.Restore(initial, controlContent, new SplitMix64RandomSource(81));
@@ -4487,9 +4533,9 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Theory]
-    [InlineData("production", "UFO retargeting requires production fuel-stock forecasts.")]
-    [InlineData("craft", "UFO retargeting requires production craft-consumption forecasts.")]
-    public void UnforecastHourlyStockInputsStopBeforeMutation(string source, string reason)
+    [InlineData("production")]
+    [InlineData("craft")]
+    public void UnforecastHourlyStockInputsRunOnAShadow(string source)
     {
         var overlay = "crafts: [{type: STOCK_GUARD_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, refuelItem: SUPPLY, autoPatrol: true, weapons: 1}]\n";
         overlay += source switch
@@ -4528,7 +4574,7 @@ public sealed partial class StrategicWorldHuntingTests
             Reload(content, campaign, 81, "consumption-forecast-after.sav");
             return;
         }
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), reason);
+        AssertTimePromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
 
     [Fact]

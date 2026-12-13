@@ -98,7 +98,7 @@ internal sealed partial class CampaignWorld
             // grounded or other target states need a distinct owning proof.
             if (projected.Status != UfoStatus.Flying || !projected.Escorting || projected.Hunting ||
                 projected.OriginalWaypoint is not { IsNormalized: true })
-                return "Regional newborn leader followers require flying escort forecasts.";
+                return RegionalLeaderFollowerReason;
             ids.Add(saved.UniqueId);
         }
         // Craft pursuit consumes the whole movement envelope, not an invented

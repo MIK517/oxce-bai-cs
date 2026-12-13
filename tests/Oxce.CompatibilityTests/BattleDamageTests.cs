@@ -592,6 +592,32 @@ public sealed class BattleDamageTests
         Hurt(bare, 500, Plain);
     }
 
+    /// <summary>Phase 7 branch 8 S19e: <c>Armor::getSelfDestructItem</c> falls back to the geoscape corpse item when that has power, so a unit explodes on death with no <c>selfDestructItem</c> of its own (a cyberdisc).</summary>
+    [Fact]
+    public void AnArmorWithNoSelfDestructItemExplodesWithItsGeoscapeCorpseWhenThatHasPower()
+    {
+        var powered = Duel(more: rules => Replaced(rules, GrenadeText, "- type: CORPSE\n    battleType: 11\n    power: 30\n  " + GrenadeText), unitExtra: "    specab: 1\n");
+        Assert.NotNull(powered.Battle.Items.SingleOrDefault(item => item.ItemType == "CORPSE" && item.OwnerUnitId == powered.Alien.Id && item.IsSpecialWeapon));
+        powered.Battle.Random = new ScriptedDraws(99, 0);
+        Hurt(powered, 500, Plain);
+        Assert.True(powered.Battle.HasPendingStates);
+        // A corpse without power is no self-destruct item.
+        var weak = Duel(unitExtra: "    specab: 1\n");
+        Assert.DoesNotContain(weak.Battle.Items, item => item.ItemType == "CORPSE" && item.IsSpecialWeapon);
+        weak.Battle.Random = new ScriptedDraws(99, 0);
+        Hurt(weak, 500, Plain);
+        Assert.False(weak.Battle.HasPendingStates);
+    }
+
+    /// <summary>S19e: the armor's own <c>selfDestructItem</c> wins over a geoscape corpse that has power (<c>Armor.h:238</c>).</summary>
+    [Fact]
+    public void AnExplicitSelfDestructItemWinsOverAPoweredGeoscapeCorpse()
+    {
+        var both = Duel(more: rules => Replaced(rules, GrenadeText, "- type: CORPSE\n    battleType: 11\n    power: 30\n  " + GrenadeText), alienExtra: "    selfDestructItem: GRENADE\n", unitExtra: "    specab: 1\n");
+        Assert.Contains(both.Battle.Items, item => item.ItemType == "GRENADE" && item.OwnerUnitId == both.Alien.Id && item.IsSpecialWeapon);
+        Assert.DoesNotContain(both.Battle.Items, item => item.ItemType == "CORPSE" && item.OwnerUnitId == both.Alien.Id && item.IsSpecialWeapon);
+    }
+
     [Fact]
     public void AHitThatTakesAUnitOutByHealthOrStunLeavesItToTheCasualtyCheck()
     {
@@ -703,13 +729,13 @@ public sealed class BattleDamageTests
     }
 
     [Fact]
-    public void AHarmlessHitDoesNotStealTheCreditFromAVictimWhoseArmorRecoversNegativeHealthAndAScriptedHealthRecoveryIsRefused()
+    public void AHarmlessHitDoesNotStealTheCreditFromAVictimWhoseArmorRecoversNegativeHealthWhetherCoefficientsOrCode()
     {
         // BattleUnit::hasNegativeHealthRegen (TileEngine::hitUnit): an armor's health recovery below zero keeps the murderer, as burning and wounds do.
         bool Kept(string recovery)
         {
             var arena = Duel(alienExtra: $"    recovery: {{health: {recovery}}}\n");
-            Assert.Null(arena.Battle.ScriptRefusal(arena.Campaign.Content));
+            Assert.Null(BattleState.ScriptRefusal(arena.Campaign.Content));
             var (attack, _, _) = Shot(arena);
             arena.Alien.MurdererId = 77;
             arena.Battle.HitUnit(attack, arena.Alien, Front, 0, Plain, true);
@@ -732,27 +758,18 @@ public sealed class BattleDamageTests
         Assert.True(SoldierKept("{flatOne: -2}", hasBonus: true));
         Assert.False(SoldierKept("{flatOne: -2}", hasBonus: false));
         Assert.False(SoldierKept("{flatOne: 2}", hasBonus: true));
-        // A health recovery written as code would run at the hit (the alien's armor, the soldier's, or the global events): the briefing refuses the battle before
-        // it starts (the trial spawn and the first turn ask the same gate, FirstTurnRefusal), as it refuses the other script families, and so would every command
-        // of a battle in progress (ScriptRefusal).
-        const string GlobalScript = "extended:\n  scripts:\n    healthRecoveryBonusStats:\n      - new: global-health\n        offset: 1\n        code: |\n          return;\n";
-        const string Suit = "- type: SUIT\n    movementType: 1", Small = "- type: SMALL_VEHICLE_ARMOR\n    size: 1", Scripted = "\n    recovery: {health: \"return bonus;\"}";
-        foreach (var rules in new[]
-        {
-            BattleStartTests.Rules + "\n" + GlobalScript, Replaced(BattleStartTests.Rules, Suit, Suit + Scripted), Replaced(BattleStartTests.Rules, Small, Small + Scripted),
-            // (the soldier events run for every bonus of a soldier, and the fixture's soldier has its commendation's)
-            BattleStartTests.Rules + "\n" + GlobalScript.Replace("healthRecoveryBonusStats", "healthSoldierRecoveryBonusStats", StringComparison.Ordinal),
-        })
-        {
-            var (campaign, _) = BattleStartTests.Requested(rules, "UFO_SUITED");
-            BattleStartTests.Started(campaign);
-            Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-            var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-            Assert.Equal(BattleFlowReasons.TurnRecoveryScriptUnsupported.Text, blocked.Reason);
-            var battle = BattleStartTests.Battle(campaign);
-            Assert.Equal(BattlePhase.Briefing, battle.Phase);
-            Assert.Equal("battle.turn-recovery-script-unsupported", battle.ScriptRefusal(campaign.Content)?.Code);
-        }
+        // A health recovery written as code runs at the hit (the alien's armor, the soldier's bonus, or the global events): its result is the recovery the murderer rule reads.
+        Assert.True(Kept("\"sub bonus 2; return bonus;\""));
+        Assert.False(Kept("\"add bonus 2; return bonus;\""));
+        Assert.True(SoldierKept("\"sub bonus 2; return bonus;\"", hasBonus: true));
+        Assert.False(SoldierKept("\"sub bonus 2; return bonus;\"", hasBonus: false));
+        const string Event = "extended:\n  scripts:\n    healthRecoveryBonusStats:\n      - new: global-health\n        offset: 1\n        code: |\n          sub bonus 5; return bonus;\n";
+        var scripted = Duel(global: Event);
+        Assert.IsType<BattleScriptHooks>(scripted.Battle.Hooks);
+        var (shot, _, _) = Shot(scripted);
+        scripted.Alien.MurdererId = 77;
+        scripted.Battle.HitUnit(shot, scripted.Alien, Front, 0, Plain, true);
+        Assert.Equal(77, scripted.Alien.MurdererId);
     }
 
     /// <summary>The arena soldier's geoscape soldier gets the soldier bonus (as a transformation's), in the campaign the battle's link reads.</summary>

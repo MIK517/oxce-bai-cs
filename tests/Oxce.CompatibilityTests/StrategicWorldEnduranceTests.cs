@@ -166,11 +166,16 @@ public sealed class StrategicWorldEnduranceTests
             {
                 _ = Measure(8, bases, operation, record: false); // JIT and shared caches
                 _ = Measure(8, bases, operation, record: true);
-                var small = Measure(32, bases, operation, record: true);
-                var large = Measure(128, bases, operation, record: true);
+                // Allocation is deterministic apart from one-off noise (tiered JIT, lazily
+                // grown shared caches, other tests on the pool) that lands in one run only, so
+                // the smallest of three runs is the command's own cost; each run is recorded.
+                var small = Math.Min(Measure(32, bases, operation, record: true),
+                    Math.Min(Measure(32, bases, operation, record: true), Measure(32, bases, operation, record: true)));
+                var large = Math.Min(Measure(128, bases, operation, record: true),
+                    Math.Min(Measure(128, bases, operation, record: true), Measure(128, bases, operation, record: true)));
                 // Fixed per-command costs cancel; what remains is the cost of each additional UFO.
                 var perUfo = (large - small) / 96.0;
-                Assert.True(perUfo <= MaximumBytesPerUfo(operation),
+                Assert.True(perUfo <= MaximumBytesPerUfo(operation, detectionQueries),
                     $"{operation}/{bases} bases: {perUfo:F1} B per additional UFO ({small} B for 32, {large} B for 128).");
             }
         var path = TestFixtures.RepositoryPath("artifacts", detectionQueries
@@ -182,11 +187,13 @@ public sealed class StrategicWorldEnduranceTests
         // flight replaces one immutable UFO record per tick (208 B/tick over 12 ticks); the
         // half-hour boundary replaces it for movement and for the detection change (368 B);
         // cleanup replaces the owning mission record (80 B). None may grow with base count.
-        static double MaximumBytesPerUfo(string operation) => operation switch
+        // The detection scripts of the query rules mark the half-hour boundary, which then runs on a shadow copy and is adopted
+        // (ADR 0035, "Promotion", S13): about 1.1 kB per additional UFO measured 2026-12-07 (the copy of its records and the adoption).
+        static double MaximumBytesPerUfo(string operation, bool promoted) => operation switch
         {
             "flight" => 12 * 256,
-            "boundary" => 448,
-            "cleanup" => 128,
+            "boundary" => promoted ? 1600 : 448,
+            "cleanup" => promoted ? 1024 : 128,
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
 

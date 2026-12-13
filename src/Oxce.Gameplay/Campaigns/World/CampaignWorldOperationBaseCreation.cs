@@ -40,9 +40,7 @@ internal sealed partial class CampaignWorld
             if (deployment.HuntMissionMaxFrequency < 0)
                 return "Mission operation base hunting timer cannot be negative.";
             var marker = deployment.MarkerName;
-            if (string.IsNullOrEmpty(marker) || marker == "ALIEN_MISSIONS" || IsUfoIdNamespace(marker) ||
-                marker is WorldTargetReference.WaypointType or WorldTargetReference.BaseType or "STR_ALIEN_TERROR")
-                return "Mission operation base uses an unsupported marker namespace.";
+            if (IsTargetKindMarker(marker)) return "Mission operation base uses an unsupported marker namespace.";
             markers.Add(marker);
             var region = rules.Regions.GetRequiredValue(choice.Region);
             if (region.MissionRegion is { } remap) region = rules.Regions[remap].Value;
@@ -52,8 +50,7 @@ internal sealed partial class CampaignWorld
             if (work > MaximumMissionScriptChecks) return ForecastLimits.MissionOperationBaseCreationWork;
             foreach (var area in areas)
             {
-                if (!TrySpawnArea(area, out var position))
-                    return "Mission operation base coordinates require an unsupported latitude domain.";
+                var position = SpawnAreaBound(area);
                 var score = rule.Objective == RuntimeMissionObjective.Infiltration ? 0 : rule.Points;
                 // Each command creates at most one base. Reserve its worst possible
                 // award per owner; no conditional or failed search supplies headroom.

@@ -203,6 +203,28 @@ public sealed class CampaignStartRuleCatalogTests
         Assert.Equal(expected, string.Join(';', settings.FixedUserOptions.Select(pair => $"{pair.Key}={pair.Value}")));
     }
 
+    [Theory]
+    [InlineData("!add {strafe: 'true'}", "autosaveFrequency=3;strafe=true")]
+    [InlineData("!remove [autosaveFrequency]", "")]
+    [InlineData("{battleAutoEnd: true}", "battleAutoEnd=true")]
+    public void ComposesRecommendedUserOptionsAsAnEditableNameMapApartFromTheFixedOnes(string patch, string expected)
+    {
+        // Mod::loadUnorderedNamesToNames reads recommendedUserOptions as it reads fixedUserOptions: a plain map replaces, !add merges, !remove erases keys.
+        const string baseRules = """
+            recommendedUserOptions:
+              autosaveFrequency: 3
+            fixedUserOptions:
+              forceFire: false
+            """;
+        using var fixture = new TemporaryModFixture(("20-base.rul", baseRules),
+            ("10-patch.rul", $"recommendedUserOptions: {patch}\n"));
+
+        var settings = CampaignStartRuleCatalog.Load(TestFixtures.CreatePlan(fixture.Root)).Settings;
+
+        Assert.Equal(expected, string.Join(';', settings.RecommendedUserOptions.Select(pair => $"{pair.Key}={pair.Value}")));
+        Assert.Equal("forceFire=false", string.Join(';', settings.FixedUserOptions.Select(pair => $"{pair.Key}={pair.Value}")));
+    }
+
     [Fact]
     public void ReportsInvalidInternalFacilityRelationships()
     {

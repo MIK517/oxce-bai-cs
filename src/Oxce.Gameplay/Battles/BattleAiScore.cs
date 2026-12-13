@@ -19,7 +19,10 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(target);
         if (action.Type == BattleActionType.Throw) throw new ArgumentOutOfRangeException(nameof(action), "A reaction is never a throw.");
-        return BrutalScoreFiringMode(action.Actor, null, action.Type, action.Weapon, action.Target, target, true, true);
+        var actionTarget = action.Target;
+        var score = BrutalScoreFiringMode(action.Actor, null, action.Type, action.Weapon, ref actionTarget, target, true, true);
+        action.Target = actionTarget; // (getOriginVoxel changes the reaction action's target)
+        return score;
     }
 
     /// <summary>
@@ -31,6 +34,14 @@ internal sealed partial class BattleState
     /// scores 0 where the reference faults on a tile that does not exist (ADR 0042). A <paramref name="reactionCheck"/> counts a reaction worth at least one point of damage.
     /// </summary>
     internal float BrutalScoreFiringMode(BattleUnit unit, ClassicAiMemory? memory, BattleActionType type, BattleItem? weapon, BattlePosition actionTarget, BattleUnit target,
+        bool checkLineOfFire, bool reactionCheck = false) =>
+        BrutalScoreFiringMode(unit, memory, type, weapon, ref actionTarget, target, checkLineOfFire, reactionCheck);
+
+    /// <summary>
+    /// <see cref="BrutalScoreFiringMode(BattleUnit, ClassicAiMemory?, BattleActionType, BattleItem?, BattlePosition, BattleUnit, bool, bool)"/> with the action's own target kept: with the realistic accuracy
+    /// <c>getOriginVoxel</c> moves the target of a shot that does not arc to the tile of the centre of the unit on it (a 2x2 unit's), and the caller's action keeps it for the modes it scores next.
+    /// </summary>
+    internal float BrutalScoreFiringMode(BattleUnit unit, ClassicAiMemory? memory, BattleActionType type, BattleItem? weapon, ref BattlePosition actionTarget, BattleUnit target,
         bool checkLineOfFire, bool reactionCheck = false)
     {
         // Sanity check first, if the passed action has no type or weapon, return 0.
@@ -163,12 +174,16 @@ internal sealed partial class BattleState
 
         accuracy /= 100.0f;
         // Apply a modifier for higher/lower hit-chance when closer/further from the target. But not for melee-attacks.
-        if (type != BattleActionType.Hit)
+        if (type != BattleActionType.Hit && !Options.RealisticAccuracy)
         {
             if (accuracy > 0) accuracy += Math.Max(1 - accuracy, 0.0f) / distance;
             accuracy = Math.Min(1.0f, accuracy);
         }
 
+        double targetQuality = 1;
+        var originAction = new BattleAimAction(unit, type, weapon, actionTarget);
+        var origin = Sight().OriginVoxel(originAction);
+        actionTarget = originAction.Target;
         // Melee-attacks have their own validity check (above).
         if (type != BattleActionType.Hit)
         {
@@ -179,12 +194,16 @@ internal sealed partial class BattleState
             }
             else if (checkLineOfFire)
             {
-                var origin = Sight().OriginVoxel(unit, type, actionTarget);
                 if (!Sight().CanTargetUnit(origin, targetTile, out _, unit)) return 0;
+                if (Options.RealisticAccuracy)
+                {
+                    targetQuality = Sight().AiExposure(origin, targetTile, unit);
+                    if (targetQuality < BattleSight.AiEpsilon) return 0;
+                }
             }
             // The reference's clear sight goes to a position it never set: the tile (0, 0, 0).
             else if (!ClearSight(unit, originPosition, default) || !QuickLineOfFire(unit, originPosition, target, true, true)) return 0;
         }
-        return (damage + armorPreDamage) * accuracy * numberOfShots * explosionMod * damageTypeMod;
+        return (float)((damage + armorPreDamage) * accuracy * numberOfShots * explosionMod * targetQuality * damageTypeMod);
     }
 }

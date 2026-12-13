@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Campaigns;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -18,24 +19,24 @@ public sealed partial class StrategicProductionPriceMetadataTests
         var definitions = "invs: [" + string.Join(", ", rows.Select(row => $"{{id: {row.GetProperty("id").GetString()}, type: {row.GetProperty("type").GetInt32()}}}")) + "]";
         foreach (var row in TestFixtures.Rows(oracle.RootElement, "inventoryLookup"))
             code += $"{(row.GetProperty("source").GetBoolean() ? "rules" : "absent")}.getRuleInventory inventory \"{row.GetProperty("name").GetString()}\"; " +
-                $"inventory.getId id; if neq id \"{row.GetProperty("id").GetString()}\"; div cost_current 0; end; ";
+                $"inventory.getId id; if neq id \"{row.GetProperty("id").GetString()}\"; set cost_current 3; return cost_current; end; ";
         foreach (var row in rows)
         {
             code += $"rules.getRuleInventory inventory \"{row.GetProperty("id").GetString()}\"; " +
-                $"inventory.getType value; if neq value {row.GetProperty("type").GetInt32()}; div cost_current 0; end; " +
-                $"inventory.isRightHand value; if neq value {(row.GetProperty("right").GetBoolean() ? 1 : 0)}; div cost_current 0; end; " +
-                $"inventory.isLeftHand value; if neq value {(row.GetProperty("left").GetBoolean() ? 1 : 0)}; div cost_current 0; end; ";
+                $"inventory.getType value; if neq value {row.GetProperty("type").GetInt32()}; set cost_current 3; return cost_current; end; " +
+                $"inventory.isRightHand value; if neq value {(row.GetProperty("right").GetBoolean() ? 1 : 0)}; set cost_current 3; return cost_current; end; " +
+                $"inventory.isLeftHand value; if neq value {(row.GetProperty("left").GetBoolean() ? 1 : 0)}; set cost_current 3; return cost_current; end; ";
         }
         var roles = TestFixtures.Rows(oracle.RootElement, "inventoryConventional");
         var methods = new[] { "RightHand", "LeftHand", "Backpack", "Belt", "Ground" };
         Assert.Equal(roles.Length, methods.Length);
         for (var index = 0; index < roles.Length; index++)
             code += $"rules.getRuleInventory{methods[index]} inventory; rules.getRuleInventory same \"{roles[index].GetString()}\"; " +
-                "if neq inventory same; div cost_current 0; end; " +
-                $"absent.getRuleInventory{methods[index]} inventory; if neq inventory null; div cost_current 0; end; ";
-        code += "inventory.getType value; if neq value 0; div cost_current 0; end; " +
-            "inventory.isRightHand value; if neq value 0; div cost_current 0; end; " +
-            "inventory.isLeftHand value; if neq value 0; div cost_current 0; end; return 7;";
+                "if neq inventory same; set cost_current 3; return cost_current; end; " +
+                $"absent.getRuleInventory{methods[index]} inventory; if neq inventory null; set cost_current 3; return cost_current; end; ";
+        code += "inventory.getType value; if neq value 0; set cost_current 3; return cost_current; end; " +
+            "inventory.isRightHand value; if neq value 0; set cost_current 3; return cost_current; end; " +
+            "inventory.isLeftHand value; if neq value 0; set cost_current 3; return cost_current; end; return 7;";
         AssertPrice(Load(global, code, extraRules: definitions));
     }
 
@@ -52,7 +53,7 @@ public sealed partial class StrategicProductionPriceMetadataTests
         var code = "var ptr RuleInventory source; var ptr RuleInventory target; var int value; ";
         for (var index = 0; index < rows.Length; index++)
             code += $"rules.getRuleInventory source \"{pairs[index].Item1}\"; rules.getRuleInventory target \"{pairs[index].Item2}\"; " +
-                $"source.getMoveToCost value target; if neq value {rows[index][0].GetInt32()}; div cost_current 0; end; ";
+                $"source.getMoveToCost value target; if neq value {rows[index][0].GetInt32()}; set cost_current 3; return cost_current; end; ";
         AssertPrice(Load(global, code + "return 7;", extraRules:
             "invs: [{id: RIGHT, costs: {LEFT: -7, GROUND: 2147483647, RIGHT: 99}}, {id: LEFT, costs: {RIGHT: -2147483648}}, {id: GROUND}]"));
     }
@@ -79,7 +80,14 @@ public sealed partial class StrategicProductionPriceMetadataTests
                 else
                 {
                     var campaign = Reload(content, Create(content), 81, "inventory-price-guard.sav");
-                    AssertTimeBlocked(campaign, $"Price {(global ? "event" : "script")} failed: Script binding '{binding}' failed: {reason}.");
+                    AssertTimeBlocked(campaign, reason);
+                    // A command meets the same refusal before its first change: the quote's row is unavailable.
+                    var stocked = Reload(content, Create(content, PriceStock), 81, "inventory-price-quote.sav");
+                    var quote = Assert.IsType<LogisticsQuoted>(Assert.Single(stocked.Execute(
+                        new PrepareLogisticsQuote(stocked.Capture().Bases[0].Id, LogisticsOperation.Sell)).Events)).Quote;
+                    var row = Assert.Single(quote.Rows, row => row.RuleId == "PRICE_META_ITEM");
+                    Assert.Equal(reason, row.UnavailableReason);
+                    Assert.Equal(0, row.MaximumQuantity);
                 }
             }
     }

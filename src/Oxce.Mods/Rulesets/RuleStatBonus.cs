@@ -53,7 +53,7 @@ public sealed record StatBonusTerm(string Stat, IReadOnlyList<float> Coefficient
 /// <summary>
 /// <c>RuleStatBonus</c> (<c>RuleStatBonus.cpp</c>): a polynomial of unit statistics. A mapping lists terms (kept in the order of
 /// <c>statDataMap</c>, unknown names dropped); written as script code, <see cref="Script"/> holds the source, which only the tactical script
-/// bindings (Phase 7 branch 8) run, and <see cref="Evaluate"/> refuses. <see cref="Modded"/> is <c>isModded</c>: a mod wrote the key (or
+/// bindings run (the battle's hooks, Phase 7 branch 8 S5), and <see cref="Evaluate"/> refuses. <see cref="Modded"/> is <c>isModded</c>: a mod wrote the key (or
 /// <c>strengthApplied</c> or <c>skillApplied</c> changed the default).
 /// </summary>
 public sealed record RuleStatBonus(IReadOnlyList<StatBonusTerm> Terms, string? Script = null, bool Modded = false)
@@ -156,7 +156,7 @@ public sealed record RuleStatBonus(IReadOnlyList<StatBonusTerm> Terms, string? S
     /// <summary>RuleStatBonus::setStrength.</summary>
     public static RuleStatBonus Strength { get; } = Of(("strength", 1f));
 
-    /// <summary>Whether the bonus is written as script code, which this port's native evaluation does not run (Phase 7 branch 8).</summary>
+    /// <summary>Whether the bonus is written as script code, which the battle's hooks run (Phase 7 branch 8 S5) and this port's native evaluation does not.</summary>
     public bool IsScript => Script is not null;
 
     /// <summary>
@@ -168,7 +168,7 @@ public sealed record RuleStatBonus(IReadOnlyList<StatBonusTerm> Terms, string? S
     /// </summary>
     public int Evaluate(IStatBonusUnit? unit, int externalBonuses = 0)
     {
-        if (Script is not null) throw new NotSupportedException("A stat bonus written as script code needs the tactical script bindings (Phase 7 branch 8).");
+        if (Script is not null) throw new NotSupportedException("A stat bonus written as script code is run by the battle's script hooks, not evaluated natively (Phase 7 branch 8 S5).");
         if (Terms.Count == 0) return externalBonuses;
         unchecked
         {
@@ -192,6 +192,42 @@ public sealed record RuleStatBonus(IReadOnlyList<StatBonusTerm> Terms, string? S
         }
     }
 
+    /// <summary>The names of the statistics a term can read, in the order of <c>statDataMap</c>; each is bound to a script function <c>&lt;name&gt;BonusStats</c> on a unit.</summary>
+    public static IEnumerable<string> StatNames => StatDataMap.Select(static entry => entry.Name);
+
+    /// <summary>The value of the statistic <paramref name="name"/> of a unit (<c>statDataMap</c>'s function), as a coefficient reads it.</summary>
+    public static float StatValue(string name, IStatBonusUnit unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        return Find(name)(unit);
+    }
+
+    /// <summary>
+    /// The script the reference generates from the terms (<c>RuleStatBonus::load</c>, "convert bonus vector to script"): the bonus scaled by 1000, each term as its
+    /// <c>unit.&lt;stat&gt;BonusStats</c> call with the four coefficients (each <c>(int)(c * 1000 * 1000)</c> in single precision), rounded to the nearest and divided by 1000.
+    /// The programs of a bonus with events around it run this text in the owner's place, so the events see the bonus the terms made.
+    /// </summary>
+    public string NativeSource()
+    {
+        var script = new System.Text.StringBuilder();
+        if (Terms.Count != 0)
+        {
+            script.Append("mul bonus 1000;\n");
+            foreach (var term in Terms)
+            {
+                script.Append("unit.").Append(term.Stat).Append("BonusStats bonus");
+                for (var index = 0; index < 4; index++) script.Append(' ').Append(index < term.Coefficients.Count ? Scaled(term.Coefficients[index]) : 0);
+                script.Append(";\n");
+            }
+            script.Append("if ge bonus 0; add bonus 500; else; sub bonus 500; end;\n");
+            script.Append("div bonus 1000;\n");
+        }
+        return script.Append("return bonus;").ToString();
+    }
+
+    /// <summary>A coefficient as the generated script passes it: <c>(int)(c * statMultiper * 1000)</c>, the two multiplications in single precision.</summary>
+    public static int Scaled(float coefficient) => unchecked((int)(coefficient * 1000f * 1000f));
+
     internal static Func<IStatBonusUnit, float> Find(string name)
     {
         foreach (var (statName, value) in StatDataMap)
@@ -207,7 +243,7 @@ public sealed record RuleStatBonus(IReadOnlyList<StatBonusTerm> Terms, string? S
     }
 
     private static int Power(StatBonusTerm term, int index) =>
-        index < term.Coefficients.Count ? unchecked((int)(term.Coefficients[index] * 1000f * 1000f)) : 0;
+        index < term.Coefficients.Count ? Scaled(term.Coefficients[index]) : 0;
 
     private static RuleStatBonus Of(params (string Stat, float Coefficient)[] terms) =>
         new(Array.AsReadOnly(terms.Select(static term => new StatBonusTerm(term.Stat, Array.AsReadOnly([term.Coefficient]))).ToArray()));

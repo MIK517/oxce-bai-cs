@@ -319,29 +319,27 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         _countryScriptOutputs[1] = ScriptRuntimeValue.FromScalar(current.Satisfaction);
         _countryScriptOutputs[2] = ScriptRuntimeValue.FromScalar(current.NewPact ? 1 : 0);
         _countryScriptOutputs[3] = ScriptRuntimeValue.FromScalar(current.CancelPact ? 1 : 0);
-        var outer = _priceCall;
-        var forecast = new PriceForecastContext(Time, DaysPassed, false, 0);
-        _priceCall = new(forecast, Time);
+        var outer = _priceTime;
+        _priceTime = Time;
         try
         {
             foreach (var program in invocation.Programs)
             {
-                var remaining = ForecastLimits.Work - forecast.Work;
-                if (remaining <= 0) throw new InvalidDataException("Country scripts exceed the supported work limit.");
                 _countryScriptFrame.Prepare(program);
-                var options = new ScriptExecutionOptions { MaximumSteps = (int)Math.Min(remaining, ScriptExecutionOptions.Default.MaximumSteps) };
+                // The reference's error rule (ADR 0045); the step bound, which it does not have, fails the month.
                 var result = ScriptVm.ExecuteWithInputs(program, _countryScriptOutputs, _countryScriptInputs, _countryScriptOutputs,
-                    _countryScriptFrame, options, invocation.Providers);
-                forecast.Work += result.Steps;
+                    _countryScriptFrame, PriceOptions, invocation.Providers);
                 if (!result.Succeeded)
                     throw new InvalidDataException($"Country script failed: {result.FailureMessage ?? result.DiagnosticCode}.");
             }
             return new(_countryScriptOutputs[0].Scalar, _countryScriptOutputs[1].Scalar, _countryScriptOutputs[2].Scalar != 0,
                 _countryScriptOutputs[3].Scalar != 0);
         }
+        // A call the reference crashes on: the staged tick reports it as a refusal of the month.
+        catch (UnsupportedTickException error) { throw new InvalidDataException(error.Reason, error); }
         finally
         {
-            _priceCall = outer;
+            _priceTime = outer;
             Array.Clear(_countryScriptInputs);
             Array.Clear(_countryScriptOutputs);
         }

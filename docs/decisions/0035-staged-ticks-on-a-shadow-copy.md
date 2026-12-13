@@ -93,3 +93,45 @@ preflights, used as designed, on the state that stage really starts from.
   (48 a day), which the allocation budgets reject.
 - The 4c restrictions R4–R6 are re-evaluated against this mechanism in branch 6 S9
   ([plan D5](../phase-6-campaign-cycle-plan.md#decisions)).
+
+## Promotion
+
+Accepted for Phase 7 branch 8 (S12, 2026-12-06), as [ADR 0038](0038-battle-aggregate.md) decided. The shadow also carries the
+named restrictions that a forecast cannot prove.
+
+- **The mark.** A restriction is registered with `CampaignCapabilityRegistry.Restriction`. Its reason is an unproven mark, not a
+  refusal: the preflight goes on to the later checks (a hard refusal still stops the tick) and builds the pass execution reads.
+  A tick with no mark is checked and run as before, with no extra allocation.
+- **The promoted tick.** A tick with a mark is not run on the real campaign. A shadow is made (the copy above), repeats the
+  tick's preflight and runs every level, the five-second one included, with each stage point's recheck on its own state. A
+  failing recheck refuses the tick; it does not fault the campaign, which the shadow alone has run.
+- **Adoption.** If the handlers complete, the campaign takes the shadow's state: its clock and counters, histories, graph and
+  every capability's state (each is restored from the shadow's capture, the shadow having passed the validators first; a shadow
+  that fails them refuses the tick), its transient state (the copy runs from the shadow to the campaign) and its notifications. The random source is the one the
+  shadow shared, so it is already where the tick left it. The real campaign never ran the tick, so nothing is undone and
+  "no rollback" holds.
+- **Refusal.** A handler that meets a case it cannot run throws `UnsupportedTickException` (an `InvalidDataException` or an
+  `OverflowException` refuses the same way). The tick is refused with the reason, before it, with the campaign untouched and the
+  random source put back, as for a staged refusal. A defect (any other exception) is not refused: the random source is put
+  back and the exception reaches the host.
+- **Shared state.** A capability whose state a shadow would share with the campaign and a promoted tick would change can
+  register `PromotionGuard`: while it is in use the mark stays a refusal, as it was before promotion. None registers one since the
+  branch 8 audit (X-H2): the world copies its open and pending interceptions to the shadow, each with its craft, one copy of each
+  UFO and its step view bound to the shadow (`CopyInterceptionsTo`), so a promoted tick plays with every dogfight minimized as the
+  reference's timer does (`GeoscapeState.cpp:778-786`), a refused one leaves the campaign's windows as they were, and adoption
+  copies the shadow's windows back bound to the campaign. A tick that leaves something on the shadow that adoption cannot hand over registers `AdoptionGate`, which refuses
+  the tick after it ran; the world registers none since S15e. The base-defense window,
+  which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`CopyTransientTo` copies
+  the window; the shadow's validation lets that one UFO have no destination). A mark found after a stage point of a tick that
+  had none is a refusal, as before.
+  Adoption gives the campaign its own copy of each base so the capabilities' restore does not rewrite the shadow's live craft
+  destinations before the transient copy puts them back.
+  The test-only counter `CampaignState.PromotedTicks` (an `AsyncLocal`, so per test flow and no process-wide state) counts the
+  adopted ticks for `AssertTimePromoted`; the simulation increments it and reads nothing from it.
+- **Forecasts kept (S14).** The production stock, craft and staffing forecasts stay, with their refusals for what they bound
+  exactly (ranges, identities, work), because a tick they prove is not marked and so skips the shadow copy: the plan row's
+  "deleted" meant their unproven cases. Those 17 cases return one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick
+  runs on the shadow with the crafts as they stand; an exact forecast is not rebuilt for them.
+- **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
+  [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
+  unchanged. The shadow is not profiled (`CampaignTimeProfile` records a promoted tick's preflight only).

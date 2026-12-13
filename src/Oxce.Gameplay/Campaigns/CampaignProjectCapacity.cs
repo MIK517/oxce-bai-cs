@@ -19,8 +19,8 @@ public sealed partial class CampaignState
         owner.Research.Sum(project => (long)project.Assigned);
 
     private static long UsedWorkshopSpace(
-        BaseState owner, RuntimeRuleCatalog rules, ProductionState? exclude = null) =>
-        owner.Productions.Where(project => project != exclude && (project.Assigned != 0 || project.Spent != 0))
+        BaseState owner, RuntimeRuleCatalog rules, int exclude = -1) =>
+        owner.Productions.Where((project, place) => place != exclude && (project.Assigned != 0 || project.Spent != 0))
             .Sum(project => (long)project.Assigned + rules.Manufacture[project.Rule].Value.Space);
 
     private int FreeLaboratories(BaseState owner) => checked((int)Math.Max(0,
@@ -29,6 +29,6 @@ public sealed partial class CampaignState
     private int AvailableWorkshops(BaseState owner) =>
         checked((int)AvailableWorkshops(owner, _content.RuntimeRules));
 
-    private int UsedWorkshopSpace(BaseState owner, ProductionState? exclude = null) =>
+    private int UsedWorkshopSpace(BaseState owner, int exclude = -1) =>
         checked((int)UsedWorkshopSpace(owner, _content.RuntimeRules, exclude));
 }

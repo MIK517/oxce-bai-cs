@@ -74,9 +74,9 @@ public sealed class BattleSightCoverageTests
         var tall = Flat(soldierHeight: 30);
         var target = At(15, 10, 0);
         // Open air above: the snap shot's origin keeps its height; under a ceiling it is cut to the tile and cut again by the weapon shift.
-        Assert.Equal(new BattlePosition(175, 168, 26), tall.Battle.Sight().SnapShotOriginVoxel(tall.Soldier, target));
+        Assert.Equal(new BattlePosition(175, 168, 26), tall.Battle.Sight().OriginVoxel(tall.Soldier, BattleActionType.SnapShot, target));
         tall.Put(10, 10, 1, BattleTilePart.Floor, Floor);
-        Assert.Equal(new BattlePosition(175, 168, 19), tall.Battle.Sight().SnapShotOriginVoxel(tall.Soldier, target));
+        Assert.Equal(new BattlePosition(175, 168, 19), tall.Battle.Sight().OriginVoxel(tall.Soldier, BattleActionType.SnapShot, target));
     }
 
     [Fact]
@@ -153,27 +153,29 @@ public sealed class BattleSightCoverageTests
         "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    scripts:\n      visibilityUnit: |\n        rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n");
 
     [Fact]
-    public void ARunningBattleWithAVisibilityScriptRefusesItsCommandsAndKeepsItsSavedSpottingOnLoad()
+    public void ARunningBattleWithAVisibilityScriptRunsItsCommandsAndKeepsItsSavedSpottingOnLoad()
     {
         var (campaign, _) = Requested(WithVisibilityScript(SightRules(0)));
         Started(campaign);
         var battle = Battle(campaign);
         battle.Phase = BattlePhase.InProgress;
         battle.Turn = 1;
-        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new SelectNextUnit(battle.Units[0].Id, false, false)).Events));
-        Assert.Equal("battle.visibility-script-binding-unsupported", blocked.Code);
+        Assert.DoesNotContain(campaign.Execute(new SelectNextUnit(battle.Units[0].Id, false, false)).Events, static e => e is CampaignActionBlocked);
         var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles());
         Assert.True(Battle(restored).IsBeforeGame is false);
+        // The load installs the content's visibility scripts (this one calls RuleMod.getSoundOffsetBattle) and runs them in its sight.
+        Assert.IsType<BattleScriptHooks>(Battle(restored).Hooks);
         Assert.All(Battle(restored).Units, static unit => Assert.Empty(unit.VisibleUnits));
     }
 
     [Fact]
-    public void AGlobalVisibilityEventAndMissingTemplatesAreRefused()
+    public void AGlobalVisibilityEventWithAnOffsetIsAcceptedAtTheFirstTurnAndMissingTemplatesAreRefused()
     {
         var events = SightRules(0) + "\nextended:\n  scripts:\n    visibilityUnit:\n      - new: global-sight\n        offset: 1\n        code: |\n          rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n";
         var (scripted, _) = Requested(events);
         Started(scripted);
-        Assert.Equal("battle.visibility-script-binding-unsupported", Battle(scripted).VisibilityScriptRefusal(scripted.Content)!.Code);
+        Assert.Null(Battle(scripted).FirstTurnRefusal(scripted.Content, BattleRestoreCampaign.From(scripted)));
+        Assert.IsType<BattleScriptHooks>(Battle(scripted).Hooks);
 
         var (campaign, battle, _, _) = Open(SightRules(0), Terrain);
         battle.VoxelData = new BattleVoxelData(new ushort[16]);

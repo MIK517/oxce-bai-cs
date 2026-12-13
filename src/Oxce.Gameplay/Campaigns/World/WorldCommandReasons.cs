@@ -17,6 +17,14 @@ public static class WorldCommandReasons
     internal const string TooManyItems = "The craft carries too many items.";
     internal const string NoPilots = "The craft does not have enough pilots.";
     internal const string NotAirborne = "The craft is not airborne.";
+    internal const string AirborneTransferOff = "Airborne craft cannot be transferred.";
+    internal const string FuelToBase = "Not enough fuel to reach the destination base.";
+    internal const string FuelLimitUndefined = "Craft fuel limit is undefined without a positive maximum speed.";
+    internal const string NoDestinationHangar = "No compatible destination hangar.";
+    internal const string NoCrewQuarters = "No living space for the crew.";
+    internal const string NoCraftStorage = "No storage space for craft cargo.";
+    internal const string SameBase = "A transfer needs two different bases.";
+    internal const string BaseUnplacedLogistics = "Place the starting base before using logistics.";
     internal const string WingSize = "A wing has one to four distinct craft.";
     internal const string WaypointIds = "Waypoint IDs are exhausted or collide with a saved waypoint.";
     internal const string TargetKind = "The destination kind is invalid.";
@@ -51,6 +59,14 @@ public static class WorldCommandReasons
         new("craft.too-many-items", TooManyItems) { TextKey = "STR_TOO_MANY_ITEMS_ONBOARD" },
         new("craft.no-pilots", NoPilots) { TextKey = "STR_NOT_ENOUGH_PILOTS" },
         new("craft.not-airborne", NotAirborne),
+        new("craft.transfer-off", AirborneTransferOff),
+        new("craft.transfer-fuel", FuelToBase) { TextKey = "STR_NOT_ENOUGH_FUEL_TO_REACH_TARGET" },
+        new("craft.transfer-fuel-limit", FuelLimitUndefined),
+        new("craft.transfer-hangar", NoDestinationHangar) { TextKey = "STR_NO_FREE_HANGARS_FOR_TRANSFER" },
+        new("craft.transfer-quarters", NoCrewQuarters) { TextKey = "STR_NO_FREE_ACCOMODATION_CREW" },
+        new("craft.transfer-storage", NoCraftStorage) { TextKey = "STR_NOT_ENOUGH_STORE_SPACE_FOR_CRAFT" },
+        new("craft.transfer-same-base", SameBase),
+        new("craft.transfer-base-unplaced", BaseUnplacedLogistics),
         new("wing.size", WingSize),
         new("waypoint.ids", WaypointIds),
         new("target.kind", TargetKind),

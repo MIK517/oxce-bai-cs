@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
@@ -328,6 +329,32 @@ public sealed class BattleLightingTests
         Assert.Equal((2, 0), (objects.Shade(11, 11), objects.Shade(12, 12)));
     }
 
+    /// <summary>
+    /// Phase 7 branch 8 S11: a roof that burns away leaves the sun shading under it as it was, because the end of turn recomputes the layers from the fire up
+    /// (<c>BattlescapeGame::endTurn</c>: <c>calculateLighting(LL_FIRE, invalid, 0, true)</c>) and the sun is the ambient layer before them. Only a load or a
+    /// recomputation from the ambient layer (<c>SavedBattleGame::load</c>, <c>calculateLighting(LL_AMBIENT, ...)</c>) lights the tile again, so a reload of
+    /// a battle may be brighter than the live battle it was saved from (found by Rosigma's <c>battlescape 2.sav</c>).
+    /// </summary>
+    [Fact]
+    public void ARoofThatBurnsAwayLeavesTheSunShadingUntilTheAmbientLayerIsRecomputed()
+    {
+        var arena = Flat(0);
+        arena.Put(11, 11, 1, BattleTilePart.ObjectPart, WallLos);
+        arena.Relight();
+        Assert.Equal(2, arena.Shade(11, 11));
+        Assert.False(arena.Battle.DestroyPart(arena.Tile(11, 11, 1), BattleTilePart.ObjectPart, -1));
+        Assert.Null(arena.Map.MapData(arena.Tile(11, 11, 1), BattleTilePart.ObjectPart));
+        // The end of turn's recomputation from the fire layer keeps the ambient layer.
+        arena.Battle.CalculateLighting(BattleLightLayer.Fire, null, 0, true);
+        Assert.Equal(2, arena.Shade(11, 11));
+        // The turn's end itself recomputes from the fire layer (BattlescapeGame::endTurn), not the ambient one.
+        arena.Battle.EndTurn(BattleRestoreCampaign.From(arena.Campaign));
+        Assert.Equal(2, arena.Shade(11, 11));
+        // What a load does lights it.
+        arena.Relight();
+        Assert.Equal(0, arena.Shade(11, 11));
+    }
+
     // ---- terrain light ----
 
     [Fact]
@@ -648,18 +675,39 @@ public sealed class BattleLightingTests
     }
 
     [Fact]
-    public void AFlareWithADamageBonusWrittenAsCodeIsRefusedAtTheFirstTurn()
+    public void AFlareWithADamageBonusWrittenAsCodeGlowsByWhatTheScriptReturns()
     {
-        var rules = Replaced(WithFlares(Rules), "power: 8", "power: 8" + "\n    damageBonus: return bonus;");
-        var (campaign, _) = Requested(rules, "UFO_SUITED");
-        campaign.BattleTerrainFiles = TerrainFiles(Terrain);
-        Started(campaign);
-        campaign.Execute(new BeginBriefing("T", "C"));
-        campaign.Execute(new ConfirmBriefing());
-        var battle = Battle(campaign);
-        battle.AddItemOnTile(BattleState.ConstructItem(campaign.Content.RuntimeRules, battle.TakeItemId(), "FLARE"), new BattlePosition(0, 0, 0));
-        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
-        Assert.Equal(BattleFlowReasons.StatBonusScriptUnsupported.Text, blocked.Reason);
+        // getGlowRange is getPowerBonus({none, owner, the flare, the flare}): the script reads the flare's power as the external bonus and the owner as the unit.
+        int Shade(string flare)
+        {
+            var arena = Flat(flares: false, edit: rules => Replaced(WithFlares(rules), "power: 8", flare));
+            arena.Soldier.Stats = arena.Soldier.Stats with { Strength = 4 };
+            var carried = arena.Drop("FLARE", 5, 5);
+            carried.PreviousOwnerUnitId = arena.Soldier.Id;
+            arena.Relight();
+            return arena.Shade(5, 5);
+        }
+        var plain = Shade("power: 11");
+        Assert.Equal(plain, Shade("power: 8\n    damageBonus: \"add bonus 3; return bonus;\""));
+        // The owner's strength through the bonus statistic (strength 4 adds 4 to the power of 8) is the same as the coefficient form.
+        Assert.Equal(Shade("power: 12"), Shade("power: 8\n    damageBonus: \"mul bonus 1000; unit.strengthBonusStats bonus 1000000 0 0 0; div bonus 1000; return bonus;\""));
+        Assert.NotEqual(plain, Shade("power: 8\n    damageBonus: \"set bonus 3; return bonus;\""));
+    }
+
+    [Fact]
+    public void ALoadedBattleLightsAFlareWithADamageBonusWrittenAsCodeByTheScript()
+    {
+        // loadMapResources lights the restored map before any command, so the content's hooks are installed first (S5-H1): the restored flare glows as the live one.
+        var arena = Flat(flares: false, edit: static rules => Replaced(WithFlares(rules), "power: 8", "power: 8\n    damageBonus: \"add bonus 3; return bonus;\""));
+        arena.Drop("FLARE", 5, 5);
+        arena.Relight();
+        var loader = new BattleTerrainLoader(arena.Campaign.Content.RuntimeRules.Battle, arena.Campaign.BattleTerrainFiles!);
+        var restored = BattleState.Restore(arena.Battle.Capture(), arena.Campaign.Content, loader, "", BattleRestoreCampaign.From(arena.Campaign));
+        Assert.Equal(arena.Shade(5, 5), restored.TileShade(new BattlePosition(5, 5, 0)));
+        var plain = Flat(flares: false, edit: static rules => Replaced(WithFlares(rules), "power: 8", "power: 11"));
+        plain.Drop("FLARE", 5, 5);
+        plain.Relight();
+        Assert.Equal(plain.Shade(5, 5), restored.TileShade(new BattlePosition(5, 5, 0)));
     }
 
     [Fact]
@@ -695,7 +743,8 @@ public sealed class BattleLightingTests
 
     private sealed class BrighterFlares : IBattleHooks
     {
-        public int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value) => kind == BattleStatBonusKind.Damage ? value + 5 : value;
+        public int StatBonus(BattleState battle, BattleStatBonusKind kind, string owner, RuleStatBonus bonus, in BattleBonusContext context, int external) =>
+            bonus.Evaluate(context.Unit, external) + (kind == BattleStatBonusKind.Damage ? 5 : 0);
     }
 
     [Fact]

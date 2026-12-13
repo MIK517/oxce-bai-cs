@@ -1,0 +1,3058 @@
+[
+  {
+    "category": "",
+    "default": "640",
+    "description": "",
+    "id": "displayWidth",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "400",
+    "description": "",
+    "id": "displayHeight",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "fullscreen",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "asyncBlit",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "1",
+    "description": "",
+    "id": "keyboardMode",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "maxFrameSkip",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "traceAI",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "verboseLogging",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "StereoSound",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "geoscapeScale",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "battlescapeScale",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "useScaleFilter",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "useHQXFilter",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "useXBRZFilter",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "useOpenGL",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "checkOpenGLErrors",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "Shaders/Raw.OpenGL.shader",
+    "description": "",
+    "id": "useOpenGLShader",
+    "owner": "OXC",
+    "type": "string"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "useOpenGLSmoothing",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "debug",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "debugUi",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "84",
+    "description": "",
+    "id": "soundVolume",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "84",
+    "description": "",
+    "id": "musicVolume",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "42",
+    "description": "",
+    "id": "uiVolume",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "",
+    "description": "",
+    "id": "language",
+    "owner": "OXC",
+    "type": "string"
+  },
+  {
+    "category": "",
+    "default": "8",
+    "description": "",
+    "id": "battleScrollSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "2",
+    "description": "",
+    "id": "battleEdgeScroll",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "battleDragScrollButton",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "300",
+    "description": "",
+    "id": "dragScrollTimeTolerance",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "10",
+    "description": "",
+    "id": "dragScrollPixelTolerance",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "6",
+    "description": "",
+    "id": "battleFireSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "30",
+    "description": "",
+    "id": "battleXcomSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "30",
+    "description": "",
+    "id": "battleAlienSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "battleNewPreviewPath",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "fpsCounter",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "globeDetail",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "globeRadarLines",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "globeFlightPaths",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "globeAllRadarsOnBaseBuild",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "22050",
+    "description": "",
+    "id": "audioSampleRate",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "16",
+    "description": "",
+    "id": "audioBitDepth",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "1024",
+    "description": "",
+    "id": "audioChunkSize",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "pauseMode",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "battleNotifyDeath",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "showFundsOnGeoscape",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "allowResize",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "windowedModePositionX",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "windowedModePositionY",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "borderless",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "captureMouse",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "battleTooltips",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "keepAspectRatio",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "nonSquarePixelRatio",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "cursorInBlackBandsInFullscreen",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "cursorInBlackBandsInWindow",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "cursorInBlackBandsInBorderlessWindow",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "3",
+    "description": "",
+    "id": "saveOrder",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "80",
+    "description": "",
+    "id": "geoClockSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "30",
+    "description": "",
+    "id": "dogfightSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "20",
+    "description": "",
+    "id": "geoScrollSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "2",
+    "description": "",
+    "id": "geoDragScrollButton",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "preferredMusic",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "preferredSound",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "preferredVideo",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "wordwrap",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "musicAlwaysLoop",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "touchEnabled",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "rootWindowedMode",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "backgroundMute",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "soldierDiaries",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "true",
+    "description": "STR_PLAYINTRO",
+    "id": "playIntro",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "true",
+    "description": "STR_AUTOSAVE",
+    "id": "autosave",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "5",
+    "description": "STR_AUTOSAVE_FREQUENCY",
+    "id": "autosaveFrequency",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "false",
+    "description": "STR_NEWSEEDONLOAD",
+    "id": "newSeedOnLoad",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "true",
+    "description": "STR_LAZY_LOADING",
+    "id": "lazyLoadResources",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "3",
+    "description": "STR_MOUSEWHEEL_SPEED",
+    "id": "mousewheelSpeed",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "0",
+    "description": "STR_CHANGEVALUEBYMOUSEWHEEL",
+    "id": "changeValueByMouseWheel",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "false",
+    "description": "STR_MAXIMIZE_INFO_SCREENS",
+    "id": "maximizeInfoScreens",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "60",
+    "description": "STR_FPS_LIMIT",
+    "id": "FPS",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "30",
+    "description": "STR_FPS_INACTIVE_LIMIT",
+    "id": "FPSInactive",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "true",
+    "description": "STR_VSYNC_FOR_OPENGL",
+    "id": "vSyncForOpenGL",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_DRAGSCROLLINVERT",
+    "id": "geoDragScrollInvert",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_CUSTOMINITIALBASE",
+    "id": "customInitialBase",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_ALLOWBUILDINGQUEUE",
+    "id": "allowBuildingQueue",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_CRAFTLAUNCHALWAYS",
+    "id": "craftLaunchAlways",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_STORAGELIMITSENFORCED",
+    "id": "storageLimitsEnforced",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_CANSELLLIVEALIENS",
+    "id": "canSellLiveAliens",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_ANYTIMEPSITRAINING",
+    "id": "anytimePsiTraining",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_GLOBESEASONS",
+    "id": "globeSeasons",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "globeSurfaceCache",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_PSISTRENGTHEVAL",
+    "id": "psiStrengthEval",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_CANTRANSFERCRAFTSWHILEAIRBORNE",
+    "id": "canTransferCraftsWhileAirborne",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_RETAINCORPSES",
+    "id": "retainCorpses",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_FIELDPROMOTIONS",
+    "id": "fieldPromotions",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_DRAGSCROLLINVERT",
+    "id": "battleDragScrollInvert",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_SNEAKYAI",
+    "id": "sneakyAI",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEUFOEXTENDERACCURACY",
+    "id": "battleUFOExtenderAccuracy",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_SHOWMORESTATSININVENTORYVIEW",
+    "id": "showMoreStatsInInventoryView",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "true",
+    "description": "STR_BATTLEHAIRBLEACH",
+    "id": "battleHairBleach",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEINSTANTGRENADE",
+    "id": "battleInstantGrenade",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_INCLUDE_PRIMESTATE_IN_SAVED_LAYOUT",
+    "id": "includePrimeStateInSavedLayout",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_BATTLEEXPLOSIONHEIGHT",
+    "id": "battleExplosionHeight",
+    "owner": "OXC",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEAUTOEND",
+    "id": "battleAutoEnd",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLESMOOTHCAMERA",
+    "id": "battleSmoothCamera",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_DISABLEAUTOEQUIP",
+    "id": "disableAutoEquip",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLECONFIRMFIREMODE",
+    "id": "battleConfirmFireMode",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_WEAPONSELFDESTRUCTION",
+    "id": "weaponSelfDestruction",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_ALLOWPSIONICCAPTURE",
+    "id": "allowPsionicCapture",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_ALLOWPSISTRENGTHIMPROVEMENT",
+    "id": "allowPsiStrengthImprovement",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_STRAFE",
+    "id": "strafe",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "true",
+    "description": "STR_FORCE_FIRE",
+    "id": "forceFire",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_SKIPNEXTTURNSCREEN",
+    "id": "skipNextTurnScreen",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_NOALIENPANICMESSAGES",
+    "id": "noAlienPanicMessages",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_ALIENBLEEDING",
+    "id": "alienBleeding",
+    "owner": "OXC",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "13",
+    "description": "STR_OK",
+    "id": "keyOk",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "27",
+    "description": "STR_CANCEL",
+    "id": "keyCancel",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "293",
+    "description": "STR_SCREENSHOT",
+    "id": "keyScreenshot",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "288",
+    "description": "STR_FPS_COUNTER",
+    "id": "keyFps",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "286",
+    "description": "STR_QUICK_SAVE",
+    "id": "keyQuickSave",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "290",
+    "description": "STR_QUICK_LOAD",
+    "id": "keyQuickLoad",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "276",
+    "description": "STR_ROTATE_LEFT",
+    "id": "keyGeoLeft",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "275",
+    "description": "STR_ROTATE_RIGHT",
+    "id": "keyGeoRight",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "273",
+    "description": "STR_ROTATE_UP",
+    "id": "keyGeoUp",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "274",
+    "description": "STR_ROTATE_DOWN",
+    "id": "keyGeoDown",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "43",
+    "description": "STR_ZOOM_IN",
+    "id": "keyGeoZoomIn",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "45",
+    "description": "STR_ZOOM_OUT",
+    "id": "keyGeoZoomOut",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "49",
+    "description": "STR_5_SECONDS",
+    "id": "keyGeoSpeed1",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "50",
+    "description": "STR_1_MINUTE",
+    "id": "keyGeoSpeed2",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "51",
+    "description": "STR_5_MINUTES",
+    "id": "keyGeoSpeed3",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "52",
+    "description": "STR_30_MINUTES",
+    "id": "keyGeoSpeed4",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "53",
+    "description": "STR_1_HOUR",
+    "id": "keyGeoSpeed5",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "54",
+    "description": "STR_1_DAY",
+    "id": "keyGeoSpeed6",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "105",
+    "description": "STR_INTERCEPT",
+    "id": "keyGeoIntercept",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "98",
+    "description": "STR_BASES",
+    "id": "keyGeoBases",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "103",
+    "description": "STR_GRAPHS",
+    "id": "keyGeoGraphs",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "117",
+    "description": "STR_UFOPAEDIA_UC",
+    "id": "keyGeoUfopedia",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "27",
+    "description": "STR_OPTIONS_UC",
+    "id": "keyGeoOptions",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "102",
+    "description": "STR_FUNDING_UC",
+    "id": "keyGeoFunding",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "9",
+    "description": "STR_TOGGLE_COUNTRY_DETAIL",
+    "id": "keyGeoToggleDetail",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "114",
+    "description": "STR_TOGGLE_RADAR_RANGES",
+    "id": "keyGeoToggleRadar",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "49",
+    "description": "STR_SELECT_BASE_1",
+    "id": "keyBaseSelect1",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "50",
+    "description": "STR_SELECT_BASE_2",
+    "id": "keyBaseSelect2",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "51",
+    "description": "STR_SELECT_BASE_3",
+    "id": "keyBaseSelect3",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "52",
+    "description": "STR_SELECT_BASE_4",
+    "id": "keyBaseSelect4",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "53",
+    "description": "STR_SELECT_BASE_5",
+    "id": "keyBaseSelect5",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "54",
+    "description": "STR_SELECT_BASE_6",
+    "id": "keyBaseSelect6",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "55",
+    "description": "STR_SELECT_BASE_7",
+    "id": "keyBaseSelect7",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "56",
+    "description": "STR_SELECT_BASE_8",
+    "id": "keyBaseSelect8",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "276",
+    "description": "STR_SCROLL_LEFT",
+    "id": "keyBattleLeft",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "275",
+    "description": "STR_SCROLL_RIGHT",
+    "id": "keyBattleRight",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "273",
+    "description": "STR_SCROLL_UP",
+    "id": "keyBattleUp",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "274",
+    "description": "STR_SCROLL_DOWN",
+    "id": "keyBattleDown",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "280",
+    "description": "STR_VIEW_LEVEL_ABOVE",
+    "id": "keyBattleLevelUp",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "281",
+    "description": "STR_VIEW_LEVEL_BELOW",
+    "id": "keyBattleLevelDown",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "278",
+    "description": "STR_CENTER_SELECTED_UNIT",
+    "id": "keyBattleCenterUnit",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_PREVIOUS_UNIT",
+    "id": "keyBattlePrevUnit",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "9",
+    "description": "STR_NEXT_UNIT",
+    "id": "keyBattleNextUnit",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "92",
+    "description": "STR_DESELECT_UNIT",
+    "id": "keyBattleDeselectUnit",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "113",
+    "description": "STR_USE_LEFT_HAND",
+    "id": "keyBattleUseLeftHand",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "101",
+    "description": "STR_USE_RIGHT_HAND",
+    "id": "keyBattleUseRightHand",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "105",
+    "description": "STR_INVENTORY",
+    "id": "keyBattleInventory",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "109",
+    "description": "STR_MINIMAP",
+    "id": "keyBattleMap",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "27",
+    "description": "STR_OPTIONS",
+    "id": "keyBattleOptions",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "8",
+    "description": "STR_END_TURN",
+    "id": "keyBattleEndTurn",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "97",
+    "description": "STR_ABORT_MISSION",
+    "id": "keyBattleAbort",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "115",
+    "description": "STR_UNIT_STATS",
+    "id": "keyBattleStats",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "107",
+    "description": "STR_KNEEL",
+    "id": "keyBattleKneel",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "114",
+    "description": "STR_RELOAD",
+    "id": "keyBattleReload",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "108",
+    "description": "STR_TOGGLE_PERSONAL_LIGHTING",
+    "id": "keyBattlePersonalLighting",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "282",
+    "description": "STR_DONT_RESERVE_TIME_UNITS",
+    "id": "keyBattleReserveNone",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "283",
+    "description": "STR_RESERVE_TIME_UNITS_FOR_SNAP_SHOT",
+    "id": "keyBattleReserveSnap",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "284",
+    "description": "STR_RESERVE_TIME_UNITS_FOR_AIMED_SHOT",
+    "id": "keyBattleReserveAimed",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "285",
+    "description": "STR_RESERVE_TIME_UNITS_FOR_AUTO_SHOT",
+    "id": "keyBattleReserveAuto",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "106",
+    "description": "STR_RESERVE_TIME_UNITS_FOR_KNEEL",
+    "id": "keyBattleReserveKneel",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "127",
+    "description": "STR_EXPEND_ALL_TIME_UNITS",
+    "id": "keyBattleZeroTUs",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "49",
+    "description": "STR_CENTER_ON_ENEMY_1",
+    "id": "keyBattleCenterEnemy1",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "50",
+    "description": "STR_CENTER_ON_ENEMY_2",
+    "id": "keyBattleCenterEnemy2",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "51",
+    "description": "STR_CENTER_ON_ENEMY_3",
+    "id": "keyBattleCenterEnemy3",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "52",
+    "description": "STR_CENTER_ON_ENEMY_4",
+    "id": "keyBattleCenterEnemy4",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "53",
+    "description": "STR_CENTER_ON_ENEMY_5",
+    "id": "keyBattleCenterEnemy5",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "54",
+    "description": "STR_CENTER_ON_ENEMY_6",
+    "id": "keyBattleCenterEnemy6",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "55",
+    "description": "STR_CENTER_ON_ENEMY_7",
+    "id": "keyBattleCenterEnemy7",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "56",
+    "description": "STR_CENTER_ON_ENEMY_8",
+    "id": "keyBattleCenterEnemy8",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "57",
+    "description": "STR_CENTER_ON_ENEMY_9",
+    "id": "keyBattleCenterEnemy9",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "48",
+    "description": "STR_CENTER_ON_ENEMY_10",
+    "id": "keyBattleCenterEnemy10",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "291",
+    "description": "STR_SAVE_VOXEL_VIEW",
+    "id": "keyBattleVoxelView",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "99",
+    "description": "STR_CREATE_INVENTORY_TEMPLATE",
+    "id": "keyInvCreateTemplate",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "118",
+    "description": "STR_APPLY_INVENTORY_TEMPLATE",
+    "id": "keyInvApplyTemplate",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "120",
+    "description": "STR_CLEAR_INVENTORY",
+    "id": "keyInvClear",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "122",
+    "description": "STR_AUTO_EQUIP",
+    "id": "keyInvAutoEquip",
+    "owner": "OXC",
+    "type": "key"
+  },
+  {
+    "category": "",
+    "default": "2",
+    "description": "",
+    "id": "oxceModValidationLevel",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "oxceRawScreenShots",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "oxceFirstPersonViewFisheyeProjection",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "oxceThumbButtons",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "0",
+    "description": "",
+    "id": "oxceThrottleMouseMoveEvent",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableThinkingProgressBar",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "true",
+    "description": "",
+    "id": "oxceEmbeddedOnly",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "oxceListVFSContents",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "oxceEnablePaletteFlickerFix",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "oxceRecommendedOptionsWereSet",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "",
+    "default": "secret",
+    "description": "",
+    "id": "password",
+    "owner": "OXCE",
+    "type": "string"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "0",
+    "description": "",
+    "id": "oxceStartUpTextMode",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "1000",
+    "description": "",
+    "id": "oxceGeoscapeDebugLogMaxEntries",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "1",
+    "description": "",
+    "id": "oxceGeoSlowdownFactor",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "",
+    "default": "false",
+    "description": "",
+    "id": "oxceGeoShowScoreInsteadOfFunds",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceGeoEnableTrainingIndicator",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "true",
+    "description": "",
+    "id": "oxceGeoSuppressRedundantHKAlert",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceGeoSuppressLandingWithoutEquipment",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceGeoGoToNearestBase",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceGeoSortCraftByDistanceToTarget",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "100",
+    "description": "",
+    "id": "oxceBaseInfoDefenseScaleMultiplier",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceBaseSoldierTransformationShowOnlyEligible",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceBaseFilterResearchable",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceBaseResearchReorder",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceBaseManufactureFallbackButton",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceBaseManufactureInfinityButton",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceBaseTouchButtons",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableAlienInventory",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableHitLog",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableInventoryTuCost",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableProductionDependencyTree",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableStatsForNerds",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableTechTreeViewer",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "1",
+    "description": "",
+    "id": "oxceTogglePersonalLightType",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "1",
+    "description": "",
+    "id": "oxceToggleNightVisionType",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "0",
+    "description": "",
+    "id": "oxceToggleBrightnessType",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceShowBurningAsWounded",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceDisableInfoOnThrowCursor",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceSwapDontReselectActions",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "true",
+    "description": "",
+    "id": "oxceEnableUnitResponseSounds",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "1",
+    "description": "",
+    "id": "oxceHiddenMovementBackgroundChangeFrequency",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceInventoryShowUnitSlot",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceReplaceNotesLink",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceInventorySplitScrollButton",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceInventoryDropItemOverPaperdoll",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceInventoryUnloadFixedWeapons",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "20",
+    "description": "",
+    "id": "oxceMaxEquipmentLayoutTemplates",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "false",
+    "description": "STR_UPDATE_CHECK",
+    "id": "oxceUpdateCheck",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "1",
+    "description": "STR_AUTOSAVE_SLOTS",
+    "id": "autosaveSlots",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "0",
+    "description": "STR_GEO_AUTOSAVE_FREQUENCY",
+    "id": "oxceGeoAutosaveFrequency",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "1",
+    "description": "STR_GEO_AUTOSAVE_SLOTS",
+    "id": "oxceGeoAutosaveSlots",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "false",
+    "description": "STR_OXCE_LINKS",
+    "id": "oxceLinks",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceLinksDisableTextEdit",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceFatFingerLinks",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceBattleTouchButtonsEnabled",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "false",
+    "description": "",
+    "id": "oxceQuickSearchButton",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "true",
+    "description": "STR_HIGHLIGHT_NEW",
+    "id": "oxceHighlightNewTopics",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "false",
+    "description": "STR_PEDIA_SHOW_CLIP_SIZE",
+    "id": "oxcePediaShowClipSize",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "0",
+    "description": "STR_PEDIA_SORT_RESISTANCES",
+    "id": "oxcePediaSortResistances",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "8",
+    "description": "STR_INTERCEPT_TABLE_SIZE",
+    "id": "oxceInterceptTableSize",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "true",
+    "description": "STR_SHOW_SLACKING_INDICATOR",
+    "id": "oxceEnableSlackingIndicator",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "2",
+    "description": "STR_SHOW_MAINTENANCE_TIME",
+    "id": "oxceInterceptGuiMaintenanceTime",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "0",
+    "description": "STR_SHOW_ETA",
+    "id": "oxceShowETAMode",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_UFO_LANDING_ALERT",
+    "id": "oxceUfoLandingAlert",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_REMEMBER_DISABLED_CRAFT_WEAPONS",
+    "id": "oxceRememberDisabledCraftWeapons",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "true",
+    "description": "STR_GEO_EVENT_INSTANT_DELIVERY",
+    "id": "oxceGeoscapeEventsInstantDelivery",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "false",
+    "description": "STR_SHOW_BASE_NAME_IN_POPUPS",
+    "id": "oxceShowBaseNameInPopups",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "false",
+    "description": "STR_ALTERNATE_CRAFT_EQUIPMENT_MANAGEMENT",
+    "id": "oxceAlternateCraftEquipmentManagement",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "false",
+    "description": "STR_BASE_INFO_SCALE",
+    "id": "oxceBaseInfoScaleEnabled",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "1",
+    "description": "STR_RESEARCH_SCROLL_SPEED",
+    "id": "oxceResearchScrollSpeed",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "10",
+    "description": "STR_RESEARCH_SCROLL_SPEED_CTRL",
+    "id": "oxceResearchScrollSpeedWithCtrl",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "false",
+    "description": "STR_MANUFACTURE_FILTER_SUPPLIES_OK",
+    "id": "oxceManufactureFilterSuppliesOK",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "1",
+    "description": "STR_MANUFACTURE_SCROLL_SPEED",
+    "id": "oxceManufactureScrollSpeed",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "10",
+    "description": "STR_MANUFACTURE_SCROLL_SPEED_CTRL",
+    "id": "oxceManufactureScrollSpeedWithCtrl",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "true",
+    "description": "STR_PERSONAL_LAYOUT_INCLUDING_ARMOR",
+    "id": "oxcePersonalLayoutIncludingArmor",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "false",
+    "description": "STR_MANUALPROMOTIONS",
+    "id": "oxceManualPromotions",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "100",
+    "description": "STR_WOUNDED_DEFEND_BASE_IF",
+    "id": "oxceWoundedDefendBaseIf",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_PLAY_BRIEFING_MUSIC_DURING_EQUIPMENT",
+    "id": "oxcePlayBriefingMusicDuringEquipment",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "5",
+    "description": "STR_NIGHT_VISION_COLOR",
+    "id": "oxceNightVisionColor",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "15",
+    "description": "STR_AUTO_NIGHT_VISION_THRESHOLD",
+    "id": "oxceAutoNightVisionThreshold",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "1",
+    "description": "STR_SHOW_ACCURACY_ON_CROSSHAIR",
+    "id": "oxceShowAccuracyOnCrosshair",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_REACTION_FIRE_THRESHOLD",
+    "id": "oxceReactionFireThreshold",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_AUTO_SELL",
+    "id": "oxceAutoSell",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "true",
+    "description": "STR_AUTOMATICPROMOTIONS",
+    "id": "oxceAutomaticPromotions",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_OFF_CENTRE_SHOOTING",
+    "id": "oxceEnableOffCentreShooting",
+    "owner": "OXCE",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_CRASHED_OR_LANDED",
+    "id": "oxceCrashedOrLanded",
+    "owner": "OXCE",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "113",
+    "description": "STR_TOGGLE_QUICK_SEARCH",
+    "id": "keyToggleQuickSearch",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "287",
+    "description": "STR_INSTA_SAVE",
+    "id": "keyInstaSave",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "116",
+    "description": "STR_UFO_TRACKER",
+    "id": "keyGeoUfoTracker",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "113",
+    "description": "STR_TECH_TREE_VIEWER",
+    "id": "keyGeoTechTreeViewer",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "112",
+    "description": "STR_PRODUCTION_OVERVIEW",
+    "id": "keyGeoGlobalProduction",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "99",
+    "description": "STR_RESEARCH_OVERVIEW",
+    "id": "keyGeoGlobalResearch",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "106",
+    "description": "STR_PRISONER_OVERVIEW",
+    "id": "keyGeoGlobalAlienContainment",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "101",
+    "description": "STR_DAILY_PILOT_EXPERIENCE",
+    "id": "keyGeoDailyPilotExperience",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "270",
+    "description": "STR_GRAPHS_ZOOM_IN",
+    "id": "keyGraphsZoomIn",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "269",
+    "description": "STR_GRAPHS_ZOOM_OUT",
+    "id": "keyGraphsZoomOut",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "110",
+    "description": "STR_BUILD_NEW_BASE_UC",
+    "id": "keyBasescapeBuildNewBase",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "105",
+    "description": "STR_BASE_INFORMATION",
+    "id": "keyBasescapeBaseInformation",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "115",
+    "description": "STR_SOLDIERS_UC",
+    "id": "keyBasescapeSoldiers",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "101",
+    "description": "STR_EQUIP_CRAFT",
+    "id": "keyBasescapeEquipCraft",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "102",
+    "description": "STR_BUILD_FACILITIES",
+    "id": "keyBasescapeBuildFacilities",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "114",
+    "description": "STR_RESEARCH",
+    "id": "keyBasescapeResearch",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "109",
+    "description": "STR_MANUFACTURE",
+    "id": "keyBasescapeManufacture",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "116",
+    "description": "STR_TRANSFER_UC",
+    "id": "keyBasescapeTransfer",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "112",
+    "description": "STR_PURCHASE_RECRUIT",
+    "id": "keyBasescapePurchase",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "108",
+    "description": "STR_SELL_SACK_UC",
+    "id": "keyBasescapeSell",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "120",
+    "description": "STR_REMOVE_SOLDIERS_FROM_TRAINING",
+    "id": "keyRemoveSoldiersFromTraining",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "122",
+    "description": "STR_ADD_SOLDIERS_TO_TRAINING",
+    "id": "keyAddSoldiersToTraining",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "286",
+    "description": "STR_SAVE_CRAFT_LOADOUT_TEMPLATE",
+    "id": "keyCraftLoadoutSave",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "290",
+    "description": "STR_LOAD_CRAFT_LOADOUT_TEMPLATE",
+    "id": "keyCraftLoadoutLoad",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "120",
+    "description": "STR_REMOVE_SOLDIERS_FROM_ALL_CRAFTS",
+    "id": "keyRemoveSoldiersFromAllCrafts",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "122",
+    "description": "STR_REMOVE_SOLDIERS_FROM_CRAFT",
+    "id": "keyRemoveSoldiersFromCraft",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "120",
+    "description": "STR_REMOVE_EQUIPMENT_FROM_CRAFT",
+    "id": "keyRemoveEquipmentFromCraft",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "120",
+    "description": "STR_REMOVE_ARMOR_FROM_ALL_CRAFTS",
+    "id": "keyRemoveArmorFromAllCrafts",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "122",
+    "description": "STR_REMOVE_ARMOR_FROM_CRAFT",
+    "id": "keyRemoveArmorFromCraft",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "286",
+    "description": "STR_SAVE_EQUIPMENT_TEMPLATE",
+    "id": "keyInventorySave",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "290",
+    "description": "STR_LOAD_EQUIPMENT_TEMPLATE",
+    "id": "keyInventoryLoad",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "115",
+    "description": "STR_SAVE_PERSONAL_EQUIPMENT",
+    "id": "keyInvSavePersonalEquipment",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "108",
+    "description": "STR_LOAD_PERSONAL_EQUIPMENT",
+    "id": "keyInvLoadPersonalEquipment",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "112",
+    "description": "STR_PERSONAL_EQUIPMENT",
+    "id": "keyInvShowPersonalEquipment",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "97",
+    "description": "STR_INVENTORY_ARMOR",
+    "id": "keyInventoryArmor",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "109",
+    "description": "STR_INVENTORY_AVATAR",
+    "id": "keyInventoryAvatar",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "100",
+    "description": "STR_INVENTORY_DIARY_LIGHT",
+    "id": "keyInventoryDiaryLight",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "120",
+    "description": "STR_SELL_ALL",
+    "id": "keySellAll",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "122",
+    "description": "STR_SELL_ALL_BUT_ONE",
+    "id": "keySellAllButOne",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "120",
+    "description": "STR_TRANSFER_ALL",
+    "id": "keyTransferAll",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "120",
+    "description": "STR_MARK_ALL_AS_SEEN",
+    "id": "keyMarkAllAsSeen",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_UNIT_LEVEL_ABOVE",
+    "id": "keyBattleUnitUp",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_UNIT_LEVEL_BELOW",
+    "id": "keyBattleUnitDown",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_MULTI_LEVEL_VIEW",
+    "id": "keyBattleShowLayers",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "119",
+    "description": "STR_USE_SPECIAL_ITEM",
+    "id": "keyBattleUseSpecial",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "49",
+    "description": "STR_ACTION_ITEM_1",
+    "id": "keyBattleActionItem1",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "50",
+    "description": "STR_ACTION_ITEM_2",
+    "id": "keyBattleActionItem2",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "51",
+    "description": "STR_ACTION_ITEM_3",
+    "id": "keyBattleActionItem3",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "52",
+    "description": "STR_ACTION_ITEM_4",
+    "id": "keyBattleActionItem4",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "53",
+    "description": "STR_ACTION_ITEM_5",
+    "id": "keyBattleActionItem5",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "302",
+    "description": "STR_TOGGLE_NIGHT_VISION",
+    "id": "keyNightVisionToggle",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "32",
+    "description": "STR_HOLD_NIGHT_VISION",
+    "id": "keyNightVisionHold",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "279",
+    "description": "STR_SELECT_MUSIC_TRACK",
+    "id": "keySelectMusicTrack",
+    "owner": "OXCE",
+    "type": "key"
+  },
+  {
+    "category": "HIDDEN",
+    "default": "8",
+    "description": "",
+    "id": "oxceMaxBases",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_GENERAL",
+    "default": "false",
+    "description": "STR_SHOW_CRAFT_HANGAR",
+    "id": "showCraftHangar",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "true",
+    "description": "STR_DOGFIGHTAI",
+    "id": "dogfightAI",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "true",
+    "description": "STR_AGGRESSIVERETALIATION",
+    "id": "aggressiveRetaliation",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_GEOSCAPE",
+    "default": "0",
+    "description": "STR_DISPLAY_HIDDEN_ALIEN_ACTIVITY",
+    "id": "displayHiddenAlienActivity",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "false",
+    "description": "STR_DISPLAY_BASE_DEFENSE_PROBABILITY",
+    "id": "baseDefenseProbability",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BASESCAPE",
+    "default": "false",
+    "description": "STR_DISPLAY_BASE_DETECTION_PROBABILITY",
+    "id": "baseDetectionProbability",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_DIAG_TERRAIN_MELEE",
+    "id": "diagTerrainMelee",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_FORCED_ABSOLUTE_COSTS",
+    "id": "forcedAbsoluteCosts",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "1",
+    "description": "STR_SHOOTING_SPREAD_MODE",
+    "id": "shootingSpreadMode",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "true",
+    "description": "STR_BATTLECHANCETOHIT",
+    "id": "useChanceToHit",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEREALISTICACCURACY",
+    "id": "battleRealisticAccuracy",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "true",
+    "description": "STR_BATTLEREALISTICIMPAIMED",
+    "id": "battleRealisticImprovedAimed",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEREALISTICIMPLOF",
+    "id": "battleRealisticImprovedLof",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "1",
+    "description": "STR_BATTLEREALISTICSHOTDISPERSION",
+    "id": "battleRealisticShotDispersion",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "3",
+    "description": "STR_BATTLEREALISTICCOVEREFFICIENCY",
+    "id": "battleRealisticCoverEfficiency",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEREALISTICDISPLAYROLLS",
+    "id": "battleRealisticDisplayRolls",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEREALISTICDISPLAYOTHERSROLLS",
+    "id": "battleRealisticDisplayOthersRolls",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_BATTLEALTGRENADES",
+    "id": "battleAltGrenades",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_BATTLETHROWNSPEED",
+    "id": "battleThrownSpeed",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_INSTANTPRIME",
+    "id": "instantPrime",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "false",
+    "description": "STR_STRICTBLOCKEDCHECKING",
+    "id": "strictBlockedChecking",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "1",
+    "description": "STR_BATTLETERRAINSQUISHYNESS",
+    "id": "battleTerrainSquishyness",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "0",
+    "description": "STR_FOW",
+    "id": "oxceFOW",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "1",
+    "description": "STR_FOW_COLOR",
+    "id": "oxceFOWColor",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "true",
+    "description": "STR_SMARTCONTROLEQUIP",
+    "id": "oxceSmartCtrlEquip",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "1",
+    "description": "STR_PREPRIMEGRENADES",
+    "id": "preprimeGrenades",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "true",
+    "description": "STR_UPDATETURNSSINCESEENBYCLUE",
+    "id": "updateTurnsSinceSeenByClue",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AI",
+    "default": "1",
+    "description": "STR_BRUTALAI",
+    "id": "brutalAI",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_AI",
+    "default": "0",
+    "description": "STR_BRUTALCIVILIANS",
+    "id": "brutalCivilians",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_AI",
+    "default": "true",
+    "description": "STR_IGNOREDELAY",
+    "id": "ignoreDelay",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AI",
+    "default": "true",
+    "description": "STR_ALLOWPREPRIME",
+    "id": "allowPreprime",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AI",
+    "default": "true",
+    "description": "STR_AVOIDMINES",
+    "id": "avoidMines",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AI",
+    "default": "false",
+    "description": "STR_AI_PERFORMANCE",
+    "id": "aiPeformance",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AI",
+    "default": "0",
+    "description": "STR_AICHEATMODE",
+    "id": "aiCheatMode",
+    "owner": "OTHER",
+    "type": "int"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "false",
+    "description": "STR_AUTOCOMBAT",
+    "id": "autoCombat",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "true",
+    "description": "STR_AUTOCOMBAT_EACH_COMBAT",
+    "id": "autoCombatEachCombat",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "true",
+    "description": "STR_AUTOCOMBAT_EACH_TURN",
+    "id": "autoCombatEachTurn",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "true",
+    "description": "STR_AUTOCOMBAT_PER_UNIT",
+    "id": "autoCombatControlPerUnit",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "true",
+    "description": "STR_AUTOCOMBAT_DEFAULT_SOLDIER",
+    "id": "autoCombatDefaultSoldier",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "true",
+    "description": "STR_AUTOCOMBAT_DEFAULT_HWP",
+    "id": "autoCombatDefaultHWP",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "true",
+    "description": "STR_AUTOCOMBAT_DEFAULT_MINDCONTROL",
+    "id": "autoCombatDefaultMindControl",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_AUTO",
+    "default": "true",
+    "description": "STR_AUTOCOMBAT_DEFAULT_REMAIN",
+    "id": "autoCombatDefaultRemain",
+    "owner": "OTHER",
+    "type": "bool"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "99",
+    "description": "STR_keyAIList",
+    "id": "keyAIList",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "97",
+    "description": "STR_TOGGLE_AUTO_PLAY",
+    "id": "keyToggleAutoPlay",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "44",
+    "description": "STR_KEY_READY_LIGHT_GRENADE",
+    "id": "keyReadyLightGrenade",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "46",
+    "description": "STR_KEY_READY_HEAVY_GRENADE",
+    "id": "keyReadyHeavyGrenade",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "47",
+    "description": "STR_KEY_READY_PROXIMITY_GRENADE",
+    "id": "keyReadyProximityGrenade",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "59",
+    "description": "STR_KEY_READY_SMOKE_GRENADE",
+    "id": "keyReadySmokeGrenade",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "61",
+    "description": "STR_KEY_READY_STUN_GRENADE",
+    "id": "keyReadyStunGrenade",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "39",
+    "description": "STR_KEY_READY_FLARE",
+    "id": "keyReadyFlare",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "93",
+    "description": "STR_KEY_READY_SCANNER",
+    "id": "keyReadyScanner",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "91",
+    "description": "STR_KEY_READY_MEDIKIT",
+    "id": "keyReadyMedikit",
+    "owner": "OTHER",
+    "type": "key"
+  },
+  {
+    "category": "STR_BATTLESCAPE",
+    "default": "45",
+    "description": "STR_KEY_CLEAR_LEFT_HAND",
+    "id": "keyClearLeftHand",
+    "owner": "OTHER",
+    "type": "key"
+  }
+]

@@ -50,18 +50,32 @@ internal sealed partial class BattleState
         // (HandlePanickingUnit), and the command refuses it (and any unit mid-action), since a walk that never reaches its end must not start.
         if (unit.Status != BattleUnitStatus.Standing) return BattleMovementReasons.WalkUnitBusy;
         if (!Contains(target)) return BattleMovementReasons.WalkTargetOutside;
-        if (MoveRefusal(ArmorOf(unit), unit, move) is { } notAllowed) return notAllowed;
+        // primaryAction sets the current action's run, strafe and sneak flags from what the armor allows before it plans the walk; moveUpDown reuses them (the action is the same object).
+        var notAllowed = MoveRefusal(ArmorOf(unit), unit, move);
+        _currentActionMoves[unit.Controller] = notAllowed is null ? (BattleActionMove)move : BattleActionMove.Normal;
+        if (notAllowed is not null) return notAllowed;
         var bam = (BattleActionMove)move;
         var pathfinder = new BattlePathfinder(this, RequiredRules);
         pathfinder.Calculate(unit, target, bam);
         if (pathfinder.StartDirection == -1) return BattleMovementReasons.WalkNoPath;
         // if running or shifting, ignore spotted enemies (i.e. don't stop)
         var ignore = ignoreSpottedEnemies || move == BattleMoveType.Run && RequiredRules.Campaign.ExtendedRunningCost;
-        var refusal = RunWalk(unit, pathfinder, bam, move == BattleMoveType.Strafe, ignore, events);
+        var refusal = RunWalk(unit, pathfinder, bam, move == BattleMoveType.Strafe, ignore, events, playerTarget: target);
         // The explosions a unit that blows itself up pushed, and the reactions the walk drew, run behind the walk state; the falls they start follow.
         RunStates();
         if (refusal is null) ResolveFalls(out _);
         return refusal;
+    }
+
+    /// <summary>
+    /// The move type of each player's current action (<c>BattleAction::getMoveType</c>): what its last walk command left, which <c>moveUpDown</c> walks with, and a turn command clears a strafe from
+    /// (<c>secondaryAction</c> sets the strafe flag again, false without the turret and Ctrl). The reference's one client keeps one; the port keeps one per commanding player, the unit's controller (ADR 0045). Never saved: a loaded battle starts normal.
+    /// </summary>
+    private readonly Dictionary<BattleController, BattleActionMove> _currentActionMoves = [];
+
+    private void ClearStrafeOf(BattleController player)
+    {
+        if (_currentActionMoves.TryGetValue(player, out var move) && move == BattleActionMove.Strafe) _currentActionMoves[player] = BattleActionMove.Normal;
     }
 
     /// <summary>
@@ -98,10 +112,12 @@ internal sealed partial class BattleState
             ResolveFalls(out _);
             return null;
         }
-        pathfinder.Calculate(unit, target, BattleActionMove.Normal);
+        // The walk is planned and run with the current action's move type: the one of the last walk command (the reference's _currentAction keeps its flags), normal before any.
+        var bam = _currentActionMoves.GetValueOrDefault(unit.Controller);
+        pathfinder.Calculate(unit, target, bam);
         // The reactions of the kneel run first (the list's front); the walk state behind them then finds a unit that was shot out and pops.
         RunStates();
-        var refusal = RunWalk(unit, pathfinder, BattleActionMove.Normal, false, false, events, kneeled, kneelSpent);
+        var refusal = RunWalk(unit, pathfinder, bam, bam == BattleActionMove.Strafe, false, events, kneeled, kneelSpent, playerTarget: target);
         RunStates();
         if (refusal is null) ResolveFalls(out _);
         return refusal;
@@ -114,7 +130,7 @@ internal sealed partial class BattleState
     /// </summary>
     private CampaignReason? RunWalk(BattleUnit unit, BattlePathfinder pathfinder, BattleActionMove bam, bool strafeAction,
         bool ignoreSpotted, BattleEventSink events, bool kneeled = false, int kneelSpent = 0, bool panic = false,
-        int finalFacing = -1, bool finalAction = false, bool desperate = false)
+        int finalFacing = -1, bool finalAction = false, bool desperate = false, BattlePosition? playerTarget = null)
     {
         var sight = Sight();
         var armor = ArmorOf(unit);
@@ -177,6 +193,11 @@ internal sealed partial class BattleState
             {
                 // The step is over: unit moved from one tile to the other, update the tiles.
                 stepDone = false;
+                AfterWalkStep?.Invoke(unit);
+                // updateSoldierInfo (the time units display's refresh) recomputes the selected unit's view on X-COM's turn (playableUnitSelected). The selection is client state and a command names
+                // its unit (ADR 0037), so the walker of X-COM's faction stands in for it: the reference's walker on X-COM's turn is the selection (a panic selects its unit, autoCombat the AI unit it
+                // moves, the port's AI units of X-COM's side, ADR 0042), and a unit of another faction is not X-COM's selection (branch audit C-L3).
+                if (unit.Faction == BattleFaction.Player) sight.CalculateFov(unit);
                 var position = unit.Position!.Value;
                 fallingWhenStopped = unit.HaveNoFloorBelow && position.Z != 0 && unit.MovementType != MovementTypeFly;
                 // We do not have any footing but "jump" from a ladder to reach the ledge.
@@ -237,7 +258,7 @@ internal sealed partial class BattleState
                 if (!falling && !fallingWhenStopped)
                 {
                     // checkReactionFire: the reactors shoot once the walk ended; the unit got fired upon, stop walking.
-                    if (CheckReactionFire(unit, new BattleReactionOrigin(BattleActionType.Walk, Move: bam))) return Cancel(BattleWalkStop.ReactionFire);
+                    if (CheckReactionFire(unit, playerTarget is { } destination ? new BattleReactionOrigin(BattleActionType.None, Target: destination, Move: bam) : new BattleReactionOrigin(BattleActionType.Walk, Move: bam))) return Cancel(BattleWalkStop.ReactionFire);
                 }
             }
 
@@ -400,8 +421,21 @@ internal sealed partial class BattleState
 
         var limit = 64 + 16 * (Map.Width + Map.Length + Map.Height);
         var holdsBack = HoldBackPushes();
-        for (var cycle = 0; !Think(); cycle++)
-            if (cycle > limit) throw new InvalidOperationException($"The walk of battle unit {unit.Id} does not end.");
+        // UnitWalkBState::cancel (battleAutoEnd's cancelCurrentAction reaches the walk when it is the state in front): after its first step, on X-COM's side with the panics handled, the path is dropped.
+        var outerCancel = _walkCancel;
+        _walkCancel = () =>
+        {
+            if (!beforeFirstStep && Side == BattleFaction.Player && !PanicsRunning) pathfinder.AbortPath();
+        };
+        try
+        {
+            for (var cycle = 0; !Think(); cycle++)
+                if (cycle > limit) throw new InvalidOperationException($"The walk of battle unit {unit.Id} does not end.");
+        }
+        finally
+        {
+            _walkCancel = outerCancel;
+        }
 
         // The states the walk pushed (the explosion of a unit that blew itself up) run behind the walk state. BattlescapeGame::think pushes the fall state only once the list is empty:
         // a unit a burnt floor or a blast dropped falls after the explosions and the reactions the walk drew, which the caller runs and then resolves the falls.

@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -58,12 +59,16 @@ internal sealed class BattleRuntime
     internal void Adopt(BattleState copy)
     {
         copy.Random = Random;
-        copy.CampaignLink = Link is null ? null : new TrialLink(Link);
+        copy.CampaignLink = TrialLinkOf(Link);
         copy.Hooks = State.Hooks;
-        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own, with their own tag table.
+        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own (the content's one tag table is shared, so the copy's mod and skill tag writes are not kept).
         copy.ScriptHost = null;
         copy.Options = State.Options;
+        copy.IsTrialCopy = true;
     }
+
+    /// <summary>The link a trial copy of a battle with <paramref name="live"/> has: it reads what the live link reads and changes nothing.</summary>
+    internal static IBattleCampaignLink? TrialLinkOf(IBattleCampaignLink? live) => live is null ? null : new TrialLink(live);
 
     /// <summary>The live link for a copy: the campaign's values, with the memorial left alone (a death in a trial must not reach the campaign).</summary>
     private sealed class TrialLink(IBattleCampaignLink live) : IBattleCampaignLink
@@ -74,9 +79,17 @@ internal sealed class BattleRuntime
 
         public BattleResearchGate Research => live.Research;
 
+        public CampaignState? Campaign => live.Campaign;
+
         public BattleSoldierDescription? DescribeSoldier(int soldierId) => live.DescribeSoldier(soldierId);
 
         public BattleSoldier? SoldierOf(int soldierId) => live.SoldierOf(soldierId);
+
+        public bool ChangeSoldier(int soldierId, Func<SoldierPersonalState, SoldierPersonalState> change) => live.SoldierOf(soldierId) is not null;
+
+        public void ChangeCampaign(Action<CampaignState> change)
+        {
+        }
 
         public void KillSoldier(int soldierId, BattleUnitKillSnapshot cause)
         {
@@ -107,7 +120,58 @@ internal sealed class BattleRuntime
         ArgumentNullException.ThrowIfNull(command);
         if (Fault is not null) return Blocked(BattleHostReasons.Faulted);
         if (!_commands.TryGetValue(command.GetType(), out var handler)) return Blocked(BattleHostReasons.UnknownCommand);
-        return Guard(() => handler(command));
+        return Guard(() => AutoEnding(handler, command));
+    }
+
+    /// <summary>
+    /// A command of a battle with <c>battleAutoEnd</c> on: refused before anything changes when the end of the turn it may lead to would be refused (<see cref="BattleState.AutoEndRefusal"/>),
+    /// and followed by that end of the turn when the command asked for it (<c>requestEndTurn</c> from <c>autoEndBattle</c> waits for the list of states to run dry, which a command's own run
+    /// has done by now). A battle with no campaign link keeps the request.
+    /// </summary>
+    private CampaignCommandResult AutoEnding(Func<IBattleCommand, CampaignCommandResult> handler, IBattleCommand command)
+    {
+        var campaign = Link?.Campaign;
+        var watching = State.Options.AutoEnd && State.Phase == BattlePhase.InProgress && State.Side == BattleFaction.Player && !State.IsTrialCopy && campaign is not null;
+        var link = watching ? BattleRestoreCampaign.From(campaign!) : null;
+        // (a command that cannot take a unit out or move an objective is not stopped: the abort, a selection, a reserve and the hands stay available)
+        if (link is not null && !CannotEndTheMission(command) && State.AutoEndRefusal(campaign!.Content, link) is { } refusal) return Blocked(refusal);
+        var result = handler(command);
+        if (link is null || result.Events.Any(static raised => raised is CampaignActionBlocked)) return result;
+        RunRequestedEndTurns(campaign!.Content, link);
+        return result;
+    }
+
+    /// <summary>The commands that change no unit's health, status or side and no objective, so they never reach <see cref="BattleState.AutoEndBattle"/>.</summary>
+    private static bool CannotEndTheMission(IBattleCommand command) =>
+        command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
+            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.ClearTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
+            or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem;
+
+    /// <summary>
+    /// The end of the turn <c>requestEndTurn</c> left once the list of states ran dry, for as long as X-COM's turn asks for it (the new turn's panics can end the mission again).
+    /// </summary>
+    internal void RunRequestedEndTurns(RuntimeContent content, BattleRestoreCampaign link)
+    {
+        // (a later turn whose end would be refused keeps the request: every command is refused up front then, as the first end's would be)
+        while (State is { EndTurnRequested: true, Phase: BattlePhase.InProgress, PendingOutcome: null, Side: BattleFaction.Player } && State.AutoEndRefusal(content, link) is null)
+            State.RunEndTurn(link);
+    }
+
+    /// <summary>
+    /// The battlescape's constructor and the panics of a loaded battle may have asked for the end of the turn (<c>autoEndBattle</c>): the states drain, the turn ends as the reference's
+    /// does before the first command. A battle whose end would be refused keeps the request (every command is refused then).
+    /// </summary>
+    internal void RunLoadedAutoEnd()
+    {
+        if (Fault is not null || Link?.Campaign is not { } campaign) return;
+        if (State is not { EndTurnRequested: true, Phase: BattlePhase.InProgress, PendingOutcome: null, Side: BattleFaction.Player, IsTrialCopy: false, PanicsPending: false } || !State.Options.AutoEnd) return;
+        var link = BattleRestoreCampaign.From(campaign);
+        if (State.AutoEndRefusal(campaign.Content, link) is not null) return;
+        Guard(() =>
+        {
+            RunRequestedEndTurns(campaign.Content, link);
+            return new CampaignCommandResult([]);
+        });
     }
 
     /// <summary>

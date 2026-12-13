@@ -25,7 +25,7 @@ public sealed class StrategicWorldDetectionReferenceLinksTests
                 var call = calls[index];
                 code += $"set name \"{(known ? call.Item3 : "MISSING")}\"; " +
                     $"{receiver}.{call.Item1} value{index} name; " +
-                    $"if {(row[call.Item4].GetInt32() != 0 ? "eq" : "neq")} value{index} null; div detection_chance 0; end; ";
+                    $"if {(row[call.Item4].GetInt32() != 0 ? "eq" : "neq")} value{index} null; return DETECTION_NONE 0; end; ";
             }
             code += "return DETECTION_RADAR 100;";
             AssertDetectionReadScript(code, fromCraft, "skills: [{type: SKILL_LOOKUP}]");
@@ -88,13 +88,13 @@ public sealed class StrategicWorldDetectionReferenceLinksTests
             "var ptr RuleDamageType damage; var int power; var int value; rules.getRuleItem item \"NULL_LINK_QUERY\"; " +
             "item.getDamageType damage; absentUfo.getRules ufoRule; ufoRule.getWeaponPower power; " +
             "damage.getDamageToHealth value power; if neq value 0; return DETECTION_NONE 0; end; " +
-            "if neq ufoRule null; div detection_chance 0; end; absentUfo.getRuleUfo ufoRule; " +
-            "if neq ufoRule null; div detection_chance 0; end; " +
+            "if neq ufoRule null; return DETECTION_NONE 0; end; absentUfo.getRuleUfo ufoRule; " +
+            "if neq ufoRule null; return DETECTION_NONE 0; end; " +
             (fromCraft ? "absentCraft.getRuleCraft craftRule; " +
             "craftRule.Stats.getSpeedMax power; damage.getDamageToHealth value power; " +
-            "if neq value 0; return DETECTION_NONE 0; end; if neq craftRule null; div detection_chance 0; end; " : "") +
+            "if neq value 0; return DETECTION_NONE 0; end; if neq craftRule null; return DETECTION_NONE 0; end; " : "") +
             "absentGame.getTime time; time.getHour power; damage.getDamageToHealth value power; " +
-            "if neq value 0; return DETECTION_NONE 0; end; if neq time null; div detection_chance 0; end; " +
+            "if neq value 0; return DETECTION_NONE 0; end; if neq time null; return DETECTION_NONE 0; end; " +
             "return DETECTION_RADAR 100;", fromCraft,
             "items: [{type: NULL_LINK_QUERY, damageAlter: {ToHealth: 1}}]");
     }

@@ -47,6 +47,12 @@ internal sealed record BattleOptions
     /// <summary><c>Options::allowPsionicCapture</c>: a hostile unit that X-COM mind controls is not counted among the live aliens (off).</summary>
     public bool AllowPsionicCapture { get; init; }
 
+    /// <summary>
+    /// <c>Options::battleAutoEnd</c> (off): when the last live alien or the last live soldier is out (a unit's fall on X-COM's turn, a mind control under <see cref="AllowPsionicCapture"/>,
+    /// the last objective destroyed), the battle ends its turn at once (<c>BattlescapeGame::autoEndBattle</c>, <see cref="BattleState.AutoEndBattle"/>).
+    /// </summary>
+    public bool AutoEnd { get; init; }
+
     /// <summary><c>Options::allowPsiStrengthImprovement</c>: a psi attack trains its victim's psi strength (off).</summary>
     public bool AllowPsiStrengthImprovement { get; init; }
 
@@ -64,6 +70,24 @@ internal sealed record BattleOptions
 
     /// <summary><c>Options::strafe</c> (off): a brutal unit that has the energy for it runs (<c>AIModule::wantToRun</c>).</summary>
     public bool Strafe { get; init; }
+
+    /// <summary><c>Options::battleRealisticAccuracy</c> (off): read by <c>TileEngine::visible</c>, <c>getSightOriginVoxel</c> (S19a2), <c>getOriginVoxel</c> and the cursor (S19b3), the shot (S19b4) and the AI's scores, think and spotting units (S19b5); every reader is ported.</summary>
+    public bool RealisticAccuracy { get; init; }
+
+    /// <summary><c>Options::oxceEnableOffCentreShooting</c> (off): with the realistic accuracy, a unit that does not see a target from its eye looks from its left and right (<c>TileEngine::visible</c>), and the cursor takes the origin of the three that exposes most voxels of a target unit (<c>Map::drawTerrain</c>, S19b3), the shot (S19b4) and the spotting units (S19b5); the origin's left and right shifts are the realistic ones.</summary>
+    public bool OffCentreShooting { get; init; }
+
+    /// <summary><c>Options::battleRealisticImprovedAimed</c> (on): with the realistic accuracy, a shot of more than 100 accuracy (not a shotgun's or an arcing one) adds half of the excess to its chance to hit (<c>Map::drawTerrain</c>'s cursor).</summary>
+    public bool RealisticImprovedAimed { get; init; } = true;
+
+    /// <summary><c>Options::battleRealisticImprovedLof</c> (off): with the realistic accuracy, a small unit shoots from its eyes level whatever its action (<c>TileEngine::getOriginVoxel</c>).</summary>
+    public bool RealisticImprovedLof { get; init; }
+
+    /// <summary><c>Options::battleRealisticCoverEfficiency</c> (3, an index 0 to 4 into <see cref="Oxce.Gameplay.Battles.BattleSight.CoverEfficiency"/>): how much a target's cover lowers the realistic accuracy.</summary>
+    public int RealisticCoverEfficiency { get; init; } = 3;
+
+    /// <summary><c>Options::battleRealisticShotDispersion</c> (1, the slot of the mod's deviations: 0 realistic, 1 normal; read by the realistic accuracy's miss).</summary>
+    public int RealisticShotDispersion { get; init; } = 1;
 
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
@@ -109,6 +133,30 @@ internal sealed record BattleOptions
     public int TogglePersonalLightType { get; init; } = 1;
 
     /// <summary>
+    /// The battle option the rules model at one value only that the options this set was read from give another (<see cref="UnportedFixed"/>), or null: a battle played under it
+    /// is refused (<c>battle.fixed-option-unsupported</c>). Set by <see cref="WithFixedUserOptions"/> and <see cref="FromUserOptions"/>.
+    /// </summary>
+    public string? UnportedOption { get; init; }
+
+    /// <summary>Whether the options this set was read from turn <c>autoCombat</c> on, which the battle does not run (<see cref="AutoCombatFixed"/>); set the way <see cref="UnportedOption"/> is.</summary>
+    public bool AutoCombat { get; init; }
+
+    /// <summary>
+    /// The options a battle plays with, read from the user's options (<see cref="Oxce.Core.Options.UserOptions"/>, which hold the mods' fixed and recommended options after
+    /// <see cref="Oxce.Core.Options.ModUserOptions.Apply"/>): the options the rules read take the user's values; null user options give the defaults with the content's fixed
+    /// options over them (<paramref name="fixedOptions"/>), the port's behaviour before the host applies options.
+    /// </summary>
+    public static BattleOptions For(IReadOnlyDictionary<string, string> fixedOptions, Oxce.Core.Options.UserOptions? userOptions) =>
+        Default.WithFixedUserOptions(userOptions?.ToTextMap() ?? fixedOptions);
+
+    /// <summary>The options a battle plays with, read from the user's options (<see cref="For"/>).</summary>
+    public static BattleOptions FromUserOptions(Oxce.Core.Options.UserOptions userOptions)
+    {
+        ArgumentNullException.ThrowIfNull(userOptions);
+        return Default.WithFixedUserOptions(userOptions.ToTextMap());
+    }
+
+    /// <summary>
     /// The options with the ones a mod fixes (<c>Mod::loadAll</c> loads <c>fixedUserOptions</c> into every <c>OptionInfo</c>, over the player's choice) laid over them: the keys of the options
     /// the battle rules read, with the value <c>OptionInfo::load</c> reads (the campaign's own readers: a bool is a case-sensitive <c>true</c> prefix, anything else false; an int its leading
     /// digits, 0 without any); a key the rules do not read is left. <c>autoCombat</c> is not applied (the rules of the player's AI-controlled units are not ported, <see cref="AutoCombatFixed"/>),
@@ -117,14 +165,21 @@ internal sealed record BattleOptions
     public BattleOptions WithFixedUserOptions(IReadOnlyDictionary<string, string> fixedOptions)
     {
         ArgumentNullException.ThrowIfNull(fixedOptions);
-        var options = this;
+        var options = this with { UnportedOption = UnportedFixed(fixedOptions), AutoCombat = AutoCombatFixed(fixedOptions) };
         foreach (var (key, text) in fixedOptions)
         {
             options = key switch
             {
                 "allowPsionicCapture" => options with { AllowPsionicCapture = Flag(text) },
+                "battleAutoEnd" => options with { AutoEnd = Flag(text) },
                 "allowPsiStrengthImprovement" => options with { AllowPsiStrengthImprovement = Flag(text) },
                 "strafe" => options with { Strafe = Flag(text) },
+                "battleRealisticAccuracy" => options with { RealisticAccuracy = Flag(text) },
+                "oxceEnableOffCentreShooting" => options with { OffCentreShooting = Flag(text) },
+                "battleRealisticImprovedAimed" => options with { RealisticImprovedAimed = Flag(text) },
+                "battleRealisticImprovedLof" => options with { RealisticImprovedLof = Flag(text) },
+                "battleRealisticCoverEfficiency" => options with { RealisticCoverEfficiency = Number(text) },
+                "battleRealisticShotDispersion" => options with { RealisticShotDispersion = Number(text) },
                 "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
                 "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
                 "aiCheatMode" => options with { AiCheatMode = Number(text) },
@@ -171,8 +226,7 @@ internal sealed record BattleOptions
     /// </summary>
     private static readonly (string Key, bool Integer, int Modelled)[] Unported =
     [
-        ("battleRealisticAccuracy", false, 0), ("oxceEnableOffCentreShooting", false, 0), ("battleAutoEnd", false, 0), ("battleInstantGrenade", false, 0),
-        ("weaponSelfDestruction", false, 0), ("instantPrime", false, 0),
+        ("battleInstantGrenade", false, 0), ("weaponSelfDestruction", false, 0), ("instantPrime", false, 0),
     ];
 
     /// <summary>The first battle option a mod fixes to a value other than the one the rules model (<see cref="Unported"/>, read as <c>OptionInfo::load</c> reads its type), or null.</summary>

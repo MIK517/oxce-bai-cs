@@ -43,6 +43,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// </summary>
     internal bool TogglePersonalLight { get; set; } = true;
 
+    /// <summary>
+    /// The user's options the host gave this campaign, after the mods' recommended and fixed options were applied to them (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>):
+    /// every battle plays with them (<see cref="Battles.BattleOptions.For"/>). Null until the host sets it: the battle then reads the defaults with the content's fixed options over
+    /// them. Host state, not campaign state: a save does not hold it (ADR 0046).
+    /// </summary>
+    public Oxce.Core.Options.UserOptions? UserOptions { get; set; }
+
     /// <summary>SavedGame::_missionStatistics, which commendations read; the debriefing adds an entry for each battle.</summary>
     internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private set; } = [];
     private readonly List<DeadSoldierSnapshot> _deadSoldiers = [];
@@ -331,6 +338,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             HealthMissing = 0,
             Recovery = 0,
             EquipmentLayout = [],
+            PersonalEquipmentLayout = [],
+            Death = null,
         };
         _deadSoldiers.Add(new DeadSoldierSnapshot(
             new SoldierSnapshot(rules.Soldiers.GetExternalId(soldier.Rule), soldier.Id) { PreservationKey = soldier.PreservationKey, Personal = personal },
@@ -362,7 +371,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         CampaignSnapshot snapshot,
         RuntimeContent content,
         IStatefulRandomSource random,
-        Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles = null)
+        Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles = null,
+        Oxce.Core.Options.UserOptions? userOptions = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(snapshot.Options);
@@ -430,6 +440,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 RestoreScriptValues(content, "GeoscapeGame", snapshot.ScriptValues))
             {
                 _battleTerrainFiles = battleTerrainFiles,
+                // Set before the handlers restore the saved battle, which plays with them (BattleOptions.For).
+                UserOptions = userOptions,
                 _restrictions = CampaignSnapshot.ReadOnly(snapshot.Restrictions),
                 _debugMode = snapshot.DebugMode,
                 Warned = snapshot.Warned,
@@ -462,10 +474,11 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         return this;
     }
 
-    // SavedGame::getId keys are external names: whitespace is significant, only empty is invalid.
+    // SavedGame::getId keys are external names: whitespace is significant and the empty name is a key like another
+    // (a deployment with an empty markerName draws from it).
     internal int NextId(string name)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(name);
         if (!_nextIds.TryGetValue(name, out var next)) next = 1;
         _nextIds[name] = checked(next + 1);
         return next;
@@ -473,7 +486,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     internal int PeekNextId(string name)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(name);
         return _nextIds.GetValueOrDefault(name, 1);
     }
 
@@ -483,6 +496,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         ArgumentOutOfRangeException.ThrowIfGreaterThan(command.FiveSecondTicks, MaximumCommandTicks);
         if (!Enum.IsDefined(command.SelectedSpeed)) throw new ArgumentOutOfRangeException(nameof(command), "Selected speed is invalid.");
         var previous = Time;
+        // The summaries of productions that ended earlier were closed before time moved on.
+        _randomSaleRights.Clear();
         var effects = new TimeEffects(this, command.SelectedSpeed);
         var result = CampaignTimeDispatcher.Advance(Time, command.FiveSecondTicks, effects);
         var advanced = new CampaignTimeAdvanced(previous, Time, result.Summary) { SelectedSpeed = command.SelectedSpeed };
@@ -506,8 +521,67 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public CampaignTimeSpeed SelectedSpeed { get; } = selectedSpeed;
         public void Notify(ICampaignEvent notification) => (Events ??= []).Add(notification);
 
-        public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger) =>
-            campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile);
+        /// <summary>The unproven marks of the last preflight (ADR 0035, "Promotion"); null or empty when it had none.</summary>
+        internal List<string>? Marks;
+
+        /// <summary>True on a promoted tick's shadow: a stage recheck that fails refuses the tick instead of faulting the campaign.</summary>
+        private bool _promoting;
+
+        public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger)
+        {
+            Marks?.Clear();
+            return campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile, ref Marks);
+        }
+
+        public bool HasPromotion => Marks is { Count: > 0 };
+
+        // ADR 0035, "Promotion": a tick the preflight could only mark runs on a shadow with every level. If the shadow's
+        // handlers complete, the campaign adopts its state, the random source's state (shared, so already advanced) and its
+        // notifications; otherwise the tick is refused with the reason and the real campaign is untouched.
+        public string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
+        {
+            paused = false;
+            // Interceptions are shared with a shadow, which a five-second level could change: the mark stays a refusal.
+            if (campaign.SharesStateWithShadow) return Marks![0];
+            var randomState = campaign._random.State;
+            var adopted = false;
+            try
+            {
+                var shadow = campaign.CreateShadow();
+                var effects = new TimeEffects(shadow, SelectedSpeed) { _promoting = true };
+                if (effects.Preflight(nextTime, highestTrigger) is { } first)
+                    throw new InvalidOperationException($"A shadow campaign disagreed with its original's preflight: {first}");
+                var stages = effects.StagePoints(nextTime, highestTrigger) & ((2 << (int)highestTrigger) - 2);
+                var shadowPaused = false;
+                try
+                {
+                    for (var trigger = (int)highestTrigger; trigger >= 0; trigger--)
+                    {
+                        shadowPaused |= effects.Apply(nextTime, (CampaignTimeTrigger)trigger);
+                        if ((stages & (1 << trigger)) != 0) effects.Restage(nextTime, (CampaignTimeTrigger)(trigger - 1));
+                    }
+                    // What the tick left that a snapshot or the real campaign cannot take over (the world's gates).
+                    if (shadow._handlers.AdoptionRefusal() is { } refusal) return refusal;
+                    // A shadow that cannot stand as a campaign refuses the tick before anything real changes.
+                    shadow.ValidateState();
+                    shadow._handlers.Validate();
+                }
+                catch (UnsupportedTickException error) { return error.Reason; }
+                catch (Exception error) when (error is InvalidDataException or OverflowException) { return error.Message; }
+                campaign.AdoptFrom(shadow);
+                adopted = true;
+                if (effects.Events is { } notifications)
+                    foreach (var notification in notifications) Notify(notification);
+                AutoPatrolCandidates.AddRange(effects.AutoPatrolCandidates);
+                paused = shadowPaused;
+                PromotedTicksInThisFlow.Value++;
+                return null;
+            }
+            finally
+            {
+                if (!adopted) campaign._random.Restore(randomState);
+            }
+        }
 
         public bool Apply(CampaignTime current, CampaignTimeTrigger trigger)
         {
@@ -547,10 +621,14 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     // A handler that finds input it cannot use (malformed histories, arithmetic the reference leaves
                     // undefined, a script it cannot run) refuses the tick here, before the real campaign changes.
                     try { effects.Apply(nextTime, (CampaignTimeTrigger)trigger); }
+                    catch (UnsupportedTickException error) { return error.Reason; }
                     catch (Exception error) when (error is InvalidDataException or OverflowException) { return error.Message; }
                     if ((stagePoints & (1 << trigger)) == 0) continue;
                     _stagedSnapshots?.Enqueue(StagingVerification.Canonical(shadow.Capture(), campaign._content));
                     if (effects.Preflight(nextTime, (CampaignTimeTrigger)(trigger - 1)) is { } reason) return reason;
+                    // A restriction that only marks, found after the levels above ran, would leave the real tick running
+                    // a case that was never proven: refuse it, as the restriction did before it could mark.
+                    if (effects.HasPromotion) return effects.Marks![0];
                     if ((stagePoints & ((1 << trigger) - 1)) == 0) break;
                 }
                 return null;
@@ -565,8 +643,12 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         {
             if (_stagedSnapshots is { Count: > 0 } snapshots)
                 StagingVerification.AssertSame(snapshots.Dequeue(), campaign.Capture(), campaign._content, "its shadow copy at a stage point");
-            if (Preflight(current, remainingHighestTrigger) is { } reason)
+            var reason = Preflight(current, remainingHighestTrigger);
+            // A mark on the shadow of a promoted tick is expected; on the real tick it is a case the staged preflight missed.
+            if (reason is null && !_promoting && HasPromotion) reason = Marks![0];
+            if (reason is not null)
             {
+                if (_promoting) throw new UnsupportedTickException(reason);
                 // The higher levels already ran, so the campaign is mid-tick: refuse every later command.
                 campaign._faulted = $"A staged time preflight disagreed with its shadow copy: {reason}";
                 throw new InvalidOperationException(campaign._faulted);
@@ -673,8 +755,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         EnsureUnique(_bases.Select(static item => item.Id), "base IDs");
         foreach (var pair in _nextIds)
         {
-            // Native custom counters skip only empty names; whitespace is part of their identity.
-            ArgumentException.ThrowIfNullOrEmpty(pair.Key);
+            // Native custom counters skip empty names, but SavedGame::getId("") is a valid key (an empty markerName).
+            ArgumentNullException.ThrowIfNull(pair.Key);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pair.Value);
         }
         foreach (var item in _bases) ValidateBase(item, _content.RuntimeRules);
@@ -885,8 +967,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         }
         if (state.Research.DistinctBy(project => project.Rule).Count() != state.Research.Count)
             throw new InvalidDataException("A base cannot contain duplicate research projects.");
-        if (state.Productions.DistinctBy(production => production.Rule).Count() != state.Productions.Count)
-            throw new InvalidDataException("A base cannot contain duplicate production projects.");
         if (UsedLaboratories(state) > AvailableLaboratories(state, rules))
             throw new InvalidDataException("Assigned scientists exceed laboratory capacity.");
         if (UsedWorkshopSpace(state, rules) > AvailableWorkshops(state, rules))
@@ -995,7 +1075,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public bool Pact { get; set; } = pact;
         public bool NewPact { get; set; } = newPact;
         public bool CancelPact { get; set; } = cancelPact;
-        public ScriptValueState? ScriptValues { get; } = scriptValues;
+        public ScriptValueState? ScriptValues { get; set; } = scriptValues;
     }
 
     internal sealed class RegionState(
@@ -1034,6 +1114,23 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public List<ResearchProjectState> Research { get; } = [];
         public List<ProductionState> Productions { get; } = [];
         public bool IsPlaced => Name.Length != 0;
+
+        /// <summary>A copy with its own lists; the records inside, the item map and the production maps are shared.</summary>
+        public BaseState Clone()
+        {
+            var copy = new BaseState(Id, Name, Longitude, Latitude, Facilities, Crafts, Soldiers, Items, Scientists, Engineers)
+            {
+                FakeUnderwater = FakeUnderwater,
+                RetaliationTarget = RetaliationTarget,
+                RetaliationMissionId = RetaliationMissionId,
+                InBattlescape = InBattlescape,
+            };
+            copy.Transfers.AddRange(Transfers);
+            copy.Research.AddRange(Research);
+            copy.Productions.AddRange(Productions);
+            return copy;
+        }
+
         public bool FakeUnderwater { get; set; }
         public bool RetaliationTarget { get; set; }
         public int? RetaliationMissionId { get; set; }

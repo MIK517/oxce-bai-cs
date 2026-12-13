@@ -110,7 +110,6 @@ public sealed class PrivateStrategicLogisticsTests
             stop = "daily-readiness-complete",
             time = stopped.Time.ToString(),
             templates = content.RuntimeRules.Soldiers.Rules.Count(r => r.Value.SpawnedTemplate is not null),
-            guardedTemplates = content.RuntimeRules.Soldiers.Rules.Count(r => r.Value.SpawnedTemplate is { UnsupportedFields.Count: > 0 }),
         };
     }
 
@@ -122,7 +121,7 @@ public sealed class PrivateStrategicLogisticsTests
         var options = new OxceSaveLoadOptions(request.MasterId, request.ActiveMods.ToHashSet(StringComparer.Ordinal),
             new Oxce.Formats.Yaml.YamlReadOptions { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 })
         { BattleTerrainFiles = terrain };
-        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Where(static path => !PrivateBattleDeploymentSaveTests.IsGenerated(path))
             .Where(f => Path.GetExtension(f).Equals(".sav", StringComparison.OrdinalIgnoreCase) ||
                 Path.GetExtension(f).Equals(".asav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
         {

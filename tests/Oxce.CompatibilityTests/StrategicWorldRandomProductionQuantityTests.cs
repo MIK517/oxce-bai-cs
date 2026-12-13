@@ -51,7 +51,7 @@ public sealed partial class StrategicWorldHuntingTests
         Assert.Equal(2, rows.Select(row => row[7].GetString()).Distinct().Count());
         var content = Load(FuelQuantityRules(0));
         var campaign = Reload(content, CampaignState.Restore(FuelQuantitySnapshot(content, 0), content, new SplitMix64RandomSource(81)), 81, "random-fuel-quantity-guard.sav");
-        AssertTimeBlocked(campaign, "UFO retargeting requires stochastic craft ammunition stock forecasts.");
+        AssertTimePromoted(campaign);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed partial class StrategicWorldHuntingTests
         Assert.Equal(2, rows.Select(row => row[11].GetString()).Distinct().Count());
         var content = Load(FuelQuantityRules(1));
         var campaign = Reload(content, CampaignState.Restore(SharedFuelQuantitySnapshot(content, 0, reverse), content, new SplitMix64RandomSource(81)), 81, "shared-fuel-guard.sav");
-        AssertTimeBlocked(campaign, "UFO retargeting requires stochastic craft ammunition stock forecasts.");
+        AssertTimePromoted(campaign);
     }
 
     [Theory]
@@ -269,8 +269,7 @@ public sealed partial class StrategicWorldHuntingTests
         if (required == 2 && stock == 0) Assert.Equal(2, rows.Select(row => row[6].GetInt32()).Distinct().Count());
         var content = Load(SharedMaterialQuantityRules(required));
         var campaign = Reload(content, CampaignState.Restore(SharedMaterialQuantitySnapshot(content, stock), content, new SplitMix64RandomSource(81)), 81, "shared-material-guard.sav");
-        AssertTimeBlocked(campaign, required == 2 && stock == 0 ? "UFO retargeting requires stochastic production material forecasts."
-            : "UFO retargeting requires stochastic craft ammunition stock forecasts.");
+        AssertTimePromoted(campaign);
     }
 
     private static CampaignSnapshot SharedFuelQuantitySnapshot(RuntimeContent content, int stock, bool reverse)

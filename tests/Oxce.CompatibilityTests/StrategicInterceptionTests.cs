@@ -115,6 +115,31 @@ public sealed class StrategicInterceptionTests
     private static CampaignInterception Single(CampaignWorld world) => Assert.Single(world.QueryInterceptions());
 
     [Fact]
+    public void AnAttackingHunterKillerOpensItsWindowNearerWhenItsTargetIsTheCraft()
+    {
+        // DogfightState.cpp:300-315 compares the UFO's destination with the craft: the target starts at 640 and any other craft 16 further.
+        var (content, started, _) = Create();
+        var snapshot = started.Capture();
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            {
+                Ufos = [.. snapshot.World.Ufos.Select(ufo => ufo with
+                {
+                    Hunting = true,
+                    Destination = new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, 0.4, 0.2),
+                })],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        var owner = campaign.BaseStates[0];
+        var index = owner.Crafts.FindIndex(craft => craft.Logistics?.Status == "STR_OUT");
+        world.StartInterception(owner, index, 9, ufoIsAttacking: true);
+        Assert.Equal((640, true), (Single(world).Distance, Single(world).UfoAttacking));
+    }
+
+    [Fact]
     public void AStartedInterceptionApproachesAndFightsInTheChosenMode()
     {
         var (_, campaign, world) = Create();
@@ -181,6 +206,75 @@ public sealed class StrategicInterceptionTests
         campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Empty(campaign.Capture().World.Ufos);
         Assert.Equal(0, campaign.Capture().World.Missions.Single(m => m.Id == 4).LiveUfos);
+    }
+
+    [Fact]
+    public void AUfoWithNoMissionFightsWithTheRulesStatsAndNotTheUnnamedRacesBonus()
+    {
+        // Ufo::load adds the mission's race bonus only with a mission (Ufo.cpp:148), so a UFO of a save before the first
+        // month has the rule's avoid bonus of 0 in a dogfight, where RuleUfo::getRaceBonus("") would add the unnamed 1000 and
+        // no shot would ever hit it. The first hit reaches the mission the UFO does not have (the wave interrupt chance of
+        // SetUfoDamage), which the reference dereferences as null and the port stops on.
+        var (content, original, _) = Create(ufoDamage: 24,
+            extraRules: """
+
+                ufos:
+                  - type: UFO_SCOUT
+                    raceBonus:
+                      "": {avoidBonus: 1000}
+                """);
+        var snapshot = original.Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos);
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            MonthsPassed = -1,
+            World = snapshot.World with
+            {
+                Missions = [],
+                Ufos = [ufo with { MissionId = 0, TrajectoryId = "", TrajectoryPoint = 0 }],
+            },
+        }, content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+
+        var number = Start(campaign, world);
+
+        var error = Assert.Throws<InvalidOperationException>(() => FightToTheEnd(campaign, world, number));
+        Assert.Equal("An intercepted UFO has no mission.", error.Message);
+    }
+
+    [Fact]
+    public void AShotDownScoutCrashesWithTheNumberAnotherCrashedUfoHoldsAndNothingThrows()
+    {
+        // A crash number only names the UFO (Ufo.cpp:365-371), so a second crashed UFO holding the counter's next number is
+        // no collision: the live step repeats it as the reference does instead of throwing out of Advance.
+        var (content, original, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        var snapshot = original.Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos);
+        var other = ufo with
+        {
+            UniqueId = 10,
+            Id = 4,
+            Status = UfoStatus.Crashed,
+            Altitude = WorldAltitudes.Ground,
+            CrashId = 1,
+            Detected = false,
+            Speed = 0,
+            SecondsRemaining = 7200,
+            Damage = 0,
+            Destination = null,
+            Longitude = Degrees(100),
+            Latitude = Degrees(40),
+        };
+        var campaign = CampaignState.Restore(snapshot with { World = snapshot.World with { Ufos = [ufo, other] } }, content,
+            new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        var number = Start(campaign, world);
+        FightToTheEnd(campaign, world, number);
+
+        var after = campaign.Capture();
+        Assert.Equal(1, after.World.Ufos.Single(candidate => candidate.UniqueId == 9).CrashId);
+        Assert.Equal(1, after.World.Ufos.Single(candidate => candidate.UniqueId == 10).CrashId);
+        Assert.Equal(2, after.NextIds["STR_CRASH_SITE"]);
     }
 
     [Fact]
@@ -459,6 +553,87 @@ public sealed class StrategicInterceptionTests
         AssertTimeBlocked(campaign, WorldCommandReasons.InterceptionsOpen);
     }
 
+    // A detection script that returns what it is given: the half-hour tick is marked and promoted, and plays as the unscripted tick.
+    private const string IdentityDetectionScript =
+        "\nufos:\n  - type: UFO_SCOUT\n    scripts:\n      detectUfoFromBase: |\n        return detection_type detection_chance;\n";
+
+    // From 1:00:05, the tick before the half hour (1:29:55) and the half hour's own.
+    private const int TicksBeforeTheHalfHour = 358;
+
+    [Fact]
+    public void AMarkedTickIsPromotedWhileAMinimizedInterceptionIsOpenAndPlaysAsTheUnmarkedTick()
+    {
+        // Branch audit X-H2: with every dogfight minimized the reference's timer runs (GeoscapeState.cpp:778-786), so a tick the
+        // preflight marks runs on a shadow with copies of the windows and is adopted instead of being refused with its mark.
+        var (_, marked, markedWorld) = Create(extraRules: IdentityDetectionScript);
+        var (_, plain, plainWorld) = Create();
+        Assert.Empty(marked.Execute(new MinimizeInterception(Start(marked, markedWorld))).Events);
+        Assert.Empty(plain.Execute(new MinimizeInterception(Start(plain, plainWorld))).Events);
+        for (var tick = 0; tick < TicksBeforeTheHalfHour + 20; tick++)
+        {
+            var promoted = CampaignState.PromotedTicks;
+            var expected = plain.Execute(new AdvanceCampaignTime(1));
+            var actual = marked.Execute(new AdvanceCampaignTime(1));
+            Assert.Empty(actual.Events.OfType<CampaignActionBlocked>());
+            Assert.Equal(expected.Events.Select(static e => e.ToString()), actual.Events.Select(static e => e.ToString()));
+            if (tick == TicksBeforeTheHalfHour) Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        }
+        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+        Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
+        // The adopted windows step against the campaign's own world.
+        Assert.Empty(marked.Execute(new RestoreInterception(Single(markedWorld).Number)).Events);
+        Assert.Empty(plain.Execute(new RestoreInterception(Single(plainWorld).Number)).Events);
+        marked.Execute(new AdvanceInterceptions());
+        plain.Execute(new AdvanceInterceptions());
+        Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
+        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+    }
+
+    [Fact]
+    public void AShadowsInterceptionsAreCopiesWhoseStepsLeaveTheCampaignsAlone()
+    {
+        // Branch audit X-H2: a promoted tick's five-second levels step the shadow's windows, its craft and its UFO; a refused tick
+        // must leave the campaign's as they were, and an adopted one hands the shadow's over bound to the campaign.
+        var (_, campaign, world) = Create();
+        var number = Start(campaign, world);
+        var interceptions = world.QueryInterceptions();
+        var before = campaign.Capture();
+        var shadow = campaign.CreateShadow();
+        var shadowWorld = (CampaignWorld)shadow.GetQuery<ICampaignInterceptionQuery>()!;
+        Assert.NotSame(Assert.Single(world.Interceptions), Assert.Single(shadowWorld.Interceptions));
+        Assert.NotSame(world.Interceptions[0].Ufo, shadowWorld.Interceptions[0].Ufo);
+        Assert.NotSame(world.Interceptions[0].Craft, shadowWorld.Interceptions[0].Craft);
+        shadow.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        for (var step = 0; step < 60; step++) shadow.Execute(new AdvanceInterceptions());
+        Assert.NotEqual(interceptions[0].Distance, Assert.Single(shadowWorld.QueryInterceptions()).Distance);
+        Assert.Equivalent(interceptions, world.QueryInterceptions(), strict: true);
+        // The random source is the one the shadow shares (a refused tick puts its state back).
+        Assert.Equivalent(before, campaign.Capture() with { RandomState = before.RandomState }, strict: true);
+    }
+
+    [Fact]
+    public void ARefusedPromotedTickLeavesTheOpenInterceptionsAsTheyWere()
+    {
+        // The shadow's windows are copies: a promoted tick that is refused changes none of the campaign's (branch audit X-H2).
+        var failing = IdentityDetectionScript.Replace("return detection_type detection_chance;",
+            "loop var i 2147483647; add detection_chance 0; end; return detection_type detection_chance;", StringComparison.Ordinal);
+        var (_, campaign, world) = Create(extraRules: failing);
+        Assert.Empty(campaign.Execute(new MinimizeInterception(Start(campaign, world))).Events);
+        for (var tick = 0; tick < TicksBeforeTheHalfHour; tick++) Assert.Empty(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>());
+        var dogfight = Assert.Single(world.Interceptions);
+        var (longitude, latitude, speed) = (dogfight.Ufo.Longitude, dogfight.Ufo.Latitude, dogfight.Ufo.Speed);
+        var interceptions = world.QueryInterceptions();
+        var before = campaign.Capture();
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.StartsWith("Detection script failed: ", Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
+        Assert.Same(dogfight, Assert.Single(world.Interceptions));
+        Assert.Equal((longitude, latitude, speed), (dogfight.Ufo.Longitude, dogfight.Ufo.Latitude, dogfight.Ufo.Speed));
+        Assert.Equivalent(interceptions, world.QueryInterceptions(), strict: true);
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
     [Fact]
     public void ACraftReachingItsUfoOpensAWindowThatAWaterOnlyCraftMustWaitIn()
     {
@@ -671,5 +846,58 @@ public sealed class StrategicInterceptionTests
         var operationBase = Assert.Single(captured.World.AlienBases, alienBase => alienBase.Id == retaliation.AlienBase!.Id);
         Assert.Equal(existingBase ? before : before + 1, captured.World.AlienBases.Count);
         if (existingBase) Assert.Equal(1, operationBase.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARetaliationWhoseOperationBaseTwoAlienBasesShareIsRefusedWhereTheReferenceBindsTheFirst(bool shared)
+    {
+        // AlienMission::load finds a mission's base by marker and id and takes the first match, so two bases of one marker
+        // and id are never told apart (ADR 0045, S16a): the retaliation start reports the identity instead of binding one.
+        var (content, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
+
+            alienDeployments:
+              - {type: RETAL_TWIN_A, alienBase: true, markerName: RETAL_TWIN_MARKER}
+              - {type: RETAL_TWIN_B, alienBase: true, markerName: RETAL_TWIN_MARKER}
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: 3
+                operationBaseType: RETAL_TWIN_A
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            {
+                AlienBases =
+                [
+                    new AlienBaseSnapshot(1, "RETAL_TWIN_A", "RACE_A", owner.Longitude, owner.Latitude) { Discovered = false },
+                    new AlienBaseSnapshot(shared ? 1 : 2, "RETAL_TWIN_B", "RACE_A", owner.Longitude, owner.Latitude) { Discovered = false },
+                ],
+            },
+        };
+        campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        var number = Start(campaign, world);
+        campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        string? refusal = null;
+        for (var step = 0; step < 5000 && refusal is null; step++)
+        {
+            var result = campaign.Execute(new AdvanceInterceptions());
+            refusal = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
+            if (result.Events.OfType<InterceptionEnded>().Any()) break;
+        }
+        var retaliations = campaign.Capture().World.Missions.Count(static mission => mission.RuleId == "MISSION_RETALIATION");
+        Assert.Equal(shared ? "Mission operation base identity is ambiguous." : null, refusal);
+        Assert.Equal(shared ? 0 : 1, retaliations);
     }
 }

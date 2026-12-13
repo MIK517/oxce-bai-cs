@@ -84,7 +84,7 @@ public sealed class StrategicWorldResearchArrivalOrderTests
             long work = 0;
             Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out _));
             Assert.Equivalent(before, campaign.Capture(), strict: true);
-            AssertTimeBlocked(campaign, "UFO retargeting requires daily research fuel-stock forecasts.");
+            AssertTimePromoted(campaign);
             // The native side effects themselves remain executable when no hunter
             // needs an unselected craft forecast in this tick.
             initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { HunterKiller = false }] } };

@@ -15,12 +15,12 @@ public sealed partial class StrategicProductionPriceMetadataTests
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-detection-scripts");
         var rows = TestFixtures.Rows(oracle.RootElement, "countryList");
         var code = "var int count; var int value; var ptr Country absent null; " +
-            "absent.getPact value; if neq value 0; div cost_current 0; end; absent.getCurrentActivityXcom value; " +
-            "if neq value 0; div cost_current 0; end; loop var country geoscape_game.getCountries.list; ";
+            "absent.getPact value; if neq value 0; set cost_current 3; return cost_current; end; absent.getCurrentActivityXcom value; " +
+            "if neq value 0; set cost_current 3; return cost_current; end; loop var country geoscape_game.getCountries.list; ";
         for (var index = 0; index < 2; index++)
-            code += $"if eq count {index}; country.getPact value; if neq value {rows[index][5].GetInt32()}; div cost_current 0; end; " +
-                $"country.getCurrentActivityXcom value; if neq value {rows[index][4].GetInt32()}; div cost_current 0; end; end; ";
-        code += "add count 1; end; if neq count 2; div cost_current 0; end; return 7;";
+            code += $"if eq count {index}; country.getPact value; if neq value {rows[index][5].GetInt32()}; set cost_current 3; return cost_current; end; " +
+                $"country.getCurrentActivityXcom value; if neq value {rows[index][4].GetInt32()}; set cost_current 3; return cost_current; end; end; ";
+        code += "add count 1; end; if neq count 2; set cost_current 3; return cost_current; end; return 7;";
         AssertPrice(Load(global, code, extraRules: "countries: [{type: PRICE_COUNTRY_A}, {type: PRICE_COUNTRY_B}]"), snapshot: PriceCountries);
     }
 
@@ -34,10 +34,10 @@ public sealed partial class StrategicProductionPriceMetadataTests
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-detection-scripts");
         var rows = TestFixtures.Rows(oracle.RootElement, "countryList");
         var code = "var int count; var int value; var ptr Country absent null; absent.getCurrentActivityAlien value; " +
-            "if neq value 0; div cost_current 0; end; loop var country geoscape_game.getCountries.list; " +
+            "if neq value 0; set cost_current 3; return cost_current; end; loop var country geoscape_game.getCountries.list; " +
             $"if eq 1 {(consumed ? 1 : 0)}; ";
         for (var index = 0; index < 2; index++)
-            code += $"if eq count {index}; country.getCurrentActivityAlien value; if neq value {rows[index][3].GetInt32()}; div cost_current 0; end; end; ";
+            code += $"if eq count {index}; country.getCurrentActivityAlien value; if neq value {rows[index][3].GetInt32()}; set cost_current 3; return cost_current; end; end; ";
         code += "end; add count 1; end; return 7;";
         var content = Load(global, code, extraRules: "countries: [{type: PRICE_COUNTRY_A}, {type: PRICE_COUNTRY_B}]");
         var campaign = Reload(content, Create(content, initial => PriceStock(PriceCountries(initial))), 81, "country-current-price.sav");
@@ -82,8 +82,8 @@ public sealed partial class StrategicProductionPriceMetadataTests
             var expected = 11 + row[4].GetInt32();
             var content = Load(global,
                 "var int count; var int value; var int first; loop var country geoscape_game.getCountries.list; " +
-                $"country.getCurrentActivityAlien value; if eq count 0; if neq value {expected}; div cost_current 0; end; set first value; " +
-                "else; if neq value 7; div cost_current 0; end; end; add count 1; end; return first;",
+                $"country.getCurrentActivityAlien value; if eq count 0; if neq value {expected}; set cost_current 3; return cost_current; end; set first value; " +
+                "else; if neq value 7; set cost_current 3; return cost_current; end; end; add count 1; end; return first;",
                 extraRules: "countries: [{type: PRICE_COUNTRY_A, areas: [[0, 30, -20, 20]]}, {type: PRICE_COUNTRY_B, areas: [[0, 30, -20, 20]]}]\n" +
                     $"alienDeployments: [{{type: PRICE_PASSIVE_BASE, alienBase: true, markerName: STR_ALIEN_BASE, points: {points}}}]\n" +
                     "ufos: [{type: HUNTER, missionScore: 5}]\n");
@@ -99,29 +99,6 @@ public sealed partial class StrategicProductionPriceMetadataTests
             Assert.Equal(7, after.Countries[1].ActivityAlien[^1]);
             Reload(content, campaign, 81, "daily-base-country-price-after.sav");
         }
-    }
-
-    [Fact]
-    public void DailyCountryActivityProjectionChargesWorkBeforeMutation()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-alien-base-activity");
-        var content = Load(false, "return 7;", extraRules:
-            "countries: [{type: PRICE_COUNTRY_A, areas: [[0, 30, -20, 20]]}]\n" +
-            "alienDeployments: [{type: PRICE_PASSIVE_BASE, alienBase: true, markerName: STR_ALIEN_BASE, points: 7}]\n");
-        var campaign = Create(content, initial => initial with
-        {
-            Countries = [new("PRICE_COUNTRY_A", [2000], [9], [7], false, false, false, [])],
-            World = initial.World with { AlienBases = [new(1, "PRICE_PASSIVE_BASE", "RACE_A", 0.2, 0.1)] },
-        });
-        var before = campaign.Capture();
-        long work = 999_999;
-        Assert.Equal("Production country activity forecasts exceed the supported work limit.",
-            campaign.WorldActivityPreflight.CountryAfterDailyProgress(campaign.CountryStates[0], null, null,
-                ref work, out var activity, out var needsResearch));
-        Assert.True(work > 1_000_000);
-        Assert.Equal(7, activity);
-        Assert.False(needsResearch);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
     [Theory]
@@ -159,30 +136,6 @@ public sealed partial class StrategicProductionPriceMetadataTests
         }
     }
 
-    [Fact]
-    public void DailyCountryActivityRejectsUncertainDeletionWithoutChangingState()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-alien-base-cleanup");
-        var content = Load(false, "return 7;", extraRules:
-            "countries: [{type: PRICE_COUNTRY_A, areas: [[0, 30, -20, 20]]}]\n" +
-            "research: [{name: PRICE_SELF_DESTRUCT, cost: 1}]\n" +
-            "alienDeployments: [{type: PRICE_DELETING_BASE, alienBase: true, markerName: STR_ALIEN_BASE, points: 7, baseSelfDestructCode: PRICE_SELF_DESTRUCT}]\n");
-        var campaign = Create(content, initial => initial with
-        {
-            Countries = [new("PRICE_COUNTRY_A", [2000], [9], [7], false, false, false, [])],
-            World = initial.World with { AlienBases = [new(1, "PRICE_DELETING_BASE", "RACE_A", 0.2, 0.1)] },
-        });
-        var before = campaign.Capture();
-        long work = 0;
-        Assert.Equal("Production prices require uncertain alien-base deletion forecasts.",
-            campaign.WorldActivityPreflight.CountryAfterDailyProgress(campaign.CountryStates[0],
-                new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal) { "PRICE_SELF_DESTRUCT" },
-                ref work, out var activity, out var needsResearch));
-        Assert.Equal(7, activity);
-        Assert.False(needsResearch);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -193,12 +146,12 @@ public sealed partial class StrategicProductionPriceMetadataTests
         var code = "var ptr Country absent null; var ptr RuleCountry rule; var ptr RuleCountry missing null; " +
             "var Country.Tag selected Tag.PRICE_SAVED_COUNTRY; var Country.Tag alias selected; var int value; var int count; " +
             "loop var country geoscape_game.getCountries.list; country.getTag value alias; " +
-            $"if neq value {value}; div cost_current 0; end; country.getTag value Tag.PRICE_COUNTRY_MISSING; if neq value 0; div cost_current 0; end; " +
+            $"if neq value {value}; set cost_current 3; return cost_current; end; country.getTag value Tag.PRICE_COUNTRY_MISSING; if neq value 0; set cost_current 3; return cost_current; end; " +
             "country.getRuleCountry rule; rule.getTag value Tag.PRICE_COUNTRY_RULE; " +
-            "if neq value 37; div cost_current 0; end; add count 1; end; " +
-            "absent.getTag value alias; if neq value 0; div cost_current 0; end; " +
-            "missing.getTag value Tag.PRICE_COUNTRY_RULE; if neq value 0; div cost_current 0; end; " +
-            "if neq count 2; div cost_current 0; end; return 7;";
+            "if neq value 37; set cost_current 3; return cost_current; end; add count 1; end; " +
+            "absent.getTag value alias; if neq value 0; set cost_current 3; return cost_current; end; " +
+            "missing.getTag value Tag.PRICE_COUNTRY_RULE; if neq value 0; set cost_current 3; return cost_current; end; " +
+            "if neq count 2; set cost_current 3; return cost_current; end; return 7;";
         var content = Load(global, code,
             extraRules: "countries: [{type: PRICE_COUNTRY_A, tags: {PRICE_COUNTRY_RULE: 37}}, {type: PRICE_COUNTRY_B, tags: {PRICE_COUNTRY_RULE: 37}}]",
             extraExtended: "tags:\n  Country: {PRICE_SAVED_COUNTRY: int, PRICE_COUNTRY_MISSING: int}\n  RuleCountry: {PRICE_COUNTRY_RULE: int}");
@@ -218,14 +171,14 @@ public sealed partial class StrategicProductionPriceMetadataTests
         foreach (var cap in TestFixtures.Rows(oracle.RootElement, "countryRules"))
         {
             var code = "var int count; var int value; var ptr Country absent null; var ptr RuleCountry rule; var ptr RuleCountry alias; " +
-                "absent.getCurrentFunding value; if neq value 0; div cost_current 0; end; " +
-                "absent.getRuleCountry rule; rule.getFundingCap value; if neq value 0; div cost_current 0; end; " +
+                "absent.getCurrentFunding value; if neq value 0; set cost_current 3; return cost_current; end; " +
+                "absent.getRuleCountry rule; rule.getFundingCap value; if neq value 0; set cost_current 3; return cost_current; end; " +
                 "loop var country geoscape_game.getCountries.list; ";
             for (var index = 0; index < 2; index++)
-                code += $"if eq count {index}; country.getCurrentFunding value; if neq value {rows[index][2].GetInt32()}; div cost_current 0; end; end; ";
-            code += $"country.getRuleCountry rule; country.getRuleCountry alias; if neq rule alias; div cost_current 0; end; " +
-                $"rule.getFundingCap value; if neq value {cap[0].GetInt32()}; div cost_current 0; end; add count 1; end; " +
-                "if neq count 2; div cost_current 0; end; return 7;";
+                code += $"if eq count {index}; country.getCurrentFunding value; if neq value {rows[index][2].GetInt32()}; set cost_current 3; return cost_current; end; end; ";
+            code += $"country.getRuleCountry rule; country.getRuleCountry alias; if neq rule alias; set cost_current 3; return cost_current; end; " +
+                $"rule.getFundingCap value; if neq value {cap[0].GetInt32()}; set cost_current 3; return cost_current; end; add count 1; end; " +
+                "if neq count 2; set cost_current 3; return cost_current; end; return 7;";
             var content = Load(global, code, extraRules: $"countries: [{{type: PRICE_COUNTRY_A, fundingCap: {cap[0].GetInt32()}}}, {{type: PRICE_COUNTRY_B, fundingCap: {cap[0].GetInt32()}}}]");
             AssertPrice(content, snapshot: initial => PriceCountries(initial));
         }
@@ -240,7 +193,7 @@ public sealed partial class StrategicProductionPriceMetadataTests
         var code = "var int count; var ptr GeoscapeGame absent null; " +
             "loop var ignored absent.getCountries.list; add count 100; end; " +
             "loop var outer geoscape_game.getCountries.list; loop var inner geoscape_game.getCountries.list; add count 1; end; end; " +
-            $"if neq count {(empty ? 0 : 4)}; div cost_current 0; end; return 7;";
+            $"if neq count {(empty ? 0 : 4)}; set cost_current 3; return cost_current; end; return 7;";
         var content = Load(false, code, extraRules: "countries: [{type: PRICE_COUNTRY_A}, {type: PRICE_COUNTRY_B}]");
         AssertPrice(content, snapshot: initial => empty ? initial with { Countries = [] } : PriceCountries(initial));
     }

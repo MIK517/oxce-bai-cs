@@ -1,5 +1,7 @@
+using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
 
@@ -17,9 +19,23 @@ internal sealed class ScriptTagTable
     private readonly Dictionary<object, Dictionary<string, int>> _ruleTags = new(new OwnerComparer());
     private readonly Dictionary<string, int> _modTags = new(StringComparer.Ordinal);
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RuntimeContent, ScriptTagTable> Shared = [];
+
+    /// <summary>
+    /// The one table of a loaded content: the reference keeps a script's writes to <c>RuleMod</c> and <c>RuleSkill</c> tags in the <c>Mod</c>, which lives until the mod list
+    /// changes (a load with the same mods does not rebuild it), so every battle, load and strategic script of the content shares the table and its writes.
+    /// </summary>
+    public static ScriptTagTable For(RuntimeContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        lock (Shared) return Shared.GetValue(content, static key => new ScriptTagTable(key));
+    }
+
     public ScriptTagTable(RuntimeContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
+        Catalog = content.Tags;
+        Resources = content.Resources;
         var types = content.Tags.Types.ToDictionary(static type => type.Id, static type => type.Name);
         foreach (var tag in content.Tags.Tags)
             _names.Add((tag.OwnerType.Value, tag.Index),
@@ -45,6 +61,8 @@ internal sealed class ScriptTagTable
                 owner = rules.Armors[armor].Value;
             if (initial.OwnerSection == "soldiers" && rules.Soldiers.TryGet(initial.OwnerId, out var soldier))
                 owner = rules.Soldiers[soldier].Value;
+            if (initial.OwnerSection == "soldierBonuses" && rules.SoldierBonuses.TryGet(initial.OwnerId, out var bonus))
+                owner = rules.SoldierBonuses[bonus].Value;
             if (initial.OwnerSection == "skills" && rules.Skills.TryGet(initial.OwnerId, out var skill))
                 owner = rules.Skills[skill].Value;
             if (initial.OwnerSection == "countries" && rules.Countries.TryGet(initial.OwnerId, out var country))
@@ -55,6 +73,9 @@ internal sealed class ScriptTagTable
         }
     }
 
+    /// <summary>The content's tag catalog, from which a script's first write to an object's tags creates its values.</summary>
+    public ScriptTagCatalog Catalog { get; }
+
     /// <summary>The tag a script's tag value names, for the tag type of the binding's third parameter; null for an index no tag has.</summary>
     public ScriptTagName? NameOf(ushort ownerType, int index) => _names.GetValueOrDefault((ownerType, index));
 
@@ -64,6 +85,22 @@ internal sealed class ScriptTagTable
 
     /// <summary>The mod's global value of a tag (<c>RuleMod::getTag</c>).</summary>
     public int ModValue(string qualified) => _modTags.GetValueOrDefault(qualified);
+
+    /// <summary>
+    /// A script's write to a rule's tag (<c>RuleSkill.setTag</c>): the table keeps it for as long as the table lives (see <see cref="For"/>: the reference's values live in the
+    /// <c>Mod</c>, are never saved and are not reloaded with a game), and every reader of the table sees it.
+    /// </summary>
+    public void SetRuleValue(object owner, string qualified, int value)
+    {
+        if (!_ruleTags.TryGetValue(owner, out var values)) _ruleTags.Add(owner, values = new(StringComparer.Ordinal));
+        values[qualified] = value;
+    }
+
+    /// <summary>A script's write to the mod's global tag (<c>RuleMod.setTag</c>), kept as <see cref="SetRuleValue"/> keeps a rule's.</summary>
+    public void SetModValue(string qualified, int value) => _modTags[qualified] = value;
+
+    /// <summary>The content's resources, which the mod's sprite and sound offsets read (<c>RuleMod.getSpriteOffset*</c>).</summary>
+    public ResolvedResourceCatalog Resources { get; }
 
     /// <summary>Rule objects are the same object wherever they are read, so they compare by reference; a research topic is its ID, which compares by value.</summary>
     private sealed class OwnerComparer : IEqualityComparer<object>

@@ -133,11 +133,11 @@ public sealed class GeoscapeNotificationsTests
     [Fact]
     public void ProductionPopsOnlyWhenAProjectEndsWithItsFormattedMessage()
     {
-        Assert.Null(Describe(new CampaignProductionProgress(1, "STR_LASER", 3, null)));
+        Assert.Null(Describe(new CampaignProductionProgress(1, "STR_LASER", 0, 3, null)));
         Assert.Equal("Production of STR_LASER at Alpha is complete",
-            Describe(new CampaignProductionProgress(1, "STR_LASER", 1, "STR_PRODUCTION_COMPLETE"))!.Title);
+            Describe(new CampaignProductionProgress(1, "STR_LASER", 0, 1, "STR_PRODUCTION_COMPLETE"))!.Title);
         Assert.Equal("No money for STR_LASER at Alpha",
-            Describe(new CampaignProductionProgress(1, "STR_LASER", 0, "STR_NOT_ENOUGH_MONEY"))!.Title);
+            Describe(new CampaignProductionProgress(1, "STR_LASER", 0, 0, "STR_NOT_ENOUGH_MONEY"))!.Title);
     }
 
     [Fact]

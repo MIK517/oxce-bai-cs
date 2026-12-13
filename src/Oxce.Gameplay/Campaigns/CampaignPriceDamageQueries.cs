@@ -20,18 +20,14 @@ public sealed partial class CampaignState
                 ? WorldDetectionDamageQueries.Classification(name, damage) : 0);
         else if (name == "RuleDamageType.getRandomDamage")
         {
-            // Native wrapper does not inspect power or consume RNG when either pointer is null.
-            if (args[0].Reference is not null && args[3].Reference is not null)
-                return ScriptBindingResult.Failure("Price random damage requires a null profile or null state.");
-            args[1] = ScriptRuntimeValue.FromScalar(0);
+            args[1] = ScriptRuntimeValue.FromScalar(WorldDetectionDamageQueries.RandomDamage("Price", args[0].Reference, args[3].Reference));
         }
         else
         {
             var value = args[0].Reference is RuntimeItemDamageRule profile
                 ? WorldDetectionDamageQueries.Result(name, profile, args.Length > 2 ? args[2].Scalar : 0) : 0;
-            if (!WorldDetectionDamageQueries.InIntegerRange(value))
-                return ScriptBindingResult.Failure("Price damage query exceeds the supported integer range.");
-            args[1] = ScriptRuntimeValue.FromScalar((int)value);
+            // As x86 converts a float that does not fit an int.
+            args[1] = ScriptRuntimeValue.FromScalar(CampaignWorld.DetectionInt(value));
         }
         return ScriptBindingResult.Success;
     }

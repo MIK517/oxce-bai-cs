@@ -10,7 +10,7 @@ namespace Oxce.Gameplay.Battles;
 /// <c>TileEngine::psiAttackCalculate</c> and <c>psiAttack</c> (the experience, the panic, the mind control with its controller, faction, recovered time units and
 /// recalculated sight), <c>BattleUnit::getPsiAccuracy</c> and the armor's psi defence, with the <c>tryPsiAttackItem</c> and <c>tryPsiAttackUnit</c> hooks. The psi form of
 /// <c>ExplosionBState</c> is in <c>BattleExplosions.cs</c>. The result message (<c>psiAttackMessage</c>) is a screen's infobox and the animation presentation: the
-/// events say what happened. <c>Options::battleAutoEnd</c> is off, so the end of a mind control does not end the battle.
+/// events say what happened. A mind control under <c>allowPsionicCapture</c> on X-COM's turn calls <see cref="AutoEndBattle"/> (<c>Options::battleAutoEnd</c>).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -29,12 +29,11 @@ internal sealed partial class BattleState
             BattleActionType.Use => accuracy.Use,
             _ => 0,
         };
-        return psi + Hooks.StatBonus(BattleStatBonusKind.Accuracy, attack.Attacker, weapon, weapon.BattleRule.Combat.StatBonuses.Accuracy.Evaluate(attack.Attacker));
+        return psi + AttackBonus(BattleStatBonusKind.Accuracy, weapon.ItemType, weapon.BattleRule.Combat.StatBonuses.Accuracy, attack.Attacker, weapon, attack.Type, 0, attack.DamageItem);
     }
 
     /// <summary>Armor::getPsiDefence(unit): the armor's psi defence bonus for the unit.</summary>
-    private int PsiDefence(BattleUnit unit) =>
-        Hooks.StatBonus(BattleStatBonusKind.PsiDefence, unit, null, ArmorOf(unit).StatBonuses.PsiDefence.Evaluate(unit));
+    private int PsiDefence(BattleUnit unit) => ArmorBonus(BattleStatBonusKind.PsiDefence, unit, ArmorOf(unit).StatBonuses.PsiDefence);
 
     /// <summary>
     /// TileEngine::psiAttackCalculate: the success of a psi attack on a victim (0 or less fails). The attacker's psi accuracy and a roll of 0 to 55, against 30 plus the victim's
@@ -54,11 +53,13 @@ internal sealed partial class BattleState
         var distance = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
         var reduction = (int)weapon.BattleRule.Combat.PsiAccuracyRangeReductionAt(distance);
 
-        // The item's default script: a roll of 0 to 55 added to the attacker's strength, less the defence and the distance.
-        var roll = Random.NextInclusive(0, 55);
-        var result = attackStrength + roll - defenseStrength - reduction;
-        result = Hooks.TryPsiAttackItem(attack, victim, attackStrength, defenseStrength, roll, (int)distance, reduction, result);
-        return Hooks.TryPsiAttackUnit(attack, victim, attackStrength, defenseStrength, result);
+        // The item's default script: a roll of 0 to 55 added to the attacker's strength, less the defence and the distance. A weapon with a script of its own (or events around the
+        // default) runs that instead and draws for itself, so no native roll is drawn then.
+        var scripted = Hooks.HasItemAttackScript(weapon, psi: true);
+        var roll = scripted ? 0 : Random.NextInclusive(0, 55);
+        var result = scripted ? 0 : attackStrength + roll - defenseStrength - reduction;
+        result = Hooks.TryPsiAttackItem(this, attack, victim, attackStrength, defenseStrength, (int)distance, reduction, result);
+        return Hooks.TryPsiAttackUnit(this, attack, victim, attackStrength, defenseStrength, result);
     }
 
     private static BattleAimKind AimKindOf(BattleActionType type) => type switch
@@ -171,6 +172,8 @@ internal sealed partial class BattleState
             victim.DontReselect = false;
             if (victim.Ai is { } victimAi) victimAi.WantToEndTurn = false;
             victim.AbortTurn();
+            // If all units from either faction are mind controlled, auto-end the mission.
+            if (Side == BattleFaction.Player && Options.AllowPsionicCapture) AutoEndBattle();
             Events.Add(new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
         }
         return true;

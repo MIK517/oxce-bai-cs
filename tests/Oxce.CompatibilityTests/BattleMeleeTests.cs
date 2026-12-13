@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
@@ -47,20 +48,21 @@ public sealed class BattleMeleeTests
 
         public int UnitResult { get; set; } = int.MinValue;
 
-        public int TryMeleeAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int defenseStrengthPenalty, int result)
+        public int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int arc, int defenseStrengthPenalty, int result)
         {
-            Calls.Add($"item {attackStrength} {defenseStrength} {roll} {arc} {defenseStrengthPenalty} {result}");
+            Calls.Add($"item {attackStrength} {defenseStrength} {arc} {defenseStrengthPenalty} {result}");
             return ItemResult == int.MinValue ? result : ItemResult;
         }
 
-        public int TryMeleeAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
+        public int TryMeleeAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
         {
             Calls.Add($"unit {result}");
             return UnitResult == int.MinValue ? result : UnitResult;
         }
 
-        public int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value)
+        public int StatBonus(BattleState battle, BattleStatBonusKind kind, string owner, RuleStatBonus bonus, in BattleBonusContext context, int external)
         {
+            var value = bonus.Evaluate(context.Unit, external);
             if (kind is BattleStatBonusKind.MeleeBonus or BattleStatBonusKind.MeleeDodge) Calls.Add($"{kind} {value}");
             return kind == BattleStatBonusKind.MeleeBonus ? value + 5 : value;
         }
@@ -183,7 +185,7 @@ public sealed class BattleMeleeTests
         // The melee bonus is read for the blast's power first, then the dodge; the item's script runs with the default result, the unit's after it with the
         // item's; a result above 0 hits whatever the roll was.
         Assert.Equal(["MeleeBonus 30", "MeleeDodge 10"], recorder.Calls.Take(2));
-        Assert.Equal("item 100 10 99 0 0 -9", recorder.Calls[2]);
+        Assert.Equal("item 100 10 0 0 -9", recorder.Calls[2]);
         Assert.Equal("unit 1", recorder.Calls[3]);
         Assert.True(arena.Alien.Health < 100);
         // A unit script that gives 0 turns the hit into a miss.

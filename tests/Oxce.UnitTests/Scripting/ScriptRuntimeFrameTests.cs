@@ -310,6 +310,56 @@ public sealed class ScriptRuntimeFrameTests
     }
 
     [Fact]
+    public void TheReferencesErrorModeKeepsWhatRanStopsTheProgramAndGoesOnWithTheChain()
+    {
+        // ScriptWorkerBase::executeBase logs an invalid operation (a zero divisor) and returns: what ran stays, the next program of the chain still runs.
+        var before = Compile("add result 2; return result;", Definition());
+        var current = Compile("add result 10; div result 0; add result 1000; return result;", Definition());
+        var after = Compile("add result 5; return result;", Definition());
+        var composed = ScriptEventComposer.Compose(
+        [
+            new ScriptEventMutation(ScriptEventMutationKind.Append, string.Empty, -100, before, "probe", 1),
+            new ScriptEventMutation(ScriptEventMutationKind.Append, string.Empty, 100, after, "probe", 2),
+        ]);
+        var frame = new ScriptExecutionFrame();
+        foreach (var program in new[] { before, current, after }) frame.Prepare(program);
+        var initial = new[] { ScriptRuntimeValue.FromScalar(3) };
+        var outputs = new ScriptRuntimeValue[1];
+        var reference = new ScriptExecutionOptions { ContinueOnRuntimeError = true };
+
+        var outcome = ScriptEventRunner.Execute(composed.Plan!, current, initial, outputs, frame, reference);
+
+        // 3 + 2 before, + 10 of the program up to its divisor, + 5 after; the 1000 after the divisor never ran.
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(20, outputs[0].Scalar);
+        Assert.Equal(3, outcome.Executions);
+        // The default mode still fails the chain and leaves the outputs alone.
+        outputs[0] = ScriptRuntimeValue.FromScalar(99);
+        Assert.Equal(ScriptExecutionStatus.RuntimeError, ScriptEventRunner.Execute(composed.Plan!, current, initial, outputs, frame).Status);
+        Assert.Equal(99, outputs[0].Scalar);
+
+        // One program alone: the outputs are what it left, and the failure is still in the outcome.
+        var alone = ScriptVm.Execute(current, initial, outputs, frame, reference);
+        Assert.True(alone.Succeeded);
+        Assert.Equal(13, outputs[0].Scalar);
+        Assert.NotNull(alone.FailureMessage);
+    }
+
+    [Fact]
+    public void TheReferencesErrorModeStillFailsAProgramThatPassesTheStepBound()
+    {
+        var loop = Compile("loop var i 100; add result 1; end; return result;", Definition());
+        var frame = new ScriptExecutionFrame();
+        frame.Prepare(loop);
+        var outputs = new[] { ScriptRuntimeValue.FromScalar(7) };
+
+        var outcome = ScriptVm.Execute(loop, outputs, outputs, frame, new ScriptExecutionOptions { ContinueOnRuntimeError = true, MaximumSteps = 5 });
+
+        Assert.Equal(ScriptExecutionStatus.ExecutionLimit, outcome.Status);
+        Assert.Equal(7, outputs[0].Scalar);
+    }
+
+    [Fact]
     public void PreparedEventSoakAllocatesNothingAndRemainsStable()
     {
         var before = Compile("add result 2; return result;", Definition());

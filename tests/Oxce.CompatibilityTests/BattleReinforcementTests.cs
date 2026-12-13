@@ -87,6 +87,18 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
+    public void AWavesAliensRunTheirArmorsCreateUnitScript()
+    {
+        // addReinforcement's initUnit: the armor's script runs for each unit the wave brings (the arena's own aliens run it too, at the generation).
+        var arena = OpenWith(Wave(Aliens(2)), static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n", "  - type: SMALL_VEHICLE_ARMOR\n    scripts:\n      createUnit: |\n        unit.setMorale 37; return;\n"));
+        var before = arena.Battle.Units.Count;
+        Run(arena, 0, 0, 1, 4, 3, 5, 3, 0, 1, 0, 1, 1, 6, 0);
+        var units = Added(arena, before);
+        Assert.Equal(2, units.Length);
+        Assert.All(units, static unit => Assert.Equal(37, unit.Morale));
+    }
+
+    [Fact]
     public void TheAlertTellsWhetherAWaveThatDeployedHasACustomBriefing()
     {
         // NextTurnState shows its "tell me more" button when a wave that deployed has a briefing with a title (_showBriefing); an empty title is none.
@@ -379,15 +391,6 @@ public sealed class BattleReinforcementTests
         Assert.Equal(9, picks.Calls.Count);
     }
 
-    [Fact]
-    public void AWavesUnitTypesAndItemsAreReachableForTheScriptGatesWhateverTheWavesTurn()
-    {
-        var arena = Open(Wave("{customUnitType: ALIEN, lowQty: 1, highQty: 1, itemSets: [[VEHICLE_B]]}").Replace("turns: [1]", "turns: [99]", StringComparison.Ordinal));
-        Assert.Contains("VEHICLE_B", arena.Battle.ReachableRules(arena.Rules).Items);
-        var plain = Open(Wave(Aliens(1)).Replace("turns: [1]", "turns: [99]", StringComparison.Ordinal));
-        Assert.DoesNotContain("VEHICLE_B", plain.Battle.ReachableRules(plain.Rules).Items);
-    }
-
     // ---- the command ----
 
     /// <summary>A decision that leaves every unit where it stands: with it installed the AI plays a side (a wave's units on it act) and the run goes on past it.</summary>
@@ -432,6 +435,30 @@ public sealed class BattleReinforcementTests
         var later = Played(Wave(Aliens(1)).Replace("turns: [1]", "turns: [9]", StringComparison.Ordinal));
         later.Alien.Status = BattleUnitStatus.Dead;
         Assert.Single(later.Campaign.Execute(new EndTurn(later.Soldier.Id)).Events.OfType<BattleOutcomePending>());
+    }
+
+    [Fact]
+    public void AMissionThatBattleAutoEndEndedWithEveryAlienDownDeploysNoWaveAndAWaveTheReferenceCouldNotDeployRefusesItsCommands()
+    {
+        // NextTurnState skips the reinforcements when _allEnemiesNeutralized is set (the control above, with the option off, brings the wave).
+        var arena = Played(Wave(Aliens(1)));
+        arena.Battle.Options = arena.Battle.Options with { AutoEnd = true };
+        arena.Alien.Health = 0;
+        arena.Battle.CheckForCasualties(null, default);
+        Assert.True(arena.Battle.AllEnemiesNeutralized);
+        var before = arena.Battle.Units.Count;
+        var result = arena.Campaign.Execute(new EndTurn(arena.Soldier.Id));
+        Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
+        Assert.Empty(result.Events.OfType<ReinforcementsArrived>());
+        Assert.Equal(before, arena.Battle.Units.Count);
+        Assert.Single(result.Events.OfType<BattleOutcomePending>());
+        // A command that could lead to the end of the turn is refused up front when the wave of that turn's start could not be deployed, and changes nothing; the abort is not stopped.
+        var invalid = Played(Wave("{customUnitType: NO_SUCH_UNIT, lowQty: 1, highQty: 1, itemSets: [[]]}"));
+        invalid.Battle.Options = invalid.Battle.Options with { AutoEnd = true };
+        var frozen = Frozen(invalid);
+        Assert.Equal("battle.reinforcements-invalid", Refusal(invalid.Campaign.Execute(new KneelUnit(invalid.Soldier.Id))));
+        Assert.Equal(frozen, Frozen(invalid));
+        Assert.DoesNotContain(invalid.Campaign.Execute(new AbortMission(invalid.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
     }
 
     [Fact]

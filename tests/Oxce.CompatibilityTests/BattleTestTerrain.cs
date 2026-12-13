@@ -42,19 +42,21 @@ internal static class BattleTestTerrain
 
     /// <summary>
     /// A LOFTEMPS.DAT: 16 rows of 16 voxel bits per template (bit <c>15 - x</c> is the voxel at <c>x</c>). Template 0 is empty, 1 is solid, 2 is
-    /// empty, 3 is a unit's 8x8 pillar in the middle of the tile (radius 3) and 4 is a thin slit along the tile's middle rows; the units of the
+    /// empty, 3 is a unit's 8x8 pillar in the middle of the tile (radius 3), 4 is a thin slit along the tile's middle rows, 5 fills the rows 0 to 9 and 6 the rows 6 to 15; the units of the
     /// battle tests keep <c>loftempsSet: [0]</c> and so have no voxels, and the sight tests give theirs template 3.
     /// </summary>
     public static byte[] Loftemps()
     {
         var rows = new List<ushort>();
-        for (var template = 0; template < 5; template++)
+        for (var template = 0; template < 7; template++)
             for (var y = 0; y < 16; y++)
                 rows.Add(template switch
                 {
                     1 => (ushort)0xFFFF,
                     3 => y is >= 4 and <= 11 ? (ushort)0x0FF0 : (ushort)0,
                     4 => y is 7 or 8 ? (ushort)0xFFFF : (ushort)0,
+                    5 => y <= 9 ? (ushort)0xFFFF : (ushort)0,
+                    6 => y >= 6 ? (ushort)0xFFFF : (ushort)0,
                     _ => (ushort)0,
                 });
         var bytes = new byte[rows.Count * 2];

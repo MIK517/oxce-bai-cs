@@ -6,6 +6,13 @@ internal sealed partial class CampaignWorld
 {
     private const string GeneratedWaveBoundary = "Immediate generated mission waves require creation-tick lifecycle forecasts.";
 
+    /// <summary>
+    /// A generated mission's wave the forecast cannot follow. The reference spawns it, and so does the execution when
+    /// <see cref="CanRunOrdinaryUfoWave"/> holds, on a shadow (S15e); otherwise the boundary refuses as before.
+    /// </summary>
+    private string? GeneratedWaveUnproven(AlienMissionSnapshot step, RuntimeAlienMissionRule rule) =>
+        CanRunOrdinaryUfoWave(step, rule) ? MarkUfoWave(GeneratedWaveBoundary) : OrdinaryWaveRefusal(step, rule, GeneratedWaveBoundary);
+
     private string? PrepareHuntingGeneratedWaveForecasts(CampaignTimeTrigger highest, IReadOnlySet<string>? research)
     {
         if (highest < CampaignTimeTrigger.TenMinutes) return null;
@@ -122,7 +129,11 @@ internal sealed partial class CampaignWorld
                         var regionRule = campaign.Content.RuntimeRules.Regions[
                             campaign.Content.RuntimeRules.Regions.GetRequired(region)].Value;
                         if (!TryOrdinarySpawnPositions(step, rule, path, regionRule, out var origins) ||
-                            !TryOrdinarySpawnDestinations(step, rule, path, regionRule, out var destinations)) return GeneratedWaveBoundary;
+                            !TryOrdinarySpawnDestinations(step, rule, path, regionRule, out var destinations))
+                        {
+                            if (GeneratedWaveUnproven(step, rule) is { } unproven) return unproven;
+                            continue;
+                        }
                         work += (long)origins.Count * destinations.Count;
                         if (work > MaximumWorldWork) return AlienBaseWorkReason;
                         if (TryNewbornInitialSpeed(path, campaign.Content.RuntimeRules.Ufos[wave.Ufo.Value].Value
@@ -132,8 +143,9 @@ internal sealed partial class CampaignWorld
                             if (work > MaximumWorldWork) return AlienBaseWorkReason;
                         }
                     }
-                    if (path.Waypoints.Count == 0 ||
-                        !CanSpawnOrdinaryUfoWave(step, rule, requireHuntingForecast: false)) return GeneratedWaveBoundary;
+                    if (path.Waypoints.Count == 0) return GeneratedWaveBoundary;
+                    if (!CanSpawnOrdinaryUfoWave(step, rule, requireHuntingForecast: false) &&
+                        GeneratedWaveUnproven(step, rule) is { } unprovenWave) return unprovenWave;
                 }
                 (_pass.GeneratedWaveMissions ??= []).Add((candidate, hunting));
             }

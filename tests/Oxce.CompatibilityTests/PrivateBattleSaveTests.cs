@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Random;
 using Oxce.Engine.Battlescape;
@@ -30,24 +31,130 @@ public sealed class PrivateBattleSaveTests
 
     private static readonly YamlReadOptions ReadOptions = new() { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 };
 
+    /// <summary>
+    /// The active-battle saves of each family. Each save is verified (<see cref="Verify"/>) in a class of its own (<see cref="PrivateBattleSavePlayTests"/>), so that the
+    /// saves play in parallel; this checks that the corpus holds exactly these saves and that each has its class.
+    /// </summary>
     [Fact]
-    public void ActiveBattleRootsLoadAndRewriteToTheirSource()
+    public void EachActiveBattleSaveHasAClassThatLoadsRewritesAndPlaysIt()
     {
-        var installation = TestFixtures.RequirePrivateInstallation();
+        TestFixtures.RequirePrivateInstallation();
         var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves");
         Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
-        foreach (var (master, addOn, family, count) in Families)
+        var corpus = new List<(string Family, string Save)>();
+        foreach (var (_, _, family, count) in Families)
         {
-            var (content, files, options) = Load(installation, master, addOn);
             var paths = Directory.EnumerateFiles(Path.Combine(saves, family.Replace('/', Path.DirectorySeparatorChar), "battlescape"))
                 .Where(static path => path.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".asav", StringComparison.OrdinalIgnoreCase))
                 .Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(count, paths.Length);
-            foreach (var path in paths) Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options, family == "modded/rosigma");
+            corpus.AddRange(paths.Select(path => (family, Path.GetFileName(path))));
         }
+        var played = typeof(PrivateBattleSavePlayTests).Assembly.GetTypes()
+            .Where(static type => type.IsSubclassOf(typeof(PrivateBattleSavePlayTests)) && !type.IsAbstract)
+            .Select(static type => (PrivateBattleSavePlayTests)Activator.CreateInstance(type)!)
+            .Select(static test => (test.Family, test.Save));
+        Assert.Equal(corpus.Order(), played.Order());
     }
 
-    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options, bool scriptedVisibility)
+    /// <summary>Loads the family's content and verifies one of its active-battle saves (<see cref="PrivateBattleSavePlayTests"/>).</summary>
+    internal static void VerifySave(string family, string save)
+    {
+        var installation = TestFixtures.RequirePrivateInstallation();
+        var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves");
+        Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
+        var path = Path.Combine(saves, family.Replace('/', Path.DirectorySeparatorChar), "battlescape", save);
+        Assert.True(File.Exists(path), path);
+        var (master, addOn, _, _) = Families.Single(candidate => candidate.Family == family);
+        var (content, files, options) = Load(installation, master, addOn);
+        Verify(path, content, new BattleTerrainLoader(content.RuntimeRules.Battle, files), options, family == "modded/rosigma");
+    }
+
+    /// <summary>
+    /// Phase 7 branch 8 S11: the cost of each script family on the largest map (Rosigma, 60x60x8) the baselines record: the median of several rounds over every unit or item of the first
+    /// loaded battle, per call, with the field of view of the load (the visibility script's cost) beside them. The figures go to <c>artifacts/private-battle-script-family-timings.json</c>.
+    /// </summary>
+    [Fact]
+    public void EachRosigmaScriptFamilyRunsOnTheLargestMapAndItsCostIsRecorded()
+    {
+        var installation = TestFixtures.RequirePrivateInstallation();
+        var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves", "modded", "rosigma", "battlescape");
+        Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
+        var (content, _, options) = Load(installation, "40k", "40k_ROSIGMA_edits");
+        var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
+        var battle = BattleStartTests.Battle(OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign);
+        var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
+        var units = battle.Units.Where(static unit => !unit.IsOut && unit.Position is not null).ToArray();
+        var soldiers = units.Where(static unit => unit.Faction == BattleFaction.Player && unit.SoldierId is not null).ToArray();
+        var items = battle.Items.ToArray();
+        var actor = units.First(static unit => unit.Faction == BattleFaction.Player);
+        var skills = content.RuntimeRules.Skills.Rules.Select(static rule => rule.Value).ToArray();
+        var turn = battle.Turn;
+        var results = new Dictionary<string, double>();
+        void Measure(string family, int calls, Action round)
+        {
+            Assert.True(calls > 0, family);
+            round();
+            var samples = new List<double>();
+            for (var repeat = 0; repeat < 7; repeat++)
+            {
+                var start = Stopwatch.GetTimestamp();
+                round();
+                samples.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds / calls);
+            }
+            samples.Sort();
+            results[family] = Math.Round(samples[samples.Count / 2], 2);
+        }
+        Measure("newTurnUnit", units.Length, () => { foreach (var unit in units) hooks.NewTurnUnit(battle, unit, turn, 0); });
+        Measure("newTurnItem", items.Length, () => { foreach (var item in items) hooks.NewTurnItem(battle, item, turn, 0); });
+        Measure("createUnit", units.Length, () => { foreach (var unit in units) hooks.CreateUnit(battle, unit); });
+        Measure("createItem", items.Length, () => { foreach (var item in items) hooks.CreateItem(battle, item, null); });
+        Measure("applySoldierBonuses", soldiers.Length, () => { foreach (var unit in soldiers) hooks.ApplySoldierBonuses(battle, unit); });
+        Measure("healUnit", units.Length, () =>
+        {
+            foreach (var unit in units) hooks.HealUnit(battle, new BattleAttack(BattleActionType.Use, actor), unit, new BattleHealing(0, 0, 1, 1, 1, 1, 1, 1, 0));
+        });
+        Measure("skillUseUnit", skills.Length, () =>
+        {
+            foreach (var rule in skills) hooks.SkillUseUnit(battle, actor, null, rule, (BattleActionType)rule.TargetMode, haveTimeUnits: true, new BattleSkillUseValues(true, false));
+        });
+        // The visibility script runs in every unit's field of view: the whole map's, which the load itself makes.
+        var fov = new List<double>();
+        for (var repeat = 0; repeat < 3; repeat++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            battle.Sight().RecalculateFov();
+            fov.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        fov.Sort();
+        results["recalculateFov (ms, whole map, visibility script on)"] = Math.Round(fov[1], 1);
+        Directory.CreateDirectory(TestFixtures.RepositoryPath("artifacts"));
+        BattleAcceptanceTurns.RecordOutcome(TestFixtures.RepositoryPath("artifacts", "private-battle-script-family-timings.json"),
+            $"{Path.GetFileName(path)} ({battle.Width}x{battle.Length}x{battle.Height}, {units.Length} units, {items.Length} items, {BattleAcceptanceTurns.Build}; microseconds per call)", results);
+    }
+
+    [Fact]
+    public void EveryRosigmaSkillScriptRunsOnTheHooksOfALoadedBattle()
+    {
+        // Phase 7 branch 8 S7: the skills' skillUseUnit scripts and the armors' healUnit scripts of Rosigma are bound; each skill's runs for a unit of a loaded battle (a script's own errors end that program only).
+        var installation = TestFixtures.RequirePrivateInstallation();
+        var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves", "modded", "rosigma", "battlescape");
+        Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
+        var (content, _, options) = Load(installation, "40k", "40k_ROSIGMA_edits");
+        // Rosigma binds skillUseUnit as global events (no skill owns a script), so every skill's use runs them.
+        Assert.True(BattleState.HasEventPlan(content, "skillUseUnit"));
+        var skills = content.RuntimeRules.Skills.Rules.Select(static rule => rule.Value).ToArray();
+        Assert.NotEmpty(skills);
+        var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
+        var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
+        var battle = BattleStartTests.Battle(loaded.Campaign);
+        var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
+        var actor = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && unit.Status == BattleUnitStatus.Standing);
+        foreach (var rule in skills)
+            hooks.SkillUseUnit(battle, actor, null, rule, (BattleActionType)rule.TargetMode, haveTimeUnits: true, new BattleSkillUseValues(true, false));
+    }
+
+    private static void Verify(string path, RuntimeContent content, BattleTerrainLoader terrain, OxceSaveLoadOptions options, bool rosigma)
     {
         // The campaign's soldiers, which the soldier units are made from (SavedGame::getSoldier).
         var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
@@ -72,12 +179,11 @@ public sealed class PrivateBattleSaveTests
         // S5: the campaign's load restores the same battle (its deployment from the UFO in the battlescape), which the
         // campaign may save (past its first turn), and its rewrite holds the battle as the module writes it.
         var held = BattleStartTests.Battle(loaded.Campaign);
-        // Phase 7 branch 6 S8: the content's visibility scripts run in the load's sight when none calls a binding the host lacks (else the battle keeps the
-        // default sight and refuses its commands).
-        var runsScripts = BattleVisibilityScripts.For(content) is not null && held.VisibilityScriptRefusal(content) is null;
-        Assert.Equal(runsScripts, held.Hooks is BattleVisibilityScripts);
-        // Rosigma binds visibilityUnit scripts and events, and none of them calls a binding the host lacks, so its battles run them on the load.
-        if (scriptedVisibility) Assert.True(runsScripts, name);
+        // Phase 7 branch 6 S8: the content's visibility scripts run in the load's sight.
+        var runsScripts = BattleScriptHooks.For(content) is not null;
+        Assert.Equal(runsScripts, held.Hooks is BattleScriptHooks);
+        // Rosigma binds visibilityUnit scripts and events, so its battles run them on the load.
+        if (rosigma) Assert.True(runsScripts, name);
         AssertFreeUnitWalks(path, content, options);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.

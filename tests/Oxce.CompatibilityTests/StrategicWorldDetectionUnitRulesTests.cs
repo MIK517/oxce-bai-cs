@@ -70,51 +70,8 @@ public sealed class StrategicWorldDetectionUnitRulesTests
             fromCraft);
     }
 
-    [Theory]
-    [InlineData("var ptr RuleMod alias rules; if eq already_tracked 0; set alias null; end; alias.getSmokeReduction detection_chance; return;")]
-    [InlineData("var ptr RuleMod alias rules; loop var i 2; alias.getSmokeReduction detection_chance; set alias null; end; return;")]
-    public void PossibleNullAliasesStillStopBeforeMutation(string code)
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: $$"""
-            ufos:
-              - type: UFO_SMOKE_ALIAS_GUARD
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: '{{code}}'
-            """);
-        AssertTimeBlocked(CreateUfoTransitCampaign(content,
-            new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_SMOKE_ALIAS_GUARD", 2200),
-            "Detection smoke reduction requires a guaranteed Mod receiver.");
-    }
 
-    [Fact]
-    public void ModReceiverForecastStopsAtItsWorkBudget()
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"]);
-        var program = Oxce.Scripting.Compilation.ScriptCompiler.Compile("rules.getSmokeReduction detection_chance; return;",
-            Oxce.Scripting.Compilation.ScriptParserDefinition.FromCatalog("detectUfoFromBase")).Program!;
-        Assert.Equal("Detection Mod receiver forecast exceeds the supported work limit.",
-            Oxce.Gameplay.Campaigns.World.WorldDetectionModSafety.UnavailableReason(program, content.RuntimeRules,
-                Enumerable.Repeat(1, program.Instructions.Count).ToArray(), 1));
-    }
 
-    [Theory]
-    [InlineData("var ptr RuleMod absent null; absent.getSmokeReduction detection_chance; return;")]
-    [InlineData("var ptr RuleMod absent; absent.getSmokeReduction detection_chance; return;")]
-    public void UnsafeSmokeReceiverStopsBeforeTickMutation(string code)
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            ufos:
-              - type: UFO_UNSAFE_SMOKE
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: '{{code}}'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 29, 55), "UFO_UNSAFE_SMOKE", 2200);
-        AssertTimeBlocked(campaign, "Detection smoke reduction requires a guaranteed Mod receiver.");
-    }
 
     [Theory]
     [InlineData(false)]

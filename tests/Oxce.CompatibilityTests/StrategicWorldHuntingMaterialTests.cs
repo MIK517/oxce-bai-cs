@@ -43,7 +43,7 @@ public sealed partial class StrategicWorldHuntingTests
         var initial = SavingMaterialSnapshot(content, stock: 1, amount: 3, assigned: 1);
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
             81, "saving-material-uncertain.sav");
-        AssertTimeBlocked(campaign, "UFO retargeting requires stochastic production material forecasts.");
+        AssertTimePromoted(campaign);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed partial class StrategicWorldHuntingTests
                 // outcomes. Stock quantities themselves are allowed to differ.
                 if (group.Select(row => (row[7].GetInt32(), row[8].GetInt32(), row[9].GetInt32())).Distinct().Count() != 1)
                 {
-                    AssertTimeBlocked(campaign, "UFO retargeting requires stochastic production material forecasts.");
+                    AssertTimePromoted(campaign);
                     continue;
                 }
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -100,7 +100,7 @@ public sealed partial class StrategicWorldHuntingTests
                         81, "saving-sequence-before.sav");
                     if (group.Select(row => (row[4].GetInt32(), row[5].GetInt32(), row[7].GetInt32(), row[8].GetInt32())).Distinct().Count() != 1)
                     {
-                        AssertTimeBlocked(campaign, "UFO retargeting requires stochastic production material forecasts.");
+                        AssertTimePromoted(campaign);
                         continue;
                     }
                     var result = campaign.Execute(new AdvanceCampaignTime(1));

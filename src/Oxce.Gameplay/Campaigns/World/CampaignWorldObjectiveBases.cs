@@ -5,6 +5,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
+    private const string SupplyWaveLiveSourceReason = "New base hunting supply waves require a live source forecast.";
+
     private static bool CompletesBaseObjective(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, RuntimeMissionWave wave) =>
         rule.Objective == RuntimeMissionObjective.Base && !wave.ObjectiveOnTheLandingSite &&
         mission.NextWave + 1 == rule.Waves.Count && (ulong)mission.NextUfoCounter + 1 >= wave.UfoCount;
@@ -57,8 +59,7 @@ internal sealed partial class CampaignWorld
             work += 100L * (1 + (rule.SiteTypeId.Length != 0 ? 1 :
                 rules.Campaign.Globe.Textures.TryGetValue(area.Texture, out var texture) ? 3L * texture.Deployments.Count : 1));
             if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-            if (!TrySpawnArea(area, out var position))
-                return "Base objective coordinates require an unsupported latitude domain.";
+            var position = SpawnAreaBound(area);
             positions.Add(position);
             foreach (var candidate in ObjectiveBaseDeployments(rule, area))
             {
@@ -68,9 +69,8 @@ internal sealed partial class CampaignWorld
                 if (!landing && !hunting && NewObjectiveBaseHuntingReason(rules.AlienDeployments.GetExternalId(candidate), deployment, area, position, highest, ref work, ref canHunt) is { } huntingReason)
                     return huntingReason;
                 var marker = deployment.MarkerName;
-                if (string.IsNullOrEmpty(marker) || marker == "ALIEN_MISSIONS" || IsUfoIdNamespace(marker) ||
-                    marker is WorldTargetReference.WaypointType or WorldTargetReference.BaseType or "STR_ALIEN_TERROR")
-                    return "Base objective uses an unsupported marker namespace.";
+                if (IsTargetKindMarker(marker)) return "Base objective uses an unsupported marker namespace.";
+                if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();
                 markers.Add(marker);
             }
         }
@@ -111,19 +111,18 @@ internal sealed partial class CampaignWorld
             if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
             if (landing && _pass.SiteBirthIdChanges?.Any(change => change.Name == marker) == true &&
                 _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
-                return "Landing base creation shares decreased marker counters with same-tick world births.";
-            if (hunting && LateHuntingMarkerReason(marker, highest, ref work, baseAllocation: true) is { } huntingMarkerReason)
+                MarkSharedMarkerIdentity(); // a decrease may repeat a newborn target's identity: the birth checks it (S16c)
+            if (hunting && LateHuntingMarkerReason(marker, highest, ref work) is { } huntingMarkerReason)
                 return huntingMarkerReason;
             var range = campaign.CustomCounters.BeforeWorldCreation(marker, highest,
                 landing ? _pass.SiteConversionCounterForecast : hunting ? _pass.BeforeHuntingSiteCounterForecast : null, includeProduction: true);
             if (landing && _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
             {
-                // A later decrease may reuse the ID of a craft born this hour.
-                // The snapshot craft list cannot detect that future collision.
+                // A later decrease may reuse the ID of a craft born this hour, which the snapshot craft list cannot show: the
+                // tick is marked and the birth's allocation checks the identity (S16c).
                 if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.BaseObjectiveCreationWork) is { } decreaseWork)
                     return decreaseWork;
-                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1)
-                    return "Landing base creation shares decreased marker counters with same-tick craft production.";
+                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1) MarkSharedMarkerIdentity();
             }
             var end = range.Maximum + count;
             if (range.Minimum <= 0 || end > int.MaxValue ||
@@ -253,11 +252,13 @@ internal sealed partial class CampaignWorld
                 if (!rules.AlienMissions.TryGet(choice.Key, out var handle))
                     return "Alien base hunting references an undefined mission.";
                 var mission = rules.AlienMissions[handle].Value;
+                // A mission with no waves reads past the end of the reference's wave list (AlienMissionRule::getWave): decided, ADR 0045.
                 if (mission.Waves.Count == 0)
                     return "New base objective hunting requires creation-tick mission forecasts.";
+                // The newborn base is the live source of an immediate supply wave: the forecast cannot follow it, so a shadow runs it.
                 if (mission.Waves[0].SpawnTimer / 30 / 2 <= 1 && mission.Objective == RuntimeMissionObjective.Supply &&
                     mission.Waves.Any(wave => wave.Ufo is not null))
-                    return "New base hunting supply waves require a live source forecast.";
+                    MarkUfoWave(SupplyWaveLiveSourceReason);
                 sourceRegions ??= WorldGenerationRegions.Candidates(sourceArea,
                     campaign.RegionStates.Select(region => (rules.Regions[region.Rule].Id, rules.Regions[region.Rule].Value)).ToArray(), ref checks);
                 foreach (var (region, position) in sourceRegions)
@@ -329,7 +330,7 @@ internal sealed partial class CampaignWorld
         var rules = campaign.Content.RuntimeRules;
         var deployment = rules.AlienDeployments[handle].Value;
         var position = WorldPosition.Create(raw.Longitude, raw.Latitude);
-        var alienBase = new AlienBaseSnapshot(campaign.NextId(deployment.MarkerName),
+        var alienBase = new AlienBaseSnapshot(AllocateMarkerId(deployment.MarkerName),
             rules.AlienDeployments.GetExternalId(handle), mission.Race, position.Longitude, position.Latitude)
         {
             PreservationKey = "alien-base:generated:" + checked(++_alienBaseBirthSequence)

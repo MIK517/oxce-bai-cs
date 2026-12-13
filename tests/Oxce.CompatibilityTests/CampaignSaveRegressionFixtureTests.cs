@@ -61,7 +61,8 @@ public sealed class CampaignSaveRegressionFixtureTests
             loaded = OxceSaveAdapter.Load(yaml, "arrived.sav", content, new SplitMix64RandomSource(0), Options());
             snapshot = loaded.Campaign.Capture();
             Assert.Contains("name: Legacy Soldier", yaml, StringComparison.Ordinal);
-            Assert.Contains("slot: STR_RIGHT_HAND", yaml, StringComparison.Ordinal);
+            // The fixture content has no inventory sections, so the load drops the layout entry as Soldier::load does and the save writes none (S11-H1).
+            Assert.DoesNotContain("slot: STR_RIGHT_HAND", yaml, StringComparison.Ordinal);
             Assert.Empty(snapshot.Bases.SelectMany(b => b.Transfers));
             Assert.Single(snapshot.Bases.SelectMany(b => b.Soldiers));
         }
@@ -106,13 +107,14 @@ public sealed class CampaignSaveRegressionFixtureTests
             yaml = OxceSaveAdapter.EmitLoadedCampaign(loaded.Campaign.Capture(), loaded.Source);
             Assert.Contains("name: Legacy Soldier", yaml, StringComparison.Ordinal);
             Assert.Contains("tu: 60", yaml, StringComparison.Ordinal);
-            Assert.Contains("slot: STR_RIGHT_HAND", yaml, StringComparison.Ordinal);
+            // The fixture content has no inventory sections, so the load drops the layout entry as Soldier::load does and the save writes none (S11-H1).
+            Assert.DoesNotContain("slot: STR_RIGHT_HAND", yaml, StringComparison.Ordinal);
             Assert.Single(loaded.Campaign.Capture().Bases[0].Soldiers);
         }
     }
 
     [Fact]
-    public void LayoutEntriesNamingMissingRulesAreDroppedOnLoadWhileTheSoldierNodeKeepsThem()
+    public void LayoutEntriesNamingMissingRulesAreDroppedOnLoadAndNotWrittenBack()
     {
         // Soldier::load logs and skips a layout entry whose item, section or ammunition does not exist. The fixture's
         // content has ITEM but no inventory sections, so every entry here names a missing rule.
@@ -124,7 +126,45 @@ public sealed class CampaignSaveRegressionFixtureTests
             StringComparison.Ordinal);
         var loaded = OxceSaveAdapter.Load(yaml, "layout.sav", content, new SplitMix64RandomSource(0), Options());
         Assert.Empty(Assert.Single(loaded.Campaign.Capture().Bases[0].Soldiers).Personal!.EquipmentLayout);
-        Assert.Contains("itemType: MISSING", OxceSaveAdapter.EmitLoadedCampaign(loaded.Campaign.Capture(), loaded.Source), StringComparison.Ordinal);
+        // Soldier::save writes the layout in memory and no key for an empty one: the entries the load dropped are not kept from the source node (S11-H1).
+        var emitted = OxceSaveAdapter.EmitLoadedCampaign(loaded.Campaign.Capture(), loaded.Source);
+        Assert.DoesNotContain("MISSING", emitted, StringComparison.Ordinal);
+        Assert.DoesNotContain("equipmentLayout", emitted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASoldiersLayoutIsWrittenAsEquipmentLayoutItemSavesIt()
+    {
+        // Soldier::save writes the layout the closing inventory made (a new campaign's soldier has no source node to keep it in): position and fuse only when set, the first
+        // ammunition as ammoItem, the slots up to the last loaded one with NONE for an empty one, fixed only when set.
+        var content = LoadContent();
+        var loaded = OxceSaveAdapter.Load(ReadFixture(), "layout-write.sav", content, new SplitMix64RandomSource(0), Options());
+        var snapshot = loaded.Campaign.Capture();
+        var owner = snapshot.Bases[0];
+        var soldier = Assert.Single(owner.Soldiers);
+        var layout = new SoldierLayoutItem[]
+        {
+            new("ITEM", "STR_RIGHT_HAND", 0, 0, ["", "", "", ""], -1, false),
+            new("ITEM", "STR_BELT", 2, 1, ["ITEM", "", "ITEM", ""], 3, true),
+            new("ITEM", "STR_BACK_PACK", 0, 0, [""], 0, false),
+        };
+        snapshot = snapshot with { Bases = [owner with { Soldiers = [soldier with { Personal = soldier.Personal! with { EquipmentLayout = layout } }] }] };
+        var yaml = OxceSaveAdapter.EmitLoadedCampaign(snapshot, loaded.Source);
+        var text = yaml.Replace(Convert.ToString((char)13), "");
+        Assert.Contains("STR_RIGHT_HAND", text, StringComparison.Ordinal);
+        Assert.Contains("slotX: 2", text, StringComparison.Ordinal);
+        Assert.Contains("slotY: 1", text, StringComparison.Ordinal);
+        Assert.Contains("ammoItem: ITEM", text, StringComparison.Ordinal);
+        Assert.Contains("fuseTimer: 3", text, StringComparison.Ordinal);
+        Assert.Contains("fixed: true", text, StringComparison.Ordinal);
+        // The slots stop at the last loaded one: ITEM, NONE, ITEM and no trailing NONE.
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(text, "NONE"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(text, "ammoItemSlots:"));
+        // The first entry is at 0,0 with no ammunition and no fuse: nothing but its item and section.
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(text, "slotX:"));
+        // A fuse of 0 is written (set), -1 is not.
+        Assert.Contains("fuseTimer: 0", text, StringComparison.Ordinal);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(text, "fuseTimer:"));
     }
 
     private static string ReadFixture() => File.ReadAllText(Path.Combine(

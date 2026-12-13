@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Campaigns;
@@ -27,7 +28,7 @@ public sealed class BattlePsiTests
     /// <summary>The roll that succeeds at five tiles (30 + 10 - 30 - 5 is above 0); a roll of 0 fails.</summary>
     private const int Success = 10;
 
-    private static (Arena Arena, BattleItem Amp) Psi(string amp = Amp, string alienExtra = "", string unitExtra = "", int distance = 5, Func<string, string>? more = null)
+    internal static (Arena Arena, BattleItem Amp) Psi(string amp = Amp, string alienExtra = "", string unitExtra = "", int distance = 5, Func<string, string>? more = null)
     {
         var arena = Duel(alienExtra: alienExtra, unitExtra: unitExtra, more: rules =>
         {
@@ -53,7 +54,7 @@ public sealed class BattlePsiTests
         return amp;
     }
 
-    private static CampaignReason? Act(Arena arena, BattleItem amp, BattleAimKind kind, BattleResearchGate? research = null) =>
+    internal static CampaignReason? Act(Arena arena, BattleItem amp, BattleAimKind kind, BattleResearchGate? research = null) =>
         arena.Battle.PsiAttackAction(research ?? BattleResearchGate.Everything, arena.Soldier.Id, amp.Id, kind, arena.Alien.Position!.Value);
 
     private static BattleAttack Attack(Arena arena, BattleItem amp, BattleActionType type) => new(type, arena.Soldier, amp, amp);
@@ -96,7 +97,7 @@ public sealed class BattlePsiTests
         arena.Battle.Random = new ScriptedDraws(40);
         Assert.Equal(7, arena.Battle.PsiAttackCalculate(Attack(arena, amp, BattleActionType.Panic), arena.Alien));
         // The accuracy bonus and the defence are read first; the item's script gets the default result, the unit's the item's.
-        Assert.Equal(["Accuracy 0", "PsiDefence 0", "item 30 30 40 80 5 35", "unit 7"], recorder.Calls);
+        Assert.Equal(["Accuracy 0", "PsiDefence 0", "item 30 30 80 5 35", "unit 7"], recorder.Calls);
         recorder = new Recorder { UnitResult = 0 };
         arena.Battle.Hooks = recorder;
         arena.Battle.Random = new ScriptedDraws(55);
@@ -111,20 +112,21 @@ public sealed class BattlePsiTests
 
         public int UnitResult { get; set; } = int.MinValue;
 
-        public int TryPsiAttackItem(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result)
+        public int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int distance, int distanceReduction, int result)
         {
-            Calls.Add($"item {attackStrength} {defenseStrength} {roll} {distance} {distanceReduction} {result}");
+            Calls.Add($"item {attackStrength} {defenseStrength} {distance} {distanceReduction} {result}");
             return ItemResult == int.MinValue ? result : ItemResult;
         }
 
-        public int TryPsiAttackUnit(in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
+        public int TryPsiAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result)
         {
             Calls.Add($"unit {result}");
             return UnitResult == int.MinValue ? result : UnitResult;
         }
 
-        public int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value)
+        public int StatBonus(BattleState battle, BattleStatBonusKind kind, string owner, RuleStatBonus bonus, in BattleBonusContext context, int external)
         {
+            var value = bonus.Evaluate(context.Unit, external);
             if (kind is BattleStatBonusKind.Accuracy or BattleStatBonusKind.PsiDefence) Calls.Add($"{kind} {value}");
             return value;
         }
@@ -195,26 +197,21 @@ public sealed class BattlePsiTests
     }
 
     [Fact]
-    public void AMindControlIsRefusedBeforeAnyChangeWhenAUnitsRecoveryIsScriptedAndAPanicIsNot()
+    public void AMindControlRunsTheVictimsScriptedTimeRecoveryAsAUnitOfANewTurnDoesAndAPanicRecoversNothing()
     {
-        var (arena, amp) = Psi(alienExtra: "    recovery: {time: \"return bonus;\"}\n");
-        var mind = new Attack(arena.Soldier.Id, amp.Id, BattleAimKind.MindControl, Target: arena.Alien.Position!.Value);
-        var revision = arena.Battle.Revision;
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(arena.Campaign, mind));
-        Assert.Equal((100, BattleFaction.Hostile, revision), (arena.Soldier.TimeUnits, arena.Alien.Faction, arena.Battle.Revision));
-        // The psi amp's own use line never reaches psiAttack (BA_USE is handled elsewhere) and a panic recovers nothing: neither is refused.
-        Assert.DoesNotContain(arena.Campaign.Execute(mind with { Kind = BattleAimKind.Use }).Events, static e => e is CampaignActionBlocked { Code: "battle.turn-recovery-script-unsupported" });
-        Assert.DoesNotContain(arena.Campaign.Execute(mind with { Kind = BattleAimKind.Panic }).Events, static e => e is CampaignActionBlocked { Code: "battle.turn-recovery-script-unsupported" });
-        // A sleeping unit's scripted recovery is the wake-up's, not the mind control's.
-        var (asleep, asleepAmp) = Psi(alienExtra: "    recovery: {time: \"return bonus;\"}\n");
-        asleep.Alien.Status = BattleUnitStatus.Unconscious;
-        Assert.DoesNotContain(asleep.Campaign.Execute(new Attack(asleep.Soldier.Id, asleepAmp.Id, BattleAimKind.MindControl, Target: asleep.Alien.Position!.Value)).Events,
-            static e => e is CampaignActionBlocked { Code: "battle.turn-recovery-script-unsupported" });
-        // A battle with no scripted recovery mind controls as before.
-        var (plain, plainAmp) = Psi();
-        Assert.DoesNotContain(plain.Campaign.Execute(new Attack(plain.Soldier.Id, plainAmp.Id, BattleAimKind.MindControl, Target: plain.Alien.Position!.Value)).Events,
-            static e => e is CampaignActionBlocked);
-        Assert.Equal(BattleFaction.Player, plain.Alien.Faction);
+        // The victim's time units are recovered as at a new turn, through the armor's recovery: code that adds 9 recovers what the coefficients that add 9 do.
+        int Recovered(string recovery, BattleAimKind kind)
+        {
+            var (arena, amp) = Psi(alienExtra: $"    recovery: {{time: {recovery}}}\n");
+            arena.Alien.TimeUnits = 0;
+            Assert.Null(Act(arena, amp, kind));
+            return arena.Alien.TimeUnits;
+        }
+        var coefficients = Recovered("{flatOne: 9}", BattleAimKind.MindControl);
+        Assert.Equal(9, coefficients);
+        Assert.Equal(coefficients, Recovered("\"add bonus 9; return bonus;\"", BattleAimKind.MindControl));
+        // A panic recovers nothing, whatever the script.
+        Assert.Equal(0, Recovered("\"add bonus 9; return bonus;\"", BattleAimKind.Panic));
     }
 
     // ---- a mind control ----

@@ -30,7 +30,10 @@ internal sealed partial class CampaignWorld
                 return "Retaliation assault spawning requires a UFO rule.";
             if (!rules.UfoTrajectories.TryGet(RuntimeUfoTrajectoryRule.RetaliationAssaultRun, out var assault))
                 return "Retaliation assault spawning requires the assault trajectory.";
-            if (rules.UfoTrajectories[assault].Value.Waypoints.Count == 0 || rules.UfoTrajectories[assault].Value.Altitude(0) == 0)
+            if (rules.UfoTrajectories[assault].Value.Waypoints.Count == 0)
+                return "Retaliation assault spawning requires the assault trajectory.";
+            // A run that starts on the ground is the reference's defect (ADR 0045, S17a): the assault branch of spawnUfo never sets the ground timer.
+            if (rules.UfoTrajectories[assault].Value.Altitude(0) == 0)
                 return "Retaliation assault ground starts require lifecycle forecasts.";
             // An instant retaliation attacks its base in the birth tick: name an unsupported attack outcome.
             if (rule.Objective == RuntimeMissionObjective.InstantRetaliation)

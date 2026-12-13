@@ -49,7 +49,7 @@ public static class CampaignFactory
                 false,
                 false,
                 false,
-                InitialScriptValues(content, "Country", "countries", item.Rule.Id)))
+                EmptyScriptValues(content, "Country")))
             .ToArray();
         if (countries.Length == 0) throw new InvalidDataException("A new campaign requires at least one geographic country.");
 
@@ -86,7 +86,7 @@ public static class CampaignFactory
         {
             var allocated = NextId(ids, "STR_SOLDIER");
             var personal = SoldierGeneration.LoadStarting(rules.Soldiers[soldier.Rule].Value, soldier.Template, rules, random,
-                request.Options.AutoCombatDefaultSoldier);
+                request.Options.AutoCombatDefaultSoldier, content.Tags);
             if (crafts.Any(c => c.Id == soldier.CraftId && rules.Crafts.GetExternalId(c.Rule) == soldier.CraftType))
                 personal = personal with { CraftType = soldier.CraftType, CraftId = soldier.CraftId };
             soldiers.Add(new CampaignState.SoldierState(soldier.Rule, soldier.Id > 0 ? soldier.Id : allocated) { Personal = personal });
@@ -206,26 +206,6 @@ public static class CampaignFactory
         var next = ids.TryGetValue(name, out var value) ? value : 1;
         ids[name] = checked(next + 1);
         return next;
-    }
-
-    private static ScriptValueState? InitialScriptValues(
-        RuntimeContent content,
-        string ownerType,
-        string ownerSection,
-        string ownerId)
-    {
-        var type = content.Tags.Types.FirstOrDefault(candidate => candidate.Name == ownerType);
-        var values = content.InitialValues.Where(value =>
-            value.OwnerSection == ownerSection && value.OwnerId == ownerId).ToArray();
-        if (type is null)
-        {
-            if (values.Length != 0)
-                throw new InvalidDataException($"Initial values target unavailable script type '{ownerType}'.");
-            return null;
-        }
-        var state = new ScriptValueState(content.Tags, type.Id);
-        foreach (var value in values) state.Set(value.TagName, value.Value);
-        return state;
     }
 
     private static ScriptValueState? EmptyScriptValues(RuntimeContent content, string ownerType)

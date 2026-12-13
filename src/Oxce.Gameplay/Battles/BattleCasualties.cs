@@ -28,6 +28,20 @@ internal interface IBattleCampaignLink
     /// </summary>
     BattleSoldier? SoldierOf(int soldierId) => null;
 
+    /// <summary>The saved game itself, which the script object model's <c>GeoscapeGame</c> reads (<c>SavedBattleGame::getGeoscapeSave</c>); a link without a campaign answers null.</summary>
+    CampaignState? Campaign => null;
+
+    /// <summary>
+    /// A script's write to a geoscape soldier (<c>Soldier</c>'s setters): changes the soldier's personal state at a base or in the memorial, as the debriefing does. A
+    /// trial copy's link takes the write without effect, as it takes a death.
+    /// </summary>
+    bool ChangeSoldier(int soldierId, Func<SoldierPersonalState, SoldierPersonalState> change) => false;
+
+    /// <summary>A script's write to the geoscape game or one of its countries (their tags): runs <paramref name="change"/> on the campaign; a trial copy's link does not.</summary>
+    void ChangeCampaign(Action<CampaignState> change)
+    {
+    }
+
     /// <summary><c>SavedGame::killSoldier(false, soldier, cause)</c>: the soldier goes to the memorial during the battle.</summary>
     void KillSoldier(int soldierId, BattleUnitKillSnapshot cause);
 
@@ -527,13 +541,25 @@ internal sealed partial class BattleState
     internal IReadOnlyList<BattleCasualty> RunDeaths(IEnumerable<PendingDeath> pending)
     {
         var casualties = new List<BattleCasualty>();
-        foreach (var death in pending)
-            if (RunDeath(death) is { } casualty) casualties.Add(casualty);
+        var deaths = pending as IReadOnlyList<PendingDeath> ?? [.. pending];
+        try
+        {
+            for (var index = 0; index < deaths.Count; index++)
+            {
+                // The deaths after this one are states in front of whatever the running state leaves (autoEndBattle's cancel then reaches one of them).
+                _deathsBehind = deaths.Count - index - 1;
+                if (RunDeath(deaths[index]) is { } casualty) casualties.Add(casualty);
+            }
+        }
+        finally
+        {
+            _deathsBehind = 0;
+        }
         return casualties;
     }
 
     /// <summary><c>UnitDieBState::init</c> and <c>think</c> to the state's end; the outcome, or null when the state skipped the unit.</summary>
-    private BattleCasualty? RunDeath(PendingDeath death)
+    private BattleCasualty? RunDeath(PendingDeath death, bool endsMission = true)
     {
         var unit = death.Unit;
         if (death.Finished) return new(unit.Id, unit.Status);
@@ -597,6 +623,8 @@ internal sealed partial class BattleState
             }
         }
         MarkChanged();
+        // The state's last frame: a unit that went out on X-COM's turn may end the mission (battleAutoEnd). A death state pops first (its caller calls this after the pop).
+        if (endsMission) AutoEndAfterDeath();
         return new(unit.Id, unit.Status, convertedTo);
     }
 
@@ -651,6 +679,7 @@ internal sealed partial class BattleState
                 {
                     var item = AddItemOnTile(ConstructItem(RequiredRules, TakeItemId(), corpseType), null);
                     item.CorpseUnitId = unit.Id;
+                    Hooks.CreateItem(this, item, null);
                     ItemDrop(new BattlePosition(last.Value.X + x, last.Value.Y + y, last.Value.Z), item, updateLight: true);
                 }
                 index--;

@@ -67,7 +67,7 @@ internal static class BattleAcceptanceFinish
         if (result.Events.OfType<CampaignActionBlocked>().SingleOrDefault() is { } refused)
         {
             // A refusal changes nothing and names the rule: what the port cannot run, or a stage the reference cannot generate.
-            Assert.True(refused.Code is "battle.debriefing-unsupported" or "battle.generation-failed" or "battle.return-from-mission-script-unsupported", $"{label}: {refused.Code}");
+            Assert.True(refused.Code is "battle.debriefing-unsupported" or "battle.generation-failed", $"{label}: {refused.Code}");
             Assert.Equal(stream, campaign.Random.State);
             Assert.Equivalent(before, campaign.Capture(), strict: true);
             Assert.NotNull(battle.PendingOutcome);
@@ -97,6 +97,23 @@ internal static class BattleAcceptanceFinish
         var dead = campaign.Capture().DeadSoldiers.Count(soldier => fought.Contains(soldier.Soldier.Id));
         return Record(new(label, "debriefed", report.Aborted, report.Success, report.Total, report.Rating, fought.Count, dead, report.Rows.Count, report.RecoveredItems.Sum(static item => item.Quantity),
             decisions, reloaded), tiles, units, microseconds);
+    }
+
+    /// <summary>
+    /// The forced win of the plan's S19d (the reference oracle's <c>win</c> outcome and the multi-stage acceptance): each primed item is defused and each hostile unit still in play is killed by the player (health 0, dead, killed by the player's
+    /// faction: the harness's <c>instaKill</c> and <c>killedBy(FACTION_PLAYER)</c>), then the first unit of the player's faction in play, by ID, ends the turn, which records the win at the turn's end
+    /// (<c>NextTurnState.cpp:549-552</c>). A battle where killing the hostile units is not enough (objectives to destroy, units to escape) is not won, and the battle goes on. Returns the unit that ended the turn.
+    /// </summary>
+    internal static BattleUnit ForceWin(CampaignState campaign, BattleState battle)
+    {
+        // The primed items are defused first: a grenade that goes off at the end of the turn destroys the items around it by a draw, which the debriefing's recovery would then show.
+        foreach (var item in battle.Items.Where(static item => item.FuseTimer >= 0)) item.SetFuseTimer(-1, item.BattleRule);
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Position is not null))
+            (unit.Health, unit.Status, unit.KilledBy) = (0, BattleUnitStatus.Dead, (int)BattleFaction.Player);
+        var soldier = battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).First();
+        campaign.Execute(new SelectUnit(soldier.Id));
+        Assert.DoesNotContain(campaign.Execute(new EndTurn(soldier.Id)).Events, static raised => raised is CampaignActionBlocked);
+        return soldier;
     }
 
     private static Outcome Unfinished(string label, string ended) => new(label, ended, false, false, 0, "", 0, 0, 0, 0, 0, false);
@@ -196,15 +213,20 @@ internal static class BattleAcceptanceFinish
         var now = after.Bases.SelectMany(static owner => owner.Soldiers).Concat(after.Bases.SelectMany(static owner => owner.Transfers).Where(static transfer => transfer.Soldier is not null).Select(static transfer => transfer.Soldier!))
             .ToDictionary(static soldier => soldier.Id);
         var replenish = campaign.Content.RuntimeRules.Campaign.Debriefing.ReplenishHealthAfterMission;
+        var scripted = BattleScriptHooks.For(campaign.Content) is not null;
         var growths = report.SoldierStats.GroupBy(static stats => stats.Name).ToDictionary(static group => group.Key, static group => group.ToArray());
         foreach (var id in fought.Where(now.ContainsKey))
         {
             var personal = now[id].Personal!;
             if (!hurt.TryGetValue(id, out var loss)) continue;
-            if (loss.Loss <= 0) Assert.Equal(0f, personal.Recovery);
-            else if (!loss.Instant) Assert.True(personal.Recovery <= loss.Loss * 1.5f, $"{label}: soldier {id} lost {loss.Loss} health and has {personal.Recovery} days of recovery.");
-            if (loss.Instant) Assert.Equal(0f, personal.Recovery);
-            Assert.Equal(replenish ? 0 : Math.Max(loss.Loss, 0), personal.HealthMissing);
+            // A content with scripts may change the days (Rosigma's infection adds its damage to an unhurt soldier's): the bounds below are the reference's own recovery.
+            if (!scripted)
+            {
+                if (loss.Loss <= 0) Assert.Equal(0f, personal.Recovery);
+                else if (!loss.Instant) Assert.True(personal.Recovery <= loss.Loss * 1.5f, $"{label}: soldier {id} lost {loss.Loss} health and has {personal.Recovery} days of recovery.");
+                if (loss.Instant) Assert.Equal(0f, personal.Recovery);
+            }
+            Assert.True((replenish ? 0 : Math.Max(loss.Loss, 0)) == personal.HealthMissing, $"{label}: soldier {id} {personal.Name} has {personal.HealthMissing} health missing (lost {loss.Loss}, replenish {replenish}, before {then.GetValueOrDefault(id)?.Personal?.HealthMissing}, recovery {personal.Recovery}).");
             if (then.TryGetValue(id, out var was) && growths.TryGetValue(personal.Name, out var named) && named.Length == 1)
                 foreach (var (key, growth) in named[0].Growth)
                     Assert.Equal(was.Personal!.CurrentStats.GetValueOrDefault(key) + growth, personal.CurrentStats.GetValueOrDefault(key));

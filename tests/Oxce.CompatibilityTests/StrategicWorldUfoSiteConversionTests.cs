@@ -90,6 +90,83 @@ public sealed class StrategicWorldUfoSiteConversionTests
     }
 
     [Fact]
+    public void AConversionAreaPastThePoleIsBoundedByTheGlobeAndTheSiteIsBornFolded()
+    {
+        // The zone's latitudes run from 85 to 100 degrees: Target's setters fold the part past the pole (S16a).
+        var content = Load("regions:\n  - type: SITE_POLAR_REGION\n    areas: [[0, 60, -20, 20]]\n    missionZones:\n" +
+            "      - [[10, 20, 85, 100, 10, CITY]]\n");
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RegionId = "SITE_POLAR_REGION" }] },
+        };
+        var campaign = CampaignState.Restore(initial, content, new FixedUnitRandom(0.75));
+        Assert.Contains(campaign.Execute(new AdvanceCampaignTime(1)).Events, item => item is MissionSiteDetected);
+        var site = Assert.Single(campaign.Capture().World.MissionSites);
+        // The zone's longitudes run from 10 to 20 degrees and every draw is three quarters of the way: 17.5 and 96.25.
+        AssertFoldedPastThePole(site.Longitude, site.Latitude, 17.5, 96.25);
+        Reload(content, campaign, 17, "ufo-converted-past-the-pole.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_UFO", "Mission site marker is another kind of target's type name.")]
+    [InlineData("STR_WAY_POINT", "Mission site marker is another kind of target's type name.")]
+    public void AConvertedSiteWhoseMarkerIsATargetKindIsRefused(string marker, string reason)
+    {
+        // Craft::load reads a destination of a kind's type name as that kind (decided, ADR 0045, S16a).
+        var content = Load($"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [2, 2]}}\n" +
+            "alienMissions:\n  - type: UFO_SITE_NAMESPACE\n    objective: 3\n    points: 5\n    siteType: UFO_NAMESPACE_SITE\n" +
+            "    spawnZone: 0\n    waves: [{ufo: UFO_SCOUT, count: 1, trajectory: UFO_SITE_CONVERSION, timer: 3000, objective: true}]\n");
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RuleId = "UFO_SITE_NAMESPACE" }] },
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new QuarterChoices()), reason);
+    }
+
+    [Theory]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("STR_UFO_UNIQUE")]
+    public void AConvertedSiteInAUfoIdNamespaceRunsOnAShadowAndReloads(string marker)
+    {
+        // The site's identity comes from the counter the UFOs draw from; the forecast reserves it apart, so the tick is marked
+        // and a shadow plays it (S16b).
+        var content = Load($"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [2, 2]}}\n" +
+            "alienMissions:\n  - type: UFO_SITE_NAMESPACE\n    objective: 3\n    points: 5\n    siteType: UFO_NAMESPACE_SITE\n" +
+            "    spawnZone: 0\n    waves: [{ufo: UFO_SCOUT, count: 1, trajectory: UFO_SITE_CONVERSION, timer: 3000, objective: true}]\n");
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RuleId = "UFO_SITE_NAMESPACE" }] },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        AssertWaveTickPromoted(campaign);
+        Assert.Equal(1, Assert.Single(campaign.Capture().World.MissionSites).Id);
+        Reload(content, campaign, 17, "ufo-converted-in-ufo-namespace.sav");
+    }
+
+    [Fact]
+    public void AConvertedSiteWithAnEmptyMarkerDrawsFromTheEmptyIdCounterAndReloads()
+    {
+        // SavedGame::getId("") is a key like another (S16c): the site takes 1 and the counter 2.
+        var content = Load("alienDeployments:\n  - {type: UFO_NAMESPACE_SITE, markerName: '', duration: [2, 2]}\n" +
+            "alienMissions:\n  - type: UFO_SITE_NAMESPACE\n    objective: 3\n    points: 5\n    siteType: UFO_NAMESPACE_SITE\n" +
+            "    spawnZone: 0\n    waves: [{ufo: UFO_SCOUT, count: 1, trajectory: UFO_SITE_CONVERSION, timer: 3000, objective: true}]\n");
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            World = initial.World with { Missions = [initial.World.Missions[0] with { RuleId = "UFO_SITE_NAMESPACE" }] },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        Assert.Contains(campaign.Execute(new AdvanceCampaignTime(1)).Events, item => item is MissionSiteDetected);
+        Assert.Equal(1, Assert.Single(campaign.Capture().World.MissionSites).Id);
+        Assert.Equal(2, campaign.Capture().NextIds[""]);
+        Reload(content, campaign, 17, "ufo-converted-empty-marker.sav");
+    }
+
+    [Fact]
     public void ConvertedDormantUfoReactivatesAfterSiteExpiryAndReload()
     {
         var content = Load();
@@ -180,12 +257,10 @@ public sealed class StrategicWorldUfoSiteConversionTests
                 },
             };
             var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
-            if (birth && decrease)
-            {
-                AssertTimeBlocked(campaign, "UFO site conversion shares decreased marker counters with same-tick direct sites.");
-                continue;
-            }
+            // A birth and a decrease in one tick mark it (the forecast reserves the ids apart); a shadow plays it (S16b).
+            var promoted = CampaignState.PromotedTicks;
             var result = campaign.Execute(new AdvanceCampaignTime(1));
+            Assert.Equal(birth && decrease ? promoted + 1 : promoted, CampaignState.PromotedTicks);
             Assert.Contains(result.Events, item => item is MissionSiteDetected);
             var after = campaign.Capture();
             var converted = after.World.MissionSites[^1];
@@ -198,6 +273,60 @@ public sealed class StrategicWorldUfoSiteConversionTests
             Assert.Equal(initial.Regions[0].ActivityAlien[^1] + 3 + 5 + (birth ? 4 : 0), after.Regions[0].ActivityAlien[^1]);
             Reload(content, campaign, 17, "combined-ufo-site-counter-order.sav");
         }
+    }
+
+    [Fact]
+    public void ConvertedSiteAfterAnExpiryDecreaseDrawsBelowAProducedCraftOnAShadow() => ConvertedSiteAfterProducedCraft(both: true);
+
+    [Fact]
+    public void ConvertedSiteWhoseDrawRepeatsAProducedCraftIsRefused() => ConvertedSiteAfterProducedCraft(both: false);
+
+    private static void ConvertedSiteAfterProducedCraft(bool both)
+    {
+        // The counter starts at 7 (the conversion snapshot): the production draws the craft's 7, the expiring site decreases
+        // the counter and the converted site draws below it. The forecast cannot show a craft born in the tick to the
+        // decrease, so the tick is marked and the allocation's check finds no collision (S16c).
+        var overlay =
+            "crafts:\n" +
+            "  - {type: DIRECT_MARKER, damageMax: 100, fuelMax: 0, allowLanding: false}\n" +
+            "facilities:\n" +
+            "  - {type: CONVERSION_WORKSHOP, mapName: LOGISTICS, workshops: 1}\n" +
+            "manufacture:\n" +
+            "  - {name: CONVERSION_PRODUCT, category: STR_CRAFT, time: 1, producedItems: {DIRECT_MARKER: 1}}\n" +
+            "alienDeployments:\n" +
+            "  - type: EXPIRING_COUNTER\n" +
+            "    markerName: OTHER_MARKER\n" +
+            "    decreaseCounterDespawn: DIRECT_MARKER\n" +
+            (both ? "    decreaseCounterAll: DIRECT_MARKER\n" : string.Empty);
+        var content = Load(overlay);
+        var initial = Snapshot(content);
+        initial = initial with
+        {
+            Time = new(1, 1, 1, 1999, 1, 59, 55),
+            Bases = [initial.Bases[0] with
+            {
+                Facilities = [.. initial.Bases[0].Facilities, new("CONVERSION_WORKSHOP", 5, 5, 0, 0, false, false, false)],
+                Productions = [new("CONVERSION_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
+            }],
+            World = initial.World with
+            {
+                MissionSites = [new MissionSiteSnapshot(1, "DIRECT_OVERRIDE", "EXPIRING_COUNTER", "RACE_A", 0.2, 0.1, 0)
+                { Detected = true }],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        if (!both)
+        {
+            // One decrease brings the counter back to the craft's 7: the converted site would draw the craft's number. The
+            // shadow's forecast window sees the produced craft as a saved one and refuses before the allocation does (S16c).
+            AssertTimeBlocked(campaign, "Mission site marker IDs are exhausted or collide with a saved target.");
+            return;
+        }
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal("7/6/7", string.Join(",", after.Bases[0].Crafts.Where(craft => craft.RuleId == "DIRECT_MARKER").Select(craft => craft.Id)) +
+            "/" + string.Join(",", after.World.MissionSites.Select(site => site.Id)) + "/" + after.NextIds["DIRECT_MARKER"]);
+        Reload(content, campaign, 17, "converted-site-below-produced-craft.sav");
     }
 
     [Theory]
@@ -422,6 +551,27 @@ public sealed class StrategicWorldUfoSiteConversionTests
             if (!respawn) Assert.Equal(new WorldPosition(1, 0.6), new(state.Longitude, state.Latitude));
             Reload(content, campaign, 17, "converted-craft-followers.sav");
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFollowerOfAnUnnamedBaseIsRedirectedLikeANamedBasesFollower(bool respawn)
+    {
+        // UfoSiteFollowersReason refused a follower of an unnamed base; the reference never reads the base's name (S15e).
+        var content = Load();
+        var initial = Following(Snapshot(content, respawn: respawn), 1, new(1, 0.6));
+        var named = CampaignState.Restore(initial, content, new QuarterChoices());
+        var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }, .. initial.Bases.Skip(1)] },
+            content, new QuarterChoices());
+        var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.DoesNotContain(events, static item => item is CampaignActionBlocked);
+        Assert.Equal(expected.Select(static item => item.GetType()), events.Select(static item => item.GetType()));
+        var capture = named.Capture();
+        Assert.Equivalent(capture with { Bases = [capture.Bases[0] with { Name = "" }, .. capture.Bases.Skip(1)] }, unnamed.Capture(), strict: true);
+        Assert.Equal(WorldTargetKind.MissionSite, unnamed.Capture().Bases[0].Crafts.Single(craft => craft.RuleId == "SHIP").Logistics!.Destination!.Kind);
+        Reload(content, unnamed, 17, "unnamed-follower-conversion.sav");
     }
 
     [Theory]

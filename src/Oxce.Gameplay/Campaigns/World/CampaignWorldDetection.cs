@@ -14,6 +14,9 @@ internal sealed partial class CampaignWorld
     private void RegisterUfoDetection(CampaignCapabilityRegistry registry)
     {
         registry.Command<IgnoreUfoContact>(IgnoreContact);
+        // A detection script runs on a shadow (ADR 0035, "Promotion"); its inputs are not forecast.
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 1, "detection scripts",
+            (_, highest, _) => DetectionScriptsMayRun(highest) ? "Detection scripts are not proven by a forecast." : null);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesWorldUfoDetection,
             "UFO activity and base detection", ProcessUfoHalfHour);
     }
@@ -21,9 +24,12 @@ internal sealed partial class CampaignWorld
     private string? UfoHalfHourReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
     {
         var halfHour = highest >= CampaignTimeTrigger.ThirtyMinutes;
-        long detectionWork = 0;
-        var detectionCraftSources = -1;
-        var detectionWeaponSlots = 0;
+        // time30Minutes reads each UFO's mission before its status switch, so a UFO of any status without one crashes the
+        // reference there; a shadow runs the tick and ProcessUfoHalfHour stops it (S15b).
+        if (halfHour)
+            foreach (var any in _ufos)
+                if (FindMission(any.MissionId) is null)
+                    MarkUfoMovement(UfoMissionLinkReason);
         var hasUfoWork = false;
         for (var index = 0; index < _ufos.Count; index++)
         {
@@ -94,7 +100,11 @@ internal sealed partial class CampaignWorld
             if (ufo.Status is not (UfoStatus.Flying or UfoStatus.Landed)) continue;
             var mission = FindMission(ufo.MissionId);
             if (mission is null)
-                return "UFO mission link requires world simulation.";
+            {
+                // Only a save before the first month loads such a UFO; the half-hour execution stops there (S15b).
+                MarkUfoMovement(UfoMissionLinkReason);
+                continue;
+            }
             var rule = campaign.Content.RuntimeRules.Ufos[
                 campaign.Content.RuntimeRules.Ufos.GetRequired(ufo.RuleId)].Value;
             // GeoscapeState::time30Minutes skips instant retaliation UFOs before
@@ -104,8 +114,6 @@ internal sealed partial class CampaignWorld
                 var reason = CheckHalfHourUfo(ufo.RuleId, ufo.Position, regionTotals, countryTotals,
                     ufo.Status == UfoStatus.Landed ? 2 : 1);
                 if (reason is not null) return reason;
-                if (ReserveDetectionScriptWork(ufo.RuleId, highest, ref detectionWork, ref detectionCraftSources,
-                        ref detectionWeaponSlots, ufo.ScriptValues.Count, mission.Race, ufo.Damage) is { } scriptWorkReason) return scriptWorkReason;
                 if (!ufo.Detected && !rule.NoAlert && !_ignoredUfoContacts.Contains(ufo.Id))
                 {
                     if (ufo.Id == 0 && !PlannedHuntMarker(ufo)) possibleMarkerIds++;
@@ -159,7 +167,11 @@ internal sealed partial class CampaignWorld
                 var trajectory = rules.UfoTrajectories[wave.Trajectory!.Value].Value;
                 var region = rules.Regions.GetRequiredValue(mission.RegionId);
                 if (!TryOrdinarySpawnPositions(step, missionRule, trajectory, region, out var positions))
-                    return "Alien mission wave spawning requires world simulation.";
+                {
+                    // CanSpawnOrdinaryUfoWave tested these positions already; a shadow plays the wave if they fail here.
+                    MarkUfoWave(WaveSpawnReason);
+                    continue;
+                }
                 var ordinaryOrigins = positions;
                 var percentage = missionRule.Objective == RuntimeMissionObjective.Supply && wave.Objective
                     ? 0 : wave.HunterKillerPercentage == -1
@@ -184,8 +196,6 @@ internal sealed partial class CampaignWorld
                             guaranteedAward: !forecast.Generated && _pass.PossibleDailyMissionInterruptions?.Contains(mission.Id) != true &&
                                 !(missionRule.Objective == RuntimeMissionObjective.Supply && wave.Objective &&
                                   _pass.PossibleDailySupplySourceLoss?.Contains(mission.Id) == true)) is { } reason) return reason;
-                    if (ReserveDetectionScriptWork(wave.UfoType, highest, ref detectionWork, ref detectionCraftSources,
-                            ref detectionWeaponSlots, race: mission.Race) is { } scriptWorkReason) return scriptWorkReason;
                 }
                 if (!certainLeader && leaderOrigins is not null && percentage < 100)
                 {
@@ -388,9 +398,8 @@ internal sealed partial class CampaignWorld
         for (var index = 0; index < _ufos.Count; index++)
         {
             var ufo = _ufos[index];
+            var mission = RequireUfoMission(ufo);
             if (ufo.Status is not (UfoStatus.Flying or UfoStatus.Landed)) continue;
-            var mission = FindMission(ufo.MissionId) ??
-                throw new InvalidOperationException("UFO mission link changed after world preflight.");
             if (IsInstantRetaliation(mission)) continue;
             if (craftRadars is null)
             {
@@ -412,9 +421,9 @@ internal sealed partial class CampaignWorld
             {
                 var hyperwave = (detected & UfoDetectionResult.Hyperwave) == UfoDetectionResult.Hyperwave;
                 var alert = !ufoRule.NoAlert && !_ignoredUfoContacts.Contains(ufo.Id);
-                var markerId = alert && ufo.Id == 0 ? campaign.NextId("STR_UFO") : ufo.Id;
+                var markerId = alert && ufo.Id == 0 ? AllocateUfoId("STR_UFO") : ufo.Id;
                 var landingId = alert && ufo.Status == UfoStatus.Landed && ufo.LandId == 0
-                    ? campaign.NextId("STR_LANDING_SITE") : ufo.LandId;
+                    ? AllocateUfoId("STR_LANDING_SITE") : ufo.LandId;
                 _ufos[index] = ufo with { Id = markerId, LandId = landingId, Detected = true, HyperDetected = hyperwave };
                 if (alert) effects.Notify(new UfoContactDetected(ufo.UniqueId, hyperwave));
             }

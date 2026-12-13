@@ -56,6 +56,12 @@ public interface ICampaignInterceptionQuery
     IReadOnlyList<CampaignInterception> QueryInterceptions();
 }
 
+/// <summary>A craft that changed base while airborne (canTransferCraftsWhileAirborne): the world follows it.</summary>
+internal interface ICampaignCraftRebase
+{
+    void Rebased(string typeId, int id, int fromBaseId, int toBaseId);
+}
+
 /// <summary>
 /// Open interceptions: the dogfight windows of <c>GeoscapeState</c> and their step. Combat state is
 /// transient as in the reference: saves carry only the craft and UFO fields, so a reload starts without
@@ -63,7 +69,7 @@ public interface ICampaignInterceptionQuery
 /// implemented yet stop the step before anything changes. Reference: <c>GeoscapeState::handleDogfights</c>,
 /// <c>DogfightState</c> and <c>Craft::getPilotList</c> at 4df3a5e.
 /// </summary>
-internal sealed partial class CampaignWorld : ICampaignInterceptionQuery
+internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampaignCraftRebase
 {
     private readonly List<Dogfight> _interceptions = [];
     // Ufo objects outlive their dogfights in the reference: the tractor-beam slowdown, firing window and
@@ -77,6 +83,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery
     private void RegisterInterceptions(CampaignCapabilityRegistry registry)
     {
         registry.Query<ICampaignInterceptionQuery>(this);
+        registry.Operation<ICampaignCraftRebase>(this);
         // GeoscapeState::think runs the clock only while every window is minimized.
         registry.Preflight(CampaignPreflightOrder.Interceptions, "interceptions",
             (_, _) => _interceptions.Any(static d => !d.Minimized) ? WorldCommandReasons.InterceptionsOpen : null);
@@ -95,6 +102,20 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery
     internal bool CraftInDogfight(int baseId, string craftTypeId, int craftId) =>
         OpenAndPendingInterceptions.Any(d => d.Craft.InDogfight && d.Craft.Key is InterceptionCraftKey key &&
             key.BaseId == baseId && key.TypeId == craftTypeId && key.Id == craftId);
+
+    /// <summary>
+    /// The craft's interception windows and queued landing confirmations are keyed by its base: they follow the craft, as the
+    /// reference's windows hold the Craft object and its modal landing window cannot be open during a transfer.
+    /// </summary>
+    void ICampaignCraftRebase.Rebased(string typeId, int id, int fromBaseId, int toBaseId)
+    {
+        foreach (var dogfight in OpenAndPendingInterceptions)
+            if (dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == fromBaseId && key.TypeId == typeId && key.Id == id)
+                dogfight.Craft.Key = key with { BaseId = toBaseId };
+        for (var index = 0; index < _landings.Count; index++)
+            if (_landings[index] is { } landing && landing.BaseId == fromBaseId && landing.CraftTypeId == typeId && landing.CraftId == id)
+                _landings[index] = landing with { BaseId = toBaseId };
+    }
 
     internal IReadOnlyList<Dogfight> Interceptions => _interceptions;
 
@@ -308,7 +329,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery
     {
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Ufos.GetRequiredValue(snapshot.RuleId);
-        var stats = rule.StatsForRace(FindMission(snapshot.MissionId)?.Race ?? "");
+        var stats = rule.Stats.WithBonus(UfoRaceBonus(rule, snapshot));
         var ufo = new DogfightUfo
         {
             Key = snapshot.UniqueId,

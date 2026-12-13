@@ -4,12 +4,43 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private const string SiteResearchGenerationReason = "Mission site research requires alien-base generation phase forecasts.";
-    private const string SiteResearchWaveReason = "Mission site research requires mission-wave composition forecasts.";
+    // Inner signals between the research forecast's functions, never a reason a command or tick returns: PrepareSiteResearch marks them.
+    private const string SiteResearchGenerationReason = "site research: alien base generation phase not followed";
+    private const string SiteResearchWaveReason = "site research: mission wave composition not followed";
+    private const string SiteResearchDailyReason = "site research: daily research phase not deterministic";
     private readonly record struct SiteResearchBirth(AlienMissionSnapshot Mission, IReadOnlyList<RuleHandle<AlienDeploymentRuleFamily>> Deployments,
         bool Optional, bool GenerationOptional = false);
 
+    private const string SiteResearchUnprovenReason = "A mission site's research grant can follow a state the forecast does not order.";
+
+    /// <summary>
+    /// The research forecast of the tick's expiring and newborn sites. What it cannot prove (a wave or an alien base's
+    /// generation it cannot follow, a daily research phase with no deterministic outcome) is not a crash: the tick is marked and
+    /// a shadow plays it, so the grants run in the order the handlers give them and an earlier payload that leaves a later grant
+    /// without capacity refuses the tick there (S16d). The forecast stays absent: what reads it (the sites' despawn payloads, the
+    /// interruption of a mission, a newborn wave's research topic) only proves, and the shadow's handlers decide.
+    /// </summary>
     private string? PrepareSiteResearch(CampaignTimeTrigger highest)
+    {
+        if (PrepareSiteResearchForecast(highest) is not { } reason) return null;
+        if (reason is not (SiteResearchGenerationReason or SiteResearchWaveReason or SiteResearchDailyReason)) return reason;
+        _pass.SiteResearchForecast = null;
+        _pass.SiteResearchAfterSite = null;
+        _pass.SiteResearchAfterBirth = null;
+        return MarkSiteResearch();
+    }
+
+    /// <summary>Marks the tick for a shadow run and returns null, so the caller goes on with the other checks.</summary>
+    private string? MarkSiteResearch()
+    {
+        _pass.SiteResearchUnproven ??= SiteResearchUnprovenReason;
+        return null;
+    }
+
+    private void RegisterSiteResearchMark(CampaignCapabilityRegistry registry) =>
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 6, "mission site research", (_, _, _) => _pass.SiteResearchUnproven);
+
+    private string? PrepareSiteResearchForecast(CampaignTimeTrigger highest)
     {
         if (highest < CampaignTimeTrigger.ThirtyMinutes) return null;
         var rules = campaign.Content.RuntimeRules;
@@ -35,7 +66,7 @@ internal sealed partial class CampaignWorld
         if (highest >= CampaignTimeTrigger.OneDay)
         {
             if (!TryDailyResearchProjection(out var daily))
-                return daily.UnavailableReason ?? "Mission site research requires deterministic daily research phase forecasts.";
+                return daily.UnavailableReason ?? SiteResearchDailyReason;
             dailyResearch = daily;
         }
         var waveWork = 0;
@@ -258,7 +289,7 @@ internal sealed partial class CampaignWorld
     }
 
     private string? SiteResearchDirectBirthReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, ref long work,
-        List<SiteResearchBirth>? immediateBirths = null)
+        List<SiteResearchBirth> immediateBirths)
     {
         var wave = rule.Waves[mission.NextWave];
         if (wave.Trajectory is null) return SiteResearchWaveReason;
@@ -299,8 +330,6 @@ internal sealed partial class CampaignWorld
         }
         if (immediate.Count != 0)
         {
-            if (immediateBirths is null)
-                return "Newborn mission site research requires ordered expiry forecasts.";
             immediateBirths.Add(new(mission, immediate, optional || anyPositive || !deterministic));
         }
         // Positive timers add no grant. Deterministic immediate births append

@@ -69,6 +69,18 @@ public sealed class BattleWalkTests
     }
 
     [Fact]
+    public void ThePlayersWalkerSeesFromEveryTileItReachesWhenTheStepIsFinished()
+    {
+        // updateSoldierInfo (UnitWalkBState.cpp:198-201) runs the selected unit's full field of view at each finished step, before the unit turns or arrives: each full view
+        // takes one count per visible tile away and adds two, so two steps and the arrival add three to a tile the walker sees all the way.
+        var arena = Make();
+        var tile = arena.Tile(14, 8);
+        var before = arena.Map.Visibility(tile);
+        Assert.Equal(BattleWalkStop.Arrived, End(Walk(arena, At(12, 10))).Stop);
+        Assert.Equal(before + 3, arena.Map.Visibility(tile));
+    }
+
+    [Fact]
     public void ADiagonalStepCostsOneAndAHalfTimesAndTheUnitTurnsFirstForNothing()
     {
         var arena = Make();

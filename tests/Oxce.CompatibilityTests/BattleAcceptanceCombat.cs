@@ -197,8 +197,11 @@ internal static class BattleAcceptanceCombat
                 refusal ??= model.Message.Length != 0 ? model.Message : $"no prime line ({string.Join(",", model.Menu?.Items.Select(line => line.Kind) ?? [])}; {model.Menu?.Reason})";
                 model.CancelAim();
             }
-            var targets = (view.QueryLevel(at.Z)?.Tiles ?? []).Where(tile => tile.UnitId is null && Distance(tile.Position, at) is >= 3 and <= 9)
-                .OrderBy(tile => Distance(tile.Position, at)).ThenBy(tile => tile.Position.X).ThenBy(tile => tile.Position.Y).Take(30).ToList();
+            // The soldier's own level first, then the level below and above: a soldier standing in a craft or on a roof sees few tiles of its own level, and the ground is a legal target.
+            var targets = new[] { at.Z, at.Z - 1, at.Z + 1 }.Where(level => level >= 0 && level < battle.Map.Height).SelectMany((level, order) => (view.QueryLevel(level)?.Tiles ?? [])
+                    .Where(tile => tile.UnitId is null && Distance(tile.Position, at) is >= 3 and <= 9).Select(tile => (tile, order)))
+                .OrderBy(entry => entry.order).ThenBy(entry => Distance(entry.tile.Position, at)).ThenBy(entry => entry.tile.Position.X).ThenBy(entry => entry.tile.Position.Y)
+                .Select(entry => entry.tile).Take(200).ToList();
             var landed = false;
             if (targets.Count == 0) refusal ??= "no discovered tile to throw at";
             foreach (var tile in targets)
@@ -223,7 +226,7 @@ internal static class BattleAcceptanceCombat
                 Assert.Contains(result.Events, static evt => evt is UnitFired);
                 Assert.Null(grenade.OwnerUnitId);
                 times.Add(elapsed);
-                description ??= $"{unit.Id} throws to {tile.Position.X},{tile.Position.Y},{tile.Position.Z}";
+                description ??= $"{unit.Id} throws to {tile.Position.X},{tile.Position.Y},{tile.Position.Z}" + (refusal is null ? "" : $" (after a refused target: {refusal})");
                 landed = true;
                 // The fuse is 0 and the grenade goes off when the turn ends (branch 6's endTurn pushes an ExplosionBState for it): the acceptance pushes the same state at the
                 // grenade's tile, where the throw left it, and times the explosion with its casualties and falls. (An approximation of endTurn's BA_TRIGGER_TIMED_GRENADE, which

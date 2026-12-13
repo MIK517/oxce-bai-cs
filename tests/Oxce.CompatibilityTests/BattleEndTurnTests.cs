@@ -698,30 +698,30 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedForARecoveryScriptOfAUnitThatStartsItsTurnAfterAnAiPlayedSide()
+    public void EndTurnRunsARecoveryScriptOfAUnitThatStartsItsTurnAfterAnAiPlayedSide()
     {
-        // The aliens' turn has nobody and starts no scripted unit, but the soldier's own turn starts after the empty hostile and neutral turns: the loop refuses there.
-        // (A mana recovery: a scripted health recovery, which a hit reads, is refused at the briefing and by every command already.)
-        var arena = Make(soldierExtra: "    recovery: {mana: \"return bonus;\"}\n");
-        arena.Alien.Status = BattleUnitStatus.Dead;
-        var before = Frozen(arena);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
+        // The aliens' turn is the AI's, and the soldier's own turn starts after it: its scripted mana recovery runs there.
+        var arena = Make(soldierExtra: "    recovery: {mana: \"add bonus 7; return bonus;\"}\n");
+        arena.Soldier.Stats = arena.Soldier.Stats with { Mana = 20 };
+        arena.Soldier.Mana = 0;
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal((BattleFaction.Player, 2, 7), (arena.Battle.Side, arena.Battle.Turn, arena.Soldier.Mana));
     }
 
     [Fact]
-    public void EndTurnChecksEverySideStartUpToXcomsEvenWhileAMindControlledAlienMakesTheHostileSideLookHumanPlayed()
+    public void EndTurnStopsAtAHostileSideAHumanPlaysWithAMindControlledAlienAndRunsNoRecoveryYet()
     {
-        // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now. At the aliens' start the unit goes back to the AI,
-        // the run plays the aliens and the neutral side and starts X-COM's next turn, whose soldier's scripted recovery would fault the battle after the first change.
-        var arena = Make(soldierExtra: "    recovery: {mana: \"return bonus;\"}\n");
+        // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now and the run stops there.
+        var arena = Make(soldierExtra: "    recovery: {mana: \"add bonus 7; return bonus;\"}\n");
+        arena.Soldier.Stats = arena.Soldier.Stats with { Mana = 20 };
+        arena.Soldier.Mana = 0;
         arena.Alien.HomeController = BattleController.Ai;
         arena.Alien.Faction = BattleFaction.Player;
         arena.Alien.Controller = arena.Soldier.Controller;
         Assert.True(arena.Battle.IsHumanSide(BattleFaction.Hostile));
-        var before = Frozen(arena);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        // The run stops at the hostile side, which a human plays: the soldier's turn does not start yet, so its scripted recovery has not run.
+        Assert.Equal((BattleFaction.Hostile, 0), (arena.Battle.Side, arena.Soldier.Mana));
     }
 
     [Fact]
@@ -803,7 +803,7 @@ public sealed class BattleEndTurnTests
     [Fact]
     public void AModThatFixesABattleOptionOnThatTheRulesModelOnlyOffRefusesTheBriefingAndTheTurnEnd()
     {
-        foreach (var option in new[] { "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
+        foreach (var option in new[] { "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
         {
             var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
             BattleStartTests.Started(campaign);
@@ -813,8 +813,12 @@ public sealed class BattleEndTurnTests
             AssertTurnEndRefused(campaign, BattleFlowReasons.FixedOptionUnsupported);
         }
         // A value is compared with the one the rules model as OptionInfo::load reads it: "1" and "True" read false for a bool.
-        foreach (var (text, refused) in new[] { ("true", "battleAutoEnd"), ("false", null), ("1", null), ("True", null) })
-            Assert.Equal(refused, BattleOptions.UnportedFixed(new Dictionary<string, string> { ["battleAutoEnd"] = text }));
+        foreach (var (text, refused) in new[] { ("true", "instantPrime"), ("false", null), ("1", null), ("True", null) })
+            Assert.Equal(refused, BattleOptions.UnportedFixed(new Dictionary<string, string> { ["instantPrime"] = text }));
+        // battleAutoEnd is read (S19j), not refused.
+        Assert.Null(BattleOptions.UnportedFixed(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }));
+        Assert.True(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }).AutoEnd);
+        Assert.False(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "True" }).AutoEnd);
         // Fixed off (what the rules model) the battle plays.
         var off = Make(global: "fixedUserOptions:\n  battleRealisticAccuracy: false\n  battleInstantGrenade: false");
         AssertPlayed(End(off, off.Soldier), off);
@@ -873,7 +877,7 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnChecksTheArmorsOfUnitsTheRunCanCreate()
+    public void EndTurnPlaysTheScriptedArmorsOfUnitsTheRunCanCreate()
     {
         // The only alien is ignored, so nothing in the battle starts a scripted turn, but a unit of the soldier's spawn is an alien in the scripted armor: it would be made during the run
         // and start its turns as any other.
@@ -885,9 +889,7 @@ public sealed class BattleEndTurnTests
             "  - type: VEHICLE_ARMOR\n    size: 2\n", "  - type: VEHICLE_ARMOR\n    size: 2\n    recovery: {time: \"return bonus;\"}\n"));
         arena.Alien.Status = BattleUnitStatus.IgnoreMe;
         arena.Soldier.SpawnUnit = "ALIEN";
-        var before = Frozen(arena);
-        Assert.Equal("battle.turn-recovery-script-unsupported", Refusal(End(arena, arena.Soldier)));
-        Assert.Equal(before, Frozen(arena));
+        AssertPlayed(End(arena, arena.Soldier), arena);
     }
 
     [Fact]
@@ -967,24 +969,41 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void ALoadedBattleKeepsAPanicPendingWhenAScriptItCannotRunIsDeclared()
+    public void TheForcedWinDefusesAPrimedItemSoItsBlastDoesNotRunAtTheEndOfTheTurn()
     {
-        // The load's panics are gated like a command: an armor's combat hook is refused, so the soldier's flight (a shot or a step that would run the hook the
-        // reference runs) waits, and every command is refused until the battle can run it.
-        // The hook sits on an armor no unit wears at the start, so the battle starts; a second alien that wears it joins before the save.
-        var arena = Hosted(more: static rules => Replaced(rules, "  - type: VEHICLE_ARMOR\n", "  - type: VEHICLE_ARMOR\n    scripts:\n      hitUnit: |\n        return;\n"));
-        var civilian = new BattleUnit(BattleState.MaximumSoldierId + 41, BattleFaction.Hostile, BattleController.Ai) { Stats = arena.Alien.Stats, ArmorId = "VEHICLE_ARMOR", ArmorSize = 1, UnitType = arena.Alien.UnitType, Health = 100 };
-        arena.Battle.AddUnit(civilian);
-        arena.Battle.SetTile(civilian, At(20, 20));
-        arena.Battle.Turn = 2;
-        arena.Soldier.Status = BattleUnitStatus.Panicking;
-        arena.Soldier.TimeUnits = 40;
-        var restored = Reload(arena);
+        // The forced win (the oracle's and the acceptance battles') defuses primed items first: a grenade that goes off at the turn's end would destroy the items around it by a draw.
+        var arena = Duel(grenade: "damageType: 3\ndamageAlter: {RandomType: 3}\npower: 80\ncostPrime: {time: 10}");
+        var grenade = arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE"), arena.Soldier.Position);
+        grenade.SetFuseTimer(0, arena.Rules.BattleItem("GRENADE"));
+        var health = arena.Soldier.Health;
+        BattleAcceptanceFinish.ForceWin(arena.Campaign, arena.Battle);
+        Assert.Equal(BattleUnitStatus.Dead, arena.Alien.Status);
+        Assert.Equal(-1, grenade.FuseTimer);
+        Assert.Contains(grenade, arena.Battle.Items);
+        Assert.Equal(health, arena.Soldier.Health);
+        Assert.NotNull(arena.Battle.PendingOutcome);
+    }
+
+    [Fact]
+    public void ALoadedBattleKeepsAPanicPendingWhileAGateRefusesItsCommands()
+    {
+        // The load's panics are gated like a command: a mod that fixes the autoCombat option under the save is refused, so the soldier's flight waits, and every command is
+        // refused until the battle can play it.
+        // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the test of the unplayed options makes it)
+        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
+        BattleStartTests.Started(campaign);
+        var held = BattleStartTests.Battle(campaign);
+        held.Phase = BattlePhase.InProgress;
+        held.Turn = 2;
+        var panicking = held.Units.First(static unit => unit.Faction == BattleFaction.Player);
+        panicking.Status = BattleUnitStatus.Panicking;
+        panicking.TimeUnits = 40;
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
         var battle = BattleStartTests.Battle(restored);
-        var soldier = battle.Units.Single(static unit => unit.Faction == BattleFaction.Player);
+        var soldier = battle.Units.Single(unit => unit.Id == panicking.Id);
         Assert.True(battle.PanicsPending);
-        Assert.Equal((BattleUnitStatus.Panicking, 40, At(10, 10)), (soldier.Status, soldier.TimeUnits, soldier.Position));
-        Assert.Equal("battle.combat-script-unsupported", Refusal(restored.Execute(new EndTurn(soldier.Id))));
+        Assert.Equal((BattleUnitStatus.Panicking, 40), (soldier.Status, soldier.TimeUnits));
+        Assert.Equal("battle.auto-combat-unsupported", Refusal(restored.Execute(new EndTurn(soldier.Id))));
     }
 
     [Fact]

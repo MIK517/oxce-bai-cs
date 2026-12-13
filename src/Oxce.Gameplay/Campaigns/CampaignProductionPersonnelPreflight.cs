@@ -24,6 +24,30 @@ public sealed partial class CampaignState
         return null;
     }
 
+    /// <summary>
+    /// The arrivals of item-only productions need identities too. Within the hour the arrivals the hourly cleanup removes first
+    /// give theirs up, as the execution numbers them; a day tick also queues research rewards before the productions, so it is
+    /// bounded as a whole like the personnel arrivals.
+    /// </summary>
+    private string? ItemArrivalIdentityReason(long possible, CampaignTimeTrigger highest, ref long work)
+    {
+        if (highest >= CampaignTimeTrigger.OneDay)
+            return ProductionPersonnelTransferCapacity(possible, highest, ref work)?.Replace("personnel", "item", StringComparison.Ordinal);
+        long next = _nextIds.GetValueOrDefault("oxcePortTransfer", 1);
+        foreach (var owner in _bases)
+        {
+            work += owner.Transfers.Count;
+            if (work > ForecastLimits.Work) return ForecastLimits.ProductionArrivalsWork;
+            var removesDelivered = owner.Transfers.Any(transfer => !transfer.Delivered && transfer.Hours <= 1);
+            foreach (var transfer in owner.Transfers)
+            {
+                if (removesDelivered && (transfer.Delivered || transfer.Hours <= 1)) continue;
+                next = Math.Max(next, transfer.Id == int.MaxValue ? int.MaxValue : (long)transfer.Id + 1);
+            }
+        }
+        return next + possible > int.MaxValue ? "Production arrivals exhaust the transfer identity range." : null;
+    }
+
     private string? ProductionPersonnelTransferCapacity(long possible, CampaignTimeTrigger highest, ref long work)
     {
         if (highest >= CampaignTimeTrigger.OneDay)

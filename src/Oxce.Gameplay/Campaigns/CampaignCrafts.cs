@@ -67,23 +67,23 @@ public sealed partial class CampaignState
             var state = craft.Logistics;
             string? reason = state is null ? "Craft logistics state is required for sale or transfer." : null;
             if (origin.Soldiers.Any(s => s.Personal is null)) reason ??= "Soldier assignments must be resolved before moving or selling craft.";
-            // SellState lists only grounded craft; TransferItemsState also lists airborne ones with
-            // canTransferCraftsWhileAirborne, which is not supported. The row stays visible with the reason.
-            if (state is { Status: "STR_OUT" })
+            // SellState lists only grounded craft; TransferItemsState also lists airborne ones with canTransferCraftsWhileAirborne
+            // and the fuel to reach the destination, free of charge (:171, :974). The row stays visible with the reason.
+            var airborne = state is { Status: "STR_OUT" };
+            if (airborne)
             {
                 reason ??= operation == LogisticsOperation.Transfer
-                    ? "Airborne craft cannot be transferred (canTransferCraftsWhileAirborne is not supported)."
+                    ? AirborneTransferReason(destination, craft)
                     : "Airborne craft cannot be sold.";
             }
             if (operation == LogisticsOperation.Transfer)
             {
-                if (UsedHangars(destination, rule.HangarType) >= AvailableHangars(destination, rule.HangarType)) reason ??= "No compatible destination hangar.";
-                if (Crew(origin, type, craft.Id).Count() > AvailableQuarters(destination) - UsedQuarters(destination)) reason ??= "No living space for the crew.";
-                if (Options.StorageLimitsEnforced && state is not null && StrategicLogisticsMath.StoresOverfull(AvailableStores(destination), UsedStores(destination), CraftLogistics.StoredSize(state, _content.RuntimeRules)))
-                    reason ??= "No storage space for craft cargo.";
+                reason ??= CraftBaseCapacityReason(origin, destination, craft, transferScreen: true);
             }
             rows.Add(new(rows.Count, CampaignTransferKind.Craft, type, craft.Id, type, 1,
-                operation == LogisticsOperation.Transfer ? StrategicLogisticsMath.TransferUnitCost(distance, CampaignTransferKind.Craft) : rule.CostSell,
+                operation == LogisticsOperation.Transfer
+                    ? airborne && Options.CanTransferCraftsWhileAirborne ? 0 : StrategicLogisticsMath.TransferUnitCost(distance, CampaignTransferKind.Craft)
+                    : rule.CostSell,
                 reason is null ? 1 : 0, hours, reason));
         }
     }

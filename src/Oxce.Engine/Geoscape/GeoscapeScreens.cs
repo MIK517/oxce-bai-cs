@@ -233,6 +233,14 @@ public static class GeoscapeScreens
             },
             new(tr("STR_CANCEL_UC"), CancelKey: true),
         };
+        // ConfirmDestinationState shows Transfer for a single craft sent to another base when the option is on and its pilots are aboard.
+        if (wing.Count == 1 && world.CanTransferCraftsWhileAirborne && leader is not null &&
+            destination.Target is { Kind: WorldTargetKind.Base } baseTarget && baseTarget.Id != leader.BaseId &&
+            leader.PilotsAboard)
+            actions.Insert(1, new(tr("STR_TRANSFER_UC"))
+            {
+                Command = new TransferCraftToBase(leader.BaseId, leader.TypeId, leader.Id, baseTarget.Id),
+            });
         if (wing.Count > 1)
             actions.Insert(1, new((followLeader ? "[x] " : "[ ] ") + tr("STR_FOLLOW_WING_LEADER_QUESTION"))
             {

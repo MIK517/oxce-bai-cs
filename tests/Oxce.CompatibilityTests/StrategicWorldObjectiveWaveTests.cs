@@ -60,7 +60,14 @@ public sealed class StrategicWorldObjectiveWaveTests
             else if (objective == 1)
                 AssertTimeBlocked(campaign, "Immediate mission waves exceed the supported work limit.");
             else if (deployment != 0 && marker == 0 && objective == 3 && flag != 0)
-                AssertTimeBlocked(campaign, "Direct mission site marker names require a nonempty ID namespace.");
+            {
+                // The deployment has no marker name: the objective flag still spawns its sites (S16c), both draw from the
+                // empty counter, and a site of no duration expires in the tick's site pass.
+                AdvanceOne(campaign);
+                Assert.Empty(campaign.Capture().World.MissionSites);
+                Assert.Equal(3, campaign.Capture().NextIds[""]);
+                Reload(content, campaign, 17, "no-object-empty-marker.sav");
+            }
             else
             {
                 AdvanceOne(campaign);

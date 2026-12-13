@@ -311,4 +311,24 @@ public sealed class StrategicMissionResearchTests
         Assert.Equal("Mission research exceeds the supported discovery work limit.", reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
+
+    /// <summary>S19e2: a topic with a cost is skipped by one comparison in a grant's scan of the rules, so it is charged one step and not its dependency list: many large costed rules do not block a run of grants.</summary>
+    [Theory]
+    [InlineData(400, 20, false)]
+    [InlineData(400, 20, true)]
+    public void GrantsChargeTheCostedTopicsTheyScanPastOneStepEach(int costed, int dependencies, bool free)
+    {
+        var deps = string.Join(", ", Enumerable.Repeat("CORE", dependencies));
+        // A free rule is examined, so its dependency list is charged in full and the same run is blocked.
+        var extra = "research:\n  - {name: CORE, cost: 1}\n" +
+            string.Concat(Enumerable.Range(0, 200).Select(index => $"  - {{name: TOPIC_{index}, cost: 1}}\n")) +
+            string.Concat(Enumerable.Range(0, costed).Select(index => $"  - {{name: HEAVY_{index}, cost: {(free ? 0 : 5)}, dependencies: [{deps}]}}\n"));
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extra);
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Costed scan"), content, new SplitMix64RandomSource(17));
+        var forecast = campaign.MissionResearch.CreateForecast();
+        string? reason = null;
+        for (var index = 0; index < 200 && reason is null; index++) reason = forecast.Advance("TOPIC_" + index);
+        if (free) Assert.Equal("Mission research exceeds the supported discovery work limit.", reason);
+        else Assert.Null(reason);
+    }
 }

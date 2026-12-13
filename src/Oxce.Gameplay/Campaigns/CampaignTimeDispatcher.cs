@@ -19,6 +19,19 @@ public interface ICampaignTimeEffects
 
     /// <summary>Preflights the rest of the current tick on real state after a stage point; it must pass.</summary>
     void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger) { }
+
+    /// <summary>True when the last preflight passed with unproven marks, so the tick is promoted (ADR 0035, "Promotion").</summary>
+    bool HasPromotion => false;
+
+    /// <summary>
+    /// Runs the marked tick on a shadow and adopts it when its handlers complete; returns the refusal, with nothing changed,
+    /// when they meet a case they cannot run.
+    /// </summary>
+    string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
+    {
+        paused = false;
+        return null;
+    }
 }
 
 public readonly record struct CampaignTimeDispatchResult(
@@ -50,6 +63,15 @@ public static class CampaignTimeDispatcher
             var next = current.Advance(out var highest);
             blocked = effects.Preflight(next, highest);
             if (blocked is not null) break;
+            if (effects.HasPromotion)
+            {
+                if ((blocked = effects.Promote(next, highest, out var promotedPause)) is not null) break;
+                current = next;
+                paused |= promotedPause;
+                counts[(int)highest]++;
+                completed++;
+                continue;
+            }
             // A stage point after the five-second level would have nothing left to check.
             var stages = effects.StagePoints(next, highest) & ((2 << (int)highest) - 2);
             if (stages != 0 && (blocked = effects.PreflightStages(next, highest, stages)) is not null) break;

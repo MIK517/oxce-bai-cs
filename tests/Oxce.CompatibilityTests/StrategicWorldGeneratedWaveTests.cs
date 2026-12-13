@@ -334,7 +334,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     }
 
     [Fact]
-    public void GeneratedSiteObjectiveFollowUpRetainsAnAtomicCreationBoundary()
+    public void GeneratedSiteObjectiveFollowUpIsLeftToAShadow()
     {
         foreach (var hunting in new[] { false, true })
         {
@@ -345,8 +345,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             {
                 World = initial.World with { AlienBases = [initial.World.AlienBases[0] with { MinutesSinceLastHuntMissionGeneration = 5390 }] },
             };
-            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(19)),
-                "Immediate generated mission waves require creation-tick lifecycle forecasts.");
+            AssertWaveTickPromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(19)));
         }
     }
 

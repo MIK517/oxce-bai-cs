@@ -129,9 +129,11 @@ public sealed class ManagedAudioMixerTests
         using var playback = mixer.Play(
             clip,
             new AudioPlaybackOptions(AudioBus.Effects, LoopCount: -1, Gain: 0.25f));
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.Current.CancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        // A deadlock is a hand-off that never comes, so the bound is per hand-off, not on the whole run: a thousand
+        // strict thread switches take as long as the machine's load makes them (17 s at 99% CPU in a full verify).
+        var token = TestContext.Current.CancellationToken;
+        static void Await(SemaphoreSlim semaphore, CancellationToken token) =>
+            Assert.True(semaphore.Wait(TimeSpan.FromSeconds(30), token), "A mixer hand-off stalled for 30 s: deadlock.");
         using var updateReady = new SemaphoreSlim(0);
         using var callbackComplete = new SemaphoreSlim(0);
         // The control and audio callback threads are dedicated threads, as in the engine, so each hand-off
@@ -144,23 +146,23 @@ public sealed class ManagedAudioMixerTests
                 mixer.SetBusGain(AudioBus.Effects, gain);
                 gain = gain == 0 ? 1 : 0;
                 updateReady.Release();
-                callbackComplete.Wait(deadline.Token);
+                Await(callbackComplete, token);
             }
 
             return iterations;
-        }, deadline.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var callback = Task.Factory.StartNew(() =>
         {
             var output = new short[512];
             for (var index = 0; index < iterations; index++)
             {
-                updateReady.Wait(deadline.Token);
+                Await(updateReady, token);
                 mixer.Mix(output);
                 callbackComplete.Release();
             }
 
             return iterations;
-        }, deadline.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var completed = await Task.WhenAll(control, callback);
 
         Assert.Equal([iterations, iterations], completed);

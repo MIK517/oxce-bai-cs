@@ -102,8 +102,6 @@ internal sealed partial class CampaignWorld
         if (work > MaximumWorldWork) return ForecastLimits.UfoSiteConversionWork;
         if (candidates.Count != 0 && (long)_sites.Count + _ufos.Count > 100_000)
             return ForecastLimits.WorldMissionSitePopulationLimit;
-        if (candidates.Count != 0 && !TrySpawnArea(area, out _))
-            return "UFO site conversion coordinates require an unsupported latitude domain.";
         var markers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var handle in candidates)
         {
@@ -111,8 +109,8 @@ internal sealed partial class CampaignWorld
             if (deployment.DurationMinimum < 0 || deployment.DurationMaximum < deployment.DurationMinimum ||
                 deployment.DurationMaximum > int.MaxValue / 3600)
                 return "UFO mission site duration is outside the supported range.";
-            if (string.IsNullOrEmpty(deployment.MarkerName) || IsUfoIdNamespace(deployment.MarkerName))
-                return "UFO mission site marker namespace is unsupported.";
+            if (IsTargetKindMarker(deployment.MarkerName)) return SiteTargetKindMarkerReason;
+            if (SharesIdentityCounter(deployment.MarkerName)) MarkSharedMarkerIdentity();
             markers.Add(deployment.MarkerName);
         }
         foreach (var marker in markers)
@@ -136,15 +134,15 @@ internal sealed partial class CampaignWorld
             if (work > MaximumWorldWork) return ForecastLimits.MissionSiteMarkerForecastsWork;
             if (_pass.SiteBirthIdChanges?.Any(change => change.Name == marker) == true &&
                 _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
-                return "UFO site conversion shares decreased marker counters with same-tick direct sites.";
+                MarkSharedMarkerIdentity(); // the birth checks the identity it draws against the newborn sites (S16b)
             if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.MissionSiteMarkerForecastsWork) is { } productionWork)
                 return productionWork;
             if (_pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
             {
                 if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.MissionSiteMarkerForecastsWork) is { } decreaseWork)
                     return decreaseWork;
-                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1)
-                    return "UFO site conversion shares decreased marker counters with same-tick craft production.";
+                // A decrease may give a newborn site the ID of a craft born this tick: the allocation checks it (S16c).
+                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1) MarkSharedMarkerIdentity();
             }
             var (first, maximum) = campaign.CustomCounters.BeforeWorldCreation(marker, highest, _pass.SiteConversionCounterForecast, includeProduction: true);
             var end = maximum + count;
@@ -171,7 +169,7 @@ internal sealed partial class CampaignWorld
             var position = WorldPosition.Create(
                 WorldGeometry.RandomDouble(campaign.Random, area.LongitudeMinimum, area.LongitudeMaximum),
                 WorldGeometry.RandomDouble(campaign.Random, area.LatitudeMinimum, area.LatitudeMaximum));
-            var id = campaign.NextId(deployment.MarkerName);
+            var id = AllocateMarkerId(deployment.MarkerName);
             var seconds = checked(campaign.Random.NextInclusive(deployment.DurationMinimum, deployment.DurationMaximum) * 3600);
             var custom = rules.Ufos.GetRequiredValue(arrived.RuleId).StatsForRace(mission.Race).MissionCustomDeployment;
             _sites.Add(new MissionSiteSnapshot(id, mission.RuleId, rules.AlienDeployments.GetExternalId(handle),

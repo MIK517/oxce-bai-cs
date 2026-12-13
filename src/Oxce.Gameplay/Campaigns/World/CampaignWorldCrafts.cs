@@ -17,6 +17,12 @@ public sealed record RecallCraft(int BaseId, string CraftTypeId, int CraftId) : 
 /// <summary>Patrol at the craft's current location and remember it for automatic relaunch.</summary>
 public sealed record PatrolCraft(int BaseId, string CraftTypeId, int CraftId) : ICampaignCommand;
 
+/// <summary>
+/// ConfirmDestinationState's Transfer button: a single craft sent to another base changes base at once, with its crew, and heads
+/// for it (<c>canTransferCraftsWhileAirborne</c>). Reports <see cref="CraftDestinationChanged"/> from the craft's new base.
+/// </summary>
+public sealed record TransferCraftToBase(int BaseId, string CraftTypeId, int CraftId, int DestinationBaseId) : ICampaignCommand;
+
 public sealed record CraftDestinationChanged(int BaseId, string CraftTypeId, int CraftId,
     WorldTargetReference? Destination)
     : ICampaignEvent;
@@ -53,6 +59,7 @@ internal sealed partial class CampaignWorld
         registry.Command<DispatchCraftToWaypoint>(Dispatch);
         registry.Command<DispatchCraftToTarget>(DispatchTarget);
         registry.Command<RecallCraft>(Recall);
+        registry.Command<TransferCraftToBase>(TransferToBase);
         registry.Command<PatrolCraft>(Patrol);
         registry.Command<DispatchCraftWing>(DispatchWing);
         registry.Preflight(CampaignPreflightOrder.CraftMovement, "craft movement", (_, highest) => CraftMovementReason(highest));
@@ -159,6 +166,20 @@ internal sealed partial class CampaignWorld
             craft.Id, null)]);
     }
 
+    private CampaignCommandResult TransferToBase(TransferCraftToBase command)
+    {
+        var (owner, index) = FindCraft(command.BaseId, command.CraftTypeId, command.CraftId);
+        if (!campaign.BaseStates.Any(baseState => baseState.Id == command.DestinationBaseId))
+            throw new ArgumentOutOfRangeException(nameof(command));
+        var craft = owner.Crafts[index];
+        var reason = campaign.TransferCraftToBase(command.BaseId, command.CraftTypeId, command.CraftId, command.DestinationBaseId,
+            (baseState, state) => LaunchReason(baseState, state));
+        if (reason is not null) return Blocked(reason);
+        var destination = campaign.BaseStates.Single(baseState => baseState.Id == command.DestinationBaseId);
+        return new CampaignCommandResult([new CraftDestinationChanged(destination.Id, command.CraftTypeId, craft.Id,
+            destination.Crafts.Single(c => c.Id == craft.Id && c.Rule == craft.Rule).Logistics!.Destination)]);
+    }
+
     private CampaignCommandResult Recall(RecallCraft command)
     {
         var (owner, index) = FindCraft(command.BaseId, command.CraftTypeId, command.CraftId);
@@ -241,7 +262,6 @@ internal sealed partial class CampaignWorld
                 if (state.Status == "STR_OUT" || highest >= CampaignTimeTrigger.ThirtyMinutes && state.IsAutoPatrolling && rule.AutoPatrol)
                     _possibleCraftReturns.Add((campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id));
                 if (state.Status != "STR_OUT") continue;
-                if (!owner.IsPlaced) return "An airborne craft belongs to a base that is not placed.";
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                         campaign.Content.RuntimeRules, out _))
                     return SpeedRangeReason;
@@ -302,9 +322,7 @@ internal sealed partial class CampaignWorld
 
     private string? CraftConditionReason(CraftLogisticsState state, RuntimeCraftRule rule)
     {
-        // A craft arriving by transfer is only lost by a later craft pass after it lands.
-        if (IsLostCraft(state, rule))
-            return "Destroyed craft removal requires world simulation.";
+        // A craft arriving by transfer lands in STR_REPAIRS (a destroyed craft has damage) and the same tick's craft pass removes it.
         if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, campaign.Content.RuntimeRules,
                 out _, out _))
             return "Craft geoscape shield stats exceed the supported range.";
@@ -319,7 +337,7 @@ internal sealed partial class CampaignWorld
     }
 
     /// <summary>Craft::setDestination: a craft leaving its base takes off for 60 five-second ticks.</summary>
-    private static CraftLogisticsState SetDestination(CraftLogisticsState state, int speedMaximum,
+    internal static CraftLogisticsState SetDestination(CraftLogisticsState state, int speedMaximum,
         WorldTargetReference destination) => state with
         {
             Status = "STR_OUT",
@@ -373,7 +391,7 @@ internal sealed partial class CampaignWorld
                     var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
                     if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, campaign.Content.RuntimeRules,
                             out var capacity, out var recharge))
-                        throw new InvalidOperationException("Craft shield stats changed after world preflight.");
+                        throw new UnsupportedTickException("Craft shield stats changed after world preflight.");
                     state = CraftServicing.RechargeGeoscapeShield(state, capacity, recharge, campaign.Random);
                 }
                 if (arrival is { } reached && !_ufoIsAttackingThisTick)
@@ -383,7 +401,7 @@ internal sealed partial class CampaignWorld
                         if (!CraftLogistics.TryEffectiveSpeedMaximum(
                             campaign.Content.RuntimeRules.Crafts[craft.Rule].Value, state.Weapons,
                             campaign.Content.RuntimeRules, out var maximum))
-                            throw new InvalidOperationException("Craft speed changed after world preflight.");
+                            throw new UnsupportedTickException("Craft speed changed after world preflight.");
                         var speed = maximum / 2;
                         state = state with
                         {
@@ -584,7 +602,7 @@ internal sealed partial class CampaignWorld
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                 campaign.Content.RuntimeRules, out var speedMaximum))
-            throw new InvalidOperationException("Craft speed changed after world preflight.");
+            throw new UnsupportedTickException("Craft speed changed after world preflight.");
         var escortSpeed = 0;
         if (state.Destination is { Kind: WorldTargetKind.Craft } escort)
         {
@@ -612,7 +630,7 @@ internal sealed partial class CampaignWorld
         return state;
     }
 
-    private static WorldTargetReference BaseReference(CampaignState.BaseState owner) =>
+    internal static WorldTargetReference BaseReference(CampaignState.BaseState owner) =>
         new(WorldTargetKind.Base, WorldTargetReference.BaseType, owner.Id, owner.Longitude, owner.Latitude);
 
     private void RelaunchAutoPatrol(CampaignState.TimeEffects effects)
@@ -625,9 +643,9 @@ internal sealed partial class CampaignWorld
             var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
             if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                     campaign.Content.RuntimeRules, out var speed))
-                throw new InvalidOperationException("Craft speed changed after world preflight.");
+                throw new UnsupportedTickException("Craft speed changed after world preflight.");
             if (!CanAllocateWaypointIds(1))
-                throw new InvalidOperationException("Waypoint IDs changed after world preflight.");
+                throw new UnsupportedTickException("Waypoint IDs changed after world preflight.");
             var waypointId = campaign.NextId(WorldTargetReference.WaypointType);
             var position = new WorldPosition(state.AutoPatrolLongitude, state.AutoPatrolLatitude);
             _waypoints.Add(new WaypointSnapshot(waypointId, position.Longitude, position.Latitude));

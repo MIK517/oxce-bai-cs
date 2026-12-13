@@ -7,7 +7,7 @@ namespace Oxce.Gameplay.Campaigns;
 public sealed partial class CampaignState
 {
     private static bool PriceInventoryQuerySupported(string name) =>
-        WorldDetectionReferenceForecast.InventoryRole(name) is not null || name is
+        CampaignWorld.DetectionInventoryRole(name) is not null || name is
         "RuleMod.getRuleInventory" or "RuleInventory.getId" or "RuleInventory.getType" or
         "RuleInventory.isRightHand" or "RuleInventory.isLeftHand" or "RuleInventory.getMoveToCost";
 
@@ -15,11 +15,12 @@ public sealed partial class CampaignState
     {
         var rules = _content.RuntimeRules;
         var receiver = args[0].Reference;
-        if (WorldDetectionReferenceForecast.InventoryRole(name) is { } role)
+        if (CampaignWorld.DetectionInventoryRole(name) is { } role)
         {
             var inventory = receiver is null ? null : PriceRule(rules.Inventories, role);
+            // The reference's wrapper throws for a missing inventory: the command or tick is refused.
             if (receiver is not null && inventory is null)
-                return ScriptBindingResult.Failure($"Price script requires missing inventory {role}.");
+                throw new UnsupportedTickException($"Price script requires missing inventory {role}.");
             args[1] = ScriptRuntimeValue.FromReference(inventory);
         }
         else if (name == "RuleMod.getRuleInventory")
@@ -32,9 +33,9 @@ public sealed partial class CampaignState
             if (receiver is RuntimeInventoryRule source && !ReferenceEquals(source, args[2].Reference))
             {
                 if (args[2].Reference is not RuntimeInventoryRule target)
-                    return ScriptBindingResult.Failure("Price inventory movement requires a nonnull destination.");
+                    throw new UnsupportedTickException("Price inventory movement requires a nonnull destination.");
                 if (!source.Costs.TryGetValue(target.Id, out cost))
-                    return ScriptBindingResult.Failure($"Price inventory movement requires missing cost {source.Id} -> {target.Id}.");
+                    throw new UnsupportedTickException($"Price inventory movement requires missing cost {source.Id} -> {target.Id}.");
             }
             args[1] = ScriptRuntimeValue.FromScalar(cost);
         }

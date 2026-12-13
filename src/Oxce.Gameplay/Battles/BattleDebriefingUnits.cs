@@ -26,6 +26,7 @@ internal sealed partial class BattleState
                 if (part >= corpses.Count || corpses[part] is not { } type) continue;
                 var body = AddItemOnTile(ConstructItem(RequiredRules, TakeItemId(), type), null);
                 body.CorpseUnitId = unit.Id;
+                Hooks.CreateItem(this, body, null);
                 // itemDrop on a unit that stands on no tile does nothing: the body stays in the battle's items with no place.
                 if (unit.Position is { } at) ItemDrop(at, body, updateLight: false);
             }

@@ -16,7 +16,7 @@ public sealed class StrategicWorldOptionalBaseZeroSpeedEscortTests
         => StrategicWorldOptionalBaseSpeedEscortTests.AssertEquivalentEscort(reverse, takeoff, true, true);
 
     [Fact]
-    public void DifferentOwnSpeedAndTransferInputsRetainTheirAtomicFuelBoundary()
+    public void DifferentOwnSpeedAndTransferInputsRunOnAShadow()
     {
         var content = StrategicWorldOptionalBaseCraftTests.Content(itemFuel: true);
         var initial = StrategicWorldOptionalBaseSpeedEscortTests.NormalEscort(
@@ -29,15 +29,13 @@ public sealed class StrategicWorldOptionalBaseZeroSpeedEscortTests
             { Speed = 500 } }] }]
         };
         trial = StrategicWorldOptionalBaseEscortFuelParityTests.WithBoundaryFuel(trial, content, 20);
-        AssertTimeBlocked(CampaignState.Restore(trial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft escort speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(trial, code => StrategicWorldOptionalBaseCraftTests.Content(code, itemFuel: true));
         var follower = initial.Bases[0].Crafts[1];
         initial = initial with
         {
             Bases = [initial.Bases[0] with { Crafts = [initial.Bases[0].Crafts[0]],
             Transfers = [new(101, 1, CampaignTransferKind.Craft, follower.RuleId, 1, Craft: follower)] }]
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft escort speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(initial, code => StrategicWorldOptionalBaseCraftTests.Content(code, itemFuel: true));
     }
 }

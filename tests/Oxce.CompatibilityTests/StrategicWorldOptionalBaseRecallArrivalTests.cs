@@ -54,11 +54,10 @@ public sealed class StrategicWorldOptionalBaseRecallArrivalTests
     }
 
     [Fact]
-    public void UncertainRecallRemainsAtomicAndAlreadyLowFuelArrivalIsOwned()
+    public void UncertainRecallRunsOnAShadowAndAlreadyLowFuelArrivalIsOwned()
     {
         var content = StrategicWorldOptionalBaseFuelParityTests.Content();
-        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17, 0, 21, false), content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(Snapshot(content, 17, 0, 21, false), code => StrategicWorldOptionalBaseFuelParityTests.Content(code), checkDestination: false);
         var campaign = CampaignState.Restore(Snapshot(content, 17, 5, 0, true), content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 1);
         var after = campaign.Capture();

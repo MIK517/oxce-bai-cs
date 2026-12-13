@@ -331,15 +331,44 @@ public sealed class BattleSaveRootTests
     }
 
     [Fact]
-    public void RuleListTagsAreRefusedUntilTheTacticalScriptBindings()
+    public void RuleListTagsAreReadAndWrittenAsModNames()
     {
-        // ModScriptGlobal::loadRuleList reads a mod name; battle saves read and write int tags only (branch 8 owns the rest).
-        var expected = OxceBattleSave.UnsupportedTagType("LIST_TAG", "RuleList");
-        Assert.Equal(expected, Assert.Throws<InvalidDataException>(() =>
-            OxceBattleSave.Read(Parse(Minimal + "tags: {LIST_TAG: master}\n"), SharedContent.Value)).Message);
-        Assert.Equal(expected, Assert.Throws<InvalidDataException>(() =>
-            OxceBattleSave.Write(new BattleSnapshot(1, 1, 1, "M") { ScriptValues = [new("LIST_TAG", "RuleList", 1)] })).Message);
+        // ModScriptGlobal::loadRuleList and saveRuleList: master is the first mod, current the last, a name its mod's index, an unknown name -1; a value no mod has
+        // is saved as an empty name.
+        var content = SharedContent.Value;
+        var names = content.Tags.RuleListNames;
+        Assert.NotEmpty(names);
+        int Read(string name) => OxceBattleSave.Read(Parse(Minimal + $"tags: {{LIST_TAG: {name}}}\n"), content).ScriptValues.Single().Value;
+        Assert.Equal(0, Read("master"));
+        Assert.Equal(names.Count - 1, Read("current"));
+        Assert.Equal(names.Count - 1, Read(names[^1]));
+        Assert.Equal(-1, Read("NO_SUCH_MOD"));
+        // The reference saves a value no mod has as a key with no value; that node reads as no mod.
+        Assert.Equal(-1, Read(""));
+        var written = OxceBattleSave.Write(new BattleSnapshot(1, 1, 1, "M")
+        {
+            ScriptValues = [new("LIST_TAG", "RuleList", 1, "addon")],
+        });
+        Assert.Equal("addon", ((YamlScalarNode)((YamlMappingNode)Value(written, "tags")).Entries.Single().Value).Value);
+        var unknown = OxceBattleSave.Write(new BattleSnapshot(1, 1, 1, "M") { ScriptValues = [new("LIST_TAG", "RuleList", -1)] });
+        Assert.Equal("", ((YamlScalarNode)((YamlMappingNode)Value(unknown, "tags")).Entries.Single().Value).Value);
     }
+
+    [Fact]
+    public void ARuleListNameIsTheIndexOfItsModInLoadOrder()
+    {
+        // master is the first mod and current the last whatever their names; any other name is its mod's index, and a name no mod has is -1.
+        var builder = new Oxce.Scripting.Globals.ScriptTagCatalogBuilder();
+        builder.SetRuleListNames(["base", "addon", "patch"]);
+        var tags = builder.Build();
+        Assert.Equal([0, 2, 1, 2, 0, -1, -1], RuleListNames.Select(name => OxceBattleSave.RuleListIndex(name, tags)));
+        var none = new Oxce.Scripting.Globals.ScriptTagCatalogBuilder().Build();
+        Assert.Equal([0, 0, -1], NoModNames.Select(name => OxceBattleSave.RuleListIndex(name, none)));
+    }
+
+    private static readonly string[] NoModNames = ["master", "current", "other"];
+
+    private static readonly string[] RuleListNames = ["master", "current", "addon", "patch", "base", "NO_SUCH_MOD", ""];
 
     [Theory]
     [InlineData("StartingConditionId", "starting condition")]

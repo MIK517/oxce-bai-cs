@@ -20,10 +20,13 @@ internal sealed record BattleRestoreCampaign(Func<int, BattleSoldier?> Soldiers,
 {
     public bool TogglePersonalLight { get; init; } = true;
 
+    /// <summary>The user options the campaign plays battles with, null before a host gives it any (<see cref="CampaignState.UserOptions"/>).</summary>
+    public Oxce.Core.Options.UserOptions? UserOptions { get; init; }
+
     public static BattleRestoreCampaign From(CampaignState campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight };
+        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight, UserOptions = campaign.UserOptions };
     }
 }
 
@@ -112,6 +115,9 @@ internal sealed partial class BattleState
 
     /// <summary>The battle's script host (the object model its scripts read), made by the hooks that run a script; null until one runs.</summary>
     internal BattleScriptHost? ScriptHost { get; set; }
+
+    /// <summary>Whether this is a trial copy of a live battle (<see cref="BattleRuntime.Adopt"/>): what a script writes to the content's shared tag table (a mod or a skill tag) is not kept.</summary>
+    internal bool IsTrialCopy { get; set; }
 
     /// <summary>BattleUnit::deriveHostileRank: the alien ranks whose index is a hostile unit's unified rank.</summary>
     private static readonly string[] HostileRanks =

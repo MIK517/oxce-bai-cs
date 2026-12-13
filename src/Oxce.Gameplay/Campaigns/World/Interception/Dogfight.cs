@@ -16,7 +16,7 @@ internal sealed class Dogfight
     public const int AggressiveDistance = 64;
     private const int TimeoutAfterStatus = 50;
 
-    private readonly IDogfightWorld _world;
+    private IDogfightWorld _world;
     private readonly int[] _weaponFireInterval = new int[WeaponMaximum];
     private readonly int[] _weaponFireCountdown = new int[WeaponMaximum];
     private readonly bool[] _weaponEnabled = new bool[WeaponMaximum];
@@ -78,7 +78,7 @@ internal sealed class Dogfight
             if (_weaponNum == 0) _disableCautious = true;
             if (Ufo.TargetCraft is { } target)
             {
-                if (!ReferenceEquals(Craft.Key, target)) CurrentDistance += 16;
+                if (!Craft.Key.Equals(target)) CurrentDistance += 16;
                 else _pilotApproachSpeedModifier = 4;
             }
         }
@@ -166,6 +166,12 @@ internal sealed class Dogfight
         ExperienceAwarded = source.ExperienceAwarded;
         UfoBlobSize = source.UfoBlobSize;
     }
+
+    /// <summary>The world this window steps against.</summary>
+    internal IDogfightWorld World => _world;
+
+    /// <summary>Binds the window to the world that adopted it from a promoted tick's shadow (S15e).</summary>
+    internal void Rebind(IDogfightWorld world) => _world = world;
 
     /// <summary>An independent copy bound to copies of its craft and UFO, for a forecast of the next step.</summary>
     public Dogfight Clone(IDogfightWorld world, DogfightCraft craft, DogfightUfo ufo) => new(this, world, craft, ufo);

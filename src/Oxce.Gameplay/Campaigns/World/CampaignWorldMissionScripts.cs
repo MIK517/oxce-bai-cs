@@ -15,6 +15,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
 {
     private const string MissionScriptBoundary =
         "Mission script requires site or another unavailable world transition.";
+    private const string MissionSpawnTimerBound = "A mission script's first wave spawn timer exceeds the supported range of the saved timer.";
 
     private void RegisterMissionScripts(CampaignCapabilityRegistry registry)
     {
@@ -82,12 +83,14 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 }
                 else
                 {
+                    // Weights that total zero choose nothing and draw nothing, and the reference fails the script at the
+                    // empty region and at the empty mission (GeoscapeState.cpp:4752-4790) without a race or a mission.
                     region = script.Regions.Count == 0
                         ? _strategy.ChooseRandomRegion(campaign.Random, StrategyRegions())
-                        : WorldScriptSelection.Generate(script.Regions, selectionMonth, campaign.Random)!.Id;
-                    mission = script.Missions.Count == 0
+                        : WorldScriptSelection.Generate(script.Regions, selectionMonth, campaign.Random)?.Id ?? "";
+                    mission = region.Length == 0 ? "" : script.Missions.Count == 0
                         ? _strategy.ChooseRandomMission(region, campaign.Random)
-                        : WorldScriptSelection.Generate(script.Missions, selectionMonth, campaign.Random)!.Id;
+                        : WorldScriptSelection.Generate(script.Missions, selectionMonth, campaign.Random)?.Id ?? "";
                     if (mission.Length == 0)
                     {
                         if (script.Label > 0) conditions.Add(script.Label, false);
@@ -106,7 +109,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 var countdown = delay == 0
                     ? WorldTrajectory.SpawnCountdown(rule.Waves.Count == 0 ? 0 : checked((int)rule.Waves[0].SpawnTimer), campaign.Random)
                     : delay;
-                var id = campaign.NextId("ALIEN_MISSIONS");
+                var id = AllocateMissionId();
                 _strategy.AddMissionRun(script.VariableName);
                 var regionRule = campaign.Content.RuntimeRules.Regions[
                     campaign.Content.RuntimeRules.Regions.GetRequired(region)].Value;
@@ -192,8 +195,8 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 work += Math.Max(1L, types.Count) * campaign.BaseStates.Count * (1L + _missions.Count + available.Length);
                 work += (long)campaign.BaseStates.Count * campaign.RegionStates.Count;
                 if (work > MaximumMissionScriptChecks) return MissionScriptWorkReason;
-                if (script.Missions.Count != 0 && (types.Count == 0 || types.Any(choice => choice.Rule.Handle is not { } handle ||
-                        !ValidMission(handle, script.Races.Count == 0)))) return missionFailureReason ?? MissionScriptBoundary;
+                if (script.Missions.Count != 0 && types.Any(choice => choice.Rule.Handle is not { } handle ||
+                        !ValidMission(handle, script.Races.Count == 0))) return missionFailureReason ?? MissionScriptBoundary;
                 foreach (var owner in campaign.BaseStates)
                 {
                     if (LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) is not { } region ||
@@ -215,9 +218,19 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                     }
                 }
             }
-            if (!script.SiteType && script.TargetBaseOdds < 100)
+            // A region or mission list whose weights total zero fails the script where it chooses (a played case, see
+            // RunMissionScriptCommands), so what follows the choice is not checked.
+            var noRegion = !script.SiteType && script.TargetBaseOdds < 100 && script.Regions.Count != 0 &&
+                           NoWeight(WorldScriptSelection.ForMonth(script.Regions, unchecked((ulong)month), false));
+            // The base branch reads getMissionTypes, which falls back to the first entry before it (Available); the
+            // ordinary branch generates, which has no entry before the first month (the reference crashes, ForMonth throws).
+            var missionsTotalZero = !script.SiteType && script.TargetBaseOdds > 0 && script.Missions.Count != 0 &&
+                                    NoWeight(WorldScriptSelection.Available(script.Missions, month));
+            var noMission = !noRegion && !script.SiteType && script.TargetBaseOdds < 100 && script.Missions.Count != 0 &&
+                            NoWeight(WorldScriptSelection.ForMonth(script.Missions, unchecked((ulong)month), false));
+            if (!script.SiteType && script.TargetBaseOdds < 100 && !noRegion)
             {
-                if (script.Missions.Count != 0 && Choices(script.Missions, month, choice =>
+                if (script.Missions.Count != 0 && !noMission && Choices(script.Missions, month, choice =>
                         choice.Handle is { } handle && ValidMission(handle, script.Races.Count == 0)) is { } missionReason)
                     return missionFailureReason ?? missionReason;
                 var regions = new List<string>();
@@ -251,7 +264,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 {
                     if (!campaign.Content.RuntimeRules.Regions.TryGet(region, out var regionHandle) || !ValidRegion(regionHandle))
                         return "Mission script strategy references an unavailable region.";
-                    if (script.Missions.Count != 0)
+                    if (script.Missions.Count != 0 && !noMission)
                         foreach (var choice in WorldScriptSelection.ForMonth(script.Missions, unchecked((ulong)month), false))
                             if (choice.Weight != 0 && !ValidMission(choice.Rule.Handle!.Value, script.Races.Count == 0, region))
                                 return missionFailureReason ?? MissionScriptBoundary;
@@ -268,7 +281,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                             StrategyMissionReason(region, initialOptions, script, creditedRegions, explicitRegion: false) is { } resetReason)
                             return resetReason;
                     }
-                    else if (script.UseTable)
+                    else if (script.UseTable && !noMission)
                     {
                         var choices = WorldScriptSelection.ForMonth(script.Missions, unchecked((ulong)month), false);
                         work += choices.Count;
@@ -276,6 +289,16 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                         foreach (var choice in choices) RecordRemoval(region, choice.Rule.Id, creditedRegions);
                     }
                 }
+            }
+            // Every branch the odds can take fails the script before a race, a mission or a run is made (the base branch
+            // at its empty mission list, GeoscapeState.cpp:4667-4689, :4772-4776), so the script counts for none of them.
+            var baseFails = script.TargetBaseOdds > 0 && missionsTotalZero;
+            var ordinaryFails = script.TargetBaseOdds < 100 && (noRegion || noMission);
+            if (!script.SiteType && (script.TargetBaseOdds == 0 ? ordinaryFails :
+                    script.TargetBaseOdds >= 100 ? baseFails : baseFails && ordinaryFails))
+            {
+                possible--;
+                continue;
             }
             if (creationChoices.Count != 0)
             {
@@ -301,13 +324,19 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         if (maximumMarkers is not null && baseMarkers is not null)
             foreach (var pair in baseMarkers)
                 maximumMarkers[pair.Key] = (long)campaign.PeekNextId(pair.Key) + pair.Value - 1;
+        // An operation base whose marker is ALIEN_MISSIONS draws its id from the missions' counter (S16b): the missions' ids
+        // and the bases' share one window, in whatever order the scripts run.
+        var sharedBases = baseMarkers?.GetValueOrDefault("ALIEN_MISSIONS") ?? 0;
         if (possible == 0) return null;
         var next = campaign.PeekNextId("ALIEN_MISSIONS");
+        var window = (long)possible + sharedBases;
         if ((long)_missions.Count + possible > 100_000 || next <= 0 ||
-            (long)next + possible > int.MaxValue ||
-            _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + possible))
+            (long)next + window > int.MaxValue ||
+            _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + window) ||
+            sharedBases != 0 && _alienBases.Any(existing => MarkerName(existing.DeploymentId) == "ALIEN_MISSIONS" &&
+                existing.Id >= next && existing.Id < (long)next + window))
             return ForecastLimits.AlienMissionIdsOrPopulationLimit;
-        if (maximumMarkers is not null) maximumMarkers["ALIEN_MISSIONS"] = (long)next + possible - 1;
+        if (maximumMarkers is not null) maximumMarkers["ALIEN_MISSIONS"] = (long)next + window - 1;
         return null;
 
         string? StrategyMissionReason(string region, WorldWeightedOptions options, RuntimeMissionScriptRule script,
@@ -414,8 +443,23 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
             if (rule.Waves.Count == 0) return true;
             var timer = rule.Waves[0].SpawnTimer;
             var steps = timer / 30;
-            return timer <= int.MaxValue && (steps / 2 + steps) * 30 <= int.MaxValue;
+            if (timer <= int.MaxValue && (steps / 2 + steps) * 30 <= int.MaxValue) return true;
+            // The reference's unsigned delay; the port's saved timer is an int (branch audit X-M2: a bound, not invalid input).
+            missionFailureReason = MissionSpawnTimerBound;
+            return false;
         }
+    }
+
+    private static bool NoWeight<TFamily>(IReadOnlyList<RuntimeScriptWeight<TFamily>> choices)
+    {
+        ulong total = 0;
+        foreach (var choice in choices)
+        {
+            if (choice.Weight > (ulong)int.MaxValue - total)
+                throw new InvalidDataException(ForecastLimits.StrategicScriptWeightsRange);
+            total += choice.Weight;
+        }
+        return total == 0;
     }
 
     private static string? Choices<TFamily>(IReadOnlyList<RuntimeScriptTimeline<TFamily>> timeline,

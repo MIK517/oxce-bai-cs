@@ -102,6 +102,20 @@ internal sealed partial class CampaignWorld
         // Reset by BeginHunting, when hunting and escort forecasts start later in the pass. The
         // checks that run before it never read these values.
         public Dictionary<int, UfoSnapshot>? RetargetForecast;
+
+        /// <summary>Set when a retargeting input forecast met a case it cannot bound (S14); BeginWorld clears it, not BeginHunting.</summary>
+        public bool RetargetingInputsUnproven;
+
+        /// <summary>The first UFO movement case the forecast left to a shadow run (S15); BeginWorld clears it.</summary>
+        public string? UfoMovementUnproven;
+
+        /// <summary>The first wave case the forecast left to a shadow run (S15e); BeginWorld clears it.</summary>
+        public string? UfoWaveUnproven;
+
+        /// <summary>Set when a base or site marker shares an identity counter with UFOs or missions (S16b); BeginWorld clears it.</summary>
+        public string? SharedMarkerIdentity;
+        /// <summary>Set when the research forecast of the tick's sites cannot follow a case (S16d); BeginWorld clears it.</summary>
+        public string? SiteResearchUnproven;
         public readonly List<WorldHuntCraft> HuntingCandidates = [];
         public readonly Dictionary<CampaignState.CraftState, HuntingCraftFacts> HuntingFacts =
             new(ReferenceEqualityComparer.Instance);
@@ -125,6 +139,11 @@ internal sealed partial class CampaignWorld
         public void BeginWorld(CampaignTimeTrigger highest)
         {
             ArrivalLossFollowerScanRequired = false;
+            RetargetingInputsUnproven = false;
+            UfoMovementUnproven = null;
+            UfoWaveUnproven = null;
+            SharedMarkerIdentity = null;
+            SiteResearchUnproven = null;
             UfoDestinationDistances.Clear();
             DailyResearchForecast = null;
             DailyResearchProjection = null;

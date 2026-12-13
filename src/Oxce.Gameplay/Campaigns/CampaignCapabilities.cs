@@ -116,6 +116,9 @@ internal sealed class CampaignCapabilityRegistry
     private readonly List<Func<string?>> _saveGates = [];
     private readonly List<CampaignStagePoint> _stagePoints = [];
     private readonly List<CampaignTransientCopy> _transients = [];
+    private readonly List<Func<bool>> _promotionGuards = [];
+    private readonly List<Func<string?>> _adoptionGates = [];
+    private readonly List<Action> _afterAdoption = [];
 
     internal const int TriggerCount = (int)CampaignTimeTrigger.OneMonth + 1;
 
@@ -156,6 +159,47 @@ internal sealed class CampaignCapabilityRegistry
     {
         ArgumentNullException.ThrowIfNull(check);
         Preflight(order, name, (next, highest, _) => check(next, highest));
+    }
+
+    /// <summary>
+    /// A named restriction that promotion may lift (ADR 0035, "Promotion"): a check whose reason is an unproven mark, not a
+    /// refusal. The check goes on building what execution reads, the tick runs on a shadow and is adopted when its handlers
+    /// complete; a handler that meets a case it cannot run throws <see cref="UnsupportedTickException"/> and the tick is refused.
+    /// </summary>
+    public void Restriction(int order, string name, CampaignTimePreflight check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        Add(_preflights, new Ordered<CampaignTimePreflight>(order, name, check, CampaignTimeProfile.PreflightPrefix + name, Promotable: true), "preflight");
+    }
+
+    /// <summary>
+    /// Reports state that a shadow shares with the real campaign and a tick could change (interceptions): while it is
+    /// in use, a promoted tick is not run and its marks stay refusals.
+    /// </summary>
+    public void PromotionGuard(Func<bool> inUse)
+    {
+        ArgumentNullException.ThrowIfNull(inUse);
+        _promotionGuards.Add(inUse);
+    }
+
+    /// <summary>
+    /// Reports, on the shadow after a promoted tick, state the tick left that adoption cannot hand to the real campaign
+    /// (a window a snapshot cannot hold, an object bound to the shadow): the tick is refused with the reason.
+    /// </summary>
+    public void AdoptionGate(Func<string?> refusal)
+    {
+        ArgumentNullException.ThrowIfNull(refusal);
+        _adoptionGates.Add(refusal);
+    }
+
+    /// <summary>
+    /// Runs on the real campaign after it has taken over a promoted tick's shadow (S15e): state the shadow's objects hold that is
+    /// bound to the shadow (an interception's world) is bound to this campaign.
+    /// </summary>
+    public void AfterAdoption(Action rebind)
+    {
+        ArgumentNullException.ThrowIfNull(rebind);
+        _afterAdoption.Add(rebind);
     }
 
     public void Timed(CampaignTimeTrigger trigger, int order, string name, Action<CampaignState.TimeEffects> handler)
@@ -242,7 +286,10 @@ internal sealed class CampaignCapabilityRegistry
         [.. _commandGates],
         [.. _saveGates],
         [.. _stagePoints],
-        [.. _transients]);
+        [.. _transients],
+        [.. _promotionGuards],
+        [.. _adoptionGates],
+        [.. _afterAdoption]);
 
     /// <summary>Internal operations run only within the caller's existing campaign transaction.</summary>
     public void Operation<TOperation>(TOperation implementation) where TOperation : class
@@ -266,7 +313,7 @@ internal sealed class CampaignCapabilityRegistry
         [.. source.OrderBy(static entry => entry.Order)];
 
     /// <param name="ProfileName">The name <see cref="CampaignTimeProfile"/> reports, built once at registration.</param>
-    internal readonly record struct Ordered<T>(int Order, string Name, T Handler, string ProfileName = "");
+    internal readonly record struct Ordered<T>(int Order, string Name, T Handler, string ProfileName = "", bool Promotable = false);
 }
 
 internal sealed record CampaignStagePoint(CampaignTimeTrigger Level, string Name, Func<CampaignTime, CampaignTimeTrigger, bool> Applies);
@@ -286,8 +333,34 @@ internal sealed class CampaignHandlerTable(
     Func<ICampaignCommand, CampaignCommandResult?>[] commandGates,
     Func<string?>[] saveGates,
     CampaignStagePoint[] stagePoints,
-    CampaignTransientCopy[] transients)
+    CampaignTransientCopy[] transients,
+    Func<bool>[] promotionGuards,
+    Func<string?>[] adoptionGates,
+    Action[] afterAdoption)
 {
+    /// <summary>Binds what a taken-over shadow left bound to itself to this campaign (S15e).</summary>
+    public void AfterAdoption()
+    {
+        foreach (var rebind in afterAdoption) rebind();
+    }
+
+    /// <summary>The first reason a promoted tick's shadow cannot be adopted, or null.</summary>
+    public string? AdoptionRefusal()
+    {
+        foreach (var gate in adoptionGates)
+            if (gate() is { } reason) return reason;
+        return null;
+    }
+
+
+    /// <summary>True when state shared with a shadow is in use, so a promoted tick cannot run.</summary>
+    public bool PromotionBlocked()
+    {
+        foreach (var guard in promotionGuards)
+            if (guard()) return true;
+        return false;
+    }
+
     /// <summary>The stage points of the next tick as a bit per trigger level (ADR 0035).</summary>
     public int StagePoints(CampaignTime next, CampaignTimeTrigger highest)
     {
@@ -333,12 +406,28 @@ internal sealed class CampaignHandlerTable(
 
     public IReadOnlyCollection<Type> CommandTypes => commands.Keys;
 
+    /// <summary>The first refusal, or null, a mark counting as one (the table without promotion).</summary>
     public string? Preflight(CampaignTime next, CampaignTimeTrigger highest,
         CampaignTimeSpeed selectedSpeed = CampaignTimeSpeed.FiveSeconds, CampaignTimeProfile? profile = null)
     {
-        if (profile is not null) return ProfiledPreflight(next, highest, selectedSpeed, profile);
+        List<string>? marks = null;
+        return Preflight(next, highest, selectedSpeed, profile, ref marks) ?? marks?[0];
+    }
+
+    /// <summary>
+    /// The first refusal, or null. A reason of a promotable check is an unproven mark: it is added to
+    /// <paramref name="marks"/> (created on the first one, so a tick with none allocates nothing) and the checks go on.
+    /// </summary>
+    public string? Preflight(CampaignTime next, CampaignTimeTrigger highest,
+        CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile, ref List<string>? marks)
+    {
+        if (profile is not null) return ProfiledPreflight(next, highest, selectedSpeed, profile, ref marks);
         foreach (var check in preflights)
-            if (check.Handler(next, highest, selectedSpeed) is { } reason) return reason;
+            if (check.Handler(next, highest, selectedSpeed) is { } reason)
+            {
+                if (!check.Promotable) return reason;
+                (marks ??= []).Add(reason);
+            }
         return null;
     }
 
@@ -353,14 +442,16 @@ internal sealed class CampaignHandlerTable(
     }
 
     private string? ProfiledPreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed,
-        CampaignTimeProfile profile)
+        CampaignTimeProfile profile, ref List<string>? marks)
     {
         foreach (var check in preflights)
         {
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var reason = check.Handler(next, highest, selectedSpeed);
             profile.Record(check.ProfileName, started);
-            if (reason is not null) return reason;
+            if (reason is null) continue;
+            if (!check.Promotable) return reason;
+            (marks ??= []).Add(reason);
         }
         return null;
     }

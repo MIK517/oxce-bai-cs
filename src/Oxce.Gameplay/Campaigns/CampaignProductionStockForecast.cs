@@ -81,6 +81,10 @@ public sealed partial class CampaignState
                 if (work > ForecastLimits.Work) return StockWorkReason;
                 var personnel = rule.SpawnedPersonType.Length != 0;
                 var craftDelay = rule.TransferTimes.Count > 2 && rule.TransferTimes[2] > 0;
+                // A sold output whose price is scripted has no forecast (S13): its proceeds are uncertain, so what the funds
+                // decide later in the hour is refused, as after a random output.
+                var scriptedSale = project.Sell && rule.ProducedMaterials.Any(material =>
+                    material.Item is { } sold && PriceInvocationFor(material.Id, rules.Items[sold].Value, false) is not null);
                 var supported = deterministicRandom;
                 if (!supported)
                 {
@@ -99,37 +103,38 @@ public sealed partial class CampaignState
                         craftDelay && rule.ProducedMaterials.Any(material => material.Craft is not null);
                     uncertainPersonnel |= personnel;
                     if (rule.RequiredMaterials.Any(material => material.Craft is { } type && sources.Any(craft => craft.Rule == type)))
-                        return "UFO retargeting requires production craft-consumption forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     if (sources.Any(craft => rules.Crafts[craft.Rule].Value.RefuelItem is not null))
-                        return "UFO retargeting requires production fuel-stock forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     if (sources.Any(craft => craft.Logistics is { Status: "STR_REFUELLING" or "STR_READY" } state &&
                         state.Weapons.Any(weapon => weapon is { Disabled: false } &&
                             rules.CraftWeapons.GetRequiredValue(weapon.RuleId) is { Clip.Length: > 0 } weaponRule &&
                             weapon.Ammo < weaponRule.AmmoMaximum)))
-                        return "UFO retargeting requires same-tick craft ammunition reuse forecasts.";
+                        return ForecastLimits.RetargetingInputsUnproven;
                     continue;
                 }
                 work += requested * (1L + rule.ProducedMaterials.Count + rule.RequiredMaterials.Count);
                 if (work > ForecastLimits.Work) return StockWorkReason;
                 if ((project.Sell || !final && rule.Cost > 0) && uncertainAccounting)
-                    return "UFO retargeting requires shared production accounting forecasts.";
+                    return ForecastLimits.RetargetingInputsUnproven;
                 if (!final && uncertainStocks && rule.RequiredMaterials.Any(material => material.Quantity > 0))
-                    return "UFO retargeting requires shared production material forecasts.";
-                if (personnel && uncertainPersonnel) return "UFO retargeting requires shared production personnel forecasts.";
+                    return ForecastLimits.RetargetingInputsUnproven;
+                if (personnel && uncertainPersonnel) return ForecastLimits.RetargetingInputsUnproven;
+                if (scriptedSale && rule.Cost > 0 && !final) return ForecastLimits.RetargetingInputsUnproven;
                 var completed = 0;
                 for (; completed < requested;)
                 {
                     if (++work > ForecastLimits.Work) return StockWorkReason;
                     if (project.Sell)
                     {
-                        if (ForecastProductionSale(rule, highest, ref accounting, ref work) is { } saleReason) return saleReason;
+                        if (!scriptedSale && ForecastProductionSale(rule, ref accounting, ref work) is { } saleReason) return saleReason;
                     }
                     else if (ForecastProductionItemOutputs(owner.Id, rule, crafts, stocks, ref work) is { } outputReason) return outputReason;
                     foreach (var material in rule.ProducedMaterials)
                         if (material.Craft is { } craft)
                         {
                             if (uncertainCraftCounters?.Contains(craft) == true)
-                                return "Craft production requires other production identity forecasts.";
+                                return ForecastLimits.RetargetingInputsUnproven;
                             craftCounters ??= [];
                             if (ForecastProducedCraftIdentity(craft, crafts, craftCounters, researchCounters, highest, ref work, out var identity) is { } identityReason)
                                 return identityReason;
@@ -154,7 +159,7 @@ public sealed partial class CampaignState
                     if (tracksSoldierCounter && rule.SpawnedPersonType is not "" and not "STR_SCIENTIST" and not "STR_ENGINEER")
                     {
                         if (uncertainCraftCounters?.Contains(soldierCraft) == true)
-                            return "Craft production requires other production identity forecasts.";
+                            return ForecastLimits.RetargetingInputsUnproven;
                         craftCounters ??= new(StringComparer.Ordinal);
                         if (ForecastProducedSoldierCounter(craftCounters, researchCounters, highest, ref work) is { } soldierReason)
                             return soldierReason;
@@ -180,7 +185,7 @@ public sealed partial class CampaignState
                         foreach (var material in materials)
                             if (material.Item is { } item &&
                                 stocks[owner.Id].GetValueOrDefault(item) - (long)uncertainty.GetValueOrDefault(item) < material.Quantity)
-                                return "UFO retargeting requires stochastic production material forecasts.";
+                                return ForecastLimits.RetargetingInputsUnproven;
                     foreach (var material in materials)
                     {
                         if (material.Item is { } item) ChangeStock(stocks[owner.Id], item, -material.Quantity);
@@ -205,6 +210,7 @@ public sealed partial class CampaignState
                     }
                     accounting = nextAccounting;
                 }
+                uncertainAccounting |= scriptedSale;
                 planned.Add((owner, project, completed, randomItems));
                 if (personnel) transfers += completed;
                 if (craftDelay) transfers += completed * (long)rule.ProducedMaterials.Where(material => material.Craft is not null).Sum(material => material.Quantity);
@@ -251,8 +257,8 @@ public sealed partial class CampaignState
         }
         if (transfers != 0)
         {
-            if (uncertainTransfers) return "Production arrivals require other production effect forecasts.";
-            if (uncertainResearch) return "Production arrivals require daily research transfer-identity forecasts.";
+            if (uncertainTransfers) return ForecastLimits.RetargetingInputsUnproven;
+            if (uncertainResearch) return ForecastLimits.RetargetingInputsUnproven;
             long next = nextResearchTransferId ?? _nextIds.GetValueOrDefault("oxcePortTransfer", 1);
             foreach (var owner in _bases)
             {
@@ -290,21 +296,16 @@ public sealed partial class CampaignState
         return null;
     }
 
-    private string? ForecastProductionSale(RuntimeManufactureRule rule, CampaignTimeTrigger highest, ref AccountingState accounting, ref long work)
+    private string? ForecastProductionSale(RuntimeManufactureRule rule, ref AccountingState accounting, ref long work)
     {
         var rules = _content.RuntimeRules;
-        var daily = highest >= CampaignTimeTrigger.OneDay;
-        if (daily && DaysPassed == int.MaxValue) return ForecastLimits.ProductionPriceDaysRange;
-        var forecast = new PriceForecastContext(Time.Advance(out _), DaysPassed + (daily ? 1 : 0), daily, work);
         foreach (var material in rule.ProducedMaterials)
         {
             if (++work > ForecastLimits.Work) return StockWorkReason;
             if (material.Item is not { } item) continue;
             var itemRule = rules.Items[item].Value;
-            forecast.Work = work;
-            var price = ItemPrice(rules.Items.GetExternalId(item), itemRule, false, out var unavailable, forecast);
-            work = forecast.Work;
-            if (unavailable is not null) return unavailable;
+            // Only unscripted prices reach here (the caller treats a scripted one as uncertain).
+            var price = ItemPrice(rules.Items.GetExternalId(item), itemRule, false, out _);
             if (!TryStageAccounting(checked((long)price * material.Quantity), accounting, out var next))
                 return ForecastLimits.ProductionAccountingRange;
             accounting = next;

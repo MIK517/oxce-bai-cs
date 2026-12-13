@@ -69,15 +69,70 @@ public sealed class StrategicWorldOptionalBaseAirborneCraftTests
     }
 
     [Fact]
-    public void ChangedSpeedArrivalAndMalformedTakeoffKeepPreciseAtomicBoundaries()
+    public void AnAirborneCraftOfAnUnnamedBaseIsForecastLikeANamedOneUnderUncertainResearch()
+    {
+        // UncertainCraftBaseReturnReason refused an airborne craft of an unnamed base; the reference never reads the name.
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-cleanup");
+        TestFixtures.LoadVerifiedManifest("strategic-world");
+        var content = StrategicWorldOptionalBaseCraftTests.Content();
+        HashSet<bool> outcomes = [];
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var initial = Snapshot(content, seed, 0, false, false);
+            var named = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }] }, content,
+                new SplitMix64RandomSource(seed));
+            AdvanceUnblocked(named, 1);
+            AdvanceUnblocked(unnamed, 1);
+            var expected = named.Capture();
+            outcomes.Add(expected.CompletedResearch.Contains("BONUS"));
+            Assert.Equivalent(expected with { ResearchDiary = [.. expected.ResearchDiary.Select(entry => entry.SourceName == expected.Bases[0].Name ? entry with { SourceName = "" } : entry)], Bases = [expected.Bases[0] with { Name = "" }] }, unnamed.Capture(), strict: true);
+            var reloaded = ReloadRepeatedly(content, unnamed, seed, "optional-base-unnamed-airborne.sav", 2, unnamed.Capture());
+            AdvanceUnblocked(named, 1);
+            AdvanceUnblocked(reloaded, 1);
+            var next = named.Capture();
+            Assert.Equivalent(next with { ResearchDiary = [.. next.ResearchDiary.Select(entry => entry.SourceName == next.Bases[0].Name ? entry with { SourceName = "" } : entry)], Bases = [next.Bases[0] with { Name = "" }] }, reloaded.Capture(), strict: true);
+        }
+        Assert.Equal(2, outcomes.Count);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(5, false)]
+    [InlineData(0, true)]
+    [InlineData(5, true)]
+    public void AnAirborneCraftOfAnUnnamedBaseWithDifferentFuelBurnsIsForecastLikeANamedOnes(int takeoff, bool escort)
+    {
+        // UncertainEscortFuelReason also refused an unnamed base once the two research outcomes burn different fuel; the
+        // reference never reads the name (S15e).
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-cleanup");
+        TestFixtures.LoadVerifiedManifest("strategic-world");
+        var content = StrategicWorldOptionalBaseCraftTests.Content();
+        for (ulong seed = 1; seed <= 4; seed++)
+        {
+            var initial = Snapshot(content, seed, takeoff, escort, false).WithCraft("SHIP", craft => craft with
+            { Logistics = craft.Logistics! with { Longitude = 0.2, Latitude = 0.1, Speed = 3000 } });
+            var named = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }] }, content,
+                new SplitMix64RandomSource(seed));
+            var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+            var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
+            Assert.Equal(expected.Select(static e => e.GetType()), events.Select(static e => e.GetType()));
+            Assert.Equal(expected.OfType<CampaignActionBlocked>().Select(static e => e.Reason),
+                events.OfType<CampaignActionBlocked>().Select(static e => e.Reason));
+            Assert.Empty(events.OfType<CampaignActionBlocked>());
+        }
+    }
+
+    [Fact]
+    public void ChangedSpeedArrivalAndMalformedTakeoffRunOnAShadow()
     {
         var content = StrategicWorldOptionalBaseCraftTests.Content();
         var initial = Snapshot(content, 17, 0, false, false);
         var threshold = WorldFlight.FuelLimit(false, 6000, WorldGeometry.Distance(new(1, 0.6),
             new(initial.Bases[0].Longitude, initial.Bases[0].Latitude)));
         initial = initial.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Speed = 3000, Fuel = threshold + 60 } });
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(initial, code => StrategicWorldOptionalBaseCraftTests.Content(code));
         initial = Snapshot(content, 17, 0, false, false).WithCraft("SHIP", craft => craft with
         { Logistics = craft.Logistics! with { Longitude = 0.2, Latitude = 0.1 } });
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));

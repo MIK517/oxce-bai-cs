@@ -31,6 +31,18 @@ public sealed record CampaignCombatSettings
     public int CloseQuartersEnergyCostGlobal { get; init; } = 8;
     public int CloseQuartersSneakUpGlobal { get; init; }
 
+    /// <summary><c>Mod::AccuracyModConfig::peekDistance</c> (<c>realisticAccuracy.peekDistance</c>, 25): a line that ends this many voxels from its origin is a peek past cover and does not count against the exposure.</summary>
+    public int PeekDistance { get; init; } = 25;
+
+    /// <summary><c>Mod::AccuracyModConfig::suicideProtectionDistance</c> (<c>realisticAccuracy.suicideProtectionDistance</c>, 50): the voxels within which a player's shot that would hit cover near the shooter is protected.</summary>
+    public int SuicideProtectionDistance { get; init; } = 50;
+
+    /// <summary>The realistic accuracy's miss deviations for <c>battleRealisticShotDispersion</c> 0 (the reference's slot 0, which the mod's file cannot change).</summary>
+    public RealisticSpread SpreadRealistic { get; init; } = new(13, 3, -2, 1, 4, 7, 1.2f, 0.65f);
+
+    /// <summary>The same for <c>battleRealisticShotDispersion</c> 1 (the default, slot 1, which <c>realisticAccuracy</c> overrides).</summary>
+    public RealisticSpread SpreadNormal { get; init; } = new(13, 3, -2, 1, 4, 7, 1.6f, 0.65f);
+
     /// <summary>
     /// Mod::getHitChancesTable by unit size: 40 distances of 61 accuracies (0 to 120 percent, step 2) each. A table entry without a
     /// <c>unitSize</c> or with another number of values is skipped (the reference logs it).
@@ -103,3 +115,9 @@ public sealed record CampaignCombatSettings
     /// <summary>The hit chance table of a unit size, or null.</summary>
     public IReadOnlyList<int>? HitChances(int unitSize) => HitChancesTable.GetValueOrDefault(unitSize);
 }
+
+/// <summary>
+/// One slot of <c>Mod::AccuracyModConfig</c>'s deviations: voxels of deviation per 10 tiles of a shot's path for the distance, a one-handed weapon, kneeling and the aimed, snap and auto shots
+/// (<c>distanceDeviation</c> and the others), and the horizontal and vertical spread coefficients (floats, as the reference holds them).
+/// </summary>
+public sealed record RealisticSpread(int Distance, int OneHand, int Kneel, int Aimed, int Snap, int Auto, float Horizontal, float Vertical);

@@ -298,13 +298,18 @@ and merged: [battle save status](battle-save-status.md). Branch 3 (session layer
 merged: [battle session and UI status](battle-session-ui-status.md). Branch 4 (battle movement) is complete and merged
 (PR #81): [battle movement status](battle-movement-status.md). Branch 5 (battle combat) is complete and merged
 (PR #82): [battle combat status](battle-combat-status.md). Branch 6 (battle turns and AI) is complete and merged
-(PR #83): [battle turns and AI status](battle-turns-ai-status.md). Branch 7 (battle outcome) is in progress:
-[battle outcome status](battle-outcome-status.md).
+(PR #83): [battle turns and AI status](battle-turns-ai-status.md). Branch 7 (battle outcome) is complete and merged
+(PR #84): [battle outcome status](battle-outcome-status.md). Branch 8 (battle scripts, the corpus and Phase 7 closure) closes the
+phase ([battle scripts and corpus status](battle-scripts-corpus-status.md)); its branch audit follows the closure. The
+closure's evidence, the refusal inventory's owners and what Phase 8 inherits are in [Phase 7 status](phase-7-status.md).
 
 Phase 7 inherits the Phase 6 named restrictions: every string in the
 [refusal inventory](phase-6-refusal-inventory.md)'s "Named restrictions" and "Tactical and battle boundaries"
 classes (the 4c R3–R6 among them; [Phase 6 status](phase-6-status.md#refusal-inventory)). Its planning slice checks
-them against the battle transitions and retires each through staged ticks or names its remaining owner.
+them against the battle transitions and retires each through staged ticks or names its remaining owner. At the closure none
+is left with a Phase 7 owner: the named restrictions are marks (a tick run on a shadow) or decided refusals of ADR 0045, and
+the battle's own reasons are classified by what they are, eight of them owned by Phase 8
+([Phase 7 status](phase-7-status.md#refusal-inventory)).
 
 Suggested order:
 
@@ -323,6 +328,9 @@ Exit gate:
 - Scenario snapshots agree on legal actions and rule-driven transitions; individual
   random outcomes and pixels may differ.
 
+Both are met at the closure ([Phase 7 status](phase-7-status.md#exit-gate)); the acceptance play of the alien bases and
+finals is a Phase 8 deliverable (below).
+
 ## Phase 8 — Feature breadth and user experience
 
 Deliverables:
@@ -333,6 +341,13 @@ Deliverables:
   touch/controller support if retained, accessibility and high-DPI behavior.
 - Packaging, data discovery, portable mode, crash reporting, localization, updater
   strategy, and migration documentation.
+- The user folder's `mods` folder (scanned for mods) and log file, which the reference creates beside `options.cfg`
+  (`Options.cpp:1264-1268`, `:956-957`, `:905`); Phase 7 resolves the folder only (ADR 0046).
+- The acceptance play of the alien base and final deployments: a staged acceptance class per UFO and TFTD
+  alien base and final (`PrivateBattleDeploymentSaveTests.StageStrategic`), played for ten turns with a
+  reload after each like the other deployments' classes. Phase 7 generates, reloads and compares them with
+  the reference oracle only (`docs/battle-scripts-corpus-status.md`, "S19f2"; maintainer's decision
+  2026-12-12).
 - Close every remaining rule, script, asset, save, and gameplay matrix entry.
 
 ## Phase 9 — Compatibility hardening and release
@@ -418,10 +433,10 @@ content root no longer retains typed compatibility/provenance graphs, virtual re
 identity is deterministic across hosts, and managed-extension API `0.2` exposes
 separately versioned campaign query, command, and event capabilities.
 
-1. Implement [Phase 7 branch 7](phase-7-plan.md#branch-7--battle-outcome) (abort, the end of the battle, the
-   debriefing and its campaign effects, multi-stage missions, final-mission victory), then branch 8 of the
-   [Phase 7 plan](phase-7-plan.md). Keep each branch integrated across commands,
-   script providers, saves and UI actions.
+1. Implement [Phase 7 branch 8](phase-7-plan.md#branch-8--battle-scripts-and-the-corpus) (the remaining tactical
+   script families, the first acceptance scenario on Rosigma, the named restrictions by shadow promotion, the user
+   options, a captured reference battle oracle with the representative deployments compared against it, and Phase 7
+   closure). Keep it integrated across commands, script providers, saves and UI actions.
 2. Continue adding focused executable C++ probes, compatibility matrix entries, and
    controlled benchmarks with every compatibility-sensitive slice.
 

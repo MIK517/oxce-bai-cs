@@ -10,7 +10,7 @@ public sealed partial class CampaignState
         if (!counters.TryGetValue("STR_SOLDIER", out var next))
         {
             if (ProducedCraftCounterRange("STR_SOLDIER", highest, researchCounters, ref work, out var range) is { } reason) return reason;
-            if (range.Minimum != range.Maximum) return "Craft production requires daily research identity forecasts.";
+            if (range.Minimum != range.Maximum) return ForecastLimits.RetargetingInputsUnproven;
             next = range.Maximum;
         }
         foreach (var owner in _bases)
@@ -46,8 +46,6 @@ public sealed partial class CampaignState
         work += births * (long)(template.InitialStats.Count + template.CurrentStats.Count +
             (template.TransformationBonuses?.Count ?? 0) + (template.PreviousTransformations?.Count ?? 0));
         if (work > ForecastLimits.Work) return ForecastLimits.SoldierProductionWork;
-        if (template.UnsupportedFields.Count != 0)
-            return $"Soldier production template requires state for {string.Join(", ", template.UnsupportedFields)}.";
         if (template.RandomTransformationBonuses is { } weights && template.TransformationBonusesCount > 0)
         {
             work += births * (long)weights.Count * (1L + Math.Min(weights.Count, template.TransformationBonusesCount));

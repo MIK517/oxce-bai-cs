@@ -863,6 +863,24 @@ public sealed class BattleStartTests
     }
 
     [Fact]
+    public void AMapGrenadeWithADamageBonusWrittenAsCodeGoesOffWithTheRadiusOfTheScriptsPowerWhenTheBattleIsGenerated()
+    {
+        // explodeOtherJunk reads getExplosionRadius, which runs the content's damage bonus: the hooks are installed before the generator's explosions (S5-H1).
+        const string Grenade = "- type: GRENADE\n    battleType: 4\n    weight: 1";
+        Assert.Contains(Grenade, Rules, StringComparison.Ordinal);
+        static int Radius(string rules)
+        {
+            var (campaign, _) = Requested(rules, "UFO_JUNK");
+            Started(campaign);
+            return Battle(campaign).Events.Of<BattleExploded>()[0].Radius;
+        }
+        var plain = Radius(Rules.Replace(Grenade, Grenade + "\n    power: 80\n    damageType: 3", StringComparison.Ordinal));
+        var scripted = Radius(Rules.Replace(Grenade, Grenade + "\n    power: 80\n    damageType: 3\n    damageBonus: \"set bonus 0; return bonus;\"", StringComparison.Ordinal));
+        Assert.True(plain > 1);
+        Assert.Equal(1, scripted);
+    }
+
+    [Fact]
     public void MapGrenadesPrimedToExplodeAtTheStartGoOffWhenTheBattleIsGenerated()
     {
         var (campaign, _) = Requested(Rules, "UFO_JUNK");

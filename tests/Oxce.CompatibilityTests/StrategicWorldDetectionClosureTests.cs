@@ -19,6 +19,16 @@ public sealed class StrategicWorldDetectionClosureTests
 
     private static CampaignTime HalfHour => new(1, 1, 1, 1999, 1, 29, 55);
 
+    [Fact]
+    public void TheDetectionInputBufferIsSizedByTheCatalogsLargerParser()
+    {
+        // Branch audit A-L3: the base's parser has 9 inputs (ufo, game, six ints, rules), the craft's 8; the buffer follows the catalog.
+        Assert.True(ReferenceScriptApiCatalog.Instance.TryGetParser("detectUfoFromBase", out var fromBase));
+        Assert.True(ReferenceScriptApiCatalog.Instance.TryGetParser("detectUfoFromCraft", out var fromCraft));
+        Assert.Equal((9, 8), (fromBase!.Inputs.Count, fromCraft!.Inputs.Count));
+        Assert.Equal(9, CampaignWorld.DetectionInputCount);
+    }
+
     [Theory]
     [InlineData(1970, 1, 1, 0, 0)]
     [InlineData(1999, 1, 1, 1, 10592)]
@@ -41,31 +51,24 @@ public sealed class StrategicWorldDetectionClosureTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void NullBattleLocalsPositionsAndEditableLocalsAnswerTheirNullValues(bool fromCraft) =>
+        // Branch audit X-H1: the reference runs these (a null receiver reads 0 or null, a Position is a value).
+        AssertDetectionReadScript("var ptr BattleGame battle; var ptr Tile tile; var ptre GeoscapeGame game; var ptre RandomState random; " +
+            "var Position at; var int value 9; battle.getTurn value; if neq value 0; return DETECTION_NONE 0; end; " +
+            "battle.getTile tile 1 1 0; if neq tile null; return DETECTION_NONE 0; end; tile.getSmoke value; " +
+            "game.getRandomState random; set value 50; random.randomRange value 1 5; if neq value 0; return DETECTION_NONE 0; end; " +
+            "set at 4 5 6; at.addZ -2; at.getZ value; if neq value 4; return DETECTION_NONE 0; end; " +
+            "return DETECTION_RADAR 100;", fromCraft);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void LiteralLimitRegistersBoundCountedLoops(bool fromCraft) =>
         AssertDetectionReadScript("var int count 1; var int runs; var int skipped; loop var i count; add runs 1; end; " +
             "set count 3; loop var j count; add runs 1; end; if neq runs 4; return DETECTION_NONE 0; end; " +
             "loop var k skipped; return DETECTION_NONE 0; end; return DETECTION_RADAR 100;",
             fromCraft);
 
-    [Theory]
-    [InlineData("var int count 1; add count 1; loop var i count; add detection_chance 1; end; return;")]
-    [InlineData("var int count 1; set count distance; loop var i count; add detection_chance 1; end; return;")]
-    [InlineData("loop var i distance; add detection_chance 1; end; return;")]
-    [InlineData("var int count 2000000; loop var i count; add detection_chance 1; end; return;")]
-    public void ComputedOrOversizedLoopLimitsRemainGuarded(string code)
-    {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
-            ufos:
-              - type: UFO_LOOP_GUARD
-                speedMax: 2200
-                damageMax: 50
-                scripts:
-                  detectUfoFromBase: '{{code}}'
-            """);
-        var campaign = CreateUfoTransitCampaign(content, HalfHour, "UFO_LOOP_GUARD", 2200);
-        var result = campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.Contains(Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason, LoopGuards);
-    }
 
     [Theory]
     [InlineData(false)]
@@ -160,40 +163,14 @@ public sealed class StrategicWorldDetectionClosureTests
 
     private static Dictionary<string, string> BuildLedger()
     {
-        const string Tactical = "BattleGame/Tile receiver: no detection input provides one (tactical scripting, branch 5)";
-        const string Editable = "needs an editable receiver; detection inputs are read-only";
-        const string Random = "RandomState only comes from the editable GeoscapeGame.getRandomState";
-        const string Resources = "needs loaded vanilla resource-set sizes (Mod::_soundOffset*/_surfaceOffset*), outside headless content";
-        const string Position = "Position value arithmetic: the script VM has no Position value representation (tactical scripting, branch 5)";
+        // Branch audit X-H1: the battle's game and tile, Position's arithmetic and the editable (always null) locals' bindings run since
+        // the closure (WorldNullReceiverBindings); only the bindings the reference cannot call are left.
         const string Target = "receiver is the unregistered Target base class; a Craft/Ufo pointer cannot bind to it";
         var ledger = new Dictionary<string, string>(StringComparer.Ordinal);
         void Add(string reason, string receiver, params string[] names)
         {
             foreach (var name in names) ledger[$"{name}/{receiver}"] = reason;
         }
-        Add(Tactical, "BattleGame", "BattleGame.difficultyLevel", "BattleGame.flashLongMessage", "BattleGame.flashMessage",
-            "BattleGame.getAlienItemLevel", "BattleGame.getAnimFrame", "BattleGame.getDepth", "BattleGame.getGeoscapeGame",
-            "BattleGame.getGlobalShade", "BattleGame.getItems.list", "BattleGame.getReinforcementsItemLevel", "BattleGame.getSize.getX",
-            "BattleGame.getSize.getY", "BattleGame.getSize.getZ", "BattleGame.getTag", "BattleGame.getTile", "BattleGame.getTurn",
-            "BattleGame.getTurnSide", "BattleGame.getUnits.byFaction.list", "BattleGame.getUnits.list", "BattleGame.randomChance",
-            "BattleGame.randomRange", "BattleGame.setAlienItemLevel", "BattleGame.setReinforcementsItemLevel", "BattleGame.setTag",
-            "BattleGame.tryConcealUnit");
-        Add(Tactical, "Tile", "Tile.getDistanceTile", "Tile.getDistanceVoxel", "Tile.getFire", "Tile.getFloorSpecialTileType",
-            "Tile.getObjectSpecialTileType", "Tile.getPosition.getX", "Tile.getPosition.getY", "Tile.getPosition.getZ", "Tile.getPosition",
-            "Tile.getShade", "Tile.getSmoke", "Tile.getUnit", "Tile.isDiscovered", "Tile.makeDiscovered");
-        Add(Editable, "Country", "Country.setTag");
-        Add(Editable, "Craft", "Craft.setTag");
-        Add(Editable, "GeoscapeGame", "GeoscapeGame.setTag", "GeoscapeGame.getRandomState");
-        Add(Editable, "RuleCraft", "RuleCraft.setTag");
-        Add(Editable, "RuleMod", "RuleMod.setTag");
-        Add(Editable, "RuleSkill", "RuleSkill.setTag");
-        Add(Editable, "Ufo", "Ufo.setTag");
-        Add(Random, "RandomState", "RandomState.randomChance", "RandomState.randomRange", "RandomState.randomRangeSymmetric");
-        Add(Resources, "RuleMod", "RuleMod.getSoundOffsetBattle", "RuleMod.getSoundOffsetGeo", "RuleMod.getSpriteOffsetBasebits",
-            "RuleMod.getSpriteOffsetBigobs", "RuleMod.getSpriteOffsetFloorob", "RuleMod.getSpriteOffsetHandob",
-            "RuleMod.getSpriteOffsetHit", "RuleMod.getSpriteOffsetSmoke");
-        Add(Position, "Position", "add", "sub", "mul", "muldiv", "set", "Position.addX", "Position.addY", "Position.addZ",
-            "Position.getX", "Position.getY", "Position.getZ", "Position.setX", "Position.setY", "Position.setZ");
         Add(Target, "null", "Craft.getId", "Ufo.getId");
         return ledger;
     }

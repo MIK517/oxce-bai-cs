@@ -157,13 +157,14 @@ public sealed class StrategicWorldNewbornRegionalGroundArrivalTests
     }
 
     [Fact]
-    public void NewbornLandingPolygonWorkIsBoundedBeforeMutation()
+    public void NewbornLandingPolygonWorkIsLeftToAShadow()
     {
         var polygons = string.Join("\n", Enumerable.Repeat("    - [10, 0, -10, 20, -10, 20, 10, 0, 10]", 5000));
         var content = StrategicWorldNewbornFirstArrivalTests.Content(false, groundTimer: 2, arrivalAltitude: 0,
             extraRules: "globe:\n  polygons:\n" + polygons, extraRulesAfterOverlays: true);
         Assert.Equal(5000, content.RuntimeRules.Campaign.Globe.Polygons.Count);
-        AssertTimeBlocked(CampaignState.Restore(StrategicWorldNewbornFirstArrivalTests.Snapshot(content, 17), content,
-            new SplitMix64RandomSource(17)), "Alien mission wave spawning requires world simulation.");
+        // The forecast bounds its landing queries by work and no longer refuses past the bound (S15e): a shadow plays the tick.
+        AssertWaveTickPromoted(CampaignState.Restore(StrategicWorldNewbornFirstArrivalTests.Snapshot(content, 17), content,
+            new SplitMix64RandomSource(17)));
     }
 }

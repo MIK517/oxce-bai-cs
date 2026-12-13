@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 using Oxce.Mods.Rulesets.Runtime;
@@ -129,6 +130,107 @@ public sealed class StrategicObjectiveBaseSpawnTests
         }
     }
 
+    [Theory]
+    [InlineData("STR_UFO")]
+    [InlineData("STR_BASE")]
+    [InlineData("STR_WAY_POINT")]
+    [InlineData("STR_ALIEN_TERROR")]
+    public void ABaseMarkerThatIsAnotherKindOfTargetsTypeNameIsADecidedRefusal(string marker)
+    {
+        // Craft::load reads a saved destination of that type as a UFO, a base or a waypoint, or renames it (ADR 0045, S16a).
+        var content = LoadWorld(marker: marker);
+        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
+            "Base objective uses an unsupported marker namespace.");
+    }
+
+    [Fact]
+    public void AnEmptyBaseMarkerDrawsFromTheEmptyIdCounterAndReloads()
+    {
+        // SavedGame::getId("") is a key like another: the base takes 1 and the counter 2 (S16c).
+        var content = LoadWorld(marker: "\"\"");
+        var campaign = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(1, Assert.Single(campaign.Capture().World.AlienBases).Id);
+        Assert.Equal(2, campaign.Capture().NextIds[""]);
+        Reload(content, campaign, 17, "objective-base-empty-marker.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_UFO_UNIQUE")]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("ALIEN_MISSIONS")]
+    public void ABaseMarkerSharingAnIdCounterWithUfosOrMissionsRunsOnAShadowAndReloads(string marker)
+    {
+        // The reference draws the base's ID from the shared counter; the forecast reserves it apart, so the tick is marked,
+        // a shadow plays it and the allocation checks the identity it drew (S16b).
+        var content = LoadWorld(marker: marker);
+        var campaign = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var alienBase = Assert.Single(campaign.Capture().World.AlienBases);
+        Assert.Equal(1, alienBase.Id);
+        Assert.Equal(2, campaign.Capture().NextIds[marker]);
+        Reload(content, campaign, 17, "objective-base-shared-counter.sav");
+    }
+
+    [Theory]
+    [InlineData("STR_LANDING_SITE")]
+    [InlineData("STR_CRASH_SITE")]
+    [InlineData("STR_UFO_UNIQUE")]
+    public void ABaseWhoseDrawnIdentityIsHeldByASavedUfoIsBornAndTheUfoKeepsItsNumber(string marker)
+    {
+        var content = LoadWorld(marker: marker);
+        var initial = Initial(content);
+        var ufo = new UfoSnapshot(marker == "STR_UFO_UNIQUE" ? 1 : 9, "UFO_SCOUT", 5, "TRAJ_PATROL", 0, 1.0, 1.0,
+            UfoStatus.Flying, WorldAltitudes.High)
+        {
+            Id = 5,
+            LandId = marker == "STR_LANDING_SITE" ? 1 : 0,
+            CrashId = marker == "STR_CRASH_SITE" ? 1 : 0,
+        };
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions = [.. initial.World.Missions, new AlienMissionSnapshot(5, "FINAL_BASE", "OBJECTIVE_REGION", "RACE_B", 1, 1, 100000, 1, -1)],
+                Ufos = [ufo],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal(1, Assert.Single(after.World.AlienBases).Id);
+        Assert.Equal(ufo.UniqueId, Assert.Single(after.World.Ufos).UniqueId);
+        Reload(content, campaign, 17, "objective-base-held-ufo-number.sav");
+    }
+
+    [Fact]
+    public void ABaseWhoseMissionCounterIdIsHeldByASavedMissionIsRefusedWhereItIsBorn()
+    {
+        // The base draws its id from the missions' counter; a saved mission already holds the next one (the mission
+        // FINAL_BASE has id 4), which AlienMission::load would bind to the first match: the shadow's allocation refuses it.
+        var content = LoadWorld(marker: "ALIEN_MISSIONS");
+        var campaign = CampaignState.Restore(Initial(content).WithNextId("ALIEN_MISSIONS", 4), content,
+            new SplitMix64RandomSource(17));
+        AssertTimeBlocked(campaign, "A new alien mission id 4 is already held by another mission.");
+    }
+
+    [Fact]
+    public void ABaseAreaPastThePoleIsBoundedByTheGlobeAndTheBaseIsBornFolded()
+    {
+        // The area's latitudes run from 85 to 100 degrees; Target's setters fold the part past the pole, so the base can be
+        // anywhere the other side of the meridian: the forecast bounds it by the globe instead of refusing (S16a).
+        var content = LoadWorld(polar: true);
+        var initial = Initial(content);
+        var campaign = CampaignState.Restore(initial, content, new FixedUnitRandom(0.75));
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        var alienBase = Assert.Single(after.World.AlienBases);
+        // The zone's longitudes run from 8 to 12 degrees and every draw is three quarters of the way: 11 and 96.25.
+        AssertFoldedPastThePole(alienBase.Longitude, alienBase.Latitude, 11, 96.25);
+        Reload(content, campaign, 17, "objective-base-past-the-pole.sav");
+    }
+
     [Fact]
     public void ImmediateChainsCompleteOnceAndComposedMissionsReserveIdsAndScores()
     {
@@ -175,9 +277,6 @@ public sealed class StrategicObjectiveBaseSpawnTests
         content = LoadWorld("zero");
         AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
             "Base objective texture weights select an unavailable deployment.");
-        content = LoadWorld(marker: "\"\"");
-        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Base objective uses an unsupported marker namespace.");
         // SavedGame::getId keys are external names: a whitespace marker is its own namespace.
         content = LoadWorld(marker: "\" \"");
         var whitespace = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
@@ -325,6 +424,82 @@ public sealed class StrategicObjectiveBaseSpawnTests
     }
 
     [Fact]
+    public void LandingBaseAfterAnExpiryDecreaseDrawsBelowTheNewbornBasesOnAShadow()
+    {
+        // The landing base draws 10; the expiring site decreases the counter (three decreaseCounter fields) and the final wave's
+        // two births draw 8 and 9, below it. The forecast cannot follow the order of births and decreases, so the tick is
+        // marked and the allocation's check finds no collision (S16c).
+        var content = LoadWorld(landing: true, zone: 0, decreased: "OBJECTIVE_BASE");
+        var initial = LandingInitial(content) with { Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55) };
+        initial = initial.WithNextId("OBJECTIVE_BASE", 10) with
+        {
+            World = initial.World with
+            {
+                Ufos = [initial.World.Ufos[0], initial.World.Ufos[0] with { UniqueId = 10 }],
+                Missions = [initial.World.Missions[0] with { LiveUfos = 2 },
+                    new(5, "FINAL_BASE_NO_OBJECT", "OBJECTIVE_REGION", "RACE_A", 0, 0, 0, 0, -1)],
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SCOUT", "COUNTER_SITE", "RACE_A", 0.2, 0.1, 0) { Detected = true }],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal("10,8,9", string.Join(",", after.World.AlienBases.Select(value => value.Id)));
+        Assert.Equal(10, after.NextIds["OBJECTIVE_BASE"]);
+        Reload(content, campaign, 17, "landing-base-after-decrease.sav");
+    }
+
+    [Fact]
+    public void LandingBaseWhoseDrawRepeatsANewbornBaseIsRefused()
+    {
+        // One decrease fewer than the fixture above: the counter after the landing base (11) falls to 9, so the final wave's
+        // second birth would draw 10, the landing base's identity. The forecast window sees the landing base as a saved one on
+        // the shadow and refuses before the allocation does (S16c, ADR 0045).
+        var content = LoadWorld(landing: true, zone: 0, decreased: "OBJECTIVE_BASE", decreaseAll: false);
+        var initial = LandingInitial(content) with { Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55) };
+        initial = initial.WithNextId("OBJECTIVE_BASE", 10) with
+        {
+            World = initial.World with
+            {
+                Ufos = [initial.World.Ufos[0], initial.World.Ufos[0] with { UniqueId = 10 }],
+                Missions = [initial.World.Missions[0] with { LiveUfos = 2 },
+                    new(5, "FINAL_BASE_NO_OBJECT", "OBJECTIVE_REGION", "RACE_A", 0, 0, 0, 0, -1)],
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SCOUT", "COUNTER_SITE", "RACE_A", 0.2, 0.1, 0) { Detected = true }],
+            },
+        };
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
+            "Base objective IDs are exhausted or collide.");
+    }
+
+    [Fact]
+    public void LandingBaseAfterAnExpiryDecreaseDrawsBelowAProducedCraftOnAShadow()
+    {
+        // The production draws the craft 10, the expiring site decreases the counter and the landing base draws 8 (S16c).
+        var content = LoadWorld(marker: "SHIP", landing: true, zone: 0, decreased: "SHIP");
+        var initial = LandingInitial(content);
+        var owner = initial.Bases[0];
+        initial = initial.WithNextId("SHIP", 10) with
+        {
+            Time = new CampaignTime(1, 1, 1, 1999, 1, 59, 55),
+            Bases = [owner with
+            {
+                Facilities = [.. owner.Facilities, new("BASE_MARKER_WORKSHOP", 5, 5, 0, 0, false, false, false)],
+                Productions = [new("BASE_MARKER_CRAFT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
+            }],
+            World = initial.World with
+            {
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SCOUT", "COUNTER_SITE", "RACE_A", 0.2, 0.1, 0) { Detected = true }],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        AssertWaveTickPromoted(campaign);
+        var after = campaign.Capture();
+        Assert.Equal("1,10/8/9", string.Join(",", after.Bases[0].Crafts.Where(craft => craft.RuleId == "SHIP").Select(craft => craft.Id)) + "/" +
+            string.Join(",", after.World.AlienBases.Select(value => value.Id)) + "/" + after.NextIds["SHIP"]);
+        Reload(content, campaign, 17, "landing-base-below-produced-craft.sav");
+    }
+
+    [Fact]
     public void LandingCounterForecastWorkIsBoundedAcrossExpiringSitesAndManyBirths()
     {
         var content = LoadWorld(landing: true, zone: 0);
@@ -422,6 +597,86 @@ public sealed class StrategicObjectiveBaseSpawnTests
     }
 
     [Fact]
+    public void ANewBaseWhoseHuntingMissionHasNoWavesIsADecidedRefusal()
+    {
+        // RuleAlienMission::getWave(0) reads past the end of an empty list when AlienMission::start runs: ADR 0045 (S16d).
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = LoadWorld(hunting: true, regional: true, huntingMission: "NEW_BASE_ZERO_WAVES");
+        var initial = Initial(content).WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Takeoff = 0,
+                Destination = null,
+                Speed = 0,
+                Fuel = 100,
+                Damage = 0,
+                Longitude = Degrees(8),
+                Latitude = Degrees(2),
+                LowFuel = false,
+                MissionComplete = false,
+            },
+        });
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
+            "New base objective hunting requires creation-tick mission forecasts.");
+        // The same world with a mission that has waves is born and hunts (the control).
+        var control = CampaignState.Restore(initial, LoadWorld(hunting: true, regional: true), new SplitMix64RandomSource(17));
+        AdvanceUnblocked(control, 1);
+        Assert.Single(control.Capture().World.Missions);
+    }
+
+    [Fact]
+    public void ANewBaseBornPastThePoleIsHuntedFromTheFoldedSourceRegions()
+    {
+        // The source area runs from 85 to 100 degrees of latitude, so the base is born folded over the pole (S16e): the hunting
+        // proof locates its region among the folded images instead of refusing the area.
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = LoadWorld(hunting: true, polar: true, extra: "crafts:\n  - type: SHIP\n    fuelMax: 100000\n");
+        var initial = Initial(content).WithNextId("ALIEN_MISSIONS", 5);
+        initial = initial.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Takeoff = 0,
+                Destination = null,
+                Speed = 0,
+                Fuel = 100000,
+                Damage = 0,
+                Longitude = Degrees(191),
+                Latitude = Degrees(84),
+                LowFuel = false,
+                MissionComplete = false,
+            },
+        });
+        var campaign = CampaignState.Restore(initial, content, new FixedUnitRandom(0.75));
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        var alienBase = Assert.Single(after.World.AlienBases);
+        AssertFoldedPastThePole(alienBase.Longitude, alienBase.Latitude, 11, 96.25);
+        var hunt = Assert.Single(after.World.Missions);
+        Assert.Equal("MISSION_SCOUT", hunt.RuleId);
+        Assert.NotNull(hunt.AlienBase);
+        Assert.Equal(0, alienBase.MinutesSinceLastHuntMissionGeneration);
+        Reload(content, campaign, 17, "new-base-hunt-past-the-pole.sav");
+    }
+
+    [Fact]
+    public void ASourceAreaPastASecondFoldIsARefusedSourceBound()
+    {
+        var content = LoadWorld(hunting: true, polar: true);
+        var rules = content.RuntimeRules;
+        var wide = new MissionArea(0, 1, -0.1, 1.6 * Math.PI, 0, "");
+        long work = 0;
+        Assert.Equal("New base hunting requires normalized source-region bounds.",
+            Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(wide, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
+        var far = new MissionArea(2e16, 2e16 + 1, 0, 0.1, 0, "");
+        Assert.Equal("New base hunting requires normalized source-region bounds.",
+            Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(far, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
+    }
+
+    [Fact]
     public void NegativeLandingBaseTimerIsRejectedBeforeCreatingUnreloadableState()
     {
         var content = LoadWorld(landing: true, zone: 0, hunting: true, huntTimer: -1);
@@ -469,7 +724,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
     }
 
     [Fact]
-    public void NewbornHuntingExecutesFiniteNoObjectChainsButKeepsSupplySourceGuard()
+    public void NewbornHuntingExecutesFiniteNoObjectChainsAndRunsSupplyWavesOnAShadow()
     {
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
         TestFixtures.LoadVerifiedManifest("strategic-wave-chain");
@@ -501,8 +756,44 @@ public sealed class StrategicObjectiveBaseSpawnTests
         AdvanceUnblocked(campaign, 1);
         Assert.Equal(hunt, Assert.Single(campaign.Capture().World.Missions));
         content = LoadWorld(hunting: true, regional: true, huntingMission: "NEW_BASE_SUPPLY");
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "New base hunting supply waves require a live source forecast.");
+        // The newborn base is the live source of an immediate supply wave: the forecast cannot follow it, a shadow runs it (S16d).
+        AssertWaveTickPromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
+    }
+
+    [Fact]
+    public void NewbornHuntingSpawnsAnImmediateScoutWaveOnAShadow()
+    {
+        TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
+        var content = LoadWorld(hunting: true, regional: true, huntingMission: "NEW_BASE_SCOUT");
+        var initial = Initial(content).WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Takeoff = 0,
+                Destination = null,
+                Speed = 0,
+                Fuel = 100,
+                Damage = 0,
+                Longitude = Degrees(8),
+                Latitude = Degrees(2),
+                LowFuel = false,
+                MissionComplete = false,
+            },
+        });
+        // The newborn base is the source of a hunting mission whose first wave is a UFO the forecast does not follow: a shadow runs
+        // it (S17a). A zero timer gives a zero countdown, so the scout is born in the creation tick.
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            AssertWaveTickPromoted(campaign);
+            var after = campaign.Capture();
+            var hunt = Assert.Single(after.World.Missions, mission => mission.RuleId == "NEW_BASE_SCOUT");
+            Assert.NotNull(hunt.AlienBase);
+            Assert.Equal(hunt.Id, Assert.Single(after.World.Ufos).MissionId);
+            Assert.Equal(1, hunt.LiveUfos);
+            Reload(content, campaign, seed, "new-base-immediate-scout.sav");
+        }
     }
 
     [Fact]
@@ -539,7 +830,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
                 var launches = row[6].GetString() == "STR_OUT" && (!incoming || row[1].GetInt32() < 100);
                 if (launches)
                 {
-                    AssertTimeBlocked(campaign, "New base hunting supply waves require a live source forecast.");
+                    AssertWaveTickPromoted(campaign);
                     continue;
                 }
                 AdvanceUnblocked(campaign, 1);
@@ -617,7 +908,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
                 Productions = [new("CONSUME_OBJECTIVE_ESCORT", 1, 0, 2, false, false, false, new Dictionary<string, int>())] }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "objective-escort-before.sav");
-        if (!consumed) AssertTimeBlocked(campaign, "New base hunting supply waves require a live source forecast.");
+        if (!consumed) AssertWaveTickPromoted(campaign);
         else
         {
             using var deleted = TestFixtures.ReadVerifiedExpected("strategic-hunting");
@@ -666,7 +957,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "zero-objective-before.sav");
             if (chance != 0)
             {
-                AssertTimeBlocked(campaign, "UFO retargeting requires production fuel-stock forecasts.");
+                AssertTimePromoted(campaign, static snapshot => snapshot with { World = WorldSnapshot.Empty });
                 continue;
             }
             var control = CampaignState.Restore(initial with { World = WorldSnapshot.Empty }, content, new SplitMix64RandomSource(17));
@@ -713,7 +1004,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
 
     private static RuntimeContent LoadWorld(string kind = "EXPLICIT", int chance = 0,
         bool allow = true, bool ufo = false, bool chain = false, string marker = "OBJECTIVE_BASE", int zone = 1, bool landing = false,
-        bool objectiveFlag = false, bool landingFlag = true, bool hunting = false, int huntTimer = 90, bool regional = false, string huntingMission = "MISSION_SCOUT", string extra = "", int huntingChance = 100, string extraManufacture = "")
+        bool objectiveFlag = false, bool landingFlag = true, bool hunting = false, int huntTimer = 90, bool regional = false, string huntingMission = "MISSION_SCOUT", string extra = "", int huntingChance = 100, string extraManufacture = "", bool polar = false, string decreased = "OTHER_COUNTER", bool decreaseAll = true)
     {
         var table = kind switch
         {
@@ -731,10 +1022,10 @@ public sealed class StrategicObjectiveBaseSpawnTests
             allowAlienBasesOnWrongTextures: {{{allow.ToString().ToLowerInvariant()}}}
             regions:
               - type: OBJECTIVE_REGION
-                areas: [[0, 30, -20, 20]]
+                areas: {{{(polar ? "[[0, 360, -90, 90]]" : "[[0, 30, -20, 20]]")}}}
                 missionZones:
                   - [[10, 10, 8, 8]]
-                  - {{{(regional ? "[[7, 9, 1, 3, 110]]" : "[[8, 8, 2, 2, 110], [12, 12, -2, -2, 110]]")}}}
+                  - {{{(polar ? "[[8, 12, 85, 100, 110]]" : regional ? "[[7, 9, 1, 3, 110]]" : "[[8, 8, 2, 2, 110], [12, 12, -2, -2, 110]]")}}}
             globe:
               textures:
                 - {id: 110, deployments: {{{table}}}}
@@ -749,9 +1040,9 @@ public sealed class StrategicObjectiveBaseSpawnTests
                 counterDespawn: OTHER_COUNTER
                 counterFailure: OTHER_COUNTER
                 counterAll: OTHER_COUNTER
-                decreaseCounterDespawn: OTHER_COUNTER
-                decreaseCounterFailure: OTHER_COUNTER
-                decreaseCounterAll: OTHER_COUNTER
+                decreaseCounterDespawn: {{{decreased}}}
+                decreaseCounterFailure: {{{decreased}}}
+                {{{(decreaseAll ? "decreaseCounterAll: " + decreased : "")}}}
               - {type: {{{explicitType}}}, markerName: {{{marker}}}, fakeUnderwaterSpawnChance: {{{chance}}}}
               - {type: TEXTURE, fakeUnderwaterSpawnChance: {{{chance}}}}
               - {type: Z_UNUSED, fakeUnderwaterSpawnChance: {{{chance}}}}
@@ -776,6 +1067,12 @@ public sealed class StrategicObjectiveBaseSpawnTests
               - type: NEW_BASE_NO_OBJECT
                 objective: 0
                 waves: [{count: 3, trajectory: TRAJ_PATROL, timer: 0}, {count: 1, trajectory: TRAJ_PATROL, timer: 60}]
+              - type: NEW_BASE_SCOUT
+                objective: 0
+                waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 0}]
+              - type: NEW_BASE_ZERO_WAVES
+                objective: 0
+                waves: []
               - type: NEW_BASE_SUPPLY
                 objective: 5
                 waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 0, objective: true}]

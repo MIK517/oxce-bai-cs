@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
@@ -48,6 +49,14 @@ internal sealed partial class BattleState
     }
 
     internal RuntimeBattleArmor ArmorOf(BattleUnit unit) => ArmorOf(RequiredRules, unit);
+
+    /// <summary>A bonus of the unit's armor (<c>Armor::getPsiDefence</c> and the like) for the unit: <paramref name="bonus"/> is the armor's own, <paramref name="external"/> the recovery its soldier's bonuses summed.</summary>
+    internal int ArmorBonus(BattleStatBonusKind kind, BattleUnit unit, RuleStatBonus bonus, int external = 0) =>
+        Hooks.StatBonus(this, kind, unit.Armor!.Type, bonus, new BattleBonusContext(unit), external);
+
+    /// <summary>A recovery of a soldier bonus (<c>RuleSoldierBonus::getTimeRecovery</c> and the like) for the unit.</summary>
+    internal int SoldierBonusRecovery(BattleStatBonusKind kind, BattleUnit unit, string bonusName, RuleStatBonus bonus) =>
+        Hooks.StatBonus(this, kind, bonusName, bonus, new BattleBonusContext(unit), 0);
 
     private RuntimeItemRule ItemRuleOf(string itemType) =>
         RequiredRules.Items.TryGet(itemType, out var handle) ? RequiredRules.Items[handle].Value

@@ -8,9 +8,17 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// A geoscape soldier as a script sees it (<c>const Soldier*</c>): the soldier the battle's campaign link resolves from a unit's <c>SoldierId</c>
-/// (its type and personal state) and the soldier type's rule.
+/// (its type and personal state) and the soldier type's rule. One object per soldier, whose <see cref="Soldier"/> follows the campaign's state (a write through it, or a read
+/// of the soldier from a unit, refreshes it), so a pointer a script holds sees its own writes.
 /// </summary>
-internal sealed record BattleScriptSoldier(int Id, BattleSoldier Soldier, RuntimeSoldierRule? Rule);
+internal sealed class BattleScriptSoldier(int id, BattleSoldier soldier, RuntimeSoldierRule? rule)
+{
+    public int Id { get; } = id;
+
+    public BattleSoldier Soldier { get; set; } = soldier;
+
+    public RuntimeSoldierRule? Rule { get; } = rule;
+}
 
 internal sealed partial class BattleScriptHost
 {
@@ -22,7 +30,11 @@ internal sealed partial class BattleScriptHost
     {
         if (unit.SoldierId is not { } id || Battle.CampaignLink?.SoldierOf(id) is not { } soldier) return null;
         // One object per soldier, so two reads of it compare equal in a script (`eq` on pointers is identity).
-        if (_soldiers.TryGetValue(id, out var known) && known.Soldier.Equals(soldier)) return known;
+        if (_soldiers.TryGetValue(id, out var known) && known.Soldier.SoldierType == soldier.SoldierType)
+        {
+            known.Soldier = soldier;
+            return known;
+        }
         return _soldiers[id] = new BattleScriptSoldier(id, soldier, Rules.Soldiers.TryGet(soldier.SoldierType, out var handle) ? Rules.Soldiers[handle].Value : null);
     }
 
@@ -136,7 +148,7 @@ internal static partial class BattleScriptBindings
             case "RuleMod.getRuleInventoryBackpack":
             case "RuleMod.getRuleInventoryBelt":
             case "RuleMod.getRuleInventoryGround":
-                args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null : rules.Inventories.GetRequiredValue(WorldDetectionReferenceForecast.InventoryRole(name)!));
+                args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null : rules.Inventories.GetRequiredValue(CampaignWorld.DetectionInventoryRole(name)!));
                 break;
             case "RuleMod.getRuleInventory":
                 args[1] = ScriptRuntimeValue.FromReference(receiver is null ? null : Lookup(rules.Inventories, args[2].Text));
@@ -195,7 +207,13 @@ internal static partial class BattleScriptBindings
         Int<BattleScriptSoldier>("GeoscapeSoldier.getWoundRecovery", (_, s, _) => Truncate(Math.Ceiling(s.Soldier.Personal.Recovery)));
         Ref<BattleScriptSoldier>("GeoscapeSoldier.getRuleSoldier", (_, s, _) => s.Rule);
         foreach (var (name, key) in SoldierStatKeys)
+        {
             Int<BattleScriptSoldier>("GeoscapeSoldier.Stats.get" + name, (_, s, _) => s.Soldier.Personal.CurrentStats.GetValueOrDefault(key));
+            // The soldier bonus's own stats (applySoldierBonuses' soldier_bonus).
+            Int<RuntimeSoldierBonusRule>("RuleSoldierBonus.Stats.get" + name, (_, bonus, _) => bonus.Stats.GetValueOrDefault(key));
+            // The growth a returning soldier's statistics had (returnFromMissionUnit's statChange and statPrevious).
+            Int<BattleScriptStatAdjustment>("StatAdjustment.get" + name, (_, adjustment, _) => adjustment.Get(key));
+        }
 
         // A unit's soldier, rule and look: null, null and 0 for a unit that is no soldier.
         Ref<BattleUnit>("BattleUnit.getGeoscapeSoldier", (h, u, _) => h.Soldier(u));

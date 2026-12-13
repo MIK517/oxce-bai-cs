@@ -35,6 +35,9 @@ internal sealed class BattleAimAction(BattleUnit actor, BattleActionType type, B
     /// <summary>The force fire flag: <c>Options::forceFire</c> (on) with Ctrl held, as the command carries it.</summary>
     public bool ForceFire { get; set; }
 
+    /// <summary>Ctrl as <c>SavedBattleGame::isCtrlPressed(true)</c> reads it, whether or not <c>Options::forceFire</c> lets it force the fire: the realistic accuracy's protection and missing trajectory read it raw.</summary>
+    public bool CtrlPressed { get; set; }
+
     /// <summary><c>BattlescapeGame::getPanicHandled</c>: false while a berserk or panicked unit acts (its shots are less accurate and aim at the tile's centre).</summary>
     public bool PanicHandled { get; set; } = true;
 }

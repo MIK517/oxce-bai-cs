@@ -28,7 +28,6 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     {
         ArgumentNullException.ThrowIfNull(registry);
         registry.Query<ICampaignWorldQuery>(this);
-        registry.Operation<ICampaignWorldActivityPreflight>(this);
         registry.Operation<ICampaignMissionResearchInterruption>(this);
         registry.Capture(CaptureWorldState);
         registry.Restore(Restore);
@@ -39,6 +38,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
         RegisterMissionOperations(registry);
+        RegisterMarkerIdentities(registry);
+        RegisterSiteResearchMark(registry);
         RegisterUfoDetection(registry);
         RegisterSiteOperations(registry);
         RegisterAlienBaseOperations(registry);
@@ -58,10 +59,13 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     internal AlienStrategyState Strategy => _strategy;
 
     /// <summary>
-    /// State that saves drop, for a staged preflight's shadow copy (ADR 0035): open and pending interceptions with
-    /// their UFOs and wait messages, the landing queue and its numbering, the request hand-off flag and ignored
-    /// contacts. Interceptions are shared, not cloned: only five-second handlers and dogfight steps change them, and
-    /// a shadow runs neither. The base-attack notices are set and taken within one five-second handler. Loading also
+    /// State that saves drop, for a shadow copy (ADR 0035) and for a promoted tick's adoption, which runs it from the
+    /// shadow to the campaign: open and pending interceptions with their UFOs and wait messages, the landing queue and
+    /// its numbering and ignored contacts (the request hand-off flag is captured) and the base-defense window. Interceptions
+    /// are copied with their crafts and UFOs and bound to the target (<see cref="CopyInterceptionsTo"/>), so a promoted tick's
+    /// five-second levels step the shadow's windows only and the campaign takes them over when it adopts the tick. The window parks its UFO without
+    /// a destination, which the shadow's validation allows for that UFO and the live record carries over.
+    /// The base-attack notices are set and taken within one five-second handler. Loading also
     /// turns live destinations into what a save can hold (a UFO following a site gets an anonymous waypoint, see
     /// <see cref="NormalizeDestinations"/>), so the shadow takes the live UFO records and craft destinations; both
     /// are immutable records.
@@ -81,13 +85,15 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 if (copy.Logistics is { } logistics && live.Logistics?.Destination != logistics.Destination)
                     shadowBases[baseIndex].Crafts[craftIndex] = copy with { Logistics = logistics with { Destination = live.Logistics!.Destination } };
             }
-        shadow._interceptions.AddRange(_interceptions);
-        shadow._pendingInterceptions.AddRange(_pendingInterceptions);
-        foreach (var pair in _pendingInterceptionErrors) shadow._pendingInterceptionErrors.Add(pair.Key, pair.Value);
-        foreach (var pair in _interceptionUfos) shadow._interceptionUfos[pair.Key] = pair.Value;
+        // The target is made equal to this state, so a promoted tick's adoption (shadow to real) can reuse it.
+        CopyInterceptionsTo(shadow);
+        shadow._landings.Clear();
         shadow._landings.AddRange(_landings);
         shadow._nextLanding = _nextLanding;
+        shadow._ignoredUfoContacts.Clear();
         shadow._ignoredUfoContacts.UnionWith(_ignoredUfoContacts);
+        // The window is not saved; a promoted tick that opened it hands it over with the parked UFO (S15e).
+        shadow._baseDefense = _baseDefense;
     }
 
     internal IReadOnlyList<AlienMissionSnapshot> Missions => _missions;
@@ -164,6 +170,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         return new CampaignWorldOverview(CampaignSnapshot.ReadOnly(targets), _missions.Count, _events.Count)
         {
             GlobeSeasons = campaign.Options.GlobeSeasons,
+            CanTransferCraftsWhileAirborne = campaign.Options.CanTransferCraftsWhileAirborne,
             CountryIds = CampaignSnapshot.ReadOnly(campaign.CountryStates.Select(country =>
                 campaign.Content.RuntimeRules.Countries.GetExternalId(country.Rule))),
             RegionIds = CampaignSnapshot.ReadOnly(campaign.RegionStates.Select(region =>
@@ -188,6 +195,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 {
                     RadarRange = CraftRadarRange(craft),
                     DispatchUnavailable = dispatchReason is null ? null : WorldCommandReasons.For(dispatchReason),
+                    PilotsAboard = PilotsReason(owner, craft) is null,
                     PatrolRecallUnavailable = airborneReason is null ? null : WorldCommandReasons.For(airborneReason),
                     CanFlyFinalMission = FinalMissionReason(owner, craft) is null,
                     HasUnits = state is not null && CraftHasUnits(owner, craft, state),
@@ -265,8 +273,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         var rules = campaign.Content.RuntimeRules;
         if (!rules.Ufos.TryGet(ufo.RuleId, out var handle)) return 0;
         var rule = rules.Ufos[handle].Value;
-        var race = FindMission(ufo.MissionId)?.Race ?? string.Empty;
-        return (int)Math.Clamp((long)rule.Stats.RadarRange + rule.RaceBonus(race).RadarRange, 0, int.MaxValue);
+        return (int)Math.Clamp((long)rule.Stats.RadarRange + UfoRaceBonus(rule, ufo).RadarRange, 0, int.MaxValue);
     }
 
     private CampaignSnapshot CaptureWorldState(CampaignSnapshot snapshot) => snapshot with
@@ -501,7 +508,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             if (ufo.SecondsRemaining < 0 || ufo.Damage < 0)
                 throw new InvalidDataException("UFO counters cannot be negative.");
             ValidateReference(ufo.Destination, "UFO destination");
-            if (ufo.Destination is null) throw new InvalidDataException("A UFO must have a destination.");
+            if (ufo.Destination is null && !(_baseDefense is { } window && window.UfoUniqueId == ufo.UniqueId))
+                throw new InvalidDataException("A UFO must have a destination.");
         }
 
         var linkedSiteUfos = new HashSet<int>();
@@ -597,7 +605,11 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         if (reference.Id <= 0 && reference.Kind is not (WorldTargetKind.Base or WorldTargetKind.Waypoint) &&
             !(reference.Kind == WorldTargetKind.Ufo && reference.Id == 0 && reference.UniqueId > 0))
             throw new InvalidDataException($"A {what} must reference a positive identity.");
-        ValidatePosition(reference.Position, what);
+        // A craft's position is whatever the save recorded (Target::load does not normalize it), and a destination that
+        // follows the craft resolves to it; the reference flies to it as it stands (S15e).
+        if (reference.Kind != WorldTargetKind.Craft) ValidatePosition(reference.Position, what);
+        else if (!double.IsFinite(reference.Position.Longitude) || !double.IsFinite(reference.Position.Latitude))
+            throw new InvalidDataException($"A {what} position is not finite.");
     }
 
     /// <summary>The reason live world state blocks time until its handlers exist.</summary>

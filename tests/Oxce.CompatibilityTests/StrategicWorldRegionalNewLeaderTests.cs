@@ -102,7 +102,7 @@ public sealed class StrategicWorldRegionalNewLeaderTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             if (close)
             {
-                AssertTimeBlocked(campaign, "Loaded idle escorts require same-tick newborn craft pursuit forecasts.");
+                AssertPromotedInterceptionStarts(campaign);
                 continue;
             }
             AdvanceUnblocked(campaign, 1);
@@ -124,7 +124,7 @@ public sealed class StrategicWorldRegionalNewLeaderTests
     }
 
     [Fact]
-    public void OptionalDailyInterruptionCannotProveGuaranteedPointLeaderAttachment()
+    public void OptionalDailyInterruptionLeavesTheLeaderAttachmentToAShadow()
     {
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-generation");
         var content = StrategicWorldNewbornFirstArrivalTests.Content(false, interrupt: "BONUS", extraRules: """
@@ -144,8 +144,7 @@ public sealed class StrategicWorldRegionalNewLeaderTests
                 Missions = [initial.World.Missions[0] with { RegionId = "REGION" }],
             },
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Loaded idle escorts require same-tick newborn waypoint forecasts.");
+        AssertWaveTickPromoted(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
     }
 
     internal static RuntimeContent Content(bool multiple = false, string extraRules = "") =>

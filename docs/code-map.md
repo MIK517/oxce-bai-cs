@@ -12,22 +12,22 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | Project | Files | References |
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
-| [Oxce.App](#oxceapp) | 3 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
-| [Oxce.Core](#oxcecore) | 8 | - |
+| [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
+| [Oxce.Core](#oxcecore) | 15 | - |
 | [Oxce.Engine](#oxceengine) | 49 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
-| [Oxce.Formats](#oxceformats) | 35 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 337 | Core, Mods, Scripting |
+| [Oxce.Formats](#oxceformats) | 36 | Core |
+| [Oxce.Gameplay](#oxcegameplay) | 346 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 414 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 450 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 118 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 120 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -61,14 +61,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.App
 
-`src/Oxce.App` - 3 files. No public API; top-level types:
+`src/Oxce.App` - 4 files. No public API; top-level types:
 
+- `AppUserFolder` (internal class) [AppUserFolder.cs](../src/Oxce.App/AppUserFolder.cs) - The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.
 - `CampaignSdlCommand` (internal class) [CampaignSdlCommand.cs](../src/Oxce.App/CampaignSdlCommand.cs)
 - `CampaignUiAssets` (internal record) [CampaignUiAssets.cs](../src/Oxce.App/CampaignUiAssets.cs)
 
 ## Oxce.Core
 
-`src/Oxce.Core` - 8 files.
+`src/Oxce.Core` - 15 files.
 
 ### `Oxce.Core`
 
@@ -97,6 +98,25 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Core.Graphics`
 
 - `Rgba32` (record struct) [Rgba32.cs](../src/Oxce.Core/Graphics/Rgba32.cs)
+
+### `Oxce.Core.Options`
+
+- `IUserOptionsStore` (interface) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - Where the user's options persist.
+- `InMemoryUserOptionsStore` (class) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - A store that keeps its options in memory and counts its saves.
+- `ModUserOptions` (class) [ModUserOptions.cs](../src/Oxce.Core/Options/ModUserOptions.cs) - What the loaded mods do to the user's options once the content has loaded (`Mod::loadAll`, `Mod.cpp:2443-2479`): the recommended options...
+- `IUserFolderFileSystem` (interface) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The file system questions the user folder's resolution asks, so that a test can answer them without touching a real folder (ADR 0046).
+- `UserFolderPlatform` (enum) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The operating system family the user folder's candidates follow.
+- `UserFolderEnvironment` (record) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The places the candidates are built from: the application's folder, the platform's per-user data folder and the home folder.
+- `UserFolderSource` (enum) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - Why a folder was chosen.
+- `UserFolderChoice` (record) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The resolved user folder, which holds `options.cfg` and the saves, and why it was chosen.
+- `UserFolderUnavailableException` (class) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - No candidate folder could be created and written, or the one a launch argument forced could not.
+- `UserFolderResolver` (class) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - Where `options.cfg` and the other dynamic user files live, chosen at launch (maintainer decision, 2026-12-08; ADR 0046).
+- `UserOptionCatalog` (class) [UserOptionCatalog.Entries.cs](../src/Oxce.Core/Options/UserOptionCatalog.Entries.cs)
+- `UserOptionCatalog` (class) [UserOptionCatalog.cs](../src/Oxce.Core/Options/UserOptionCatalog.cs) - The catalog of user options the port holds: every option the reference registers (the table of `UserOptionCatalog.Entries.cs`, checked ag...
+- `UserOptionType` (enum) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - The value type of a user option (`OptionType`, `OptionInfo.h:28`).
+- `UserOptionOwner` (enum) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - The part of the program that owns a user option (`OptionOwner`); the reference's forks add their own.
+- `UserOptionInfo` (record) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - One user option of the catalog: the key it is saved under, its type, its default as text, and the language ids of its category and descri...
+- `UserOptions` (class) [UserOptions.cs](../src/Oxce.Core/Options/UserOptions.cs) - The user's options: one text value for every option of `UserOptionCatalog`, and the saved entries the catalog does not know, kept so that...
 
 ### `Oxce.Core.Random`
 
@@ -281,7 +301,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Formats
 
-`src/Oxce.Formats` - 35 files.
+`src/Oxce.Formats` - 36 files.
 
 ### `Oxce.Formats`
 
@@ -348,6 +368,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Formats.Yaml`
 
+- `UserOptionsFile` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The saved form of `UserOptions`: a YAML file with an `options` map, as the reference's `options.cfg` has (`Options::load`, `Options::save...
+- `FileUserOptionsStore` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - A store that keeps the options in a YAML file (`UserOptionsFile`), written atomically.
+- `PhysicalUserFolderFileSystem` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The real file system for `UserFolderResolver`: a folder is usable when it can be created and a probe file written and read back in it.
 - `YamlCompatibilityReader` (class) [YamlCompatibilityReader.cs](../src/Oxce.Formats/Yaml/YamlCompatibilityReader.cs)
 - `YamlCompatibilityWriter` (class) [YamlCompatibilityWriter.cs](../src/Oxce.Formats/Yaml/YamlCompatibilityWriter.cs)
 - `YamlFormatException` (class) [YamlFormatException.cs](../src/Oxce.Formats/Yaml/YamlFormatException.cs)
@@ -370,7 +393,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 337 files.
+`src/Oxce.Gameplay` - 346 files.
 
 ### `Oxce.Gameplay`
 
@@ -404,6 +427,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Gameplay.Campaigns`
 
 - `CampaignState` (class) [CampaignAccounting.cs](../src/Oxce.Gameplay/Campaigns/CampaignAccounting.cs)
+- `CampaignState` (class) [CampaignAirborneTransfers.cs](../src/Oxce.Gameplay/Campaigns/CampaignAirborneTransfers.cs) - `canTransferCraftsWhileAirborne`: a craft in the air changes base at once, with its crew, instead of travelling as a transfer.
 - `DestroyedFacilityCount` (record) [CampaignBaseFacilityDamage.cs](../src/Oxce.Gameplay/Campaigns/CampaignBaseFacilityDamage.cs) - A facility type a missile strike destroyed, and how many (Base::getDestroyedFacilitiesCache).
 - `CampaignState` (class) [CampaignBaseFacilityDamage.cs](../src/Oxce.Gameplay/Campaigns/CampaignBaseFacilityDamage.cs)
 - `CreateCampaignBase` (record) [CampaignBasePlacement.cs](../src/Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs)
@@ -509,6 +533,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignState` (class) [CampaignProductionStaffingForecast.cs](../src/Oxce.Gameplay/Campaigns/CampaignProductionStaffingForecast.cs)
 - `CampaignState` (class) [CampaignProductionStockForecast.cs](../src/Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs)
 - `CampaignState` (class) [CampaignProjectCapacity.cs](../src/Oxce.Gameplay/Campaigns/CampaignProjectCapacity.cs)
+- `CampaignState` (class) [CampaignPromotion.cs](../src/Oxce.Gameplay/Campaigns/CampaignPromotion.cs)
 - `ICampaignQuery` (interface) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
 - `CampaignStoreItem` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
 - `CampaignIncomingTransfer` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
@@ -518,6 +543,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignFacilityOverview` (record) [CampaignQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueries.cs)
 - `ICampaignQueryProvider` (interface) [CampaignQueryProvider.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueryProvider.cs) - The typed read-only queries a host publishes beyond `ICampaignQuery` (world, landings, funding, battle and so on), so a client built from...
 - `CampaignState` (class) [CampaignQueryProvider.cs](../src/Oxce.Gameplay/Campaigns/CampaignQueryProvider.cs)
+- `SellRandomProducedItems` (record) [CampaignRandomProductionSales.cs](../src/Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs) - The production summary's sale (`ProductionCompleteState::lstSummaryClick`, `ProductionCompleteState.cpp:215-240`): sells up to `Quantity`...
+- `RandomProducedItemsSold` (record) [CampaignRandomProductionSales.cs](../src/Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs)
+- `CampaignState` (class) [CampaignRandomProductionSales.cs](../src/Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs)
 - `ICampaignReadinessQuery` (interface) [CampaignReadinessQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignReadinessQueries.cs)
 - `CampaignWeaponReadiness` (record) [CampaignReadinessQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignReadinessQueries.cs)
 - `CampaignCraftReadiness` (record) [CampaignReadinessQueries.cs](../src/Oxce.Gameplay/Campaigns/CampaignReadinessQueries.cs)
@@ -534,11 +562,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ResearchDiaryEntrySnapshot` (record) [CampaignResearchDiary.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs) - One ordered discovery occurrence, including repeatable research.
 - `CampaignState` (class) [CampaignResearchDiary.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs)
 - `ConfigureResearchProject` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
-- `ConfigureProductionProject` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
+- `ConfigureProductionProject` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs) - `ProjectIndex` names the project by its place in the base's production list (the manufacture screen's selected row); a place outside the...
 - `CampaignResearchChanged` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
 - `CampaignResearchCompleted` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
-- `CampaignProductionChanged` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
-- `CampaignProductionProgress` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
+- `CampaignProductionChanged` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs) - `ProjectIndex` is the project's place in the base's production list: where it was before a removal, where it was added for a start.
+- `CampaignProductionProgress` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs) - One hour of a project; `ProjectIndex` is its place in the base's production list as the advance found it (a base can hold several project...
 - `CampaignStrategicEventRequested` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
 - `ICampaignResearchProductionQuery` (interface) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
 - `CampaignResearchChoice` (record) [CampaignResearchProduction.cs](../src/Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs)
@@ -567,7 +595,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignSoldierTransformed` (record) [CampaignTransformations.cs](../src/Oxce.Gameplay/Campaigns/CampaignTransformations.cs)
 - `CampaignTransformationEventSelected` (record) [CampaignTransformations.cs](../src/Oxce.Gameplay/Campaigns/CampaignTransformations.cs)
 - `CampaignState` (class) [CampaignTransformations.cs](../src/Oxce.Gameplay/Campaigns/CampaignTransformations.cs)
-- `CampaignState` (class) [CampaignWorldActivityPreflight.cs](../src/Oxce.Gameplay/Campaigns/CampaignWorldActivityPreflight.cs)
 - `CampaignState` (class) [CampaignWorldEntryCalendar.cs](../src/Oxce.Gameplay/Campaigns/CampaignWorldEntryCalendar.cs)
 - `CampaignState` (class) [CampaignWorldMonthlyContext.cs](../src/Oxce.Gameplay/Campaigns/CampaignWorldMonthlyContext.cs)
 - `CampaignState` (class) [CampaignWorldScriptContext.cs](../src/Oxce.Gameplay/Campaigns/CampaignWorldScriptContext.cs)
@@ -601,9 +628,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`.
 - `SoldierCommendation` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
 - `SoldierLayoutItem` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - EquipmentLayoutItem: an item the soldier wants in a section at a position, the ammunition for each of its four ammo slots ("" for none),...
+- `SoldierDeathState` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - SoldierDeath: the time (`GameTime`'s fields, zero when not read) and the kill that caused it (none: missing in action).
 - `SoldierPersonalState` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs)
 - `SoldierDogfightExperience` (record) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - The interception stat gains a pilot earned today (firing, reactions, bravery).
 - `SoldierGeneration` (class) [SoldierGeneration.cs](../src/Oxce.Gameplay/Campaigns/SoldierGeneration.cs) - Initial state from Soldier::Soldier and Mod::genSoldier at reference 4df3a5e.
+- `SoldierNodeReader` (class) [SoldierNodeReader.cs](../src/Oxce.Gameplay/Campaigns/SoldierNodeReader.cs) - The nested parts of `Soldier::load` that a save and a soldier template share (`spawnedSoldier` is loaded by the same function): the diary...
 - `SoldierDailyRecovery` (record struct) [SoldierReadiness.cs](../src/Oxce.Gameplay/Campaigns/SoldierReadiness.cs)
 - `SoldierReadiness` (class) [SoldierReadiness.cs](../src/Oxce.Gameplay/Campaigns/SoldierReadiness.cs) - Strategic Soldier.cpp recovery and training rules at reference 4df3a5e.
 - `SoldierPiloting` (class) [StartingCrewAssignment.cs](../src/Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs)
@@ -632,6 +661,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `DispatchCraftToTarget` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - Dispatch to a visible target using stable identity rather than marker coordinates.
 - `RecallCraft` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - Recall an airborne craft to its owner base.
 - `PatrolCraft` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - Patrol at the craft's current location and remember it for automatic relaunch.
+- `TransferCraftToBase` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs) - ConfirmDestinationState's Transfer button: a single craft sent to another base changes base at once, with its crew, and heads for it (`ca...
 - `CraftDestinationChanged` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs)
 - `CraftArrivedAtWaypoint` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs)
 - `CraftLowFuel` (record) [CampaignWorldCrafts.cs](../src/Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs)
@@ -811,6 +841,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `HandForReactionsChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A hand's reaction flags were toggled: the unit's preferred hand now, and whether each hand's reactions are disabled.
 - `ActiveHandChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A unit's active hand was set.
 - `TimeUnitReserveChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve was set: the reserve now in force for the side and whether the saved battle was written (the side-owning slot's command) or not.
+- `BattleMessageFlashed` (record) [BattleScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattleScriptContracts.cs) - A battle script flashed a message (`BattleGame.flashMessage` and `flashLongMessage`, `BattlescapeState::warningRaw` and `warningLongRaw`)...
 - `BattleSkillMenuItem` (record) [BattleSkillContracts.cs](../src/Oxce.Gameplay/Contracts/BattleSkillContracts.cs) - One line of a soldier's skill menu (`SkillMenuState::addItem`): the skill (its ID is its text key), the aimed action it targets (null whe...
 - `BattleSkillMenuView` (record) [BattleSkillContracts.cs](../src/Oxce.Gameplay/Contracts/BattleSkillContracts.cs) - The skills a soldier of the viewer's side offers (`SkillMenuState`'s constructor): at most the first five of the soldier's skills whose r...
 - `UseSkill` (record) [BattleSkillContracts.cs](../src/Oxce.Gameplay/Contracts/BattleSkillContracts.cs) - Chooses a skill from the menu (`SkillMenuState::btnActionMenuItemClick`, Phase 7 branch 6 S15): the skill's weapon is found (the named it...
@@ -820,6 +851,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `EndTurn` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The end turn button (`BattlescapeGame::requestEndTurn`): the side on turn ends its turn, and the battle runs every side change up to the...
 - `UnitPanicked` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - A unit's panic or berserk was handled (`BattlescapeGame::handlePanickingUnit`): the unit panicked (`Berserk` false) or went berserk, and...
 - `NextTurnScreenPushed` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - `NextTurnState` was pushed for the side that is now on turn (`BattlescapeGame::endTurn` pushes it at every side's start but the neutral s...
+- `EndMissionConfirmationAsked` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The mission is over by the option `battleAutoEnd` with every alien down, but `Soldiers` soldiers of X-COM still have fatal wounds (`Battl...
 - `BugHuntModeActive` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - X-COM's turn started with bug hunt mode on (`NextTurnState::checkBugHuntMode`, then `BattlescapeState::bugHuntMessage`): the battlescape...
 - `ClearTimeUnits` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The zero time units button (`BattlescapeState::btnZeroTUsClick`, `BattleUnit::clearTimeUnits`): the unit gives up its time units.
 - `TimeUnitsCleared` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - A unit's time units were cleared by `ClearTimeUnits`; its own side's event.
@@ -1004,6 +1036,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Mods.Rulesets.CampaignStart`
 
 - `CampaignCombatSettings` (record) [CampaignCombatSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignCombatSettings.cs) - Global rules the battle's combat reads (`Mod::loadFile`), with the `Mod::Mod` defaults: the accuracy globals, close quarters combat, the...
+- `RealisticSpread` (record) [CampaignCombatSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignCombatSettings.cs) - One slot of `Mod::AccuracyModConfig`'s deviations: voxels of deviation per 10 tiles of a shot's path for the distance, a one-handed weapo...
 - `CampaignStatStringCondition` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - One condition of a `statStrings` entry (`StatStringCondition`): the stat's name and the inclusive range it must be in.
 - `CampaignStatString` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - One `statStrings` entry (`StatString`): the text added to a soldier's name when every condition holds.
 - `CampaignDebriefingSettings` (record) [CampaignDebriefingSettings.cs](../src/Oxce.Mods/Rulesets/CampaignStart/CampaignDebriefingSettings.cs) - Global rules the debriefing reads (`Mod::loadFile`), with the `Mod::Mod` defaults: `missionRatings` (a map replaced by each mod that has...
@@ -1441,7 +1474,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScriptTagDefinition` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptTagCatalog` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptTagCatalogBuilder` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
-- `ScriptValueEntry` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
+- `ScriptValueEntry` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs) - A tag's value; a `RuleList` value also names its mod in `Text` (null for a value no mod has), as the reference saves it.
 - `ScriptValueState` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 
 ### `Oxce.Scripting.Lexing`
@@ -1495,7 +1528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 414 files.
+`tests/Oxce.CompatibilityTests` - 450 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1503,6 +1536,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAcceptanceDriver` (internal class) [BattleAcceptanceDriver.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs) - Phase 7 branch 4 S11: the scripted soldier of the acceptance battles.
 - `BattleAcceptanceFinish` (internal class) [BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs) - Phase 7 branch 7 S11: the end of the acceptance battles.
 - `BattleAcceptanceTurns` (internal class) [BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
+- `BattleOracleRecord` (internal class) [BattleOracleRecord.cs](../tests/Oxce.CompatibilityTests/BattleOracleRecord.cs) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
+- `BattleOracleRun` (internal class) [BattleOracleRun.cs](../tests/Oxce.CompatibilityTests/BattleOracleRun.cs) - Phase 7 branch 8 S19k: how a run takes the reference battle oracle.
 - `DebriefStage` (internal enum) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - The last part of the debriefing a test runs (the parts before it run too).
 - `BattleOutcomeTestSupport` (internal class) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - Helpers the branch 7 outcome tests (the debriefing, finishing, containment and next stage) share: rule text, snapshot edits, a debriefing...
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
@@ -1512,11 +1547,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>403 test classes</summary>
+<details><summary>437 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
 - `BattleAbortTests` ([BattleAbortTests.cs](../tests/Oxce.CompatibilityTests/BattleAbortTests.cs))
+- `BattleAcceptanceArtifactMergeTests` ([BattleAcceptanceArtifactMergeTests.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceArtifactMergeTests.cs))
 - `BattleAfterScreenTests` ([BattleAfterScreenTests.cs](../tests/Oxce.CompatibilityTests/BattleAfterScreenTests.cs))
 - `BattleAiAttacksTests` ([BattleAiAttacksTests.cs](../tests/Oxce.CompatibilityTests/BattleAiAttacksTests.cs))
 - `BattleAiBrutalAttackTests` ([BattleAiBrutalAttackTests.cs](../tests/Oxce.CompatibilityTests/BattleAiBrutalAttackTests.cs))
@@ -1529,6 +1565,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAiPsiTests` ([BattleAiPsiTests.cs](../tests/Oxce.CompatibilityTests/BattleAiPsiTests.cs))
 - `BattleAiReachTests` ([BattleAiReachTests.cs](../tests/Oxce.CompatibilityTests/BattleAiReachTests.cs))
 - `BattleAiTurnTests` ([BattleAiTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleAiTurnTests.cs))
+- `BattleAutoEndTests` ([BattleAutoEndTests.cs](../tests/Oxce.CompatibilityTests/BattleAutoEndTests.cs))
 - `BattleCampaignSaveTests` ([BattleCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/BattleCampaignSaveTests.cs))
 - `BattleCasualtyFollowUpTests` ([BattleCasualtyFollowUpTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyFollowUpTests.cs))
 - `BattleCasualtyTests` ([BattleCasualtyTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyTests.cs))
@@ -1537,8 +1574,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleClientMovementTests` ([BattleClientMovementTests.cs](../tests/Oxce.CompatibilityTests/BattleClientMovementTests.cs))
 - `BattleClientTurnTests` ([BattleClientTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleClientTurnTests.cs))
 - `BattleCombatGroundworkTests` ([BattleCombatGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatGroundworkTests.cs))
+- `BattleCombatHookScriptTests` ([BattleCombatHookScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatHookScriptTests.cs))
 - `BattleContainmentTests` ([BattleContainmentTests.cs](../tests/Oxce.CompatibilityTests/BattleContainmentTests.cs))
+- `BattleCreationScriptTests` ([BattleCreationScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleCreationScriptTests.cs))
 - `BattleDamageTests` ([BattleDamageTests.cs](../tests/Oxce.CompatibilityTests/BattleDamageTests.cs))
+- `BattleDebriefOracleTests` ([BattleDebriefOracleTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefOracleTests.cs))
 - `BattleDebriefingFinishTests` ([BattleDebriefingFinishTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingFinishTests.cs))
 - `BattleDebriefingRecoveryTests` ([BattleDebriefingRecoveryTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingRecoveryTests.cs))
 - `BattleDebriefingStatisticsTests` ([BattleDebriefingStatisticsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingStatisticsTests.cs))
@@ -1553,7 +1593,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleFinishTests` ([BattleFinishTests.cs](../tests/Oxce.CompatibilityTests/BattleFinishTests.cs))
 - `BattleFireTests` ([BattleFireTests.cs](../tests/Oxce.CompatibilityTests/BattleFireTests.cs))
 - `BattleFirstTurnTests` ([BattleFirstTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleFirstTurnTests.cs))
+- `BattleGenerationOracleTests` ([BattleGenerationOracleTests.cs](../tests/Oxce.CompatibilityTests/BattleGenerationOracleTests.cs))
 - `BattleGravityTests` ([BattleGravityTests.cs](../tests/Oxce.CompatibilityTests/BattleGravityTests.cs))
+- `BattleHitScriptTests` ([BattleHitScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleHitScriptTests.cs))
 - `BattleInventoryAmmoTests` ([BattleInventoryAmmoTests.cs](../tests/Oxce.CompatibilityTests/BattleInventoryAmmoTests.cs))
 - `BattleInventoryTests` ([BattleInventoryTests.cs](../tests/Oxce.CompatibilityTests/BattleInventoryTests.cs))
 - `BattleItemUseTests` ([BattleItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleItemUseTests.cs))
@@ -1563,15 +1605,22 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleMeleeTests` ([BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs))
 - `BattleMovementGroundworkTests` ([BattleMovementGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleMovementGroundworkTests.cs))
 - `BattleMultiStageAcceptanceTests` ([BattleMultiStageAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/BattleMultiStageAcceptanceTests.cs))
+- `BattleNewTurnScriptTests` ([BattleNewTurnScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleNewTurnScriptTests.cs))
 - `BattleNextStageAdoptionTests` ([BattleNextStageAdoptionTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageAdoptionTests.cs))
 - `BattleNextStageDeploymentTests` ([BattleNextStageDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageDeploymentTests.cs))
 - `BattleNextStageStageTests` ([BattleNextStageStageTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageStageTests.cs))
 - `BattleNextStageTests` ([BattleNextStageTests.cs](../tests/Oxce.CompatibilityTests/BattleNextStageTests.cs))
+- `BattleOffCentreSightTests` ([BattleOffCentreSightTests.cs](../tests/Oxce.CompatibilityTests/BattleOffCentreSightTests.cs))
+- `BattleOracleSaveTests` ([BattleOracleSaveTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleSaveTests.cs))
+- `BattleOracleTests` ([BattleOracleTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleTests.cs))
 - `BattlePanicTests` ([BattlePanicTests.cs](../tests/Oxce.CompatibilityTests/BattlePanicTests.cs))
 - `BattlePathfindingTests` ([BattlePathfindingTests.cs](../tests/Oxce.CompatibilityTests/BattlePathfindingTests.cs))
 - `BattlePsiTests` ([BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs))
 - `BattleReactionFireTests` ([BattleReactionFireTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionFireTests.cs))
 - `BattleReactionTests` ([BattleReactionTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionTests.cs))
+- `BattleRealisticAiTests` ([BattleRealisticAiTests.cs](../tests/Oxce.CompatibilityTests/BattleRealisticAiTests.cs))
+- `BattleRealisticCursorTests` ([BattleRealisticCursorTests.cs](../tests/Oxce.CompatibilityTests/BattleRealisticCursorTests.cs))
+- `BattleRealisticShotTests` ([BattleRealisticShotTests.cs](../tests/Oxce.CompatibilityTests/BattleRealisticShotTests.cs))
 - `BattleReinforcementTests` ([BattleReinforcementTests.cs](../tests/Oxce.CompatibilityTests/BattleReinforcementTests.cs))
 - `BattleRuntimeTests` ([BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs))
 - `BattleSaveItemTests` ([BattleSaveItemTests.cs](../tests/Oxce.CompatibilityTests/BattleSaveItemTests.cs))
@@ -1581,13 +1630,18 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleScreensTests` ([BattleScreensTests.cs](../tests/Oxce.CompatibilityTests/BattleScreensTests.cs))
 - `BattleScriptBindingTests` ([BattleScriptBindingCoverageTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptBindingCoverageTests.cs))
 - `BattleScriptBindingTests` ([BattleScriptBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptBindingTests.cs))
+- `BattleScriptGameBindingTests` ([BattleScriptGameBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptGameBindingTests.cs))
+- `BattleScriptGameWriteBindingTests` ([BattleScriptGameWriteBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptGameWriteBindingTests.cs))
 - `BattleScriptBindingTests` ([BattleScriptRuleBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptRuleBindingTests.cs))
+- `BattleScriptRunnerTests` ([BattleScriptRunnerTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptRunnerTests.cs))
+- `BattleScriptWriteBindingTests` ([BattleScriptWriteBindingTests.cs](../tests/Oxce.CompatibilityTests/BattleScriptWriteBindingTests.cs))
 - `BattleSessionQueryTests` ([BattleSessionQueryTests.cs](../tests/Oxce.CompatibilityTests/BattleSessionQueryTests.cs))
 - `BattleShootingTests` ([BattleShootingTests.cs](../tests/Oxce.CompatibilityTests/BattleShootingTests.cs))
 - `BattleSightCoverageTests` ([BattleSightCoverageTests.cs](../tests/Oxce.CompatibilityTests/BattleSightCoverageTests.cs))
 - `BattleSightTests` ([BattleSightTests.cs](../tests/Oxce.CompatibilityTests/BattleSightTests.cs))
 - `BattleSkillTests` ([BattleSkillTests.cs](../tests/Oxce.CompatibilityTests/BattleSkillTests.cs))
 - `BattleStartTests` ([BattleStartTests.cs](../tests/Oxce.CompatibilityTests/BattleStartTests.cs))
+- `BattleStatBonusScriptTests` ([BattleStatBonusScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleStatBonusScriptTests.cs))
 - `BattleTerrainLoaderTests` ([BattleTerrainLoaderTests.cs](../tests/Oxce.CompatibilityTests/BattleTerrainLoaderTests.cs))
 - `BattleThrowingTests` ([BattleThrowingTests.cs](../tests/Oxce.CompatibilityTests/BattleThrowingTests.cs))
 - `BattleTurnEndTests` ([BattleTurnEndTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnEndTests.cs))
@@ -1627,8 +1681,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PersonnelTacticalRulesFixtureTests` ([PersonnelTacticalRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PersonnelTacticalRulesFixtureTests.cs))
 - `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))
 - `PresentationRulesFixtureTests` ([PresentationRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/PresentationRulesFixtureTests.cs))
+- `PrivateBattleDeploymentSaveTests` ([PrivateBattleDeploymentSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleDeploymentSaveTests.cs))
+- `PrivateBattleGenerationRosigmaEarlyTests` ([PrivateBattleGenerationRosigmaEarlyTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationRosigmaEarlyTests.cs))
+- `PrivateBattleGenerationStagedTests` ([PrivateBattleGenerationStagedTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationStagedTests.cs))
 - `PrivateBattleGenerationTests` ([PrivateBattleGenerationTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationTests.cs))
+- `PrivateBattleOutcomeAcceptanceRosigmaTests` ([PrivateBattleOutcomeAcceptanceRosigmaTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceRosigmaTests.cs))
 - `PrivateBattleOutcomeAcceptanceTests` ([PrivateBattleOutcomeAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceTests.cs))
+- `PrivateBattleSavePlayTests` ([PrivateBattleSavePlayTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSavePlayTests.cs))
 - `PrivateBattleSaveTests` ([PrivateBattleSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSaveTests.cs))
 - `PrivateCampaignSaveTests` ([PrivateCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateCampaignSaveTests.cs))
 - `PrivateCatCorpusTests` ([PrivateCatCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateCatCorpusTests.cs))
@@ -1641,10 +1700,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PrivateIndexedGifCorpusTests` ([PrivateIndexedGifCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateIndexedGifCorpusTests.cs))
 - `PrivateIndexedLbmCorpusTests` ([PrivateIndexedLbmCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateIndexedLbmCorpusTests.cs))
 - `PrivateIndexedPngCorpusTests` ([PrivateIndexedPngCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateIndexedPngCorpusTests.cs))
+- `PrivateOracleManifestTests` ([PrivateOracleManifestTests.cs](../tests/Oxce.CompatibilityTests/PrivateOracleManifestTests.cs))
 - `PrivatePaletteCorpusTests` ([PrivatePaletteCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePaletteCorpusTests.cs))
 - `PrivatePckCorpusTests` ([PrivatePckCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePckCorpusTests.cs))
 - `PrivateResourceBrowserTests` ([PrivateResourceBrowserTests.cs](../tests/Oxce.CompatibilityTests/PrivateResourceBrowserTests.cs))
 - `PrivateStrategicLogisticsTests` ([PrivateStrategicLogisticsTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicLogisticsTests.cs))
+- `PrivateStrategicPromotionTests` ([PrivateStrategicPromotionTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicPromotionTests.cs))
 - `PrivateStrategicWorldTests` ([PrivateStrategicWorldTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicWorldTests.cs))
 - `PrivateTerrainDataCorpusTests` ([PrivateTerrainDataCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateTerrainDataCorpusTests.cs))
 - `PrivateTerrainMapRouteCorpusTests` ([PrivateTerrainMapRouteCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateTerrainMapRouteCorpusTests.cs))
@@ -1659,6 +1720,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SpriteFontFixtureTests` ([SpriteFontFixtureTests.cs](../tests/Oxce.CompatibilityTests/SpriteFontFixtureTests.cs))
 - `StartingPersonnelFixtureTests` ([StartingPersonnelFixtureTests.cs](../tests/Oxce.CompatibilityTests/StartingPersonnelFixtureTests.cs))
 - `StrategicAdhocScriptTests` ([StrategicAdhocScriptTests.cs](../tests/Oxce.CompatibilityTests/StrategicAdhocScriptTests.cs))
+- `StrategicAirborneTransferTests` ([StrategicAirborneTransferTests.cs](../tests/Oxce.CompatibilityTests/StrategicAirborneTransferTests.cs))
 - `StrategicArcScriptTests` ([StrategicArcScriptTests.cs](../tests/Oxce.CompatibilityTests/StrategicArcScriptTests.cs))
 - `StrategicBaseAttackTests` ([StrategicBaseAttackTests.cs](../tests/Oxce.CompatibilityTests/StrategicBaseAttackTests.cs))
 - `StrategicBaseDefenseOracleTests` ([StrategicBaseDefenseOracleTests.cs](../tests/Oxce.CompatibilityTests/StrategicBaseDefenseOracleTests.cs))
@@ -1700,6 +1762,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicProductionPriceMetadataTests` ([StrategicProductionPriceMetadataTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionPriceMetadataTests.cs))
 - `StrategicProductionPriceMetadataTests` ([StrategicProductionPriceRuleQueriesTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionPriceRuleQueriesTests.cs))
 - `StrategicProductionSiteCounterTests` ([StrategicProductionSiteCounterTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionSiteCounterTests.cs))
+- `StrategicPromotionTests` ([StrategicPromotionTests.cs](../tests/Oxce.CompatibilityTests/StrategicPromotionTests.cs))
+- `StrategicRandomProductionSaleTests` ([StrategicRandomProductionSaleTests.cs](../tests/Oxce.CompatibilityTests/StrategicRandomProductionSaleTests.cs))
 - `StrategicReadinessFixtureTests` ([StrategicReadinessFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessFixtureTests.cs))
 - `StrategicReadinessRegressionTests` ([StrategicReadinessRegressionTests.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessRegressionTests.cs))
 - `StrategicResearchDiaryExecutionTests` ([StrategicResearchDiaryExecutionTests.cs](../tests/Oxce.CompatibilityTests/StrategicResearchDiaryExecutionTests.cs))
@@ -1863,6 +1927,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicWorldResearchStockCompositionTests` ([StrategicWorldResearchStockCompositionTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldResearchStockCompositionTests.cs))
 - `StrategicWorldRetaliationCleanupTests` ([StrategicWorldRetaliationCleanupTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRetaliationCleanupTests.cs))
 - `StrategicWorldRetaliationResearchTests` ([StrategicWorldRetaliationResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRetaliationResearchTests.cs))
+- `StrategicWorldHuntingTests` ([StrategicWorldRetargetingMarkTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRetargetingMarkTests.cs))
 - `StrategicWorldReturnedCraftHuntingTests` ([StrategicWorldReturnedCraftHuntingTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldReturnedCraftHuntingTests.cs))
 - `StrategicWorldRuleProjectionTests` ([StrategicWorldRuleProjectionTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRuleProjectionTests.cs))
 - `StrategicWorldSelectedSiteWaypointTests` ([StrategicWorldSelectedSiteWaypointTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSelectedSiteWaypointTests.cs))
@@ -1887,6 +1952,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicWorldSiteResearchNewbornHunterTests` ([StrategicWorldSiteResearchNewbornHunterTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchNewbornHunterTests.cs))
 - `StrategicWorldSiteResearchObjectiveTests` ([StrategicWorldSiteResearchObjectiveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchObjectiveTests.cs))
 - `StrategicWorldSiteResearchPopulationTests` ([StrategicWorldSiteResearchPopulationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchPopulationTests.cs))
+- `StrategicWorldSiteResearchPromotionTests` ([StrategicWorldSiteResearchPromotionTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchPromotionTests.cs))
 - `StrategicWorldSiteResearchReactivationTests` ([StrategicWorldSiteResearchReactivationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchReactivationTests.cs))
 - `StrategicWorldSiteResearchSpawnTests` ([StrategicWorldSiteResearchSpawnTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchSpawnTests.cs))
 - `StrategicWorldSiteResearchTests` ([StrategicWorldSiteResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchTests.cs))
@@ -1902,6 +1968,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicWorldTerminalResearchTests` ([StrategicWorldTerminalResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTerminalResearchTests.cs))
 - `StrategicWorldTimeProfileTests` ([StrategicWorldTimeProfileTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTimeProfileTests.cs))
 - `StrategicWorldUfoLandingTests` ([StrategicWorldUfoLandingTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldUfoLandingTests.cs))
+- `StrategicWorldUfoMovementPromotionTests` ([StrategicWorldUfoMovementPromotionTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldUfoMovementPromotionTests.cs))
 - `StrategicWorldUfoShieldTests` ([StrategicWorldUfoShieldTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldUfoShieldTests.cs))
 - `StrategicWorldUfoSiteConversionTests` ([StrategicWorldUfoSiteConversionTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldUfoSiteConversionTests.cs))
 - `StrategicWorldUfoTransitTests` ([StrategicWorldUfoTransitTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldUfoTransitTests.cs))
@@ -1912,6 +1979,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs))
 - `TerrainMapRouteFixtureTests` ([TerrainMapRouteFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainMapRouteFixtureTests.cs))
 - `TypedRuleReplayFixtureTests` ([TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs))
+- `UserOptionCatalogTests` ([UserOptionCatalogTests.cs](../tests/Oxce.CompatibilityTests/UserOptionCatalogTests.cs))
+- `UserOptionFirstLoadTests` ([UserOptionFirstLoadTests.cs](../tests/Oxce.CompatibilityTests/UserOptionFirstLoadTests.cs))
 - `VirtualFileCatalogFixtureTests` ([VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs))
 - `WaveImaAdpcmFixtureTests` ([WaveImaAdpcmFixtureTests.cs](../tests/Oxce.CompatibilityTests/WaveImaAdpcmFixtureTests.cs))
 - `WaveMicrosoftAdpcmFixtureTests` ([WaveMicrosoftAdpcmFixtureTests.cs](../tests/Oxce.CompatibilityTests/WaveMicrosoftAdpcmFixtureTests.cs))
@@ -1931,7 +2000,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 118 files.
+`tests/Oxce.UnitTests` - 120 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -1951,12 +2020,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>117 test classes</summary>
+<details><summary>119 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
 - `DiagnosticTests` ([DiagnosticTests.cs](../tests/Oxce.UnitTests/Core/DiagnosticTests.cs))
 - `Position3Tests` ([Position3Tests.cs](../tests/Oxce.UnitTests/Core/Position3Tests.cs))
+- `UserFolderResolverTests` ([UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs))
 - `CampaignLogisticsClientTests` ([CampaignLogisticsClientTests.cs](../tests/Oxce.UnitTests/Engine/CampaignLogisticsClientTests.cs))
 - `FixedStepSchedulerTests` ([FixedStepSchedulerTests.cs](../tests/Oxce.UnitTests/Engine/FixedStepSchedulerTests.cs))
 - `GeoscapeAssetsTests` ([GeoscapeAssetsTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeAssetsTests.cs))
@@ -1987,6 +2057,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IndexedPngCodecTests` ([IndexedPngCodecTests.cs](../tests/Oxce.UnitTests/Formats/IndexedPngCodecTests.cs))
 - `TerrainDataCodecTests` ([TerrainDataCodecTests.cs](../tests/Oxce.UnitTests/Formats/TerrainDataCodecTests.cs))
 - `TerrainMapCodecTests` ([TerrainMapCodecTests.cs](../tests/Oxce.UnitTests/Formats/TerrainMapCodecTests.cs))
+- `UserOptionsTests` ([UserOptionsTests.cs](../tests/Oxce.UnitTests/Formats/UserOptionsTests.cs))
 - `WaveImaAdpcmCodecTests` ([WaveImaAdpcmCodecTests.cs](../tests/Oxce.UnitTests/Formats/WaveImaAdpcmCodecTests.cs))
 - `WaveMicrosoftAdpcmCodecTests` ([WaveMicrosoftAdpcmCodecTests.cs](../tests/Oxce.UnitTests/Formats/WaveMicrosoftAdpcmCodecTests.cs))
 - `WavePcmCodecTests` ([WavePcmCodecTests.cs](../tests/Oxce.UnitTests/Formats/WavePcmCodecTests.cs))
@@ -2131,7 +2202,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceFinish.Outcome` (record) - What finishing the battle did: `Ended` is "debriefed", "next stage", "ending", "refused: code" or "not finishable: code".
 - `BattleAcceptanceFinish.Timing` (record) - The cost of `FinishBattle` in microseconds in the build that ran (`Build`), for a battle of `Tiles` tiles and `Units` units.
 - `BattleAcceptanceFinish.StageTiming` (record) - The cost of generating a next stage: as the trial the command makes first and as the whole command (which makes it again for real).
-- members: `Finish`, `AnswerContainment`, `RecordStage`
+- members: `Finish`, `ForceWin`, `AnswerContainment`, `RecordStage`
 
 ### [tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs)
 
@@ -2140,6 +2211,17 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceTurns.Timing` (record) - The cost of the end turn command, with the AI's turn in it, in microseconds in the build that ran (`Build`): the first turn, the median a...
 - `BattleAcceptanceTurns.ILabelledTiming` (interface) - A timing artifact's entry: one per label and build.
 - members: `Gate`, `Build`, `Build`, `Play`, `ForgetWhatTheSaveDrops`
+
+### [tests/Oxce.CompatibilityTests/BattleOracleRecord.cs](../tests/Oxce.CompatibilityTests/BattleOracleRecord.cs)
+
+- `BattleOracleRecord` (class) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
+- `BattleOracleRecord.Scenario` (record) - The lines of a scenario file (`tools/capture-battle-oracle-reference.ps1`): `master`, `mod`, `save`, `option` and `override` with their t...
+- members: `Parse`, `UserOptionsOf`, `BuildLegal`, `BuildTransitions`, `BuildFov`, `Build`
+
+### [tests/Oxce.CompatibilityTests/BattleOracleRun.cs](../tests/Oxce.CompatibilityTests/BattleOracleRun.cs)
+
+- `BattleOracleRun` (class) - Phase 7 branch 8 S19k: how a run takes the reference battle oracle.
+- members: `Trait`, `Category`, `SelectionVariable`, `PathsVariable`, `ShownValueLength`, `Pattern`, `NameOf`, `Selects`, `ShownPaths`, `Short`, `Short`, `Cut`, `Classes`, `Providers`, `Methods`, `Rows`
 
 ### [tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs)
 
@@ -2177,7 +2259,8 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs)
 
 - `StrategicWorldTestSupport` (class) - Shared setup and assertions for the strategic-world compatibility tests.
-- members: `AssertDetectionReadScript`, `CreateSnapshot`, `CreateLifecycleSnapshot`, `CreateUfoTransitCampaign`, `Degrees`, `WithCraft`, `WithFacility`, `WithNextId`, `AdvanceOne`, `AdvanceUnblocked`, `AssertInterceptionStarts`, `AssertLandingRequested`, `AssertNewbornHuntRuns`, `AssertEventTickRuns`, `AssertTimeBlocked`, `Reload`, `ReloadRepeatedly`, `AssertContinuesLike`, `AssertSelectedNewbornArrival`, `AllocatedBytes`
+- `StrategicWorldTestSupport.FixedUnitRandom` (class) - Every unit draw is the same value, so a birth inside a rectangle lands at a known interpolation of it.
+- members: `State`, `Restore`, `NextExclusive`, `NextUInt32`, `NextUInt64`, `NextInclusive`, `NextUnit`, `AssertFoldedPastThePole`, `AssertDetectionReadScript`, `CreateSnapshot`, `CreateLifecycleSnapshot`, `CreateUfoTransitCampaign`, `Degrees`, `WithCraft`, `WithFacility`, `WithNextId`, `AdvanceOne`, `AdvanceUnblocked`, `AssertShadowPlaysLikeThePlainTick`, `AssertPromotedInterceptionStarts`, `AssertInterceptionStarts`, `AssertLandingRequested`, `AssertNewbornHuntRuns`, `AssertEventTickRuns`, `AssertTimeBlocked`, `AssertTimePromoted`, `AssertWaveTickPromoted`, `AssertUncertainDeletionMatchesCertainOutcomes`, `Reload`, `ReloadRepeatedly`, `AssertContinuesLike`, `AssertSelectedNewbornArrival`, `AllocatedBytes`
 
 ### [tests/Oxce.TestExtension/ProbeExtension.cs](../tests/Oxce.TestExtension/ProbeExtension.cs)
 
@@ -2230,13 +2313,16 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TestFixtures.FixedClock` (class)
 - `TestFixtures.CountingMinimumRandomSource` (class)
 - `TestFixtures.RecordingMinimumRandomSource` (class)
-- members: `LogisticsModId`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
+- members: `LogisticsModId`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
 
 ### Helpers nested in test classes
 
+- `BattleCombatHookScriptTests.MeleeRecorder` (private class) [BattleCombatHookScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatHookScriptTests.cs)
+- `BattleCombatHookScriptTests.MoveRecorder` (private class) [BattleCombatHookScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatHookScriptTests.cs)
 - `BattleEventFilterTests.Recorder` (private class) [BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs)
 - `BattleItemUseTests.HealRecorder` (private class) [BattleItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleItemUseTests.cs)
 - `BattleMeleeTests.Recorder` (private class) [BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs)
+- `BattleOracleSaveTests.Scope` (private record) [BattleOracleSaveTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleSaveTests.cs)
 - `BattlePsiTests.Recorder` (private class) [BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs)
 - `BattleRuntimeTests.Recorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
 - `BattleRuntimeTests.ViewerRecorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
@@ -2254,6 +2340,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TypedRuleReplayFixtureTests.ProbeBuilder` (private class) [TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)
 - `TypedRuleReplayFixtureTests.ProbeRule` (private record) [TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)
 - `VirtualFileCatalogFixtureTests.FixtureRow` (private record) [VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)
+- `UserFolderResolverTests.FakeFileSystem` (private class) [UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs)
 - `ScriptedLoopClientTests.Recorder` (private class) [ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs)
 - `CampaignSessionRunTests.Recorder` (private class) [CampaignSessionRunTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionRunTests.cs)
 - `CampaignSessionTests.Recorder` (private class) [CampaignSessionTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionTests.cs)
@@ -2308,7 +2395,7 @@ A test is listed when it names the manifest id or its expected file.
 | [script-events](../fixtures/manifests/script-events.json) | cpp-reference | `scripting/script-events.expected.json` | `ScriptEventFixtureTests` ([ScriptEventFixtureTests.cs](../tests/Oxce.CompatibilityTests/ScriptEventFixtureTests.cs)) |
 | [sprite-font](../fixtures/manifests/sprite-font.json) | cpp-reference | `rendering/sprite-font.expected.json` | `SpriteFontFixtureTests` ([SpriteFontFixtureTests.cs](../tests/Oxce.CompatibilityTests/SpriteFontFixtureTests.cs)) |
 | [strategic-adhoc-scripts](../fixtures/manifests/strategic-adhoc-scripts.json) | cpp-reference | `savegames/strategic-adhoc-scripts.expected.json` | `StrategicAdhocScriptTests` ([StrategicAdhocScriptTests.cs](../tests/Oxce.CompatibilityTests/StrategicAdhocScriptTests.cs)) |
-| [strategic-alien-base-activity](../fixtures/manifests/strategic-alien-base-activity.json) | cpp-reference | `savegames/strategic-alien-base-activity.expected.json` | `StrategicProductionPriceMetadataTests` ([StrategicProductionPriceCountryTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionPriceCountryTests.cs))<br>`StrategicWorldAlienBaseActivityTests` ([StrategicWorldAlienBaseActivityTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldAlienBaseActivityTests.cs))<br>`StrategicWorldDailyBaseResearchTests` ([StrategicWorldDailyBaseResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldDailyBaseResearchTests.cs))<br>`StrategicWorldSiteResearchBaseTests` ([StrategicWorldSiteResearchBaseTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchBaseTests.cs))<br>`TerrainDeploymentRuleCatalogTests` ([TerrainDeploymentRuleCatalogTests.cs](../tests/Oxce.UnitTests/Mods/TerrainDeploymentRuleCatalogTests.cs)) |
+| [strategic-alien-base-activity](../fixtures/manifests/strategic-alien-base-activity.json) | cpp-reference | `savegames/strategic-alien-base-activity.expected.json` | `StrategicProductionPriceMetadataTests` ([StrategicProductionPriceCountryTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionPriceCountryTests.cs))<br>`StrategicWorldAlienBaseActivityTests` ([StrategicWorldAlienBaseActivityTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldAlienBaseActivityTests.cs))<br>`StrategicWorldDailyBaseResearchTests` ([StrategicWorldDailyBaseResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldDailyBaseResearchTests.cs))<br>`StrategicWorldDetectionScriptsTests` ([StrategicWorldDetectionScriptsTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldDetectionScriptsTests.cs))<br>`StrategicWorldSiteResearchBaseTests` ([StrategicWorldSiteResearchBaseTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchBaseTests.cs))<br>`TerrainDeploymentRuleCatalogTests` ([TerrainDeploymentRuleCatalogTests.cs](../tests/Oxce.UnitTests/Mods/TerrainDeploymentRuleCatalogTests.cs)) |
 | [strategic-alien-base-cleanup](../fixtures/manifests/strategic-alien-base-cleanup.json) | cpp-reference | `savegames/strategic-alien-base-cleanup.expected.json` | `StrategicProductionPriceMetadataTests` ([StrategicProductionPriceCountryTests.cs](../tests/Oxce.CompatibilityTests/StrategicProductionPriceCountryTests.cs))<br>`StrategicWorldAlienBaseCleanupTests` ([StrategicWorldAlienBaseCleanupTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldAlienBaseCleanupTests.cs))<br>`StrategicWorldDailyBaseResearchTests` ([StrategicWorldDailyBaseResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldDailyBaseResearchTests.cs))<br>`StrategicWorldDailyGuaranteedResearchTests` ([StrategicWorldDailyGuaranteedResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldDailyGuaranteedResearchTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedObjectiveOpeningTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedObjectiveOpeningTests.cs))<br>`StrategicWorldOptionalBaseAirborneCraftTests` ([StrategicWorldOptionalBaseAirborneCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseAirborneCraftTests.cs))<br>`StrategicWorldOptionalBaseAutoPatrolTests` ([StrategicWorldOptionalBaseAutoPatrolTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseAutoPatrolTests.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`StrategicWorldOptionalBaseGenerationTests` ([StrategicWorldOptionalBaseGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseGenerationTests.cs))<br>`StrategicWorldOptionalBaseMissionTests` ([StrategicWorldOptionalBaseMissionTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseMissionTests.cs))<br>`StrategicWorldOptionalEarthSpecialSourceTests` ([StrategicWorldOptionalEarthSpecialSourceTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalEarthSpecialSourceTests.cs))<br>`StrategicWorldOptionalPactResearchTests` ([StrategicWorldOptionalPactResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalPactResearchTests.cs))<br>`StrategicWorldOptionalSpaceSourceTests` ([StrategicWorldOptionalSpaceSourceTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalSpaceSourceTests.cs))<br>`StrategicWorldOptionalSupplyEscortBirthTests` ([StrategicWorldOptionalSupplyEscortBirthTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalSupplyEscortBirthTests.cs))<br>`StrategicWorldOptionalSupplyEscortSourceTests` ([StrategicWorldOptionalSupplyEscortSourceTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalSupplyEscortSourceTests.cs))<br>`StrategicWorldOptionalSupplyHunterBirthTests` ([StrategicWorldOptionalSupplyHunterBirthTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalSupplyHunterBirthTests.cs))<br>`StrategicWorldOptionalSupplyHunterTests` ([StrategicWorldOptionalSupplyHunterTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalSupplyHunterTests.cs))<br>`StrategicWorldOptionalSupplySourceTests` ([StrategicWorldOptionalSupplySourceTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalSupplySourceTests.cs))<br>`StrategicWorldSiteResearchBaseTests` ([StrategicWorldSiteResearchBaseTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchBaseTests.cs))<br>`StrategicWorldSiteResearchHuntReturnTests` ([StrategicWorldSiteResearchHuntReturnTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchHuntReturnTests.cs)) |
 | [strategic-alien-base-generation](../fixtures/manifests/strategic-alien-base-generation.json) | cpp-reference | `savegames/strategic-alien-base-generation.expected.json` | `StrategicGeneratedRetaliationTests` ([StrategicGeneratedRetaliationTests.cs](../tests/Oxce.CompatibilityTests/StrategicGeneratedRetaliationTests.cs))<br>`StrategicMissionInitializationTests` ([StrategicMissionInitializationTests.cs](../tests/Oxce.CompatibilityTests/StrategicMissionInitializationTests.cs))<br>`StrategicMissionRaceFallbackTests` ([StrategicMissionRaceFallbackTests.cs](../tests/Oxce.CompatibilityTests/StrategicMissionRaceFallbackTests.cs))<br>`StrategicMissionRegionRemapTests` ([StrategicMissionRegionRemapTests.cs](../tests/Oxce.CompatibilityTests/StrategicMissionRegionRemapTests.cs))<br>`StrategicRetaliationGenerationTests` ([StrategicRetaliationGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicRetaliationGenerationTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldAlienBaseGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldAlienBaseGenerationTests.cs))<br>`StrategicWorldDailyMissionResearchTests` ([StrategicWorldDailyMissionResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldDailyMissionResearchTests.cs))<br>`StrategicWorldDailyWaveResearchTests` ([StrategicWorldDailyWaveResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldDailyWaveResearchTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedDirectSiteTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedDirectSiteTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedGroundReleaseTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedGroundReleaseTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedObjectiveOpeningTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedObjectiveOpeningTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedSiteObjectiveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedSiteObjectiveTests.cs))<br>`StrategicWorldGeneratedTimerResearchTests` ([StrategicWorldGeneratedTimerResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedTimerResearchTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedVariantTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedVariantTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedWaveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedWaveTests.cs))<br>`StrategicWorldMissionInterruptionTests` ([StrategicWorldMissionInterruptionTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldMissionInterruptionTests.cs))<br>`StrategicWorldNewbornGroundStartTests` ([StrategicWorldNewbornGroundStartTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornGroundStartTests.cs))<br>`StrategicWorldNewbornRegionalArrivalTests` ([StrategicWorldNewbornRegionalArrivalTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornRegionalArrivalTests.cs))<br>`StrategicWorldNewbornRegionalGroundArrivalTests` ([StrategicWorldNewbornRegionalGroundArrivalTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornRegionalGroundArrivalTests.cs))<br>`StrategicWorldNewbornSiteChoiceResearchTests` ([StrategicWorldNewbornSiteChoiceResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornSiteChoiceResearchTests.cs))<br>`StrategicWorldNewbornSiteResearchTests` ([StrategicWorldNewbornSiteResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornSiteResearchTests.cs))<br>`StrategicWorldNewbornTaggedArrivalTests` ([StrategicWorldNewbornTaggedArrivalTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornTaggedArrivalTests.cs))<br>`StrategicWorldOptionalBaseGenerationTests` ([StrategicWorldOptionalBaseGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseGenerationTests.cs))<br>`StrategicWorldOptionalGenerationResearchTests` ([StrategicWorldOptionalGenerationResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalGenerationResearchTests.cs))<br>`StrategicWorldOptionalMissionActivityTests` ([StrategicWorldOptionalMissionActivityTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalMissionActivityTests.cs))<br>`StrategicWorldOptionalPactResearchTests` ([StrategicWorldOptionalPactResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalPactResearchTests.cs))<br>`StrategicWorldOptionalSiteResearchTests` ([StrategicWorldOptionalSiteResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalSiteResearchTests.cs))<br>`StrategicWorldRegionResearchTests` ([StrategicWorldRegionResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRegionResearchTests.cs))<br>`StrategicWorldRegionalNewLeaderTests` ([StrategicWorldRegionalNewLeaderTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRegionalNewLeaderTests.cs))<br>`StrategicWorldRetaliationResearchTests` ([StrategicWorldRetaliationResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRetaliationResearchTests.cs))<br>`StrategicWorldSiteResearchDirectBirthTests` ([StrategicWorldSiteResearchDirectBirthTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchDirectBirthTests.cs))<br>`StrategicWorldSiteResearchGeneratedObjectiveTests` ([StrategicWorldSiteResearchGeneratedObjectiveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchGeneratedObjectiveTests.cs))<br>`StrategicWorldSiteResearchGeneratedSpawnTests` ([StrategicWorldSiteResearchGeneratedSpawnTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchGeneratedSpawnTests.cs))<br>`StrategicWorldSiteResearchGenerationTests` ([StrategicWorldSiteResearchGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchGenerationTests.cs))<br>`StrategicWorldSiteResearchHuntingGenerationTests` ([StrategicWorldSiteResearchHuntingGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchHuntingGenerationTests.cs))<br>`StrategicWorldSourceChoiceResearchTests` ([StrategicWorldSourceChoiceResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSourceChoiceResearchTests.cs)) |
 | [strategic-alien-base-hunt-generation](../fixtures/manifests/strategic-alien-base-hunt-generation.json) | cpp-reference | `savegames/strategic-alien-base-hunt-generation.expected.json` | `StrategicGeneratedRetaliationTests` ([StrategicGeneratedRetaliationTests.cs](../tests/Oxce.CompatibilityTests/StrategicGeneratedRetaliationTests.cs))<br>`StrategicObjectiveBaseSpawnTests` ([StrategicObjectiveBaseSpawnTests.cs](../tests/Oxce.CompatibilityTests/StrategicObjectiveBaseSpawnTests.cs))<br>`StrategicRetaliationGenerationTests` ([StrategicRetaliationGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicRetaliationGenerationTests.cs))<br>`StrategicWorldAlienBaseHuntingTests` ([StrategicWorldAlienBaseHuntingTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldAlienBaseHuntingTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedDirectSiteTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedDirectSiteTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedGroundReleaseTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedGroundReleaseTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedObjectiveOpeningTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedObjectiveOpeningTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedSiteObjectiveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedSiteObjectiveTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedVariantTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedVariantTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedWaveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedWaveTests.cs))<br>`StrategicWorldNewbornGroundStartTests` ([StrategicWorldNewbornGroundStartTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornGroundStartTests.cs))<br>`StrategicWorldNewbornRegionalArrivalTests` ([StrategicWorldNewbornRegionalArrivalTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornRegionalArrivalTests.cs))<br>`StrategicWorldNewbornRegionalGroundArrivalTests` ([StrategicWorldNewbornRegionalGroundArrivalTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldNewbornRegionalGroundArrivalTests.cs))<br>`StrategicWorldOptionalBaseGenerationTests` ([StrategicWorldOptionalBaseGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseGenerationTests.cs))<br>`StrategicWorldOptionalPactResearchTests` ([StrategicWorldOptionalPactResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalPactResearchTests.cs))<br>`StrategicWorldRetaliationResearchTests` ([StrategicWorldRetaliationResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldRetaliationResearchTests.cs))<br>`StrategicWorldSiteResearchDirectBirthTests` ([StrategicWorldSiteResearchDirectBirthTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchDirectBirthTests.cs))<br>`StrategicWorldSiteResearchGeneratedObjectiveTests` ([StrategicWorldSiteResearchGeneratedObjectiveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchGeneratedObjectiveTests.cs))<br>`StrategicWorldSiteResearchGeneratedSpawnTests` ([StrategicWorldSiteResearchGeneratedSpawnTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchGeneratedSpawnTests.cs))<br>`StrategicWorldSiteResearchHuntingGenerationTests` ([StrategicWorldSiteResearchHuntingGenerationTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchHuntingGenerationTests.cs)) |
@@ -2365,6 +2452,8 @@ A test is listed when it names the manifest id or its expected file.
 | [terrain-deployment-rules](../fixtures/manifests/terrain-deployment-rules.json) | cpp-reference | `mods/terrain-deployment-rules.expected.json` | `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs)) |
 | [terrain-map-route](../fixtures/manifests/terrain-map-route.json) | cpp-reference | `terrain/map-route.expected.json` | `TerrainMapRouteFixtureTests` ([TerrainMapRouteFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainMapRouteFixtureTests.cs)) |
 | [typed-rule-replay](../fixtures/manifests/typed-rule-replay.json) | cpp-reference | `mods/typed-rule-replay.expected.json` | `TypedRuleReplayFixtureTests` ([TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)) |
+| [user-options-first-load](../fixtures/manifests/user-options-first-load.json) | cpp-reference | `platform/user-options-first-load.expected.json` | `UserOptionFirstLoadTests` ([UserOptionFirstLoadTests.cs](../tests/Oxce.CompatibilityTests/UserOptionFirstLoadTests.cs)) |
+| [user-options](../fixtures/manifests/user-options.json) | cpp-reference | `platform/user-options.expected.json` | `UserOptionCatalogTests` ([UserOptionCatalogTests.cs](../tests/Oxce.CompatibilityTests/UserOptionCatalogTests.cs)) |
 | [vfs-layered-catalog](../fixtures/manifests/vfs-layered-catalog.json) | cpp-reference | `vfs/layered-catalog.expected.json` | `VirtualFileCatalogFixtureTests` ([VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)) |
 | [vfs-unicode-canonicalization](../fixtures/manifests/vfs-unicode-canonicalization.json) | cpp-reference | `vfs/unicode-paths.expected.json` | `VirtualFileCatalogFixtureTests` ([VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)) |
 | [wave-ima-adpcm](../fixtures/manifests/wave-ima-adpcm.json) | cpp-reference | `audio/wave-ima-adpcm.expected.json` | `WaveImaAdpcmFixtureTests` ([WaveImaAdpcmFixtureTests.cs](../tests/Oxce.CompatibilityTests/WaveImaAdpcmFixtureTests.cs)) |

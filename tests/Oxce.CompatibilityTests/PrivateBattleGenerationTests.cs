@@ -34,8 +34,6 @@ public sealed class PrivateBattleGenerationTests
 {
     private static readonly string[] DoorsOpened = ["CULTA/FARM", "ISLAND/ISLAND_TERROR", "MSUNK/THREEBIG", "PORT/PORT_TERROR", "XBASE/XBASE", "XBASES/BASE_DRILL"];
 
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
-
     // The loaded save each campaign came from, which a loaded rewrite writes over.
     internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CampaignState, OxceSaveDocument> Sources = [];
 
@@ -48,11 +46,14 @@ public sealed class PrivateBattleGenerationTests
     ];
 
     /// <summary>The fixed-seed structure of a generated battle; <c>Blocks</c> lists the block of each 10x10 cell, row by row.</summary>
-    private sealed record BattleShape(string Request, string Terrain, string Script, string Size, string Blocks, int Player,
+    internal sealed record BattleShape(string Request, string Terrain, string Script, string Size, string Blocks, int Player,
         int Hostile, int Neutral, int Nodes);
 
-    [Fact]
-    public void RosigmaEarlyTerrorLandingGeneratesTheFirstAcceptanceBattle()
+    /// <summary>
+    /// The first acceptance scenario's battle (<see cref="PrivateBattleGenerationRosigmaEarlyTests"/>, a class of its own so that its ten turns on a 60x60x8 map play beside the
+    /// other battles).
+    /// </summary>
+    internal static void AssertRosigmaEarlyTerrorLandingGeneratesTheFirstAcceptanceBattle()
     {
         var installation = TestFixtures.RequirePrivateInstallation();
         WithFamily(installation, "modded/rosigma", loaded =>
@@ -79,13 +80,16 @@ public sealed class PrivateBattleGenerationTests
             Assert.Equal(BattleHostReasons.BattleInProgress.Text, Blocked(campaign.Execute(new AdvanceCampaignTime(1))));
             Assert.Null(campaign.QuerySaveRefusal());
             AssertReloads(loaded, campaign, battle);
-            // Its turret spawners stand on floors, where applyGravity does nothing; the mod binds new-turn scripts, which are branch 8's.
-            Assert.Equal("battle.new-turn-script-unsupported", AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle));
+            // The first acceptance scenario's battle plays ten turns and is aborted (S11; the outcome itself is the ADR-recorded oracle's work, see the status doc's "Not done").
+            Assert.Null(AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle));
         });
     }
 
-    [Fact]
-    public void StagedLandingsGenerateValidatedBattlesWithPinnedStructure() => AssertShapes(new()
+    /// <summary>
+    /// The staged landings' pinned structure. Each landing plays in a class of its own (<see cref="PrivateBattleGenerationStagedTests"/>), so the landings play in parallel;
+    /// <see cref="EveryStagedBattleHasAClassThatPlaysIt"/> checks that each of them has one.
+    /// </summary>
+    internal static readonly Dictionary<(string Family, string Save), BattleShape> StagedLandings = new()
     {
         // A farm landing: BARN object 7 has tile type 10, which nothing turns into (S7).
         [("vanilla-ufo", "Begining.sav")] = new("STR_UFO_GROUND_ASSAULT/STR_MEDIUM_SCOUT/STR_SECTOID/Ufo", "CULTA", "FARM", "40x40x4",
@@ -104,16 +108,10 @@ public sealed class PrivateBattleGenerationTests
             "PLAINSSAND", "PLAINS", "40x40x9",
             "PLAINS05,PLAINS07,PLAINS08,IMPULSOR,CH02BRIDGEDTOWERS,CH02BRIDGEDTOWERS,PLAINS08,IMPULSOR," +
             "CH02BRIDGEDTOWERS,CH02BRIDGEDTOWERS,PLAINS11,PLAINS11,PLAINS01,PLAINS06,PLAINS11,PLAINS11", 9, 16, 0, 76),
-    }, "private-battle-landings.json", (loaded, family, save) =>
-    {
-        var campaign = LoadSave(loaded, family, save);
-        var (_, request, stop) = RunToDeployment(campaign, dispatch: true);
-        Assert.True(request is not null, $"{family}/{save} stopped without a deployment request: {stop}");
-        return (campaign, request);
-    }, new() { [("modded/rosigma", "Middle.sav")] = "battle.new-turn-script-unsupported" });
+    };
 
-    [Fact]
-    public void StagedBaseDefensesGenerateValidatedBattles() => AssertShapes(new()
+    /// <summary>The staged base defenses' pinned structure, each played in a class of its own as the landings are.</summary>
+    internal static readonly Dictionary<(string Family, string Save), BattleShape> StagedBaseDefenses = new()
     {
         [("vanilla-ufo", "Middle.sav")] = new("STR_BASE_DEFENSE//STR_SECTOID/Base", "XBASE", "XBASE", "60x60x2",
             "XBASE_16,XBASE_17,XBASE_16,XBASE_17,XBASE_16,XBASE_17,XBASE_18,XBASE_19,XBASE_18,XBASE_19,XBASE_18,XBASE_19,XBASE_00,XBASE_20,XBASE_20,XBASE_20,XBASE_20,XBASE_20," +
@@ -124,12 +122,38 @@ public sealed class PrivateBattleGenerationTests
         [("modded/rosigma", "Early.sav")] = new("STR_BASE_DEFENSE//STR_TZEENTCH_MUTANT_CULT/Base", "XBASE", "XBASE", "60x60x4",
             "XBASE_16,XBASE_17,XBASE_16,XBASE_17,XBASE_16,XBASE_17,XBASE_18,XBASE_19,XBASE_18,XBASE_19,XBASE_18,XBASE_19,XBASE_16,XBASE_17,XBASE_00,XBASE_20,XBASE_20,XBASE_20," +
             "XBASE_18,XBASE_19,XBASE_01,XBASE_07,XBASE_20,XBASE_20,XBASE_20,XBASE_20,XBASE_02,XBASE_03,XBASE_20,XBASE_20,XBASE_20,XBASE_20,XBASE_04,XBASE_20,XBASE_20,XBASE_20", 9, 31, 0, 616),
-    }, "private-battle-base-defenses.json", (loaded, family, save) =>
+    };
+
+    /// <summary>A staged landing of <see cref="StagedLandings"/> generates a validated battle with its pinned structure, reloads and plays.</summary>
+    internal static void AssertStagedLanding(string family, string save) => AssertShape(StagedLandings, "private-battle-landings.json", (family, save), (loaded, key) =>
     {
-        var (campaign, request, events) = StageBaseAttack(loaded, LoadSave(loaded, family, save));
-        Assert.True(request is not null, $"{family}/{save}: {string.Join(", ", events)}");
+        var campaign = LoadSave(loaded, key.Family, key.Save);
+        var (_, request, stop) = RunToDeployment(campaign, dispatch: true);
+        Assert.True(request is not null, $"{key.Family}/{key.Save} stopped without a deployment request: {stop}");
         return (campaign, request);
-    }, new() { [("modded/rosigma", "Early.sav")] = "battle.new-turn-script-unsupported" });
+    });
+
+    /// <summary>A staged base defense of <see cref="StagedBaseDefenses"/> generates a validated battle with its pinned structure, reloads and plays.</summary>
+    internal static void AssertStagedBaseDefense(string family, string save) => AssertShape(StagedBaseDefenses, "private-battle-base-defenses.json", (family, save), (loaded, key) =>
+    {
+        var (campaign, request, events) = StageBaseAttack(loaded, LoadSave(loaded, key.Family, key.Save));
+        Assert.True(request is not null, $"{key.Family}/{key.Save}: {string.Join(", ", events)}");
+        return (campaign, request);
+    });
+
+    /// <summary>Every staged landing and base defense is played by exactly one class of <see cref="PrivateBattleGenerationStagedTests"/>, and every such class plays one of them.</summary>
+    [Fact]
+    public void EveryStagedBattleHasAClassThatPlaysIt()
+    {
+        var played = typeof(PrivateBattleGenerationStagedTests).Assembly.GetTypes()
+            .Where(static type => type.IsSubclassOf(typeof(PrivateBattleGenerationStagedTests)) && !type.IsAbstract)
+            .Select(static type => (PrivateBattleGenerationStagedTests)Activator.CreateInstance(type)!)
+            .Select(static test => (test.BaseDefense, test.Family, test.Save))
+            .Order().ToArray();
+        var staged = StagedLandings.Keys.Select(static key => (false, key.Family, key.Save))
+            .Concat(StagedBaseDefenses.Keys.Select(static key => (true, key.Family, key.Save))).Order().ToArray();
+        Assert.Equal(staged, played);
+    }
 
     /// <summary>
     /// Phase 7 branch 5 S11: none of branch 1's battles is a crashed UFO's, so the farm landing of UFO <c>Begining.sav</c> is staged as one: the landed UFO of the
@@ -375,7 +399,7 @@ public sealed class PrivateBattleGenerationTests
         Assert.True(fight.Shot is null || fight.ShotCount > 0);
         // A grenade is thrown; only a refusal that names a later branch's rule (not the harness's own "no prime line" or "no discovered tile") excuses a battle that threw none.
         Assert.True(fight.Throw is not null || !hadGrenade || fight.ThrowRefusal is { } later && later.StartsWith("battle.", StringComparison.Ordinal) && later.EndsWith("-unsupported", StringComparison.Ordinal),
-            $"A battle with a grenade threw none: {fight.ThrowRefusal}");
+            $"{label}: a battle with a grenade threw none: {fight.ThrowRefusal}");
         battle.Validate();
         AssertOtherSidesSeeOnlyTheirOwn(campaign, battle);
         // The battle is saved as it is on turn 1 and reloads straight into the battlescape.
@@ -466,7 +490,7 @@ public sealed class PrivateBattleGenerationTests
         return new(local, local.Battle!, new ScreenNavigator());
     }
 
-    private static void Press(ScreenNavigator screens, uint key) =>
+    internal static void Press(ScreenNavigator screens, uint key) =>
         Assert.True(screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None)));
 
     /// <summary>The battlescape draws the viewer's level, runs on ticks and answers the soldier buttons.</summary>
@@ -526,38 +550,43 @@ public sealed class PrivateBattleGenerationTests
     }
 
     /// <summary>
-    /// Generates each save's battle, records the measured shapes (for updating the expectations when a slice moves them)
-    /// and compares them with the expected ones.
+    /// Stages the battle of <paramref name="key"/> with <paramref name="stage"/>, generates it, records its fixed-seed structure in the <paramref name="record"/> artifact
+    /// (one entry per family and save, ordered) and compares it with the expected one; the battle reloads and plays through the briefing (none is refused there).
     /// </summary>
-    private static void AssertShapes(Dictionary<(string Family, string Save), BattleShape> expected, string record,
-        Func<LoadedFamily, string, string, (CampaignState Campaign, CampaignDeploymentRequest Request)> stage,
-        Dictionary<(string Family, string Save), string>? refusals = null)
+    private static void AssertShape(Dictionary<(string Family, string Save), BattleShape> expected, string record, (string Family, string Save) key,
+        Func<LoadedFamily, (string Family, string Save), (CampaignState Campaign, CampaignDeploymentRequest Request)> stage)
     {
-        refusals ??= [];
+        Assert.True(expected.ContainsKey(key), $"{key.Family}/{key.Save} has no expected structure.");
         var installation = TestFixtures.RequirePrivateInstallation();
-        var measured = new Dictionary<(string Family, string Save), BattleShape>();
-        var refused = new Dictionary<(string Family, string Save), string?>();
-        foreach (var family in expected.Keys.Select(static key => key.Family).Distinct())
-            WithFamily(installation, family, loaded =>
-            {
-                foreach (var save in expected.Keys.Where(key => key.Family == family).Select(static key => key.Save))
-                {
-                    var (campaign, request) = stage(loaded, family, save);
-                    var battle = Start(campaign);
-                    measured[(family, save)] = Shape(request, battle);
-                    AssertReloads(loaded, campaign, battle);
-                    refused[(family, save)] = AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle);
-                }
-            });
+        BattleShape? measured = null;
+        string? refused = null;
+        WithFamily(installation, key.Family, loaded =>
+        {
+            var (campaign, request) = stage(loaded, key);
+            var battle = Start(campaign);
+            measured = Shape(request, battle);
+            AssertReloads(loaded, campaign, battle);
+            refused = AssertPlaysOrIsRefusedAtTheBriefing(loaded, campaign, battle);
+        });
         var path = TestFixtures.RepositoryPath("artifacts", record);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(measured.OrderBy(static pair => pair.Key)
-            .Select(static pair => new { pair.Key.Family, pair.Key.Save, Shape = pair.Value }), Indented));
-        Assert.Equal(expected.OrderBy(static pair => pair.Key).ToArray(), measured.OrderBy(static pair => pair.Key).ToArray());
-        // Phase 7 branch 3 S7: the battles that do not play through are refused at the briefing by the named rule of a later branch.
-        Assert.Equal(refusals.OrderBy(static pair => pair.Key).ToArray(),
-            refused.Where(static pair => pair.Value is not null).OrderBy(static pair => pair.Key).Select(static pair => KeyValuePair.Create(pair.Key, pair.Value!)).ToArray());
+        lock (BattleAcceptanceTurns.Gate)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            BattleAcceptanceTurns.Merge(path, static () => new List<StagedShape>(), items =>
+            {
+                // Entries of battles no longer staged go with the rewrite, as the artifact once was rewritten whole.
+                items.RemoveAll(item => (item.Family, item.Save) == key || !expected.ContainsKey((item.Family, item.Save)));
+                items.Add(new StagedShape(key.Family, key.Save, measured!));
+                return [.. items.OrderBy(static item => (item.Family, item.Save))];
+            });
+        }
+        Assert.Equal(expected[key], measured);
+        // Phase 7 branch 3 S7: a battle that does not play through is refused at the briefing by the named rule of a later branch; none of the staged battles is today.
+        Assert.Null(refused);
     }
+
+    /// <summary>An entry of the staged battles' structure artifacts.</summary>
+    private sealed record StagedShape(string Family, string Save, BattleShape Shape);
 
     /// <summary>Starts the pending request's battle, which must not be refused, and checks it again.</summary>
     internal static BattleState Start(CampaignState campaign)
@@ -592,7 +621,7 @@ public sealed class PrivateBattleGenerationTests
     /// the base, so <c>GeoscapeState::handleBaseDefense</c> raises the request itself (holding fire if the base has
     /// defenses). Returns the request, or null with the attack's events when no battle starts.
     /// </summary>
-    private static (CampaignState Campaign, CampaignDeploymentRequest? Request, IReadOnlyList<ICampaignEvent> Events) StageBaseAttack(
+    internal static (CampaignState Campaign, CampaignDeploymentRequest? Request, IReadOnlyList<ICampaignEvent> Events) StageBaseAttack(
         LoadedFamily loaded, CampaignState campaign)
     {
         // A new game's month counter is -1 until the world begins (GeoscapeState::init).
@@ -641,15 +670,16 @@ public sealed class PrivateBattleGenerationTests
     /// Runs at the one-day speed for up to 40 days to the first deployment request. The headless player acknowledges
     /// every window, disengages interceptions, holds fire at base defenses and answers Yes to landings; with
     /// <paramref name="dispatch"/> it also sends a manned craft to the first landed or crashed UFO or mission site in
-    /// view while none is out.
+    /// view while none is out. <paramref name="stage"/> sees the campaign before each dispatch and returns the one to go on with (a staging that replaces it by a restored copy); <paramref name="only"/> sends the craft to the first target of that kind.
     /// </summary>
-    internal static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch)
+    internal static (int Ticks, CampaignDeploymentRequest? Request, string? Stop) RunToDeployment(CampaignState campaign, bool dispatch, Func<CampaignState, CampaignState>? stage = null, WorldTargetKind? only = null)
     {
         const int Limit = 40 * 17280;
         var ticks = 0;
         while (ticks < Limit)
         {
-            if (dispatch) Dispatch(campaign);
+            if (stage is not null) campaign = stage(campaign);
+            if (dispatch) Dispatch(campaign, only);
             var result = campaign.Execute(new AdvanceCampaignTime(Math.Min(Limit - ticks, 1440)) { SelectedSpeed = CampaignTimeSpeed.OneDay });
             ticks += result.Events.OfType<CampaignTimeAdvanced>().SingleOrDefault()?.Summary.TickCount ?? 0;
             if (result.Events.OfType<DeploymentRequested>().FirstOrDefault() is { } requested) return (ticks, requested.Request, null);
@@ -685,11 +715,11 @@ public sealed class PrivateBattleGenerationTests
         return (ticks, null, "limit");
     }
 
-    private static void Dispatch(CampaignState campaign)
+    private static void Dispatch(CampaignState campaign, WorldTargetKind? only)
     {
         var world = campaign.GetQuery<ICampaignWorldQuery>()!.QueryWorld();
         if (world.Crafts.Any(static craft => craft.Destination is { Kind: not WorldTargetKind.Base })) return;
-        var target = world.Targets.FirstOrDefault(static target => target.Kind == WorldTargetKind.MissionSite ||
+        var target = only is { } kind ? world.Targets.FirstOrDefault(target => target.Kind == kind) : world.Targets.FirstOrDefault(static target => target.Kind == WorldTargetKind.MissionSite ||
             target.Kind == WorldTargetKind.Ufo && target.Detected && target.Status is "Landed" or "Crashed");
         if (target is null) return;
         foreach (var craft in world.Crafts.Where(static craft => craft.Soldiers > 0 && craft.DispatchUnavailable is null))

@@ -210,7 +210,7 @@ internal sealed partial class BattleDebriefing
     /// <summary>
     /// <c>BattleUnit::postMissionProcedures</c> and <c>improveStat</c>: the wound recovery is drawn first, then the experience becomes statistics up to the soldier's caps (bravery
     /// by a draw against its experience), a rookie with any experience is promoted and the basic statistics grow a little, the wounds and the missing mana and health are set, and a wounded soldier leaves
-    /// his training for later. The <c>returnFromMissionUnit</c> script has its no-op default (a battle whose rules bind one is refused).
+    /// his training for later. The armor's <c>returnFromMissionUnit</c> script (and the mods' events of that name) runs after the statistics and rank are set and before the wounds and losses are (Phase 7 branch 8 S10).
     /// </summary>
     private void PostMissionProcedures(BattleUnit unit)
     {
@@ -271,6 +271,19 @@ internal sealed partial class BattleDebriefing
         }
         if (unit.Armor?.Battle.InstantWoundRecovery == true) recovery = 0;
 
+        // The soldier already has the grown statistics and rank when the script runs (the reference changes them in place), and it reads and writes him through the campaign.
+        var scripted = _battle.Hooks is not DefaultBattleHooks;
+        if (scripted)
+        {
+            _campaign.ChangeSoldier(id, state => state with { CurrentStats = new System.Collections.ObjectModel.ReadOnlyDictionary<string, short>(stats), Rank = rank });
+            var values = _battle.Hooks.ReturnFromMissionUnit(_battle, unit, Difference(stats, old), Difference(old, new Dictionary<string, short>(StringComparer.Ordinal)), manaLossOriginal,
+                healthLossOriginal, new(recovery, manaLoss, healthLoss));
+            (recovery, manaLoss, healthLoss) = (values.Recovery, values.ManaLoss, values.HealthLoss);
+            // What the script wrote to the statistics stands (and the growth below is counted after it).
+            if (_campaign.BattleSoldier(id) is { } scriptedSoldier) stats = new Dictionary<string, short>(scriptedSoldier.Personal.CurrentStats, StringComparer.Ordinal);
+            rank = _campaign.BattleSoldier(id)?.Personal.Rank ?? rank;
+        }
+
         var wounds = Math.Max(recovery, 0);
         _campaign.ChangeSoldier(id, state =>
         {
@@ -290,6 +303,10 @@ internal sealed partial class BattleDebriefing
         _soldierStats.Add(new DebriefingStatGrowth(soldier.Personal.Name,
             BattleUnitStats.Keys.ToDictionary(static key => key, key => Get(key) - old.GetValueOrDefault(key), StringComparer.Ordinal)));
     }
+
+    /// <summary>The statistics' growth as a <c>StatAdjustment</c>'s values: <paramref name="now"/> less <paramref name="before"/> for each statistic.</summary>
+    private static Dictionary<string, int> Difference(Dictionary<string, short> now, Dictionary<string, short> before) =>
+        BattleUnitStats.Keys.ToDictionary(static key => key, key => now.GetValueOrDefault(key) - before.GetValueOrDefault(key), StringComparer.Ordinal);
 
     /// <summary><c>BattleUnit::improveStat</c>: the growth an experience count earns.</summary>
     private int ImproveStat(int exp) => exp switch

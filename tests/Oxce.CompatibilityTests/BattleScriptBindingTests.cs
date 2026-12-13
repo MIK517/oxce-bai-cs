@@ -3,6 +3,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Scripting.Api;
 using Oxce.Scripting.Compilation;
 using Oxce.Scripting.Runtime;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleSightTests;
 
@@ -83,7 +84,7 @@ public sealed partial class BattleScriptBindingTests
             ("observer_unit.getPosition.getZ current_visibility;", 0),
             ("observer_unit.getArmor current_visibility 3;", 12),
             ("observer_unit.getArmorMax current_visibility 3;", 30),
-            ("observer_unit.getArmor current_visibility 5;", 0), // SIDE_MAX is 5: out of range answers 0
+            ("observer_unit.getArmor current_visibility 9;", 0), // SIDE_MAX is 9: out of range answers 0
             ("observer_unit.getArmor current_visibility -1;", 0),
             ("observer_unit.getFatalwounds current_visibility 5;", 2),
             ("observer_unit.getFatalwounds current_visibility 6;", 0),
@@ -270,17 +271,63 @@ public sealed partial class BattleScriptBindingTests
     {
         var reachable = BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, Parser);
         var names = reachable.Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);
-        // Every bound name is a catalog binding a const visibilityUnit script can call, or the hidden loop start of a bound list.
-        Assert.Equal("", string.Join(",", BattleScriptBindings.Names.Where(name => !names.Contains(name) && !(name.EndsWith(".init", StringComparison.Ordinal) && names.Contains(name[..^5] + ".list")))));
+        // The stat bonus functions (S5) belong to the bonus parsers' group.
+        names.UnionWith(BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, "damageBonusBonusStats").Where(static binding => binding.Name.EndsWith("BonusStats", StringComparison.Ordinal))
+            .Select(static binding => binding.Name));
+        // The soldier bonus's own getters (S9) belong to applySoldierBonuses' group, and every one of them is bound.
+        var soldierBonus = BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, "applySoldierBonuses").Where(static binding => binding.Name.StartsWith("RuleSoldierBonus.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(13, soldierBonus.Length);
+        Assert.All(soldierBonus, static binding => Assert.True(BattleScriptBindings.IsBound(binding), binding.Name));
+        names.UnionWith(soldierBonus.Select(static binding => binding.Name));
+        // The StatAdjustment getters (S10) belong to returnFromMissionUnit's group, and every one of them is bound.
+        var adjustment = BattleScriptBindings.Reachable(ReferenceScriptApiCatalog.Instance, "returnFromMissionUnit").Where(static binding => binding.Name.StartsWith("StatAdjustment.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(12, adjustment.Length);
+        Assert.All(adjustment, static binding => Assert.True(BattleScriptBindings.IsBound(binding), binding.Name));
+        names.UnionWith(adjustment.Select(static binding => binding.Name));
+        // Every bound name is a catalog binding a const visibilityUnit script can call, an editable binding of the write side (S2 and later), or the hidden loop start of a bound list.
+        var editable = ReferenceScriptApiCatalog.Instance.Bindings.Where(static binding => binding.Parameters.Any(static parameter => parameter.Type.IsEditableReference))
+            .Select(static binding => binding.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal("", string.Join(",", BattleScriptBindings.Names.Where(name => !names.Contains(name) && !editable.Contains(name) &&
+            !(name.EndsWith(".init", StringComparison.Ordinal) && (names.Contains(name[..^5] + ".list") || editable.Contains(name[..^5] + ".list"))))));
         var unbound = reachable.Where(static binding => !BattleScriptBindings.IsBound(binding)).ToArray();
         Assert.Equal(382, reachable.Count);
-        // What the host leaves out, which the visibility gate refuses before a command changes anything: the mod's runtime sound and sprite offsets (the
-        // loader's resource sets, which the port does not build) and the geoscape soldier's own tags (no soldier state keeps tag values). The getTag getters
-        // of the units, the items and the rules are bound.
-        Assert.Equal(
-            "GeoscapeSoldier.getTag RuleMod.getSoundOffsetBattle RuleMod.getSoundOffsetGeo RuleMod.getSpriteOffsetBasebits RuleMod.getSpriteOffsetBigobs " +
-            "RuleMod.getSpriteOffsetFloorob RuleMod.getSpriteOffsetHandob RuleMod.getSpriteOffsetHit RuleMod.getSpriteOffsetSmoke",
-            string.Join(" ", unbound.Select(static binding => binding.Name).Distinct().Order(StringComparer.Ordinal)));
-        Assert.Equal(9, unbound.Length);
+        // The host leaves nothing out of the visibility group (S3 bound the mod's sound and sprite offsets and the geoscape soldier's own tags).
+        Assert.Empty(unbound);
+    }
+
+    /// <summary>
+    /// Phase 7 branch 8 S11: no binding of any battle parser group is unbound (the reads and the writes of every group the battle runs: the visibility, combat, reaction, AI-weight, experience, new-turn, creation,
+    /// soldier-bonus and return-from-mission scripts and the bonus stats). The battle screen's reads (<c>BattleGame.getSelectedUnit</c>, <c>isAltPressed</c> and the like) belong to the sprite
+    /// parsers' groups alone, so no battle parser calls them.
+    /// </summary>
+    [Fact]
+    public void NoBindingOfABattleParserGroupIsUnbound()
+    {
+        var catalog = ReferenceScriptApiCatalog.Instance;
+        string[] groups =
+        [
+            "visibilityUnit", "healUnit", "skillUseUnit", "newTurnUnit", "newTurnItem", "createUnit", "createItem", "applySoldierBonuses", "returnFromMissionUnit",
+            "hitUnit", "damageUnit", "damageSpecialUnit", "tryPsiAttackUnit", "tryPsiAttackItem", "tryMeleeAttackUnit", "tryMeleeAttackItem",
+            "reactionWeaponAction", "reactionUnitAction", "reactionUnitReaction", "aiCalculateTargetWeight", "awardExperience",
+            .. catalog.Parsers.Select(static parser => parser.Name).Where(static name => name.EndsWith("BonusStats", StringComparison.Ordinal)),
+        ];
+        var parsers = groups.Where(group => catalog.TryGetParser(group, out _)).ToArray();
+        Assert.Equal("", string.Join(",", groups.Except(parsers)));
+        Assert.Contains("visibilityUnit", parsers);
+        Assert.Contains("returnFromMissionUnit", parsers);
+        var unbound = catalog.Bindings
+            .Where(binding => binding.ParserGroups.Any(parsers.Contains) && !ScriptCompiler.ReferenceUncallableBindings.Contains(binding.Name) && !BattleScriptBindings.IsBound(binding))
+            .Select(static binding => binding.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal("", string.Join(",", unbound));
+    }
+
+    /// <summary>Phase 7 branch 8 S11: no script refusal is left in the code (the retired codes <c>battle.*-script-unsupported</c> are named nowhere in the port's sources).</summary>
+    [Fact]
+    public void NoScriptRefusalCodeIsLeftInTheSources()
+    {
+        var found = Directory.EnumerateFiles(TestFixtures.RepositoryPath("src"), "*.cs", SearchOption.AllDirectories)
+            .Where(static file => File.ReadAllText(file).Contains("-script-unsupported", StringComparison.Ordinal))
+            .Select(static file => Path.GetFileName(file)).ToArray();
+        Assert.Empty(found);
     }
 }

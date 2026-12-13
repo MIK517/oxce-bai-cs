@@ -54,7 +54,7 @@ hidden one. (The first S5 text of this entry assumed the reference would push a 
 `battle.self-destruct-item-unsupported`: the explosion state treats the weapon as the reference does, a plain hit with its power at the unit's corner.)
 
 **The hit script's side (S5b).** `ModScript::HitUnit` may write a side; the reference resets a side at `SIDE_MAX` (9, the sides of a unit that can have more than the five of the port) to the front. The port's armor values have five sides (front, left, right, rear, under), so
-it resets a side of 5 or more to the front. The two differ only for a script that answers a side of 5 to 8, which the port's five-sided armor arrays cannot index; branch 8 revisits this if a mod's script does.
+it resets a side of 5 or more to the front. The two differ for a script that answers a side of 5 to 8 (which the port's five-sided armor arrays cannot index). A script's side is cut to its low byte first, as the reference's `Uint8` enum does (ADR 0045, S6).
 
 **The order of detonation (S5).** `explode` keeps the tiles it reached in a `std::map` keyed by tile pointer, so the detonation order is the allocation order of the tiles. The port detonates in tile index order. The animation's draws
 (`RNG::generate` for each explosion sprite and the camera) are presentation and draw nothing.

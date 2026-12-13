@@ -303,8 +303,10 @@ internal sealed partial class BattleState
     private (BattleItem Created, BattlePosition? Landed) PlaceSpawnedItem(RuntimeBattleItem rule, BattleUnit? owner, BattlePosition? tile,
         UnitEquipment equipment)
     {
-        var created = equipment.CreateItemForTile(rule.SpawnItem, tile);
+        // spawnNewItem initializes the item with its owner, after the previous owner is set (createTempItem, then initItem).
+        var created = equipment.CreateItemForTile(rule.SpawnItem, tile, initialize: false);
         created.PreviousOwnerUnitId = owner?.Id;
+        Hooks.CreateItem(this, created, owner);
         return (created, ApplyGravity(created.Tile));
     }
 
@@ -341,155 +343,37 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// What stops <see cref="StartFirstTurn"/> before it changes anything: a new-turn or recovery script the rules bind (the
-    /// reference runs them; script bindings in battle are branch 8's), with the script families a running battle's commands refuse
-    /// (<see cref="ScriptRefusal"/>), the health recovery a hit reads among them.
+    /// What stops <see cref="StartFirstTurn"/> before it changes anything: the fixed user options the battle does not play (<see cref="ScriptRefusal"/>) and unusable line of fire data.
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (NewTurnScriptRefusal(content) is { } newTurn) return newTurn;
-        if (ReturnFromMissionScriptRefusal(content) is { } returning) return returning;
-        if (AutoCombatRefusal(content) is { } autoCombat) return autoCombat;
-        if (FixedOptionRefusal(content) is { } fixedOption) return fixedOption;
-        var reachable = ReachableRules(content.RuntimeRules);
-        if (VisibilityScriptRefusal(content, reachable.Armors) is { } visibility) return visibility;
-        if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
-        if (CombatScriptRefusal(content, reachable) is { } combat) return combat;
-        if (HealthRecoveryScriptRefusal(content, reachable.Armors, campaign.Soldiers) is { } health) return health;
-        // (Any side's unit wakes up; only X-COM's live units prepare their first turn.)
-        return RecoveryScriptRefusal(content, campaign, static unit => unit.OriginalFaction == BattleFaction.Player && !unit.IsOut);
-    }
-
-    /// <summary>
-    /// The time and energy recovery scripts (the armor's and the soldier bonuses' bonuses written as code, and the global events) run for a unit that
-    /// wakes up (<c>reviveUnconsciousUnits(false)</c> recovers a small unconscious unit's time units as a unit of the new turn does) and for a unit
-    /// <paramref name="preparesTurn"/> says starts a turn (with <paramref name="allStats"/>, its health, mana, morale and stun recovery scripts too);
-    /// the reference runs them and script bindings in battle are branch 8's.
-    /// </summary>
-    private CampaignReason? RecoveryScriptRefusal(RuntimeContent content, BattleRestoreCampaign campaign, Func<BattleUnit, bool> preparesTurn,
-        bool allStats = false, bool wakesUnconscious = true)
-    {
-        foreach (var unit in _units)
-        {
-            var wakes = wakesUnconscious && unit.ArmorSize == 1 && unit.Status == BattleUnitStatus.Unconscious && !unit.IsOutThresholdExceeded;
-            var starts = preparesTurn(unit);
-            if (!wakes && !starts) continue;
-            // (The coefficient form is evaluated natively; only a bonus written as code, or a global event of the parser, is a script.)
-            var armorRecovery = ArmorOf(unit).StatBonuses.Recovery;
-            if (HasEventPlan(content, "timeRecoveryBonusStats") || HasEventPlan(content, "energyRecoveryBonusStats") ||
-                armorRecovery.Time.IsScript || armorRecovery.Energy.IsScript)
-                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-            // A unit that starts a turn also recovers health, mana, morale and stun (updateUnitStats(false, true)).
-            var rests = allStats && starts;
-            if (rests && (armorRecovery.HasScript || RecoveryEventRefusal(content)))
-                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-            if (unit.SoldierId is { } soldierId && campaign.Soldiers(soldierId) is { } soldier)
-                foreach (var bonus in CampaignState.SoldierBonuses(soldier.Personal, RequiredRules))
-                {
-                    // Every bonus of a soldier runs the soldier recovery events of the time and energy it recovers (getTimeRecovery, getEnergyRecovery).
-                    if (HasEventPlan(content, "timeSoldierRecoveryBonusStats") || HasEventPlan(content, "energySoldierRecoveryBonusStats"))
-                        return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-                    var soldierRecovery = RequiredRules.SoldierBonuses[bonus].Value.Recovery;
-                    if (soldierRecovery.Time.IsScript || soldierRecovery.Energy.IsScript || rests && soldierRecovery.HasScript)
-                        return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-                }
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// The recovery scripts of the armors of units a run of <see cref="EndTurn"/> can create (a wave's, a spawn's or a zombie's, <see cref="ReachableRules"/>): such a unit
-    /// was never in the units when the sides' starts were checked, and it starts its turns as any other unit does.
-    /// </summary>
-    private CampaignReason? ReachableArmorRecoveryRefusal(RuntimeContent content)
-    {
-        var rules = content.RuntimeRules;
-        foreach (var id in ReachableRules(rules).Armors)
-            if (rules.TryGetBattleArmor(id, out var armor) && armor.StatBonuses.Recovery.HasScript)
-                return BattleFlowReasons.TurnRecoveryScriptUnsupported;
-        return null;
-    }
-
-    /// <summary>
-    /// A successful mind control recovers the victim's time units and energy as a unit of a new turn does (<c>TileEngine::psiAttack</c>'s <c>recoverTimeUnits</c>), so the recovery
-    /// scripts of any unit still in play are refused before the attack runs (<see cref="RecoveryScriptRefusal"/>; the victim is not known until the target is read, and a
-    /// sleeping unit is not the victim). A psi amp's use line never reaches <c>psiAttack</c>, so it is not gated.
-    /// </summary>
-    internal CampaignReason? MindControlRecoveryRefusal(RuntimeContent content, BattleRestoreCampaign campaign) =>
-        RecoveryScriptRefusal(content, campaign, static unit => !unit.IsOut, wakesUnconscious: false);
-
-    private static bool RecoveryEventRefusal(RuntimeContent content)
-    {
-        foreach (var parser in (string[])["moraleRecoveryBonusStats", "healthRecoveryBonusStats", "manaRecoveryBonusStats", "stunRecoveryBonusStats",
-            "timeSoldierRecoveryBonusStats", "energySoldierRecoveryBonusStats", "moraleSoldierRecoveryBonusStats", "healthSoldierRecoveryBonusStats",
-            "manaSoldierRecoveryBonusStats", "stunSoldierRecoveryBonusStats"])
-            if (HasEventPlan(content, parser)) return true;
-        return false;
+        if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
+        if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
+        return VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null;
     }
 
     /// <summary>A mod that fixes <c>autoCombat</c> on hands the player's units to the AI, which the battle does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>).</summary>
-    internal static CampaignReason? AutoCombatRefusal(RuntimeContent content) =>
-        BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) ? BattleFlowReasons.AutoCombatUnsupported : null;
+    internal static CampaignReason? AutoCombatRefusal(RuntimeContent content, BattleOptions? options = null) =>
+        BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) || options?.AutoCombat == true ? BattleFlowReasons.AutoCombatUnsupported : null;
 
     /// <summary>A mod that fixes a battle option to a value other than the one the rules model (<see cref="BattleOptions.UnportedFixed"/>): the battle would play the wrong rule.</summary>
-    internal static CampaignReason? FixedOptionRefusal(RuntimeContent content) =>
-        BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
+    internal static CampaignReason? FixedOptionRefusal(RuntimeContent content, BattleOptions? options = null) =>
+        BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null || options?.UnportedOption is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
 
     /// <summary>
-    /// <c>newTurnUpdateScripts</c>' scripts (the armor's <c>newTurnUnit</c> of a unit still in play, an item's <c>newTurnItem</c> unless its owner is out of
-    /// the game, and the global events of those names) run at the first turn and at every side change; the reference runs them, and script bindings in
-    /// battle are branch 8's.
+    /// <c>SavedBattleGame::newTurnUpdateScripts</c> (<c>SavedBattleGame.cpp:1256</c>), at the first turn and at every side change: the armor's <c>newTurnUnit</c> script for each unit still in play,
+    /// the rules' <c>newTurnItem</c> script for each item unless its owner is out of the game (each with the global events around it, the turn and the side whose turn it is), then the
+    /// unconscious that wake up and the infected that turn. A battle with no such script binding runs only the last two. The units and items are visited as they stood when the loop began.
     /// </summary>
-    internal CampaignReason? NewTurnScriptRefusal(RuntimeContent content)
+    internal void NewTurnUpdateScripts(BattleRestoreCampaign campaign)
     {
-        if (HasEventPlan(content, "newTurnUnit") || HasEventPlan(content, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        foreach (var unit in _units)
-        {
-            if (unit.Status == BattleUnitStatus.IgnoreMe) continue;
-            if (HasRuleScript(content, "armors", unit.ArmorId, "newTurnUnit")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        }
-        foreach (var item in _items)
-        {
-            var owner = item.OwnerUnitId is { } id ? UnitById(id) : null;
-            if (owner?.Status == BattleUnitStatus.IgnoreMe) continue;
-            if (HasRuleScript(content, "items", item.ItemType, "newTurnItem")) return BattleFlowReasons.NewTurnScriptUnsupported;
-        }
-        return null;
+        foreach (var unit in _units.ToArray())
+            if (unit.Status != BattleUnitStatus.IgnoreMe) Hooks.NewTurnUnit(this, unit, Turn, (int)Side);
+        foreach (var item in _items.ToArray())
+            if (!OwnerIgnored(item)) Hooks.NewTurnItem(this, item, Turn, (int)Side);
+        ReviveUnconsciousUnits(noTU: false, campaign);
+        ConvertInfected();
     }
-
-    /// <summary>
-    /// <c>BattleUnit::postMissionProcedures</c> runs the armor's <c>returnFromMissionUnit</c> script (and the global events of that name) for each soldier who comes back from the battle,
-    /// which ends in any outcome the battle reaches; script bindings in battle are branch 8's. The port ports the procedure with the script's no-op default, so a battle whose soldiers
-    /// wear an armor with such a script, or whose rules bind such an event, is refused where the battle begins, at every end of turn and at an abort, and again by the debriefing.
-    /// The check is deliberately wider than the call site (the reference runs the script only for a soldier who returns): it covers every soldier unit, the dead and missing too, because a refusal must come before the battle's end.
-    /// </summary>
-    internal CampaignReason? ReturnFromMissionScriptRefusal(RuntimeContent content)
-    {
-        if (HasEventPlan(content, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
-        foreach (var unit in _units)
-            if (unit.SoldierId is not null && HasRuleScript(content, "armors", unit.ArmorId, "returnFromMissionUnit")) return BattleFlowReasons.ReturnFromMissionScriptUnsupported;
-        return null;
-    }
-
-    /// <summary>
-    /// The armor's <c>visibilityUnit</c> script (or a global event of that name) runs in <c>TileEngine::visible</c> (<see cref="BattleVisibilityScripts"/>).
-    /// A script that calls a binding the script host lacks would fail in the middle of a command, after its first change, so a battle whose units wear
-    /// such an armor, or whose mods bind such an event, stops here, before any change.
-    /// </summary>
-    internal CampaignReason? VisibilityScriptRefusal(RuntimeContent content) => VisibilityScriptRefusal(content, ReachableRules(content.RuntimeRules).Armors);
-
-    /// <summary><see cref="VisibilityScriptRefusal(RuntimeContent)"/> for the reachable armors the caller already computed.</summary>
-    internal static CampaignReason? VisibilityScriptRefusal(RuntimeContent content, HashSet<string> reachableArmors)
-    {
-        // The armors of the units a command can create (a zombie's conversion, a spawn) are looked at as well (ReachableRules).
-        foreach (var script in BattleVisibilityScripts.Programs(content, reachableArmors))
-            foreach (var binding in script.Program.Bindings)
-                if (!BattleScriptBindings.IsBound(binding)) return BattleFlowReasons.VisibilityScriptBindingUnsupported;
-        return null;
-    }
-
-    internal static bool HasRuleScript(RuntimeContent content, string section, string id, string parser) =>
-        content.Scripts.Any(artifact => artifact.OwnerSection == section && artifact.OwnerId == id && artifact.ParserName == parser);
 
     internal static bool HasEventPlan(RuntimeContent content, string parser) =>
         content.EventPlans.Any(plan => plan.ParserName == parser && plan.Plan.Count != 0);
@@ -498,7 +382,7 @@ internal sealed partial class BattleState
     /// SavedBattleGame::startFirstTurn: the ground items of the selected unit's tile (the craft inventory tile, <see cref="TileOf"/>)
     /// go to random storage tiles (a base defense), the units are put back on their tiles, the unit standing on that tile is selected, every live X-COM
     /// unit prepares its first turn, the turn is 1, and the unconscious that wake up revive and the infected turn into their spawn units. The
-    /// new-turn scripts are refused beforehand (<see cref="FirstTurnRefusal"/>). Without a selected unit on the map (a null dereference in the reference) the
+    /// new-turn scripts run first (<see cref="NewTurnUpdateScripts"/>). Without a selected unit on the map (a null dereference in the reference) the
     /// inventory-tile steps are skipped (ADR 0039).
     /// </summary>
     internal void StartFirstTurn(RuntimeContent content, BattleRestoreCampaign campaign)
@@ -515,9 +399,7 @@ internal sealed partial class BattleState
             if (unit.OriginalFaction == BattleFaction.Player && !unit.IsOut) PrepareNewTurn(unit, equipment, campaign, fullProcess: false);
         Turn = 1;
         Phase = BattlePhase.InProgress;
-        // newTurnUpdateScripts (the scripts themselves are refused beforehand): the unconscious that wake up, and the infected that turn.
-        ReviveUnconsciousUnits(noTU: false, campaign);
-        ConvertInfected();
+        NewTurnUpdateScripts(campaign);
         // The falls the spawns and the inventory's gravity started run when the battlescape first thinks.
         RequeueFallingUnits();
         CloseInventory();

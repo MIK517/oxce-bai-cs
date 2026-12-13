@@ -197,8 +197,8 @@ internal sealed partial class BattleState
             bool valid;
             if (memory.Rifle || !memory.Melee)
             {
-                // The reference measures the origin with an action of no type (its weapon matters only to the realistic accuracy option, which is not carried).
-                valid = sight.CanTargetUnit(sight.OriginVoxel(unit, BattleActionType.None, other.RequiredPosition), Map.TileIndex(position), out _, unit);
+                // The reference measures the origin with an action of no type and the attack action's weapon (the realistic accuracy's origin is the classic one for an arcing weapon).
+                valid = sight.CanTargetUnit(sight.OriginVoxel(unit, BattleActionType.None, other.RequiredPosition, arcing: memory.AttackAction.Weapon is { } weapon && ArcingShot(weapon, BattleActionType.None)), Map.TileIndex(position), out _, unit);
             }
             else if (SelectPointNearTarget(unit, memory, other, unit.TimeUnits))
             {

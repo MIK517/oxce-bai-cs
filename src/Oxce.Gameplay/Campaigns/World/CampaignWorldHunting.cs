@@ -11,6 +11,13 @@ internal sealed partial class CampaignWorld
 
     private void RegisterHunting(CampaignCapabilityRegistry registry)
     {
+        // The retargeting input forecast leaves what it cannot bound to a shadow run (S14).
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 2, "UFO retargeting inputs",
+            (_, _, _) => _pass.RetargetingInputsUnproven ? ForecastLimits.RetargetingInputsUnproven : null);
+        // The UFO movement forecast leaves a battle UFO, a UFO with no waypoint or one at a waypoint it cannot advance to a
+        // shadow run (S15); the reason is the one the forecast refused with before.
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 3, "UFO movement",
+            (_, _, _) => _pass.UfoMovementUnproven);
         registry.Timed(CampaignTimeTrigger.TenMinutes, CampaignTimeOrder.TenMinutesWorldUfoRetarget,
             "UFO hunting and escort retargeting", effects => RetargetUfos(effects, due: true));
         registry.Timed(CampaignTimeTrigger.FiveSeconds, CampaignTimeOrder.FiveSecondsWorldUfoRetarget,
@@ -39,8 +46,9 @@ internal sealed partial class CampaignWorld
             if (alert && ufo.Id == 0) _pass.PossibleHuntMarkerIds++;
         }
         foreach (var saved in _ufos)
-            if (ForecastNewLeaderFlight(UfoForFlight(saved, highest), highest, ref work) is { } leaderReason)
-                return leaderReason;
+            if (ForecastNewLeaderFlight(UfoForFlight(saved, highest), highest, ref work) is { } leaderReason &&
+                LeaveToShadow(leaderReason) is { } leaderRefusal)
+                return leaderRefusal;
         // Each prefix actor and target lookup is visited at most once per tick.
         // Refuse before building the ordered position cache, never during mutation.
         foreach (var saved in _ufos)
@@ -76,9 +84,16 @@ internal sealed partial class CampaignWorld
         work += _missions.Count;
         if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
         var mission = missionForecast ?? FindMission(ufo.MissionId);
-        if (mission is null) return "UFO mission link requires world simulation.";
-        var maximum = (long)rule.Stats.SpeedMaximum + rule.RaceBonus(mission.Race).SpeedMaximum;
-        var radar = (long)rule.Stats.RadarRange + rule.RaceBonus(mission.Race).RadarRange;
+        // A UFO without a mission loads only before the first month, with the stats of its rule and no race bonus
+        // (Ufo.cpp:62); only the escort search reads the mission in the reference (GeoscapeState.cpp:1707) (S15b).
+        var bonus = mission is null ? Oxce.Mods.Rulesets.Runtime.RuntimeUfoStats.Empty : rule.RaceBonus(mission.Race);
+        if (mission is null && ufo.Escort && !ufo.Hunting && !ufo.Escorting)
+        {
+            if (!forecastFuel) return UfoMissionLinkReason;
+            MarkUfoMovement(UfoMissionLinkReason);
+        }
+        var maximum = (long)rule.Stats.SpeedMaximum + bonus.SpeedMaximum;
+        var radar = (long)rule.Stats.RadarRange + bonus.RadarRange;
         if (maximum is < 0 or > int.MaxValue || radar is < int.MinValue or > int.MaxValue)
             return ForecastLimits.UfoHuntingStatsRange;
         var crafts = forecastFuel ? _pass.HuntingCandidates : _huntingCandidates;
@@ -167,10 +182,10 @@ internal sealed partial class CampaignWorld
             if (ufo.Status != UfoStatus.Flying || !ufo.HunterKiller && !ufo.Hunting && !ufo.Escorting) continue;
             if (ProjectHunting(ufo, CampaignTimeTrigger.FiveSeconds, due, forecastFuel: false,
                     ref work, out var projected, out var alert) is { } reason)
-                throw new InvalidOperationException(reason);
+                throw new UnsupportedTickException(reason);
             if (alert)
             {
-                if (projected.Id == 0) projected = projected with { Id = campaign.NextId("STR_UFO") };
+                if (projected.Id == 0) projected = projected with { Id = AllocateUfoId("STR_UFO") };
                 var craft = TargetCraft(projected.Destination!)!;
                 if (!campaign.Options.SuppressRedundantHunterAlert || !FollowsUfo(craft.Logistics?.Destination, projected))
                     effects.Notify(new UfoStartedHunting(projected.UniqueId, projected.Destination!.TypeId,

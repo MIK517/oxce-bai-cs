@@ -145,6 +145,22 @@ public sealed class InstallationContentLoaderTests
     }
 
     [Fact]
+    public void SharedSpriteCountsSurviveCompiledCache()
+    {
+        // RuleMod.getSpriteOffset* moves a sprite index at or above its set's shared count into a mod's range; a cached installation must restore the counts.
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        var request = installation.Request("logistics", "-");
+        var first = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        var cached = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(first.IsSuccess, first.DescribeFailure());
+        Assert.True(cached.IsSuccess, cached.DescribeFailure());
+        Assert.Equal(CompiledContentCacheStatus.Hit, cached.CacheStatus);
+        Assert.Equal(385, first.Content!.Resources.SharedSpriteCounts["Projectiles"]);
+        Assert.Equal(6, first.Content.Resources.SharedSpriteCounts["TinyRanks"]);
+        Assert.Equal(first.Content.Resources.SharedSpriteCounts, cached.Content!.Resources.SharedSpriteCounts);
+    }
+
+    [Fact]
     public void NamePoolsSurviveCacheAndContentChangesInvalidateIt()
     {
         using var installation = new TemporaryInstallation("strategic-logistics");
@@ -169,6 +185,22 @@ public sealed class InstallationContentLoaderTests
         Assert.True(changed.IsSuccess, changed.DescribeFailure());
         Assert.NotEqual(CompiledContentCacheStatus.Hit, changed.CacheStatus);
         Assert.Equal("Blair", changed.Content!.RuntimeRules.Soldiers.Rules[0].Value.NamePools[0].MaleFirst[0]);
+    }
+
+    [Fact]
+    public void RecommendedAndFixedUserOptionsSurviveCompiledCache()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        File.AppendAllText(installation.FirstRuleset, "\nrecommendedUserOptions:\n  strafe: true\n  autosaveFrequency: 3\nfixedUserOptions:\n  forceFire: false\n");
+        var request = installation.Request("logistics", "-");
+        var first = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        var cached = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(first.IsSuccess, first.DescribeFailure());
+        Assert.True(cached.IsSuccess, cached.DescribeFailure());
+        Assert.Equal(CompiledContentCacheStatus.Hit, cached.CacheStatus);
+        Assert.Equal(["autosaveFrequency=3", "strafe=true"], cached.Content!.RuntimeRules.Campaign.RecommendedUserOptions.Select(pair => $"{pair.Key}={pair.Value}"));
+        Assert.Equal(["forceFire=false"], cached.Content.RuntimeRules.Campaign.FixedUserOptions.Select(pair => $"{pair.Key}={pair.Value}"));
+        Assert.Equal(first.Content!.RuntimeRules.Campaign.RecommendedUserOptions, cached.Content.RuntimeRules.Campaign.RecommendedUserOptions);
     }
 
     [Theory]

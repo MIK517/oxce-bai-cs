@@ -527,8 +527,8 @@ public sealed class BattleSaveUnitTests
         var unit = Read("units:\n  - " + Alien + ", tags: {UNIT_TAG: 3, GONE_TAG: 1}}\n", diagnostics).Units[0];
         Assert.Equal(["UNIT_TAG"], unit.ScriptValues.Select(static value => value.TagName));
         Assert.Contains(diagnostics.Snapshot(), static item => item.Code == OxceBattleSave.SkippedCode && item.Message.Contains("GONE_TAG", StringComparison.Ordinal));
-        Assert.Equal(OxceBattleSave.UnsupportedTagType("UNIT_LIST", "RuleList"),
-            Failure(() => Read("units:\n  - " + Alien + ", tags: {UNIT_LIST: 1}}\n")));
+        Assert.Equal([new Oxce.Scripting.Globals.ScriptValueEntry("UNIT_LIST", "RuleList", -1)],
+            Read("units:\n  - " + Alien + ", tags: {UNIT_LIST: NO_SUCH_MOD}}\n").Units[0].ScriptValues);
     }
 
     [Fact]

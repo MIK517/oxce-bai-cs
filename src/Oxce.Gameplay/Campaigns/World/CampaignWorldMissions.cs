@@ -16,7 +16,47 @@ internal sealed partial class CampaignWorld
             "alien mission research interruption", InterruptMissionsDaily);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesWorldMissions,
             "alien mission countdown", AdvanceMissionCountdowns);
+        // A wave the forecast cannot follow into its first tick is left to a shadow run (S15e).
+        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 4, "UFO waves", (_, _, _) => _pass.UfoWaveUnproven);
     }
+
+    /// <summary>Records the first wave case the forecast left to a shadow run (S15e); the tick is marked.</summary>
+    private string? MarkUfoWave(string reason)
+    {
+        _pass.UfoWaveUnproven ??= DecidedMark(reason);
+        return null;
+    }
+
+    /// <summary>
+    /// Every reason the world's preflight marks a tick with for a shadow run (ADR 0035, "Promotion"): <see cref="MarkUfoWave"/> and
+    /// <see cref="MarkUfoMovement"/> take no other, and <c>tools/generate-refusal-inventory.py</c> reads this list into the inventory's
+    /// mark class, which its <c>MARKS</c> must hold (branch audit X-M1). A sentence here may also refuse a tick the shadow cannot run
+    /// (ADR 0045).
+    /// </summary>
+    internal static readonly IReadOnlySet<string> WorldMarkReasons = new HashSet<string>(StringComparer.Ordinal)
+    {
+        UfoStateReason, UfoDestinationReason, UfoWaypointArrivalReason, UfoMissionLinkReason,
+        CraftSpeedAlternativesSignal, EscortSpeedAlternativesSignal, BaseGenerationImmediateReason, HuntGenerationReason,
+        HuntRetaliationDiscoveryReason, GeneratedWaveBoundary, SupplyWaveLiveSourceReason, WaveSpawnReason,
+        NewLeaderPursuitReason, LoadedEscortWaypointReason, NewEscortForecastReason,
+    };
+
+    private static string DecidedMark(string reason) => WorldMarkReasons.Contains(reason) ? reason
+        : throw new InvalidOperationException($"The mark '{reason}' is not a decided mark.");
+
+    private const string LoadedEscortWaypointReason = "Loaded idle escorts require same-tick newborn waypoint forecasts.";
+    private const string RegionalLeaderFollowerReason = "Regional newborn leader followers require flying escort forecasts.";
+
+    /// <summary>
+    /// A forecast of what a same-tick newborn leader does to the saved escorts that cannot be proven is left to a shadow run:
+    /// the execution moves, retargets and pursues every UFO as the reference does (S15e). It marks and returns null, so the
+    /// caller goes on checking everything else; any other reason is returned and stays a refusal. The new-escort reason is a
+    /// limit of the forecast's proof, not a crash, so it marks too (S15g); the regional follower reason stays a refusal
+    /// (ADR 0045).
+    /// </summary>
+    private string? LeaveToShadow(string reason) =>
+        reason is NewLeaderPursuitReason or LoadedEscortWaypointReason or NewEscortForecastReason
+            ? MarkUfoWave(reason) : reason;
 
     private string? MissionSchedulingReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
     {
@@ -116,7 +156,16 @@ internal sealed partial class CampaignWorld
                     if (escortSelectionWork > MaximumWorldWork)
                         return ForecastLimits.NewUfoEscortSelectionWork;
                 }
-                if (NewEscortSpawnReason(step, rule) is { } escortReason) return escortReason;
+                if (NewEscortSpawnReason(step, rule) is { } escortReason)
+                {
+                    // Marked: the shadow plays the birth, when its execution can (CanRunOrdinaryUfoWave, as below), and the
+                    // rest is still checked. Only the spawn count is kept; the escort bounds below are work limits of the forecast.
+                    if (LeaveToShadow(escortReason) is { } escortRefusal) return escortRefusal;
+                    if (!CanRunOrdinaryUfoWave(step, rule)) return OrdinaryWaveRefusal(step, rule, WaveSpawnReason);
+                    if (forecast.Generated) missionUfoSpawns++;
+                    else ufoSpawns++;
+                    continue;
+                }
                 if (CanSpawnOrdinaryUfoWave(step, rule))
                 {
                     var trajectory = campaign.Content.RuntimeRules.UfoTrajectories[SpawnWave(step, rule).Trajectory!.Value].Value;
@@ -158,7 +207,11 @@ internal sealed partial class CampaignWorld
                         newEscorts++;
                     continue;
                 }
-                return "Alien mission wave spawning requires world simulation.";
+                // The reference spawns the wave; the execution does when it can (CanRunOrdinaryUfoWave), and a shadow runs it.
+                if (!CanRunOrdinaryUfoWave(step, rule)) return OrdinaryWaveRefusal(step, rule, WaveSpawnReason);
+                MarkUfoWave(WaveSpawnReason);
+                if (forecast.Generated) missionUfoSpawns++;
+                else ufoSpawns++;
             }
             if (forecast.Generated)
             {
@@ -198,8 +251,9 @@ internal sealed partial class CampaignWorld
             // no ordinary arrival or craft pursuit forecast depends on them.
             // UFO escort followers cannot trigger combat or waypoint transitions;
             // their live ordered movement can safely follow this changed source.
-            if (LoadedEscortNewLeaderReason(projected, ref newbornFollowerWork) is { } leaderReason)
-                return leaderReason;
+            if (LoadedEscortNewLeaderReason(projected, ref newbornFollowerWork) is { } leaderReason &&
+                LeaveToShadow(leaderReason) is { } leaderRefusal)
+                return leaderRefusal;
             savedMovingEscorts++;
         }
         var finalUfoCount = (long)_ufos.Count + ufoSpawns;
@@ -302,7 +356,10 @@ internal sealed partial class CampaignWorld
     private string? ImmediateNoObjectReason(AlienBaseSnapshot source, RuntimeAlienDeploymentRule deployment,
         RuntimeAlienMissionRule rule, ref long work, string boundary, string? regionId = null)
     {
-        if (rule.Objective is RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation && regionId is null) return boundary;
+        // What the forecast cannot prove about the immediate wave is marked, not refused: ThinkMission runs it on a shadow and
+        // throws UnsupportedTickException for a wave it cannot run (S17a). Work limits stay refusals.
+        if (rule.Objective is RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation && regionId is null)
+            return MarkUfoWave(boundary);
         var candidate = new AlienMissionSnapshot(-1, string.Empty, regionId ?? string.Empty, source.Race, 0, 0, 0, 0, -1)
         { AlienBase = new(WorldTargetKind.AlienBase, deployment.MarkerName, source.Id, source.Longitude, source.Latitude) };
         foreach (var step in DueWaveSteps(candidate, rule))
@@ -315,7 +372,7 @@ internal sealed partial class CampaignWorld
                 if (work > MaximumWorldWork) return AlienBaseWorkReason;
             }
             if (CompletesBaseObjective(step, rule, rule.Waves[step.NextWave]) ||
-                CompletesInfiltration(step, rule, rule.Waves[step.NextWave]) || !CanAdvanceNoObjectWave(step, rule)) return boundary;
+                CompletesInfiltration(step, rule, rule.Waves[step.NextWave]) || !CanAdvanceNoObjectWave(step, rule)) return MarkUfoWave(boundary);
         }
         return null;
     }
@@ -328,11 +385,11 @@ internal sealed partial class CampaignWorld
         for (var work = 0; ; work++)
         {
             if (work >= MaximumImmediateWaveSteps)
-                throw new InvalidOperationException("Mission wave work changed after preflight.");
-            var spawnsUfo = CanSpawnOrdinaryUfoWave(mission, rule);
+                throw new UnsupportedTickException("Mission wave work changed after preflight.");
+            var spawnsUfo = CanRunOrdinaryUfoWave(mission, rule);
             var spawnsSite = IsDirectSiteWave(mission, rule);
             if (!spawnsUfo && !spawnsSite && !CanAdvanceNoObjectWave(mission, rule))
-                throw new InvalidOperationException("Alien mission wave changed after world preflight.");
+                throw new UnsupportedTickException("Alien mission wave changed after world preflight.");
             var wave = rule.Waves[mission.NextWave];
             if (InstantRetaliationWithoutTarget(mission, rule)) mission = mission with { Interrupted = true };
             if (spawnsUfo) _ufos.Add(SpawnOrdinaryUfo(mission, wave));
@@ -381,35 +438,67 @@ internal sealed partial class CampaignWorld
         rule.Objective == RuntimeMissionObjective.Supply &&
         (wave.Ufo is null ? wave.Deployment is null : wave.Objective && MissionSourceBase(mission) is null);
 
-    private bool CanSpawnOrdinaryUfoWave(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, bool requireHuntingForecast = true)
+    /// <summary>
+    /// The wave spawns an ordinary UFO and its counters advance: what the execution needs (S15e). The reference spawns it
+    /// whatever the forecast can prove about the newborn's first tick; <see cref="CanSpawnOrdinaryUfoWave"/> adds those proofs.
+    /// </summary>
+    private bool CanRunOrdinaryUfoWave(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule) =>
+        OrdinaryUfoWaveRun(mission, rule) == OrdinaryWave.Runs;
+
+    /// <summary>
+    /// The refusal of an ordinary wave the execution cannot run: <paramref name="boundary"/>, or <see cref="WaveNotPortedReason"/>
+    /// when the reference plays the wave and the port has not ported it (branch audit X-M2).
+    /// </summary>
+    private string OrdinaryWaveRefusal(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, string boundary) =>
+        OrdinaryUfoWaveRun(mission, rule) == OrdinaryWave.NotPorted ? WaveNotPortedReason : boundary;
+
+    private enum OrdinaryWave { Runs, Refused, NotPorted }
+
+    private OrdinaryWave OrdinaryUfoWaveRun(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
         if (InstantRetaliationWithoutTarget(mission, rule) || mission.LiveUfos == int.MaxValue)
-            return false;
+            return OrdinaryWave.Refused;
         var wave = SpawnWave(mission, rule);
         if (wave.Ufo is not { } ufoHandle || wave.Trajectory is not { } trajectoryHandle ||
             SuppressedSupplyWave(mission, rule, wave))
-            return false;
+            return OrdinaryWave.Refused;
         var rules = campaign.Content.RuntimeRules;
         var ufoRule = rules.Ufos[ufoHandle].Value;
-        var hunterKillerPercentage = wave.HunterKillerPercentage == -1
-            ? ufoRule.HunterKillerPercentage : wave.HunterKillerPercentage;
         var trajectory = rules.UfoTrajectories[trajectoryHandle].Value;
         if (trajectory.Waypoints.Count < 2 ||
             trajectory.Altitude(0) != 0 && !IsAirborne(trajectory.Altitude(0)) ||
             trajectory.Altitude(1) != 0 && !IsAirborne(trajectory.Altitude(1)))
-            return false;
+            return OrdinaryWave.Refused;
+        var stats = ufoRule.StatsForRace(mission.Race);
+        // A negative speed within int is played by the reference (ADR 0045, S15f); one outside int overflows there.
+        var negativeSpeed = (long)stats.SpeedMaximum * trajectory.Waypoints[0].SpeedPercentage / 100 is < 0 and >= int.MinValue;
+        if (!TryNewbornInitialSpeed(trajectory, stats.SpeedMaximum, out _) && !negativeSpeed) return OrdinaryWave.Refused;
+        if (trajectory.Altitude(0) == 0 &&
+            (rule.Objective == RuntimeMissionObjective.Supply || trajectory.GroundTimer <= 0 || trajectory.GroundTimer > int.MaxValue / 5))
+            return OrdinaryWave.Refused;
+        if (!CanAdvanceWaveCounters(mission, rule, wave)) return OrdinaryWave.Refused;
+        // Played by the reference, not ported (ADR 0045, S15f): a ground start with no damage capacity is born crashed, a negative
+        // shield capacity starts at -1, a negative speed flies. The half-hour UFO handler scores and detects this ship after spawning.
+        if (trajectory.Altitude(0) == 0 && stats.DamageMaximum <= 0 ||
+            !WorldUfoShields.IsValid(-1, stats.ShieldCapacity, stats.ShieldRechargeInGeoscape) || negativeSpeed)
+            return OrdinaryWave.NotPorted;
+        return OrdinaryWave.Runs;
+    }
+
+    private bool CanSpawnOrdinaryUfoWave(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, bool requireHuntingForecast = true)
+    {
+        if (!CanRunOrdinaryUfoWave(mission, rule)) return false;
+        var wave = SpawnWave(mission, rule);
+        var rules = campaign.Content.RuntimeRules;
+        var ufoRule = rules.Ufos[wave.Ufo!.Value].Value;
+        var hunterKillerPercentage = wave.HunterKillerPercentage == -1
+            ? ufoRule.HunterKillerPercentage : wave.HunterKillerPercentage;
+        var trajectory = rules.UfoTrajectories[wave.Trajectory!.Value].Value;
         if (requireHuntingForecast && hunterKillerPercentage > 0 && !(rule.Objective == RuntimeMissionObjective.Supply && wave.Objective) &&
             (trajectory.Altitude(0) != 0 && !NewbornHuntingIsForecast(mission, wave))) return false;
         if (NewEscortSpawnReason(mission, rule, requireHuntingForecast) is not null) return false;
         var stats = ufoRule.StatsForRace(mission.Race);
-        if (!TryNewbornInitialSpeed(trajectory, stats.SpeedMaximum, out var speed)) return false;
-        if (trajectory.Altitude(0) == 0 &&
-            (rule.Objective == RuntimeMissionObjective.Supply || stats.DamageMaximum <= 0 ||
-             trajectory.GroundTimer <= 0 || trajectory.GroundTimer > int.MaxValue / 5))
-            return false;
-        // The half-hour UFO handler scores and detects this ship after spawning.
-        if (!WorldUfoShields.IsValid(-1, stats.ShieldCapacity, stats.ShieldRechargeInGeoscape) || speed < 0)
-            return false;
+        TryNewbornInitialSpeed(trajectory, stats.SpeedMaximum, out var speed);
         var region = rules.Regions.GetRequiredValue(mission.RegionId);
         if (!TryOrdinarySpawnPositions(mission, rule, trajectory, region, out var positions) ||
             !TryOrdinarySpawnDestinations(mission, rule, trajectory, region, out var destinations))
@@ -419,11 +508,11 @@ internal sealed partial class CampaignWorld
         // An assault birth within one step of its base attacks it in this pass (branch 5 S7).
         if (trajectory.Altitude(0) != 0 && FirstWaypointReachable(positions, destinations, speed) &&
             HasRetaliationTarget(mission, rule))
-            return CanForecastNewbornAssault(mission, rule, wave, trajectory, region) && CanAdvanceWaveCounters(mission, rule, wave);
+            return CanForecastNewbornAssault(mission, rule, wave, trajectory, region);
         if (trajectory.Altitude(0) != 0 && FirstWaypointReachable(positions, destinations, speed) &&
             !CanAdvanceNewbornAirborneWaypoint(mission, rule, wave, trajectory, region, stats.SpeedMaximum,
                 destinations, requireHuntingForecast)) return false;
-        return CanAdvanceWaveCounters(mission, rule, wave);
+        return true;
     }
 
     /// <summary>
@@ -580,7 +669,7 @@ internal sealed partial class CampaignWorld
         var maximum = (long)ufoRule.Stats.SpeedMaximum + ufoRule.RaceBonus(mission.Race).SpeedMaximum;
         if (maximum is < 0 or > int.MaxValue) return ForecastLimits.UfoEscortSpeedRange;
         if (requireHuntingForecast && path.Waypoints.Count != 0 && path.Altitude(0) != 0 && !NewbornHuntingIsForecast(mission, wave))
-            return "New UFO escorts require craft retarget forecasts.";
+            return NewEscortForecastReason;
         return null;
     }
 
@@ -615,7 +704,7 @@ internal sealed partial class CampaignWorld
         if (NewLeaderCraftPursuitReason(escort, ref work) is { } pursuitReason) return pursuitReason;
         if (escort.Destination is not { Kind: WorldTargetKind.Waypoint } destination ||
             !(WorldGeometry.Distance(escort.Position, destination.Position) > WorldGeometry.RadianSpeed(escort.Speed) + 1e-12))
-            return "Loaded idle escorts require same-tick newborn waypoint forecasts.";
+            return LoadedEscortWaypointReason;
         return null;
     }
 
@@ -791,6 +880,15 @@ internal sealed partial class CampaignWorld
         return true;
     }
 
+    /// <summary>
+    /// The bound of where a rectangle's birth can land. A latitude beyond a pole is folded by the target's setters to anywhere
+    /// on the other side of the meridian, so the whole globe bounds it (S16a); a point or an interval inside the domain is the
+    /// exact bound of <see cref="TrySpawnArea"/>.
+    /// </summary>
+    private static SpawnArea SpawnAreaBound(MissionArea area) =>
+        TrySpawnArea(area, out var bound) ? bound : new(WorldPosition.Create(
+            (area.LongitudeMinimum + area.LongitudeMaximum) / 2, (area.LatitudeMinimum + area.LatitudeMaximum) / 2), Math.PI);
+
     private bool CanAllocateUfoIds(int count)
     {
         if (count == 0) return true;
@@ -842,7 +940,7 @@ internal sealed partial class CampaignWorld
         var speed = trajectory.Speed(0, stats.SpeedMaximum);
         var speedRadian = WorldGeometry.RadianSpeed(speed);
         var vector = WorldGeometry.SpeedVector(position, destination, speedRadian);
-        var spawned = new UfoSnapshot(campaign.NextId("STR_UFO_UNIQUE"), wave.UfoType, mission.Id,
+        var spawned = new UfoSnapshot(AllocateUfoId("STR_UFO_UNIQUE"), wave.UfoType, mission.Id,
             wave.TrajectoryId, 0, position.Longitude, position.Latitude,
             trajectory.Altitude(0) == 0 ? UfoStatus.Landed : UfoStatus.Flying,
             WorldAltitudes.All[trajectory.Altitude(0)])
@@ -895,6 +993,10 @@ internal sealed partial class CampaignWorld
         return (steps / 2 + steps) * 30 <= int.MaxValue;
     }
 
+    private const string NewEscortForecastReason = "New UFO escorts require craft retarget forecasts.";
+    private const string WaveSpawnReason = "Alien mission wave spawning requires world simulation.";
+    private const string WaveNotPortedReason =
+        "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8).";
     private const int MaximumImmediateWaveSteps = 4096;
     private const string WaveWorkReason = "Immediate mission waves exceed the supported work limit.";
 

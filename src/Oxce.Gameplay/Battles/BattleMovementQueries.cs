@@ -38,6 +38,17 @@ internal sealed partial class BattleState
     internal BattlePathView? PathView(BattleViewer viewer, int unitId, BattlePosition target, BattleMoveType move)
     {
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || !Contains(target) || !ViewerKnowsTile(viewer, Map.TileIndex(target))) return null;
+        var view = PathPreview(unit, target, move);
+        // A route through tiles the viewer has not discovered would show how passable they are: no preview then.
+        return view.Steps.Any(step => !Contains(step.Position) || !ViewerKnowsTile(viewer, Map.TileIndex(step.Position))) ? null : view;
+    }
+
+    /// <summary>
+    /// The path preview of <see cref="PathView"/> before the viewer's knowledge is applied: what <c>calculate</c> and <c>refreshPath</c> give the unit (the reference oracle compares it
+    /// whole, S19b).
+    /// </summary>
+    internal BattlePathView PathPreview(BattleUnit unit, BattlePosition target, BattleMoveType move)
+    {
         BattlePathView None(string code) => new(unit.Id, target, move, [], 0, 0, code);
         var armor = ArmorOf(unit);
         if (MoveRefusal(armor, unit, move) is { } notAllowed) return None(notAllowed.Code);
@@ -78,23 +89,24 @@ internal sealed partial class BattleState
             var marker = timeUnits >= 0 && energy >= 0 ? check.Allowed ? BattlePathMarker.Affordable : BattlePathMarker.ReservedTimeUnits : BattlePathMarker.Unaffordable;
             steps.Add(new BattlePathStepView(position, direction, Math.Max(0, timeUnits), Math.Max(0, energy), marker));
         }
-        // A route through tiles the viewer has not discovered would show how passable they are: no preview then.
-        if (steps.Any(step => !Contains(step.Position) || !ViewerKnowsTile(viewer, Map.TileIndex(step.Position)))) return null;
         return new BattlePathView(unit.Id, target, move, steps, total, unit.Energy - energy, "");
     }
 
     /// <summary>The tiles the unit can reach (<see cref="BattlePathfinder.FindReachable"/>, no action's cost kept back) that the viewer has discovered.</summary>
     internal BattleReachableView? ReachableView(BattleViewer viewer, int unitId)
     {
-        if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || !ArmorOf(unit).AllowsMoving) return null;
-        var reachable = new BattlePathfinder(this, RequiredRules).FindReachableNodes(unit, new BattleActionCost(unit));
+        if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || ReachableOf(unit) is not { } reachable) return null;
         return new BattleReachableView(unit.Id, [.. reachable.Nodes.Where(node => ViewerKnowsTile(viewer, Map.TileIndex(node.Position))).Select(static node => node.Position)]);
     }
 
-    /// <summary>Whether the unit up (or down) button is legal: the armor allows moving, a level lies there and <c>validateUpDown</c> accepts.</summary>
+    /// <summary>The nodes <see cref="ReachableView"/> lists before the viewer's knowledge is applied, or null for an armor that does not move (the reference oracle compares them with their costs, S19b).</summary>
+    internal BattleReachability? ReachableOf(BattleUnit unit) =>
+        ArmorOf(unit).AllowsMoving ? new BattlePathfinder(this, RequiredRules).FindReachableNodes(unit, new BattleActionCost(unit)) : null;
+
+    /// <summary>Whether the unit up (or down) button is legal (<c>btnUnitUpClick</c>): a level lies there and <c>validateUpDown</c> accepts. An armor that does not move is not looked at: the walk the button starts ends at once, after a kneeled unit has stood up (<see cref="MoveUpDown"/>).</summary>
     private bool UpDownLegal(BattleUnit unit, bool up)
     {
-        if (unit.Position is not { } position || !ArmorOf(unit).AllowsMoving) return false;
+        if (unit.Position is not { } position) return false;
         if (!Contains(position with { Z = position.Z + (up ? 1 : -1) })) return false;
         return new BattlePathfinder(this, RequiredRules).ValidateUpDown(unit, position, up ? BattleUnit.DirectionUp : BattleUnit.DirectionDown);
     }

@@ -57,21 +57,20 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void SetBattle(BattleState? battle)
     {
         _battle = battle;
-        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, VisibilityHooksOf(battle),
-            // The options at their defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
+        _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, ScriptHooksOf(battle),
+            // The options the host gave the campaign (the user options, with the mods' recommended and fixed ones applied), else the defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
             // its victim's psi strength as the labs do.
-            BattleOptions.Default.WithFixedUserOptions(campaign.Content.RuntimeRules.Campaign.FixedUserOptions) with
+            BattleOptions.For(campaign.Content.RuntimeRules.Campaign.FixedUserOptions, campaign.UserOptions) with
             {
                 AllowPsiStrengthImprovement = campaign.Options.AllowPsiStrengthImprovement,
             });
     }
 
     /// <summary>
-    /// The visibility hooks a battle runs: the ones a load already installed, or the content's when its scripts pass the gate. A battle whose
-    /// scripts the gate refuses keeps the default sight (a script that meets a binding the host lacks would throw out of a load or a query).
+    /// The visibility hooks a battle runs: the ones a load already installed, or the content's.
     /// </summary>
-    private IBattleHooks? VisibilityHooksOf(BattleState battle) =>
-        battle.Hooks as BattleVisibilityScripts ?? (battle.VisibilityScriptRefusal(campaign.Content) is null ? BattleVisibilityScripts.For(campaign.Content) : null);
+    private IBattleHooks? ScriptHooksOf(BattleState battle) =>
+        battle.Hooks as BattleScriptHooks ?? BattleScriptHooks.For(campaign.Content);
 
     /// <summary>Hands a battle command to the battle's runtime; with no battle it is refused with <paramref name="unavailable"/>.</summary>
     private CampaignCommandResult Forward(IBattleCommand command, CampaignReason unavailable) =>
@@ -139,15 +138,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             if (command is IBattleCommand && _battle.PendingOutcome is not null && command is not FinishBattle) return Blocked(BattleFlowReasons.OutcomePending);
             // FinishBattle consumes the outcome: the battle's script gates below are for a battle that goes on.
             if (command is FinishBattle) return null;
-            if (_battle is not { Phase: BattlePhase.InProgress } running) return null;
-            // A visibility script that calls a binding the script host lacks is refused, as are the combat hooks and the stat bonuses written
-            // as code (branch 8's).
-            if (command is IBattleCommand && running.ScriptRefusal(campaign.Content) is { } refusal) return Blocked(refusal);
-            // The abort ends the battle, and the debriefing runs the soldiers' returnFromMissionUnit scripts.
-            if (command is AbortMission && running.ReturnFromMissionScriptRefusal(campaign.Content) is { } returning) return Blocked(returning);
-            // A mind control runs the victim's time and energy recovery, whose scripts are branch 8's too.
-            if (command is Attack { Kind: BattleAimKind.MindControl } &&
-                running.MindControlRecoveryRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)) is { } recovery) return Blocked(recovery);
+            if (_battle is not { Phase: BattlePhase.InProgress }) return null;
+            // A visibility script that calls a binding the script host lacks is refused.
+            if (command is IBattleCommand && BattleState.ScriptRefusal(campaign.Content, _battle.Options) is { } refusal) return Blocked(refusal);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
@@ -167,6 +160,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             var link = BattleRestoreCampaign.From(campaign);
             if (battle.EndTurnRefusal(command.UnitId, campaign.Content, link) is { } refusal) return Blocked(refusal);
             battle.RunEndTurn(link);
+            // The end of the turn X-COM's new turn asked for itself (battleAutoEnd), as a command's own does (BattleRuntime.Execute).
+            runtime.RunRequestedEndTurns(campaign.Content, link);
             return new CampaignCommandResult([]);
         });
     }
@@ -202,11 +197,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         if (snapshot.Battle is not { } saved) return;
         var files = campaign.BattleTerrainFiles ?? throw new InvalidDataException(RestoreNeedsTerrainFiles);
         var ufo = campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape;
-        SetBattle(BattleState.Restore(saved, campaign.Content, Loader(files), ufo, BattleRestoreCampaign.From(campaign)));
+        SetBattle(BattleState.Restore(saved, campaign.Content, Loader(files), ufo, BattleRestoreCampaign.From(campaign), _link));
         if (_battle!.Phase == BattlePhase.InProgress)
         {
             OpenLoadedBattlescape(_battle);
             RunLoadedPanics();
+            _runtime?.RunLoadedAutoEnd();
         }
         // A battle before its first turn is briefed again: the briefing's craft or base is the one the campaign flags in the battlescape.
         // A save keeps the lines the briefing set (not that it ran): lines present mean the briefing already named the mission, so
@@ -246,7 +242,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (battle.ScriptRefusal(campaign.Content) is not null || battle.VoxelDataFault() is not null) return;
+        if (BattleState.ScriptRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {
@@ -299,7 +295,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         BattleState battle;
         try
         {
-            battle = BattleGenerator.Generate(campaign, request, loader);
+            battle = BattleGenerator.Generate(campaign, request, loader, _link);
         }
         catch (Generation.MapGenerationException failure)
         {
@@ -404,8 +400,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // refuses for them is not asked. A trial on a copy tells whether the crash comes.
         if (!battle.SpawnLacksItemLevels() && CrashComes(battle, content))
         {
-            // The crash's battle still ends in a debriefing: the port refuses the battle while it can still be saved when the debriefing would refuse (a soldier's returnFromMissionUnit script, a craft equipment
-            // move, a defended base's hunter). Every input of those checks is fixed at the briefing, so the crash outcome's own refusal (BattleFinish.Refusal) is the one asked now.
+            // The crash's battle still ends in a debriefing: the port refuses the battle while it can still be saved when the debriefing would refuse (a defended base's hunter).
+            // Every input of those checks is fixed at the briefing, so the crash outcome's own refusal (BattleFinish.Refusal) is the one asked now.
             if (BattleDebriefing.Refusal(campaign, battle) is { } returning) return Blocked(returning);
             battle.OpenBattlescape();
             var (crashUnits, crashItems) = battle.SpawnFromPrimedItems(content);
@@ -456,7 +452,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// The primed items' spawns, run on a copy of the battle with the campaign's stream put back afterwards, so that a refusal
-    /// changes nothing: a unit or item they bring that <see cref="BattleState.FirstTurnRefusal"/> refuses (a new-turn or recovery script of its own).
+    /// changes nothing: a unit or item they bring that <see cref="BattleState.FirstTurnRefusal"/> refuses.
     /// </summary>
     private CampaignReason? TrialSpawnRefusal(BattleState battle, RuntimeContent content)
     {
@@ -628,6 +624,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     {
         private static readonly string[] DefaultRanks = ["STR_ROOKIE", "STR_SQUADDIE", "STR_SERGEANT", "STR_CAPTAIN", "STR_COLONEL", "STR_COMMANDER"];
 
+        public CampaignState? Campaign => campaign;
+
         public int MissionCount => campaign.MissionStatistics.Count;
 
         public int Difficulty => (int)campaign.Difficulty;
@@ -643,6 +641,10 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         public string Rank(BattleSoldier soldier) => RankString(soldier);
 
         public BattleSoldier? SoldierOf(int soldierId) => campaign.BattleSoldier(soldierId);
+
+        public bool ChangeSoldier(int soldierId, Func<SoldierPersonalState, SoldierPersonalState> change) => campaign.ChangeSoldier(soldierId, change);
+
+        public void ChangeCampaign(Action<CampaignState> change) => change(campaign);
 
         public bool TogglePersonalLight
         {

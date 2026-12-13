@@ -75,19 +75,37 @@ internal static class TestFixtures
         OxceSaveAdapter.Load(yaml, name, content, new SplitMix64RandomSource(seed), LogisticsSaveOptions());
 
     // Oracle outputs are only read through their manifest, so their pinned inputs are verified first.
-    internal static string VerifiedExpectedPath(string manifestId)
+    // A private oracle (the reference battle oracle: its inputs are non-redistributable mods and saves) has its manifest under fixtures/private/manifests and skips the test when that
+    // manifest is absent, as every corpus test skips without its assets; a public one has none to skip, so a missing public manifest is still a failure.
+    internal static string VerifiedExpectedPath(string manifestId, bool privateOracle = false)
     {
-        var (root, manifest) = LoadVerifiedManifest(manifestId);
+        var (root, manifest) = LoadVerifiedManifest(manifestId, privateOracle);
         return Path.GetFullPath(manifest.Expected, root);
     }
 
-    internal static JsonDocument ReadVerifiedExpected(string manifestId) =>
-        JsonDocument.Parse(File.ReadAllText(VerifiedExpectedPath(manifestId)));
+    internal static JsonDocument ReadVerifiedExpected(string manifestId, bool privateOracle = false) =>
+        JsonDocument.Parse(File.ReadAllText(VerifiedExpectedPath(manifestId, privateOracle)));
 
-    internal static (string Root, FixtureManifest Manifest) LoadVerifiedManifest(string name)
+    internal static (string Root, FixtureManifest Manifest) LoadVerifiedManifest(string name, bool privateOracle = false) =>
+        LoadVerifiedManifest(FixturePaths.FindRepositoryRoot(), name, privateOracle);
+
+    internal static string ManifestPath(string root, string name, bool privateOracle) =>
+        privateOracle
+            ? Path.Combine(root, "fixtures", "private", "manifests", name + ".json")
+            : Path.Combine(root, "fixtures", "manifests", name + ".json");
+
+    internal static (string Root, FixtureManifest Manifest) LoadVerifiedManifest(string root, string name, bool privateOracle)
     {
-        var root = FixturePaths.FindRepositoryRoot();
-        var manifest = FixtureManifestLoader.Load(Path.Combine(root, "fixtures", "manifests", name + ".json"));
+        var path = ManifestPath(root, name, privateOracle);
+        if (privateOracle)
+            Assert.SkipUnless(File.Exists(path), $"The private oracle '{name}' is not available in this checkout.");
+        var manifest = FixtureManifestLoader.Load(path);
+        // An input under artifacts/ is build output (the staged private installation), absent until it is staged: the test skips like every corpus test, not fails on the missing file.
+        if (privateOracle)
+        {
+            var absent = manifest.Inputs.FirstOrDefault(input => input.Path.StartsWith("artifacts/", StringComparison.Ordinal) && !File.Exists(Path.Combine(root, input.Path)));
+            Assert.SkipWhen(absent is not null, $"The private oracle '{name}' pins '{absent?.Path}', which is not staged in this checkout.");
+        }
         FixtureManifestVerifier.VerifyFiles(manifest, root);
         return (root, manifest);
     }

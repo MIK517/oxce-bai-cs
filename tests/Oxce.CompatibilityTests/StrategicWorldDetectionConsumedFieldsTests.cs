@@ -73,23 +73,4 @@ public sealed class StrategicWorldDetectionConsumedFieldsTests
         }
     }
 
-    [Fact]
-    public void PossibleLiveReceiverStillRequiresItsDamageDenominator()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-detection-scripts");
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
-            ufos:
-              - type: UFO_NULLABLE_FIELDS
-                speedMax: 2200
-                damageMax: 0
-                scripts:
-                  detectUfoFromBase: |
-                    var ptr Ufo source null;
-                    if eq already_tracked 0; set source ufo; end;
-                    source.getDamagePercentage detection_chance;
-                    return;
-            """);
-        var campaign = CreateUfoTransitCampaign(content, new(1, 1, 1, 1999, 1, 29, 55), "UFO_NULLABLE_FIELDS", 2200);
-        AssertTimeBlocked(campaign, "Detection UFO damage percentage exceeds the supported range.");
-    }
 }

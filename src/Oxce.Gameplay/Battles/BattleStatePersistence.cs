@@ -247,7 +247,7 @@ internal sealed partial class BattleState
     /// branch 4's.
     /// </summary>
     public static BattleState Restore(BattleSnapshot snapshot, RuntimeContent content, BattleTerrainLoader terrain,
-        string ufoInBattlescape = "", BattleRestoreCampaign? campaign = null)
+        string ufoInBattlescape = "", BattleRestoreCampaign? campaign = null, IBattleCampaignLink? link = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(content);
@@ -324,6 +324,9 @@ internal sealed partial class BattleState
             // The units (S3), with the selected and undo units resolved against them, the items (S4) with the units'
             // special built-in items, then the restored battle's checks.
             battle.RestoreUnits(snapshot, content, campaign);
+            // The special weapons a unit lacks are made as the load's second pass makes them (setSpecialWeapon), with the items' creation scripts, which read the campaign.
+            if (BattleScriptHooks.For(content) is { } creators) battle.Hooks = creators;
+            battle.CampaignLink = link;
             battle.RestoreItems(snapshot, content);
             battle.Validate(placement: false);
             // The line of fire templates sight reads; a template past the file's end is where the reference's vector::at throws.
@@ -338,14 +341,14 @@ internal sealed partial class BattleState
             // loadMapResources: the lighting of the restored map, then every unit's field of view. The saved spotting and discovery stay:
             // the recomputation only adds to them. The tile engine the load makes first takes the personal light from where the mods' fixed
             // oxceTogglePersonalLightType keeps it.
-            battle.StartPersonalLighting(BattleOptions.Default.WithFixedUserOptions(rules.Campaign.FixedUserOptions).TogglePersonalLightType,
-                campaign?.TogglePersonalLight);
+            // The load's sight reads the user options (Options::strafe, battleRealisticAccuracy, oxceEnableOffCentreShooting), so the battle takes them before it.
+            var loadOptions = BattleOptions.For(rules.Campaign.FixedUserOptions, campaign?.UserOptions);
+            battle.Options = loadOptions;
+            battle.StartPersonalLighting(loadOptions.TogglePersonalLightType, campaign?.TogglePersonalLight);
+            // The lighting reads stat bonuses (a flare's glow), which run the content's scripts, so the hooks are installed before it.
+            if (BattleScriptHooks.For(content) is { } scripts) battle.Hooks = scripts;
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
-            if (sees && battle.VisibilityScriptRefusal(content) is null)
-            {
-                if (BattleVisibilityScripts.For(content) is { } scripts) battle.Hooks = scripts;
-                battle.RecalculateFov();
-            }
+            if (sees) battle.RecalculateFov();
         }
         catch (Exception failure) when (failure is InvalidOperationException or MapGenerationException)
         {

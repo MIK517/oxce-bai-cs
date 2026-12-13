@@ -493,79 +493,101 @@ public sealed class BattleUnitTurnTests
         }
     }
 
-    // ---- the gates ----
+    // ---- the recovery scripts ----
 
     private const string Bonus = "soldierBonuses:\n  - name: BONUS_TEST\n    recovery: {RECOVERY}\n";
 
-    private static string Event(string parser) =>
-        "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          return;\n".Replace("PARSER", parser, StringComparison.Ordinal);
+    private static string Event(string parser, string code, int offset = 1) =>
+        "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: OFFSET\n        code: |\n          CODE\n".Replace("PARSER", parser, StringComparison.Ordinal)
+            .Replace("OFFSET", offset.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("CODE", code, StringComparison.Ordinal);
+
+    /// <summary>The recovering stats of the soldier after X-COM's turn starts, from 100 health of 100 (less 40), 0 mana of 20, 50 morale, 30 stun and 0 time units and energy.</summary>
+    private static (int Time, int Energy, int Health, int Mana, int Morale, int Stun) Recovered(Arena arena, BattleRestoreCampaign? link = null)
+    {
+        var soldier = arena.Soldier;
+        Prepare(arena, soldier);
+        soldier.Health = 60;
+        soldier.Morale = 50;
+        soldier.StunLevel = 30;
+        soldier.TimeUnits = 30;
+        soldier.Energy = 30;
+        soldier.Mana = 10;
+        End(arena, BattleFaction.Neutral, link);
+        return (soldier.TimeUnits, soldier.Energy, soldier.Health, soldier.Mana, soldier.Morale, soldier.StunLevel);
+    }
 
     private static string Code(CampaignReason? reason) => reason?.Code ?? "";
 
-    // (healthRecoveryBonusStats and healthSoldierRecoveryBonusStats are not among them: a hit reads the health recovery, of the soldier bonuses too, and the
-    // fixture's soldier has a commendation's bonus, so the briefing refuses them already, BattleDamageTests.)
     [Theory]
-    [InlineData("manaRecoveryBonusStats")]
-    [InlineData("moraleRecoveryBonusStats")]
-    [InlineData("stunRecoveryBonusStats")]
-    [InlineData("manaSoldierRecoveryBonusStats")]
-    [InlineData("moraleSoldierRecoveryBonusStats")]
-    [InlineData("stunSoldierRecoveryBonusStats")]
-    public void ARestRecoveryEventRefusesTheSideChangeOfAUnitThatStartsItsTurnOnly(string parser)
+    [InlineData("time")]
+    [InlineData("energy")]
+    [InlineData("health")]
+    [InlineData("mana")]
+    [InlineData("morale")]
+    [InlineData("stun")]
+    public void AnArmorsRecoveryWrittenAsCodeRecoversAsItsCoefficientsDo(string kind)
     {
-        var arena = Duel(global: Event(parser));
-        var content = arena.Campaign.Content;
-        var link = BattleRestoreCampaign.From(arena.Campaign);
-        arena.Battle.Side = BattleFaction.Neutral;
-        Assert.Equal("battle.turn-recovery-script-unsupported", Code(arena.Battle.TurnEndRefusal(content, link)));
-        // Nobody starts a turn at the neutral side's (nor does anyone wake): the first turn does not rest either.
-        arena.Battle.Side = BattleFaction.Hostile;
-        Assert.Equal("", Code(arena.Battle.TurnEndRefusal(content, link)));
-        Assert.Equal("", Code(arena.Battle.FirstTurnRefusal(content, link)));
+        // The script takes 3 from the external bonus (what the soldier's bonuses summed): the same as the coefficients that take 3.
+        var coefficients = Recovered(Duel(soldierExtra: $"    recovery: {{{kind}: {{flatOne: -3}}}}\n"));
+        var scripted = Recovered(Duel(soldierExtra: $"    recovery: {{{kind}: \"sub bonus 3; return bonus;\"}}\n"));
+        Assert.Equal(coefficients, scripted);
+        // And it is a recovery: the stat moved from the plain armor's (a script that adds nothing leaves the external 0).
+        Assert.NotEqual(Recovered(Duel(soldierExtra: $"    recovery: {{{kind}: \"return bonus;\"}}\n")), scripted);
     }
 
-    [Fact]
-    public void ASoldierBonusWithAScriptedRestRecoveryRefusesTheSideChangeThatStartsTheSoldiersTurnButNotTheFirstTurn()
+    [Theory]
+    [InlineData("time")]
+    [InlineData("energy")]
+    [InlineData("health")]
+    [InlineData("mana")]
+    [InlineData("morale")]
+    [InlineData("stun")]
+    public void ASoldierBonusRecoveryWrittenAsCodeRecoversAsItsCoefficientsDo(string kind)
     {
-        var arena = Duel(global: Bonus.Replace("{RECOVERY}", "{mana: \"return bonus;\"}", StringComparison.Ordinal));
-        var content = arena.Campaign.Content;
-        var plain = BattleRestoreCampaign.From(arena.Campaign);
-        var link = BonusLink(arena);
-        arena.Battle.Side = BattleFaction.Neutral;
-        Assert.Equal("battle.turn-recovery-script-unsupported", Code(arena.Battle.TurnEndRefusal(content, link)));
-        Assert.Equal("", Code(arena.Battle.TurnEndRefusal(content, plain)));
-        // The aliens' turn does not start the soldier's, and the first turn recovers only time units and energy.
-        arena.Battle.Side = BattleFaction.Player;
-        Assert.Equal("", Code(arena.Battle.TurnEndRefusal(content, link)));
-        Assert.Equal("", Code(arena.Battle.FirstTurnRefusal(content, link)));
-        // A scripted health recovery is read by a hit too (hasNegativeHealthRegen): the first turn refuses it for a soldier who has the bonus, from the campaign it is given.
-        var health = Duel(global: Bonus.Replace("{RECOVERY}", "{health: \"return bonus;\"}", StringComparison.Ordinal));
-        health.Battle.Side = BattleFaction.Player;
-        Assert.Equal("battle.turn-recovery-script-unsupported", Code(health.Battle.FirstTurnRefusal(health.Campaign.Content, BonusLink(health))));
-        Assert.Equal("", Code(health.Battle.FirstTurnRefusal(health.Campaign.Content, BattleRestoreCampaign.From(health.Campaign))));
+        // The soldier bonus's value is the external bonus of the armor's: the code that adds 3 recovers what the coefficients that add 3 do.
+        var noTime = kind == "time" ? "    recovery: {time: {flatOne: 0}}\n" : "";
+        var coefficients = Duel(soldierExtra: noTime, global: Bonus.Replace("{RECOVERY}", $"{{{kind}: {{flatOne: -3}}}}", StringComparison.Ordinal));
+        var scripted = Duel(soldierExtra: noTime, global: Bonus.Replace("{RECOVERY}", $"{{{kind}: \"sub bonus 3; return bonus;\"}}", StringComparison.Ordinal));
+        var plain = Duel(soldierExtra: noTime, global: Bonus.Replace("{RECOVERY}", $"{{{kind}: \"return bonus;\"}}", StringComparison.Ordinal));
+        var expected = Recovered(coefficients, BonusLink(coefficients));
+        Assert.Equal(expected, Recovered(scripted, BonusLink(scripted)));
+        Assert.NotEqual(expected, Recovered(plain, BonusLink(plain)));
+        // A soldier without the bonus recovers by the armor alone.
+        Assert.Equal(Recovered(Duel(soldierExtra: noTime)), Recovered(Duel(soldierExtra: noTime, global: Bonus.Replace("{RECOVERY}", $"{{{kind}: \"sub bonus 3; return bonus;\"}}", StringComparison.Ordinal))));
     }
 
-    [Fact]
-    public void AScriptedRestRecoveryRefusesTheSideChangeOfAUnitThatStartsItsTurnButACoefficientOneDoesNot()
+    [Theory]
+    [InlineData("time", false)]
+    [InlineData("energy", false)]
+    [InlineData("health", false)]
+    [InlineData("mana", false)]
+    [InlineData("morale", false)]
+    [InlineData("stun", false)]
+    [InlineData("time", true)]
+    [InlineData("energy", true)]
+    [InlineData("health", true)]
+    [InlineData("mana", true)]
+    [InlineData("morale", true)]
+    [InlineData("stun", true)]
+    public void AGlobalRecoveryEventRunsAfterOrBeforeTheCoefficientsInTheOwnersPlace(string kind, bool soldier)
     {
-        var arena = Duel(alienExtra: "    recovery: {health: {flatOne: 2}, mana: {flatOne: 2}}\n");
-        var link = BattleRestoreCampaign.From(arena.Campaign);
-        arena.Battle.Side = BattleFaction.Player;
-        Assert.Null(arena.Battle.TurnEndRefusal(arena.Campaign.Content, link));
-
-        // (A mana recovery: a scripted health recovery, which a hit reads, is refused at the briefing already.)
-        var scripted = Duel(alienExtra: "    recovery: {mana: \"return bonus;\"}\n");
-        link = BattleRestoreCampaign.From(scripted.Campaign);
-        // The aliens' turn starts: the alien's mana recovery is scripted.
-        scripted.Battle.Side = BattleFaction.Player;
-        Assert.Equal("battle.turn-recovery-script-unsupported", scripted.Battle.TurnEndRefusal(scripted.Campaign.Content, link)!.Code);
-        // Nobody of the alien's side starts a turn at X-COM's: the soldier's armor has no script.
-        scripted.Battle.Side = BattleFaction.Neutral;
-        Assert.Null(scripted.Battle.TurnEndRefusal(scripted.Campaign.Content, link));
-        // A unit of the side that is out of the game takes no part.
-        scripted.Battle.Side = BattleFaction.Player;
-        scripted.Alien.Status = BattleUnitStatus.IgnoreMe;
-        Assert.Null(scripted.Battle.TurnEndRefusal(scripted.Campaign.Content, link));
+        var parser = soldier ? $"{kind}SoldierRecoveryBonusStats" : $"{kind}RecoveryBonusStats";
+        // Each bonus here recovers 5 (the soldier bonus's, then the armor's, which has the soldier bonuses' sum as its external bonus).
+        var extra = $"    recovery: {{{kind}: {{flatOne: 5}}}}\n";
+        var noTime = kind == "time" ? "    recovery: {time: {flatOne: 0}}\n" : "";
+        var bonus = Bonus.Replace("{RECOVERY}", $"{{{kind}: {{flatOne: 5}}}}", StringComparison.Ordinal);
+        Arena Make(string events) => soldier ? Duel(soldierExtra: noTime, global: bonus + events) : Duel(soldierExtra: extra, global: events);
+        BattleRestoreCampaign? Link(Arena arena) => soldier ? BonusLink(arena) : null;
+        var baseline = Make("");
+        var plain = Recovered(baseline, Link(baseline));
+        // After the owner's coefficients a doubling doubles the sum so far; before them it doubles only the external bonus.
+        var after = Make(Event(parser, "mul bonus 2; return bonus;"));
+        var before = Make(Event(parser, "mul bonus 2; return bonus;", offset: -1));
+        var doubledAfter = Recovered(after, Link(after));
+        var doubledBefore = Recovered(before, Link(before));
+        Assert.NotEqual(plain, doubledAfter);
+        // Before the coefficients the event doubles an external bonus of 0 (the soldier bonus's, or the armor's, whose soldier bonus sum is 0 with none), so the recovery stays the plain one.
+        Assert.Equal(plain, doubledBefore);
     }
 
     // ---- NextTurnState::applyEnvironmentalConditionToFaction ----

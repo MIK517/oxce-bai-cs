@@ -17,6 +17,8 @@ public sealed partial class CampaignState
         var owner = FindBase(command.BaseId);
         if (FacilityActionRestriction(owner) is { } restriction) return Blocked(restriction);
         var index = owner.Soldiers.FindIndex(s => s.Id == command.SoldierId);
+        // SoldierTransformationListState offers the memorial's soldiers to a rule that allows dead ones; the memorial is not ported.
+        if (index < 0 && _deadSoldiers.Any(d => d.Soldier.Id == command.SoldierId)) return Blocked("A memorial soldier cannot be transformed yet.");
         if (index < 0 || owner.Soldiers[index].Personal is not { } personal) return Blocked("Soldier was not found or is unresolved.");
         var sourcePersonal = personal!;
         var transformation = _content.RuntimeRules.SoldierTransformations[
@@ -33,8 +35,12 @@ public sealed partial class CampaignState
         if (personal.Rank < transformation.Integers["minRank"]) return Blocked("Soldier rank is too low.");
         var wounded = SoldierReadiness.IsWounded(personal, _content.RuntimeRules.Campaign.ManaWoundThreshold,
             _content.RuntimeRules.Campaign.HealthWoundThreshold);
-        if (wounded ? !transformation.Booleans["allowsWoundedSoldiers"] : !transformation.Booleans["allowsLiveSoldiers"])
+        // Soldier::isEligibleForTransformation: a soldier with a death record is a dead one.
+        var dead = personal.Death is not null;
+        if (dead ? !transformation.Booleans["allowsDeadSoldiers"] : wounded ? !transformation.Booleans["allowsWoundedSoldiers"] : !transformation.Booleans["allowsLiveSoldiers"])
             return Blocked("Soldier health is incompatible with this transformation.");
+        if (dead && !personal.CorpseRecovered && transformation.Booleans["needsCorpseRecovered"])
+            return Blocked("Soldier corpse was not recovered.");
         var soldierType = _content.RuntimeRules.Soldiers.GetExternalId(owner.Soldiers[index].Rule);
         if (!transformation.AllowedSoldierTypes.Contains(soldierType, StringComparer.Ordinal)) return Blocked("Soldier type is not allowed.");
         if (transformation.RequiredPreviousTransformations.Any(r => !personal.PreviousTransformations.ContainsKey(r)) ||
@@ -44,6 +50,10 @@ public sealed partial class CampaignState
         if (transformation.RequiredCommendations.Any(required => !personal.Commendations.Any(c =>
             c.RuleId == required.Key && c.DecorationLevel >= required.Value))) return Blocked("Required commendation is missing.");
         if (_funds[^1] < transformation.Integers["cost"]) return Blocked("STR_NOT_ENOUGH_MONEY");
+        // SoldierTransformationState::initTransformationData: a clone, or a resurrection, needs a free living space.
+        if (AvailableQuarters(owner) <= UsedQuarters(owner) &&
+            (transformation.Booleans["createsClone"] || transformation.Booleans["allowsDeadSoldiers"] && dead))
+            return Blocked("STR_NOT_ENOUGH_LIVING_SPACE");
         foreach (var item in transformation.RequiredItems)
             if (item.Value < 0 || !_content.RuntimeRules.Items.TryGet(item.Key, out var handle) || owner.Items.GetValueOrDefault(handle) < item.Value)
                 return Blocked("STR_NOT_ENOUGH_ITEMS");
@@ -56,7 +66,7 @@ public sealed partial class CampaignState
         if (producedItem.Length != 0) _content.RuntimeRules.Items.GetRequired(producedItem);
         if (createsClone && producedItem.Length != 0) return Blocked("A transformation cannot both clone a soldier and produce an item.");
 
-        var createsTransfer = producedItem.Length != 0 || createsClone || transferHours > 0;
+        var createsTransfer = producedItem.Length != 0 || createsClone || transferHours > 0 || dead;
         var nextTransferId = createsTransfer ? NextTransferId() : 0;
         if (createsTransfer && nextTransferId == int.MaxValue) return Blocked("Transformation identity range is exhausted.");
         long funds = 0; long income = 0; long spending = 0;
@@ -67,7 +77,8 @@ public sealed partial class CampaignState
         {
             PrepareTransformationResources();
             PublishTransformationResources();
-            owner.Soldiers.RemoveAt(index);
+            // retire(): a soldier with a death record is looked for in the memorial only, so a template-dead one stays on the base.
+            if (!dead) owner.Soldiers.RemoveAt(index);
             var hours = transferHours > 0 ? transferHours : 1;
             owner.Transfers.Add(new(nextTransferId, hours, CampaignTransferKind.Item, producedItem, 1)
             { PreservationKey = $"{Identity.Id}:transfer:{nextTransferId}" });
@@ -146,7 +157,9 @@ public sealed partial class CampaignState
             PreviousTransformations = new ReadOnlyDictionary<string, int>(history),
             TransformationBonuses = new ReadOnlyDictionary<string, int>(bonuses),
         };
-        if (!createsClone && transferHours == 0)
+        // Soldier::transform: the soldier is no corpse and no dead man any more.
+        if (dead && !createsClone) result = result with { Death = null, CorpseRecovered = false };
+        if (!createsClone && !dead && transferHours == 0)
         {
             if (!string.Equals(soldierType, destinationRuleId, StringComparison.Ordinal) &&
                 destinationRule.TrainingStatCaps.GetValueOrDefault("psiSkill") <= 0)
@@ -174,7 +187,7 @@ public sealed partial class CampaignState
             };
         }
         if (!createsClone) owner.Soldiers.RemoveAt(index);
-        if (transferHours > 0 || createsClone)
+        if (transferHours > 0 || createsClone || dead)
         {
             var hours = transferHours > 0 ? transferHours : 24;
             var snapshot = new SoldierSnapshot(destinationRuleId, transformed.Id)

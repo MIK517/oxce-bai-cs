@@ -18,20 +18,16 @@ internal sealed partial class BattleState
     private const int MeleeOriginHeightReduction = 4;
     private const int BurnFloorIgnitePower = 15;
 
-    /// <summary>RuleItem::getMeleeBonus(attack): the item's melee power with the bonus of the attacker (a bonus written as code is refused at the briefing).</summary>
+    /// <summary>RuleItem::getMeleeBonus(attack): the item's melee power with the bonus of the attacker (a bonus written as code runs on the hooks).</summary>
     private int MeleeBonus(BattleItem item, in BattleAttack attack)
     {
-        var rule = item.Rule;
-        var bonus = item.BattleRule.Combat.StatBonuses.Melee;
-        var power = bonus.IsScript ? rule.MeleePower : bonus.Evaluate(attack.Attacker, rule.MeleePower);
-        return Hooks.StatBonus(BattleStatBonusKind.MeleeBonus, attack.Attacker, item, power);
+        return AttackBonus(BattleStatBonusKind.MeleeBonus, item.ItemType, item.BattleRule.Combat.StatBonuses.Melee, attack.Attacker, attack.Weapon, attack.Type, item.Rule.MeleePower, attack.DamageItem);
     }
 
     /// <summary>Armor::getMeleeDodge(unit): the armor's dodge bonus for the unit.</summary>
     private int MeleeDodge(BattleUnit unit)
     {
-        var bonus = ArmorOf(unit).StatBonuses.MeleeDodge;
-        return Hooks.StatBonus(BattleStatBonusKind.MeleeDodge, unit, null, bonus.Evaluate(unit));
+        return ArmorBonus(BattleStatBonusKind.MeleeDodge, unit, ArmorOf(unit).StatBonuses.MeleeDodge);
     }
 
     /// <summary>TileEngine::getArcDirection: the angle between two directions, 0 for the same to 4 for opposite.</summary>
@@ -60,11 +56,13 @@ internal sealed partial class BattleState
         var arc = ArcDirection(BattleGeometry.DirectionTo(CentreVoxel(victim), CentreVoxel(attacker)), victim.Direction);
         var defenseStrengthPenalty = Math.Clamp((int)(defenseStrength * (arc * ArmorOf(victim).MeleeDodgeBackPenalty / 4.0f)), 0, Math.Max(0, defenseStrength));
 
-        // The item's default script: a roll of 0 to 99 against the strengths.
-        var roll = Random.NextInclusive(0, 99);
-        var result = -roll + attackStrength - defenseStrength + defenseStrengthPenalty;
-        result = Hooks.TryMeleeAttackItem(attack, victim, attackStrength, defenseStrength, roll, arc, defenseStrengthPenalty, result);
-        return Hooks.TryMeleeAttackUnit(attack, victim, attackStrength, defenseStrength, result);
+        // The item's default script: a roll of 0 to 99 against the strengths. A weapon with a script of its own (or events around the default) runs that instead and draws
+        // for itself, so no native roll is drawn then.
+        var scripted = Hooks.HasItemAttackScript(weapon, psi: false);
+        var roll = scripted ? 0 : Random.NextInclusive(0, 99);
+        var result = scripted ? 0 : -roll + attackStrength - defenseStrength + defenseStrengthPenalty;
+        result = Hooks.TryMeleeAttackItem(this, attack, victim, attackStrength, defenseStrength, arc, defenseStrengthPenalty, result);
+        return Hooks.TryMeleeAttackUnit(this, attack, victim, attackStrength, defenseStrength, result);
     }
 
     /// <summary>
@@ -231,6 +229,7 @@ internal sealed partial class BattleState
         bool Set(int tile, BattleTilePart part, int dir = -1)
         {
             if (tile < 0) return false;
+            // The reference passes the target tile (TileEngine.cpp:6051), but its default centre origin equals the plain eye for every unit size.
             var eye = sight.SightOriginVoxel(actor);
             var origin = eye with { Z = eye.Z - 4 };
             // is the tile reachable (a more predictable targeting queue at diagonals)

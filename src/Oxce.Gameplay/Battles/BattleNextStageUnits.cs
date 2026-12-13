@@ -34,6 +34,7 @@ internal sealed partial class BattleState
                 if (index >= corpses.Count || corpses[index] is not { } corpseType) continue;
                 var corpse = AddItemOnTile(ConstructItem(RequiredRules, TakeItemId(), corpseType), null);
                 corpse.CorpseUnitId = unit.Id;
+                Hooks.CreateItem(this, corpse, null);
                 if (unit.Position is { } where) ItemDrop(where, corpse, updateLight: false);
             }
         }

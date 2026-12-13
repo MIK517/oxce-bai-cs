@@ -65,7 +65,7 @@ public sealed class StrategicWorldOptionalBaseFuelParityTests
     }
 
     [Fact]
-    public void DifferentLowFuelEligibilityRetainsTheAtomicBoundary()
+    public void ALowFuelEligibilityThatDiffersByResearchRunsOnAShadowAndMatchesTheOracle()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var content = Content();
@@ -75,8 +75,25 @@ public sealed class StrategicWorldOptionalBaseFuelParityTests
                 row[0].GetInt32() == 139 && row[1].GetInt32() == fuel && !row[2].GetBoolean()).ToArray();
             Assert.Equal(2, rows.Length);
             Assert.NotEqual(rows[0][5].GetBoolean(), rows[1][5].GetBoolean());
-            AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17, 0, fuel, false), content, new SplitMix64RandomSource(17)),
-                "Alien base self-destruction requires craft speed alternatives for uncertain research.");
+            AssertUncertainDeletionMatchesCertainOutcomes(Snapshot(content, 17, 0, fuel, false), code => Content(code));
+            // Each seed's shadow tick equals the oracle row of the research outcome that happened.
+            HashSet<bool> outcomes = [];
+            for (ulong seed = 1; seed <= 32; seed++)
+            {
+                var campaign = CampaignState.Restore(Snapshot(content, seed, 0, fuel, false), content, new SplitMix64RandomSource(seed));
+                var promoted = CampaignState.PromotedTicks;
+                AdvanceUnblocked(campaign, 1);
+                Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+                var after = campaign.Capture();
+                var deleted = after.CompletedResearch.Contains("BONUS");
+                outcomes.Add(deleted);
+                var state = after.Bases[0].Crafts[0].Logistics!;
+                TestFixtures.AssertJsonEqual(rows.Single(row => row[3].GetBoolean() == deleted), JsonSerializer.SerializeToUtf8Bytes(new object[]
+                {
+                    139, fuel, false, deleted, state.Fuel, state.LowFuel, state.Speed, state.Destination!.Kind == WorldTargetKind.Base,
+                }));
+            }
+            Assert.Equal(2, outcomes.Count);
         }
     }
 

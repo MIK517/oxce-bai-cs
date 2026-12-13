@@ -64,9 +64,8 @@ Reference: `SavedBattleGame::load` (the root keys), `save`, the constructor's de
   `tryRead` and `readVal(default)` keys keep the default when absent and fail naming the key when present and
   unreadable (`tryReadVal` throws), `selectedUnit` is required; an unknown starting condition or enviro effects is
   none (silently in the reference), an unknown base item or tag is left out (logged in the reference), each with an
-  `OXCE-BATTLE-SAVE-SKIPPED` warning the port adds. A tag of the `RuleList` value type is refused on read and write
-  with `OxceBattleSave.UnsupportedTagType`, a named restriction branch 8 owns (the tactical script bindings); the
-  strategic tags have the same gap. Writing follows `save`: the VIP block only with a survival percentage, the
+  `OXCE-BATTLE-SAVE-SKIPPED` warning the port adds. A tag of the `RuleList` value type is read and written as a mod name
+  (Phase 7 branch 8 S2, ADR 0045), for the strategic owners too. Writing follows `save`: the VIP block only with a survival percentage, the
   objective block only with objectives needed, the starting condition and enviro effects only when set (each removed
   from the source otherwise), `strCraftOrBase` double-quoted (it carries `\x01`), `baseItems` sorted, tags non-zero
   only. The campaign still preserves `battleGame` opaquely (S5 wires the module in).
@@ -90,7 +89,7 @@ conformance reader; the looping and random ambience and the unchanged game strea
 range; absent keys; the VIP and objective blocks present and absent; `startingConditionType` and `enviroEffectsType`
 known, unknown and absent; an unknown root key and the later slices' keys kept in the source's order; the required
 `selectedUnit`; wrong types naming their key, the `readVal(default)` keys included; the `\x01` craft line; `baseItems`
-and tags known, unknown, repeated and not a mapping, a base item key that is no scalar; `RuleList` tags refused; the
+and tags known, unknown, repeated and not a mapping, a base item key that is no scalar; `RuleList` tags read and written as mod names; the
 derived deployment; a restore refusing a missing starting condition, enviro effects or tag; an overflowing delay; an
 unsupported map size; the restored empty map).
 `ResourceDescriptorResolverTests.TerrainAmbienceResolvesTheBattleSoundsAModDeclares` (declared and undeclared mod
@@ -174,7 +173,7 @@ and `BattleUnitKills` `load` and `save`; `read(UnitStats)`, `read(Position)`, th
   warning. Each key follows `tryRead` (a present unreadable value fails naming it); the first of repeated keys wins and
   the `Uint8` counters keep the low byte (the pointer-valued duplicates); `armor` keeps up to nine sides as saved;
   `spawnUnit` names a known unit or none, and only then are `respawn` and `spawnUnitFaction` read; unit tags are read
-  as the root's (unknown skipped, `RuleList` refused). A status other than standing, dead, unconscious or ignored is
+  as the root's (unknown skipped, `RuleList` as a mod name). A status other than standing, dead, unconscious or ignored is
   reported (`OXCE-BATTLE-SAVE-UNIT-STATUS`), as the reference logs it. `oxcePortBattle.units` gives controllers
   (`controller: ai` or `player` with `playerSlot`) and `spottedBy` (1, 2); without an entry, the player's units get the
   local player and the others the AI.
@@ -243,7 +242,7 @@ in `loadMAP`, the layouts and the pre-primed grenades, `sendItemsToLimbo`).
   unknown `inventoryslot` is the ground (`STR_GROUND`; a corrupted save when the mods lack it) with a skip warning;
   `NULL` is none; only a ground item's `position` is read, x -1 being none; `inventoryMoveCost` counts only as a mapping
   holding `basePercent`; `ammoItemSlots`' first four entries are read, else `ammoItem`; `fuseEnabed` (sic); item tags
-  as the root's (owner `BattleItem`, unknown skipped, `RuleList` refused). Each key follows `tryRead` (a present
+  as the root's (owner `BattleItem`, unknown skipped, `RuleList` as a mod name). Each key follows `tryRead` (a present
   unreadable value fails naming it).
 - `OxceBattleSave.Write` writes `items` and `itemsSpecial` after `units` (both whenever the battle has items, each a
   possibly empty sequence, as the reference's callback skips elements), `recoverGuaranteed` and `recoverConditional`

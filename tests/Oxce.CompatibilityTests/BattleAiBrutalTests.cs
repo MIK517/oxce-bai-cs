@@ -42,9 +42,9 @@ public sealed class BattleAiBrutalTests
     }
 
     internal static Arena Build(string gun = Shots, string global = "", string alienExtra = "", string unitExtra = "", bool brutal = true, int cheat = 0, bool armed = true,
-        string grenade = "", string clip = "power: 60", string soldierExtra = "", Func<string, string>? more = null)
+        string grenade = "", string clip = "power: 60", string soldierExtra = "", Func<string, string>? more = null, Action<Dictionary<string, byte[]>>? terrain = null)
     {
-        var arena = Duel(gun: gun, grenade: grenade, clip: clip, soldierExtra: soldierExtra, global: global.Length == 0 ? "ai: {useDelayGrenade: 0, useDelayBlaster: 0}" : global, alienExtra: alienExtra, unitExtra: unitExtra, terrain: WithStartFloor,
+        var arena = Duel(gun: gun, grenade: grenade, clip: clip, soldierExtra: soldierExtra, global: global.Length == 0 ? "ai: {useDelayGrenade: 0, useDelayBlaster: 0}" : global, alienExtra: alienExtra, unitExtra: unitExtra, terrain: terrain ?? WithStartFloor,
             more: more);
         foreach (var item in arena.Battle.InventoryOf(arena.Soldier).ToList()) arena.Battle.RemoveItem(item);
         arena.Battle.Options = new BattleOptions { AiCheatMode = cheat, Pathing = new BattlePathingOptions { BrutalAi = brutal } };
@@ -79,12 +79,12 @@ public sealed class BattleAiBrutalTests
     /// <summary>The soldier is seen by the aliens' side this turn.</summary>
     internal static void See(Arena arena) => arena.Soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile] = 0;
 
-    internal static BattleUnit Extra(Arena arena, int id, BattleFaction faction, int x, int y, int timeUnits = 60, int size = 1)
+    internal static BattleUnit Extra(Arena arena, int id, BattleFaction faction, int x, int y, int timeUnits = 60, int size = 1, string? armor = null)
     {
         var unit = new BattleUnit(id, faction, BattleController.Ai)
         {
             Stats = arena.Alien.Stats,
-            ArmorId = arena.Alien.ArmorId,
+            ArmorId = armor ?? arena.Alien.ArmorId,
             ArmorSize = size,
             UnitType = arena.Alien.UnitType,
             Health = 100,

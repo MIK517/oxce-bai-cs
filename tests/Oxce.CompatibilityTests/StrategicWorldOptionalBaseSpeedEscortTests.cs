@@ -64,7 +64,7 @@ public sealed class StrategicWorldOptionalBaseSpeedEscortTests
     }
 
     [Fact]
-    public void OrdinaryEscortBurnAlternativesStillStopBeforeResearch()
+    public void OrdinaryEscortBurnAlternativesRunOnAShadow()
     {
         var content = StrategicWorldOptionalBaseCraftTests.Content(itemFuel: true);
         var initial = Snapshot(content, 17, false, 0);
@@ -74,8 +74,7 @@ public sealed class StrategicWorldOptionalBaseSpeedEscortTests
             [initial.Bases[0].Crafts[0], initial.Bases[0].Crafts[1] with { RuleId = "SHIP_SLOW_REFUEL" }] }]
         };
         initial = StrategicWorldOptionalBaseEscortFuelParityTests.WithBoundaryFuel(initial, content, 60);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires craft escort speed alternatives for uncertain research.");
+        AssertUncertainDeletionMatchesCertainOutcomes(initial, code => StrategicWorldOptionalBaseCraftTests.Content(code, itemFuel: true));
     }
 
     internal static CampaignSnapshot NormalEscort(CampaignSnapshot initial) => initial with

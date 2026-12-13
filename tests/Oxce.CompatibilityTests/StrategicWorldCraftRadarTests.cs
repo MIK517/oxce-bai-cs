@@ -203,7 +203,6 @@ public sealed class StrategicWorldCraftRadarTests
     [InlineData("longitude", "Craft auto-patrol coordinates are invalid.")]
     [InlineData("latitude", "Craft auto-patrol coordinates are invalid.")]
     [InlineData("speed", "Craft speed exceeds the supported range.")]
-    [InlineData("destroyed", "Destroyed craft removal requires world simulation.")]
     public void IncomingCraftConditionsAreCheckedBeforeTheirArrivalTick(string condition, string reason)
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
@@ -239,6 +238,37 @@ public sealed class StrategicWorldCraftRadarTests
         Assert.Equal(1, Assert.Single(delayed.Capture().Bases[0].Transfers).Hours);
         Assert.DoesNotContain(delayed.Capture().Bases[0].Crafts, craft => craft.Id == 4);
         Assert.Empty(delayed.Capture().World.Waypoints);
+    }
+
+    [Fact]
+    public void ADestroyedCraftArrivingByTransferIsLostByTheCraftPassOfItsArrivalTick()
+    {
+        // timeAdvance runs the hour before the 5-second pass: Transfer::advance lands the craft (checkup gives a damaged craft
+        // STR_REPAIRS, so it neither refuels nor relaunches in the hour) and the same tick's craft pass removes it.
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateSnapshot(content, "Incoming destroyed craft");
+        var owner = snapshot.Bases[0];
+        var incoming = AutoPatrolling(Ship(snapshot), "STR_REFUELLING", 0) with { Id = 4 };
+        incoming = incoming with { Logistics = incoming.Logistics! with { Damage = 100, Weapons = [null, null] } };
+        snapshot = snapshot with
+        {
+            Time = new CampaignTime(1, 1, 1, 1999, 1, 59, 55),
+            Bases = [owner with { Transfers = [new TransferSnapshot(77, 1, CampaignTransferKind.Craft, "SHIP", 1, Craft: incoming)] }],
+        };
+        var campaign = Reload(content, CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(90)), 90, "destroyed-arrival-before.sav");
+        Advance(campaign);
+        var after = campaign.Capture();
+        Assert.DoesNotContain(after.Bases[0].Crafts, craft => craft.Id == 4);
+        Assert.Empty(after.Bases[0].Transfers);
+        Assert.Empty(after.World.Waypoints);
+        Reload(content, campaign, 90, "destroyed-arrival-after.sav");
+    }
+
+    private static void Advance(CampaignState campaign)
+    {
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
     }
 
     [Fact]

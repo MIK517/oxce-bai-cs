@@ -97,6 +97,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
     private int _gridX;
     private int _gridY;
     private int _choice;
+    private int _projectRow;
     private (int BaseId, CampaignResearchProduction State)? _economySnapshot;
     private readonly bool _advanceTime;
     private readonly Action? _buildNewBase;
@@ -184,6 +185,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             else if (key == 9 && _screen?.Quote is null)
             {
                 _baseIndex = (_baseIndex + 1) % overview.Bases.Count;
+                _projectRow = 0;
                 _screen = null;
                 _view = CampaignView.None;
                 _chooseDestination = false;
@@ -228,7 +230,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             else if (key is (uint)'h' or (uint)'m' && _session.ResearchProduction is not null)
             {
                 _view = key == 'm' ? CampaignView.Production : CampaignView.Research;
-                _screen = null; _row = 0;
+                _screen = null; _row = 0; _projectRow = 0;
             }
             // Global campaign keys run before view handlers so every view can advance time and open logistics.
             else if (key == ' ' && !_advanceTime) _message = "Return to the geoscape to advance time.";
@@ -302,7 +304,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                         var choice = state.ProductionChoices[_row];
                         Feedback(_session.Commands.Execute(new ConfigureProductionProject(baseId,
                             choice.RuleId, Math.Min(state.EngineersAvailable,
-                                Math.Max(0, state.WorkshopsAvailable - choice.Space)), 1)));
+                                Math.Max(0, state.WorkshopsAvailable - choice.Space)), 1, Start: true)));
                     }
                     else
                     {
@@ -311,13 +313,21 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                             choice.RuleId, Math.Min(state.ScientistsAvailable, state.LaboratoriesAvailable))));
                     }
                 }
+                else if (production && key is 0x4000004F or 0x40000050 && state.Productions.Count > 0)
+                {
+                    // The manufacture screen's selected project row: Left/Right move it through the base's projects.
+                    _projectRow = Math.Clamp(_projectRow + (key == 0x4000004F ? 1 : -1), 0, state.Productions.Count - 1);
+                    _economySnapshot = (baseId, state);
+                }
                 else if (key == 'x')
                 {
                     if (production && state.Productions.Count > 0)
                     {
-                        var project = state.Productions[0];
+                        var place = Math.Min(_projectRow, state.Productions.Count - 1);
+                        var project = state.Productions[place];
                         Feedback(_session.Commands.Execute(new ConfigureProductionProject(baseId,
-                            project.RuleId, 0, project.Amount, project.Infinite, project.Sell, Cancel: true)));
+                            project.RuleId, 0, project.Amount, project.Infinite, project.Sell, Cancel: true,
+                            ProjectIndex: place)));
                     }
                     else if (!production && state.Research.Count > 0)
                     {
@@ -472,7 +482,9 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             Text(production
                 ? $"Production  Engineers {state.EngineersAvailable}  Workshops {state.WorkshopsAvailable}"
                 : $"Research  Scientists {state.ScientistsAvailable}  Laboratories {state.LaboratoriesAvailable}", 12, 88);
-            Text("Up/Down: choose  Enter: start  X: cancel first active  H/M: switch", 12, 106);
+            Text(production
+                ? "Up/Down: choose  Enter: start  Left/Right: select project  X: cancel selected  H/M: switch"
+                : "Up/Down: choose  Enter: start  X: cancel first active  H/M: switch", 12, 106);
             var rows = production
                 ? state.ProductionChoices.Select(choice =>
                     $"{_text(choice.RuleId)}  {choice.Time}h  {choice.Cost}  {choice.UnavailableReason}").ToArray()
@@ -487,7 +499,8 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 Text(rows[first + i], 12, 127 + i * 17);
             }
             var active = production
-                ? state.Productions.Select(project =>
+                ? state.Productions.Select((project, place) =>
+                    (place == Math.Min(_projectRow, state.Productions.Count - 1) ? ">" : "") +
                     $"{_text(project.RuleId)} {project.Produced}/{(project.Infinite ? "∞" : project.Amount)} {project.Assigned} eng")
                 : state.Research.Select(project =>
                     $"{_text(project.RuleId)} {project.Spent}/{project.Cost} {project.Assigned} sci {_text(project.Progress)}");

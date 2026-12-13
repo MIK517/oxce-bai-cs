@@ -4,8 +4,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private const string BaseGenerationImmediateReason =
-        "Alien base mission can spawn during its creation tick; immediate generated waves require world simulation.";
+    // An inner signal, never a reason a tick returns: ImmediateNoObjectReason marks it for a shadow run (S17a).
+    private const string BaseGenerationImmediateReason = "Alien base generation's immediate wave is not followed by the forecast.";
 
     private string? AlienBaseGenerationReason(AlienBaseSnapshot alienBase, RuntimeAlienDeploymentRule deployment,
         RuntimeAlienMissionRule mission, ref long work, string missionId = "", bool forecastImmediate = false)
@@ -126,7 +126,7 @@ internal sealed partial class CampaignWorld
         else regionId = LocateGenerationRegion(alienBase.Position)!;
         var region = rules.Regions.GetRequiredValue(regionId);
         if (region.MissionRegionId.Length != 0) regionId = region.MissionRegionId;
-        var id = campaign.NextId("ALIEN_MISSIONS");
+        var id = AllocateMissionId();
         var race = !deployment.GenMissionRaceFromAlienBase && rule.HasRaceWeights
             ? WorldAlienMissionGeneration.Choose(WorldAlienMissionGeneration.WeightsAt(rule.RaceWeights,
                 unchecked((ulong)campaign.MonthsPassed), race: true), campaign.Random)

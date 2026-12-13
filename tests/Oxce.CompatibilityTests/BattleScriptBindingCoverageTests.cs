@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -172,10 +173,10 @@ public sealed partial class BattleScriptBindingTests
     {
         public int Calls { get; private set; }
 
-        public int StatBonus(BattleStatBonusKind kind, BattleUnit? unit, BattleItem? item, int value)
+        public int StatBonus(BattleState battle, BattleStatBonusKind kind, string owner, RuleStatBonus bonus, in BattleBonusContext context, int external)
         {
             Calls++;
-            return value;
+            return bonus.Evaluate(context.Unit, external);
         }
     }
 

@@ -59,11 +59,14 @@ internal static class BattleNextStage
         battle.TerrainId = terrain.Id;
         // The old map is destroyed: the units have seen nothing of the new one, and no craft or UFO of the battle lands on it.
         var generated = BattleMapGenerator.Generate(rules, loader, random, battle.MissionType, terrain, terrain, script, stage.Width, stage.Length, stage.Height,
-            new BattleMapInputs("", "", stage.CustomUfo, null));
+            new BattleMapInputs("", "", stage.CustomUfo, null), map =>
+            {
+                // The new map takes the battle's place as it is laid down: loadMAP creates its items on it, between the draws of the generation.
+                battle.ReplaceMap(map);
+                return new BattleGenerator.MapItemSink(battle, rules, random);
+            });
         BattleGenerator.RequireNonEmptyMap(scriptId, generated.Map);
-        battle.ReplaceMap(generated.Map);
         battle.SetAmbience(terrain, battle.Seedless);
-        BattleGenerator.CreateMapItems(battle, rules, random, generated.Items);
         BattleGenerator.SetupObjectives(battle, stage, rules);
         var result = new BattleNextStageResult(id, deployment, terrain, stage.Shade, takeToNextStage, generated);
         PlaceUnits(campaign, battle, result);
@@ -126,18 +129,18 @@ internal static class BattleNextStage
     internal static CampaignReason? Trial(CampaignState campaign, BattleState battle, string nextStage)
     {
         if (campaign.BattleTerrainFiles is null) return BattleHostReasons.NoTerrainFiles;
-        return campaign.Random.WithStreamRestored(() => Make(campaign, battle, nextStage, out _));
+        return campaign.Random.WithStreamRestored(() => Make(campaign, battle, nextStage, trial: true, out _));
     }
 
     /// <summary>The stage on a copy of the battle, with the draws kept; the copy is the battle that goes on. Run only after <see cref="Trial"/> found no refusal.</summary>
     internal static BattleState Adopt(CampaignState campaign, BattleState battle, string nextStage)
     {
-        if (Make(campaign, battle, nextStage, out var stage) is { } refusal)
+        if (Make(campaign, battle, nextStage, trial: false, out var stage) is { } refusal)
             throw new InvalidOperationException($"The next stage was checked and refuses now: {refusal.Text}");
         return stage!;
     }
 
-    private static CampaignReason? Make(CampaignState campaign, BattleState battle, string nextStage, out BattleState? stage)
+    internal static CampaignReason? Make(CampaignState campaign, BattleState battle, string nextStage, bool trial, out BattleState? stage)
     {
         stage = null;
         var loader = new BattleTerrainLoader(campaign.Content.RuntimeRules.Battle, campaign.BattleTerrainFiles!);
@@ -149,6 +152,9 @@ internal static class BattleNextStage
             copy.Aborted = battle.Aborted;
             copy.Random = campaign.Random;
             copy.Options = battle.Options;
+            // The creation scripts of the stage read and write the campaign through the battle's link: the live link for the stage that goes on, the trial's (which changes nothing, with the mod and skill tags left alone) for its check.
+            copy.CampaignLink = trial ? BattleRuntime.TrialLinkOf(battle.CampaignLink) : battle.CampaignLink;
+            copy.IsTrialCopy = trial;
             Run(campaign, copy, nextStage, loader);
             stage = copy;
             return null;

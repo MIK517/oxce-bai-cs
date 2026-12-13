@@ -94,6 +94,60 @@ public sealed class StrategicBaseAttackTests
     private static ICampaignBaseDefenseQuery Query(CampaignState campaign) => campaign.GetQuery<ICampaignBaseDefenseQuery>()!;
 
     [Fact]
+    public void APromotedTickThatOpensTheDefenseWindowAdoptsItWithTheParkedUfo()
+    {
+        // The window is not saved and parks its UFO without a destination, which a snapshot captures as an anonymous waypoint;
+        // the campaign that adopts the shadow takes the live record back and the window with it (S15e).
+        var (content, original, baseId) = Create(defended: true);
+        var snapshot = original.Capture();
+        var previous = CampaignState.TestCapabilities.Value;
+        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
+            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
+        CampaignState campaign;
+        try { campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)); }
+        finally { CampaignState.TestCapabilities.Value = previous; }
+        var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var promoted = CampaignState.PromotedTicks;
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        var expected = control.Execute(new AdvanceCampaignTime(1));
+
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Single(result.Events.OfType<BaseDefenseStarted>());
+        Assert.Equal(expected.Events.Select(static e => e.GetType()), result.Events.Select(static e => e.GetType()));
+        Assert.Equivalent(Query(control).QueryBaseDefense(), Query(campaign).QueryBaseDefense(), strict: true);
+        Assert.Equal(WorldCommandReasons.BaseDefenseOpen, campaign.QuerySaveRefusal());
+        AssertTimeBlocked(campaign, WorldCommandReasons.BaseDefenseOpen);
+        // Answering the window plays like the control's: the parked UFO is the live record, not the snapshot's waypoint.
+        var answered = campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events;
+        var expectedAnswer = control.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events;
+        Assert.Equal(expectedAnswer.Select(static e => e.GetType()), answered.Select(static e => e.GetType()));
+        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        Assert.Equal(control.Random.State, campaign.Random.State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAssaultOnAnUnnamedBaseArrivesLikeOnANamedOne(bool defended)
+    {
+        // BaseAt skipped an unnamed base, so the arrival found no base and destroyed the UFO; the reference finds a base by its
+        // coordinates and never reads its name (S15e).
+        var (content, named, _) = Create(defended);
+        var snapshot = named.Capture();
+        var unnamed = CampaignState.Restore(snapshot with { Bases = [snapshot.Bases[0] with { Name = "" }, .. snapshot.Bases.Skip(1)] },
+            content, new SplitMix64RandomSource(11));
+        var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.DoesNotContain(events, static e => e is CampaignActionBlocked);
+        Assert.Equal(expected.Select(static e => e.GetType()), events.Select(static e => e.GetType()));
+        Assert.Equal(defended, events.Any(static e => e is BaseDefenseStarted));
+        var capture = named.Capture();
+        Assert.Equivalent(capture with { Bases = [capture.Bases[0] with { Name = "" }, .. capture.Bases.Skip(1)] }, unnamed.Capture(), strict: true);
+    }
+
+    [Fact]
     public void AMonthlyReportOpenedInTheSameTickIsAnsweredBeforeTheBaseDefense()
     {
         // time1Month queues MonthlyReportState before time5Seconds queues BaseDefenseState; popups show in order.

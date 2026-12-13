@@ -20,8 +20,8 @@ public sealed partial class StrategicProductionPriceMetadataTests
         {
             var code = "var ptr RuleItem absent null; var int value; ";
             foreach (var property in rows[stage].EnumerateObject())
-                code += $"item_rule.{property.Name} value; if neq value {property.Value.GetInt32()}; div cost_current 0; end; " +
-                    $"absent.{property.Name} value; if neq value 0; div cost_current 0; end; ";
+                code += $"item_rule.{property.Name} value; if neq value {property.Value.GetInt32()}; set cost_current 3; return cost_current; end; " +
+                    $"absent.{property.Name} value; if neq value 0; set cost_current 3; return cost_current; end; ";
             AssertPrice(Load(global, code + "return 7;", stage == 0 ? "" : """
                 accuracyAimed: -7
                 accuracyAuto: 2147483647
@@ -54,7 +54,7 @@ public sealed partial class StrategicProductionPriceMetadataTests
             var code = "var ptr RuleItem absent null; var int value; ";
             foreach (var row in rows[stage].EnumerateArray())
                 code += $"{(row[0].GetString() == "NULL" ? "absent" : "item_rule")}.hasCategory value \"{row[0].GetString()}\"; " +
-                    $"if neq value {row[1].GetInt32()}; div cost_current 0; end; ";
+                    $"if neq value {row[1].GetInt32()}; set cost_current 3; return cost_current; end; ";
             var categories = stage == 2 ? "[𐀀]" : "[A, B, C, FREE, A]";
             var definitions = stage switch
             {
@@ -78,14 +78,14 @@ public sealed partial class StrategicProductionPriceMetadataTests
         var code = "var ptr RuleItem absent null; var ptr RuleResearch research; var ptr RuleResearch absentResearch null; " +
             "var ptr RuleMod absentMod null; var ptr GeoscapeGame absentGame null; var RuleItem.Tag selected; var RuleItem.Tag alias; var int value; " +
             "set selected Tag.PRICE_ITEM; set alias selected; item_rule.getTag value alias; " +
-            $"if neq value {value}; div cost_current 0; end; absent.getTag value alias; if neq value 0; div cost_current 0; end; " +
-            "item_rule.getTag value Tag.PRICE_MISSING; if neq value 0; div cost_current 0; end; " +
+            $"if neq value {value}; set cost_current 3; return cost_current; end; absent.getTag value alias; if neq value 0; set cost_current 3; return cost_current; end; " +
+            "item_rule.getTag value Tag.PRICE_MISSING; if neq value 0; set cost_current 3; return cost_current; end; " +
             "rules.getRuleResearch research \"PRICE_TAG_RESEARCH\"; research.getTag value Tag.PRICE_RESEARCH; " +
-            $"if neq value {value}; div cost_current 0; end; absentResearch.getTag value Tag.PRICE_RESEARCH; if neq value 0; div cost_current 0; end; " +
-            $"rules.getTag value Tag.PRICE_MOD; if neq value {value}; div cost_current 0; end; " +
-            "absentMod.getTag value Tag.PRICE_MOD; if neq value 0; div cost_current 0; end; " +
-            $"geoscape_game.getTag value Tag.PRICE_GAME; if neq value {value}; div cost_current 0; end; " +
-            "absentGame.getTag value Tag.PRICE_GAME; if neq value 0; div cost_current 0; end; return 7;";
+            $"if neq value {value}; set cost_current 3; return cost_current; end; absentResearch.getTag value Tag.PRICE_RESEARCH; if neq value 0; set cost_current 3; return cost_current; end; " +
+            $"rules.getTag value Tag.PRICE_MOD; if neq value {value}; set cost_current 3; return cost_current; end; " +
+            "absentMod.getTag value Tag.PRICE_MOD; if neq value 0; set cost_current 3; return cost_current; end; " +
+            $"geoscape_game.getTag value Tag.PRICE_GAME; if neq value {value}; set cost_current 3; return cost_current; end; " +
+            "absentGame.getTag value Tag.PRICE_GAME; if neq value 0; set cost_current 3; return cost_current; end; return 7;";
         var content = Load(global, code, $"tags: {{PRICE_ITEM: {value}}}",
             $"research: [{{name: PRICE_TAG_RESEARCH, cost: 1, tags: {{PRICE_RESEARCH: {value}}}}}]",
             $"tags:\n  RuleItem: {{PRICE_ITEM: int, PRICE_MISSING: int}}\n  RuleResearch: {{PRICE_RESEARCH: int}}\n  RuleMod: {{PRICE_MOD: int}}\n  GeoscapeGame: {{PRICE_GAME: int}}\nglobals: {{PRICE_MOD: {value}}}");
@@ -101,10 +101,10 @@ public sealed partial class StrategicProductionPriceMetadataTests
         foreach (var row in TestFixtures.Rows(oracle.RootElement, "modSettings"))
         {
             var code = "var ptr RuleMod absent null; var int value; rules.getMaxViewDistance value; " +
-                $"if neq value {row[0].GetInt32()}; div cost_current 0; end; rules.getMaxDarknessToSeeUnits value; " +
-                $"if neq value {row[1].GetInt32()}; div cost_current 0; end; " +
-                "absent.getMaxViewDistance value; if neq value 0; div cost_current 0; end; " +
-                "absent.getMaxDarknessToSeeUnits value; if neq value 0; div cost_current 0; end; return 7;";
+                $"if neq value {row[0].GetInt32()}; set cost_current 3; return cost_current; end; rules.getMaxDarknessToSeeUnits value; " +
+                $"if neq value {row[1].GetInt32()}; set cost_current 3; return cost_current; end; " +
+                "absent.getMaxViewDistance value; if neq value 0; set cost_current 3; return cost_current; end; " +
+                "absent.getMaxDarknessToSeeUnits value; if neq value 0; set cost_current 3; return cost_current; end; return 7;";
             AssertPrice(Load(global, code, extraRules: $"maxViewDistance: {row[0].GetInt32()}\nmaxDarknessToSeeUnits: {row[1].GetInt32()}"));
         }
         foreach (var row in TestFixtures.Rows(oracle.RootElement, "smokeReduction"))
@@ -113,22 +113,13 @@ public sealed partial class StrategicProductionPriceMetadataTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void OnlyConsumedNullModSmokeCallsStopBeforeMutation(bool global, bool consumed)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANullModReceiverReadsZeroForTheSmokeReduction(bool global)
     {
         TestFixtures.LoadVerifiedManifest("strategic-detection-scripts");
-        var code = "var ptr RuleMod absent null; var int value 15; " +
-            $"if eq 1 {(consumed ? 1 : 0)}; absent.getSmokeReduction value; end; return 7;";
-        var content = Load(global, code);
-        if (!consumed) AssertPrice(content);
-        else
-        {
-            var campaign = Reload(content, Create(content), 81, "null-mod-price.sav");
-            AssertTimeBlocked(campaign, $"Price {(global ? "event" : "script")} failed: Script binding 'RuleMod.getSmokeReduction' failed: Price smoke reduction requires a nonnull Mod receiver..");
-        }
+        AssertPrice(Load(global, "var ptr RuleMod absent null; var int value 15; absent.getSmokeReduction value; " +
+            "if eq value 0; return 7; end; return 3;"));
     }
 
     private static RuntimeContent Load(bool global, string code, string itemFields = "",

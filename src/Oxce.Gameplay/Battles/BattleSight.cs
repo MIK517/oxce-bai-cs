@@ -25,7 +25,7 @@ internal enum BattleVoxelType
 /// field of view (<c>calculateTilesInFOV</c>, <c>calculateUnitsInFOV</c>, both <c>calculateFOV</c> forms and <c>recalculateFOV</c>). It reads the
 /// battle's map, units and light cache and changes the units' sight lists, spotting fields and the map's visibility and discovery. The user
 /// options it reads are <c>strafe</c> (a unit with a turret sees by the turret's direction; a mod can fix it on), <c>battleRealisticAccuracy</c> and
-/// <c>oxceEnableOffCentreShooting</c> (off: a mod that fixes either on is refused, <c>battle.fixed-option-unsupported</c>, so the off-centre branches are not ported) and <c>aiCheatMode</c>. One instance serves one operation, as it keeps the event
+/// <c>oxceEnableOffCentreShooting</c> (read here for the off-centre look of <c>visible</c>, and by the firing, aiming and AI code that follows them) and <c>aiCheatMode</c>. One instance serves one operation, as it keeps the event
 /// sector the reference keeps in the engine.
 /// </summary>
 internal sealed partial class BattleSight
@@ -389,41 +389,49 @@ internal sealed partial class BattleSight
         return new BattlePosition(x, y, z);
     }
 
-    /// <summary>
-    /// TileEngine::getOriginVoxel for a snap shot (<c>BA_SNAPSHOT</c>) from the unit's own tile at a target tile: the unit's top less four, a
-    /// standard offset towards the target (<c>battleRealisticAccuracy</c> off), as <c>getSpottingUnits</c> builds its false action.
-    /// </summary>
-    public BattlePosition SnapShotOriginVoxel(BattleUnit unit, BattlePosition target)
-    {
-        var origin = unit.RequiredPosition;
-        var unitSize = unit.ArmorSize;
-        const int weaponShift = 4; // the original weapon position shift from the top of the unit's head
-        var tile = _map.TileIndex(origin);
-        var tileAbove = _map.TileAbove(tile);
-        var x = origin.X * TileXy;
-        var y = origin.Y * TileXy;
-        var z = origin.Z * TileZ;
-        // Take the unit's height and the terrain level into account.
-        z += -_map.TerrainLevel(tile);
-        z += unit.HeightOf(_rules) + unit.FloatHeightOf(_rules);
-        z -= weaponShift;
-        if (z >= (origin.Z + 1) * TileZ)
-        {
-            if (tileAbove >= 0 && _map.HasNoFloorOnly(tileAbove)) origin = origin with { Z = origin.Z + 1 };
-            else
-            {
-                while (z >= (origin.Z + 1) * TileZ) z--;
-                z -= weaponShift;
-            }
-        }
-        // TileEngine::getDirectionTo, then the centre origin: the standard offset.
-        var direction = BattleGeometry.DirectionTo(origin, target);
-        return new BattlePosition(x + SnapShiftX[direction] * unitSize, y + SnapShiftY[direction] * unitSize, z);
-    }
+    private static readonly int[] SightShiftX = [5, 6, 8, 10, 11, 10, 8, 6];
+    private static readonly int[] SightShiftY = [8, 6, 5, 6, 8, 10, 11, 10];
 
-    /// <summary>getOriginVoxel's standard offsets of the weapon from the tile's corner, by the direction to the target.</summary>
-    private static readonly int[] SnapShiftX = [8, 14, 15, 15, 8, 1, 1, 1];
-    private static readonly int[] SnapShiftY = [1, 1, 8, 15, 15, 15, 8, 1];
+    /// <summary>
+    /// TileEngine::getSightOriginVoxel with a target tile and a relative origin: with <c>battleRealisticAccuracy</c> and <c>oxceEnableOffCentreShooting</c>
+    /// both on, the eye is taken from the unit's own tile corner shifted towards the target's centre (the centre of the tile, or a left or right
+    /// position by the direction table); otherwise it is the plain eye.
+    /// </summary>
+    public BattlePosition SightOriginVoxel(BattleUnit unit, int tileTarget, BattleActionOrigin relativeOrigin)
+    {
+        var origin = SightOriginVoxel(unit);
+        if (!(_battle.Options.RealisticAccuracy && _battle.Options.OffCentreShooting) || tileTarget < 0) return origin;
+        var position = unit.RequiredPosition;
+        // Adjust the target tile to the centre of the unit.
+        var adjusted = default(BattlePosition);
+        if (_battle.UnitOnTile(tileTarget) is { } targetUnit)
+        {
+            var targetSize = targetUnit.ArmorSize;
+            var targetPosition = targetUnit.RequiredPosition;
+            adjusted = new BattlePosition((targetPosition.X * TileXy + 8 * targetSize) / TileXy, (targetPosition.Y * TileXy + 8 * targetSize) / TileXy, targetPosition.Z);
+        }
+        var direction = BattleGeometry.DirectionTo(position, adjusted);
+        var unitSize = unit.ArmorSize;
+        var x = position.X * TileXy;
+        var y = position.Y * TileXy;
+        switch (relativeOrigin)
+        {
+            case BattleActionOrigin.Centre:
+                x += 8 * unitSize;
+                y += 8 * unitSize;
+                break;
+            case BattleActionOrigin.Left:
+                x += SightShiftX[direction] * unitSize;
+                y += SightShiftY[direction] * unitSize;
+                break;
+            case BattleActionOrigin.Right:
+                direction = (direction + 4) % 8;
+                x += SightShiftX[direction] * unitSize;
+                y += SightShiftY[direction] * unitSize;
+                break;
+        }
+        return origin with { X = x, Y = y };
+    }
 
     // ---- seeing ----
 
@@ -531,8 +539,7 @@ internal sealed partial class BattleSight
         }
 
         var (maxVoxel, unitMaxTile) = VisibleDistanceMax(tile, current, target);
-        var origin = SightOriginVoxel(current);
-        var seen = CanTargetUnit(origin, tile, out var scan, current);
+        var seen = LookAtUnit(current, tile, out var origin, out var scan);
 
         // Heat vision 100% = smoke effectiveness 0%.
         var smokeFactor = 100 - Clamp(current.Vision.VisibilityThroughSmoke, 0, 100);
@@ -546,6 +553,27 @@ internal sealed partial class BattleSight
                 ((smoke - smokeNear / 2) * smokeFactor + (fire - fireNear / 2) * fireFactor) * maxVoxel / (3 * 20 * 100 * 16));
             var inputs = new BattleVisibilityInputs(_battle, current, target, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear);
             seen = 0 < _battle.Hooks.VisibilityUnit(inputs, quality);
+        }
+        return seen;
+    }
+
+    /// <summary>
+    /// The look of <c>TileEngine::visible</c>: <c>canTargetUnit</c> from the eye, and, when that fails with <c>battleRealisticAccuracy</c> and
+    /// <c>oxceEnableOffCentreShooting</c> both on, from the left and then the right of the unit's tile. Returns whether the unit is targetable with the
+    /// origin and scan voxel of the look that decided it (the last one tried when none saw).
+    /// </summary>
+    internal bool LookAtUnit(BattleUnit current, int tile, out BattlePosition origin, out BattlePosition scan)
+    {
+        origin = SightOriginVoxel(current);
+        var seen = CanTargetUnit(origin, tile, out scan, current);
+        if (!seen && _battle.Options.RealisticAccuracy && _battle.Options.OffCentreShooting)
+        {
+            foreach (var relative in new[] { BattleActionOrigin.Left, BattleActionOrigin.Right })
+            {
+                origin = SightOriginVoxel(current, tile, relative);
+                seen = CanTargetUnit(origin, tile, out scan, current);
+                if (seen) break;
+            }
         }
         return seen;
     }

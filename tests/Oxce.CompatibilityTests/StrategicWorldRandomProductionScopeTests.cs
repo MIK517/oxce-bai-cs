@@ -53,7 +53,7 @@ public sealed partial class StrategicWorldHuntingTests
         var content = Load(overlay);
         var initial = ScopedVariantSnapshot(content, context);
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "scoped-fuel-guard.sav");
-        AssertTimeBlocked(campaign, "UFO retargeting requires production fuel-stock forecasts.");
+        AssertTimePromoted(campaign);
     }
 
     [Theory]
@@ -103,7 +103,7 @@ public sealed partial class StrategicWorldHuntingTests
         Assert.Equal(2, rows.Select(row => row[5].GetInt32()).Distinct().Count());
         var content = Load(ScopedMaterialRules(mode));
         var campaign = Reload(content, CampaignState.Restore(ScopedMaterialSnapshot(content, mode), content, new SplitMix64RandomSource(81)), 81, "scoped-material-guard.sav");
-        AssertTimeBlocked(campaign, "UFO retargeting requires production fuel-stock forecasts.");
+        AssertTimePromoted(campaign);
     }
 
     private static int NativeProductionStop(string? reason) => reason switch
@@ -197,7 +197,7 @@ public sealed partial class StrategicWorldHuntingTests
                         Productions = [after.Bases[0].Productions[0] with { Spent = 3 }],
                     }],
                 };
-                AssertTimeBlocked(CampaignState.Restore(due, content, new SplitMix64RandomSource(seed)), "UFO retargeting requires production fuel-stock forecasts.");
+                AssertTimePromoted(CampaignState.Restore(due, content, new SplitMix64RandomSource(seed)));
             }
         }
         Assert.Equal(2, choices.Count);

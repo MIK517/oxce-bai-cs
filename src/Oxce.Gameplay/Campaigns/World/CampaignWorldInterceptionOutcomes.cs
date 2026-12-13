@@ -32,6 +32,18 @@ internal sealed partial class CampaignWorld
 
         public string? Reason { get; private set; }
 
+        internal CampaignWorld Owner => world;
+
+        /// <summary>The windows the step's experience award reads (a window's own view holds those open when it was made).</summary>
+        internal IReadOnlyList<Dogfight> Windows => windows;
+
+        /// <summary>
+        /// The same step view over another world (S15e, branch audit X-H2): the open windows are that world's own list, or else
+        /// <paramref name="copiedWindows"/>, the copies of this view's windows.
+        /// </summary>
+        internal InterceptionWorld CopyTo(CampaignWorld target, IReadOnlyList<Dogfight> copiedWindows) =>
+            new(target, forecast, ReferenceEquals(windows, world._interceptions) ? target._interceptions : copiedWindows);
+
         public IRandomSource Random => world.Campaign.Random;
         public CampaignInterceptionSettings Settings => Rules.Campaign.Interception;
         public int Difficulty => (int)world.Campaign.Difficulty;
@@ -521,12 +533,17 @@ internal sealed partial class CampaignWorld
 
         public int NextId(string key)
         {
-            if (!forecast) return world.Campaign.NextId(key);
+            if (!forecast) return key == "ALIEN_MISSIONS" ? world.AllocateMissionId() : world.AllocateUfoId(key);
             var used = _ids.GetValueOrDefault(key);
             var next = (long)world.Campaign.PeekNextId(key) + used;
             if (next >= int.MaxValue)
             {
                 Fail("Marker identity range is exhausted.");
+                return 0;
+            }
+            if (key == "ALIEN_MISSIONS" && world.MissionIdHeld((int)next))
+            {
+                Fail("A new alien mission id is already held by another mission.");
                 return 0;
             }
             _ids[key] = used + 1;

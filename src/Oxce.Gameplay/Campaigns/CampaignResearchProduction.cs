@@ -5,16 +5,23 @@ namespace Oxce.Gameplay.Campaigns;
 
 public sealed record ConfigureResearchProject(
     int BaseId, string RuleId, int AssignedScientists, bool Cancel = false) : ICampaignCommand;
+/// <summary><paramref name="ProjectIndex"/> names the project by its place in the base's production list (the manufacture screen's
+/// selected row); a place outside the list or of another rule is blocked. Null means the first project of the rule. A place is not
+/// a project identity: a list that shifted between the query and the command is not detected.</summary>
 public sealed record ConfigureProductionProject(
     int BaseId, string RuleId, int AssignedEngineers, int Amount,
-    bool Infinite = false, bool Sell = false, bool Cancel = false) : ICampaignCommand;
+    bool Infinite = false, bool Sell = false, bool Cancel = false, bool Start = false, int? ProjectIndex = null) : ICampaignCommand;
 public sealed record CampaignResearchChanged(int BaseId, string RuleId, int Assigned, bool Removed) : ICampaignEvent;
 public sealed record CampaignResearchCompleted(
     int BaseId, string RuleId, IReadOnlyList<string> Discoveries) : ICampaignEvent;
+/// <summary><paramref name="ProjectIndex"/> is the project's place in the base's production list: where it was before a removal,
+/// where it was added for a start.</summary>
 public sealed record CampaignProductionChanged(
-    int BaseId, string RuleId, int Assigned, int Amount, bool Removed) : ICampaignEvent;
+    int BaseId, string RuleId, int ProjectIndex, int Assigned, int Amount, bool Removed) : ICampaignEvent;
+/// <summary>One hour of a project; <paramref name="ProjectIndex"/> is its place in the base's production list as the advance found it
+/// (a base can hold several projects of one rule, as <c>Base::load</c> accepts), the one <c>SellRandomProducedItems</c> names.</summary>
 public sealed record CampaignProductionProgress(
-    int BaseId, string RuleId, int Produced, string? StopReason) : ICampaignEvent;
+    int BaseId, string RuleId, int ProjectIndex, int Produced, string? StopReason) : ICampaignEvent;
 public sealed record CampaignStrategicEventRequested(string RuleId, string Source) : ICampaignEvent;
 
 public interface ICampaignResearchProductionQuery
@@ -68,6 +75,9 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         registry.Command<ConfigureProductionProject>(ConfigureProduction);
         registry.Preflight(CampaignPreflightOrder.ResearchProduction, "research and production",
             (_, highest) => PreflightResearchProduction(highest));
+        // The price scripts of a sold production run in the tick itself, on a shadow, with the reference's error rule (S13).
+        registry.Restriction(CampaignPreflightOrder.ResearchProduction + 1, "production price scripts", (_, _, _) =>
+            _productionPriceScripts ? ProductionPriceScriptsReason : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourProduction, "production", AdvanceProductionHourly);
         registry.Capture(snapshot => snapshot with
         {
@@ -315,8 +325,17 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         var owner = FindBase(command.BaseId);
         if (FacilityActionRestriction(owner) is { } restriction) return Blocked(restriction);
         var handle = _content.RuntimeRules.Manufacture.GetRequired(command.RuleId);
-        var index = owner.Productions.FindIndex(project => project.Rule == handle);
+        // A base can hold several projects of one rule (Base::load); the manufacture screen opens the selected row
+        // (ManufactureState.cpp:236-240), which the command names by its place. Without a place the first project of the
+        // rule is meant, which is the only one unless the save holds several.
+        var index = command.ProjectIndex is { } place
+            ? (place >= 0 && place < owner.Productions.Count && owner.Productions[place].Rule == handle ? place : -2)
+            : owner.Productions.FindIndex(project => project.Rule == handle);
+        if (index == -2) return Blocked("Production queue was not found.");
         var rule = _content.RuntimeRules.Manufacture[handle].Value;
+        // The start screen lists no rule with an ongoing project (SavedGame::getAvailableProductions).
+        if (command.Start && owner.Productions.Any(project => project.Rule == handle))
+            return Blocked("Production is already in progress.");
         if (command.Cancel)
         {
             if (index < 0) return Blocked("Production queue was not found.");
@@ -327,7 +346,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             owner.Engineers = checked(owner.Engineers + project.Assigned);
             if (rule.Refund) RefundProductionUnit(owner, rule, refundAccounting);
             owner.Productions.RemoveAt(index);
-            return new([new CampaignProductionChanged(owner.Id, command.RuleId, 0, project.Amount, true)]);
+            return new([new CampaignProductionChanged(owner.Id, command.RuleId, index, 0, project.Amount, true)]);
         }
         var isNew = index < 0;
         if (isNew)
@@ -345,7 +364,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             return Blocked("Production amount cannot be less than completed units.");
         // ManufactureInfoState::moreEngineer starts counting the required space once staff is assigned.
         var occupiesSpace = command.AssignedEngineers > 0 || current.Spent > 0;
-        var workshopCapacity = AvailableWorkshops(owner) - (long)UsedWorkshopSpace(owner, current) -
+        var workshopCapacity = AvailableWorkshops(owner) - (long)UsedWorkshopSpace(owner, isNew ? -1 : index) -
             (occupiesSpace ? rule.Space : 0);
         if (!TryReassignProjectStaff(command.AssignedEngineers, current.Assigned, owner.Engineers,
             workshopCapacity, out var remainingEngineers))
@@ -373,7 +392,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         };
         if (isNew) owner.Productions.Add(updated);
         else owner.Productions[index] = updated;
-        return new([new CampaignProductionChanged(owner.Id, command.RuleId,
+        return new([new CampaignProductionChanged(owner.Id, command.RuleId, isNew ? owner.Productions.Count - 1 : index,
             command.AssignedEngineers, nextAmount, false)]);
     }
 
@@ -391,7 +410,9 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             var manufacture = _content.RuntimeRules.Manufacture.Rules
                 .OrderBy(rule => rule.Value.ListOrder).ThenBy(rule => rule.Id, StringComparer.Ordinal)
                 .Select(rule => new CampaignProductionChoice(rule.Id, rule.Value.Time, rule.Value.Cost, rule.Value.Space,
-                    ProductionUnavailable(owner, _content.RuntimeRules.Manufacture.GetRequired(rule.Id))))
+                    ProductionUnavailable(owner, _content.RuntimeRules.Manufacture.GetRequired(rule.Id)) ??
+                    (owner.Productions.Any(project => _content.RuntimeRules.Manufacture.GetExternalId(project.Rule) == rule.Id)
+                        ? "Production is already in progress." : null)))
                 .ToArray();
             return new(owner.Scientists, FreeLaboratories(owner), owner.Engineers,
                 Math.Max(0, AvailableWorkshops(owner) - UsedWorkshopSpace(owner)),
@@ -460,8 +481,14 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         return null;
     }
 
+    /// <summary>Set by the preflight when a production that sells its output may complete a unit whose item has a price script.</summary>
+    private bool _productionPriceScripts;
+
+    private const string ProductionPriceScriptsReason = "Production price scripts are not proven by a forecast.";
+
     private string? PreflightResearchProduction(CampaignTimeTrigger highest)
     {
+        _productionPriceScripts = false;
         long work = 0;
         var reason = PreflightResearchProduction(highest, ref work, exactDailyScores: false, out var dailyScoresReserved);
         if (highest < CampaignTimeTrigger.OneDay || !dailyScoresReserved ||
@@ -554,16 +581,13 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                         if (++work > ForecastLimits.Work) return "Production accounting exceeds the supported work limit.";
                         if (material.Item is not { } item) continue;
                         var rule = _content.RuntimeRules.Items[item].Value;
-                        var daily = highest >= CampaignTimeTrigger.OneDay;
-                        if (daily && DaysPassed == int.MaxValue) return ForecastLimits.ProductionPriceDaysRange;
-                        var forecast = new PriceForecastContext(Time.Advance(out _), DaysPassed + (daily ? 1 : 0), daily, work);
-                        var price = ItemPrice(material.Id, rule, false, out var unavailable, forecast);
-                        var priceWork = forecast.Work - work;
-                        // Read-only prices are identical for each unit in this hour.
-                        // Reserve their repeated VM work before running any delivery.
-                        work += priceWork * units;
-                        if (unavailable is not null) return unavailable;
-                        if (work > ForecastLimits.Work) return ForecastLimits.ProductionPriceForecastsWork;
+                        // A price script is not forecast: the tick is marked and runs on a shadow (S13).
+                        if (PriceInvocationFor(material.Id, rule, false) is not null)
+                        {
+                            _productionPriceScripts = true;
+                            continue;
+                        }
+                        var price = ItemPrice(material.Id, rule, false, out _);
                         var value = (long)price * material.Quantity;
                         if (!accountingCapacity.Reserve(value, value, units))
                             return ForecastLimits.ProductionAccountingRange;
@@ -581,6 +605,10 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 if (!personnelBirths && ProductionPersonnelTransferCapacity(possibleTransfers, highest, ref work) is { } arrivalReason)
                     return arrivalReason.Replace("personnel", "craft", StringComparison.Ordinal);
             }
+            // Item arrivals are numbered too: the tick that cannot number them is refused here, not found out by the execution.
+            else if (!personnelBirths && possibleTransfers != 0
+                && ItemArrivalIdentityReason(possibleTransfers, highest, ref work) is { } itemReason)
+                return itemReason;
         }
         return null;
     }
@@ -765,10 +793,11 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         foreach (var owner in _bases)
         {
             if (owner.Productions.Count == 0) continue;
-            List<ProductionState> removals = [];
-            foreach (var original in owner.Productions.ToArray())
+            List<int> removals = [];
+            // Projects are told apart by place: several of one rule can stand in a base's list.
+            for (var place = 0; place < owner.Productions.Count; place++)
             {
-                var production = original;
+                var production = owner.Productions[place];
                 if (production.IsFallback)
                 {
                     var additional = checked((int)ProductionProgress.FallbackAdditional(production.Spent,
@@ -778,7 +807,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                     {
                         production = production with { Assigned = checked(production.Assigned + additional) };
                         owner.Engineers -= additional;
-                        owner.Productions[owner.Productions.IndexOf(original)] = production;
+                        owner.Productions[place] = production;
                     }
                 }
                 var before = Produced(production);
@@ -798,20 +827,23 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                     if (stop is not null) break;
                 }
                 var complete = !progressed.Infinite && after >= progressed.Amount;
-                var index = owner.Productions.IndexOf(production);
-                owner.Productions[index] = progressed;
-                if (complete || stop is not null) removals.Add(progressed);
+                owner.Productions[place] = progressed;
+                if (complete || stop is not null) removals.Add(place);
                 if (made != 0 || stop is not null || complete)
                     effects.Notify(new CampaignProductionProgress(owner.Id,
-                        _content.RuntimeRules.Manufacture.GetExternalId(progressed.Rule), made,
+                        _content.RuntimeRules.Manufacture.GetExternalId(progressed.Rule), place, made,
                         stop ?? (complete ? "STR_PRODUCTION_COMPLETE" : null)));
             }
             // GeoscapeState::time1Hour removes projects after every step in this base.
             // Released staff and workshop space cannot feed a later fallback this hour.
-            foreach (var production in removals)
+            // A project's place in the base's list as the advance found it names its summary window.
+            if (removals.Count == 0) continue;
+            for (var i = 0; i < removals.Count; i++)
             {
-                owner.Engineers = checked(owner.Engineers + production.Assigned);
-                owner.Productions.Remove(production);
+                var removed = owner.Productions[removals[i] - i];
+                owner.Engineers = checked(owner.Engineers + removed.Assigned);
+                owner.Productions.RemoveAt(removals[i] - i);
+                OfferRandomProduction(owner, removed, removals[i]);
             }
         }
     }
@@ -933,7 +965,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 {
                     var price = ItemPrice(material.Id, _content.RuntimeRules.Items[item].Value,
                         buying: false, out var unavailable);
-                    if (unavailable is not null) throw new InvalidOperationException(unavailable);
+                    if (unavailable is not null) throw new UnsupportedTickException(unavailable);
                     // Native setFunds runs separately for every item: mixed signs
                     // must retain both income and expenditure, even when net funds do not change.
                     if (!TryStageAccounting(checked((long)price * material.Quantity), saleAccounting, out var next))
@@ -1107,7 +1139,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 .Concat(baseState.Transfers.Where(transfer => transfer.Soldier is not null)
                     .Select(transfer => transfer.Soldier!.Personal?.Name ?? ""))).ToHashSet(StringComparer.Ordinal), _random);
         personal = SoldierGeneration.ApplyTemplate(personal, template ?? SoldierGeneration.EmptyTemplate, definition,
-            _content.RuntimeRules, _random);
+            _content.RuntimeRules, _random, tags: _content.Tags);
         personal = name.Length != 0
             ? personal with { Name = name }
             : SoldierGeneration.RegenerateName(personal, definition, _random);
@@ -1124,7 +1156,10 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         // Loaded reference saves assign transfer IDs without a matching counter, so allocation must
         // skip every existing ID exactly like the logistics and transformation paths.
         var transferId = NextTransferId();
-        _nextIds["oxcePortTransfer"] = checked(transferId + 1);
+        // A tick the forecast of the arrivals' identities did not prove (a marked one) is not bounded beforehand: the transfer that
+        // cannot be numbered stops it.
+        if (transferId == int.MaxValue) throw new UnsupportedTickException("Production arrivals exhaust the transfer identity range.");
+        _nextIds["oxcePortTransfer"] = transferId + 1;
         owner.Transfers.Add(new(transferId, hours, kind, ruleId, quantity, soldier, craft)
         {
             PreservationKey = FormattableString.Invariant($"created:{Identity.Id}:transfer:{transferId}"),

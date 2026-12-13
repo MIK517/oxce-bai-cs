@@ -89,7 +89,7 @@ public sealed class StrategicWorldDetectionRuleQueriesTests
                 $"if neq value {(int)(0.5f * cap)}; return DETECTION_NONE 0; end; end; " +
                 "absent.getRuleCountry rule; rule.getFundingCap power; damage.getDamageToHealth value power; " +
                 "if neq value 0; return DETECTION_NONE 0; end; " +
-                "if neq rule null; div detection_chance 0; end; return DETECTION_RADAR 100;";
+                "if neq rule null; return DETECTION_NONE 0; end; return DETECTION_RADAR 100;";
             var parser = fromCraft ? "detectUfoFromCraft" : "detectUfoFromBase";
             var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$$"""
                 countries: [{type: CAP_COUNTRY, fundingCap: {{{cap}}}}]
