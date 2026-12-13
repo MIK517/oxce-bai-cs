@@ -11,7 +11,7 @@ internal sealed partial class CampaignWorld
     /// <see cref="CanRunOrdinaryUfoWave"/> holds, on a shadow (S15e); otherwise the boundary refuses as before.
     /// </summary>
     private string? GeneratedWaveUnproven(AlienMissionSnapshot step, RuntimeAlienMissionRule rule) =>
-        CanRunOrdinaryUfoWave(step, rule) ? MarkUfoWave(GeneratedWaveBoundary) : GeneratedWaveBoundary;
+        CanRunOrdinaryUfoWave(step, rule) ? MarkUfoWave(GeneratedWaveBoundary) : OrdinaryWaveRefusal(step, rule, GeneratedWaveBoundary);
 
     private string? PrepareHuntingGeneratedWaveForecasts(CampaignTimeTrigger highest, IReadOnlySet<string>? research)
     {

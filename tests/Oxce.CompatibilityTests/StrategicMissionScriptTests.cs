@@ -106,6 +106,31 @@ public sealed class StrategicMissionScriptTests
     }
 
     [Fact]
+    public void AFirstWaveDelayTheSavedTimerCannotHoldIsABoundNotInvalidInput()
+    {
+        // Branch audit X-M2: the reference's delay is unsigned; the port's saved timer is an int, so the script is refused as a bound.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            alienMissions:
+              - type: MISSION_LONG_DELAY
+                objective: 0
+                waves:
+                  - {ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 4294967296}
+            missionScripts:
+              - type: LONG_DELAY
+                firstMonth: 0
+                missionWeights: {0: {MISSION_LONG_DELAY: 1}}
+                regionWeights: {0: {REGION: 1}}
+                raceWeights: {0: {RACE_A: 1}}
+            """);
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Long delay") with { MonthsPassed = 30, RandomState = 17 }, content,
+            new SplitMix64RandomSource(17));
+        var before = campaign.Capture();
+        Assert.Equal("A mission script's first wave spawn timer exceeds the supported range of the saved timer.",
+            Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events)).Reason);
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
+    [Fact]
     public void NoEligibleScriptsDoNotConsumeMissionCapacityOrRandomness()
     {
         var content = Load();

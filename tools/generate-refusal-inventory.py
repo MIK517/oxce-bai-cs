@@ -148,28 +148,37 @@ OVERRIDES = {
     # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
     'Production rule contains an unsupported negative value.': 'input',
     'Item flight fuel refunds require a positive refuel rate.': 'input',
-    # The Phase 7 closure (branch 8 S20): the restrictions S13-S16 decided rather than marked (ADR 0045, "The strategic scripts
-    # (S13)" and "The rest of S15"): the reference crashes, reads past a table or is undefined there, and the port refuses the
-    # tick with the campaign untouched. "UFO destination" is an invariant of the shadow's execution (a restore gives every UFO
-    # a destination).
-    'Country script requires unsupported binding {binding.Name}.': 'input',
-    'Detection inventory movement requires a nonnull destination.': 'input',
-    'Detection inventory movement requires missing cost {sourceInventory.Id} -> {targetInventory.Id}.': 'input',
-    'Detection script requires missing inventory {DetectionInventoryRole(name)}.': 'input',
-    'Detection script requires unsupported binding {binding.Name}.': 'input',
-    'Price inventory movement requires a nonnull destination.': 'input',
-    'Price inventory movement requires missing cost {source.Id} -> {target.Id}.': 'input',
-    'Price script requires missing inventory {role}.': 'input',
-    'Price script requires unsupported binding {binding.Name}.': 'input',
-    '{caller} random damage requires a null profile or null state.': 'input',
-    'Alien mission wave spawning requires world simulation.': 'input',
-    'Immediate generated mission source identity is ambiguous.': 'input',
-    'Immediate generated mission waves require creation-tick lifecycle forecasts.': 'input',
-    'Mission script requires site or another unavailable world transition.': 'input',
-    'Regional newborn leader followers require flying escort forecasts.': 'input',
-    'UFO mission link requires world simulation.': 'input',
-    'UFO waypoint arrival requires mission simulation.': 'input',
-    'UFO destination requires world simulation.': 'invariant',
+    # A world mark's guard (branch audit X-M1): MarkUfoWave and MarkUfoMovement take only CampaignWorld.WorldMarkReasons.
+    "The mark '{reason}' is not a decided mark.": 'invariant',
+}
+
+# The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit
+# X-M6): the generator checks that the record holds the cited heading. A sentence a world mark function takes is in the mark class
+# whatever this says (see MARK_SOURCE).
+ADR_0045 = 'docs/decisions/0045-battle-script-intentional-differences.md'
+DECIDED = {
+    # Every binding the detection, price and country parsers can call runs (branch audit X-H1): the check guards a catalog change;
+    # the detection parsers' Target-base bindings are ones the reference cannot call.
+    'Country script requires unsupported binding {binding.Name}.': ('invariant', ADR_0045, '## The strategic scripts (S13)'),
+    'Detection script requires unsupported binding {binding.Name}.': ('invariant', ADR_0045, '## The strategic scripts (S13)'),
+    'Price script requires unsupported binding {binding.Name}.': ('invariant', ADR_0045, '## The strategic scripts (S13)'),
+    # The four cases the reference crashes on or leaves undefined.
+    'Detection inventory movement requires a nonnull destination.': ('input', ADR_0045, '## The strategic scripts (S13)'),
+    'Detection inventory movement requires missing cost {sourceInventory.Id} -> {targetInventory.Id}.': ('input', ADR_0045, '## The strategic scripts (S13)'),
+    'Detection script requires missing inventory {DetectionInventoryRole(name)}.': ('input', ADR_0045, '## The strategic scripts (S13)'),
+    'Price inventory movement requires a nonnull destination.': ('input', ADR_0045, '## The strategic scripts (S13)'),
+    'Price inventory movement requires missing cost {source.Id} -> {target.Id}.': ('input', ADR_0045, '## The strategic scripts (S13)'),
+    'Price script requires missing inventory {role}.': ('input', ADR_0045, '## The strategic scripts (S13)'),
+    '{caller} random damage requires a null profile or null state.': ('input', ADR_0045, '## The strategic scripts (S13)'),
+    # S15's: a defect of the reference (a pointer it holds and a save cannot, a mission, region or race the content does not define,
+    # a follower the reference never makes). The played cases have their own sentences (branch audit X-M2): the wave whose newborn
+    # is not ported (Phase 8 by its words) and the first wave's delay (a bound by its words).
+    'Immediate generated mission source identity is ambiguous.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'Mission script requires site or another unavailable world transition.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'Regional newborn leader followers require flying escort forecasts.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+}
+
+OVERRIDES_TAIL = {
     # The Phase 7 closure (S20): the battle's reasons, which the patterns put in a Phase 7 class until then, placed by what they are.
     # The reference's own refusals and the states that disable a command: the player's command is refused.
     'The battle is past its briefing.': 'action',
@@ -224,7 +233,50 @@ MARKS = {
     "A base or site marker's identity can repeat one the forecast does not follow.",  # S16b, S16c
     "A mission site's research grant can follow a state the forecast does not order.",  # S16d
     'New base hunting supply waves require a live source forecast.',  # S16d, "UFO waves"
+    # The world's other marks (CampaignWorld.WorldMarkReasons, branch audit X-M1): "UFO movement" and "UFO waves" take them too;
+    # where the shadow cannot run the case it refuses with the same sentence (ADR 0045, S15a, S15b and S15f).
+    'UFO destination requires world simulation.',  # S15a, "UFO movement"
+    'UFO waypoint arrival requires mission simulation.',  # S15a
+    'UFO mission link requires world simulation.',  # S15b
+    'Alien mission wave spawning requires world simulation.',  # S15e, "UFO waves"
+    'Immediate generated mission waves require creation-tick lifecycle forecasts.',  # S15e
+    "Alien base generation's immediate wave is not followed by the forecast.",  # S17a, "UFO waves"
+    "Alien base hunting's immediate wave is not followed by the forecast.",  # S17a
+    "Alien base hunting's retaliation target discovery is not followed by the forecast.",  # S17a
+    "A deleted alien base's following craft speed alternatives are not followed by the forecast.",  # S17a, "UFO movement"
+    "A deleted alien base's following escort speed alternatives are not followed by the forecast.",  # S17a
 }
+
+OVERRIDES.update(OVERRIDES_TAIL)
+for _text, (_key, _record, _heading) in DECIDED.items():
+    if _heading not in io.open(_record, encoding='utf-8').read():
+        raise SystemExit(f'the decision of "{_text}" cites {_heading!r}, which {_record} does not hold')
+    OVERRIDES[_text] = _key
+
+# The world's marks in the code (branch audit X-M1): every sentence the mark functions take is in the mark class, so MARKS checks
+# a new one too.
+MARK_SOURCE = 'src/Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs'
+
+
+def code_marks():
+    source = io.open(MARK_SOURCE, encoding='utf-8').read()
+    body = re.search(r'WorldMarkReasons = new HashSet<string>\(StringComparer\.Ordinal\)\s*\{(.*?)\};', source, re.S)
+    if not body:
+        raise SystemExit('CampaignWorld.WorldMarkReasons was not found in ' + MARK_SOURCE)
+    names = [name.strip() for name in body.group(1).split(',') if name.strip()]
+    constants = {}
+    for root in ROOTS:
+        for folder, _, files in os.walk(root):
+            for name in files:
+                if name.endswith('.cs'):
+                    text = io.open(os.path.join(folder, name), encoding='utf-8').read()
+                    for match in re.finditer(r'const string (\w+) =\s*"((?:[^"\\]|\\.)*)";', text):
+                        constants[match.group(1)] = match.group(2).replace("\\'", "'")
+    missing = [name for name in names if name not in constants]
+    if missing:
+        raise SystemExit('the world marks name no constant: ' + ', '.join(missing))
+    return {constants[name] for name in names}
+
 
 def literals():
     for root in ROOTS:
@@ -246,6 +298,8 @@ def literals():
 
 
 def classify(text):
+    if text in CODE_MARKS:
+        return 'mark'
     if text in OVERRIDES:
         return OVERRIDES[text]
     lowered = text.lower()
@@ -258,6 +312,9 @@ def classify(text):
         if re.search(pattern, lowered):
             return key
     return 'input'
+
+
+CODE_MARKS = code_marks()
 
 
 def render():

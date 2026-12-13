@@ -18,7 +18,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 345 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 346 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
@@ -393,7 +393,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 345 files.
+`src/Oxce.Gameplay` - 346 files.
 
 ### `Oxce.Gameplay`
 
@@ -2322,6 +2322,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleEventFilterTests.Recorder` (private class) [BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs)
 - `BattleItemUseTests.HealRecorder` (private class) [BattleItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleItemUseTests.cs)
 - `BattleMeleeTests.Recorder` (private class) [BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs)
+- `BattleOracleSaveTests.Scope` (private record) [BattleOracleSaveTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleSaveTests.cs)
 - `BattlePsiTests.Recorder` (private class) [BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs)
 - `BattleRuntimeTests.Recorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)
 - `BattleRuntimeTests.ViewerRecorder` (private class) [BattleRuntimeTests.cs](../tests/Oxce.CompatibilityTests/BattleRuntimeTests.cs)

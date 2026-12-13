@@ -58,7 +58,7 @@ internal sealed partial class BattleProjectile
         var hasLos = false;
         var exposure = 0.0;
         int distanceVoxels;
-        var coverEfficiency = BattleSight.CoverEfficiency[Math.Clamp(options.RealisticCoverEfficiency, 0, BattleSight.CoverEfficiency.Length - 1)];
+        var coverEfficiency = BattleSight.CoverEfficiencyOf(options.RealisticCoverEfficiency);
         var coverCoefficient = coverEfficiency / 100.0;
         var exposed = new List<BattlePosition>();
         var covered = new List<BattlePosition>();

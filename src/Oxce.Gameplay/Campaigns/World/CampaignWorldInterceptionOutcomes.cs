@@ -34,9 +34,15 @@ internal sealed partial class CampaignWorld
 
         internal CampaignWorld Owner => world;
 
-        /// <summary>The same step view over another world; the open windows are that world's own list (S15e).</summary>
-        internal InterceptionWorld RebindTo(CampaignWorld target) =>
-            new(target, forecast, ReferenceEquals(windows, world._interceptions) ? target._interceptions : windows);
+        /// <summary>The windows the step's experience award reads (a window's own view holds those open when it was made).</summary>
+        internal IReadOnlyList<Dogfight> Windows => windows;
+
+        /// <summary>
+        /// The same step view over another world (S15e, branch audit X-H2): the open windows are that world's own list, or else
+        /// <paramref name="copiedWindows"/>, the copies of this view's windows.
+        /// </summary>
+        internal InterceptionWorld CopyTo(CampaignWorld target, IReadOnlyList<Dogfight> copiedWindows) =>
+            new(target, forecast, ReferenceEquals(windows, world._interceptions) ? target._interceptions : copiedWindows);
 
         public IRandomSource Random => world.Campaign.Random;
         public CampaignInterceptionSettings Settings => Rules.Campaign.Interception;

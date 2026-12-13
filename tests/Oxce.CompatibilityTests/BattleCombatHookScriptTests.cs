@@ -112,10 +112,10 @@ public sealed class BattleCombatHookScriptTests
 
         public bool HasItemAttackScript(BattleItem weapon, bool psi) => inner.HasItemAttackScript(weapon, psi);
 
-        public int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int penalty, int result)
+        public int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int arc, int penalty, int result)
         {
             Seen = (attackStrength, defenseStrength, arc, penalty);
-            return inner.TryMeleeAttackItem(battle, attack, victim, attackStrength, defenseStrength, roll, arc, penalty, result);
+            return inner.TryMeleeAttackItem(battle, attack, victim, attackStrength, defenseStrength, arc, penalty, result);
         }
     }
 

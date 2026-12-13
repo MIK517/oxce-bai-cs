@@ -218,7 +218,9 @@ public sealed class BattleContainmentTests
     [Fact]
     public void AnAlienWhoseSellPriceScriptIsUnavailableShowsNoPriceAndItsSaleIsRefusedWithNothingChanged()
     {
-        var scripted = Items.Replace("    costSell: 1000\n", "    costSell: 1000\n    scripts:\n      sellCostItem: |\n        var ptr RuleArmor armor null; var int value; armor.getArmor value 0; return cost_current;\n");
+        // The step bound: the reference has no bound on a script, the port refuses the price (ADR 0045). A null armor's getArmor is no
+        // refusal: getArmorValueScript answers 0 and the script runs (branch audit X-H1).
+        var scripted = Items.Replace("    costSell: 1000\n", "    costSell: 1000\n    scripts:\n      sellCostItem: |\n        loop var i 2147483647; add cost_current 0; end; return cost_current;\n");
         var (arena, owner) = Debriefed(canSell: true, alien: 3, items: scripted);
         Raise(arena.Campaign, owner, (0, 2));
         Assert.Null(Assert.Single(Pending(arena.Campaign)).Aliens[0].SellPrice);

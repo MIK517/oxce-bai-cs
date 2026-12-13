@@ -11,6 +11,15 @@ internal sealed partial class BattleSight
     /// <summary><c>Mod::AccuracyModConfig::coverEfficiency</c>: the percentage of the accuracy the target's exposure scales, by <c>battleRealisticCoverEfficiency</c>.</summary>
     internal static readonly int[] CoverEfficiency = [0, 30, 50, 70, 100];
 
+    /// <summary>The cover efficiency of the option's index, clamped to the table (one place for the shot, the cursor and the spotting units; branch audit X-L4).</summary>
+    internal static int CoverEfficiencyOf(int option) => CoverEfficiency[Math.Clamp(option, 0, CoverEfficiency.Length - 1)];
+
+    /// <summary>The origins a realistic exposure is measured from: the centre, and with off-centre shooting the left and right too (the centre first, whose values a better side overwrites).</summary>
+    internal static IReadOnlyList<BattleActionOrigin> RealisticOrigins(bool offCentre) => offCentre ? OriginsCentreLeftRight : OriginsCentreOnly;
+
+    private static readonly BattleActionOrigin[] OriginsCentreOnly = [BattleActionOrigin.Centre];
+    private static readonly BattleActionOrigin[] OriginsCentreLeftRight = [BattleActionOrigin.Centre, BattleActionOrigin.Left, BattleActionOrigin.Right];
+
     /// <summary><c>AIModule.cpp</c>'s <c>EPSILON</c>: an exposure under it is no line of fire.</summary>
     internal const double AiEpsilon = 0.00001;
 
@@ -27,7 +36,7 @@ internal sealed partial class BattleSight
     private const int BigMaxRadius = 15;
 
     /// <summary>
-    /// TileEngine::checkVoxelExposure (without its debug dump and covered voxels): how exposed the unit on the tile is to a line from the origin voxel, as the share (0 to 1) of the
+    /// TileEngine::checkVoxelExposure (without its debug dump): how exposed the unit on the tile is to a line from the origin voxel, as the share (0 to 1) of the
     /// voxels of its cylinder the lines reach, every second height and every voxel of the radius (a simple mode, forced for the unit under AI control, only those a divider selects). The
     /// voxels reached are added to <paramref name="exposedVoxels"/>. A unit that exposes under a tenth is looked at again from the near and far points of its top or bottom, for 0.05 each.
     /// A line that ends within the peek distance of its origin does not count against the exposure.

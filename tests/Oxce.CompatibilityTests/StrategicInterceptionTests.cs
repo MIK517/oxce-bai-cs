@@ -553,6 +553,87 @@ public sealed class StrategicInterceptionTests
         AssertTimeBlocked(campaign, WorldCommandReasons.InterceptionsOpen);
     }
 
+    // A detection script that returns what it is given: the half-hour tick is marked and promoted, and plays as the unscripted tick.
+    private const string IdentityDetectionScript =
+        "\nufos:\n  - type: UFO_SCOUT\n    scripts:\n      detectUfoFromBase: |\n        return detection_type detection_chance;\n";
+
+    // From 1:00:05, the tick before the half hour (1:29:55) and the half hour's own.
+    private const int TicksBeforeTheHalfHour = 358;
+
+    [Fact]
+    public void AMarkedTickIsPromotedWhileAMinimizedInterceptionIsOpenAndPlaysAsTheUnmarkedTick()
+    {
+        // Branch audit X-H2: with every dogfight minimized the reference's timer runs (GeoscapeState.cpp:778-786), so a tick the
+        // preflight marks runs on a shadow with copies of the windows and is adopted instead of being refused with its mark.
+        var (_, marked, markedWorld) = Create(extraRules: IdentityDetectionScript);
+        var (_, plain, plainWorld) = Create();
+        Assert.Empty(marked.Execute(new MinimizeInterception(Start(marked, markedWorld))).Events);
+        Assert.Empty(plain.Execute(new MinimizeInterception(Start(plain, plainWorld))).Events);
+        for (var tick = 0; tick < TicksBeforeTheHalfHour + 20; tick++)
+        {
+            var promoted = CampaignState.PromotedTicks;
+            var expected = plain.Execute(new AdvanceCampaignTime(1));
+            var actual = marked.Execute(new AdvanceCampaignTime(1));
+            Assert.Empty(actual.Events.OfType<CampaignActionBlocked>());
+            Assert.Equal(expected.Events.Select(static e => e.ToString()), actual.Events.Select(static e => e.ToString()));
+            if (tick == TicksBeforeTheHalfHour) Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        }
+        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+        Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
+        // The adopted windows step against the campaign's own world.
+        Assert.Empty(marked.Execute(new RestoreInterception(Single(markedWorld).Number)).Events);
+        Assert.Empty(plain.Execute(new RestoreInterception(Single(plainWorld).Number)).Events);
+        marked.Execute(new AdvanceInterceptions());
+        plain.Execute(new AdvanceInterceptions());
+        Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
+        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+    }
+
+    [Fact]
+    public void AShadowsInterceptionsAreCopiesWhoseStepsLeaveTheCampaignsAlone()
+    {
+        // Branch audit X-H2: a promoted tick's five-second levels step the shadow's windows, its craft and its UFO; a refused tick
+        // must leave the campaign's as they were, and an adopted one hands the shadow's over bound to the campaign.
+        var (_, campaign, world) = Create();
+        var number = Start(campaign, world);
+        var interceptions = world.QueryInterceptions();
+        var before = campaign.Capture();
+        var shadow = campaign.CreateShadow();
+        var shadowWorld = (CampaignWorld)shadow.GetQuery<ICampaignInterceptionQuery>()!;
+        Assert.NotSame(Assert.Single(world.Interceptions), Assert.Single(shadowWorld.Interceptions));
+        Assert.NotSame(world.Interceptions[0].Ufo, shadowWorld.Interceptions[0].Ufo);
+        Assert.NotSame(world.Interceptions[0].Craft, shadowWorld.Interceptions[0].Craft);
+        shadow.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        for (var step = 0; step < 60; step++) shadow.Execute(new AdvanceInterceptions());
+        Assert.NotEqual(interceptions[0].Distance, Assert.Single(shadowWorld.QueryInterceptions()).Distance);
+        Assert.Equivalent(interceptions, world.QueryInterceptions(), strict: true);
+        // The random source is the one the shadow shares (a refused tick puts its state back).
+        Assert.Equivalent(before, campaign.Capture() with { RandomState = before.RandomState }, strict: true);
+    }
+
+    [Fact]
+    public void ARefusedPromotedTickLeavesTheOpenInterceptionsAsTheyWere()
+    {
+        // The shadow's windows are copies: a promoted tick that is refused changes none of the campaign's (branch audit X-H2).
+        var failing = IdentityDetectionScript.Replace("return detection_type detection_chance;",
+            "loop var i 2147483647; add detection_chance 0; end; return detection_type detection_chance;", StringComparison.Ordinal);
+        var (_, campaign, world) = Create(extraRules: failing);
+        Assert.Empty(campaign.Execute(new MinimizeInterception(Start(campaign, world))).Events);
+        for (var tick = 0; tick < TicksBeforeTheHalfHour; tick++) Assert.Empty(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>());
+        var dogfight = Assert.Single(world.Interceptions);
+        var (longitude, latitude, speed) = (dogfight.Ufo.Longitude, dogfight.Ufo.Latitude, dogfight.Ufo.Speed);
+        var interceptions = world.QueryInterceptions();
+        var before = campaign.Capture();
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.StartsWith("Detection script failed: ", Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
+        Assert.Same(dogfight, Assert.Single(world.Interceptions));
+        Assert.Equal((longitude, latitude, speed), (dogfight.Ufo.Longitude, dogfight.Ufo.Latitude, dogfight.Ufo.Speed));
+        Assert.Equivalent(interceptions, world.QueryInterceptions(), strict: true);
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
     [Fact]
     public void ACraftReachingItsUfoOpensAWindowThatAWaterOnlyCraftMustWaitIn()
     {

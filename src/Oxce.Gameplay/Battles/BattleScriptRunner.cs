@@ -92,6 +92,7 @@ internal sealed class BattleScript
     private readonly ScriptProgram _current;
     private readonly ScriptEventPlan? _plan;
     private readonly string[] _inputNames;
+    private readonly Dictionary<string, int> _inputIndices;
     private readonly int[] _slots;
     private readonly ScriptRuntimeValue[] _mapped;
     private readonly ScriptExecutionFrame _frame = new();
@@ -109,6 +110,7 @@ internal sealed class BattleScript
         Programs = programs;
         foreach (var program in programs) _frame.Prepare(program);
         _inputNames = [.. BattleScriptRunner.InputNames(parser)];
+        _inputIndices = _inputNames.Select(static (name, index) => (name, index)).ToDictionary(static pair => pair.name, static pair => pair.index, StringComparer.Ordinal);
         _slots = [.. current.Registers.Where(static register => register.IsInput).Select(register => Array.IndexOf(_inputNames, register.Name))];
         _mapped = new ScriptRuntimeValue[_slots.Length];
         Inputs = new ScriptRuntimeValue[_inputNames.Length];
@@ -116,6 +118,12 @@ internal sealed class BattleScript
     }
 
     public string Parser { get; }
+
+    /// <summary>
+    /// <see cref="BattleScriptRunner.InputIndex"/> resolved once per script (branch audit A-L2): a hook fills its inputs by name on every run, the stat bonus's from the AI's scoring loops, so the
+    /// catalog lookup and the scan of the parser's names are not repeated per input.
+    /// </summary>
+    public int InputIndex(string name) => _inputIndices.TryGetValue(name, out var index) ? index : throw new ArgumentException($"The parser {Parser} has no input {name}.", nameof(name));
 
     /// <summary>The programs of the run in order: the events before, the script, the events after.</summary>
     public IReadOnlyList<ScriptProgram> Programs { get; }

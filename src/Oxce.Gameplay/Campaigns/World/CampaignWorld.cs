@@ -34,10 +34,6 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         registry.Validate(Validate);
         registry.Initialize(Initialize);
         registry.Transient("world windows and queues", this, static (source, shadow) => source.CopyTransientTo(shadow));
-        // A shadow shares interceptions (below), which a promoted tick's five-second level would change.
-        registry.PromotionGuard(() => _interceptions.Count != 0 || _pendingInterceptions.Count != 0);
-        // A dogfight a promoted tick started is bound to the shadow's world; the campaign takes it over (S15e).
-        registry.AfterAdoption(RebindInterceptions);
         registry.Preflight(CampaignPreflightOrder.WorldSimulation, "world simulation", (_, highest, speed) => LiveWorldReason(highest, speed));
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
@@ -66,9 +62,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     /// State that saves drop, for a shadow copy (ADR 0035) and for a promoted tick's adoption, which runs it from the
     /// shadow to the campaign: open and pending interceptions with their UFOs and wait messages, the landing queue and
     /// its numbering and ignored contacts (the request hand-off flag is captured) and the base-defense window. Interceptions
-    /// are shared, not cloned: a staged shadow runs no five-second handler or dogfight step, and a promoted tick runs only
-    /// while none is open (the promotion guard above), so a promoted shadow's lists hold only what its own tick started, which
-    /// the campaign rebinds to itself after adopting them (<see cref="RebindInterceptions"/>). The window parks its UFO without
+    /// are copied with their crafts and UFOs and bound to the target (<see cref="CopyInterceptionsTo"/>), so a promoted tick's
+    /// five-second levels step the shadow's windows only and the campaign takes them over when it adopts the tick. The window parks its UFO without
     /// a destination, which the shadow's validation allows for that UFO and the live record carries over.
     /// The base-attack notices are set and taken within one five-second handler. Loading also
     /// turns live destinations into what a save can hold (a UFO following a site gets an anonymous waypoint, see
@@ -91,14 +86,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                     shadowBases[baseIndex].Crafts[craftIndex] = copy with { Logistics = logistics with { Destination = live.Logistics!.Destination } };
             }
         // The target is made equal to this state, so a promoted tick's adoption (shadow to real) can reuse it.
-        shadow._interceptions.Clear();
-        shadow._interceptions.AddRange(_interceptions);
-        shadow._pendingInterceptions.Clear();
-        shadow._pendingInterceptions.AddRange(_pendingInterceptions);
-        shadow._pendingInterceptionErrors.Clear();
-        foreach (var pair in _pendingInterceptionErrors) shadow._pendingInterceptionErrors.Add(pair.Key, pair.Value);
-        shadow._interceptionUfos.Clear();
-        foreach (var pair in _interceptionUfos) shadow._interceptionUfos[pair.Key] = pair.Value;
+        CopyInterceptionsTo(shadow);
         shadow._landings.Clear();
         shadow._landings.AddRange(_landings);
         shadow._nextLanding = _nextLanding;

@@ -163,6 +163,18 @@ public sealed class StrategicPromotionTests
     }
 
     [Fact]
+    public void TheWorldsMarkFunctionsTakeOnlyTheDecidedMarks()
+    {
+        // Branch audit X-M1: MarkUfoWave and MarkUfoMovement refuse a reason that is not in WorldMarkReasons, the list the refusal
+        // inventory's generator reads into its mark class and checks against its MARKS.
+        var decided = typeof(CampaignWorld).GetMethod("DecidedMark", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        Assert.Equal(15, CampaignWorld.WorldMarkReasons.Count);
+        foreach (var reason in CampaignWorld.WorldMarkReasons) Assert.Equal(reason, decided.Invoke(null, [reason]));
+        var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => decided.Invoke(null, ["A new restriction."]));
+        Assert.Equal("The mark 'A new restriction.' is not a decided mark.", Assert.IsType<InvalidOperationException>(error.InnerException).Message);
+    }
+
+    [Fact]
     public void SharedStateInUseKeepsTheMarkAsTheRefusal()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");

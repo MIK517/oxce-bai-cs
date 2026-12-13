@@ -109,7 +109,8 @@ internal sealed partial class BattleState
         CalculateLighting(BattleLightLayer.Units, position);
         var sight = Sight();
         sight.CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
-        // handleNonTargetAction ends with updateSoldierInfo: the selected unit, of the player's side, sees its tiles and units afresh.
+        // handleNonTargetAction ends with updateSoldierInfo: the selected unit, on X-COM's turn, sees its tiles and units afresh; the priming unit of X-COM's faction stands in for the selection,
+        // which is client state (ADR 0037; see the walk's step, branch audit C-L3).
         if (unit.Faction == BattleFaction.Player) sight.CalculateFov(unit);
         MarkChanged();
         return null;

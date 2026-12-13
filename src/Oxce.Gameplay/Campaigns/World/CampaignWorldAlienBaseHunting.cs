@@ -5,8 +5,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 internal sealed partial class CampaignWorld
 {
     // Inner signals, never a reason a tick returns: the forecast marks them for a shadow run (S17a).
-    private const string HuntGenerationReason = "alien base hunting: immediate wave not followed";
-    private const string HuntRetaliationDiscoveryReason = "alien base hunting: retaliation target discovery not followed";
+    private const string HuntGenerationReason = "Alien base hunting's immediate wave is not followed by the forecast.";
+    private const string HuntRetaliationDiscoveryReason = "Alien base hunting's retaliation target discovery is not followed by the forecast.";
 
     private string? BaseHuntingCraftRemovalReason(CampaignTimeTrigger highest, ref long work)
     {

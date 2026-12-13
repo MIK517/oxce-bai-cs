@@ -194,7 +194,9 @@ internal sealed partial class BattleState
                 // The step is over: unit moved from one tile to the other, update the tiles.
                 stepDone = false;
                 AfterWalkStep?.Invoke(unit);
-                // updateSoldierInfo (the time units display's refresh): the selected unit, which a walk of the player's side is (playableUnitSelected), sees its tiles and units from the tile it reached.
+                // updateSoldierInfo (the time units display's refresh) recomputes the selected unit's view on X-COM's turn (playableUnitSelected). The selection is client state and a command names
+                // its unit (ADR 0037), so the walker of X-COM's faction stands in for it: the reference's walker on X-COM's turn is the selection (a panic selects its unit, autoCombat the AI unit it
+                // moves, the port's AI units of X-COM's side, ADR 0042), and a unit of another faction is not X-COM's selection (branch audit C-L3).
                 if (unit.Faction == BattleFaction.Player) sight.CalculateFov(unit);
                 var position = unit.Position!.Value;
                 fallingWhenStopped = unit.HaveNoFloorBelow && position.Z != 0 && unit.MovementType != MovementTypeFly;

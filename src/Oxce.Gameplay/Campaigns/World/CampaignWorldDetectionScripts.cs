@@ -1,5 +1,6 @@
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting;
+using Oxce.Scripting.Api;
 using Oxce.Scripting.Compilation;
 using Oxce.Scripting.Events;
 using Oxce.Scripting.Runtime;
@@ -11,7 +12,13 @@ internal sealed partial class CampaignWorld
     private readonly Dictionary<(string Rule, bool Craft), DetectionScript> _detectionScripts = [];
     private readonly Dictionary<bool, ScriptProgram> _detectionDefaults = [];
     private readonly ScriptExecutionFrame _detectionFrame = new();
-    private readonly ScriptRuntimeValue[] _detectionInputs = new ScriptRuntimeValue[9];
+    private readonly ScriptRuntimeValue[] _detectionInputs = new ScriptRuntimeValue[DetectionInputCount];
+
+    /// <summary>The larger of the two detection parsers' input counts in the catalog (branch audit A-L3: the base's 9, the craft's 8), so a catalog change resizes the buffer.</summary>
+    internal static readonly int DetectionInputCount = Math.Max(InputCountOf("detectUfoFromBase"), InputCountOf("detectUfoFromCraft"));
+
+    private static int InputCountOf(string parser) => ReferenceScriptApiCatalog.Instance.TryGetParser(parser, out var declaration)
+        ? declaration!.Inputs.Count : throw new InvalidOperationException($"The script catalog has no parser {parser}.");
     private readonly ScriptRuntimeValue[] _detectionOutputs = new ScriptRuntimeValue[2];
 
     /// <summary>The reference's error mode: a runtime error ends one program and the chain goes on (ADR 0045).</summary>

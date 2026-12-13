@@ -525,7 +525,10 @@ public sealed class BattleScriptWriteBindingTests
         var script = new BattleScript(runner, "createUnit", null, compiled.Program!);
         var firing = unit.Stats.Firing;
         var first = arena.Battle.OrderedInventoryOf(unit).First();
-        script.Inputs[BattleScriptRunner.InputIndex("createUnit", "unit")] = ScriptRuntimeValue.FromReference(unit);
+        // The script's own index of an input (A-L2) is the catalog's, for every input of its parser.
+        Assert.All(BattleScriptRunner.InputNames("createUnit"), name => Assert.Equal(BattleScriptRunner.InputIndex("createUnit", name), script.InputIndex(name)));
+        Assert.Throws<ArgumentException>(() => script.InputIndex("no_such_input"));
+        script.Inputs[script.InputIndex("unit")] = ScriptRuntimeValue.FromReference(unit);
         var revision = arena.Battle.Revision;
         script.Run(arena.Battle);
         Assert.Equal((5, firing + 3, 2, 33), (unit.Health, unit.Stats.Firing, unit.StunLevel, first.InventoryMoveCostPercent));

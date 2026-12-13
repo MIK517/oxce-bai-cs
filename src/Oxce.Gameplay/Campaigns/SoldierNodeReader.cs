@@ -61,7 +61,17 @@ public static class SoldierNodeReader
         return Array.AsReadOnly(values.ToArray());
     }
 
-    /// <summary>Soldier::load's <c>equipmentLayout</c> (or <c>personalEquipmentLayout</c>): an entry whose item, section or ammunition does not exist is logged and skipped.</summary>
+    /// <summary>
+    /// <c>Mod::getItem</c> returns null without an error for <c>Armor::NONE</c> and, through <c>getRule</c>'s <c>isEmptyRuleName</c>, for
+    /// <c>Mod::STR_NULL</c>: the entry keeps an empty ammunition slot (branch audit B-L1).
+    /// </summary>
+    private static string NoItem(string name) => name is "STR_NONE" or "\0" ? "" : name;
+
+    /// <summary>
+    /// Soldier::load's <c>equipmentLayout</c> (or <c>personalEquipmentLayout</c>): an entry whose item, section or ammunition does not exist is logged and skipped. An entry
+    /// with no item or section is skipped too, where <c>EquipmentLayoutItem::load</c> keeps it with a null type that <c>EquipmentLayoutItem::save</c> dereferences (a crash;
+    /// ADR 0045, "The return-from-mission script (S10)").
+    /// </summary>
     public static ReadOnlyCollection<SoldierLayoutItem> ReadEquipmentLayout(YamlMappingNode soldier, RuntimeRuleCatalog rules, string key = "equipmentLayout")
     {
         var result = new List<SoldierLayoutItem>();
@@ -80,10 +90,10 @@ public static class SoldierNodeReader
                     for (var index = 0; index < Math.Min(4, sequence.Items.Count); index++)
                     {
                         var name = YamlValueReader.ReadString(sequence.Items[index]);
-                        ammo[index] = name == "NONE" ? "" : name;
+                        ammo[index] = name == "NONE" ? "" : NoItem(name);
                     }
             }
-            else if (entry.TryGet("ammoItem", out var single)) ammo[0] = YamlValueReader.ReadString(single!);
+            else if (entry.TryGet("ammoItem", out var single)) ammo[0] = NoItem(YamlValueReader.ReadString(single!));
             if (ammo.Any(name => name.Length != 0 && !rules.Items.TryGet(name, out _))) continue;
             result.Add(new(item, slot, entry.ReadInt32("slotX", 0), entry.ReadInt32("slotY", 0), Array.AsReadOnly(ammo),
                 entry.ReadInt32("fuseTimer", -1), entry.ReadBoolean("fixed", false)));

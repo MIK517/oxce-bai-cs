@@ -152,6 +152,22 @@ public sealed class BattleDebriefingRecoveryTests
     }
 
     [Fact]
+    public void AnAmmoItemNamedStrNoneOrTheNullNameIsAnEmptySlotAndTheEntryIsKept()
+    {
+        // Branch audit B-L1: Mod::getItem returns null without an error for Armor::NONE ("STR_NONE") and, by isEmptyRuleName, for
+        // Mod::STR_NULL, so EquipmentLayoutItem::load keeps the entry with no ammunition in that slot.
+        var arena = Open(edit: static rules => Replaced(rules, "  - type: ALIEN\n    armor",
+            "  - type: ALIEN\n    civilianRecoveryType: RECRUIT\n    spawnedSoldier: {equipmentLayout: [" +
+            "{itemType: GUN, slot: STR_RIGHT_HAND, ammoItem: STR_NONE}, {itemType: GUN, slot: STR_RIGHT_HAND, ammoItemSlots: [CLIP, STR_NONE, \"\\0\"]}]}\n    armor"));
+        var recovery = Start(arena);
+        recovery.Debriefing.RecoverCivilian(arena.Alien, recovery.Base, recovery.Craft);
+        var layout = Assert.Single(recovery.Transfers).Soldier!.Personal!.EquipmentLayout;
+        Assert.Equal(2, layout.Count);
+        Assert.Equal(["", "", "", ""], layout[0].AmmoItems);
+        Assert.Equal(["CLIP", "", "", ""], layout[1].AmmoItems);
+    }
+
+    [Fact]
     public void ABodyItemWithNoUnitRecoversNothingWhereTheReferenceDereferencesNull()
     {
         // recoverItems reads bi->getUnit()->getStatus() of every recoverable body item; a mod's map or deployment can place one with no unit (ADR 0044).

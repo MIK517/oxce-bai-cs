@@ -224,7 +224,7 @@ internal sealed partial class BattleState
         var maxExposure = 0.0;
         var selectedOrigin = default(BattlePosition);
         var exposed = new List<BattlePosition>();
-        foreach (var relative in Options.OffCentreShooting ? OriginsCentreLeftRight : OriginsCentreOnly)
+        foreach (var relative in BattleSight.RealisticOrigins(Options.OffCentreShooting))
         {
             exposed.Clear();
             var origin = sight.OriginVoxel(spotter, BattleActionType.SnapShot, mover.RequiredPosition, relative, spotter.RequiredPosition);
@@ -236,7 +236,7 @@ internal sealed partial class BattleState
         var distanceFloat = (double)distanceVoxels / BattleGeometry.VoxelsPerTile;
         if (distanceFloat > upperLimit) accuracyFloat -= (distanceFloat - upperLimit) * dropoff;
         else if (distanceFloat < lowerLimit) accuracyFloat -= (lowerLimit - distanceFloat) * dropoff;
-        var coverEfficiency = BattleSight.CoverEfficiency[Math.Clamp(Options.RealisticCoverEfficiency, 0, BattleSight.CoverEfficiency.Length - 1)];
+        var coverEfficiency = BattleSight.CoverEfficiencyOf(Options.RealisticCoverEfficiency);
         if (maxVoxels > 0 && coverEfficiency != 0)
         {
             var coefficient = coverEfficiency / 100.0;
@@ -246,9 +246,6 @@ internal sealed partial class BattleState
         var distance = Math.Max((int)Math.Round(distanceFloat, MidpointRounding.AwayFromZero), 1);
         return HitChance(distance, rounded, RequiredRules.Campaign.Combat.HitChances(mover.ArmorSize));
     }
-
-    private static readonly BattleActionOrigin[] OriginsCentreOnly = [BattleActionOrigin.Centre];
-    private static readonly BattleActionOrigin[] OriginsCentreLeftRight = [BattleActionOrigin.Centre, BattleActionOrigin.Left, BattleActionOrigin.Right];
 
     /// <summary><c>Mod::getReactionFireThreshold</c>: X-COM's is the user option, the hostile and civilian ones the mod's.</summary>
     private int ReactionFireThresholdOf(BattleFaction faction) => faction switch

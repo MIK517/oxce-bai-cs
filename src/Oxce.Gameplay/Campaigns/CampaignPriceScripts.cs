@@ -153,7 +153,8 @@ public sealed partial class CampaignState
 
     private bool PriceBindingSupported(ScriptBindingDeclaration binding) =>
         PriceValueCopy(binding) || CampaignWorld.ResourceOffsetBinding(binding.Name) || PriceTagSupported(binding) || PriceRuleQuerySupported(binding.Name) || PriceCountryQuerySupported(binding.Name) ||
-            PriceInventoryQuerySupported(binding.Name) || PriceDamageQuerySupported(binding.Name) || PriceBindingNameSupported(binding.Name);
+            PriceInventoryQuerySupported(binding.Name) || PriceDamageQuerySupported(binding.Name) || PriceBindingNameSupported(binding.Name) ||
+            PriceArmorQuerySupported(binding.Name) || WorldNullReceiverBindings.Supports(binding);
 
     private static bool PriceBindingNameSupported(string name) => WorldDetectionItemQueries.Supports(name) || name is
         "GeoscapeGame.difficultyLevel" or "GeoscapeGame.getDaysPassed" or "GeoscapeGame.getMonthsPassed" or
@@ -169,12 +170,14 @@ public sealed partial class CampaignState
             args[0] = args[1];
             return ScriptBindingResult.Success;
         }
+        if (WorldNullReceiverBindings.Supports(binding)) return WorldNullReceiverBindings.Invoke(binding, args);
         if (binding.Name.EndsWith(".getTag", StringComparison.Ordinal)) return InvokePriceTag(binding, args);
         var name = binding.Name;
         if (PriceCountryQuerySupported(name)) return InvokePriceCountryQuery(name, args);
         if (PriceDamageQuerySupported(name)) return InvokePriceDamageQuery(name, args);
         if (PriceInventoryQuerySupported(name)) return InvokePriceInventoryQuery(name, args);
         if (PriceRuleQuerySupported(name)) return InvokePriceRuleQuery(name, args);
+        if (PriceArmorQuerySupported(name)) return InvokePriceArmorQuery(name, args);
         if (CampaignWorld.ResourceOffsetBinding(name))
         {
             args[1] = ScriptRuntimeValue.FromScalar(args[0].Reference is RuntimeRuleCatalog

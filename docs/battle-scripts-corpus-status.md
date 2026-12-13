@@ -55,8 +55,8 @@ shadow promotion of named restrictions), [ADR 0041](decisions/0041-battle-combat
 | S19f representative deployments: alien base, final, underwater | Done in part, committed `e93740e6` (2026-12-12; the rest is S19f2): the port stages TFTD's sunk UFO landing, an alien base assault (UFO and TFTD) and the final mission (Cydonia and T'leth) from the corpus campaigns, the harness's `generate` word gained `kind=final` (`ConfirmCydoniaState::btnYesClick`) and the drive dismisses an ironman ending's autosave; the five generations agree and the first-turn comparisons agree but one named disagreement (the realistic aim at a Cyberdisc, closed by S19f2; see "S19f"); 93 oracles |
 | S19f2 the realistic cursor at an unseen 2x2 unit, the finals' later stages and ending | Done, committed `ad128787` (2026-12-12): the Cyberdisc aim disagreement is closed (`RealisticCursor` takes the target tile after `getOriginVoxel` moved the target) and `KnownDisagreements` is empty; the harness plays a final's win on through every later stage (T'leth has three) to the campaign's ending and the port's later stages' generation and ending agree with it; `AddAlienBase` takes the base's ID from the counter; the OK button's no-save branch has a test (see "S19f2"); 93 oracles captured again |
 | S19k the oracle cheap to run | Done, committed `65c261e5` (2026-12-12): `OXCE_ORACLE` selects one deployment's oracle rows, the per-oracle theories carry the trait `Category=BattleOracle`, a failure names the first 20 differing paths; see "S19k" |
-| S20 Phase 7 closure | Done, uncommitted (2026-12-12): [Phase 7 status](phase-7-status.md) records the closure; the refusal inventory has no Phase 7 owner left (the battle's reasons classified, eight Phase 8 boundaries, ten marks, the decided restrictions as invalid input); the matrices, the implementation plan, the testing strategy, `fixtures/README.md` and AGENTS.md updated; the known-disagreement list is pinned empty; the oracles captured again at the pinned commit (see "S20") |
-| Branch audit | Not started |
+| S20 Phase 7 closure | Done, committed `9a5eb2db` (2026-12-12): [Phase 7 status](phase-7-status.md) records the closure; the refusal inventory has no Phase 7 owner left (the battle's reasons classified, eight Phase 8 boundaries, ten marks, the decided restrictions as invalid input); the matrices, the implementation plan, the testing strategy, `fixtures/README.md` and AGENTS.md updated; the known-disagreement list is pinned empty; the oracles captured again at the pinned commit (see "S20") |
+| Branch audit | Done, uncommitted (2026-12-12): every finding of the four parts closed (High 2, Medium 9, Low 14), the oracle masks' narrowing left to the maintainer (see "Branch audit") |
 
 ## S0 — Planning (2026-12-05)
 
@@ -869,7 +869,7 @@ Reference: `AIModule.cpp:3578-3585, 3853-3868, 3969-3973, 4517-4522, 5334, 5341-
 2. The created unit of the end of the turn (`1000039` on `modded/rosigma/battlescape 2.sav`, `1000037` on the other Rosigma saves, in the reference only) passes the created-unit rule because that side holds a unit that died or was knocked out in the step; whether it is the right unit (a transformation or a spawn by a draw) is not compared. A death by bleeding is hidden with the units a hit touched.
 3. Rosigma's end of turn costs the port about 1 to 1.5 minutes per save in Release (over 20 in Debug): run the class with `-c Release`.
 
-## S19d: the oracle, the debriefing (2026-12-10, uncommitted)
+## S19d: the oracle, the debriefing (2026-12-10, committed `496f4ddf`)
 
 **Done.** The harness (`fixtures/reference-probes/battle/battle_oracle_probe.cpp`) has the scenario word `outcome abort|win` (`outcomeRecord`, `debriefingRecord`, `campaignRecord`; `drive` also stops on `BriefingState` and `CutsceneState`). The abort is `finishBattle(true, the units in the exit)` from the loaded save (the first think's panics handled); the win defuses the primed items, kills every hostile unit in play (`instaKill`, `killedBy(FACTION_PLAYER)`) and ends the turn (`NextTurnState.cpp:549-552`); the debriefing is `DebriefingState::init` and the campaign is read after `btnOkClick`. Each outcome is a process of its own (the outcome destroys the battle) and the capture script writes `battle-debrief-<save>-abort` and `-win` for the eight saves (24 oracles with the S19a-S19c ones; the manifests pin the harness). The record is `{kind, inExit, ended, state, debriefing, campaign}`: the debriefing's rows, mission statistics entry, the soldiers whose statistics grew, the recovered and missing items, the containment states and the commended soldiers; the campaign's funds, the states the OK button pushes, each base's stores and soldiers' missions and kills, the memorial, the statistics count and each region's and country's activity score. The port's side is `BattleDebriefOracleTests.Build` (an `AbortMission` or `BattleAcceptanceFinish.ForceWin`, then `FinishBattle`; `PushedStates` names the OK button's states from the report) and `BattleAcceptanceFinish.ForceWin`, which `BattleMultiStageAcceptanceTests.WinTheStage` also uses.
 
@@ -879,7 +879,7 @@ Reference: `AIModule.cpp:3578-3585, 3853-3868, 3969-3973, 4517-4522, 5334, 5341-
 
 **Left (the next part, "Next").** The reference save after the debriefing and after each step (plan), the door, priming and reserve steps (S19c's "Left"), and `battleAutoEnd`: the forced win kills the hostile units directly, so no case plays a casualty of the player's side (`UnitDieBState.cpp:227-230`) and the refusal stays, as does the capture's `battleAutoEnd: false` override. The forced win is not a battle played to an outcome by the units' own actions: S11's first open item (a battle played to an outcome on Rosigma) is the oracle's forced win only, and S11's second (an explosion's cost on the largest map) stays open.
 
-## S19g: the oracle, the priming and reserve steps (2026-12-10, uncommitted)
+## S19g: the oracle, the priming and reserve steps (2026-12-10, committed `479c6079`)
 
 **Done.** The harness (`fixtures/reference-probes/battle/battle_oracle_probe.cpp`) has three more transition steps and two more fields. `prime`: the first player unit by ID whose hand (right, then left) has an action menu that offers the priming (`ActionMenuState`'s own lines), primed as `btnActionMenuItemClick` and `handleAction` do (the research check, `canUseWeapon`, `updateTU`) and then `handleNonTargetAction` (a settable fuse is 2 turns, the port's `PrimeItem(.., 2)`, any other the item's default); `reserve`: `setTUReserved(BA_AIMEDSHOT)` and `kneelreserve`: `setKneelReserved(!getKneelReserved())`, each for the first player unit (the reference needs none, the port's command names one). Each step's record also holds `reserve` (`[getTUReserved, getKneelReserved]`), `item` (the primed item's ID or -1) and `fuse` (its timer or -1), and the battle record's items hold `fuse`. The capture script's steps are `prime, kneel, turn, walk, updown, reserve, kneelreserve, endturn` (priming comes first, as a walk and a kneel spend the time units its 25 need: the one save that offers it, `vanilla-ufo/battlescape 2.sav`'s unit 2, left hand, item 62, was refused for time units when it came after them; the reserves come after the up or down step, as `checkReservedTU` adds the reserve and the kneel reserve to a move's cost and refused unit 3's move down on the two Rosigma saves with the aimed shot's 46 and the kneel reserve placed before it: now unit 3 moves down on `modded/rosigma/_autobattle_.asav` and `battlescape 1.sav` (z 1 to 0, 55 to 47 time units) and unit 10 up on `battlescape 2.sav`, as in S19c); all 24 oracles and manifests were captured again. The port's side is `BattleOracleRecord.BuildTransitions` (`PrimeItem`, `SetTimeUnitReserve` with the aimed shot, `ToggleKneelReserve`; the unit and the hand chosen by the harness's rule from `AimMenu`) and `Build`'s item `fuse`.
 
@@ -889,7 +889,7 @@ Reference: `AIModule.cpp:3578-3585, 3853-3868, 3969-3973, 4517-4522, 5334, 5341-
 
 **Left (the next part, "Next").** The door step, the reference save after each step and after the debriefing, and `battleAutoEnd` (S19d's "Left" and S19c's "Left" 1 otherwise unchanged). The prime step does not play the hand click (`btnLeftHandItemClick`: `cancelCurrentAction`, `setActiveLeftHand`, `handleItemClick`), so the active hand is neither set nor compared, and a refused priming's recompute of the full field of view (the reference does it for any `handleNonTargetAction`) is not ported (nothing stale on the saves). The priming case is one save's, and the right-then-left order and the default fuse (`getFuseTimerDefault`, not `BFT_SET`) are not exercised; a second would need a save with a primable item in a hand, or an inventory step that puts it there.
 
-## S19h: the oracle, the door step (2026-12-10, uncommitted)
+## S19h: the oracle, the door step (2026-12-10, committed `ae796ee6`)
 
 **Done.** The harness (`fixtures/reference-probes/battle/battle_oracle_probe.cpp`) has the step `door` and the field `doors`, both counted through one helper (`closedDoorParts`). `door`: the first player unit by ID that can move and has a reachable tile (by cost, then energy, then index, the walk's order; its own tile skipped) whose path, replayed from the unit's tile through `getTUCost(..).pos`, starts on or enters a tile with a closed door part (`hasClosedDoor`: a swinging door part, `Tile::isDoor`, or a UFO door part whose frame is not set, in any of the four parts: the part the move crosses is not checked, so the step is a walk chosen near a door and may cross none); that unit is walked there as the walk step does. Each step's record also holds `doors`, the closed door parts of the whole map. The capture script's steps are `prime, kneel, turn, walk, door, updown, reserve, kneelreserve, endturn` (the door step after the walk, so the earlier steps keep their coverage on every save); all 24 oracles and manifests were captured again. The harness's `drive` also dismisses `InfoboxOKState` (the notice that a unit died or fell unconscious). The port's side is `BattleOracleRecord.BuildTransitions` (the same rule over `ReachableOf` and `PathPreview`, the command `WalkUnit`, `ClosedDoors` over `BattleMap.IsDoor`, `MapData(..).IsUfoDoor` and `IsUfoDoorOpen`).
 
@@ -901,7 +901,7 @@ The door step first ran before the walk, where it made the corpus's first casual
 
 **Left (the next part, "Next").** The reference save after each step and after the debriefing, and `battleAutoEnd`. A door crossed by a step whose move is checked against the part it crosses (the harness's rule accepts any closed part of the start tile or a tile entered, `TileEngine::unitOpensDoor` checks the part of the move's direction), a second save that opens a door and the kind of the door are not covered.
 
-## S19i: the oracle, the saves (2026-12-11, uncommitted)
+## S19i: the oracle, the saves (2026-12-11, committed `269e31e3`)
 
 **Done.** The harness (`fixtures/reference-probes/battle/battle_oracle_probe.cpp`) writes the reference's own `SavedGame::save` (`saveText`: the body after the header, as a JSON string) as `save` of the oracle's loaded state (after the first think), of each transition step's record and of the outcome record after the OK button; all 24 oracles and manifests were captured again (the oracles hold 100 to 700 KB more each; `fixtures/private/` is not committed). The port's side is `OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), loaded.Source)` (`BattleOracleRecord.BuildTransitions` and `BattleDebriefOracleTests.Build` take the loaded save's `source` and add `save` to their records). `BattleOracleSaveTests.Differing` compares the two bodies as YAML trees (a scalar by text or, when both are numbers, by value; a mapping by key in any order; a sequence by position, the battle's units by ID when some are left out) and names every differing path with its indices folded to `[]`, the count behind it and the first reference and port values; a key one side omits is no difference when the other's value is a default (zero, false, empty, a tilde), and the keys the port alone writes (`oxcePort*`) are skipped.
 
@@ -913,7 +913,7 @@ The door step first ran before the walk, where it made the corpus's first casual
 
 **Left (the next part, "Next").** `battleAutoEnd` (S19c's "Left" 1, S19d's "Left"). What the masks leave unproven: the saved form of a unit a hit touched, of the tile data after a hit or a hostile turn, of the AI's nodes and of the soldiers a debriefing grows, each a draw of the two streams; the stores' clip roll in a save; the soldiers' removal at the end of the turn and the outcome's arriving soldiers and stat growth are masked by path, wider than their causes (a soldier a hostile shot killed; a recovered unit's soldier; the growth of the soldiers who took part).
 
-## S19j: the oracle, battleAutoEnd (2026-12-11, uncommitted)
+## S19j: the oracle, battleAutoEnd (2026-12-11, committed `a24c5a5e`)
 
 **Done.** The user option `battleAutoEnd` is read (`BattleOptions.AutoEnd`, from the user's options or a mod's `fixedUserOptions`) and no longer refused (`BattleOptions.Unported` keeps `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime`; the refusal's code and the text of its reason name those three). `BattleAutoEnd.cs`: `AutoEndBattle` is `BattlescapeGame::autoEndBattle` (the option, the VIP escort return, `MUST_DESTROY` by `allObjectivesDestroyed`, else no live aliens or no live soldiers; no live aliens sets `AllEnemiesNeutralized` and asks for the confirmation; then the selection is cleared, `cancelCurrentAction(true)` and `requestEndTurn`). It is called where the reference calls it: the end of `RunDeath` on X-COM's turn (`UnitDieBState`'s last frame after its pop, not for a state `init` skips nor before the game; `RunDeaths` tells it how many deaths follow, as the reference's list has them in front), `PsiAttack`'s mind control under `allowPsionicCapture` on X-COM's turn, and `AddDestroyedObjective` when the last objective of a destroy mission falls. `requestEndTurn`'s deferred end (`statePushBack(0)`: the turn ends when the list of states has run dry) is `EndTurnRequested`: `BattleRuntime.Execute` ends the turn through `RunEndTurn` once the command's own run is over (a battle with no campaign link keeps the request), and refuses a command of such a battle before it changes anything when the end it may lead to would be refused (`BattleState.AutoEndRefusal`: `TurnEndRefusal` and the reinforcement waves). `ConfirmEndMissionState` (soldiers with fatal wounds, asked once) is the new unit-less event `EndMissionConfirmationAsked(Soldiers)`: the turn goes on and the `EndTurn` command is the window's OK button (as the contract already says: the window is the client's). `_allEnemiesNeutralized`'s readers: `ProjectileFlyBState::cancel` stops a burst (the virtual `QueuedState.Cancel`, reached through the state behind the running death), `endTurn` leaves a carried fuse alone, `NextTurnState` skips the environmental conditions and the reinforcements and its `close` counts no alien, takes the revived ones into X-COM (`CloseTurn`, `ResolveAllEnemiesNeutralized`) and resets the flag. Nothing of it is saved.
 
@@ -925,7 +925,7 @@ The door step first ran before the walk, where it made the corpus's first casual
 
 **Left (the next part, "Next").** The capture still overrides `battleAutoEnd: false` for the 24 oracles that are not the two new kinds (the save's own value is true on all eight saves): a step that played it on (a hostile unit's reaction shot that kills the last soldier in `walk`) is not covered; the walk's cancel, the confirmation, the psionic capture, the destroy mission and the carried fuse are tested on synthetic arenas only (no corpus save has fatal wounds, a psi amp in use or a destroy objective in reach); `autoEndBattle`'s `isPreview` return is not ported (no preview).
 
-## S19e: the oracle, the generated deployments (2026-12-11, uncommitted)
+## S19e: the oracle, the generated deployments (2026-12-11, committed `18066df4`)
 
 **Done.** `PrivateBattleDeploymentSaveTests` (tests) generates eight deployments' battles with the acceptance's helpers (`PrivateBattleGenerationTests.LoadSave`, `RunToDeployment` or `StageBaseAttack`, `Start`, the briefing and the inventory pressed to the first player turn) and writes each as `fixtures/private/saves/<family>/deployments/<name>.sav` through `OxceSaveAdapter.EmitLoadedCampaign` (the early save's own header and options snapshot): `ufo-farm-landing` (UFO), `tftd-island-terror`, `tftd-port-terror`, `rosigma-terror` (Early.sav's terror site, the first acceptance battle), `rosigma-custom-ufo` (Middle.sav's `STR_LARGE_SCOUT_BRIDGED_TOWERS` landing, the mod-defined UFO deployment), and the base defenses `ufo-base-defense`, `tftd-base-defense`, `rosigma-base-defense`. `EachDeploymentsSaveIsWhatThePortGeneratesToday` fails when a file differs from what the port generates (`OXCE_WRITE_DEPLOYMENT_SAVES=1` writes the files; the capture follows). `tools/capture-battle-oracle-reference.ps1` takes the files of `deployments/` besides the eight corpus saves (it reads a quoted mod line, and `-Only <regex>` captures the saves whose oracle name matches), and for a deployment records the oracle, the abort and the forced win (the `customUfo` deployment's campaign, Rosigma's `Middle.sav`, has the oracle only: the port refuses its debriefing, below; 22 oracles; the auto-end outcomes stay the corpus saves': 62 in all). The tests take the deployments' saves through `BattleOracleTests.Saves()` and `BattleDebriefOracleTests.Outcomes()`, so the battle, legal actions, field of view, transitions, the saves after each step and after the OK button and the debriefing are compared as for the corpus; `BattleOracleTests.SavePath` finds a deployment's file.
 
@@ -941,13 +941,13 @@ The door step first ran before the walk, where it made the corpus's first casual
 
 Not a plan slice. The private acceptance battles that S10 and S11 describe above (`PrivateBattleSaveTests`' save loop, `PrivateBattleGenerationTests`' `AssertShapes` and the Rosigma scenarios) now play one per class (`PrivateBattleSavePlayTests`, `PrivateBattleGenerationStagedTests`, `PrivateBattleGenerationRosigmaEarlyTests`, `PrivateBattleOutcomeAcceptanceRosigmaTests`); the layout and its timings are in `docs/performance-baselines.md`, "The private acceptance battles, one class each".
 
-## S19e2a: the custom UFO's debriefing (2026-12-11, uncommitted)
+## S19e2a: the custom UFO's debriefing (2026-12-11, committed `18e7c87a`)
 
 **Cause.** The refusal was the mission research forecast's own work count, not a state too large: `Rosigma/Middle.sav`'s forecast has 64 outcomes (six uncertain first-base items, `BattleDebriefing.ResearchReason`) of 81 completed topics, and each outcome's primary grant (`ResearchDiscoveryProgress.Advance`) charged about 20,000 steps (1.3 million for the call against `ForecastLimits.Work`'s 1,000,000). The charge came from the scan over every research rule for each queued topic, which paid each rule's whole dependency, requirement, reward and unlock lists before checking its cost, though a rule with a cost is skipped by that one comparison.
 
 **Done.** `ResearchDiscoveryProgress.Advance` charges one step for a rule with a cost and the size-based charge only for the free ones it examines (the bound stays 1,000,000; the work done is unchanged, and only forecasts that were over their limit because of costed rules change). `PrivateBattleDeploymentSaveTests.Deployment` has no `Debriefs` flag, the refusal test and the capture script's skip of `custom-ufo` are gone, and the abort and the forced win of `rosigma-custom-ufo` are captured and compared (`BattleDebriefOracleTests`); the capture script's hash changed, so all oracles were captured again. Test: `GrantsChargeTheCostedTopicsTheyScanPastOneStepEach` (400 costed rules of 20 dependencies each pass 200 grants; the same rules free are still refused at the limit), scratch-checked by restoring the old charge.
 
-## S19e2b: the generation entry, the crashed UFO and the costs (2026-12-11, uncommitted)
+## S19e2b: the generation entry, the crashed UFO and the costs (2026-12-11, committed `18e7c87a`)
 
 **Done.** The harness (`battle_oracle_probe.cpp`) has a scenario word `generate` (key=value words): it loads a campaign save with no battle, `RNG::setSeed`, and runs the generator as `ConfirmLandingState::btnYesClick` (`ConfirmLandingState.cpp:243-305`: the craft's destination decides UFO, mission site or alien base, the UFO's status the mission type, the custom weapon and underwater deployments) or `GeoscapeState::handleBaseDefense` (`GeoscapeState.cpp:3696-3708`, after `Base::setupDefenses`, which the reference calls when the UFO arrives and moves the base's vehicles out of its stores), and records the battle record and `SavedGame::save` as generated, before the briefing. The inputs the geoscape computes are the request's: the textures and the shade the port stored in its request, and for a base defense the race and the custom deployment (the attacking UFO is gone from the port's campaign by then). `PrivateBattleDeploymentSaveTests` writes, with `OXCE_WRITE_DEPLOYMENT_SAVES=1`, the campaign save at the request (`fixtures/private/saves/<family>/generation/<name>.sav`, which `OxceSaveAdapter.EmitLoadedCampaign` writes from the unsaveable pending state) and its request words (`.sav.generate`); the capture script plays them (a folder `generation`, oracle `battle-oracle-<family>-generation-<name>`). The crashed UFO is `PrivateBattleDeploymentSaveTests.GenerationOnly` (every UFO that lands is crashed where it lies before a craft is sent to it, so the port's request is raised for a crashed UFO and is a crash recovery, `STR_UFO_CRASH_RECOVERY`, as the reference's confirmation makes it; no first-turn save exists, every seed ends in the aliens' crash, but the generation is compared with no named difference).
 
@@ -959,7 +959,7 @@ Not a plan slice. The private acceptance battles that S10 and S11 describe above
 
 **Left.** The draws are not compared (the port's own stream); a comparison of the draws would need a shared stream. The generator's inputs the geoscape computes (the globe texture and shade, a base defense's race, custom deployment and damage) are the port's request's own values on both sides, so a defect in their lookup is not seen here (it would need the geoscape's detection to be run in the reference); the harness sets a base defense up with the save's last alien mission, not the attacking UFO's (only the base's retaliation link depends on it, which the summary does not hold: the request has no mission ID to pass). The crashed UFO has no reload (no first-turn save). The generation of the alien base, final and underwater deployments was S19f's (done).
 
-## S19f: the alien base, final and underwater deployments (2026-12-12, uncommitted)
+## S19f: the alien base, final and underwater deployments (2026-12-12, committed `e93740e6`)
 
 **Done.** `PrivateBattleDeploymentSaveTests.Deployments` gains five: `tftd-sunk-ufo-landing` (`tftd-IronMode`'s sunk UFO landing, `Reach.Landing`, underwater terrain `MSUNK`), `ufo-alien-base` and `tftd-alien-base` (`Reach.AlienBase`: a discovered alien base of the first race, `STR_ALIEN_BASE_ASSAULT`, added 0.03 rad east of the first base by `AddAlienBase` through `RunToDeployment`'s `stage`, the first craft with soldiers sent to it by the new `only: WorldTargetKind.AlienBase` filter of `Dispatch`, so `ConfirmLandingState`'s `setAlienBase` branch is generated) and `ufo-cydonia` and `tftd-tleth` (`Reach.Final`: `StageFinal` turns the first base's first craft into the first spacecraft, fuelled, with the soldiers aboard up to its capacity and the final research done, and `LaunchFinalMission` raises the request). `GenerateAll` reloads the alien bases' and finals' generated battle itself (`AssertReloads`), as the acceptance classes do for the others. The harness's `generate` word has `kind=final` (`ConfirmCydoniaState::btnYesClick`: the first final-destination deployment's name and race, the craft, no textures) and `drive` pops an `SaveGameState` (an ironman game's ending autosave, `BattlescapeState.cpp:3683-3686`: T'leth's abort cutscene) so the abort of `tftd-tleth` ends on its cutscene. The capture script expects 13 deployment and 14 generation saves; all 93 oracles were captured again.
 
@@ -973,7 +973,7 @@ gains a rule for the end of the turn: a player unit whose morale differs between
 
 **Left (S19f2).** (1) The Cyberdisc aim disagreement (S20 needs the list empty). (2) The finals: the second stage (`nextStage`: `STR_MARS_THE_FINAL_ASSAULT`, `STR_TLETH_P2`) generated and compared, the last stage's forced win with its objectives destroyed (`MUST_DESTROY`, `NextTurnState.cpp:549`) and the campaign's ending (`setEnding`); the win ends at `BriefingState` and the abort at `CutsceneState` without a debriefing. (3) The alien bases and the finals are generated and reloaded once (`AssertReloads`) but not played to an outcome with a reload after each turn by an acceptance class, so `EveryDeploymentWithAFirstTurnSaveIsReloadedByAnAcceptanceClass` ties nothing for them. (4) `StageAlienBase` leaves the save's ID counter alone, and the OK-button no-save branch has no synthetic test. Rosigma has no alien base or final deployment here.
 
-## S19f2: the realistic cursor at an unseen 2x2 unit, the finals' later stages and ending (2026-12-12, uncommitted)
+## S19f2: the realistic cursor at an unseen 2x2 unit, the finals' later stages and ending (2026-12-12, committed `ad128787`)
 
 **Cyberdisc aim.** The Cyberdisc aim disagreement of S19f is closed and `BattleOracleTests.KnownDisagreements` is empty. The cause was not in the exposure, the distance or the lofts: the Cyberdisc of `ufo-alien-base` is not seen by the player, so the cursor takes the empty-tile branch (`Map.cpp:1584-1594`, the tile read at `:1590`), where the reference calls `getOriginVoxel(*action, ...)` first (a realistic non-arcing origin moves `action->target` to the tile of the centre of the unit on it: a 2x2 unit's one tile down and across, here (19, 10) to (20, 11)) and only then reads `targetTile = _save->getTile(action->target)` for `adjustTargetVoxelFromTileType`. The port took the tile before the origin, so a 2x2 unit's aim went through its own tile's floor and the reference's through the next tile's. `RealisticCursor` now takes `Map.TileIndex(cursor.Target)` after `OriginVoxel(cursor)` (the line-of-sight tile stays the cursor's, as `isTileInLOS(action, tile, false)` reads `tile`, `Map.cpp:1632`). Found by printing the port's distances for the target and solving the reference's accuracies for them (the throws, which do not move the target, agreed). Test: `AnUnseenUnitOfSizeTwoIsAimedAtThroughTheTileOfItsCentreAfterTheOriginMovedTheTarget` (a post on the centre tile; scratch-checked: it fails with the old tile); the legal comparison of all 21 saves passes with the list empty.
 
@@ -988,7 +988,7 @@ gains a rule for the end of the turn: a player unit whose morale differs between
 **Adding a deployment.** A deployment is added to `PrivateBattleDeploymentSaveTests.Deployments` by one line (a `Reach` and a staging), the files written with `OXCE_WRITE_DEPLOYMENT_SAVES=1` and the capture run (`-Only` takes a regular expression of the oracle name, such as `ufo-cydonia-sav$`: about 15 s each; the script's counts of 13 and 14 saves change with the list). The oracles and manifests stay under `fixtures/private/`; a slice that changes the harness or the script captures all 93 oracles again (about 20 minutes, the manifests pin both).
 
 
-## S19k: the oracle cheap to run (2026-12-12, uncommitted)
+## S19k: the oracle cheap to run (2026-12-12, committed `65c261e5`)
 
 **One deployment at a time.** The theories of `BattleOracleTests`, `BattleOracleSaveTests`, `BattleDebriefOracleTests` and `BattleGenerationOracleTests` take their rows from `Saves()`, `Outcomes()` and `Finals()`, which keep only the rows of the saves whose name matches the environment variable `OXCE_ORACLE` (every row without it). The name is the one the capture script's `-Only` matches (`BattleOracleRun.NameOf`): the save's path under the corpus, `vanilla-ufo-ufo-cydonia-sav`, or `vanilla-ufo-generation-ufo-cydonia-sav` for a generation entry, before the script adds `battle-oracle-` or `battle-debrief-` and the outcome's kind, so an expression selects in the tests what it captures in the script: the first turn and the outcomes go by the save's name, the generation by its own, and a final's next stage (which plays the win and compares a generation) by either. `ufo-cydonia` and `ufo-cydonia-sav$` take Cydonia's first turn, its two outcomes, its generation and its next stage (13 tests), `^vanilla-ufo-ufo-cydonia-sav$` the first turn, the outcomes and the next stage, `^vanilla-ufo-battlescape-sav$` a corpus save with its four outcomes. A theory left with no row is skipped (`SkipTestWithoutData`), which only a selection can cause. `BattleOracleSaveTests.MaskUse` compares its counts with the unselected lists (`AllSaves`, `AllOutcomes`), so a selected run never checks the masks' use, as before for a filtered run. A run with `OXCE_ORACLE` set says so: `BattleOracleTests.ARunWithASelectionNamesItAsASkippedTest`, which has no trait, is skipped with the expression and the count of rows it keeps (`OXCE_ORACLE=... selects 15 of 279 oracle rows; the masks' use is not checked.`), so a variable left set in a shell shows in a full run's summary.
 
@@ -1011,7 +1011,7 @@ dotnet test --project tests/Oxce.CompatibilityTests -e DOTNET_gcServer=1 --filte
 
 AGENTS.md ("Test conventions") names the commands.
 
-## S20: the Phase 7 closure (2026-12-12, uncommitted)
+## S20: the Phase 7 closure (2026-12-12, committed `9a5eb2db`)
 
 Plan: S20's row and the decision "Phase 7 closure (S20)" of the branch 8 section. Reference: none new.
 
@@ -1045,19 +1045,123 @@ Plan: S20's row and the decision "Phase 7 closure (S20)" of the branch 8 section
   `fixtures/README.md` (the oracle's private storage) and AGENTS.md (the closure record and the generated inventory in
   the documentation ownership; the empty list in the test conventions).
 - **Left to the driver and the branch audit.** The root `dotnet test` with the private corpus and the oracle (the
-  driver's verify) and its counts in the Phase 7 status record's "Validation".
+  driver's verify) and its counts in the Phase 7 status record's "Validation" (recorded by the branch audit).
+
+## Branch audit (2026-12-12, uncommitted)
+
+The audit of `git diff main...HEAD` in four parts: A (`main..996e5052`, S0-S13), B (S14-S18b), C (`8cefb789..9a5eb2db`,
+S19a-S20) and X (cross-cutting); findings High 2, Medium 9, Low 14 (`.agent-tmp/audit/battle-scripts-corpus-branch-{A,B,C,X}.md`).
+Closed by two workers (a checkpoint between them). "Scratch-checked": the change undone on a scratch edit, the test seen to
+fail, the change restored.
+
+**High.**
+- X-H1 (reference-valid price, country and detection scripts filed as invalid input): every binding the five strategic parsers can
+  call runs: the armor's sides and links in the price host (`InvokePriceArmorQuery`), and the battle's `BattleGame`/`Tile`,
+  `Position` and every editable (always null) receiver's bindings in both hosts (`WorldNullReceiverBindings`, the battle's handlers
+  with a null receiver). Tests `StrategicPriceInvocationTests.EveryBindingAPriceOrCountryScriptCanCallRuns`,
+  `ArmorSidesAndLinksAndNullLocalsAnswerAsTheReference`, `StrategicWorldDetectionClosureTests.NullBattleLocalsPositionsAndEditableLocalsAnswerTheirNullValues`
+  and the shrunk detection ledger, scratch-checked; the refusal tests that used `armor.getArmor` use the missing right hand, and
+  `BattleContainmentTests.AnAlienWhoseSellPriceScriptIsUnavailableShowsNoPriceAndItsSaleIsRefusedWithNothingChanged` (found by the
+  driver's verify: its null armor's `getArmor` now answers 0 as `getArmorValueScript` does, so the price was 1000) uses the step bound,
+  since the arena's content has every inventory role. The three
+  "unsupported binding" sentences are internal consistency checks (ADR 0045, "The strategic scripts (S13)").
+  `WorldNullReceiverBindings.Supports` keeps its answer per catalog binding: the hosts ask on every binding call, and its type lookup
+  had raised the detection boundary's cost to 3970 B per additional UFO, over `StrategicWorldEnduranceTests`' 1600 B bound (passes
+  again).
+- X-H2 (marks refused while an interception exists): the world registers no `PromotionGuard`; `CopyInterceptionsTo` copies the open
+  and pending windows (crafts, one copy per UFO, the views' windows, the wait messages) bound to the target, both ways. Tests
+  `StrategicInterceptionTests.AMarkedTickIsPromotedWhileAMinimizedInterceptionIsOpenAndPlaysAsTheUnmarkedTick` (fails with the guard),
+  `AShadowsInterceptionsAreCopiesWhoseStepsLeaveTheCampaignsAlone` (fails with shared windows),
+  `ARefusedPromotedTickLeavesTheOpenInterceptionsAsTheyWere`. ADR 0035 "Shared state" updated; `RebindInterceptions` is gone.
+
+**Medium.**
+- X-M1 (marks that were not in the mark class): the five lower-case S17a signals are sentences; `CampaignWorld.WorldMarkReasons`
+  lists every reason `MarkUfoWave`/`MarkUfoMovement` take (`DecidedMark` throws otherwise; test
+  `StrategicPromotionTests.TheWorldsMarkFunctionsTakeOnlyTheDecidedMarks`); the generator reads that list into the mark class and
+  checks it against `MARKS` (20 marks). "UFO destination requires world simulation." is a mark and, where the shadow cannot run the
+  flight, a refusal (ADR 0045, S15f).
+- X-M2 (played cases filed as invalid input): the newborn the reference plays (born crashed, a negative shield capacity, a negative
+  speed) has its own Phase 8 sentence (`OrdinaryWaveRefusal`; test
+  `StrategicWorldNewbornFirstArrivalTests.ANewbornTheReferencePlaysAndThePortDoesNotIsRefusedWithItsOwnReason`, three cases) and the
+  first wave's delay its own bound (test `StrategicMissionScriptTests.AFirstWaveDelayTheSavedTimerCannotHoldIsABoundNotInvalidInput`);
+  ADR 0045 S15f and the Phase 7 status record say so.
+- X-M3 and C-M3 (the agreement claimed before the run; stale "uncommitted"): the [Phase 7 status record](phase-7-status.md)'s
+  "Validation" records the driver's verify of the S20 tree, which ran after the recapture (16:27-16:37) and passed with the private
+  corpus: `Oxce.UnitTests` 1046, the slow private classes 30, the other compatibility tests 6362, among them the four oracle classes'
+  306 tests and the 279 oracle rows (`.agent-tmp/verify-results/compat.xml`, 2026-12-12 17:15-17:46). The slice headings S19d-S20
+  and the S20 row carry their commits.
+- X-M4 ("What Phase 8 inherits" incomplete): it lists the pre-battle inventory's armor change with its `initUnit` call site and the
+  newborn wave of X-M2; the guard of X-H2 is gone. ADR 0045 S9 points to it.
+- X-M5 (the decided refusals' counts and wording): the status record's refusal table has the regenerated counts (phase8 9, hold 13,
+  invariant 80, bound 262, action 95, mark 20, input 635; 1114) and says what the 28 named restrictions became (15 marks, three
+  invariants, ten decided invalid input); ADR 0045 S15f's "S15 12" sentence is rewritten.
+- X-M6 (an override with no decision): the decided refusals are `DECIDED` entries citing their ADR 0045 heading, which the
+  generator checks the record holds (scratch-checked).
+- C-M1 (the transitions' cumulative touched set): `DifferingTransitions` compares the whole record's fields in every step
+  but the end of the turn, each left out only where a touch reaches: an untouched unit's `sees` without the touched units,
+  the items but those a touched unit held before or after a step in either side (and, after a fall, those one side lacks
+  or the falling step created), the discovered tiles until a unit stood on another tile in the two sides, the selection
+  unless a unit fell in the step or it is a touched unit. The observer passes a `StepTouch` (the touched units, the
+  disturbed items, whether a unit fell or stood elsewhere). Test
+  `BattleOracleTests.ATouchLeavesOutOnlyTheTouchedUnitsTheirSightAndItemsAndWhatAFallOrAMoveChanges`; the hit case of
+  `TheTransitionMasksCompareTheEndOfTheTurnsRecovery...` now expects the sight, items and tiles named. Scratch-checked by
+  restoring the cumulative rule (both fail).
+- C-M2 (the field-wide panic and end-of-turn save masks): the panic masks reach the panicked units and the items they hold
+  or held only (`Differing` folds them to `[panicked]`); the step masks leave out the touched units and the items the
+  transitions found disturbed, or that a touched unit owns, owned, is the corpse of, or that are loaded in such an item
+  (a reactor's clip), by ID (`ItemsLeftOut`), not `battleGame.items*`; the tiles after a fall, a unit on another tile or the
+  end of the turn; the corpses one side has and the casualties' records after a fall; the base's soldiers at an end of the
+  turn only when a unit fell in it; an untouched unit's fields are compared after the end of the turn but its spotting
+  bookkeeping after a hostile turn that touched a unit. Tests
+  `BattleOracleSaveTests.TheStepMasksReachOnlyTheTouchedUnitsTheirItemsAndTheTurnsWithACasualty` and
+  `ThePanicMasksReachOnlyThePanickedUnitsAndTheirItems`, scratch-checked by widening the masks again (both fail). The first
+  run with the narrowed masks named the reactors' spent clips (no owner link in the record) and the hostile turn's corpses
+  (IDs in the order of its kills) on seven saves: both are draws, now left out by the ammunition link and the created
+  items of a falling step. The whole `Category=BattleOracle` set in Release (13 min) then passed 277 of 279 rows: the
+  two failures were untouched units' spotting bookkeeping after the hostile turn (`tftd-tleth.sav`, `ufo-farm-landing.sav`),
+  a draw, now masked by field after a hostile turn that touched a unit (asserted in the step masks' test), and the step
+  saves of all 21 saves then passed. `KnownDisagreements` stays empty (see the [Phase 7 status record](phase-7-status.md),
+  "Validation").
+
+**Low.**
+- A-L1: the melee and psi item-try hooks take no `roll` (`IBattleHooks`, `BattleScriptHooks`, the callers and three test hooks).
+- A-L2: `BattleScript.InputIndex` resolves an input's index from a dictionary built once per script; `Put` uses it (test
+  `BattleScriptWriteBindingTests`' creation-script case asserts it equals the catalog's for every input and throws for an unknown one).
+- A-L3: the detection input buffer is sized from the catalog (`CampaignWorld.DetectionInputCount`; test
+  `StrategicWorldDetectionClosureTests.TheDetectionInputBufferIsSizedByTheCatalogsLargerParser`, scratch-checked).
+- B-L1: `STR_NONE` and the null name are an empty ammunition slot (test
+  `BattleDebriefingRecoveryTests.AnAmmoItemNamedStrNoneOrTheNullNameIsAnEmptySlotAndTheEntryIsKept`); the skipped entry with no item
+  or section is a line in ADR 0045 S10 and the reader's summary.
+- B-L2: a craft rule with no unit capacity counts no crew (test
+  `StrategicAirborneTransferTests.ACraftThatCarriesNoUnitsCountsNoCrewEvenWithSoldiersAssignedToIt`).
+- C-L1: `CheckVoxelExposure`'s summary no longer says it lacks the covered voxels.
+- C-L2: `RealisticCursor`'s contract names the self-target's empty text and the Ctrl exposure view as the client's; "What Phase 8
+  inherits" lists them.
+- C-L3: the walk's and the priming's field of view comments say what the code does: the acting unit of X-COM's faction stands in
+  for the selection, which is client state (ADR 0037); every reference case has the actor selected (a panic selects its unit).
+- X-L1: see X-M3. X-L2: ADR 0035 names the test-only `PromotedTicks` counter. X-L3: `docs/architecture.md`'s table places the user
+  options in `Oxce.Core` and the options file store in `Oxce.Formats` (ADR 0046).
+- X-L4: the realistic origins and the clamped cover efficiency are `BattleSight.RealisticOrigins` and `CoverEfficiencyOf`, used by
+  the shot, the cursor and the spotting units (no behaviour change; the realistic classes pass).
+- X-L5: the scripting matrix has a row for the strategic scripts and marks the pre-S13 forecast paragraphs as history. X-L6: the
+  gameplay matrix's deployments row names the forced win, the broad masks and the Phase 8 acceptance play.
+
+**Scripted edits** (each diff read): the slice headings and the S20 row of this record; the roll parameter, the realistic tables,
+the input index and the detection buffer in the C# named above; ADR 0045, the Phase 7 status record, the architecture document and
+the two matrices.
 
 ## Next
 
-1. **The branch audit** (`git diff main...HEAD`), whose closures update this record and the
-   [Phase 7 status record](phase-7-status.md) (its "Validation" counts from the driver's verify among them) before the
-   branch is reported ready. S20 is done; nothing of the plan's slices is left.
+1. **The branch is ready for the maintainer.** The branch audit is closed (see "Branch audit"; the driver's verify of its
+   commit is the last run) and nothing of the plan's slices is left. The oracle masks reach what their causes touch (C-M1,
+   C-M2) and the whole oracle passed with them; the [Phase 7 status record](phase-7-status.md) names what they still leave
+   out field-wide under "Not covered".
 2. Left over, none of it this branch's: S19j's leftovers (the capture's `battleAutoEnd: false` override for the steps and
    the other outcomes), the comparison of the generator's draws (not planned) and S11's two open items, only partly
    closed (see "S19d", "Left"); the Phase 7 status record lists them under "Not covered" and what Phase 8 inherits.
 
-Open: nothing of S19b5's tests (see "S19b5": its two unreachable gates are the reference's own no-ops). For Phase 8's hand-off: `QueryAim` has no spray argument (`AimAt`'s `sprayTargeting` is reached only by a test), so the client must pass a spray action's state itself. Open refusals: the battle's `battle.fixed-option-unsupported` for `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` (`battleRealisticAccuracy`, `oxceEnableOffCentreShooting` and, since S19j, `battleAutoEnd` are no longer refused). No battle script refusal is left open (S15g decided the two escort forecast limits). The 28 named restrictions S12 left to S13-S16 are, since S20, ten marks and eighteen decided refusals in the inventory's classes (see "S20"); no inventory sentence has a Phase 7 owner.
+Open: nothing of S19b5's tests (see "S19b5": its two unreachable gates are the reference's own no-ops). For Phase 8's hand-off: `QueryAim` has no spray argument (`AimAt`'s `sprayTargeting` is reached only by a test), so the client must pass a spray action's state itself. Open refusals: the battle's `battle.fixed-option-unsupported` for `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` (`battleRealisticAccuracy`, `oxceEnableOffCentreShooting` and, since S19j, `battleAutoEnd` are no longer refused). No battle script refusal is left open (S15g decided the two escort forecast limits). The 28 named restrictions S12 left to S13-S16 are, since the branch audit, fifteen marks, three internal consistency checks and ten decided refusals in the inventory's classes (see "S20" and "Branch audit"); no inventory sentence has a Phase 7 owner, and the newborn wave the port does not port is Phase 8's.
 
 S14 sites reached (S14 audit M1): each of the 17 sites that return `ForecastLimits.RetargetingInputsUnproven` is reached by a test that completes under `AssertTimePromoted` (control run without the hunter included) except one that cannot be reached. `StrategicWorldRetargetingMarkTests.cs` adds `UnboundedProductionStocksRunOnAShadow` (craft consumption, same-tick ammunition reuse, shared material, shared personnel, the craft identity and the soldier identity of two productions; the first production's random output is a non-battle item, so the forecast cannot bound it, and the hunter has no refuel item, so no earlier site decides), `UnforecastResearchStocksRunOnAShadow` (the daily research transfer identity with a delayed arrival, the research ammunition reuse with a weapon short of ammunition; the research forecast fails on the duplicate research rule) and `FutureArrivalsOfAnUnforecastTickRunOnAShadowWithTheNextTransferIdentity` (the other-production effects site, with the counter where it stands). Each was scratch-checked by making its site return no mark: exactly its case failed. `CampaignWorldHuntingInputs.cs`'s stochastic transition (`TryForecastRearmRange` false) is unreachable: the two endpoints of `CraftServicing.Rearm` differ only in the clips used (`saved`), the ammunition is `Clamp(ammo + used)` in both, and `MissingAmmo` differs only for a weapon that is still rearming, while a saved clip needs `overused > 0`, which leaves the weapon full. A sweep of clip size, stock and ammunition found no state where the endpoints differ. The site stays as a guard against a rearm rule that makes them differ. The random-production sale is per production (S14 audit, second item): `SellRandomProducedItems` drew (before S14b) on the offer of the named production (the reference opens one window per production), tested with two productions of one base that end in the same advance (`EachProductionThatEndedOffersItsOwnRandomOutputs`, scratch-checked by keying the offers per base again). (S14b: the offer is the project's, see the S14 section.)
 
-S9 left for the next readers: the next stage's `Trial` runs the creation scripts on its copy with the trial link (S11 deletes the trial); the pre-battle inventory's armor change has no call site in the port (`InitUnit` is the call to make).
+S9 left for the next readers: the next stage's `Trial` runs the creation scripts on its copy with the trial link (S11 deletes the trial); the pre-battle inventory's armor change has no call site in the port (`InitUnit` is the call to make; Phase 8's, see the Phase 7 status record).

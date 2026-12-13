@@ -45,6 +45,31 @@ public sealed partial class CampaignState
         return ScriptBindingResult.Success;
     }
 
+    /// <summary><c>Armor::getArmor</c> and the armor's links (<c>Armor::ScriptRegister</c>), as the detection host reads them; an item is the price host's item reference.</summary>
+    private static bool PriceArmorQuerySupported(string name) => name == "RuleArmor.getArmor" || WorldDetectionArmorLinks.Supports(name);
+
+    private ScriptBindingResult InvokePriceArmorQuery(string name, Span<ScriptRuntimeValue> args)
+    {
+        var armor = args[0].Reference as RuntimeArmorRule;
+        if (name == "RuleArmor.getArmor")
+        {
+            args[1] = ScriptRuntimeValue.FromScalar(CampaignWorld.DetectionArmorSide(armor, args[2].Scalar));
+            return ScriptBindingResult.Success;
+        }
+        var rules = _content.RuntimeRules;
+        var part = args.Length > 2 ? args[2].Scalar : 0;
+        var item = armor is null ? null : name switch
+        {
+            "RuleArmor.getCorpseGeoscape" => armor.CorpseGeoscape,
+            "RuleArmor.getCorpseBattlescape" => (uint)part < (uint)armor.Script.CorpseBattle.Count ? armor.Script.CorpseBattle[part] : null,
+            _ => null,
+        };
+        args[1] = ScriptRuntimeValue.FromReference(name == "RuleArmor.getRequiredResearch"
+            ? WorldDetectionArmorLinks.Value(name, armor, 0, rules)
+            : item is { } handle ? PriceItemReferenceFor(rules.Items.GetExternalId(handle), rules.Items[handle].Value) : null);
+        return ScriptBindingResult.Success;
+    }
+
     private static TProjection? PriceRule<TFamily, TProjection>(RuntimeRuleFamily<TFamily, TProjection> rules, string? id)
         where TProjection : class =>
         id is not null && id.Length != 0 && id != "\0" && rules.TryGet(id, out var handle) ? rules[handle].Value : null;

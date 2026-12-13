@@ -428,10 +428,10 @@ public sealed class BattleOracleTests
         // A hostile unit that moved in the hostile turn is no hit: the panic stays named, and the observer reports no morale-touched unit.
         string Moved(int morale, int status, int timeUnits) => TransitionBattle(2, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]", morale: morale, status: status, timeUnits: timeUnits), TransitionUnit(3, 1, "[6,5,0]"));
         var seen = new List<string>();
-        Assert.Equal(["transitions[endturn].units[2].status", "transitions[endturn].units[2].timeUnits"], DifferingTransitions(initial, initial, One(Moved(40, 0, 40)), One(Moved(0, 8, 0)), none, (step, _, _, panicked) => seen.Add($"{step}:{panicked}")));
+        Assert.Equal(["transitions[endturn].units[2].status", "transitions[endturn].units[2].timeUnits"], DifferingTransitions(initial, initial, One(Moved(40, 0, 40)), One(Moved(0, 8, 0)), none, (step, touch) => seen.Add($"{step}:{touch.Panicked}")));
         Assert.Equal(["endturn:False"], seen);
         seen.Clear();
-        DifferingTransitions(initial, initial, One(Turn(5, 40, 0, 40)), One(Turn(3, 0, 8, 0)), none, (step, _, _, panicked) => seen.Add($"{step}:{panicked}"));
+        DifferingTransitions(initial, initial, One(Turn(5, 40, 0, 40)), One(Turn(3, 0, 8, 0)), none, (step, touch) => seen.Add($"{step}:{touch.Panicked}"));
         Assert.Equal(["endturn:True"], seen);
     }
 
@@ -456,11 +456,47 @@ public sealed class BattleOracleTests
         string WithItems(string battle) => battle.Replace("\"items\":[]", "\"items\":[{\"id\":9}]").Replace("\"discovered\":[[1,1]]", "\"discovered\":[]").Replace("\"selected\":1", "\"selected\":2");
         Assert.Equal(["transitions[turn].discovered", "transitions[turn].items", "transitions[turn].selected"], DifferingTransitions(initial, initial, One("turn", Battle()), One("turn", WithItems(Battle())), none));
         Assert.Empty(DifferingTransitions(initial, initial, One("endturn", Battle(2)), One("endturn", WithItems(Battle(2))), none));
-        // A hit (an armor that changed, in either side) touches the unit and the step: the sight and the whole record are not compared, and the unit's health is not either.
-        Assert.Empty(DifferingTransitions(initial, initial, One("turn", Battle(armor: 3)), One("turn", WithItems(Battle(health: 20, armor: 2, sees: "[3]"))), none));
+        // A hit (an armor that changed, in either side) touches the unit: its fields are not compared, but another unit's sight of an untouched unit, the items and the discovered tiles are (C-M1).
+        Assert.Equal(["transitions[turn].discovered", "transitions[turn].items", "transitions[turn].units[2].sees"], DifferingTransitions(initial, initial, One("turn", Battle(armor: 3)), One("turn", WithItems(Battle(health: 20, armor: 2, sees: "[3]"))), none));
         Assert.Empty(DifferingTransitions(initial, initial, One("turn", Battle(health: 20, armor: 3)), One("turn", Battle()), none));
         // Outside the end of the turn a health that fell is a hit too (an armor 0 unit's wound shows no armor).
         Assert.Empty(DifferingTransitions(initial, initial, One("turn", Battle(health: 20)), One("turn", Battle()), none));
+    }
+
+    /// <summary>
+    /// Branch audit C-M1: a touch leaves out what it can change and no more. A hit on unit 1 hides unit 1's own fields, the other units' sight of unit 1 and the items unit 1 held, from then on; the other
+    /// units' sight of untouched units, their items, the discovered tiles and the selection stay compared in that step and every later one. The discovered tiles are left out once a unit stood on another
+    /// tile in the two sides, the items one side lacks once a unit fell, and the selection in a step where a unit fell or that selects a touched unit.
+    /// </summary>
+    [Fact]
+    public void ATouchLeavesOutOnlyTheTouchedUnitsTheirSightAndItemsAndWhatAFallOrAMoveChanges()
+    {
+        var none = new HashSet<int>();
+        const string Items = """[{"id":8,"owner":1,"slot":"A"},{"id":9,"owner":2,"slot":"A"}]""";
+        string Battle(int armor = 5, string sees = "[3]", string items = Items, string discovered = "[[1,1]]", int selected = 1, int status = 0, string hostile = "[5,5,0]", int hostileTime = 40) =>
+            TransitionBattle(1, TransitionUnit(1, 0, armor: armor, status: status, health: status == 0 ? 30 : 0), TransitionUnit(2, 0, "[2,1,0]", sees: sees), TransitionUnit(3, 1, hostile, timeUnits: hostileTime))
+                .Replace("\"items\":[]", $"\"items\":{items}").Replace("\"discovered\":[[1,1]]", $"\"discovered\":{discovered}").Replace("\"selected\":1", $"\"selected\":{selected}");
+        var initial = ParseJson(Battle());
+        JsonElement Two(string first, string second) => TransitionSteps(TransitionStep("kneel", first), TransitionStep("turn", second));
+        var hit = Battle(armor: 3);
+        // The hit unit's own item and the other units' sight of it are not compared, in the step and after it.
+        Assert.Empty(DifferingTransitions(initial, initial, Two(hit, hit), Two(Battle(armor: 2, sees: "[1,3]", items: Items.Replace("\"slot\":\"A\"}", "\"slot\":\"B\"}").Replace("\"owner\":2,\"slot\":\"B\"", "\"owner\":2,\"slot\":\"A\"")), Battle(armor: 2, sees: "[1,3]")), none));
+        // A clean step after the hit compares an untouched unit's sight of an untouched unit, an untouched unit's item, the discovered tiles and the selection: a cumulative mask would hide them.
+        Assert.Equal(["transitions[turn].units[2].sees"], DifferingTransitions(initial, initial, Two(hit, hit), Two(hit, Battle(armor: 3, sees: "[]")), none));
+        Assert.Equal(["transitions[turn].items"], DifferingTransitions(initial, initial, Two(hit, hit), Two(hit, Battle(armor: 3, items: Items.Replace("\"owner\":2,\"slot\":\"A\"", "\"owner\":2,\"slot\":\"B\""))), none));
+        Assert.Equal(["transitions[turn].discovered"], DifferingTransitions(initial, initial, Two(hit, hit), Two(hit, Battle(armor: 3, discovered: "[]")), none));
+        Assert.Equal(["transitions[turn].selected"], DifferingTransitions(initial, initial, Two(hit, Battle(armor: 3, selected: 2)), Two(hit, Battle(armor: 3, selected: 3)), none));
+        // A selection of the touched unit is not compared: unit 1 in one side.
+        Assert.Empty(DifferingTransitions(initial, initial, Two(hit, Battle(armor: 3, selected: 2)), Two(hit, Battle(armor: 3, selected: 1)), none));
+        // A unit that fell in both sides: from then on an item one side lacks (its corpse) is not compared, an item both hold is.
+        var fallen = Battle(armor: 3, status: 6);
+        Assert.Empty(DifferingTransitions(initial, initial, Two(fallen, fallen), Two(Battle(armor: 3, status: 6, items: Items.Replace("]", ",{\"id\":12,\"owner\":-1,\"slot\":\"ground\"}]")), fallen), none));
+        Assert.Equal(["transitions[turn].items"], DifferingTransitions(initial, initial, Two(fallen, fallen), Two(fallen, Battle(armor: 3, status: 6, items: Items.Replace("\"owner\":2,\"slot\":\"A\"", "\"owner\":2,\"slot\":\"B\""))), none));
+        Assert.Equal(["transitions[turn].items"], DifferingTransitions(initial, initial, Two(hit, hit), Two(hit, Battle(armor: 3, items: Items.Replace("]", ",{\"id\":12,\"owner\":-1,\"slot\":\"ground\"}]"))), none));
+        // A reactor that stood on another tile in the two sides: the discovered tiles are not compared from then on, the rest is.
+        var reacted = Battle(hostile: "[6,5,0]", hostileTime: 20);
+        Assert.Empty(DifferingTransitions(initial, initial, Two(Battle(hostileTime: 20), Battle(hostileTime: 20)), Two(reacted, Battle(hostile: "[6,5,0]", hostileTime: 20, discovered: "[]")), none));
+        Assert.Equal(["transitions[turn].units[2].sees"], DifferingTransitions(initial, initial, Two(Battle(hostileTime: 20), Battle(hostileTime: 20)), Two(reacted, Battle(hostile: "[6,5,0]", hostileTime: 20, sees: "[1,3]")), none));
     }
 
     [Fact]
@@ -470,7 +506,7 @@ public sealed class BattleOracleTests
         string Battle(int armor = 5, int status = 0) => TransitionBattle(1, TransitionUnit(1, 0), TransitionUnit(2, 0, "[2,1,0]", armor: armor, status: status), TransitionUnit(3, 1, "[5,5,0]"));
         var initial = ParseJson(Battle());
         var seen = new List<string>();
-        void Observe(string step, IReadOnlySet<int> touched, bool diverged, bool panicked) => seen.Add($"{step}:{string.Join(",", touched.Order())}:{diverged}");
+        void Observe(string step, StepTouch touch) => seen.Add($"{step}:{string.Join(",", touch.Touched.Order())}:{touch.Diverged}");
         var ended = """{"step":"endturn","unit":1,"target":[0,0,0],"ended":true}""";
         // A step that hit unit 2 in the reference only, a clean step after it (the touched unit stays touched), and a step that ended: the ended step is not observed.
         DifferingTransitions(initial, initial, TransitionSteps(TransitionStep("kneel", Battle(armor: 3)), TransitionStep("turn", Battle(armor: 3)), ended), TransitionSteps(TransitionStep("kneel", Battle()), TransitionStep("turn", Battle()), ended), none, Observe);
@@ -649,12 +685,15 @@ public sealed class BattleOracleTests
     /// The transitions' differing fields by name, <c>transitions[&lt;step&gt;].&lt;field&gt;</c>, after the plan's masks for what a draw decides (the reaction fire's hits and misses and the hostile turn's
     /// moves and shots). A unit is touched by a step when, in either side's record, its armor differs from the record before the step, its stun rose, it died or was knocked out, or (outside the end of the turn, whose bleeding lowers the health) its health fell (a hit), or, in the end of the turn, a hostile unit's position, direction
     /// or time units, or a player unit's position or direction, do (the hostile turn's moves and shots, a flight), or, in another step, a hostile unit's time units do in both sides (a reactor: that one fires
-    /// is no draw, so one that fires in a side only is named): a touched unit is compared by ID and rule only. A step that touches a unit compares neither the units' <c>sees</c>, the items nor the discovered tiles
-    /// (a killed unit drops its items, a moved one sees and discovers other tiles); one that touches none compares the whole record but <c>selected</c> after the end of the turn. The end of the turn compares
+    /// is no draw, so one that fires in a side only is named): a touched unit is compared by ID and rule only. The touched set is cumulative (a unit stays touched, and a save's load panics touch their units
+    /// from the first step). What a touch changes outside the touched units is left out where it reaches and no further (branch audit C-M1): an untouched unit's <c>sees</c> without the touched units (where
+    /// they stand and whether they stand are draws), the items but those a touched unit held before or after a step in either side (its ammunition, the items it drops; from then on) and, once a unit fell
+    /// in this or an earlier step, those one side lacks (a corpse), the discovered tiles until a unit stood on another tile in the two sides (a flight, a reactor's or a hostile move), and the selection
+    /// unless a unit fell in the step or it is a touched unit. Every step but the end of the turn compares them so. The end of the turn compares
     /// the turn, the side, the unit IDs and, for each unit it touched in neither side, its health, stun and status and, a player unit's, its time units and energy (the invariants of the hostile turn: the turn and side
     /// order, the recovery of the units no event touched, no unit gained but with a unit that died or was knocked out in that side's record).
     /// </summary>
-    internal static string[] DifferingTransitions(JsonElement initialReference, JsonElement initialPort, JsonElement reference, JsonElement port, IReadOnlySet<int> loadPanics, Action<string, IReadOnlySet<int>, bool, bool>? observe = null)
+    internal static string[] DifferingTransitions(JsonElement initialReference, JsonElement initialPort, JsonElement reference, JsonElement port, IReadOnlySet<int> loadPanics, Action<string, StepTouch>? observe = null)
     {
         var fields = new SortedSet<string>(StringComparer.Ordinal);
         var left = reference.EnumerateArray().ToArray();
@@ -663,6 +702,9 @@ public sealed class BattleOracleTests
         var (previousReference, previousPort) = (initialReference, initialPort);
         // A unit a step touched stays touched: its armor, health or place keep the difference of the draw that decided it, and the units the loaded save's panic handling moved are touched from the first step on.
         var touchedBefore = new HashSet<int>(loadPanics);
+        // C-M1: the items a touched unit held, and whether a unit fell or stood on another tile in the two sides, in this or an earlier step.
+        var disturbed = new HashSet<int>();
+        var (casualty, displaced) = (false, false);
         // Once the two records hold a different set of fallen units (a unit died or fell unconscious in one side only: a draw decided the shot), the later steps choose their units from different squads.
         var diverged = false;
         for (var index = 0; index < left.Length; index++)
@@ -693,6 +735,7 @@ public sealed class BattleOracleTests
             // provided that side holds a unit that died or was knocked out in the step (the recorded event); without one the unit is a difference.
             var unitsOne = one.GetProperty("units").EnumerateArray().Where(unit => !IsCreated(unit, beforeReference, beforePort) || other.GetProperty("units").EnumerateArray().Any(counterpart => counterpart.GetProperty("id").GetInt32() == unit.GetProperty("id").GetInt32()) || !KnockedOut(one, beforeReference)).ToArray();
             var unitsOther = other.GetProperty("units").EnumerateArray().Where(unit => !IsCreated(unit, beforeReference, beforePort) || one.GetProperty("units").EnumerateArray().Any(counterpart => counterpart.GetProperty("id").GetInt32() == unit.GetProperty("id").GetInt32()) || !KnockedOut(other, beforePort)).ToArray();
+            var (priorOne, priorOther) = (previousReference, previousPort);
             (previousReference, previousPort) = (one, other);
             if (!unitsOne.Select(static unit => unit.GetProperty("id").GetInt32()).SequenceEqual(unitsOther.Select(static unit => unit.GetProperty("id").GetInt32())) || Raw(one, "turn") != Raw(other, "turn") || Raw(one, "side") != Raw(other, "side"))
             {
@@ -701,6 +744,7 @@ public sealed class BattleOracleTests
             }
             var touched = touchedBefore;
             var endTurn = name == "endturn";
+            var fellNow = KnockedOut(one, beforeReference) || KnockedOut(other, beforePort);
             var hitNow = false;
             // A reaction chain ends when its target is taken out (S19e): a queued reactor spends nothing once its target is out (`ProjectileFlyBState::init`). So a hostile unit that spent time units in
             // one side only is a draw's consequence when the other side, where it did not, had a player unit taken out in the step (dead, unconscious or stunned past its health); otherwise it is named.
@@ -738,22 +782,73 @@ public sealed class BattleOracleTests
             // leaves the morale compared. The end of the turn compares no morale.
             static int[] Fallen(IEnumerable<JsonElement> units) => [.. units.Where(static unit => unit.GetProperty("status").GetInt32() is 6 or 7).Select(static unit => unit.GetProperty("id").GetInt32())];
             diverged = !Fallen(unitsOne).SequenceEqual(Fallen(unitsOther));
+            // C-M1: what a touch can change outside the touched units. The items a touched unit held before or after the step, in either side, are a shot's or a fall's (its ammunition, the items it
+            // drops) from then on; a unit that stands on another tile in the two sides (a flight, a hostile move) sees and discovers other tiles from then on; a casualty drops items and makes a corpse.
+            foreach (var record in new[] { priorOne, priorOther, one, other })
+                foreach (var item in Items(record))
+                    if (item.Owner >= 0 && touched.Contains(item.Owner)) disturbed.Add(item.Id);
+            // A fall makes a corpse and drops items whose IDs follow the order of the step's draws (the hostile turn's kills): the items the step created are disturbed.
+            if (fellNow)
+            {
+                var known = Items(priorOne).Concat(Items(priorOther)).Select(static item => item.Id).ToHashSet();
+                foreach (var item in Items(one).Concat(Items(other)))
+                    if (!known.Contains(item.Id)) disturbed.Add(item.Id);
+            }
+            casualty |= fellNow;
+            displaced |= unitsOne.Zip(unitsOther).Any(static pair => Raw(pair.First, "position") != Raw(pair.Second, "position"));
             foreach (var (x, y) in unitsOne.Zip(unitsOther))
             {
                 var id = x.GetProperty("id").GetInt32();
                 if (touched.Contains(id)) continue;
                 var player = x.GetProperty("faction").GetInt32() == 0;
                 // The end of the turn's recovery (time units and energy of the player's units, the stun and the bleeding of any) is no draw: it is compared for a unit no event touched.
-                foreach (var field in endTurn ? (player ? EndTurnFields.Concat(RecoveryFields) : RecoveryFields) : x.EnumerateObject().Select(static property => property.Name).Where(property => (property != "sees" || touched.Count == 0) && (property != "morale" || !diverged)))
-                    if (Raw(x, field) != Raw(y, field)) fields.Add(Field($"units[{id}].{field}"));
+                foreach (var field in endTurn ? (player ? EndTurnFields.Concat(RecoveryFields) : RecoveryFields) : x.EnumerateObject().Select(static property => property.Name).Where(property => property != "morale" || !diverged))
+                    if (field == "sees" ? !SameSight(x, y, touched) : Raw(x, field) != Raw(y, field)) fields.Add(Field($"units[{id}].{field}"));
             }
             // The units a step touched (and whether the sides diverged), for the comparison of the saves (S19i): a step that returned earlier names none, and a caller takes that as every unit touched.
-            observe?.Invoke(name, new HashSet<int>(touched), diverged, moraleTouched.Count > 0);
-            if (touched.Count == 0 && !endTurn)
-                foreach (var field in WholeRecordFields)
-                    if (Raw(one, field) != Raw(other, field)) fields.Add(Field(field));
+            observe?.Invoke(name, new StepTouch(new HashSet<int>(touched), diverged, moraleTouched.Count > 0, new HashSet<int>(disturbed), casualty, displaced, fellNow));
+            if (!endTurn)
+            {
+                // C-M1: the whole record's fields are compared in every step but the end of the turn, each left out only where a touch reaches it: the items but the disturbed ones (and, after a
+                // casualty, the ones a side lacks), the discovered tiles until a unit stood on another tile in the two sides, the selection unless it is a touched unit or a unit fell in the step.
+                if (!SameItems(one, other, disturbed, casualty)) fields.Add(Field("items"));
+                if (!displaced && Raw(one, "discovered") != Raw(other, "discovered")) fields.Add(Field("discovered"));
+                if (!fellNow && !touched.Contains(one.GetProperty("selected").GetInt32()) && !touched.Contains(other.GetProperty("selected").GetInt32()) && Raw(one, "selected") != Raw(other, "selected"))
+                    fields.Add(Field("selected"));
+            }
         }
         return [.. fields];
+    }
+
+    /// <summary>
+    /// What <see cref="DifferingTransitions"/> found a step touched, for the comparison of the saves: the touched units (cumulative), whether the sides diverged, whether the end of the turn touched a unit
+    /// for its morale (a panic), the items a touched unit held (cumulative), whether a unit fell or stood on another tile in the two sides in this or an earlier step, and whether a unit fell in this one.
+    /// </summary>
+    internal sealed record StepTouch(IReadOnlySet<int> Touched, bool Diverged, bool Panicked, IReadOnlySet<int> Disturbed, bool Casualty, bool Displaced, bool Fell);
+
+    private static IEnumerable<(int Id, int Owner)> Items(JsonElement record) =>
+        record.TryGetProperty("items", out var items) ? items.EnumerateArray().Select(static item => (item.GetProperty("id").GetInt32(), item.TryGetProperty("owner", out var owner) ? owner.GetInt32() : -1)) : [];
+
+    /// <summary>A unit's sight in the two sides, leaving out the touched units (where they stand and whether they still stand are draws).</summary>
+    private static bool SameSight(JsonElement x, JsonElement y, IReadOnlySet<int> touched)
+    {
+        static IEnumerable<int> Seen(JsonElement unit, IReadOnlySet<int> touched) => unit.TryGetProperty("sees", out var sees) ? sees.EnumerateArray().Select(static seen => seen.GetInt32()).Where(seen => !touched.Contains(seen)) : [];
+        return Seen(x, touched).SequenceEqual(Seen(y, touched));
+    }
+
+    /// <summary>The two records' items but the disturbed ones; after a casualty an item one side lacks (a corpse, an item a blast destroyed) is left out too.</summary>
+    private static bool SameItems(JsonElement one, JsonElement other, HashSet<int> disturbed, bool casualty)
+    {
+        Dictionary<int, string> Of(JsonElement record) => record.TryGetProperty("items", out var items)
+            ? items.EnumerateArray().Where(item => !disturbed.Contains(item.GetProperty("id").GetInt32())).ToDictionary(static item => item.GetProperty("id").GetInt32(), static item => item.GetRawText())
+            : [];
+        var (left, right) = (Of(one), Of(other));
+        if (casualty)
+        {
+            var shared = left.Keys.Intersect(right.Keys).ToHashSet();
+            return shared.All(id => left[id] == right[id]);
+        }
+        return left.Count == right.Count && left.All(entry => right.TryGetValue(entry.Key, out var counterpart) && counterpart == entry.Value);
     }
 
     /// <summary>The legal record's differing fields by name: <c>legal[&lt;unit&gt;].&lt;field&gt;</c> for a unit that differs in it, <c>legal.units</c> when the units themselves differ.</summary>

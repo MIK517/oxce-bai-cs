@@ -291,7 +291,9 @@ internal sealed partial class BattleState
     /// distance in tiles to the target's nearest voxel (a unit the player sees: from the best of the centre, left and right origins under <c>oxceEnableOffCentreShooting</c> by the
     /// voxels exposed, else the point of the tile a shot would aim at), times the no line of sight penalty, scaled by the exposure of the target unit with the cover efficiency (not for a
     /// shotgun, an arcing shot or a spray's: <paramref name="sprayTargeting"/>, <c>action->sprayTargeting</c>), through the hit chance table of the target's size, plus half of an excess above 100 (<c>battleRealisticImprovedAimed</c>), 0 out of range. A
-    /// shot at the shooter's own tile shows nothing (0).
+    /// shot at the shooter's own tile shows nothing: the reference's text is empty (<c>targetSelf</c>, <c>Map.cpp:1701-1705</c>), the query answers (0, 0), and a client shows no text when the
+    /// target tile is the shooter's. With Ctrl held and voxels exposed the reference shows the exposure instead ("&gt; N% &lt;", <c>Map.cpp:1691-1700</c>); the query does not report the exposure,
+    /// which is Phase 8's client (branch audit C-L2; <c>docs/phase-7-status.md</c>, "What Phase 8 inherits").
     /// </summary>
     private (int Accuracy, int HitChance) RealisticCursor(BattleUnit shooter, BattleItem weapon, BattleActionType type, BattlePosition target, BattleUnit? unitOnTile, BattleSight sight, int distanceSquared, bool sprayTargeting)
     {
@@ -311,7 +313,7 @@ internal sealed partial class BattleState
             var targetTileOfUnit = Map.TileIndex(unitOnTile.RequiredPosition);
             cursor.Target = unitOnTile.RequiredPosition; // the direction of the origin is taken from it
             var selectedOrigin = default(BattlePosition);
-            var origins = Options.OffCentreShooting ? CentreLeftRight : CentreOnly;
+            var origins = BattleSight.RealisticOrigins(Options.OffCentreShooting);
             var exposed = new List<BattlePosition>();
             foreach (var relative in origins)
             {
@@ -347,7 +349,7 @@ internal sealed partial class BattleState
         }
         var sniping = Round(accuracy) > 100 ? Round((accuracy - 100) / 2) : 0;
         var sniperShot = sniping > 0 && !disableRealistic;
-        var coverEfficiency = BattleSight.CoverEfficiency[Math.Clamp(Options.RealisticCoverEfficiency, 0, BattleSight.CoverEfficiency.Length - 1)];
+        var coverEfficiency = BattleSight.CoverEfficiencyOf(Options.RealisticCoverEfficiency);
         if (unitOnTile is not null && maxVoxels > 0 && coverEfficiency != 0 && !disableRealistic)
         {
             var coefficient = coverEfficiency / 100.0;
@@ -362,9 +364,6 @@ internal sealed partial class BattleState
     }
 
     private static readonly BattleActionOrigin[] SideOrigins = [BattleActionOrigin.Left, BattleActionOrigin.Right];
-
-    private static readonly BattleActionOrigin[] CentreOnly = [BattleActionOrigin.Centre];
-    private static readonly BattleActionOrigin[] CentreLeftRight = [BattleActionOrigin.Centre, BattleActionOrigin.Left, BattleActionOrigin.Right];
 
     /// <summary>std::round: halves away from zero.</summary>
     private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);

@@ -303,6 +303,18 @@ public sealed class StrategicAirborneTransferTests
     }
 
     [Fact]
+    public void ACraftThatCarriesNoUnitsCountsNoCrewEvenWithSoldiersAssignedToIt()
+    {
+        // Branch audit B-L2: Craft::getNumTotalSoldiers is 0 for a craft rule whose maximum unit limit is 0, whatever the soldiers'
+        // assignment says, so the transfer screen skips the quarters check of such a craft as of a crewless one.
+        var (campaign, _) = Build(extraRules: "crafts: [{type: SHIP, soldiers: 0, maxUnitsLimit: 0}]\n",
+            change: s => s with { Bases = [s.Bases[0], s.Bases[1] with { Scientists = 1000 }] });
+        Assert.Contains(campaign.Capture().Bases[0].Soldiers, soldier => soldier.Personal!.CraftType == "SHIP");
+        var row = ShipRow(Quote(campaign));
+        Assert.Equal((1, null), (row.MaximumQuantity, row.UnavailableReason));
+    }
+
+    [Fact]
     public void TheTransferScreenSkipsTheStoresCheckOfAnEmptyCraftButTheDestinationScreenDoesNot()
     {
         var (campaign, _) = Build(change: snapshot => FullStores(snapshot)

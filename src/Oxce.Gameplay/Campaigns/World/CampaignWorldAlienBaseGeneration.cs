@@ -5,7 +5,7 @@ namespace Oxce.Gameplay.Campaigns.World;
 internal sealed partial class CampaignWorld
 {
     // An inner signal, never a reason a tick returns: ImmediateNoObjectReason marks it for a shadow run (S17a).
-    private const string BaseGenerationImmediateReason = "alien base generation: immediate wave not followed";
+    private const string BaseGenerationImmediateReason = "Alien base generation's immediate wave is not followed by the forecast.";
 
     private string? AlienBaseGenerationReason(AlienBaseSnapshot alienBase, RuntimeAlienDeploymentRule deployment,
         RuntimeAlienMissionRule mission, ref long work, string missionId = "", bool forecastImmediate = false)

@@ -14,7 +14,7 @@ internal sealed partial class CampaignWorld
     private int _detectionDamageMaximum;
 
     internal bool DetectionBindingSupported(ScriptBindingDeclaration binding) =>
-        DetectionValueSet(binding) || WorldDetectionItemQueries.Supports(binding.Name) || WorldDetectionDamageQueries.Supports(binding.Name) || DetectionBindingNameSupported(binding.Name) || WorldDetectionRuleQueries.Supports(binding.Name) || WorldDetectionArmorLinks.Supports(binding.Name) || DetectionInventoryRole(binding.Name) is not null || ResourceOffsetBinding(binding.Name) || DetectionUnitRuleStat(binding.Name).Key is not null || DetectionCraftStatKey(binding.Name) is not null || DetectionUfoStatIndex(binding.Name) >= 0 || DetectionTagSupported(binding);
+        DetectionValueSet(binding) || WorldDetectionItemQueries.Supports(binding.Name) || WorldDetectionDamageQueries.Supports(binding.Name) || DetectionBindingNameSupported(binding.Name) || WorldDetectionRuleQueries.Supports(binding.Name) || WorldDetectionArmorLinks.Supports(binding.Name) || DetectionInventoryRole(binding.Name) is not null || ResourceOffsetBinding(binding.Name) || DetectionUnitRuleStat(binding.Name).Key is not null || DetectionCraftStatKey(binding.Name) is not null || DetectionUfoStatIndex(binding.Name) >= 0 || DetectionTagSupported(binding) || WorldNullReceiverBindings.Supports(binding);
 
     private static bool DetectionValueSet(ScriptBindingDeclaration binding) =>
         binding.Name == "set" && binding.Parameters.Count == 2 &&
@@ -82,6 +82,7 @@ internal sealed partial class CampaignWorld
             args[0] = args[1];
             return ScriptBindingResult.Success;
         }
+        if (WorldNullReceiverBindings.Supports(binding)) return WorldNullReceiverBindings.Invoke(binding, args);
         var name = binding.Name;
         if (name.EndsWith(".getTag", StringComparison.Ordinal)) return InvokeDetectionTag(binding, args);
         var receiver = args[0].Reference;

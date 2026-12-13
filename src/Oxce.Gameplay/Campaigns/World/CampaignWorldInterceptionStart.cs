@@ -37,12 +37,48 @@ internal sealed partial class CampaignWorld
             "interception waits", CheckInterceptionWaits);
     }
 
-    /// <summary>Binds the windows a promoted tick's shadow started to this world, the one that adopted them (S15e).</summary>
-    private void RebindInterceptions()
+    /// <summary>
+    /// Copies the open and pending interceptions to <paramref name="target"/>, a promoted tick's shadow or the campaign that adopts
+    /// it (ADR 0035, "Promotion"; branch audit X-H2): each window with its craft, one copy of each UFO (up to four windows share
+    /// one), the windows a window's step view reads, and the views bound to the target. A tick on one side then changes nothing
+    /// of the other's, so a tick with a mark is promoted while an interception is open or pending, as the reference runs it.
+    /// </summary>
+    private void CopyInterceptionsTo(CampaignWorld target)
     {
-        foreach (var dogfight in _interceptions.Concat(_pendingInterceptions))
-            if (dogfight.World is InterceptionWorld { } bound && !ReferenceEquals(bound.Owner, this))
-                dogfight.Rebind(bound.RebindTo(this));
+        var all = new List<Dogfight>();
+        var seen = new HashSet<Dogfight>(ReferenceEqualityComparer.Instance);
+        foreach (var dogfight in OpenAndPendingInterceptions)
+            if (seen.Add(dogfight)) all.Add(dogfight);
+        for (var index = 0; index < all.Count; index++)
+            if (all[index].World is InterceptionWorld bound)
+                foreach (var window in bound.Windows)
+                    if (seen.Add(window)) all.Add(window);
+        var ufos = new Dictionary<object, DogfightUfo>();
+        DogfightUfo UfoCopy(DogfightUfo ufo)
+        {
+            if (!ufos.TryGetValue(ufo.Key, out var copy)) ufos.Add(ufo.Key, copy = ufo.Clone());
+            return copy;
+        }
+        var copies = new Dictionary<Dogfight, Dogfight>(ReferenceEqualityComparer.Instance);
+        foreach (var dogfight in all) copies.Add(dogfight, dogfight.Clone(dogfight.World, dogfight.Craft.Clone(), UfoCopy(dogfight.Ufo)));
+        var views = new Dictionary<InterceptionWorld, InterceptionWorld>(ReferenceEqualityComparer.Instance);
+        foreach (var dogfight in all)
+            if (dogfight.World is InterceptionWorld bound)
+            {
+                if (!views.TryGetValue(bound, out var view))
+                    views.Add(bound, view = bound.CopyTo(target, [.. bound.Windows.Select(window => copies[window])]));
+                copies[dogfight].Rebind(view);
+            }
+        target._interceptions.Clear();
+        target._interceptions.AddRange(_interceptions.Select(dogfight => copies[dogfight]));
+        target._pendingInterceptions.Clear();
+        target._pendingInterceptions.AddRange(_pendingInterceptions.Select(dogfight => copies[dogfight]));
+        target._interceptionUfos.Clear();
+        foreach (var pair in _interceptionUfos) target._interceptionUfos[pair.Key] = UfoCopy(pair.Value);
+        // The wait messages are keyed by their window.
+        target._pendingInterceptionErrors.Clear();
+        foreach (var pair in _pendingInterceptionErrors)
+            target._pendingInterceptionErrors.Add(copies.TryGetValue(pair.Key, out var window) ? window : pair.Key, pair.Value);
     }
 
     private IEnumerable<Dogfight> OpenAndPendingInterceptions => _interceptions.Concat(_pendingInterceptions);

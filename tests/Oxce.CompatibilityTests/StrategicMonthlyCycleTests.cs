@@ -307,9 +307,8 @@ public sealed class StrategicMonthlyCycleTests
               - type: COUNTRY
                 scripts:
                   newMonthCountry: |
-                    var ptr RuleArmor armor null;
-                    var int value;
-                    armor.getArmor value 0;
+                    var ptr RuleInventory hand;
+                    rules.getRuleInventoryRightHand hand;
                     return;
             """, extraRulesAfterOverlays: true);
         var snapshot = CreateSnapshot(content, "Unsupported country script") with { Time = MonthEnd };
@@ -319,7 +318,8 @@ public sealed class StrategicMonthlyCycleTests
         var result = campaign.Execute(new AdvanceCampaignTime(1));
 
         Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
-        Assert.Equal("Country script requires unsupported binding RuleArmor.getArmor.",
+        // The content has no right hand, which the reference dereferences (ADR 0045).
+        Assert.Equal("Price script requires missing inventory STR_RIGHT_HAND.",
             Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }

@@ -38,9 +38,9 @@ internal sealed partial class BattleScriptHooks
         return ScriptOf(parser, "armors", armorType);
     }
 
-    private static void Put(BattleScript script, string name, int value) => script.Inputs[BattleScriptRunner.InputIndex(script.Parser, name)] = ScriptRuntimeValue.FromScalar(value);
+    private static void Put(BattleScript script, string name, int value) => script.Inputs[script.InputIndex(name)] = ScriptRuntimeValue.FromScalar(value);
 
-    private static void Put(BattleScript script, string name, object? value) => script.Inputs[BattleScriptRunner.InputIndex(script.Parser, name)] = ScriptRuntimeValue.FromReference(value);
+    private static void Put(BattleScript script, string name, object? value) => script.Inputs[script.InputIndex(name)] = ScriptRuntimeValue.FromReference(value);
 
     /// <summary>Runs the script on the one output's starting value and returns what it ended with.</summary>
     private static int Run(BattleScript script, BattleState battle, int output)
@@ -114,7 +114,7 @@ internal sealed partial class BattleScriptHooks
 
     public bool HasItemAttackScript(BattleItem weapon, bool psi) => ScriptOf(psi ? PsiItem : MeleeItem, "items", weapon.ItemType) is not null;
 
-    public int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int defenseStrengthPenalty, int result)
+    public int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int arc, int defenseStrengthPenalty, int result)
     {
         var script = ScriptOf(MeleeItem, "items", attack.Weapon!.ItemType);
         if (script is null) return result;
@@ -123,7 +123,7 @@ internal sealed partial class BattleScriptHooks
         return RunTry(script, battle, attack, victim, attackStrength, defenseStrength, result);
     }
 
-    public int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result)
+    public int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int distance, int distanceReduction, int result)
     {
         var script = ScriptOf(PsiItem, "items", attack.Weapon!.ItemType);
         if (script is null) return result;

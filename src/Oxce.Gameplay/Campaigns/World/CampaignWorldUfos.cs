@@ -72,7 +72,7 @@ internal sealed partial class CampaignWorld
         FindMission(ufo.MissionId) ?? throw new UnsupportedTickException(UfoMissionLinkReason);
 
     /// <summary>Records the first case of the UFO movement forecast that a shadow run decides (S15); the tick is marked.</summary>
-    private void MarkUfoMovement(string reason) => _pass.UfoMovementUnproven ??= reason;
+    private void MarkUfoMovement(string reason) => _pass.UfoMovementUnproven ??= DecidedMark(reason);
 
     private string? UfoMovementReason(CampaignTimeTrigger highest)
     {

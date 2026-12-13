@@ -51,7 +51,8 @@ public sealed partial class CampaignState
     {
         var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
         if (UsedHangars(destination, rule.HangarType) >= AvailableHangars(destination, rule.HangarType)) return WorldCommandReasons.NoDestinationHangar;
-        var crew = Crew(origin, _content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id).Count();
+        // Craft::getNumTotalSoldiers: 0 for a craft rule that carries no units, whatever the soldiers' assignment says.
+        var crew = rule.EffectiveMaximumUnits == 0 ? 0 : Crew(origin, _content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id).Count();
         if ((!transferScreen || crew > 0) && crew > AvailableQuarters(destination) - UsedQuarters(destination))
             return WorldCommandReasons.NoCrewQuarters;
         if (Options.StorageLimitsEnforced && craft.Logistics is { } state)

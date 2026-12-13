@@ -15,6 +15,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
 {
     private const string MissionScriptBoundary =
         "Mission script requires site or another unavailable world transition.";
+    private const string MissionSpawnTimerBound = "A mission script's first wave spawn timer exceeds the supported range of the saved timer.";
 
     private void RegisterMissionScripts(CampaignCapabilityRegistry registry)
     {
@@ -442,7 +443,10 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
             if (rule.Waves.Count == 0) return true;
             var timer = rule.Waves[0].SpawnTimer;
             var steps = timer / 30;
-            return timer <= int.MaxValue && (steps / 2 + steps) * 30 <= int.MaxValue;
+            if (timer <= int.MaxValue && (steps / 2 + steps) * 30 <= int.MaxValue) return true;
+            // The reference's unsigned delay; the port's saved timer is an int (branch audit X-M2: a bound, not invalid input).
+            missionFailureReason = MissionSpawnTimerBound;
+            return false;
         }
     }
 

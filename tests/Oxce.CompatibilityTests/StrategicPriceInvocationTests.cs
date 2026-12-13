@@ -1,6 +1,8 @@
+using System.Reflection;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Scripting.Api;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 
@@ -44,13 +46,59 @@ public sealed class StrategicPriceInvocationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void UnsupportedBindingIsRefusedEveryTime(bool global)
+    public void AMissingInventoryRoleIsRefusedEveryTime(bool global)
     {
-        var content = Load(global, "var ptr RuleArmor armor null; var int value; armor.getArmor value 0; return cost_current;");
+        // The content has no right hand: Mod::getInventoryRightHand dereferences the missing rule, the port refuses the price (ADR 0045).
+        var content = Load(global, "var ptr RuleInventory hand; rules.getRuleInventoryRightHand hand; return cost_current;");
         var campaign = Campaign(content);
         for (var attempt = 0; attempt < 2; attempt++)
-            Assert.Equal("Price script requires unsupported binding RuleArmor.getArmor.",
+            Assert.Equal("Price script requires missing inventory STR_RIGHT_HAND.",
                 PriceRows(campaign).Single(row => row.RuleId == "PRICE_CACHE_A").UnavailableReason);
+    }
+
+    [Fact]
+    public void EveryBindingAPriceOrCountryScriptCanCallRuns()
+    {
+        // Branch audit X-H1: the price and country host had no provider for the armor's side and links, the battle's game and tile (a null local)
+        // nor an editable local's bindings (a const parser's `var ptre` local is null); the reference runs them all.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"]);
+        var campaign = Campaign(content);
+        var supported = typeof(CampaignState).GetMethod("PriceBindingSupported", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var catalog = ReferenceScriptApiCatalog.Instance;
+        foreach (var parser in new[] { "buyCostItem", "sellCostItem", "newMonthCountry" })
+        {
+            var bindings = catalog.Bindings.Where(binding => binding.ParserGroups.Contains(parser)).ToArray();
+            Assert.Equal(256, bindings.Length);
+            Assert.Empty(bindings.Where(binding => !(bool)supported.Invoke(campaign, [binding])!).Select(static binding => binding.Name));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ArmorSidesAndLinksAndNullLocalsAnswerAsTheReference(bool global)
+    {
+        // Armor::getArmor and its links, a null BattleGame and Tile, Position arithmetic and an editable null local's random state and tag.
+        string Check(string call, int expected) => $"{call}; if neq value {expected}; return 1; end; ";
+        var code = "var ptr RuleArmor armor; var ptr RuleItem item; var ptr RuleItem expected; var ptr RuleResearch research; var int value; " +
+            "var ptr BattleGame battle; var ptr Tile tile; var ptre GeoscapeGame game; var ptre RandomState random; var Position at; " +
+            "rules.getRuleArmor armor \"PRICE_ARMOR\"; " +
+            Check("armor.getArmor value 0", 11) + Check("armor.getArmor value 2", 12) + Check("armor.getArmor value 6", 0) +
+            "armor.getCorpseGeoscape item; rules.getRuleItem expected \"PRICE_CACHE_B\"; if neq item expected; return 2; end; " +
+            "armor.getCorpseBattlescape item 1; rules.getRuleItem expected \"PRICE_CACHE_PLAIN\"; if neq item expected; return 3; end; " +
+            "armor.getCorpseBattlescape item 4; if neq item null; return 4; end; " +
+            "armor.getRequiredResearch research; research.getPoints value; if neq value 7; return 5; end; " +
+            "set value 9; battle.getTurn value; if neq value 0; return 6; end; battle.getTile tile 0 0 0; if neq tile null; return 7; end; " +
+            "set value 9; tile.getDistanceTile value tile; if neq value -1; return 8; end; " +
+            "game.getRandomState random; set value 100; random.randomChance value; if neq value 0; return 9; end; " +
+            "set at 1 2 3; at.addY 5; at.getY value; if neq value 7; return 10; end; " +
+            "set cost_current 4242; return cost_current;";
+        var armor = "armors:\n  - type: PRICE_ARMOR\n    size: 2\n    corpseBattle: [PRICE_CACHE_A, PRICE_CACHE_PLAIN, PRICE_CACHE_A, PRICE_CACHE_A]\n    corpseGeo: PRICE_CACHE_B\n" +
+            "    loftempsSet: [0, 0, 0, 0]\n    requires: PRICE_ARMOR_TOPIC\n    frontArmor: 11\n    sideArmor: 12\n" +
+            "research:\n  - name: PRICE_ARMOR_TOPIC\n    cost: 1\n    points: 7\n";
+        var row = PriceRows(Campaign(Load(global, code, armor))).Single(row => row.RuleId == "PRICE_CACHE_A");
+        Assert.Null(row.UnavailableReason);
+        Assert.Equal(4242, row.UnitCost);
     }
 
     [Theory]
@@ -77,7 +125,7 @@ public sealed class StrategicPriceInvocationTests
         Assert.Equal(baseline.UnitCost + 5, row.UnitCost);
     }
 
-    private static RuntimeContent Load(bool global, string code)
+    private static RuntimeContent Load(bool global, string code, string extra = "")
     {
         var script = $"    scripts:\n      buyCostItem: |\n        {code}\n";
         var rules = "items:\n" +
@@ -85,7 +133,7 @@ public sealed class StrategicPriceInvocationTests
             "  - type: PRICE_CACHE_B\n    costBuy: 10\n" + (global ? "" : script) +
             "  - type: PRICE_CACHE_PLAIN\n    costBuy: 10\n" +
             (global ? $"extended:\n  scripts:\n    buyCostItem:\n      - new: price-cache\n        offset: 1\n        code: |\n          {code}\n" : "");
-        return StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: rules);
+        return StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: rules + extra);
     }
 
     private static CampaignState Campaign(RuntimeContent content) =>

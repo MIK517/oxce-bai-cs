@@ -173,13 +173,13 @@ public sealed class StrategicRandomProductionSaleTests
     }
 
     [Fact]
-    public void AnUnsupportedPriceBindingRefusesTheSaleBeforeItsFirstChange()
+    public void APriceTheReferenceCrashesOnRefusesTheSaleBeforeItsFirstChange()
     {
-        var campaign = Campaign(Load("var ptr RuleArmor armor null; var int value; armor.getArmor value 0; return cost_current;"));
+        var campaign = Campaign(Load("var ptr RuleInventory hand; rules.getRuleInventoryRightHand hand; return cost_current;"));
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(
             new SellRandomProducedItems(before.Bases[0].Id, "SALE_PRODUCT", 0, "SALE_ITEM", 2)).Events));
-        Assert.Equal("Price script requires unsupported binding RuleArmor.getArmor.", blocked.Reason);
+        Assert.Equal("Price script requires missing inventory STR_RIGHT_HAND.", blocked.Reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 

@@ -95,14 +95,14 @@ internal interface IBattleHooks
 
     /// <summary>
     /// <c>ModScript::TryMeleeAttackItem</c> (<c>TileEngine::meleeAttackCalculate</c>, run on the weapon's rules): the success of a melee attack, which the default script
-    /// works out from the roll (0 to 99 drawn for it), the attacker's accuracy, the victim's dodge and its penalty for an attack from behind; a result above 0 hits.
+    /// works out from a roll of 0 to 99 it draws (the worker takes no roll, <c>TileEngine.cpp:5162-5167</c>), the attacker's accuracy, the victim's dodge and its penalty for an attack from behind; a result above 0 hits.
     /// <paramref name="arc"/> is the attacker's angle to the victim's facing (0 in front to 4 behind).
     /// </summary>
-    int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int arc, int defenseStrengthPenalty, int result) => result;
+    int TryMeleeAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int arc, int defenseStrengthPenalty, int result) => result;
 
     /// <summary>
     /// Whether the weapon's <c>tryMeleeAttackItem</c> (<paramref name="psi"/> false) or <c>tryPsiAttackItem</c> runs a script (the weapon's own or the global events around the default). The
-    /// default script draws the roll itself, so a battle that runs one asks first and draws no native roll: the hook then gets 0 for the roll and for the result, and its script draws from the
+    /// default script draws the roll itself, so a battle that runs one asks first and draws no native roll: the hook then gets 0 for the result, and its script draws from the
     /// <c>random</c> it is handed (the battle's stream, ADR 0045).
     /// </summary>
     bool HasItemAttackScript(BattleItem weapon, bool psi) => false;
@@ -115,7 +115,7 @@ internal interface IBattleHooks
     /// out from the attacker's psi accuracy, the roll (0 to 55 drawn for it), the victim's defence (30 plus its armor's psi defence) and the accuracy lost to the
     /// distance (<paramref name="distance"/> in voxels, <paramref name="distanceReduction"/> the weapon's psi accuracy range reduction); a result above 0 succeeds.
     /// </summary>
-    int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result) => result;
+    int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int distance, int distanceReduction, int result) => result;
 
     /// <summary><c>ModScript::TryPsiAttackUnit</c> (the victim's armor, run on the result of the item's script).</summary>
     int TryPsiAttackUnit(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int result) => result;

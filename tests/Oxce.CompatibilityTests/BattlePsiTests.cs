@@ -97,7 +97,7 @@ public sealed class BattlePsiTests
         arena.Battle.Random = new ScriptedDraws(40);
         Assert.Equal(7, arena.Battle.PsiAttackCalculate(Attack(arena, amp, BattleActionType.Panic), arena.Alien));
         // The accuracy bonus and the defence are read first; the item's script gets the default result, the unit's the item's.
-        Assert.Equal(["Accuracy 0", "PsiDefence 0", "item 30 30 40 80 5 35", "unit 7"], recorder.Calls);
+        Assert.Equal(["Accuracy 0", "PsiDefence 0", "item 30 30 80 5 35", "unit 7"], recorder.Calls);
         recorder = new Recorder { UnitResult = 0 };
         arena.Battle.Hooks = recorder;
         arena.Battle.Random = new ScriptedDraws(55);
@@ -112,9 +112,9 @@ public sealed class BattlePsiTests
 
         public int UnitResult { get; set; } = int.MinValue;
 
-        public int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int roll, int distance, int distanceReduction, int result)
+        public int TryPsiAttackItem(BattleState battle, in BattleAttack attack, BattleUnit victim, int attackStrength, int defenseStrength, int distance, int distanceReduction, int result)
         {
-            Calls.Add($"item {attackStrength} {defenseStrength} {roll} {distance} {distanceReduction} {result}");
+            Calls.Add($"item {attackStrength} {defenseStrength} {distance} {distanceReduction} {result}");
             return ItemResult == int.MinValue ? result : ItemResult;
         }
 

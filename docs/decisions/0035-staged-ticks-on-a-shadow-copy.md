@@ -114,17 +114,20 @@ named restrictions that a forecast cannot prove.
   `OverflowException` refuses the same way). The tick is refused with the reason, before it, with the campaign untouched and the
   random source put back, as for a staged refusal. A defect (any other exception) is not refused: the random source is put
   back and the exception reaches the host.
-- **Shared state.** A shadow shares the interceptions with the campaign and a promoted tick changes them (the five-second
-  level), so a capability that holds such state registers `PromotionGuard`: while it is in use the mark stays a refusal, as it
-  was before promotion. The world registers its interceptions. A slice that promotes ticks with an interception in use clones
-  them first. A tick that leaves something on the shadow that adoption cannot hand over registers `AdoptionGate`, which refuses
-  the tick after it ran; the world registers none since S15e. A dogfight a promoted tick started is bound to the shadow's world,
-  so the campaign rebinds it after adopting it (`registry.AfterAdoption`; `Dogfight.Rebind`), and the base-defense window,
+- **Shared state.** A capability whose state a shadow would share with the campaign and a promoted tick would change can
+  register `PromotionGuard`: while it is in use the mark stays a refusal, as it was before promotion. None registers one since the
+  branch 8 audit (X-H2): the world copies its open and pending interceptions to the shadow, each with its craft, one copy of each
+  UFO and its step view bound to the shadow (`CopyInterceptionsTo`), so a promoted tick plays with every dogfight minimized as the
+  reference's timer does (`GeoscapeState.cpp:778-786`), a refused one leaves the campaign's windows as they were, and adoption
+  copies the shadow's windows back bound to the campaign. A tick that leaves something on the shadow that adoption cannot hand over registers `AdoptionGate`, which refuses
+  the tick after it ran; the world registers none since S15e. The base-defense window,
   which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`CopyTransientTo` copies
   the window; the shadow's validation lets that one UFO have no destination). A mark found after a stage point of a tick that
   had none is a refusal, as before.
   Adoption gives the campaign its own copy of each base so the capabilities' restore does not rewrite the shadow's live craft
   destinations before the transient copy puts them back.
+  The test-only counter `CampaignState.PromotedTicks` (an `AsyncLocal`, so per test flow and no process-wide state) counts the
+  adopted ticks for `AssertTimePromoted`; the simulation increments it and reads nothing from it.
 - **Forecasts kept (S14).** The production stock, craft and staffing forecasts stay, with their refusals for what they bound
   exactly (ranges, identities, work), because a tick they prove is not marked and so skips the shadow copy: the plan row's
   "deleted" meant their unproven cases. Those 17 cases return one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick

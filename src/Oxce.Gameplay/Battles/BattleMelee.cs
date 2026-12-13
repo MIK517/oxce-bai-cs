@@ -61,7 +61,7 @@ internal sealed partial class BattleState
         var scripted = Hooks.HasItemAttackScript(weapon, psi: false);
         var roll = scripted ? 0 : Random.NextInclusive(0, 99);
         var result = scripted ? 0 : -roll + attackStrength - defenseStrength + defenseStrengthPenalty;
-        result = Hooks.TryMeleeAttackItem(this, attack, victim, attackStrength, defenseStrength, roll, arc, defenseStrengthPenalty, result);
+        result = Hooks.TryMeleeAttackItem(this, attack, victim, attackStrength, defenseStrength, arc, defenseStrengthPenalty, result);
         return Hooks.TryMeleeAttackUnit(this, attack, victim, attackStrength, defenseStrength, result);
     }
 
