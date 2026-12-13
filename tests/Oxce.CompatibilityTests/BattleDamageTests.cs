@@ -735,7 +735,7 @@ public sealed class BattleDamageTests
         bool Kept(string recovery)
         {
             var arena = Duel(alienExtra: $"    recovery: {{health: {recovery}}}\n");
-            Assert.Null(BattleState.ScriptRefusal(arena.Campaign.Content));
+            Assert.Null(BattleState.UnplayedOptionRefusal(arena.Campaign.Content));
             var (attack, _, _) = Shot(arena);
             arena.Alien.MurdererId = 77;
             arena.Battle.HitUnit(attack, arena.Alien, Front, 0, Plain, true);
