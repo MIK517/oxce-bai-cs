@@ -252,7 +252,7 @@ would. Rosigma's saves stopped at the month boundary until part 2.
   charged about 650,000 alien-base checks, its monthly scripts about 1,180,000 checks for site and base targeting and
   over 10,000,000 for the possible operation-base searches, and one month tick of `Early.sav` about 183,000,000 land
   work (each newborn replacement about 5,560,000). The production bounds are now 100,000,000 alien-base checks,
-  100,000,000 mission-script checks and 1,000,000,000 land work. They limit what the forecasts admit as a worst case
+  100,000,000 mission-script checks and 10,000,000,000 land work. They limit what the forecasts admit as a worst case
   (every land selection retried 100 times), not the work a tick does.
 - The fixture tests keep the calibrated bounds (1,000,000 and 10,000,000 for land) through a test-only seam,
   `CampaignWorld.FixtureWorkBoundsEverywhere`, set by the test assemblies; tests that load real mods set

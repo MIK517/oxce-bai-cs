@@ -10,9 +10,8 @@ recorded in [battle generation status](battle-generation-status.md). Branch 2 (`
 [battle movement status](battle-movement-status.md). Branch 5 (`claude/battle-combat`) is complete and merged (PR #82):
 [battle combat status](battle-combat-status.md). Branch 6 (`claude/battle-turns-ai`) is complete and merged (PR #83):
 [battle turns and AI status](battle-turns-ai-status.md). Branch 7 (`claude/battle-outcome`) is complete and merged (PR #84):
-[battle outcome status](battle-outcome-status.md). Branch 8 (`claude/battle-scripts-corpus`) has its slices done and
-closes the phase (S20, [Phase 7 status](phase-7-status.md)); its branch audit follows:
-[battle scripts and corpus status](battle-scripts-corpus-status.md).
+[battle outcome status](battle-outcome-status.md). Branch 8 (`claude/battle-scripts-corpus`) is complete and merged (PR #85):
+[battle scripts and corpus status](battle-scripts-corpus-status.md). Phase 7 is closed: [Phase 7 status](phase-7-status.md).
 
 ## Goal and scope
 

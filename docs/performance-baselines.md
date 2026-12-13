@@ -771,31 +771,6 @@ steps only, so it says little there. Paths of 11 to 14 steps on the 40x40 to 60x
 and about 0.7 to 1.1 s on the 8-level Rosigma maps in a Debug build; **the Rosigma figure is `RecalculateFov` called directly: the port does not run it on loading those battles (their visibility script is refused,
 branch 8), so it is a cost branch 8 will add, not one measured at a load.** For the other battles it runs once per load (`recalculateFOV`); a walk's own field of view is the sector around the unit. **But each `WalkUnit` and `MoveUnitUpDown` on a battle with terrain files also restores a trial copy of the battle first (`CampaignBattles.TrialRefusal`), and that restore rebuilds the map and runs a full lighting calculation and `RecalculateFov` again, so a walk command costs about one of these figures (11 to 255 ms on the 4-level maps in Debug) on top of the walk itself. The walk command's total was not measured.** A Release build was not measured. (S11 deleted that per-command copy; see the next section for the cost it had and what stays.)
 
-## Generated deployments at their first player turn (branch 8 S19e2, 2026-12-11)
-
-The same quantities as the table above, measured by `PrivateBattleDeploymentSaveTests.EachDeploymentsFirstTurnCostIsMeasured` on the eight deployments the port generates from the corpus campaigns (the UFO farm
-landing, the TFTD island and port terror sites, Rosigma's terror site and `customUfo` landing, the three base defenses), at the first player turn (briefing and inventory passed), run alone, Debug build,
-recorded in `artifacts/private-battle-acceptance-timings.json` under `deployment/<name>`. Microseconds except the field of view (ms). The first eight rows are the run of 2026-12-11 21:08, the S19f rows of 2026-12-12 (a heavier machine load) (the test fails when the artifact was not written by its own run).
-
-| Deployment | Map | Units | Path steps | QueryPath (us) | QueryReachable (us) | RecalculateFov (ms) | QueryLevel (us) |
-|---|---|---|---|---|---|---|---|
-| Rosigma base defense | 60x60x4 | 41 | 14 | 6,701 | 7,916 | 185.1 | 931 |
-| Rosigma `customUfo` landing | 40x40x9 | 27 | 13 | 2,343 | 3,707 | 241.9 | 315 |
-| Rosigma terror site | 60x60x8 | 44 | 12 | 2,988 | 4,366 | 301.4 | 552 |
-| TFTD base defense | 60x60x4 | 33 | 13 | 143 | 3,058 | 51.3 | 950 |
-| TFTD island terror site | 50x50x4 | 41 | 12 | 2,482 | 4,726 | 98.5 | 627 |
-| TFTD port terror site | 50x50x4 | 38 | 13 | 3,624 | 5,513 | 83.1 | 603 |
-| UFO base defense | 60x60x2 | 18 | 8 | 1,032 | 2,358 | 17.9 | 1,044 |
-| UFO farm landing | 40x40x4 | 12 | 12 | 3,070 | 4,964 | 41.4 | 479 |
-| TFTD alien base assault (S19f) | 60x60x4 | 44 | 12 | 2,397 | 5,233 | 131.1 | 559 |
-| TFTD sunk UFO landing (S19f) | 50x50x4 | 15 | 12 | 2,092 | 4,147 | 25.3 | 403 |
-| T'leth (S19f) | 60x60x2 | 28 | 6 | 66 | 3,232 | 39.0 | 1,086 |
-| UFO alien base assault (S19f) | 50x50x2 | 25 | 7 | 1,007 | 3,067 | 44.0 | 387 |
-| Cydonia (S19f) | 50x50x4 | 24 | 12 | 3,203 | 5,182 | 66.0 | 377 |
-
-None is above the corpus battles' figures by more than their map's size explains: the largest map (Rosigma's 60x60x8 terror site, 28,800 tiles) takes 0.30 s for a whole field of view, the Rosigma saves' own
-direct call 0.7 to 1.1 s above (those ran on a busier machine). The save and reload of these battles before the briefing and over their turns is the acceptance's (`PrivateBattleGenerationTests` plays the corpus campaigns' landings, terror sites and staged base attacks with a reload after each turn); the oracle tests load each deployment's first-turn save in the reference.
-
 ## Battle attack and explosion commands (branch 5 S11, 2026-11-15)
 
 Measured by the acceptance tests (`BattleAcceptanceCombat`, called from `PrivateBattleGenerationTests` after the first turn of each played battle and from `PrivateBattleSaveTests` on each loaded
@@ -942,3 +917,28 @@ battle and every corpus save. Run beside the other classes (in their own process
 suite's wall is its longest battle: Rosigma's `Early.sav` base defense (60x60x4, 31 AI units, 9 turns each played twice for the reload check, 920 s of AI turns alone).
 **The timings these classes record (the turn, attack, finish and script-family artifacts above) are measured with the other battles running beside them on
 the same machine**, which slows a turn by about 5% to 60% against a run of the class alone (Rosigma's `Middle.sav` landing 101 s to 160 s, the `_autobattle_.asav` save 208 s to 281 s, the `Early.sav` base defense 460 s to 577 s, the others 4% to 12%); their order of magnitude is what they say.
+
+## Generated deployments at their first player turn (branch 8 S19e2, 2026-12-11)
+
+The same quantities as the table of [battle movement queries and field of view](#battle-movement-queries-and-field-of-view-branch-4-s11-2026-11-08), measured by `PrivateBattleDeploymentSaveTests.EachDeploymentsFirstTurnCostIsMeasured` on the eight deployments the port generates from the corpus campaigns (the UFO farm
+landing, the TFTD island and port terror sites, Rosigma's terror site and `customUfo` landing, the three base defenses), at the first player turn (briefing and inventory passed), run alone, Debug build,
+recorded in `artifacts/private-battle-acceptance-timings.json` under `deployment/<name>`. Microseconds except the field of view (ms). The first eight rows are the run of 2026-12-11 21:08, the S19f rows of 2026-12-12 (a heavier machine load) (the test fails when the artifact was not written by its own run).
+
+| Deployment | Map | Units | Path steps | QueryPath (us) | QueryReachable (us) | RecalculateFov (ms) | QueryLevel (us) |
+|---|---|---|---|---|---|---|---|
+| Rosigma base defense | 60x60x4 | 41 | 14 | 6,701 | 7,916 | 185.1 | 931 |
+| Rosigma `customUfo` landing | 40x40x9 | 27 | 13 | 2,343 | 3,707 | 241.9 | 315 |
+| Rosigma terror site | 60x60x8 | 44 | 12 | 2,988 | 4,366 | 301.4 | 552 |
+| TFTD base defense | 60x60x4 | 33 | 13 | 143 | 3,058 | 51.3 | 950 |
+| TFTD island terror site | 50x50x4 | 41 | 12 | 2,482 | 4,726 | 98.5 | 627 |
+| TFTD port terror site | 50x50x4 | 38 | 13 | 3,624 | 5,513 | 83.1 | 603 |
+| UFO base defense | 60x60x2 | 18 | 8 | 1,032 | 2,358 | 17.9 | 1,044 |
+| UFO farm landing | 40x40x4 | 12 | 12 | 3,070 | 4,964 | 41.4 | 479 |
+| TFTD alien base assault (S19f) | 60x60x4 | 44 | 12 | 2,397 | 5,233 | 131.1 | 559 |
+| TFTD sunk UFO landing (S19f) | 50x50x4 | 15 | 12 | 2,092 | 4,147 | 25.3 | 403 |
+| T'leth (S19f) | 60x60x2 | 28 | 6 | 66 | 3,232 | 39.0 | 1,086 |
+| UFO alien base assault (S19f) | 50x50x2 | 25 | 7 | 1,007 | 3,067 | 44.0 | 387 |
+| Cydonia (S19f) | 50x50x4 | 24 | 12 | 3,203 | 5,182 | 66.0 | 377 |
+
+None is above the corpus battles' figures by more than their map's size explains: the largest map (Rosigma's 60x60x8 terror site, 28,800 tiles) takes 0.30 s for a whole field of view, the Rosigma saves' own
+direct call 0.7 to 1.1 s above (those ran on a busier machine). The save and reload of these battles before the briefing and over their turns is the acceptance's (`PrivateBattleGenerationTests` plays the corpus campaigns' landings, terror sites and staged base attacks with a reload after each turn); the oracle tests load each deployment's first-turn save in the reference.
