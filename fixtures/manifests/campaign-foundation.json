@@ -7,6 +7,7 @@
     "repository": "oxce-bai",
     "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
     "buildOptions": {
+      "capture": "none: no capture script; the probe is built and run by hand against the listed sources",
       "sources": "src/Mod/Mod.cpp; src/Savegame/SavedGame.cpp, GameTime.cpp, Country.cpp, Region.cpp, Base.cpp, BaseFacility.cpp",
       "probe": "fixtures/reference-probes/savegames/campaign_foundation_probe.cpp"
     }
