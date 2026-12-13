@@ -482,6 +482,20 @@ public sealed class BattleStartTests
         campaign.GetQuery<IBattleQuery>() is CampaignBattles battles ? battles.Battle! : throw new InvalidOperationException();
 
     [Fact]
+    public void AModWhosePromotionsDivideByZeroRefusesTheStartNotTheFinish()
+    {
+        // Audit BA3: the debriefing's promotions divide by soldiersPerSergeant; with automatic promotions the start refuses,
+        // so a won battle never meets a finish it cannot run.
+        var (campaign, _) = Requested(Rules + "\nsoldiersPerSergeant: 0\n");
+        var before = campaign.Capture();
+        Assert.Equal("The mod's soldiersPerSergeant is zero, and the promotions divide by it.", Refusal(campaign, new StartBattle()));
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        var (unpromoted, _) = Requested(Rules + "\nsoldiersPerSergeant: 0\n",
+            adjust: static snapshot => snapshot with { Options = snapshot.Options with { AutomaticPromotions = false } });
+        Started(unpromoted);
+    }
+
+    [Fact]
     public void StartBattleGeneratesTheMapConsumesTheRequestAndHoldsTheCampaign()
     {
         var (campaign, request) = Requested(Rules);

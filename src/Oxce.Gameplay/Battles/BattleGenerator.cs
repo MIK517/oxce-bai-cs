@@ -16,9 +16,12 @@ namespace Oxce.Gameplay.Battles;
 internal static class BattleGenerator
 {
 
-    /// <summary>Why no battle can be generated from the request, or null.</summary>
+    /// <summary>
+    /// Why no battle can be generated from the request, or null. A debriefing check that depends only on the content
+    /// and the options refuses here too, so a won battle is never left with a finish it cannot run (audit BA3).
+    /// </summary>
     public static CampaignReason? Refusal(CampaignState campaign, CampaignDeploymentRequest request) =>
-        Deployment(campaign, request) is null ? BattleHostReasons.NoBattleDeployment : null;
+        Deployment(campaign, request) is null ? BattleHostReasons.NoBattleDeployment : BattleDebriefing.PromotionRulesReason(campaign);
 
     public static BattleState Generate(CampaignState campaign, CampaignDeploymentRequest request, BattleTerrainLoader loader, IBattleCampaignLink? link = null)
     {

@@ -33,8 +33,13 @@ internal sealed partial class BattleDebriefing
     /// <summary>Some soldiers were promoted by the debriefing (<c>_promotions</c>: the promotions window shows).</summary>
     public bool Promotions { get; private set; }
 
-    /// <summary>What the promotions need that the mod can leave at zero: a division by it (<c>handlePromotions</c>) would end the reference.</summary>
-    private static CampaignReason? PromotionRulesReason(CampaignState campaign)
+    /// <summary>
+    /// What the promotions need that the mod can leave at zero: a division by it (<c>handlePromotions</c>) would end the reference.
+    /// It depends only on the content and the options, which cannot change during a battle (audit BA4), so
+    /// <see cref="BattleGenerator.Refusal"/> refuses the start with it (audit BA3) and the debriefing's check is left for a
+    /// battle loaded from a save.
+    /// </summary>
+    internal static CampaignReason? PromotionRulesReason(CampaignState campaign)
     {
         if (!campaign.Options.AutomaticPromotions) return null;
         var settings = campaign.Content.RuntimeRules.Campaign.Debriefing;

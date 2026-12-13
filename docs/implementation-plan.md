@@ -421,8 +421,8 @@ Phase 7 is closed and merged (PR #85; [Phase 7 status](phase-7-status.md)). The
 
 1. The audit's housekeeping branch (documentation drift, the compatibility matrices, a strict refusal inventory, the
    local verify; done on `claude/audit-housekeeping`, see the audit's progress) and its correctness fixes (the
-   two tests that failed in the staging mode are fixed; next a refused battle finish, the campaign's fault model and the host's
-   exception boundary).
+   two staging-mode failures, a refused battle finish, query faults, the campaign's fault model and the host's
+   exception boundary; done on the same branch).
 2. The measurements the audit asks for before deciding the forecasts' future (Rosigma's one-day speed with promotion,
    startup and memory, the forecasts' peak work).
 3. The Phase 8 planning slice (`docs/phase-8-plan.md`) with the audit's decisions as ADRs: the forecasts, the

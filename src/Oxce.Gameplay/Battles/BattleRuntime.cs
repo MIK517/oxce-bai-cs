@@ -210,7 +210,7 @@ internal sealed class BattleRuntime
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
-            Fault = $"{failure.GetType().Name}: {failure.Message}";
+            FaultWith(failure);
             Events.Clear();
             return Blocked(BattleHostReasons.Faulted);
         }
@@ -220,6 +220,12 @@ internal sealed class BattleRuntime
             State.EndCommand();
         }
     }
+
+    /// <summary>
+    /// Stops the battle after an internal error (ADR 0038): every later command is refused and the save with it. A query
+    /// that runs the rules (the aim's sight runs the visibility scripts, audit BA10) faults through here too.
+    /// </summary>
+    internal void FaultWith(Exception failure) => Fault ??= $"{failure.GetType().Name}: {failure.Message}";
 
     internal static CampaignCommandResult Blocked(CampaignReason reason) => new([CampaignActionBlocked.From(reason)]);
 

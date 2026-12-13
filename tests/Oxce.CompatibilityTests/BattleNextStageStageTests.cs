@@ -233,23 +233,25 @@ public sealed class BattleNextStageStageTests
     }
 
     [Fact]
-    public void TheTrialAnswersARefusalForAStateThePortCannotCarryNotACrash()
+    public void TheTrialLetsAPortFailureEscapeToTheBattlesFaultPath()
     {
         var arena = Areas();
-        // A failure the port raises as an exception of its own (here the terrain files) is a named refusal, not a crash of the finish command.
+        // A failure the port raises as an exception of its own (here the terrain files) is a defect: the trial does not
+        // turn it into a generation refusal, so the command guard faults the battle (audit BA3, ADR 0038).
         var campaign = arena.Campaign;
         var real = campaign.BattleTerrainFiles!;
+        var stream = campaign.Random.State;
         campaign.BattleTerrainFiles = new BrokenFiles();
         try
         {
-            var refusal = BattleNextStage.Trial(campaign, arena.Battle, Stage);
-            Assert.Equal("battle.generation-failed", refusal!.Code);
-            Assert.Contains("broken", refusal.Text, StringComparison.Ordinal);
+            var failure = Assert.Throws<InvalidOperationException>(() => BattleNextStage.Trial(campaign, arena.Battle, Stage));
+            Assert.Equal("broken terrain files", failure.Message);
         }
         finally
         {
             campaign.BattleTerrainFiles = real;
         }
+        Assert.Equal(stream, campaign.Random.State);
     }
 
     private sealed class BrokenFiles : IBattleTerrainFiles

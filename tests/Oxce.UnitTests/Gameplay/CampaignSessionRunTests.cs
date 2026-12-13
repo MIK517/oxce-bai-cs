@@ -325,6 +325,64 @@ public sealed class CampaignSessionRunTests
         Assert.True(run.TryTake(out _));
     }
 
+    private sealed class FundingHost : ICampaignQueryProvider, ICampaignFundingQuery
+    {
+        public IReadOnlyList<CampaignCountryFunding> QueryFunding() => [new("STR_USA", 600, 0)];
+
+        public TQuery? GetQuery<TQuery>() where TQuery : class => this as TQuery;
+    }
+
+    /// <summary>
+    /// Audit UI7: a typed query a client cached at attach refuses at once while a worker holds the command, instead of
+    /// waiting for the campaign's lock on the frame thread, and answers again once the run is completed.
+    /// </summary>
+    [Fact]
+    public void ACachedTypedQueryRefusesWhileTheWorkerRunsAndAnswersAfterwards()
+    {
+        using var release = new ManualResetEventSlim(false);
+        var target = new Target
+        {
+            OnExecute = _ =>
+            {
+                if (!release.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("the test never released the worker");
+                return new([new UfoContactLost(7)]);
+            },
+        };
+        var session = new CampaignSession(target, new NoQueries()) { Scheduler = new ThreadSessionScheduler() };
+        session.UseCampaign(new FundingHost());
+        using var one = session.Attach(First);
+        var funding = one.GetQuery<ICampaignFundingQuery>()!;
+        Assert.Equal(600, Assert.Single(funding.QueryFunding()).Funding);
+        try
+        {
+            one.Submit(new Background());
+            var refused = Assert.Throws<InvalidOperationException>(() => funding.QueryFunding());
+            Assert.StartsWith(SessionReasons.CommandRunning, refused.Message, StringComparison.Ordinal);
+        }
+        finally { release.Set(); }
+        Assert.Null(session.WaitForRun());
+        Assert.Equal(600, Assert.Single(funding.QueryFunding()).Funding);
+    }
+
+    /// <summary>Audit UI7: a session bound to its frame thread refuses a pump or a submit from any other thread.</summary>
+    [Fact]
+    public void ASessionBoundToItsFrameThreadRefusesAPumpOrSubmitFromAnotherThread()
+    {
+        var session = new CampaignSession(new Target(), new NoQueries());
+        using var one = session.Attach(First);
+        session.BindFrameThread();
+        Assert.True(one.Submit(new Plain()).TryTake(out _));
+        // A thread of its own: a pool thread could be the test's own thread.
+        (Exception? Pump, Exception? Submit) other = default;
+        var thread = new Thread(() => other = (
+            Record.Exception(() => session.Pump(TimeSpan.FromMilliseconds(16))),
+            Record.Exception(() => one.Submit(new Plain()))));
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+        Assert.Equal("Pumping the session runs on the host's frame thread only.", Assert.IsType<InvalidOperationException>(other.Pump).Message);
+        Assert.Equal("Submitting a command runs on the host's frame thread only.", Assert.IsType<InvalidOperationException>(other.Submit).Message);
+    }
+
     private static readonly AsyncLocal<string?> Switch = new();
 
     [Fact]

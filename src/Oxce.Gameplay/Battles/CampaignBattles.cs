@@ -560,36 +560,53 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     }
 
     public BattleSelectionView? QuerySelection(BattleViewer viewer) =>
-        campaign.Read(() => _battle?.SelectionView(viewer));
+        ReadBattle(battle => battle.SelectionView(viewer));
 
-    public BattleLevelView? QueryLevel(BattleViewer viewer, int level) => campaign.Read(() => _battle?.LevelView(viewer, level));
+    public BattleLevelView? QueryLevel(BattleViewer viewer, int level) => ReadBattle(battle => battle.LevelView(viewer, level));
 
     public BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.UnitInfo(viewer, unitId));
+        ReadBattle(battle => battle.UnitInfo(viewer, unitId));
 
     public BattleLegalActions? QueryLegalActions(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.LegalActions(viewer, unitId));
+        ReadBattle(battle => battle.LegalActions(viewer, unitId));
 
     public BattlePathView? QueryPath(BattleViewer viewer, int unitId, BattlePosition target, BattleMoveType move) =>
-        campaign.Read(() => _battle?.PathView(viewer, unitId, target, move));
+        ReadBattle(battle => battle.PathView(viewer, unitId, target, move));
 
     public BattleReachableView? QueryReachable(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.ReachableView(viewer, unitId));
+        ReadBattle(battle => battle.ReachableView(viewer, unitId));
 
     public BattleAimMenuView? QueryAimMenu(BattleViewer viewer, int unitId, int itemId) =>
-        campaign.Read(() => _battle?.AimMenu(ResearchGate(), viewer, unitId, itemId));
+        ReadBattle(battle => battle.AimMenu(ResearchGate(), viewer, unitId, itemId));
 
     public BattleSkillMenuView? QuerySkillMenu(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.SkillMenu(viewer, unitId));
+        ReadBattle(battle => battle.SkillMenu(viewer, unitId));
 
     public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
-        campaign.Read(() => _battle?.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
+        ReadBattle(battle => battle.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
+
+    /// <summary>
+    /// A view of the battle, or null with none. The views run the rules (the aim's sight runs the visibility scripts):
+    /// an exception there is a defect like one in a command, so it faults the battle instead of reaching the client
+    /// (audit BA10, ADR 0038), and the view is null. As for the campaign's commands, an <see cref="ArgumentException"/> does not fault.
+    /// </summary>
+    private T? ReadBattle<T>(Func<BattleState, T?> read) where T : class => campaign.Read(() =>
+    {
+        if (_battle is not { } battle) return null;
+        try { return read(battle); }
+        // An ArgumentException is the caller's argument (an unknown viewer), refused before the rules run: it reaches the caller.
+        catch (Exception failure) when (failure is not (OutOfMemoryException or ArgumentException) && _runtime is { } runtime)
+        {
+            runtime.FaultWith(failure);
+            return null;
+        }
+    });
 
     /// <summary>What the battle asks of the saved game about research (<c>isResearched</c>, true in the debug mode).</summary>
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;
 
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
-        campaign.Read(() => _battle?.InventoryView(viewer, unitId));
+        ReadBattle(battle => battle.InventoryView(viewer, unitId));
 
     public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => campaign.Read(() =>
     {

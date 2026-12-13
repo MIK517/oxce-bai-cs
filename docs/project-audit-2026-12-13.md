@@ -541,4 +541,31 @@ Both open the correctness step (step 2), and both are fixed on this branch:
   sentence is gone from the inventory (invariant 133, 1,105 in all) and ADR 0045 notes the change.
   `StrategicRetaliationGenerationTests` reached the same sentence and expects the new one.
 
-Left for later steps: the rest of step 2 (BA3, ST7, BA10, UI7) and steps 3 to 6.
+The rest of step 2, also on this branch:
+
+- **BA3:** `BattleGenerator.Refusal` refuses the start with the debriefing's promotion check (a zero soldiers per
+  sergeant, captain or colonel with automatic promotions), which depends only on the content and the options that
+  cannot change during a battle (BA4). The debriefing's check stays for a battle loaded from a save. The next stage
+  no longer turns `InvalidOperationException`, `ArgumentException`, `KeyNotFoundException`, `InvalidDataException`
+  and `IndexOutOfRangeException` into `battle.generation-failed`: they fault the battle through the command guard;
+  only `MapGenerationException` (where the reference throws) is still a refusal. The two tests of the old contract
+  now expect the fault. Not moved: the deployment's event weight sum and the other debriefing checks that read the
+  campaign at the finish.
+- **BA10:** the battle's views go through `CampaignBattles.ReadBattle`, which (except for an `ArgumentException`, the caller's argument) faults the battle
+  (`BattleRuntime.FaultWith`) and answers null when a view throws. Test: a visibility script past the step bound,
+  reached through `QueryAim`'s no-line-of-sight penalty.
+- **ST7:** `CampaignState.ExecuteCore` faults the campaign when a command throws anything but an
+  `ArgumentException` (the caller's argument, refused before any change); the exception still reaches the caller.
+  A faulted campaign refuses every command and the save (`SaveRefusal`), and `QueryFault` names why. The dogfight
+  pump and the geoscape still catch and show the exception; the next step or action is then refused with the
+  fault, and nothing can be saved. ADR 0038 records the campaign's model.
+- **UI7:** a `SessionHandle`'s typed interface queries are `SessionQueryProxy` objects that refuse every call while
+  the session is busy, so a cached query fails at once instead of stalling the frame during an AI turn;
+  `CampaignSession.BindFrameThread` (bound by the SDL host) makes `Pump` and `Submit` throw from any other thread;
+  `host.Run()` is wrapped so an escaped exception writes `crash-<UTC>.log` in the user folder
+  (`HostCrashReport`), prints it and skips the save; the exit prints a line while it waits for a running AI turn.
+
+Verify of the step 2 fixes (2026-12-13, Release with the server GC): `python tools/verify-local.py --fail-on-skip`
+passed in 2,006 s: 1,051 unit tests, 6,327 compatibility tests and 86 private corpus tests, none skipped.
+
+Left for later steps: steps 3 to 6.

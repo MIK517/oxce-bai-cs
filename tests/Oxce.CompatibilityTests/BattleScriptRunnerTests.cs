@@ -104,6 +104,28 @@ public sealed class BattleScriptRunnerTests
         Assert.Equal(BattleHostReasons.Faulted.Text, arena.Campaign.QuerySaveRefusal());
     }
 
+    [Fact]
+    public void AScriptThatPassesTheStepBoundInTheAimQueryFaultsTheBattleInsteadOfReachingTheClient()
+    {
+        // Audit BA10: the aim's accuracy asks the sight whether the target is seen (a no-line-of-sight penalty), which runs the
+        // observer's visibility script. Its failure is a defect like one in a command: the query answers null and the battle faults.
+        const string Loop = "var int on; observer_unit.getTag on Tag.UNIT_TAG; if gt on 0; loop var i 1000000; add current_visibility 1; end; end; " + Done;
+        var (arena, gun, _) = BattleLineOfFireTests.Armed(gun: "noLOSAccuracyPenalty: 50",
+            soldierExtra: "    scripts:\n      visibilityUnit: |\n        " + Loop + "\n",
+            more: static rules => rules + "\nextended:\n  tags:\n    BattleUnit: {UNIT_TAG: int}\n");
+        var tags = arena.Campaign.Content.Tags;
+        arena.Soldier.ScriptValues = new ScriptValueState(tags, tags.Types.Single(static type => type.Name == "BattleUnit").Id);
+        arena.Soldier.ScriptValues.Set("Tag.UNIT_TAG", 1);
+        var target = arena.Alien.Position!.Value;
+        arena.Map.SetDiscovered(arena.Map.TileIndex(target), BattleTilePart.Floor, true, BattleFaction.Player);
+        var queries = arena.Campaign.GetQuery<IBattleViewQuery>()!;
+
+        Assert.Null(queries.QueryAim(BattleViewer.LocalPlayer, arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, target));
+        Assert.Contains("The visibilityUnit script failed:", BattleRuntimeOf(arena.Campaign).Fault, StringComparison.Ordinal);
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(arena.Campaign.Execute(new SelectUnit(arena.Soldier.Id)).Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.Equal(BattleHostReasons.Faulted.Text, arena.Campaign.QuerySaveRefusal());
+    }
+
     private static BattleRuntime BattleRuntimeOf(CampaignState campaign) =>
         campaign.GetQuery<IBattleQuery>() is CampaignBattles { Runtime: { } runtime } ? runtime : throw new InvalidOperationException();
 

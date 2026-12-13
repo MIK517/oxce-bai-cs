@@ -54,6 +54,22 @@ public sealed class CampaignSession
 
     internal void ThrowIfBusyUnlocked() => ThrowIfBusy();
 
+    private int _frameThread;
+
+    /// <summary>
+    /// Binds <see cref="Pump"/> and <see cref="SessionHandle.Submit"/> to the calling thread, the host's frame thread: a call
+    /// from any other thread then throws instead of racing the frame (audit UI7). A host loop binds it once; a session left
+    /// unbound (tests that call from several threads on purpose) checks nothing.
+    /// </summary>
+    public void BindFrameThread() => Volatile.Write(ref _frameThread, Environment.CurrentManagedThreadId);
+
+    private void ThrowIfOffFrameThread(string action)
+    {
+        var bound = Volatile.Read(ref _frameThread);
+        if (bound != 0 && bound != Environment.CurrentManagedThreadId)
+            throw new InvalidOperationException($"{action} runs on the host's frame thread only.");
+    }
+
     private void ThrowIfBusy()
     {
         if (_busy) throw new InvalidOperationException(SessionReasons.CommandRunning + ": " + SessionReasons.Running().Text);
@@ -206,6 +222,7 @@ public sealed class CampaignSession
     internal SessionRun Submit(Attachment sender, ICampaignCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        ThrowIfOffFrameThread("Submitting a command");
         if (_busy) return SessionRun.Answered(Refuse(SessionReasons.Running()), command);
         lock (_gate)
         {
@@ -386,6 +403,7 @@ public sealed class CampaignSession
     public void Pump(TimeSpan elapsed)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
+        ThrowIfOffFrameThread("Pumping the session");
         lock (_gate)
         {
             if (_dispatching)
@@ -630,10 +648,15 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
     /// A typed host query (the strategic ones), or null when the session has none. Nothing that commands or chooses a viewer is
     /// handed out: the campaign, command targets and the battle's host queries (<see cref="Battle"/> is the player's own) are null.
     /// </summary>
+    /// <remarks>
+    /// The campaign's queries take its transaction lock, which the worker holds for a whole AI turn (ADR 0043): an interface
+    /// query is handed out behind a proxy that refuses every call while the session is busy, as <see cref="QueryOverview"/>
+    /// does, so a client that reads it then fails at once instead of stalling its frame (audit UI7).
+    /// </remarks>
     public TQuery? GetQuery<TQuery>() where TQuery : class =>
         _session.GetQuery<TQuery>() is { } query and not (CampaignState or ICampaignCommandTarget or IActorCommandTarget
             or IBattleControllerQuery or IBattleEventAudience or IBattleQuery or IBattleViewQuery or IBattleInventoryQuery or IBattleBriefingQuery)
-            ? query
+            ? typeof(TQuery).IsInterface ? SessionQueryProxy<TQuery>.Create(_session, query) : query
             : null;
 
     public CampaignOverview QueryOverview()

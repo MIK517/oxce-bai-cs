@@ -321,6 +321,7 @@ NOT_REASONS = {
     "Preserving optional state for unavailable managed extension '{record.ExtensionId}'.",  # EXT0010, a warning; the load goes on
     "{what} '{name}' is not a {owner} tag of the mods; it is left out.",  # a skipped battle save tag; the load goes on
     'Unit {owner} owns more than {SpecialWeaponSlots} special built-in items; item {item.Id} ({item.ItemType}) keeps its owner but takes no slot.',  # a restore note
+    'No save was written on this exit.',  # a line of the host's crash report (audit UI7)
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit
@@ -370,6 +371,10 @@ OVERRIDES_TAIL = {
     'A battle is in progress; the campaign continues after its debriefing.': 'hold',
     'A confirmed landing waits for its battle to start.': 'hold',
     'The battle stopped after an internal error and refuses further commands; load the last save.': 'hold',
+    # The campaign's fault holds it the same way (audit ST7).
+    'The campaign stopped after an internal error ({failure.GetType().Name}: {failure.Message}) and refuses further commands; load the last save.': 'hold',
+    # The host binds the session to its frame thread (audit UI7): a call from another thread is a caller defect.
+    "{action} runs on the host's frame thread only.": 'invariant',
     # Caller invariants of the battle: a state list that ends, a trial copy with its runtime, a command that refuses before it
     # changes anything, a walk that ends, the rules the runtime binds, units the caller took from the battle.
     'A battle state did not finish.': 'invariant',
