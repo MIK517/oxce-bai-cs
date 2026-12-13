@@ -2,7 +2,7 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
-/// <summary>Ordered determineAlienMissions caller. Integrated campaign month progression remains guarded.</summary>
+/// <summary>Ordered determineAlienMissions caller, run by the month (Phase 6 branch 6).</summary>
 internal interface ICampaignWorldScheduling
 {
     CampaignCommandResult Schedule();
