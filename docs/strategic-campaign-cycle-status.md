@@ -556,7 +556,7 @@ SDL3 smoke (`tools/run-sdl-smoke.ps1`) passes.
 
 The closure is published in [Phase 6 status](phase-6-status.md). `tools/generate-refusal-inventory.py` lists 810
 reason sentences from `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions` by class
-([refusal inventory](phase-6-refusal-inventory.md); `--check` keeps it current). R4–R6 stay named restrictions,
+([refusal inventory](refusal-inventory.md); `--check` keeps it current). R4–R6 stay named restrictions,
 assigned to Phase 7 in the [implementation plan](implementation-plan.md#phase-7--playable-battlescape-vertical-slice);
 none of the 19 staged saves reaches one. The rule, save, binding and option matrices are the
 [Phase 6 ownership ledger](phase-6-ownership.md), whose branch 6 rows each name their slice and evidence.

@@ -5,7 +5,7 @@ and the battlescape from the deployment request to the debriefing ([Phase 7 stat
 names a Phase 6 or Phase 7 owner: a tick the forecasts cannot prove is marked and runs on a shadow copy
 ([ADR 0035](../decisions/0035-staged-ticks-on-a-shadow-copy.md), "Promotion"), the cases the reference itself
 mishandles are decided refusals ([ADR 0045](../decisions/0045-battle-script-intentional-differences.md)), and every
-remaining sentence has its class in the [refusal inventory](../phase-6-refusal-inventory.md). What is left belongs to
+remaining sentence has its class in the [refusal inventory](../refusal-inventory.md). What is left belongs to
 Phase 8 ([Phase 7 status](../phase-7-status.md#what-phase-8-inherits), "What Phase 8 inherits"). Subsystem evidence is
 in the [logistics](../strategic-logistics-status.md), [research and production](../strategic-research-production-status.md),
 [world operations](../strategic-world-operations-status.md), [interception](../strategic-interception-status.md) and
