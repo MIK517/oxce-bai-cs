@@ -27,7 +27,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private readonly object _transactionGate = new();
     private readonly CampaignHandlerTable _handlers;
     private ScriptValueState? _scriptValues;
-    private IReadOnlyList<CampaignRestriction> _restrictions = [];
     private HashSet<string> _completedResearch = new(StringComparer.Ordinal);
     private Dictionary<string, int> _researchRuleStatus = new(StringComparer.Ordinal);
     private Dictionary<string, int> _manufactureRuleStatus = new(StringComparer.Ordinal);
@@ -156,8 +155,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private CampaignCommandResult ExecuteCore(ICampaignCommand command)
     {
         if (_faulted is { } faulted) return new CampaignCommandResult([new CampaignActionBlocked(faulted)]);
-        var restriction = _restrictions.FirstOrDefault(r => r.BaseId is null && r.BlocksLogistics && r.BlocksTime);
-        if (restriction is not null) return new CampaignCommandResult([new CampaignActionBlocked(restriction.Feature)]);
         if (Ending != 0) return new CampaignCommandResult([new CampaignActionBlocked("This campaign has ended.")]);
         if (!_handlers.TryGetCommand(command.GetType(), out var handler))
         {
@@ -281,8 +278,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     _ => t.RuleId,
                 }), t.Quantity, t.Hours));
             return new(baseId, UsedStores(state), AvailableStores(state), UsedQuarters(state), AvailableQuarters(state),
-                CampaignSnapshot.ReadOnly(items), CampaignSnapshot.ReadOnly(transfers))
-            { CapacityLimitation = MissingCraftInventory(state) };
+                CampaignSnapshot.ReadOnly(items), CampaignSnapshot.ReadOnly(transfers));
         }
     }
 
@@ -305,7 +301,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             CampaignSnapshot.ReadOnly(_bases.Select(CaptureBase)),
             CampaignSnapshot.ReadOnly(_scriptValues?.Capture() ?? []))
     {
-        Restrictions = CampaignSnapshot.ReadOnly(_restrictions),
         DeadSoldiers = CampaignSnapshot.ReadOnly(_deadSoldiers),
         DebugMode = _debugMode,
         Warned = Warned,
@@ -442,7 +437,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 _battleTerrainFiles = battleTerrainFiles,
                 // Set before the handlers restore the saved battle, which plays with them (BattleOptions.For).
                 UserOptions = userOptions,
-                _restrictions = CampaignSnapshot.ReadOnly(snapshot.Restrictions),
                 _debugMode = snapshot.DebugMode,
                 Warned = snapshot.Warned,
                 TogglePersonalLight = snapshot.TogglePersonalLight,
@@ -704,12 +698,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         registry.Operation<ICampaignInitialWorldCalendar>(this);
         registry.Command<AdvanceCampaignTime>(Advance);
         registry.Command<PlaceStartingBase>(Place);
-        registry.Preflight(CampaignPreflightOrder.Restrictions, "restrictions", (_, _) =>
-        {
-            foreach (var restriction in _restrictions)
-                if (restriction.BlocksTime) return restriction.Feature;
-            return null;
-        });
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthCalendar, "months passed",
             _ => MonthsPassed++);
         registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayCalendar, "days passed",
@@ -732,9 +720,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         target.Longitude = command.Longitude;
         target.Latitude = command.Latitude;
         for (var index = 0; index < target.Crafts.Count; index++)
-            if (target.Crafts[index].Logistics is { } state)
-                target.Crafts[index] = target.Crafts[index] with
-                { Logistics = state with { Longitude = command.Longitude, Latitude = command.Latitude } };
+            target.Crafts[index] = target.Crafts[index] with
+            { Logistics = target.Crafts[index].Logistics with { Longitude = command.Longitude, Latitude = command.Latitude } };
         _quotes.Clear();
         return new CampaignCommandResult(
             [new StartingBasePlaced(command.BaseIndex, command.Name, command.Longitude, command.Latitude)]);
@@ -1162,7 +1149,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     {
         public ScriptValueState? ScriptValues { get; init; }
         public string PreservationKey { get; init; } = string.Empty;
-        public CraftLogisticsState? Logistics { get; init; }
+        public required CraftLogisticsState Logistics { get; init; }
     }
 
     internal sealed record SoldierState(RuleHandle<SoldierRuleFamily> Rule, int Id)

@@ -529,7 +529,7 @@ public sealed class BattleCombatGroundworkTests
         var rules = Replaced(Rules, GunText, "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP, AMP]\n    weight: 1");
         var (campaign, _) = Requested(rules, "UFO_SUITED");
         Started(campaign);
-        Assert.Null(BattleState.ScriptRefusal(campaign.Content));
+        Assert.Null(BattleState.UnplayedOptionRefusal(campaign.Content));
         campaign.Execute(new BeginBriefing("T", "C"));
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
     }

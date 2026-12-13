@@ -136,11 +136,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // A battle whose end was recorded (an end check, an abort, the first turn's close or the aliens' crash in the briefing) takes no more commands until the
             // debriefing (FinishBattle) retires this.
             if (command is IBattleCommand && _battle.PendingOutcome is not null && command is not FinishBattle) return Blocked(BattleFlowReasons.OutcomePending);
-            // FinishBattle consumes the outcome: the battle's script gates below are for a battle that goes on.
+            // FinishBattle consumes the outcome: the options gate below is for a battle that goes on.
             if (command is FinishBattle) return null;
             if (_battle is not { Phase: BattlePhase.InProgress }) return null;
-            // A visibility script that calls a binding the script host lacks is refused.
-            if (command is IBattleCommand && BattleState.ScriptRefusal(campaign.Content, _battle.Options) is { } refusal) return Blocked(refusal);
+            // An option the battle does not play (autoCombat on, or a fixed option at a value the rules do not model) refuses every battle command.
+            if (command is IBattleCommand && BattleState.UnplayedOptionRefusal(campaign.Content, _battle.Options) is { } refusal) return Blocked(refusal);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
@@ -236,13 +236,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// Runs the panics a loaded save holds (<see cref="BattleState.PanicsPending"/>) as a command of the runtime, so a failure faults the battle and the step ends as a
-    /// command's does. Left pending when a refusal (a script the battle cannot run, a line-of-fire data fault) is
+    /// command's does. Left pending when a refusal (an option the battle does not play, a line-of-fire data fault) is
     /// there: every command is refused then, so the battle holds still.
     /// </summary>
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (BattleState.ScriptRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
+        if (BattleState.UnplayedOptionRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {

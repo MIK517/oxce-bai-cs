@@ -75,7 +75,7 @@ internal sealed partial class CampaignWorld
         {
             var member = members[position];
             var craft = member.Owner.Crafts[member.Index];
-            var state = craft.Logistics!;
+            var state = craft.Logistics;
             var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
             CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, campaign.Content.RuntimeRules, out var speed);
             // ConfirmDestinationState cancels auto-patrol for craft that can use it.

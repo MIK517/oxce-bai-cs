@@ -67,7 +67,7 @@ public sealed partial class CampaignState
             return new([new CampaignPersonnelChanged(owner.Id, command.SoldierId)]);
         }
         var craft = CraftById(owner, command.CraftId, command.CraftRuleId);
-        if (craft is null || craft.Logistics is null) return Blocked("Craft was not found or is unresolved.");
+        if (craft is null) return Blocked("Craft was not found or is unresolved.");
         var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
         var armor = _content.RuntimeRules.Armors.GetRequiredValue(personal.Armor);
         var crew = Crew(owner, command.CraftRuleId, command.CraftId).Where(s => s.Id != command.SoldierId).ToArray();
@@ -114,7 +114,7 @@ public sealed partial class CampaignState
         if (personal.CraftType.Length != 0)
         {
             var craft = CraftById(owner, personal.CraftId, personal.CraftType);
-            if (craft?.Logistics is null || !CanChangeAssignedArmor(owner, craft, command.SoldierId, previous, next))
+            if (craft is null || !CanChangeAssignedArmor(owner, craft, command.SoldierId, previous, next))
                 return Blocked("STR_NOT_ENOUGH_CRAFT_SPACE");
         }
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
@@ -155,7 +155,7 @@ public sealed partial class CampaignState
         var otherCrew = crew.Where(s => s.Id != soldierId).ToArray();
         var occupied = crew.Sum(s => _content.RuntimeRules.Armors[
             _content.RuntimeRules.Armors.GetRequired(s.Personal!.Armor)].Value.SpaceOccupied);
-        var vehicleSpace = craft.Logistics!.Vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
+        var vehicleSpace = craft.Logistics.Vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
             _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.SpaceOccupied);
         if (!CraftLogistics.TryEffectiveUnitCapacities(rule, craft.Logistics.Weapons, _content.RuntimeRules, out var effective))
             return false;
@@ -177,7 +177,8 @@ public sealed partial class CampaignState
     {
         var owner = FindBase(command.BaseId);
         var index = CraftIndex(owner, command.CraftId, command.CraftRuleId);
-        if (index < 0 || owner.Crafts[index].Logistics is not { } logistics) return Blocked("Craft was not found or is unresolved.");
+        if (index < 0) return Blocked("Craft was not found or is unresolved.");
+        var logistics = owner.Crafts[index].Logistics;
         if ((uint)command.Slot >= (uint)logistics.Weapons.Count) return Blocked("Craft weapon slot is outside its range.");
         var craftRule = _content.RuntimeRules.Crafts[owner.Crafts[index].Rule].Value;
         if (command.Slot < craftRule.FixedWeaponSlots.Count && craftRule.FixedWeaponSlots[command.Slot].Length != 0)
@@ -232,7 +233,8 @@ public sealed partial class CampaignState
     {
         var owner = FindBase(command.BaseId);
         var index = CraftIndex(owner, command.CraftId, command.CraftRuleId);
-        if (index < 0 || owner.Crafts[index].Logistics is not { } logistics) return Blocked("Craft was not found or is unresolved.");
+        if (index < 0) return Blocked("Craft was not found or is unresolved.");
+        var logistics = owner.Crafts[index].Logistics;
         var itemHandle = _content.RuntimeRules.Items.GetRequired(command.VehicleRuleId);
         var item = _content.RuntimeRules.Items[itemHandle].Value;
         if (item.VehicleArmor is not { } armorHandle) return Blocked("Item is not a craft vehicle.");

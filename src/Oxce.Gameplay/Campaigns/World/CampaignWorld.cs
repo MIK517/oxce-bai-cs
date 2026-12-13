@@ -82,8 +82,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             {
                 var live = bases[baseIndex].Crafts[craftIndex];
                 var copy = shadowBases[baseIndex].Crafts[craftIndex];
-                if (copy.Logistics is { } logistics && live.Logistics?.Destination != logistics.Destination)
-                    shadowBases[baseIndex].Crafts[craftIndex] = copy with { Logistics = logistics with { Destination = live.Logistics!.Destination } };
+                if (live.Logistics.Destination != copy.Logistics.Destination)
+                    shadowBases[baseIndex].Crafts[craftIndex] = copy with { Logistics = copy.Logistics with { Destination = live.Logistics.Destination } };
             }
         // The target is made equal to this state, so a promoted tick's adoption (shadow to real) can reuse it.
         CopyInterceptionsTo(shadow);
@@ -212,10 +212,10 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         return consumption == 0 ? double.PositiveInfinity : WorldFlight.BaseRange(rule.RefuelItem is not null, speedMaximum, fuel);
     }
 
-    /// <summary>GeoscapeCraftState's fields; absent for a craft whose state was not resolved.</summary>
+    /// <summary>GeoscapeCraftState's fields.</summary>
     private CampaignWorldCraft Details(CampaignWorldCraft summary, CampaignState.BaseState owner, CampaignState.CraftState craft)
     {
-        if (craft.Logistics is not { } state) return summary;
+        var state = craft.Logistics;
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Crafts[craft.Rule].Value;
         // Saturated rather than thrown: one craft with out-of-range bonuses must not fail the query;
@@ -262,7 +262,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
 
     private int CraftRadarRange(CampaignState.CraftState craft)
     {
-        if (craft.Logistics is not { } state) return 0;
+        var state = craft.Logistics;
         var rules = campaign.Content.RuntimeRules;
         CraftLogistics.EffectiveRadar(rules.Crafts[craft.Rule].Value, state.Weapons, rules, out var range, out _);
         return range;
@@ -546,7 +546,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
 
         foreach (var state in campaign.BaseStates)
             foreach (var craft in state.Crafts)
-                if (craft.Logistics?.Destination is { } destination)
+                if (craft.Logistics.Destination is { } destination)
                     ValidateReference(destination, "craft destination");
     }
 
@@ -567,9 +567,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                     foreach (var craft in state.Crafts)
                         if (craft.Id == reference.Id &&
                             campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule) == reference.TypeId)
-                            return craft.Logistics is { } logistics
-                                ? reference with { Longitude = logistics.Longitude, Latitude = logistics.Latitude }
-                                : reference;
+                            return reference with { Longitude = craft.Logistics.Longitude, Latitude = craft.Logistics.Latitude };
                 return null;
             case WorldTargetKind.Ufo:
                 var ufo = reference.UniqueId > 0

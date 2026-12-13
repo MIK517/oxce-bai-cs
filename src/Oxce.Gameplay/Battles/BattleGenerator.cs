@@ -373,7 +373,7 @@ internal static class BattleGenerator
         var condition = conditionId.Length != 0 && rules.StartingConditions.TryGet(conditionId, out var handle)
             ? rules.StartingConditions[handle].Value : null;
         var skin = campaign.BaseById(request.BaseId) is { } owner
-            ? campaign.CraftById(owner, request.CraftId, request.CraftTypeId)?.Logistics?.SkinIndex ?? 0 : 0;
+            ? campaign.CraftById(owner, request.CraftId, request.CraftTypeId)?.Logistics.SkinIndex ?? 0 : 0;
         return new BattleMapInputs(craft, ufo, deployment.Battle.CustomUfo, condition)
         {
             StartingConditionId = condition is null ? "" : conditionId,

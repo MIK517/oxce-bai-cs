@@ -20,7 +20,7 @@ internal static class StartingCrewAssignment
                 var rule = rules.Crafts[craft.Rule].Value;
                 var type = rules.Crafts.GetExternalId(craft.Rule);
                 var crew = soldiers.Where(s => s.Personal!.CraftType == type && s.Personal.CraftId == craft.Id).ToArray();
-                var state = craft.Logistics!;
+                var state = craft.Logistics;
                 var vehicles = state.Vehicles.Select(v => VehicleDimensions(v, rules)).ToArray();
                 var used = checked(crew.Sum(s => Armor(s).SpaceOccupied) + vehicles.Sum(v => v.Space));
                 var capacity = CraftLogistics.EffectiveSoldierCapacity(rule, state.Weapons, rules);

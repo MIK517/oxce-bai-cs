@@ -92,8 +92,6 @@ public sealed partial class CampaignState
             return Blocked(WorldCommandReasons.BaseUnplacedLogistics);
         if (command.Operation == LogisticsOperation.Transfer && origin == destination)
             return Blocked(WorldCommandReasons.SameBase);
-        var restriction = LogisticsRestriction(origin) ?? LogisticsRestriction(destination);
-        if (restriction is not null) return Blocked(restriction);
         var rows = new List<LogisticsRow>();
         var distance = StrategicLogisticsMath.TransferDistance(origin.Longitude, origin.Latitude, destination.Longitude, destination.Latitude);
         var hours = StrategicLogisticsMath.TransferHours(distance);
@@ -242,7 +240,7 @@ public sealed partial class CampaignState
                 hangars[type] = hangars.GetValueOrDefault(type) + selection.Quantity;
                 if (quote.Operation == LogisticsOperation.Transfer)
                 {
-                    storageAdded += CraftLogistics.StoredSize(FindCraft(origin, row).Logistics!, _content.RuntimeRules);
+                    storageAdded += CraftLogistics.StoredSize(FindCraft(origin, row).Logistics, _content.RuntimeRules);
                     peopleAdded += Crew(origin, row.RuleId, row.EntityId).Count();
                 }
             }
@@ -497,13 +495,6 @@ public sealed partial class CampaignState
         }
     }
 
-    private string? LogisticsRestriction(BaseState state) =>
-        _restrictions.FirstOrDefault(r => r.BlocksLogistics && (r.BaseId is null || r.BaseId == state.Id))?.Feature ?? MissingCraftInventory(state);
-
-    private static string? MissingCraftInventory(BaseState state) =>
-        state.Crafts.Any(c => c.Logistics is null) || state.Transfers.Any(t => t.Craft is { Logistics: null })
-            ? "Craft inventory must be resolved before capacity-dependent logistics actions." : null;
-
     private string? PurchaseRestriction(BaseState state, RuntimePurchaseRequirements rule)
     {
         if (!_debugMode && rule.BuyResearch.Any(r => !_completedResearch.Contains(r))) return "Required purchase research is not complete.";
@@ -546,10 +537,10 @@ public sealed partial class CampaignState
         state.Transfers.Where(t => !t.Delivered && t.Kind is CampaignTransferKind.Soldier or
             CampaignTransferKind.Scientist or CampaignTransferKind.Engineer).Sum(t => (long)t.Quantity);
     private double UsedStores(BaseState state) => state.Items.Sum(p => _content.RuntimeRules.Items[p.Key].Value.Size * p.Value) +
-        state.Crafts.Sum(c => c.Logistics is { } logistics ? CraftLogistics.StoredSize(logistics, _content.RuntimeRules) : 0) +
+        state.Crafts.Sum(c => CraftLogistics.StoredSize(c.Logistics, _content.RuntimeRules)) +
         state.Transfers.Where(t => !t.Delivered).Sum(t => t.Kind == CampaignTransferKind.Item
             ? _content.RuntimeRules.Items.GetRequiredValue(t.RuleId).Size * t.Quantity
-            : t.Craft?.Logistics is { } craft ? CraftLogistics.StoredSize(craft, _content.RuntimeRules) : 0);
+            : t.Craft is { } craft ? CraftLogistics.StoredSize(craft.Logistics, _content.RuntimeRules) : 0);
     private int AvailableContainment(BaseState state, int prisonType) => state.Facilities.Where(f => f.BuildTime == 0).Select(f => _content.RuntimeRules.Facilities[f.Rule].Value).Where(f => f.PrisonType == prisonType).Sum(f => f.Aliens);
     // Base::getUsedContainment: the stores' live aliens, then the external ones (a research project that holds its needed live alien still occupies a cell).
     private int UsedContainment(BaseState state, int prisonType) => state.Items.Where(p => _content.RuntimeRules.Items[p.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(p => p.Value) +
@@ -602,7 +593,6 @@ public sealed partial class CampaignState
                         break;
                     case CampaignTransferKind.Craft:
                         incomingCrafts++;
-                        if (transfer.Craft?.Logistics is null) return "Craft arrival requires complete logistics state.";
                         break;
                 }
             }
@@ -614,7 +604,7 @@ public sealed partial class CampaignState
             {
                 if (transfer.Delivered || transfer.Hours > 1 || transfer.Craft is not { } craft) continue;
                 var rule = _content.RuntimeRules.Crafts.GetRequiredValue(craft.RuleId);
-                var arrived = CraftLogistics.Arrive(craft.Logistics!, rule, _content.RuntimeRules, state.Longitude, state.Latitude);
+                var arrived = CraftLogistics.Arrive(craft.Logistics, rule, _content.RuntimeRules, state.Longitude, state.Latitude);
                 if (arrived.Status != "STR_REFUELLING") continue;
                 var item = rule.RefuelItem;
                 var id = item is { } handle ? _content.RuntimeRules.Items.GetExternalId(handle) : "";
@@ -660,7 +650,7 @@ public sealed partial class CampaignState
                             var craftRule = _content.RuntimeRules.Crafts.GetRequired(craft.RuleId);
                             state.Crafts.Add(new(craftRule, craft.Id)
                             {
-                                Logistics = CraftLogistics.Arrive(craft.Logistics!, _content.RuntimeRules.Crafts[craftRule].Value,
+                                Logistics = CraftLogistics.Arrive(craft.Logistics, _content.RuntimeRules.Crafts[craftRule].Value,
                                     _content.RuntimeRules, state.Longitude, state.Latitude),
                                 PreservationKey = craft.PreservationKey,
                                 ScriptValues = RestoreScriptValues(_content, "Craft", craft.ScriptValues),
@@ -688,7 +678,6 @@ public sealed partial class CampaignState
                         for (var craftIndex = 0; craftIndex < state.Crafts.Count; craftIndex++)
                         {
                             var craft = state.Crafts[craftIndex];
-                            if (craft.Logistics is null) continue;
                             state.Crafts[craftIndex] = craft with
                             {
                                 Logistics = CraftServicing.ReuseItem(craft.Logistics,

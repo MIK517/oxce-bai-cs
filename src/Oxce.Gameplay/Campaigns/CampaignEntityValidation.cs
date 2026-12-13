@@ -24,9 +24,9 @@ public sealed partial class CampaignState
         };
     }
 
-    private static CraftLogisticsState? RestoreCraftLogistics(CraftLogisticsState? state, RuntimeRuleCatalog rules)
+    private static CraftLogisticsState RestoreCraftLogistics(CraftLogisticsState state, RuntimeRuleCatalog rules)
     {
-        if (state is null) return null;
+        ArgumentNullException.ThrowIfNull(state);
         if (!double.IsFinite(state.Longitude) || !double.IsFinite(state.Latitude)) throw new InvalidDataException("Craft coordinates must be finite.");
         if (state.Fuel < 0 || state.Damage < 0 || state.Weapons.Count > 4 || state.Vehicles.Count > MaximumLogisticsLines ||
             state.CustomSoldierDeployment.Count > MaximumLogisticsLines || state.CustomVehicleDeployment.Count > MaximumLogisticsLines)

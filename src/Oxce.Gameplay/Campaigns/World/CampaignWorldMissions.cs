@@ -686,8 +686,8 @@ internal sealed partial class CampaignWorld
             if (work > MaximumWorldWork) return false;
             foreach (var craft in owner.Crafts)
                 if (!campaign.Content.RuntimeRules.Crafts[craft.Rule].Value.Undetectable &&
-                    craft.Logistics is { } state &&
-                    (state.Status == "STR_OUT" && !WorldHunting.IsIgnored(state.LowFuel, state.MissionComplete) || state.IsAutoPatrolling &&
+                    (craft.Logistics.Status == "STR_OUT" && !WorldHunting.IsIgnored(craft.Logistics.LowFuel, craft.Logistics.MissionComplete) ||
+                        craft.Logistics.IsAutoPatrolling &&
                         campaign.Content.RuntimeRules.Crafts[craft.Rule].Value.AutoPatrol)) return false;
             foreach (var transfer in owner.Transfers)
                 if (_pass.NewbornHighestTrigger >= CampaignTimeTrigger.OneHour && transfer.Hours <= 1 &&

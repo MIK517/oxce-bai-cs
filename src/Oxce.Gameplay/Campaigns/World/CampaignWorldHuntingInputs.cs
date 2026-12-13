@@ -45,7 +45,7 @@ internal sealed partial class CampaignWorld
         for (var index = 0; index < sources.Count; index++)
         {
             var craft = sources[index];
-            var state = craft.Logistics!;
+            var state = craft.Logistics;
             var rule = rules.Crafts[craft.Rule].Value;
             if (state.Status == "STR_REPAIRS")
             {
@@ -167,7 +167,7 @@ internal sealed partial class CampaignWorld
             {
                 var craft = sources[index];
                 var rule = rules.Crafts[craft.Rule].Value;
-                if (!CraftLogistics.TryEffectiveServiceCapacities(rule, craft.Logistics!.Weapons, rules, out _))
+                if (!CraftLogistics.TryEffectiveServiceCapacities(rule, craft.Logistics.Weapons, rules, out _))
                     return ForecastLimits.CraftServiceCapacityRange;
                 sources[index] = craft with { Logistics = CraftServicing.ReuseItem(craft.Logistics, rule, rules, item) };
             }

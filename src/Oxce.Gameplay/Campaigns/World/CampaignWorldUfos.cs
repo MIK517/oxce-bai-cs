@@ -396,7 +396,7 @@ internal sealed partial class CampaignWorld
             if (FollowsUfo(follower.Destination, ufo)) return true;
         foreach (var owner in campaign.BaseStates)
             foreach (var craft in owner.Crafts)
-                if (FollowsUfo(craft.Logistics?.Destination, ufo)) return true;
+                if (FollowsUfo(craft.Logistics.Destination, ufo)) return true;
         return false;
     }
 

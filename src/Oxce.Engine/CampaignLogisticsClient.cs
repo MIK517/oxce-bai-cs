@@ -585,7 +585,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
         else if (_screen is not null)
         {
             var stores = _screen.Stores;
-            Text(stores.CapacityLimitation ?? $"Stores {stores.UsedStores:F1}/{stores.AvailableStores}  Quarters {stores.UsedQuarters}/{stores.AvailableQuarters}", 12, 88);
+            Text($"Stores {stores.UsedStores:F1}/{stores.AvailableStores}  Quarters {stores.UsedQuarters}/{stores.AvailableQuarters}", 12, 88);
             Text("Item                                       Stored   Incoming   Size / Hours", 12, 108);
             var lines = stores.Items.Select(i => $"{_text(i.Label),-40} {i.Stored,8} {i.Incoming,8} {i.Size,8:F2}")
                 .Concat(stores.Transfers.Select(t => $"{_text(t.Label),-40} {t.Quantity,8}   {_text("in transit")} {t.Hours,5}h")).ToArray();

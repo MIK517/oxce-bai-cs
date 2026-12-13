@@ -96,7 +96,7 @@ public sealed partial class CampaignState
             {
                 var craft = owner.Crafts[index];
                 var type = _content.RuntimeRules.Crafts.GetExternalId(craft.Rule);
-                var state = craft.Logistics!;
+                var state = craft.Logistics;
                 if (state.Status != "STR_REFUELLING") continue;
                 var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
                 var result = CraftLogistics.Refuel(state, rule, _content.RuntimeRules,

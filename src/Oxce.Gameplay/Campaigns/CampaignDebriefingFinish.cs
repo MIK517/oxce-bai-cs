@@ -48,7 +48,8 @@ public sealed partial class CampaignState
     {
         if (personal.EquipmentLayout.Count == 0) return;
         var craftIndex = CraftIndex(owner, personal.CraftId, personal.CraftType);
-        if (craftIndex < 0 || owner.Crafts[craftIndex].Logistics is not { } logistics) return;
+        if (craftIndex < 0) return;
+        var logistics = owner.Crafts[craftIndex].Logistics;
         var items = new Dictionary<string, int>(logistics.Items, StringComparer.Ordinal);
         var rules = _content.RuntimeRules;
         void Move(string type)

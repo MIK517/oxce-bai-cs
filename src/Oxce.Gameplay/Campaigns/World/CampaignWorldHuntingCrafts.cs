@@ -24,7 +24,7 @@ internal sealed partial class CampaignWorld
             _pass.HuntingCraftSources.Add(owner.Id, new List<CampaignState.CraftState>(owner.Crafts));
             foreach (var craft in owner.Crafts)
             {
-                if (craft.Logistics is not { } state) return "Craft servicing requires resolved craft state.";
+                var state = craft.Logistics;
                 _pass.HuntingCraftForecast.Add((rules.Crafts.GetExternalId(craft.Rule), craft.Id), state);
             }
         }
@@ -96,8 +96,6 @@ internal sealed partial class CampaignWorld
                 }
             var sources = new List<CampaignState.CraftState>(owner.Crafts);
             _pass.HuntingCraftSources.Add(owner.Id, sources);
-            foreach (var craft in owner.Crafts)
-                if (craft.Logistics is null) return "Craft servicing requires resolved craft state.";
             Dictionary<RuleHandle<ItemRuleFamily>, int>? uncertainty = highest >= CampaignTimeTrigger.OneHour ? [] : null;
             if (highest >= CampaignTimeTrigger.OneHour &&
                 ForecastHuntingHourlyInputs(owner, sources, stocks!, highest, researchMayChangeStocks,
@@ -129,7 +127,7 @@ internal sealed partial class CampaignWorld
                 if (ForecastHuntingCraftState(owner, craft, highest, stocks, out var state) is { } reason) return reason;
                 if (minimumStocks is not null)
                 {
-                    work += 1L + craft.Logistics!.Weapons.Count * 3L;
+                    work += 1L + craft.Logistics.Weapons.Count * 3L;
                     if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
                     if (ForecastHuntingCraftState(owner, craft, highest, minimumStocks, out var lower) is { } lowerReason) return lowerReason;
                     if (!lower.Weapons.SequenceEqual(state.Weapons) || (lower with { Weapons = state.Weapons }) != state)
@@ -198,7 +196,7 @@ internal sealed partial class CampaignWorld
     private string? ForecastHuntingCraftState(CampaignState.BaseState owner, CampaignState.CraftState craft,
         CampaignTimeTrigger highest, Dictionary<RuleHandle<ItemRuleFamily>, int>? fuelStocks, out CraftLogisticsState state)
     {
-        state = craft.Logistics!;
+        state = craft.Logistics;
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Crafts[craft.Rule].Value;
         if (highest < CampaignTimeTrigger.ThirtyMinutes || state.Status == "STR_OUT") return null;

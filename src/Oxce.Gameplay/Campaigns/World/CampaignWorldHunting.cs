@@ -105,7 +105,7 @@ internal sealed partial class CampaignWorld
             foreach (var craft in forecastFuel ? _pass.HuntingCraftSources![owner.Id] : owner.Crafts)
             {
                 if (++work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
-                if (craft.Logistics is not { } state) continue;
+                var state = craft.Logistics;
                 var craftRule = rules.Crafts[craft.Rule].Value;
                 if (forecastFuel) state = _pass.HuntingCraftForecast!.GetValueOrDefault(
                     (rules.Crafts.GetExternalId(craft.Rule), craft.Id), state);
@@ -187,7 +187,7 @@ internal sealed partial class CampaignWorld
             {
                 if (projected.Id == 0) projected = projected with { Id = AllocateUfoId("STR_UFO") };
                 var craft = TargetCraft(projected.Destination!)!;
-                if (!campaign.Options.SuppressRedundantHunterAlert || !FollowsUfo(craft.Logistics?.Destination, projected))
+                if (!campaign.Options.SuppressRedundantHunterAlert || !FollowsUfo(craft.Logistics.Destination, projected))
                     effects.Notify(new UfoStartedHunting(projected.UniqueId, projected.Destination!.TypeId,
                         projected.Destination.Id));
             }

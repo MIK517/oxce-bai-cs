@@ -43,7 +43,7 @@ internal sealed partial class CampaignWorld
             if (work > MaximumWorldWork) return AlienBaseWorkReason;
             foreach (var craft in owner.Crafts)
             {
-                if (craft.Logistics is not { } state) continue;
+                var state = craft.Logistics;
                 var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
                 if (rule.Undetectable) continue;
                 if (state.Status != "STR_OUT")
@@ -154,7 +154,7 @@ internal sealed partial class CampaignWorld
             {
                 foreach (var craft in owner.Crafts)
                 {
-                    if (craft.Logistics is not { } state) continue;
+                    var state = craft.Logistics;
                     var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
                     if (!WorldAlienBaseHunting.Eligible(state, rule.Undetectable,
                             CraftLogistics.EffectiveDamageMaximum(state, rule, campaign.Content.RuntimeRules),
