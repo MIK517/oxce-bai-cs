@@ -245,7 +245,7 @@ public sealed class StrategicRetaliationSpawnTests
     }
 
     [Theory]
-    [InlineData("waypoints: [[0, 0, 100], [0, 3, 100]]", "Retaliation assault ground starts require lifecycle forecasts.")]
+    [InlineData("waypoints: [[0, 0, 100], [0, 3, 100]]", "The retaliation assault trajectory starts on the ground, where the reference sets no ground timer.")]
     [InlineData("waypoints: []", "Retaliation assault spawning requires the assault trajectory.")]
     public void AnAssaultRunThatStartsOnTheGroundOrHasNoWaypointIsARefusalOfTheReferenceDefect(string waypoints, string reason)
     {

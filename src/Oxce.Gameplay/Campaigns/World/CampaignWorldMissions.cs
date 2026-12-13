@@ -45,7 +45,7 @@ internal sealed partial class CampaignWorld
         : throw new InvalidOperationException($"The mark '{reason}' is not a decided mark.");
 
     private const string LoadedEscortWaypointReason = "Loaded idle escorts require same-tick newborn waypoint forecasts.";
-    private const string RegionalLeaderFollowerReason = "Regional newborn leader followers require flying escort forecasts.";
+    private const string RegionalLeaderFollowerReason = "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make.";
 
     /// <summary>
     /// A forecast of what a same-tick newborn leader does to the saved escorts that cannot be proven is left to a shadow run:

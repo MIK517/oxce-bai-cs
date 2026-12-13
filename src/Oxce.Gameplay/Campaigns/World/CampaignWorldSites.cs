@@ -24,7 +24,7 @@ internal static class WorldSiteTimer
 internal sealed partial class CampaignWorld
 {
     private const string SiteUfoFollowerBoundary =
-        "Targeted mission site despawn requires UFO follower destination repair.";
+        "A despawning mission site has a UFO follower with no original waypoint to return to.";
 
     private void RegisterSiteOperations(CampaignCapabilityRegistry registry)
     {

@@ -140,7 +140,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
         // Craft::load reads a saved destination of that type as a UFO, a base or a waypoint, or renames it (ADR 0045, S16a).
         var content = LoadWorld(marker: marker);
         AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Base objective uses an unsupported marker namespace.");
+            "Base objective marker is another kind of target's type name.");
     }
 
     [Fact]
@@ -619,7 +619,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             },
         });
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "New base objective hunting requires creation-tick mission forecasts.");
+            "New base objective hunting names a mission with no waves.");
         // The same world with a mission that has waves is born and hunts (the control).
         var control = CampaignState.Restore(initial, LoadWorld(hunting: true, regional: true), new SplitMix64RandomSource(17));
         AdvanceUnblocked(control, 1);
@@ -669,10 +669,10 @@ public sealed class StrategicObjectiveBaseSpawnTests
         var rules = content.RuntimeRules;
         var wide = new MissionArea(0, 1, -0.1, 1.6 * Math.PI, 0, "");
         long work = 0;
-        Assert.Equal("New base hunting requires normalized source-region bounds.",
+        Assert.Equal("New base hunting's source region runs past a second pole or outside the coordinate range.",
             Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(wide, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
         var far = new MissionArea(2e16, 2e16 + 1, 0, 0.1, 0, "");
-        Assert.Equal("New base hunting requires normalized source-region bounds.",
+        Assert.Equal("New base hunting's source region runs past a second pole or outside the coordinate range.",
             Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(far, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
     }
 

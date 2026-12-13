@@ -120,7 +120,7 @@ public sealed class StrategicWorldDailyBaseResearchTests
             }],
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction requires linked-target alternatives for uncertain research.");
+            "A transferred craft follows the alien base, which a reference save cannot hold.");
     }
 
     [Fact]
