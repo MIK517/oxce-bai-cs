@@ -121,11 +121,11 @@ public class ComboBox : InteractiveSurface
     }
 
     /// <summary>ComboBox::initText: the language for translated options, and the button's and list's fonts.</summary>
-    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language)
+    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
         _language = language;
-        Button.InitText(big, small, language);
-        List.InitText(big, small, language);
+        Button.InitText(big, small, language, ui);
+        List.InitText(big, small, language, ui);
     }
 
     /// <summary>ComboBox::setBackground: the dropdown window's.</summary>

@@ -33,6 +33,7 @@ public class TextList : InteractiveSurface, IArrowScrollList
     private RuntimeFont? _small;
     private RuntimeFont? _font;
     private RuntimeLanguage? _language;
+    private UiOptions _ui = new();
 
     private bool _contrast;
 
@@ -196,12 +197,13 @@ public class TextList : InteractiveSurface, IArrowScrollList
     }
 
     /// <summary>TextList::initText: draws small.</summary>
-    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language)
+    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
         _big = big;
         _small = small;
         _font = small;
         _language = language;
+        _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         NewSelector();
         UpdateVisible();
     }
@@ -247,7 +249,7 @@ public class TextList : InteractiveSurface, IArrowScrollList
             var width = Flooding ? 340 : Column(i);
             var txt = new Text(width, font.Height, Margin + rowX, rowY);
             if (Palette is not null) txt.SetPalette(Palette);
-            txt.InitText(_big!, _small!, _language!);
+            txt.InitText(_big!, _small!, _language!, _ui);
             txt.SetColor(Color);
             txt.SetSecondaryColor(SecondaryColor);
             var align = _align.GetValueOrDefault(i);

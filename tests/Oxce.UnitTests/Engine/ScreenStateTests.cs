@@ -496,7 +496,7 @@ public sealed class ScreenStateTests
 
         public override void Think() => Calls.Add("think");
 
-        public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language) =>
+        public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui) =>
             Calls.Add($"text {big.Width} {small.Width} {language is not null}");
 
         public override void ApplyBattlescapeTheme(RuntimeInterfaceElement element, Func<RuntimeImage> background)

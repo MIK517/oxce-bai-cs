@@ -107,10 +107,17 @@ public class Surface
         _buffer.Blit(source._buffer, source.X - X, source.Y - Y, transparent: false);
     }
 
-    /// <summary>The text resources <c>State::add</c> hands every surface (Surface::initText); a text widget keeps them.</summary>
-    public virtual void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language)
+    /// <summary>
+    /// The text resources <c>State::add</c> hands every surface (Surface::initText); a text widget keeps them, and the
+    /// live options it reads at draw time (<see cref="ScreenContext.Ui"/>).
+    /// </summary>
+    public virtual void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
     }
+
+    /// <summary><see cref="InitText(RuntimeFont, RuntimeFont, RuntimeLanguage, UiOptions)"/> with options of its own.</summary>
+    public void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language) =>
+        InitText(big, small, language, new UiOptions());
 
     /// <summary>Surface::setColor: a widget's primary colour; nothing by default.</summary>
     public virtual void SetColor(byte color)

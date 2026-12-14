@@ -16,6 +16,11 @@ public sealed class ScreenCompositor
     private readonly List<ScreenState> _deleted = [];
     private readonly ScreenContext _context;
     private IndexedSurface? _frame;
+    private IndexedSurface? _legacy;
+    private IndexedSurface? _logical;
+    private byte[]? _remap;
+    private IndexedPalette? _remapFrom;
+    private IndexedPalette? _remapTo;
     private bool _init;
 
     /// <summary>The compositor becomes the context's screen, whose palette <see cref="ScreenState.Init"/> sets.</summary>
@@ -112,6 +117,17 @@ public sealed class ScreenCompositor
     /// <summary>Game::run's "ctrl-u" in debug mode: the top state's texts drawn again (the option itself is the app's).</summary>
     public void RedrawText() => Top?.RedrawText();
 
+    /// <summary>
+    /// Game::run's "ctrl-u": <c>Options::debugUi</c> (the context's <see cref="ScreenContext.Ui"/>, which every text reads
+    /// at draw time) flipped and written back to the options, and the top state's texts drawn again. The key, only in
+    /// debug mode (<c>Options::debug</c>), is bound with the debug keys by branch 11.
+    /// </summary>
+    public void ToggleDebugUi()
+    {
+        _context.Ui.ToggleDebugUi();
+        RedrawText();
+    }
+
     /// <summary>Game::run's logic step: the top state thinks.</summary>
     public void Think() => Top?.Think();
 
@@ -131,24 +147,133 @@ public sealed class ScreenCompositor
     /// Game::run's drawing: the frame of the base resolution (reallocated only when that changes, as
     /// <c>resetDisplay</c> keeps its surface) cleared, then from the topmost state that is a full screen (the bottom one
     /// when none is) up, each state blitted. While the stack is uninitialised (Game::run's <c>_init</c> false after events
-    /// changed it) nothing is drawn: the last frame is returned unchanged.
+    /// changed it) nothing is drawn: the last frame is returned unchanged. When the first drawn state is a
+    /// <see cref="LegacyScreenState"/> (ADR 0049's transition), the frame is 640x400 instead: the legacy screen's indices
+    /// remapped to <see cref="Palette"/> by the nearest colour, and the logical states above it drawn at the base
+    /// resolution, doubled and centred over it (their index 0 transparent).
     /// </summary>
     public IndexedSurface Draw()
     {
         if (!_init && _frame is not null) return _frame;
-        if (_frame is null || _frame.Width != _context.BaseWidth || _frame.Height != _context.BaseHeight)
-            _frame = new IndexedSurface(_context.BaseWidth, _context.BaseHeight);
-        _frame.Clear();
         if (!_init)
         {
             // Nothing drawn yet: an empty frame until the first cycle.
+            _frame = new IndexedSurface(_context.BaseWidth, _context.BaseHeight);
             return _frame;
         }
         var first = _states.Count - 1;
-        while (first > 0 && !_states[first].IsScreen) first--;
-        for (var index = Math.Max(first, 0); index < _states.Count; index++) _states[index].Blit(_frame);
+        while (first > 0 && !IsFullScreen(_states[first])) first--;
+        first = Math.Max(first, 0);
+        if (_states.Count != 0 && _states[first] is LegacyScreenState legacy)
+        {
+            _frame = DrawLegacyFrame(legacy, first);
+        }
+        else
+        {
+            LegacyFrame = false;
+            _frame = Reuse(_frame, _context.BaseWidth, _context.BaseHeight);
+            for (var index = first; index < _states.Count; index++) _states[index].Blit(_frame);
+        }
         Revision++;
         return _frame;
+    }
+
+    /// <summary>Whether the last <see cref="Draw"/> built a 640x400 legacy frame.</summary>
+    public bool LegacyFrame { get; private set; }
+
+    /// <summary>
+    /// Where the doubled logical states sit in a legacy frame: ((640 - 2 x base width) / 2, (400 - 2 x base height) / 2),
+    /// which S14's mouse subtracts before halving.
+    /// </summary>
+    public (int X, int Y) LegacyOffset => (
+        (LegacyScreenState.FrameWidth - 2 * _context.BaseWidth) / 2,
+        (LegacyScreenState.FrameHeight - 2 * _context.BaseHeight) / 2);
+
+    /// <summary>
+    /// The transition's 256-entry table: for each index of <paramref name="from"/>, the first index of
+    /// <paramref name="to"/> with the least squared RGB distance.
+    /// </summary>
+    public static byte[] NearestColorTable(IndexedPalette from, IndexedPalette to)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        var table = new byte[IndexedPalette.ColorCount];
+        for (var source = 0; source < IndexedPalette.ColorCount; source++)
+        {
+            var color = from[(byte)source];
+            var best = 0;
+            var bestDistance = int.MaxValue;
+            for (var target = 0; target < IndexedPalette.ColorCount; target++)
+            {
+                var candidate = to[(byte)target];
+                var dr = color.Red - candidate.Red;
+                var dg = color.Green - candidate.Green;
+                var db = color.Blue - candidate.Blue;
+                var distance = dr * dr + dg * dg + db * db;
+                if (distance >= bestDistance) continue;
+                best = target;
+                bestDistance = distance;
+                if (distance == 0) break;
+            }
+            table[source] = (byte)best;
+        }
+        return table;
+    }
+
+    // ADR 0049: a legacy screen always counts as a full screen; ToggleScreen on one changes nothing here.
+    private static bool IsFullScreen(ScreenState state) => state.IsScreen || state is LegacyScreenState;
+
+    private static IndexedSurface Reuse(IndexedSurface? surface, int width, int height)
+    {
+        if (surface is null || surface.Width != width || surface.Height != height) return new IndexedSurface(width, height);
+        surface.Clear();
+        return surface;
+    }
+
+    private IndexedSurface DrawLegacyFrame(LegacyScreenState legacy, int first)
+    {
+        LegacyFrame = true;
+        const int width = LegacyScreenState.FrameWidth;
+        const int height = LegacyScreenState.FrameHeight;
+        _legacy = Reuse(_legacy, width, height);
+        legacy.DrawLegacy(_legacy);
+        var legacyPalette = legacy.LegacyPalette;
+        // Built when either palette changes.
+        if (_remap is null || !ReferenceEquals(_remapFrom, legacyPalette) || !ReferenceEquals(_remapTo, Palette))
+        {
+            _remap = NearestColorTable(legacyPalette, Palette);
+            _remapFrom = legacyPalette;
+            _remapTo = Palette;
+        }
+        var frame = Reuse(_frame, width, height);
+        var source = _legacy.Pixels;
+        var target = frame.Pixels;
+        for (var index = 0; index < target.Length; index++) target[index] = _remap[source[index]];
+        if (first == _states.Count - 1) return frame;
+
+        _logical = Reuse(_logical, _context.BaseWidth, _context.BaseHeight);
+        for (var index = first + 1; index < _states.Count; index++) _states[index].Blit(_logical);
+        var (offsetX, offsetY) = LegacyOffset;
+        for (var y = 0; y < _logical.Height; y++)
+        {
+            var row = _logical.GetRow(y);
+            for (var x = 0; x < row.Length; x++)
+            {
+                var color = row[x];
+                if (color == 0) continue;
+                for (var dy = 0; dy < 2; dy++)
+                {
+                    var ty = offsetY + 2 * y + dy;
+                    if (ty < 0 || ty >= height) continue;
+                    for (var dx = 0; dx < 2; dx++)
+                    {
+                        var tx = offsetX + 2 * x + dx;
+                        if (tx >= 0 && tx < width) target[ty * width + tx] = color;
+                    }
+                }
+            }
+        }
+        return frame;
     }
 }
 

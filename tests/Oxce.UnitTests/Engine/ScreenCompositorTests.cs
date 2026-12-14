@@ -1,6 +1,8 @@
+using System.Text;
 using Oxce.Core.Graphics;
 using Oxce.Core.Options;
 using Oxce.Engine.Widgets;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using Xunit;
 
@@ -335,6 +337,244 @@ public sealed class ScreenCompositorTests
         Assert.Equal((ulong)(1u << 28) + 1, after - (ulong)before);
     }
 
+    [Fact]
+    public void ALegacyBottomGivesA640By400FrameRemappedToTheTopsPaletteWithLogicalStatesDoubledAndCentred()
+    {
+        var context = NewContext();
+        var stack = new ScreenCompositor(context);
+        var legacy = new PaintingLegacyState(context);
+        stack.Push(legacy);
+        stack.BeginCycle();
+        // A legacy top keeps its own palette: its indices are their own nearest colours.
+        Assert.Same(legacy.LegacyPalette, stack.Palette);
+        var frame = stack.Draw();
+        Assert.True(stack.LegacyFrame);
+        Assert.Equal((640, 400), (frame.Width, frame.Height));
+        Assert.Equal((3, 4), (frame.GetPixel(0, 0), frame.GetPixel(639, 399)));
+
+        // A logical window above it: the frame takes its palette, the legacy indices remapped, the window doubled and
+        // centred, its index 0 transparent.
+        context.BaseWidth = 300;
+        context.BaseHeight = 190;
+        var window = new RecordingState(context, 1);
+        window.ToggleScreen();
+        var colors = new Rgba32[IndexedPalette.ColorCount];
+        colors[7] = new Rgba32(100, 0, 0);
+        colors[8] = new Rgba32(0, 0, 200);
+        colors[9] = new Rgba32(1, 2, 3);
+        window.SetStatePalette(colors, 0);
+        window.Add(new FilledSurface(1, 1, 0, 0, 9));
+        window.Add(new FilledSurface(1, 1, 299, 189, 0));
+        stack.Push(window);
+        stack.BeginCycle();
+        frame = stack.Draw();
+        Assert.Equal((20, 10), stack.LegacyOffset);
+        // Legacy 3 (90, 0, 0) is nearest 7, legacy 4 (0, 0, 255) nearest 8; colour 0 is black in both.
+        Assert.Equal((7, 8), (frame.GetPixel(0, 0), frame.GetPixel(639, 399)));
+        Assert.Equal((9, 9, 9, 9), (frame.GetPixel(20, 10), frame.GetPixel(21, 11), frame.GetPixel(21, 10), frame.GetPixel(20, 11)));
+        Assert.Equal(7, frame.GetPixel(22, 10));
+        // Index 0 of the logical frame lets the legacy screen through.
+        Assert.Equal(7, frame.GetPixel(20 + 2 * 299, 10 + 2 * 189));
+
+        // A logical full screen above it hides it: a base-resolution frame again.
+        var full = new RecordingState(context, 2);
+        stack.Push(full);
+        stack.BeginCycle();
+        frame = stack.Draw();
+        Assert.False(stack.LegacyFrame);
+        Assert.Equal((300, 190), (frame.Width, frame.Height));
+    }
+
+    [Fact]
+    public void TheNearestColourTableTakesTheFirstClosestIndexAndIsRebuiltWhenAPaletteChanges()
+    {
+        var from = new Rgba32[IndexedPalette.ColorCount];
+        from[1] = new Rgba32(10, 10, 10);
+        var to = new Rgba32[IndexedPalette.ColorCount];
+        for (var index = 0; index < to.Length; index++) to[index] = new Rgba32(255, 255, 255);
+        to[5] = new Rgba32(12, 10, 10);
+        to[6] = new Rgba32(8, 10, 10);
+        to[9] = new Rgba32(0, 0, 0);
+        var table = ScreenCompositor.NearestColorTable(new IndexedPalette(from), new IndexedPalette(to));
+        Assert.Equal((5, 9), (table[1], table[0]));
+
+        var context = NewContext();
+        var stack = new ScreenCompositor(context);
+        var legacy = new PaintingLegacyState(context);
+        stack.Push(legacy);
+        stack.BeginCycle();
+        var other = new Rgba32[IndexedPalette.ColorCount];
+        other[2] = new Rgba32(0, 0, 255);
+        stack.SetPalette(new IndexedPalette(other));
+        Assert.Equal(2, stack.Draw().GetPixel(639, 399));
+        other[2] = default;
+        other[6] = new Rgba32(0, 0, 255);
+        stack.SetPalette(new IndexedPalette(other));
+        Assert.Equal(6, stack.Draw().GetPixel(639, 399));
+    }
+
+    [Fact]
+    public void ALegacyScreenIsNeverBlittedIntoALogicalFrame()
+    {
+        var context = NewContext();
+        Assert.Throws<InvalidOperationException>(() => new PaintingLegacyState(context).Blit(new IndexedSurface(320, 200)));
+    }
+
+    [Fact]
+    public void CtrlUFlipsTheContextsLiveDebugOptionWhichEveryAddedTextReadsAtDrawTime()
+    {
+        var context = NewContext();
+        context.Language = RuntimeLanguage.Load(string.Empty, 0, "en-US",
+            path => [path == "Language/en-US.yml" ? Encoding.UTF8.GetBytes("en-US:\n  A: a\n") : null],
+            static _ => false, new Dictionary<string, IReadOnlyDictionary<string, string>>());
+        context.Ui.Apply(UserOptions.Defaults.With("debugUi", "true"));
+        var stack = new ScreenCompositor(context);
+        var state = new RecordingState(context, 1);
+        var text = new Text(6, 3);
+        state.Add(text);
+        stack.Push(state);
+        stack.BeginCycle();
+        text.SetText("B");
+        text.Draw();
+        Assert.Same(context.Ui, text.Ui);
+        Assert.True(text.DebugUi);
+        Assert.Equal(5, text.Buffer!.GetPixel(5, 1));
+
+        stack.ToggleDebugUi();
+        Assert.False(context.Ui.DebugUi);
+        Assert.Equal(0, text.Buffer!.GetPixel(5, 1));
+    }
+
+    [Fact]
+    public void TheDisplayIsTheContextsAndGivesTheHostItsDestinationBetweenTheBands()
+    {
+        var context = NewContext();
+        var display = new Display(context, new DisplaySettings { DisplayWidth = 1001, DisplayHeight = 400 }) { BaseWidth = 320, BaseHeight = 200 };
+        Assert.Same(display, context.Display);
+        display.ResetDisplay();
+        Assert.Equal((180, 0, 640, 400), display.Destination);
+        display = new Display(context, new DisplaySettings { DisplayWidth = 640, DisplayHeight = 601 }) { BaseWidth = 320, BaseHeight = 200 };
+        display.ResetDisplay();
+        Assert.Same(display, context.Display);
+        Assert.Equal((0, 100, 640, 400), display.Destination);
+    }
+
+    [Fact]
+    public void CtrlUWritesTheOptionBackSoALaterApplyKeepsIt()
+    {
+        var context = NewContext();
+        var options = UserOptions.Defaults;
+        context.Ui.OptionWritten = (id, value) => options = options.With(id, value);
+        context.Ui.Apply(options);
+        var stack = new ScreenCompositor(context);
+        stack.ToggleDebugUi();
+        Assert.True(options.GetBool("debugUi"));
+        context.Ui.Apply(options);
+        Assert.True(context.Ui.DebugUi);
+        stack.ToggleDebugUi();
+        Assert.False(options.GetBool("debugUi"));
+    }
+
+    [Fact]
+    public void EveryInnerTextOfAnAddedWidgetReadsTheContextsOptions()
+    {
+        var context = NewContext();
+        context.Language = RuntimeLanguage.Load(string.Empty, 0, "en-US",
+            path => [path == "Language/en-US.yml" ? Encoding.UTF8.GetBytes("en-US:\n  A: a\n") : null],
+            static _ => false, new Dictionary<string, IReadOnlyDictionary<string, string>>());
+        var state = new RecordingState(context, 1);
+        var list = new TextList(100, 50);
+        Surface[] widgets = [new TextButton(20, 10), new TextEdit(state, 20, 10), list, new ComboBox(state, 40, 10), new Slider(40, 10)];
+        foreach (var widget in widgets) state.Add(widget);
+        list.SetColumns(10, 10);
+        list.AddRow("A", "B");
+        foreach (var widget in widgets)
+        {
+            var texts = new List<Text>();
+            CollectTexts(widget, texts, []);
+            Assert.NotEmpty(texts);
+            Assert.All(texts, text => Assert.Same(context.Ui, text.Ui));
+        }
+    }
+
+    [Fact]
+    public void TheColourTableIsRebuiltWhenTheLegacyPaletteChanges()
+    {
+        var context = NewContext();
+        var stack = new ScreenCompositor(context);
+        var legacy = new PaintingLegacyState(context);
+        stack.Push(legacy);
+        stack.BeginCycle();
+        var screen = new Rgba32[IndexedPalette.ColorCount];
+        screen[2] = new Rgba32(0, 0, 255);
+        screen[5] = new Rgba32(0, 255, 0);
+        stack.SetPalette(new IndexedPalette(screen));
+        Assert.Equal(2, stack.Draw().GetPixel(639, 399));
+        var colors = new Rgba32[IndexedPalette.ColorCount];
+        colors[4] = new Rgba32(0, 250, 0);
+        legacy.Palette4 = new IndexedPalette(colors);
+        Assert.Equal(5, stack.Draw().GetPixel(639, 399));
+    }
+
+    [Fact]
+    public void ABaseLargerThanHalfTheLegacyFrameIsClippedAroundItsCentre()
+    {
+        var context = NewContext();
+        context.BaseWidth = 400;
+        context.BaseHeight = 250;
+        var stack = new ScreenCompositor(context);
+        stack.Push(new PaintingLegacyState(context));
+        var window = new RecordingState(context, 1);
+        window.ToggleScreen();
+        window.Add(new FilledSurface(1, 1, 40, 25, 9));
+        window.Add(new FilledSurface(1, 1, 359, 224, 8));
+        window.Add(new FilledSurface(1, 1, 39, 24, 7));
+        window.Add(new FilledSurface(1, 1, 100, 24, 6));
+        window.Add(new FilledSurface(1, 1, 39, 100, 5));
+        stack.Push(window);
+        stack.BeginCycle();
+        var frame = stack.Draw();
+        Assert.Equal((-80, -50), stack.LegacyOffset);
+        Assert.Equal((9, 8), (frame.GetPixel(0, 0), frame.GetPixel(639, 399)));
+        Assert.Equal(9, frame.GetPixel(1, 1));
+        // The pixels above and left of the frame are cut, not wrapped into the rows before: the legacy screen's 3 (black
+        // in the window's palette, 0) stays.
+        Assert.Equal((0, 0), (frame.GetPixel(120, 0), frame.GetPixel(639, 149)));
+    }
+
+    [Fact]
+    public void ALegacyScreenTakesNoWidgetAndItsInitPushesOnePalette()
+    {
+        var context = NewContext();
+        var stack = new ScreenCompositor(context);
+        var legacy = new PaintingLegacyState(context);
+        Assert.Throws<InvalidOperationException>(() => legacy.Add(new Text(5, 5)));
+        Assert.Throws<InvalidOperationException>(() => legacy.Add(new Text(5, 5), "x", "y"));
+        var revision = stack.Revision;
+        stack.Push(legacy);
+        stack.BeginCycle();
+        Assert.Equal(revision + 1, stack.Revision);
+    }
+
+    private static void CollectTexts(object value, List<Text> texts, HashSet<object> seen)
+    {
+        if (!seen.Add(value)) return;
+        if (value is Text text) texts.Add(text);
+        if (value is string || value is not (Surface or System.Collections.IEnumerable)) return;
+        if (value is System.Collections.IEnumerable items and not Surface)
+        {
+            foreach (var item in items) if (item is not null) CollectTexts(item, texts, seen);
+            return;
+        }
+        for (var type = value.GetType(); type is not null; type = type.BaseType)
+        {
+            foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
+            {
+                if (field.GetValue(value) is { } child && child is not ScreenState) CollectTexts(child, texts, seen);
+            }
+        }
+    }
+
     private static Display Reset(DisplaySettings settings, int baseWidth, int baseHeight)
     {
         var display = new Display(NewContext(), settings) { BaseWidth = baseWidth, BaseHeight = baseHeight };
@@ -415,6 +655,27 @@ public sealed class ScreenCompositorTests
                 PopOnHandle = null;
                 stack.Pop();
             }
+        }
+    }
+
+    private sealed class PaintingLegacyState(ScreenContext context) : LegacyScreenState(context)
+    {
+        public IndexedPalette Palette4 { get; set; } = CreatePalette();
+
+        public override IndexedPalette LegacyPalette => Palette4;
+
+        public override void DrawLegacy(IndexedSurface frame)
+        {
+            frame.Clear(3);
+            frame.SetPixel(639, 399, 4);
+        }
+
+        private static IndexedPalette CreatePalette()
+        {
+            var colors = new Rgba32[IndexedPalette.ColorCount];
+            colors[3] = new Rgba32(90, 0, 0);
+            colors[4] = new Rgba32(0, 0, 255);
+            return new IndexedPalette(colors);
         }
     }
 

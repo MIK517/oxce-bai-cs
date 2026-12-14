@@ -79,11 +79,11 @@ public class Slider : InteractiveSurface
         Button.SetY(Y);
     }
 
-    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language)
+    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
-        _txtMinus.InitText(big, small, language);
-        _txtPlus.InitText(big, small, language);
-        Button.InitText(big, small, language);
+        _txtMinus.InitText(big, small, language, ui);
+        _txtPlus.InitText(big, small, language, ui);
+        Button.InitText(big, small, language, ui);
     }
 
     public override void SetHighContrast(bool contrast)

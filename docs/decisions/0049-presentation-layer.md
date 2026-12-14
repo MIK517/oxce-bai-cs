@@ -71,7 +71,8 @@ combo box without a state (`_state->setModal`), a dropdown sized or options tran
 (`_button->getFont()`, `_lang->getString`), a dropdown starting past the screen's bottom (negative window and list
 sizes) or of a font with no row height (an endless loop), and a slider drag on a track exactly as wide as its thumb
 (`(int)Round` of 0/0), and in the compositor (S13) a state pushed while already on the stack (which
-`popState` would delete twice) and a pop of an empty stack (`_states.back()`); a combo box's hovered index with the list open and no row under the cursor is the selection,
+`popState` would delete twice) and a pop of an empty stack (`_states.back()`), and in the transition (S13b) a legacy
+screen given a logical widget or blitted into a logical frame (the rule below, with no reference counterpart); a combo box's hovered index with the list open and no row under the cursor is the selection,
 where the reference widens `getSelectedRow`'s unsigned -1 to a 64-bit `size_t` and returns 4294967295; a key action's character that is not a Unicode scalar
 value, or a text edit's text with a lone surrogate, is refused, where the reference's 16-bit SDL 1.2 `unicode` could
 carry a surrogate that `convUtf32ToUtf8` encodes. Until their branches port them, the surfaces
@@ -93,7 +94,10 @@ in clients are replaced by screens (the geoscape's in branch 7).
 stay. Such a legacy screen counts as a full screen. While one is the bottom of the drawn stack, the compositor builds a
 640x400 frame: logical screens above it are drawn at twice their size, centred. The frame still takes the top screen's
 palette: the legacy screen's indices are remapped to it by a 256-entry nearest-colour table, built when either palette
-changes. A legacy screen never draws a logical widget, and a logical screen never draws a legacy idiom.
+changes. A legacy screen never draws a logical widget, and a logical screen never draws a legacy idiom. The host scales
+the 640x400 frame into the window by the same `keepAspectRatio` rule as the base frame, with the bands of its own 16:10
+aspect rather than the base resolution's, and maps the mouse back through those bands, the scale, and the logical
+states' centring and doubling.
 
 **Screen tests.** A harness in `tests/Shared` pushes a screen over a session port (ADR 0053), scripts input (actions,
 clicks at logical coordinates, text) and reads a structural dump: each widget's ID, type, rectangle, visibility, text

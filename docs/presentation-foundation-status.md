@@ -27,7 +27,8 @@ session rules.
 | S12 widgets 4 (`TextEdit`, `ProgressBar`, `redrawText`) | Implemented (2026-12-14), awaiting audit |
 | S12b widgets 4b (`ComboBox`, `Slider`) | Implemented (2026-12-14), awaiting audit |
 | S13 the compositor and the display (`Display`, `SlowTickClock`, `ScreenCompositor`) | Implemented (2026-12-14), awaiting audit |
-| S13b the display in the host (the legacy transition, the SDL window and texture, the app's composition) | Not started |
+| S13b the legacy transition, the live debug option and a state's route to the display | Implemented (2026-12-14), awaiting audit |
+| S13c the display in the host (the SDL window and texture, the app's composition) | Not started |
 | S14 the input action map | Not started |
 | S15 the screen harness and the screen inventory | Not started |
 | S16 the battle's small screens on the layer | Not started |
@@ -467,7 +468,8 @@ switching to the small font, a custom-format token padded with zeros at the end,
 indent's width counted on the line it ends, the letter after a wrap measured twice). `Draw` shifts each glyph's pixels to
 the colour (`PaletteShift`: times three in high contrast, mirrored around 3 when inverted), with the colour flip and the
 custom-format colours, horizontal and vertical alignment and the right-to-left branch (unreachable: `Language::_rtl` is
-empty in the reference); `DebugUi` stands for `Options::debugUi` (S13b sets it from the options). The wheel scrolls a
+empty in the reference); `DebugUi` stands for `Options::debugUi` (now read from `Text.Ui`, the context's `ScreenContext.Ui`,
+which S13c's composition sets from the options). The wheel scrolls a
 scrollable text taller than the widget (`Text.WheelUp` and `WheelDown`, the SDL 1.2 codes). `Frame` draws its thickness
 with the block's darkest shade around a thick border (a 0-wide square is skipped as SDL skips it), `Bar` its border,
 values and stacking with SDL's `Uint16` sizes, and `NumberText` its 3x5 digits (bordered with shades 11 and 8) offset to
@@ -688,12 +690,47 @@ change it; S13b gives `ScreenContext` the `Display`. Carried to S14: the cursor 
 and the mouse position refreshed after `BeginCycle`'s init (Game.cpp's synthetic motion). Carried to branch 11: the FPS
 counter's palette, colour and blit.
 
+## S13b — The legacy transition, the live debug option and a state's route to the display (2026-12-14)
+
+Done: ADR 0049's transition. `LegacyScreenState` (a 640x400 screen with its own `LegacyPalette` and `DrawLegacy`, always
+a full screen, its `Init` pushing its legacy palette so a legacy top keeps its colours, and its `Blit` into a logical
+frame or given a widget (`ScreenState.Add`) refused with `InvalidOperationException`, as ADR 0049 now records from its
+rule that a legacy screen never draws a logical widget; its `Init` pushes only the legacy palette and the cursor colour). `ScreenCompositor.Draw`
+with a legacy screen as the first drawn state builds a 640x400 frame (`LegacyFrame`): the legacy indices remapped to
+`Palette` by `NearestColorTable` (the first index of least squared RGB distance; rebuilt when either palette changes),
+then the logical states above it drawn at the base resolution and doubled, centred at `LegacyOffset`, their index 0
+transparent; a logical full screen above it gives the base-resolution frame again. `Options::debugUi` as a live option:
+`UiOptions` (`DebugUi`, `Apply` from the user options' `debugUi`), one per `ScreenContext` (`ScreenContext.Ui`), handed down
+`Surface.InitText`'s new fourth parameter to every inner text (buttons, edits, lists' rows, combo boxes, sliders) and read
+by `Text.Draw`; `Text.Ui` (options of its own before `InitText`, which the three-argument `InitText` also gives);
+`ScreenCompositor.ToggleDebugUi` (Game::run's Ctrl+U: the option flipped, written back through `UiOptions.OptionWritten`
+so the options the app saves and a later `Apply` keep it, and the top's texts redrawn; branch 11 binds the key with the
+debug keys, only in debug mode, as the plan gives it the debug modes and their keys).
+A state's route to the display: `ScreenContext.Display`, which a `Display` sets at construction (Game::getScreen), and
+`Display.Destination`, the frame's rectangle between the bands that the host draws into (Screen::flip). Tests:
+`ScreenCompositorTests` (the legacy frame, the colour table and its rebuild on either palette, the clipping of a base past
+320x200, the refused blit and widget, the single palette at init, Ctrl+U and its write-back, every inner text's options,
+the route and destination), `WidgetsTests`' debug test through `Text.Ui`.
+Left out, for S13c (size): the SDL host drawing a `Display` (the high-pixel-density window flag, the texture recreated
+on a frame size change including the legacy frame's 640x400, the frame drawn at `Display.Destination` instead of SDL's
+letterbox (a legacy frame scaled by its own 16:10 bands, as ADR 0049's transition now says), the mouse mapped by
+`ToLogical` (with the legacy frame's bands, `LegacyOffset` and halving while `LegacyFrame` holds), the first resize event skipped, window modes and the saved window position from the options, Alt+Enter's
+fullscreen toggle) and the app's composition (`ScreenContext.Clock` from a `SlowTickClock` on SDL's ticks,
+`ScreenContext.Ui.Apply` at start and on an options change with `OptionWritten` writing into the saved options, the language loaded at start and on an options change).
+S14 turns the host's logical positions into actions.
+
 ## Next
 
-1. **S13b**, the rest of the plan's S13: the legacy transition, the SDL host drawing a `Display`, and the app's
-   composition, as the S13 section's "Left out" lists them.
+1. **S13c**, the rest of the plan's S13: the SDL host drawing a `Display` and the app's composition, as the S13b
+   section's "Left out" lists them.
 2. **S14 to S16** as the plan's branch 1 table gives them. S14 sets `TextList.CursorPosition` from the game cursor
    (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and `ChangeValueByMouseWheel` from the options.
+
+Left to build on from S13b: `LegacyScreenState` for the battlescape's, geoscape's and logistics' 640x400 screens,
+`ScreenCompositor.LegacyFrame` and `LegacyOffset` (S13c's texture size, S14's mouse), `ScreenContext.Ui` with
+`UiOptions.Apply`, `OptionWritten` and `ScreenCompositor.ToggleDebugUi` (S13c's options, branch 11's Ctrl+U), `ScreenContext.Display` (S16's
+`BriefingState`) and `Display.Destination` (S13c's host). Open refusals (ADR 0049): a `LegacyScreenState` blitted into a
+logical frame or given a widget throws `InvalidOperationException`.
 
 Left to build on from S13: `Display` (`Settings`, `BaseWidth`/`BaseHeight`, `UpdateScale`, `UpdateGeoscapeScale`,
 `UpdateBattlescapeScale`, `ResetDisplay`, which keeps `ScreenContext.BaseWidth` and `BaseHeight` equal to the base
@@ -701,8 +738,7 @@ resolution, the bands and scales, `ToLogical` for S14's mouse, `Resize`), `SlowT
 `ScreenContext.Clock`, `CycleSlowSpeed` for S14's Alt+F8 in debug mode) and `ScreenCompositor` (`Push`, `Pop`,
 `SetState`, `BeginCycle`, `Handle` with S14's actions and its `ScreenActionResult`, `Think`, `Draw`, `Palette`,
 `SetPalette`, `RedrawText`), and `ScreenContext.ScreenPalette` for a state that sets the screen's palette outside its
-init. S13b also owns the `Text.DebugUi` wiring, the clock, the language and a state's route to the `Display` (S16's
-`BriefingState` needs it); S14 the cursor and the mouse refresh, branch 11 the FPS counter (the S13 section's "Left out").
+init. S13b did the `Text.DebugUi` wiring and the route to the `Display`; S13c owns the clock and the language; S14 the cursor and the mouse refresh, branch 11 the FPS counter (the S13 section's "Left out").
 Open refusals (ADR 0049): `ScreenCompositor.Push` of a state already on the stack and `Pop` of an empty stack throw
 `InvalidOperationException`.
 

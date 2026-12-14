@@ -66,6 +66,19 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public Action<IndexedPalette>? ScreenPalette { get; set; }
 
+    /// <summary>
+    /// The live interface options every text reads at draw time (<c>Options::debugUi</c>), handed down
+    /// <see cref="Surface.InitText(RuntimeFont, RuntimeFont, RuntimeLanguage, UiOptions)"/>.
+    /// </summary>
+    public UiOptions Ui { get; } = new();
+
+    /// <summary>
+    /// The reference's <c>Game::getScreen</c> as a state reaches it: the base resolution and the reset a state asks for
+    /// (<c>updateScale(..., true)</c>, <c>resetDisplay(false)</c>). A <see cref="Widgets.Display"/> made for this context
+    /// sets it, so there is one per context as the reference has one screen per game; absent without one.
+    /// </summary>
+    public Display? Display { get; set; }
+
     /// <summary>Screen::getDX: the horizontal offset of a centred state.</summary>
     public int DX => (BaseWidth - OriginalWidth) / 2;
 
@@ -177,6 +190,7 @@ public abstract class ScreenState
     public void Add(Surface surface)
     {
         ArgumentNullException.ThrowIfNull(surface);
+        RefuseLegacy();
         surface.SetPalette(Palette);
         InitText(surface);
         if (surface is TextButton textButton) textButton.PressSound = () => Context.ButtonPressSound?.Invoke();
@@ -217,6 +231,7 @@ public abstract class ScreenState
     public void Add(Surface surface, string id, string category, Surface? parent = null)
     {
         ArgumentNullException.ThrowIfNull(surface);
+        RefuseLegacy();
         surface.SetPalette(Palette);
         if (FindInterface(category, error: false)?.TryGetElement(id) is { } element)
         {
@@ -446,12 +461,18 @@ public abstract class ScreenState
         return error ? Context.Content.GetInterface(id) : null;
     }
 
+    // ADR 0049: a legacy screen never draws a logical widget.
+    private void RefuseLegacy()
+    {
+        if (this is LegacyScreenState) throw new InvalidOperationException("A legacy screen never takes a logical widget.");
+    }
+
     private RuntimeLanguage RequireLanguage() =>
         Context.Language ?? throw new InvalidOperationException("No language is loaded.");
 
     private void InitText(Surface surface)
     {
         if (Context.Language is { } language)
-            surface.InitText(Context.Content.GetFont("FONT_BIG"), Context.Content.GetFont("FONT_SMALL"), language);
+            surface.InitText(Context.Content.GetFont("FONT_BIG"), Context.Content.GetFont("FONT_SMALL"), language, Context.Ui);
     }
 }

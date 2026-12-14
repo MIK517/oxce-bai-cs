@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 75 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 77 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -132,7 +132,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 75 files.
+`src/Oxce.Engine` - 77 files.
 
 ### `Oxce.Engine`
 
@@ -268,6 +268,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InteractiveSurface` (class) [InteractiveSurface.cs](../src/Oxce.Engine/Widgets/InteractiveSurface.cs) - The reference's `InteractiveSurface` (InteractiveSurface.cpp): a surface that turns a screen's actions into presses, releases, clicks, ho...
 - `InterfaceActionKind` (enum) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The SDL events `InteractiveSurface::handle` tells apart.
 - `InterfaceAction` (class) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The reference's `Action` (Action.cpp) in logical coordinates: one input event as the surfaces of a screen see it.
+- `LegacyScreenState` (class) [LegacyScreenState.cs](../src/Oxce.Engine/Widgets/LegacyScreenState.cs) - ADR 0049's transition: a 640x400 battlescape, geoscape or logistics screen kept until its branch rebuilds it on the layer.
 - `NumberText` (class) [NumberText.cs](../src/Oxce.Engine/Widgets/NumberText.cs) - The reference's `NumberText` (NumberText.cpp): an unsigned number in built-in 3x5 digits, optionally with a shaded border, offset to the...
 - `ProgressBar` (class) [ProgressBar.cs](../src/Oxce.Engine/Widgets/ProgressBar.cs) - The reference's `ProgressBar` (ProgressBar.cpp): a border around a transparent inside filled from the left by its value as a percentage o...
 - `ScreenCompositor` (class) [ScreenCompositor.cs](../src/Oxce.Engine/Widgets/ScreenCompositor.cs) - The reference's state stack and compositor for the screens built on the layer (Game.cpp's `_states`, `pushState`, `popState`, `setState`...
@@ -287,6 +288,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ArrowOrientation` (enum) [TextList.cs](../src/Oxce.Engine/Widgets/TextList.cs) - TextList.h's ArrowOrientation: the arrow columns' up and down, or left and right, shapes.
 - `TextList` (class) [TextList.cs](../src/Oxce.Engine/Widgets/TextList.cs) - The reference's `TextList` (TextList.cpp): the columns, the rows of `Text` cells laid out as `addRow` lays them out, scrolling with the u...
 - `ToggleTextButton` (class) [ToggleTextButton.cs](../src/Oxce.Engine/Widgets/ToggleTextButton.cs) - The reference's `ToggleTextButton` (ToggleTextButton.cpp): a `TextButton` that a left or right press toggles, drawn pressed through a gro...
+- `UiOptions` (class) [UiOptions.cs](../src/Oxce.Engine/Widgets/UiOptions.cs) - The interface options the reference's widgets read live from `Options` at draw time: one instance per screen context (`ScreenContext.Ui`)...
 - `WidgetGroup<T>` (class) [WidgetGroup.cs](../src/Oxce.Engine/Widgets/WidgetGroup.cs) - The pointer a screen hands its grouped buttons (`TextButton **`, `ImageButton **`, `BattlescapeButton **`): the group's selected button,...
 - `WidgetTimer` (class) [WidgetTimer.cs](../src/Oxce.Engine/Widgets/WidgetTimer.cs) - The reference's `Timer` (Timer.cpp) as a widget uses it: a surface handler called at most once per `Think` when the interval has passed o...
 - `WindowPopup` (enum) [Window.cs](../src/Oxce.Engine/Widgets/Window.cs) - Window.h's WindowPopup: which way a window grows when it opens.

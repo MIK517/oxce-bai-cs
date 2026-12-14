@@ -70,9 +70,9 @@ public class TextButton : InteractiveSurface
         Invalidate();
     }
 
-    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language)
+    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
-        _text.InitText(big, small, language);
+        _text.InitText(big, small, language, ui);
         Invalidate();
     }
 

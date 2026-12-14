@@ -76,10 +76,11 @@ public sealed class Display
 {
     private readonly ScreenContext _context;
 
-    /// <summary>main.cpp: the base resolution starts as the display's size.</summary>
+    /// <summary>main.cpp: the base resolution starts as the display's size. The display becomes the context's.</summary>
     public Display(ScreenContext context, DisplaySettings settings)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
+        _context.Display = this;
         Settings = settings ?? throw new ArgumentNullException(nameof(settings));
         BaseWidth = settings.DisplayWidth;
         BaseHeight = settings.DisplayHeight;
@@ -232,6 +233,16 @@ public sealed class Display
             TopBlackBand = BottomBlackBand = LeftBlackBand = RightBlackBand = CursorTopBlackBand = CursorLeftBlackBand = 0;
         }
     }
+
+    /// <summary>
+    /// Where the host draws the frame in the window (Screen::flip's blit between the bands): the left and top bands, and
+    /// the window's size less the bands. The host draws by this instead of its own letterbox.
+    /// </summary>
+    public (int X, int Y, int Width, int Height) Destination => (
+        LeftBlackBand,
+        TopBlackBand,
+        Settings.DisplayWidth - LeftBlackBand - RightBlackBand,
+        Settings.DisplayHeight - TopBlackBand - BottomBlackBand);
 
     /// <summary>
     /// Action's <c>setMouseAction</c> and <c>getAbsoluteXMouse</c>/<c>getAbsoluteYMouse</c>: a window position less the

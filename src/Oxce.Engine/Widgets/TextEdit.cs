@@ -139,10 +139,10 @@ public class TextEdit : InteractiveSurface
         _caret.SetSmall();
     }
 
-    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language)
+    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
-        _text.InitText(big, small, language);
-        _caret.InitText(big, small, language);
+        _text.InitText(big, small, language, ui);
+        _caret.InitText(big, small, language, ui);
     }
 
     /// <summary>TextEdit::setText: the value replaced and the caret put at its end.</summary>

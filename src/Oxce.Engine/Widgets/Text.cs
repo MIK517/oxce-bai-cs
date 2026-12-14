@@ -56,8 +56,14 @@ public class Text : InteractiveSurface
 
     public byte SecondaryColor { get; private set; }
 
-    /// <summary>Options::debugUi: the text's bounds drawn in colour 5, which the app's options set.</summary>
-    public bool DebugUi { get; set; }
+    /// <summary>
+    /// The live options <see cref="InitText"/> handed down (the screen's <see cref="ScreenContext.Ui"/>), options of the
+    /// text's own before it.
+    /// </summary>
+    public UiOptions Ui { get; private set; } = new();
+
+    /// <summary>Options::debugUi, read at draw time: the text's bounds drawn in colour 5.</summary>
+    public bool DebugUi => Ui.DebugUi;
 
     /// <summary>
     /// The processed code points: the string with the line breaks and indents word wrapping inserted and a custom-format
@@ -83,11 +89,12 @@ public class Text : InteractiveSurface
     }
 
     /// <summary>Text::initText: keeps the fonts and the language and draws small.</summary>
-    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language)
+    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
         _big = big;
         _small = small;
         _language = language;
+        Ui = ui ?? throw new ArgumentNullException(nameof(ui));
         SetSmall();
     }
 

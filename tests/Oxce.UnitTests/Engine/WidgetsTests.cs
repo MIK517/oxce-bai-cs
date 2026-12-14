@@ -183,14 +183,14 @@ public sealed class WidgetsTests
         var text = NewText(6, 3, TextWrapping.Words);
         text.SetText("B");
         text.SetColor(10);
-        text.DebugUi = true;
+        text.Ui.DebugUi = true;
         Assert.Equal("12 5 5 5 5 5", Row(text));
         Assert.Equal("12 0 0 0 0 5", Row(text, 1));
         // SDL_Rect's Uint16 sizes: the inner rectangle of a 1-wide text wraps and is clipped away; the glyph covers
         // the bounds.
         var narrow = NewText(1, 1, TextWrapping.Words);
         narrow.SetText("B");
-        narrow.DebugUi = true;
+        narrow.Ui.DebugUi = true;
         Assert.Equal("2", Row(narrow));
     }
 
