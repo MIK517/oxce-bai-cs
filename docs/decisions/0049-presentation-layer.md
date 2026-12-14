@@ -59,7 +59,9 @@ port's `Window` constructor throws; the reference's `Window::think` dereferences
 buttons (Phase 8 branch 1 S10) a grouped image or battlescape button pressed while its group has no selection
 (`(*_group)->invert` and `->toggle`), an inverted battlescape button without its pressed copy (`_altSurface->blit`), a
 battlescape button added without a parent (`State::add`'s `copy(parent)`) and an arrow button's scroll timer firing
-without a list (`_list->scrollUp`). Until their branches port them, the surfaces
+without a list (`_list->scrollUp`), and in the text list (S11a) a row with a cell past the columns where a column
+width is read (`_columns[i]`), a row added before the fonts, and the visible rows counted with a positive height before
+the fonts or with `setBig` and no big font (`_font->getHeight()` on a null font). Until their branches port them, the surfaces
 `Mod::loadBattlescapeResources` owns and every surface set but the globe's (`TEXTURE.DAT`, `GlobeMarkers`) are refused
 when asked for with a `NotSupportedException` naming the owning branch: the geoscape's and basescape's sets
 (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT` and the empty sets mods fill) branches 7 and 8, the battlescape's surfaces,

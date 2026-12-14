@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 66 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 67 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 130 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 131 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -132,7 +132,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 66 files.
+`src/Oxce.Engine` - 67 files.
 
 ### `Oxce.Engine`
 
@@ -272,6 +272,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TextVerticalAlign` (enum) [Text.cs](../src/Oxce.Engine/Widgets/Text.cs) - Text.h's TextVAlign.
 - `Text` (class) [Text.cs](../src/Oxce.Engine/Widgets/Text.cs) - The reference's `Text` (Text.cpp): a string drawn in the big or small font with alignment, word wrapping by the language's rule, the colo...
 - `TextButton` (class) [TextButton.cs](../src/Oxce.Engine/Widgets/TextButton.cs) - The reference's `TextButton` (TextButton.cpp): a bevelled button around a centred, word-wrapped small `Text`, inverted while pressed or,...
+- `TextList` (class) [TextList.cs](../src/Oxce.Engine/Widgets/TextList.cs) - The reference's `TextList` (TextList.cpp), first portion (S11a): the columns, the rows of `Text` cells laid out as `addRow` lays them out...
 - `ToggleTextButton` (class) [ToggleTextButton.cs](../src/Oxce.Engine/Widgets/ToggleTextButton.cs) - The reference's `ToggleTextButton` (ToggleTextButton.cpp): a `TextButton` that a left or right press toggles, drawn pressed through a gro...
 - `WidgetGroup<T>` (class) [WidgetGroup.cs](../src/Oxce.Engine/Widgets/WidgetGroup.cs) - The pointer a screen hands its grouped buttons (`TextButton **`, `ImageButton **`, `BattlescapeButton **`): the group's selected button,...
 - `WidgetTimer` (class) [WidgetTimer.cs](../src/Oxce.Engine/Widgets/WidgetTimer.cs) - The reference's `Timer` (Timer.cpp) as a widget uses it: a surface handler called at most once per `Think` when the interval has passed o...
@@ -2058,7 +2059,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 130 files.
+`tests/Oxce.UnitTests` - 131 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2078,7 +2079,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>129 test classes</summary>
+<details><summary>130 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2103,6 +2104,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScreenStateTests` ([ScreenStateTests.cs](../tests/Oxce.UnitTests/Engine/ScreenStateTests.cs))
 - `ScriptedLoopClientTests` ([ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs))
 - `WidgetButtonsTests` ([WidgetButtonsTests.cs](../tests/Oxce.UnitTests/Engine/WidgetButtonsTests.cs))
+- `WidgetTextListTests` ([WidgetTextListTests.cs](../tests/Oxce.UnitTests/Engine/WidgetTextListTests.cs))
 - `WidgetsTests` ([WidgetsTests.cs](../tests/Oxce.UnitTests/Engine/WidgetsTests.cs))
 - `ManagedExtensionHostTests` ([ManagedExtensionHostTests.cs](../tests/Oxce.UnitTests/Extensions/ManagedExtensionHostTests.cs))
 - `CanonicalJsonTests` ([CanonicalJsonTests.cs](../tests/Oxce.UnitTests/Fixtures/CanonicalJsonTests.cs))

@@ -22,7 +22,8 @@ session rules.
 | S8 the surface tree and the screen base | Implemented (2026-12-14), awaiting audit |
 | S9 widgets 1 | Implemented (2026-12-14), awaiting audit |
 | S10 widgets 2 | Implemented (2026-12-14), awaiting audit |
-| S11 widgets 3 | Not started |
+| S11a widgets 3a (`TextList` layout and drawing) | Implemented (2026-12-14), awaiting audit |
+| S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Not started |
 | S12 widgets 4 | Not started |
 | S13 the compositor and the display | Not started |
 | S14 the input action map | Not started |
@@ -526,12 +527,35 @@ takes `SetSecondaryColor` as its text colour; `ScreenState.Add` gives an arrow b
 refusals are in ADR 0049; tests for the selection, the label drawn and inverted, `SetTextColor`, the wheel-down sound,
 `SetShape` and `ArrowShape.None`, the scroll without a list and `SetY` moving the copy.
 
+## S11a — Widgets 3a: `TextList` layout and drawing (2026-12-14)
+
+S11 is split for size (`TextList.cpp` 1405 lines, `ScrollBar.cpp` 327). Done: `Oxce.Engine.Widgets.TextList` as
+TextList.cpp lays rows out — `addRow` (flooding's 340-pixel cells, margin, the alignment map, high contrast, big or small,
+the vertical margin, word wrapping into one physical row per line, dots with `.` between columns and spaces at the ends
+by the unsigned width loop, condensed columns, the row height applied only to given cells), `removeLastRow`,
+`setColumns`, `setAlign`, the colour, contrast, palette and font setters, `initText`, `setHeight` and `updateVisible`, the
+cell accessors, `clearList` and `draw`. Tests: `WidgetTextListTests`. Left for S11b: see "## Next".
+
 ## Next
 
-1. **S11** — widgets 3 (`TextList` with its columns, scrolling, arrows and selection, `ScrollBar`), as the plan's branch 1
-   table gives it.
+1. **S11b** — the rest of widgets 3: `TextList`'s scrolling (`scrollUp`, `scrollDown`, `scrollTo`, `setScrolling`,
+   `updateArrows`, the up and down `ArrowButton`s as `IArrowScrollList`, wheel and `think`), the arrow columns
+   (`setArrowColumn`, the left and right handlers, `getArrowsLeftEdge`/`RightEdge`, `setNoScrollArea`), selection
+   (`setSelectable`, the selector, `getSelectedRow`, `mouseOver`/`Out`/`Press`/`Release`/`Click`, `handle`, `blit` with
+   `setBackground`), `setX`/`setY` moving the buttons, `ApplyBattlescapeTheme`'s border as the arrow colour,
+   `unpress` unpressing the arrow columns, `setArrowColor`, `setBorderColor` (`ScreenState.Add` calls `SetBorderColor`,
+   a no-op on a list until then), `isMouseCursorOverMe`, the parts of `setColor`, `setHighContrast` and `setPalette` that
+   reach the up and down buttons, scroll bar, arrow columns and selector, `setHeight`'s scroll-bar height,
+   `ScreenState`'s `hasOnlyOneScrollableTextList`, and `ScrollBar`. `TextList.setComboBox` stays S12's.
 2. **S12 to S16** as the plan's branch 1 table gives them.
 
+Left to build on from S11a: `TextList` (`SetColumns`, `AddRow` with a cell per column, `SetAlign`, `WordWrap`, `Dot`,
+`DotFirstColumn`, `Condensed`, `Flooding`, `IgnoreSeparators`, `Margin`, the cell and row setters, `RemoveLastRow`,
+`ClearList`, `VisibleRows`, `PhysicalRowCount`, and `Draw` from `Scroll`, which stays 0 until S11b). Open refusals
+(ADR 0049's crash list): `AddRow` reading a column past `SetColumns`'s throws `NotSupportedException`; `AddRow` before
+`InitText`, and the visible rows counted with a positive height before `InitText` (as `ScreenState.Add` with a parent
+does) or after `SetBig` without a big font, throw `InvalidOperationException`, where the reference dereferences a null
+font.
 Left to build on from S10: `TextButton` (`SetText`, `SetBig`, `Label`, `SetGroup` with a `WidgetGroup<TextButton>`,
 `PressSound`), `ToggleTextButton`, `ImageButton`, `ArrowButton` (`SetTextList` with an `IArrowScrollList`, which S11's
 `TextList` implements with `ScrollUp` and `ScrollDown`; give it `ScreenContext.Clock`), `BattlescapeButton` (branch 3's
