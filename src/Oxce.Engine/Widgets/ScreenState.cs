@@ -29,6 +29,18 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public int CursorColor { get; set; }
 
+    /// <summary>
+    /// The reference's <c>slowTick</c> in milliseconds, which the widgets' timers (a window's popup) read; the system's
+    /// tick count unless a test or the app's loop gives its own.
+    /// </summary>
+    public Func<long> Clock { get; set; } = static () => Environment.TickCount64;
+
+    /// <summary>
+    /// Window::popup's sound: one of <c>Window::soundPopup</c>, chosen by <c>RNG::seedless(0, 2)</c>, played when an
+    /// unmuted window starts its popup. The audio branch (5) sets it; nothing plays until then.
+    /// </summary>
+    public Action? WindowPopupSound { get; set; }
+
     /// <summary>Screen::getDX: the horizontal offset of a centred state.</summary>
     public int DX => (BaseWidth - OriginalWidth) / 2;
 
@@ -88,10 +100,33 @@ public abstract class ScreenState
     public void ToggleScreen() => IsScreen = !IsScreen;
 
     /// <summary>
-    /// State::init's cursor colour: the cursor takes the state's. The palette push, the cursor's and the fps counter's
-    /// palettes and the window background are the compositor's (S13) and the window's (S9).
+    /// State::init: the cursor takes the state's colour and every window is invalidated. The palette push and the
+    /// cursor's and the fps counter's palettes are the compositor's (S13); the interface's sound and music and the
+    /// windows' muting under it are the audio branch's.
     /// </summary>
-    public virtual void Init() => Context.CursorColor = CursorColor;
+    public virtual void Init()
+    {
+        Context.CursorColor = CursorColor;
+        foreach (var surface in _surfaces)
+        {
+            if (surface is Window window) window.Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// State::setWindowBackground: the background <paramref name="category"/>'s interface gives, its researched upgrade
+    /// first. <paramref name="isResearched"/> is <see langword="null"/> without a saved game and answers
+    /// <see langword="false"/> for a research the rules do not define.
+    /// </summary>
+    public void SetWindowBackground(Window window, string category, Func<string, bool>? isResearched = null) =>
+        SetWindowBackgroundImage(window, Context.Content.GetInterface(category).GetBackgroundImage(isResearched));
+
+    /// <summary>State::setWindowBackgroundImage: the window's background is the named surface (Mod::getSurface).</summary>
+    public void SetWindowBackgroundImage(Window window, string image)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        window.SetBackground(Context.Content.GetSurface(image));
+    }
 
     /// <summary>State::tr: the language's string.</summary>
     public LocalizedText Tr(string id) => RequireLanguage().GetString(id);

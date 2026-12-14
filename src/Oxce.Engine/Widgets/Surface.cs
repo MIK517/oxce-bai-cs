@@ -141,6 +141,25 @@ public class Surface
     {
     }
 
+    /// <summary>
+    /// Surface::drawRect: SDL_FillRect clipped to the buffer; nothing when the width or height is 0. The sizes are
+    /// SDL_Rect's Uint16, so a negative one wraps and fills to the edge.
+    /// </summary>
+    protected void DrawRect(int x, int y, int width, int height, byte color)
+    {
+        width = (ushort)width;
+        height = (ushort)height;
+        if (width == 0 || height == 0 || _buffer is null) return;
+        _buffer.FillRectangle(x, y, width, height, color);
+    }
+
+    /// <summary>Surface::setPixel: a pixel outside the buffer is ignored.</summary>
+    protected void SetPixel(int x, int y, byte color)
+    {
+        if (_buffer is null || x < 0 || y < 0 || x >= Width || y >= Height) return;
+        _buffer.SetPixel(x, y, color);
+    }
+
     private void Resize(int width, int height)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(width);

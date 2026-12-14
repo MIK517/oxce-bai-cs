@@ -124,6 +124,11 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.RuntimeInterfaceElement",
         "Oxce.Mods.Rulesets.Runtime.RuntimeLanguage",
         "Oxce.Mods.Rulesets.Presentation.PresentationConstants",
+        // What the text widget draws with (branch 1 S9).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeFontGlyph",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeFontImage",
+        "Oxce.Mods.Rulesets.Runtime.TextDirection",
+        "Oxce.Mods.Rulesets.Runtime.TextWrapping",
     ];
 
     [Fact]

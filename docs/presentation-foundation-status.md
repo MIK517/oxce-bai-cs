@@ -20,7 +20,7 @@ session rules.
 | S6 the language service | Implemented (2026-12-14), awaiting audit |
 | S7 the Engine's strings to keys | Implemented (2026-12-14), audited, findings closed |
 | S8 the surface tree and the screen base | Implemented (2026-12-14), awaiting audit |
-| S9 widgets 1 | Not started |
+| S9 widgets 1 | Implemented (2026-12-14), awaiting audit |
 | S10 widgets 2 | Not started |
 | S11 widgets 3 | Not started |
 | S12 widgets 4 | Not started |
@@ -437,11 +437,66 @@ order; the battlescape theme and its `TAC00.SCR` default; `MouseOver`, `IsButton
 cursor colour and `Init`, `InitText`'s fonts and language, `Tr` and `TrAlt`, `Think`, `Blit` and `ToggleScreen`). `NamespaceLayeringTests`' Engine Mods list gains `RuntimeFont`, `RuntimeInterface`,
 `RuntimeInterfaceElement`, `RuntimeLanguage` and `PresentationConstants`.
 
+## S9 — Widgets 1 (2026-12-14)
+
+Reference: `src/Interface/Window.cpp`, `Text.cpp`, `Frame.cpp`, `Bar.cpp`, `NumberText.cpp` (all of each), `State.cpp`
+(`setWindowBackground`, `setWindowBackgroundImage`, `init`'s window loop), `Timer.cpp` (`start`, `stop`, `think` with a
+surface handler), `Surface.cpp` (`drawRect`, `setPixel`'s bounds, `offset`, `blitNShade`), `SurfaceCrop::blit` and
+`ShaderCrop`.
+
+`Window` draws the five shaded rectangles (the thin border's own pattern and its two corner pixels, high contrast doubling
+the steps), the inner colour, and the background cropped to the inside at the window's first screen position (`SetDX`,
+`SetDY`); `SurfaceCrop`'s whole-image case (both sizes 0) is kept. A popup (`WindowPopup`) hides the window, takes the
+state's full-screen flag until it ends, hides the state's surfaces on the first `Think` and grows by `PopupSpeed` per
+10 ms step of a `WidgetTimer` (`Timer::think` with a surface handler: once per think, then restarted now) on
+`ScreenContext.Clock`; the last step shows the surfaces and gives the flag back. A popup without a state, which the
+reference dereferences, throws (ADR 0049 records it). The popup sound is `ScreenContext.WindowPopupSound`, called on the first step unless the
+window is muted (`Mute`); the audio branch (5) sets it and picks one of the three sounds with its own random source, as
+`RNG::seedless` does. `ScreenState.Init` invalidates every window, `SetWindowBackground` takes the interface's background
+(the caller passes `isResearched`) and `SetWindowBackgroundImage` the named surface; the battlescape theme gives a window
+its background.
+
+`Text` (an `InteractiveSurface`) keeps the big and small fonts and the language from `InitText`, draws small by default,
+falls back from big to small when the text does not fit unless it ends in a full stop, and processes the text as the
+reference does: line widths and heights, word wrapping at the last space or separator (`ignoreSeparators`), letter
+wrapping for a language that wraps letters, the first line's indentation and the wrap indent as tabs, `{SMALLLINE}`
+switching to the small font, a custom-format token padded with zeros at the end, and the reference's quirks kept (the
+indent's width counted on the line it ends, the letter after a wrap measured twice). `Draw` shifts each glyph's pixels to
+the colour (`PaletteShift`: times three in high contrast, mirrored around 3 when inverted), with the colour flip and the
+custom-format colours, horizontal and vertical alignment and the right-to-left branch (unreachable: `Language::_rtl` is
+empty in the reference); `DebugUi` stands for `Options::debugUi` (S13 sets it from the options). The wheel scrolls a
+scrollable text taller than the widget (`Text.WheelUp` and `WheelDown`, the SDL 1.2 codes). `Frame` draws its thickness
+with the block's darkest shade around a thick border (a 0-wide square is skipped as SDL skips it), `Bar` its border,
+values and stacking with SDL's `Uint16` sizes, and `NumberText` its 3x5 digits (bordered with shades 11 and 8) offset to
+the colour. `Surface` gains `DrawRect` and a bounds-checked `SetPixel`.
+
+Left out: the window's popup sound itself and `State::init`'s muting of windows under the interface's own sound (the
+audio branch); nothing calls the widgets yet, so nothing is refused at run time.
+
+Tests: `WidgetsTests` (big-to-small fallback and the full stop, word and letter wrapping, indentation, separators, the
+custom-format padding, colour shift, contrast, inversion, colour tokens, alignment, the debug bounds, wheel scrolling; the
+window's border, thin border, contrast, inner colour and background crop, the popup's hiding, steps, sound, muting and
+end, the state's window backgrounds, `Init` and the theme; the frame's shading and thick outline, the bar's fill order
+and border, the number text's digits, border and offset). `NamespaceLayeringTests`' Engine Mods list gains
+`RuntimeFontGlyph`, `RuntimeFontImage`, `TextDirection` and `TextWrapping`.
+
+Audit fixes: a custom-format token followed by one code point zeroes it as the reference's resize does; `DrawRect` and
+the thin border's sizes wrap as SDL_Rect's `Uint16` (a negative size fills to the edge); tests for `{SMALLLINE}`, the
+timer's restart without catch-up, vertical and both-way popups, the whole-image crop and the thin border's wrap.
+
 ## Next
 
-1. **S9** — widgets 1 (`Window` with its background and popup animation, `Text`, `Frame`, `Bar`, `NumberText`), as the
-   plan's branch 1 table gives it.
-2. **S10 to S16** as the plan's branch 1 table gives them.
+1. **S10** — widgets 2 (`TextButton` with groups, `ToggleTextButton`, `ArrowButton`, `ImageButton`, `BattlescapeButton`),
+   as the plan's branch 1 table gives it.
+2. **S11 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S9: `Window` (`SetBackground`, `WindowPopup`, `Mute`, `PopupStep`), `Text` (`SetText`, `SetBig`,
+`SetWordWrap`, the alignments, `Color` and `SecondaryColor`, `GetTextWidth` and `GetTextHeight` for `TextButton`'s and
+`TextList`'s layout), `Frame`, `Bar`, `NumberText`, `WidgetTimer` on `ScreenContext.Clock` for the buttons' and lists'
+timers, `Surface.DrawRect` and `SetPixel`, and `ScreenState.SetWindowBackground` and `SetWindowBackgroundImage`. The audio
+branch sets `ScreenContext.WindowPopupSound` and mutes windows under an interface's sound; S13 sets `Text.DebugUi` from
+the options and gives `ScreenContext.Clock` the reference's `slowTick` (elapsed time divided by `Timer::gameSlowSpeed`,
+which `Screen`'s key cycles through 1, 5 and 15); until then the clock is the plain tick count. `redrawText` (S12) redraws `Text` among the text widgets.
 
 Left to build on from S8: `Oxce.Engine.Widgets` — `Surface` (a widget overrides `Draw`, the colour setters, `InitText`
 for the fonts and language, and `ApplyBattlescapeTheme`: `Window` takes the background there, `TextList` and `ComboBox`

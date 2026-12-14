@@ -53,8 +53,9 @@ derives from it) and `GEOGRAPH/TEXTURE.DAT` (asking for the globe's texture set)
 that is missing throws the same message while the fonts or the surfaces load, as the reference does. Where the
 reference crashes or reads undefined memory, the port throws instead: a font with no images (`getWidth` reads an empty
 image list), a font image whose cell width is not positive or wider than the image (`init` divides by zero), a glyph
-lookup with neither the character nor `?` mapped (`getChar` dereferences `end()`), and a single-image `extraSprites`
-pack with no files (`loadSurface` reads the first entry of an empty map). Until their branches port them, the surfaces
+lookup with neither the character nor `?` mapped (`getChar` dereferences `end()`), a single-image `extraSprites`
+pack with no files (`loadSurface` reads the first entry of an empty map), and a popup window without a state (the
+port's `Window` constructor throws; the reference's `Window::think` dereferences the null state). Until their branches port them, the surfaces
 `Mod::loadBattlescapeResources` owns and every surface set but the globe's (`TEXTURE.DAT`, `GlobeMarkers`) are refused
 when asked for with a `NotSupportedException` naming the owning branch: the geoscape's and basescape's sets
 (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT` and the empty sets mods fill) branches 7 and 8, the battlescape's surfaces,
