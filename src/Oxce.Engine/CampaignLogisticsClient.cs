@@ -42,8 +42,13 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public PlayerId Player { get; init; } = PlayerId.Local;
     /// <summary>The host's clock when the commands go through a session; a bare campaign has none.</summary>
     public SessionClock? Clock => Handle?.Clock;
-    /// <summary>The player's session handle when the commands go through a session: clock requests and the host's notices go through it.</summary>
+    /// <summary>
+    /// The player's session handle when the commands go through a session: the geoscape's clock requests and the host's notices go through it. Only the
+    /// geoscape reads it; it moves to <see cref="Port"/> when the geoscape becomes a session client (Phase 8 branch 1 S3, ADR 0053).
+    /// </summary>
     public SessionHandle? Handle { get; init; }
+    /// <summary>The player's session port when the commands go through a session (ADR 0053); a bare campaign has none.</summary>
+    public ISessionPort? Port { get; init; }
 
     /// <summary>
     /// Reads every typed query from <paramref name="host"/> (the campaign, or a session handle) while commands use <paramref name="commands"/>.
@@ -52,12 +57,13 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public static CampaignUiSession ForCampaign(ICampaignQueryProvider host, ICampaignQuery queries, ICampaignCommandTarget commands)
     {
         ArgumentNullException.ThrowIfNull(host);
-        var handle = commands as SessionHandle;
+        var port = commands as ISessionPort;
         var battleHost = host.GetQuery<IBattleHostQueries>();
         return new(queries, commands)
         {
-            Player = handle?.Player ?? PlayerId.Local,
-            Handle = handle,
+            Player = port?.Player ?? PlayerId.Local,
+            Port = port,
+            Handle = port as SessionHandle,
             Readiness = host.GetQuery<ICampaignReadinessQuery>(),
             ResearchProduction = host.GetQuery<ICampaignResearchProductionQuery>(),
             World = host.GetQuery<ICampaignWorldQuery>(),
@@ -68,7 +74,7 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
             Containment = host.GetQuery<IContainmentQuery>(),
             EventWindows = host.GetQuery<ICampaignEventWindowQuery>(),
             // A session's player gets the session's queries (null while it is unwired); only a host with no session reads the battle itself.
-            Battle = handle is not null ? handle.Battle : battleHost is null ? null : BattlePlayerQueries.ForViewer(battleHost, BattleViewer.LocalPlayer),
+            Battle = port is not null ? port.Battle : battleHost is null ? null : BattlePlayerQueries.ForViewer(battleHost, BattleViewer.LocalPlayer),
         };
     }
 
@@ -239,8 +245,8 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 _screen = null;
                 var ticks = (input.Modifiers & InputKeyModifiers.Shift) != 0 ? 720 : 12;
                 // On a hosted session the host clock's pause policy and halt apply to a manual advance too.
-                Feedback(_session.Handle is { } handle
-                    ? handle.Execute(new AdvanceClock(ticks))
+                Feedback(_session.Port is { } port
+                    ? port.Execute(new AdvanceClock(ticks))
                     : _session.Commands.Execute(new AdvanceCampaignTime(ticks)));
             }
             else if (key is (uint)'i' or (uint)'b' or (uint)'t' || key == 's' && _view != CampaignView.Management)

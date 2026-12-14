@@ -13,7 +13,7 @@ session rules.
 |---|---|
 | S0 planning | Done (2026-12-13): the Phase 8 plan, ADRs 0048–0053, this record; audited, findings closed |
 | S1 forecast budgets as marks | Implemented (2026-12-13), awaiting audit |
-| S2 the session port | Not started |
+| S2 the session port | Implemented (2026-12-14), awaiting audit |
 | S3 the geoscape as a session client | Not started |
 | S4 the presentation projection: interfaces and palettes | Not started |
 | S5 the presentation projection: fonts, backgrounds, cursor | Not started |
@@ -111,13 +111,61 @@ asserted a repeated refusal or the base-population sentence were adapted. Comman
 fixture seams `AdvanceMonthlyWorldAlienBases` and `ScheduleMonthlyWorldMissions`/`Arcs`/`Events`) stay refusals: only a
 tick preflight promotes, and the debriefing lifts its budgets.
 
+## S2 — The session port (2026-12-14)
+
+[ADR 0053](decisions/0053-client-session-port.md). No reference code: the reference's screens call the game directly; the
+port is the host boundary of [ADR 0037](decisions/0037-host-authoritative-session.md).
+
+**The port.** `ISessionPort` (`Oxce.Gameplay.Contracts`) is a command target and query provider with the player, `Busy`,
+`ClockView`, `Battle`, `Submit` and `TakeEvents`. `Submit` returns an `IPendingCommand` (`IsOpen`, `TryTake`), which
+`SessionRun` implements; `PendingCommands.Answered` is a result already answered, for a client over a bare command target.
+`SessionClockView` is a value per call: the campaign's time (null while a command runs), speed, running, the halt reason,
+whether the host lets time run (`TimeCanRun`) and busy; `Paused` is "halted or not allowed to run". `TakeEvents` is the
+player's stream as an `ISessionClient` hears it (the player's view, another player's command left out, refusals never in
+it), kept only after the first call asks for it, as `TakeHostNotices` does. `SessionHandle` implements the port.
+
+**Queries by allow-list.** `SessionHandle.GetQuery` answers only the exact types of `SessionClientQueries.Types` (the
+campaign overview, readiness, research and production, funding, the monthly report, event windows, containment, the
+world, landings, base defense and interceptions), each behind the busy-refusing proxy; a busy session still refuses the
+call first whatever the type. Left off: the battle's host queries (the player's own are `Battle`), `IBattleAiProgressQuery`
+(the player reads `Battle.QueryRunProgress`), `IBattleOutcomeQuery` (the host's save guard), command targets, classes, and
+an interface that merely derives from a registered one.
+
+**The clients.** `BattleViewModel` submits its end of turn through `ISessionPort` (an interface test, no `SessionHandle`);
+`CampaignUiSession` carries `Port`, which the logistics client's manual advance and the battle queries use. `Handle`
+stays for the geoscape alone (its clock, notices and pump), which S3 moves to the port; `ForSession` still takes a handle
+for the same reason. The battle client's `BattleSessionFeed` is built over the port in the app and reads
+`ISessionPort.TakeEvents` at each `Take` (asked for at construction), so other players' turns reach the battlescape through
+the one event stream; the feed attached as a session's `ISessionClient` stays for the tests that hand it events directly.
+The geoscape's own session over a bare campaign sets `Port` with `Handle`, so the two cannot disagree.
+
+**Layering.** `NamespaceLayeringTests` checks `Oxce.Engine` against `Oxce.Mods` by an allow-list of 34 types (the linked
+runtime rules, the mission zones, and the resolved resources the geoscape's images load from, which S4 and S5 replace)
+and forbids `Oxce.Savegames`; a listed type no Engine type names fails `TheEngineModsListIsStillUsed`. The contracts' allowed
+campaign types gain `ICampaignQueryProvider` and `CampaignTime` (the port's). `SessionDataContractTests` walks every
+command and event type of `Oxce.Gameplay` through its records, value types and read-only lists and finds no delegate,
+`object`, interface value, non-record class or foreign type; a planted pair proves it finds them. It walks the views a
+screen reads through the port the same way: what the registered client queries and `IBattlePlayerQueries` return, and
+`SessionClockView`, `SessionEvents` and `HostNotice`.
+
+Tests: `SessionPortTests` (the allow-list, the pending result, the clock view, the event stream),
+`SessionDataContractTests`, `NamespaceLayeringTests`; the halted clock view and the battle feed over a port are in
+`SessionPortTests`. The battle client's tests (`BattleClientTurnTests`,
+`BattleEndClientTests`) run their end of turn through the port.
+
 ## Next
 
-1. **S2** — the session port ([ADR 0053](decisions/0053-client-session-port.md)), as the plan's branch 1 table gives it;
-   the allow-list of client queries is still to settle there.
-2. **S3 to S16** as the plan's branch 1 table gives them.
+1. **S3** — the geoscape as a session client ([ADR 0053](decisions/0053-client-session-port.md)): it reads
+   `ISessionPort.ClockView` instead of the live `SessionClock`, polls the revision, never builds its own session
+   (`GeoscapeClient.Hosted`), and `CampaignUiSession.Handle` and `ForSession(SessionHandle)` go, so no Engine file names
+   `SessionHandle` or `SessionRun`. The geoscape still needs the host notices and the pump without a host loop through the
+   port (or the app's composition), which S3 settles.
+2. **S4 to S16** as the plan's branch 1 table gives them.
 
 Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the mark
 class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes the
-forecasts. Open refusals: the execution bounds in the inventory's bound class (`WaveWorkReason` among them) stay refusals
-by design; a promoted tick is still not profiled per handler (part 2).
+forecasts. Left to build on from S2: `ISessionPort`, `IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a
+query a screen needs is registered there), `BattleSessionFeed(ISessionPort)` and the Engine's Mods allow-list in
+`NamespaceLayeringTests`, whose `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries S4 and S5 drop with the presentation
+projection. A port's event stream, once asked for, is kept until taken: a reader drains it every frame. Open refusals:
+the execution bounds in the inventory's bound class (`WaveWorkReason` among them) stay refusals by design; a promoted tick is still not profiled per handler (part 2).

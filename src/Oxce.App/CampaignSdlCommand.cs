@@ -175,9 +175,9 @@ internal static class CampaignSdlCommand
             hostSession?.Dispose();
             // The AI's turn runs on a worker thread, so the window keeps drawing (ADR 0043).
             var host = new CampaignSession(extensionSession, extensionSession) { Scheduler = new ThreadSessionScheduler() };
-            // The battle screens replay the turns other players end from what the session delivers to this client.
-            var feed = new Oxce.Engine.Battlescape.BattleSessionFeed();
-            var local = host.Attach(PlayerId.Local, feed);
+            var local = host.Attach(PlayerId.Local);
+            // The battle screens replay the turns other players end from the player's event stream on the port (ADR 0053).
+            var feed = new Oxce.Engine.Battlescape.BattleSessionFeed(local);
             // Every battle unit is the local player's to command until a second player attaches.
             host.UseCampaign(campaign);
             // The window's frame loop is the only thread that pumps the session and submits commands (audit UI7).

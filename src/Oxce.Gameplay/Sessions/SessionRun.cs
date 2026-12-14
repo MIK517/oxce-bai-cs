@@ -51,7 +51,7 @@ public sealed class ThreadSessionScheduler : ISessionCommandScheduler
 /// One background command in flight (<see cref="SessionHandle.Submit"/>): pending, then finished (the worker stored the raw result or the exception that
 /// escaped), then completed (the frame thread filtered and broadcast it), then taken. The sender takes its result once with <see cref="TryTake"/>.
 /// </summary>
-public sealed class SessionRun
+public sealed class SessionRun : IPendingCommand
 {
     internal const int Pending = 0, Finished = 1, Completed = 2, Taken = 3;
 

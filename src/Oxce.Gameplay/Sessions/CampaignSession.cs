@@ -424,7 +424,7 @@ public sealed class CampaignSession
     /// to the tick that finds no base (the campaign's end).
     /// </summary>
     private bool WorldReady() =>
-        _worldEntered |= Queries.QueryOverview() is { Bases: { Count: > 0 } bases } && bases[0].IsPlaced;
+        _worldEntered = _worldEntered || Queries.QueryOverview() is { Bases: { Count: > 0 } bases } && bases[0].IsPlaced;
 
     // A session nobody wired still reads the interceptions from its own queries when they can provide them.
     private ICampaignInterceptionQuery? InterceptionQuery() =>
@@ -517,6 +517,30 @@ public sealed class CampaignSession
         }
     }
 
+    internal IReadOnlyList<SessionEvents> TakeEvents(Attachment attachment)
+    {
+        lock (_gate)
+        {
+            // As the notices: the first call asks for the stream, so a port nobody reads keeps nothing.
+            if (attachment.Events is not { } events)
+            {
+                attachment.Events = [];
+                return [];
+            }
+            var taken = events.ToArray();
+            events.Clear();
+            return taken;
+        }
+    }
+
+    /// <summary>The clock as a value (ADR 0053); the campaign's time is read only while no command runs.</summary>
+    internal SessionClockView ClockView()
+    {
+        var busy = _busy;
+        var time = busy ? (CampaignTime?)null : Queries.QueryOverview().Time;
+        return new(time, Clock.Speed, Clock.Running, Clock.HaltReason, TimeCanRun, busy);
+    }
+
     internal bool IsAttached(Attachment attachment)
     {
         lock (_gate) return _attachments.Contains(attachment);
@@ -555,13 +579,15 @@ public sealed class CampaignSession
         {
             foreach (var attachment in _attachments.ToArray())
             {
-                if (attachment.Client is not { } client) continue;
+                if (attachment.Client is null && attachment.Events is null) continue;
                 // Each client hears the events its viewer may see; one with nothing left to hear is not called. The sender's command goes to
                 // the sender (and to everyone for a host command), not to the other players.
                 var shown = ViewFor(attachment.Player, batch.Events);
                 if (shown.Count == 0) continue;
                 var own = batch.Actor == attachment.Player || batch.Actor == PlayerId.Host;
                 var heard = ReferenceEquals(shown, batch.Events) && (own || batch.Command is null) ? batch : new SessionEvents(batch.Actor, own ? batch.Command : null, shown);
+                attachment.Events?.Add(heard);
+                if (attachment.Client is not { } client) continue;
                 try { client.OnEvents(heard); }
                 catch (Exception exception)
                 {
@@ -580,6 +606,7 @@ public sealed class CampaignSession
         public PlayerId Player { get; } = player;
         public ISessionClient? Client { get; } = client;
         public List<HostNotice>? Inbox { get; set; }
+        public List<SessionEvents>? Events { get; set; }
     }
 }
 
@@ -587,7 +614,7 @@ public sealed class CampaignSession
 /// One player's view of the session: commands are sent as that player and queries are read for that player. A
 /// handle whose player was detached refuses every command.
 /// </summary>
-public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICampaignQueryProvider, IDisposable
+public sealed class SessionHandle : ISessionPort, ICampaignQuery, IDisposable
 {
     private readonly CampaignSession _session;
     private readonly CampaignSession.Attachment _attachment;
@@ -612,6 +639,14 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
     /// its result (<see cref="SessionRun.TryTake"/>) or pumps the session. Any other command runs at once and comes back as a completed run.
     /// </summary>
     public SessionRun Submit(ICampaignCommand command) => _session.Submit(_attachment, command);
+
+    IPendingCommand ISessionPort.Submit(ICampaignCommand command) => Submit(command);
+
+    /// <inheritdoc/>
+    public SessionClockView ClockView => _session.ClockView();
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SessionEvents> TakeEvents() => _session.TakeEvents(_attachment);
 
     /// <summary>True while a background command runs: nothing may read the campaign through this handle, and clients keep their last view.</summary>
     public bool Busy => _session.Busy;
@@ -645,8 +680,9 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
     public IBattlePlayerQueries? Battle => _session.BattleQueriesOf(Player);
 
     /// <summary>
-    /// A typed host query (the strategic ones), or null when the session has none. Nothing that commands or chooses a viewer is
-    /// handed out: the campaign, command targets and the battle's host queries (<see cref="Battle"/> is the player's own) are null.
+    /// A typed host query registered for clients (<see cref="SessionClientQueries.Types"/>, ADR 0053), or null when the session has none or the
+    /// type is not registered: the campaign, command targets and the battle's host queries (<see cref="Battle"/> is the player's own) are never
+    /// handed out. A busy session refuses the call whatever the type.
     /// </summary>
     /// <remarks>
     /// The campaign's queries take its transaction lock, which the worker holds for a whole AI turn (ADR 0043): an interface
@@ -654,9 +690,8 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
     /// does, so a client that reads it then fails at once instead of stalling its frame (audit UI7).
     /// </remarks>
     public TQuery? GetQuery<TQuery>() where TQuery : class =>
-        _session.GetQuery<TQuery>() is { } query and not (CampaignState or ICampaignCommandTarget or IActorCommandTarget
-            or IBattleControllerQuery or IBattleEventAudience or IBattleQuery or IBattleViewQuery or IBattleInventoryQuery or IBattleBriefingQuery)
-            ? typeof(TQuery).IsInterface ? SessionQueryProxy<TQuery>.Create(_session, query) : query
+        _session.GetQuery<TQuery>() is { } query && SessionClientQueries.Allows(typeof(TQuery))
+            ? SessionQueryProxy<TQuery>.Create(_session, query)
             : null;
 
     public CampaignOverview QueryOverview()
@@ -672,4 +707,30 @@ public sealed class SessionHandle : ICampaignCommandTarget, ICampaignQuery, ICam
     }
 
     public void Dispose() => _session.Detach(_attachment);
+}
+
+/// <summary>
+/// The query interfaces a client may read through <see cref="SessionHandle.GetQuery{TQuery}"/> (ADR 0053): an allow-list, so a query added to the
+/// campaign stays the host's until it is registered here. None of them commands or chooses a battle viewer; the player's battle queries come
+/// from <see cref="SessionHandle.Battle"/>.
+/// </summary>
+public static class SessionClientQueries
+{
+    public static IReadOnlyList<Type> Types { get; } =
+    [
+        typeof(ICampaignQuery),
+        typeof(ICampaignReadinessQuery),
+        typeof(ICampaignResearchProductionQuery),
+        typeof(ICampaignFundingQuery),
+        typeof(ICampaignMonthlyReportQuery),
+        typeof(ICampaignEventWindowQuery),
+        typeof(IContainmentQuery),
+        typeof(Campaigns.World.ICampaignWorldQuery),
+        typeof(Campaigns.World.ICampaignLandingQuery),
+        typeof(Campaigns.World.ICampaignBaseDefenseQuery),
+        typeof(Campaigns.World.ICampaignInterceptionQuery),
+    ];
+
+    /// <summary>True when <paramref name="query"/> is one of <see cref="Types"/> exactly (a derived or implementing type is not).</summary>
+    public static bool Allows(Type query) => Types.Contains(query);
 }

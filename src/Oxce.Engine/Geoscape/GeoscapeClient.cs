@@ -136,7 +136,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         var host = new CampaignSession(new IgnoreActor(session.Commands), session.Queries, _setup.Stopwatch ?? CreateStopwatch());
         if (session.Queries is ICampaignQueryProvider provider) host.UseQueries(provider);
         var handle = host.Attach(session.Player);
-        return session with { Handle = handle };
+        // The port and the handle stay the same object until S3 removes the handle (ADR 0053).
+        return session with { Handle = handle, Port = handle };
     }
 
     private sealed class IgnoreActor(ICampaignCommandTarget target) : IActorCommandTarget

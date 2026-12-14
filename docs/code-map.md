@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 452 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 121 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 123 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -902,6 +902,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ISessionClient` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with nothing lef...
 - `SessionEvents` (record) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - The events of one committed command, as the receiving client may see them, and the player who sent it.
 - `SessionReasons` (class) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - Classified refusals the session itself produces.
+- `IPendingCommand` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A long command in flight that a screen polls (ADR 0053): open until the host completes it, then its result is taken once.
+- `PendingCommands` (class) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - A pending command that was answered at once: a refusal, or a command run without a worker.
+- `SessionClockView` (record struct) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - The host clock as a client sees it in one frame (ADR 0053): an immutable value, read again each frame.
+- `ISessionPort` (interface) [SessionContracts.cs](../src/Oxce.Gameplay/Contracts/SessionContracts.cs) - The only way a screen reaches the host (ADR 0053): commands as one player, a long command with a pending result, the clock as a value, th...
 
 ### `Oxce.Gameplay.Sessions`
 
@@ -909,6 +913,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleUnitControllers` (class) [BattleUnitControllers.cs](../src/Oxce.Gameplay/Sessions/BattleUnitControllers.cs) - The battle's unit ownership for the session (ADR 0037 rule 2), read from the battle's controller table for every faction: a unit controll...
 - `CampaignSession` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - The host's session layer (ADR 0037): players attach to it, every command carries its sender, unit commands are authorized before the simu...
 - `SessionHandle` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - One player's view of the session: commands are sent as that player and queries are read for that player.
+- `SessionClientQueries` (class) [CampaignSession.cs](../src/Oxce.Gameplay/Sessions/CampaignSession.cs) - The query interfaces a client may read through `SessionHandle.GetQuery{TQuery}` (ADR 0053): an allow-list, so a query added to the campai...
 - `HostCrashReport` (class) [HostCrashReport.cs](../src/Oxce.Gameplay/Sessions/HostCrashReport.cs) - The host's last resort (audit UI7): an exception that escaped the frame loop is written to a crash report in the user folder, and the exi...
 - `HostSaveGuard` (class) [HostSaveGuard.cs](../src/Oxce.Gameplay/Sessions/HostSaveGuard.cs) - The host's save, load and exit around a session whose background command may be running (ADR 0043): a save or load while the session is b...
 - `SessionClockStep` (record struct) [SessionClock.cs](../src/Oxce.Gameplay/Sessions/SessionClock.cs) - The outcome of one host tick of the geoscape clock.
@@ -2003,7 +2008,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 121 files.
+`tests/Oxce.UnitTests` - 123 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2023,10 +2028,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>120 test classes</summary>
+<details><summary>122 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
+- `SessionDataContractTests` ([SessionDataContractTests.cs](../tests/Oxce.UnitTests/Architecture/SessionDataContractTests.cs))
 - `DiagnosticTests` ([DiagnosticTests.cs](../tests/Oxce.UnitTests/Core/DiagnosticTests.cs))
 - `Position3Tests` ([Position3Tests.cs](../tests/Oxce.UnitTests/Core/Position3Tests.cs))
 - `UserFolderResolverTests` ([UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs))
@@ -2090,6 +2096,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ResearchItemLifecycleTests` ([ResearchItemLifecycleTests.cs](../tests/Oxce.UnitTests/Gameplay/ResearchItemLifecycleTests.cs))
 - `ResearchScoreCapacityTests` ([ResearchScoreCapacityTests.cs](../tests/Oxce.UnitTests/Gameplay/ResearchScoreCapacityTests.cs))
 - `SessionClockTests` ([SessionClockTests.cs](../tests/Oxce.UnitTests/Gameplay/SessionClockTests.cs))
+- `SessionPortTests` ([SessionPortTests.cs](../tests/Oxce.UnitTests/Gameplay/SessionPortTests.cs))
 - `SoldierGenerationTests` ([SoldierGenerationTests.cs](../tests/Oxce.UnitTests/Gameplay/SoldierGenerationTests.cs))
 - `SoldierPilotingTests` ([SoldierPilotingTests.cs](../tests/Oxce.UnitTests/Gameplay/SoldierPilotingTests.cs))
 - `WorldAlienBaseHuntingTests` ([WorldAlienBaseHuntingTests.cs](../tests/Oxce.UnitTests/Gameplay/WorldAlienBaseHuntingTests.cs))
