@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 49 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 50 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 126 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 127 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -132,7 +132,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 49 files.
+`src/Oxce.Engine` - 50 files.
 
 ### `Oxce.Engine`
 
@@ -142,6 +142,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `HostPumpedLoopClient` (class) [HostPumpedLoopClient.cs](../src/Oxce.Engine/HostPumpedLoopClient.cs) - The host loop of a session (ADR 0037 rule 5): pumps the session's clock and dogfight timer once per frame, then ticks the client.
 - `IGameHost` (interface) [IGameHost.cs](../src/Oxce.Engine/IGameHost.cs) - Owns the application loop without exposing a specific windowing backend.
 - `IIndexedLoopClient` (interface) [IIndexedLoopClient.cs](../src/Oxce.Engine/IIndexedLoopClient.cs) - Platform-neutral indexed-frame client driven by a window host.
+- `PortStrings` (class) [PortStrings.cs](../src/Oxce.Engine/PortStrings.cs) - The port's own strings (ADR 0049, Phase 8 branch 1 S7): the lines the port's interim screens show that the reference has no string for (i...
 - `PresentationRevisionGate` (class) [PresentationRevisionGate.cs](../src/Oxce.Engine/PresentationRevisionGate.cs) - Tracks the last frame revision accepted by a presenter so unchanged simulation ticks do not repeat conversion and upload work.
 - `ScreenNavigator` (class) [ScreenNavigator.cs](../src/Oxce.Engine/ScreenNavigator.cs) - The reference's state stack (`Game::_states`): screens are pushed above one another, only the top one thinks and receives input, and a sc...
 - `IRevealedScreen` (interface) [ScreenNavigator.cs](../src/Oxce.Engine/ScreenNavigator.cs) - A screen that wants to know when the screen above it was popped (the reference's `State::init` and `resetAll`).
@@ -2030,7 +2031,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 126 files.
+`tests/Oxce.UnitTests` - 127 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2050,7 +2051,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>125 test classes</summary>
+<details><summary>126 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2069,6 +2070,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `HostPumpedLoopClientTests` ([HostPumpedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/HostPumpedLoopClientTests.cs))
 - `InputAudioTests` ([InputAudioTests.cs](../tests/Oxce.UnitTests/Engine/InputAudioTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
+- `PortStringsTests` ([PortStringsTests.cs](../tests/Oxce.UnitTests/Engine/PortStringsTests.cs))
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
 - `ScreenNavigatorTests` ([ScreenNavigatorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenNavigatorTests.cs))
 - `ScriptedLoopClientTests` ([ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs))

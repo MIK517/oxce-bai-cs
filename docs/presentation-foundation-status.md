@@ -18,7 +18,7 @@ session rules.
 | S4 the presentation projection: interfaces and palettes | Implemented (2026-12-14), awaiting audit |
 | S5 the presentation projection: fonts, backgrounds, cursor | Implemented (2026-12-14), awaiting audit |
 | S6 the language service | Implemented (2026-12-14), awaiting audit |
-| S7 the Engine's strings to keys | Not started |
+| S7 the Engine's strings to keys | Implemented (2026-12-14), audited, findings closed |
 | S8 the surface tree and the screen base | Not started |
 | S9 widgets 1 | Not started |
 | S10 widgets 2 | Not started |
@@ -339,11 +339,56 @@ its own minus sign after the leading one; `GetString` with an empty ID and a qua
 reference's release build does. Tests: `RuntimeLanguageTests` (lockstep order, fallbacks, plural forms per
 language, wrapping, the list, arguments, the Unicode helpers, the projection's `LoadLanguage`).
 
+## S7 — The Engine's strings to keys (2026-12-14)
+
+Reference: ADR 0049's language paragraph (no reference code: the strings are the port's interim screens'; `LocalizedText::arg`
+for the arguments).
+
+**`PortStrings`** (`Oxce.Engine`) holds a `PORT_` key and its English for every line the port's interim screens show that
+the reference has no string for: the battle screens' labels and key help (briefing, debriefing's cutscene line, ending,
+inventory, medikit, the battlescape's panel, menu and aim lines), `BattleReplay`'s lines and impact names, the geoscape's
+status lines and port windows (save and load, world entry, base placement, the battle start, the blocked clock, the
+Ufopaedia and cutscene stand-ins, the intercept list's page action, a disabled dogfight weapon), and the logistics
+client's messages, reports, headers and key help (`CampaignLogisticsScreen`'s messages are keys its client resolves).
+`PortStrings.Get(localize, key, args)` answers the language's string when it defines the key (a language file or an
+`extraStrings` rule may), else the English, else the key, with `{0}`, `{1}`, ... replaced (numbers invariant). Each
+screen resolves through the localizer it already has (`BattleUiContext.Localize`, `GeoscapeClientSetup.Localize`, the
+logistics client's, `GeoscapeNotifications`' `tr`); the battlescape now passes its localizer to `BattleReplay.From`.
+Strings the reference has stay on their `STR_` keys: the end-turn and abort buttons draw `STR_END_TURN` and
+`STR_ABORT_MISSION` (the reference's tooltips for them), the inventory's ground `STR_GROUND` and a wounded soldier
+`STR_WOUNDED`. The layout's spacing stays in the call sites, not in the English. Data the screens show (rule IDs, names, codes) is not translated
+here, and the refusal codes (`*Code` constants) stay diagnostics, not text. The logistics client's two default base
+names (`PORT_FIRST_BASE_NAME`, `PORT_NEW_BASE_NAME`) are keys too, so a base's saved name follows the language at
+creation; the reference's prefill from the mod's `baseNames*` lists is not followed by this interim client. The
+plan's count (52 literals in nine files) was low: the move touched 16 Engine files and the table has 173 entries. The
+logistics client's drawn dates, funds, build days and item sizes are formatted in the invariant culture.
+
+Left out: the reference's missing-key warnings (S6's open item) stay unreported. Tests: `PortStringsTests` (the
+fallback order and arguments, the replay in a language, every `PORT_` key the Engine's sources use has English and every
+English entry is used), `GeoscapeNotificationsTests.ThePortsOwnWindowsTakeALanguagesPortKeysBeforeTheirEnglish`; 
+`BattleClientCombatTests.TheBattlescapeReplaysInItsLanguage` (the battlescape passes its localizer to the replay),
+`CampaignLogisticsClientTests.TheClientsMessagesAndBaseNameAreLookedUpInItsLanguage` (the screen's message keys drawn as
+their English, the first base's name in a language) and `GeoscapeClientTests.ThePortsLinesAreLookedUpInTheGeoscapesLanguage`.
+Existing screen tests assert the English of the replay lines, the geoscape's status lines and windows and the
+notifications; the key help, the panel and column headers and most logistics reports are checked only by being in the
+table (a later edit of their English fails no test). The edits were made by `.agent-tmp/s7/edit.py` (exact-count
+replacements).
+
+**Audit.** `.agent-tmp/audit/presentation-foundation-S7.md`: 1 High, 3 Medium, 4 Low, all closed. H1: the literals left in
+the inventory's feature labels, the medikit's, scanner's and mind probe's lines, the skill menu's costs, the dogfight's
+minimise and self-destruct buttons, the wing help, the logistics client's assigned staff and the after-battle stand-ins
+moved to keys. M1: the four strings above on their `STR_` keys. M2: the three tests above, each checked to fail with its
+line reverted. M3: this section. L1: invariant formatting; L2: no English entry carries layout spaces; L3:
+`CampaignLogisticsScreen.Message` documents that it holds a key or a reason. Moved by `.agent-tmp/s7fix.py`.
+
 ## Next
 
-1. **S7** — the Engine's literal English strings (52 in nine files, `BattleReplay`'s 24 lines) moved to keys, port-only
-   ones to a port-owned English table.
-2. **S8 to S16** as the plan's branch 1 table gives them.
+1. **S8** — the surface tree in logical coordinates and the screen base, as the plan's branch 1 table gives it.
+2. **S9 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S7: `PortStrings` (a new port-only line gets a `PORT_` key and its English there; `PortStringsTests`
+fails on a key without English or an unused entry) and `PortStrings.Get` with a screen's localizer. A screen rebuilt on
+the layer uses the reference's `STR_` keys and drops the port keys it no longer shows.
 
 Left to build on from S6: `RuntimePresentationContent.LoadLanguage` and `RuntimeLanguage` (`GetString` with its
 quantity and gender forms, `Wrapping`, `Direction`, `GetList`), `LocalizedText.Arg`, and `Oxce.Core.Text.UnicodeText`

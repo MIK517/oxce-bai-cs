@@ -21,6 +21,7 @@ public sealed class CampaignLogisticsScreen
     public CampaignStores Stores { get; private set; }
     public LogisticsQuote? Quote { get; private set; }
     public bool ConfirmationPending { get; private set; }
+    /// <summary>A <c>PORT_</c> key or a host's blocked reason; readers resolve it through <see cref="PortStrings.Get"/>, which leaves a reason as it is.</summary>
     public string Message { get; private set; } = "";
     public long Total
     {
@@ -60,7 +61,7 @@ public sealed class CampaignLogisticsScreen
     public bool RequestConfirmation()
     {
         ConfirmationPending = Quote is not null && _quantities.Count > 0;
-        if (!ConfirmationPending) Message = "Select a quantity first.";
+        if (!ConfirmationPending) Message = "PORT_SELECT_QUANTITY";
         return ConfirmationPending;
     }
 
@@ -73,13 +74,13 @@ public sealed class CampaignLogisticsScreen
         var completed = result.Events.OfType<LogisticsOrderCompleted>().SingleOrDefault();
         if (completed is null)
         {
-            Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason ?? "Order failed.";
+            Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason ?? "PORT_ORDER_FAILED";
             return false;
         }
         Quote = null;
         _quantities.Clear();
         Stores = _queries.QueryStores(BaseId);
-        Message = "Order completed.";
+        Message = "PORT_ORDER_COMPLETED";
         return true;
     }
 

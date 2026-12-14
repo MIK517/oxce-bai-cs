@@ -300,7 +300,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     private void StartReplay()
     {
-        _replay = BattleReplay.From(Model.LastEvents);
+        _replay = BattleReplay.From(Model.LastEvents, Context.Localize);
         _replayAt = 0;
     }
 
@@ -752,7 +752,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     {
         if (Model.Overview is not { } overview || Model.Level is not { } level)
         {
-            Text("No battle", 16, 16, BattleUiContext.Color.Orange);
+            Text(Port("PORT_NO_BATTLE"), 16, 16, BattleUiContext.Color.Orange);
             return;
         }
         var size = TileSize;
@@ -862,17 +862,17 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         Frame.FillRectangle(MapWidth, 0, 640 - MapWidth, 400, BattleUiContext.Color.Panel);
         if (Model.Overview is not { } overview) return;
         var y = 6;
-        Text($"Turn {overview.Turn}  {overview.Side}", x, y, BattleUiContext.Color.Green);
+        Text(Port("PORT_BATTLE_TURN", overview.Turn, overview.Side), x, y, BattleUiContext.Color.Green);
         y += 12;
-        Text($"Level {Model.Camera.ViewLevel + 1}/{overview.Height}{(Model.Camera.ShowAllLayers ? " all" : "")}", x, y);
+        Text(Port(Model.Camera.ShowAllLayers ? "PORT_BATTLE_LEVEL_ALL" : "PORT_BATTLE_LEVEL", Model.Camera.ViewLevel + 1, overview.Height), x, y);
         y += 16;
         if (Model.SelectedUnit is { } unit)
         {
-            Text($"Unit {unit.UnitId} {unit.UnitType}", x, y, BattleUiContext.Color.Green);
+            Text(Port("PORT_BATTLE_UNIT", unit.UnitId, unit.UnitType), x, y, BattleUiContext.Color.Green);
             y += 12;
-            Text($"TU {unit.TimeUnits}/{unit.MaxTimeUnits}  En {unit.Energy}/{unit.MaxEnergy}", x, y);
+            Text(Port("PORT_BATTLE_TIME_UNITS", unit.TimeUnits, unit.MaxTimeUnits, unit.Energy, unit.MaxEnergy), x, y);
             y += 12;
-            Text($"HP {unit.Health}/{unit.MaxHealth} W {unit.FatalWounds} Mo {unit.Morale} St {unit.Stun}", x, y,
+            Text(Port("PORT_BATTLE_HEALTH", unit.Health, unit.MaxHealth, unit.FatalWounds, unit.Morale, unit.Stun), x, y,
                 unit.FatalWounds > 0 ? BattleUiContext.Color.Orange : BattleUiContext.Color.White);
             y += 12;
             var (rightLine, leftLine) = HandLines(unit);
@@ -880,12 +880,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             y += 12;
             Text(leftLine, x, y);
             y += 12;
-            Text($"Seen {unit.VisibleUnitIds.Count}  Hurt {unit.WoundedUnitIds.Count}", x, y);
+            Text(Port("PORT_BATTLE_SEEN", unit.VisibleUnitIds.Count, unit.WoundedUnitIds.Count), x, y);
             y += 16;
         }
         else
         {
-            Text("No unit selected", x, y);
+            Text(Port("PORT_NO_UNIT_SELECTED"), x, y);
             y += 16;
         }
         if (Model.Menu is { } menu) DrawMenu(menu, x);
@@ -899,23 +899,23 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         DrawAim(x);
         DrawReserve(x);
         Frame.FillRectangle(EndTurnX, TurnButtonsY, EndTurnWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
-        Text("End turn", EndTurnX + 4, TurnButtonsY + 2);
+        Text(Context.Localize("STR_END_TURN"), EndTurnX + 4, TurnButtonsY + 2);
         Frame.FillRectangle(ZeroTimeUnitsX, TurnButtonsY, ZeroTimeUnitsWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
-        Text("Zero TUs (R)", ZeroTimeUnitsX + 4, TurnButtonsY + 2);
+        Text(Port("PORT_ZERO_TUS"), ZeroTimeUnitsX + 4, TurnButtonsY + 2);
         Frame.FillRectangle(AbortX, TurnButtonsY, AbortWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
-        Text("Abort", AbortX + 4, TurnButtonsY + 2);
+        Text(Context.Localize("STR_ABORT_MISSION"), AbortX + 4, TurnButtonsY + 2);
         if (Model.Path is { } path)
         {
-            Text(path.Steps.Count == 0 ? path.NoPathReason : $"Path {path.Steps.Count} steps  {path.TimeUnitsCost} TU {path.EnergyCost} En", x, 300,
+            Text(path.Steps.Count == 0 ? path.NoPathReason : Port("PORT_BATTLE_PATH", path.Steps.Count, path.TimeUnitsCost, path.EnergyCost), x, 300,
                 path.Steps.Count == 0 ? BattleUiContext.Color.Orange : BattleUiContext.Color.Green);
         }
         DrawVisibleButtons(x);
         if (Model.SelectedUnit is { } indicated && (indicated.WoundedUnitIds.Count > 0 || indicated.BurningUnitIds.Count > 0)) Text(IndicatorButtonsCode, x, 336, BattleUiContext.Color.Orange);
         // The debug text field of the top left corner (_txtDebug).
         if (BugHuntMessage.Length != 0) Text(BugHuntMessage, 4, 4, BattleUiContext.Color.Orange);
-        Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
-        Text("Tab next  K skip  R undo  C center", x, 360);
-        Text("X kneel  U/D up/down  G reach  PgUp/PgDn  I inv", x, 372);
+        Text(Port("PORT_BATTLE_LATER", string.Join(" ", LaterButtons.Select(static later => later.Key))), x, 348, BattleUiContext.Color.Orange);
+        Text(Port("PORT_BATTLE_KEYS"), x, 360);
+        Text(Port("PORT_BATTLE_KEYS_2"), x, 372);
         if (Message.Length != 0) Text(Message, x, 388, BattleUiContext.Color.Orange);
     }
 
@@ -925,7 +925,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         for (var index = 0; index < menu.Items.Count; index++)
         {
             var item = menu.Items[index];
-            var detail = item.Kind is BattleAimKind.Prime or BattleAimKind.Unprime ? $" {item.TimeUnits} TU, fuse {Model.PrimeTurns} (+/-)" : $" {item.Accuracy}% {item.TimeUnits} TU";
+            var detail = " " + (item.Kind is BattleAimKind.Prime or BattleAimKind.Unprime ? Port("PORT_MENU_PRIME", item.TimeUnits, Model.PrimeTurns) : Port("PORT_MENU_AIM", item.Accuracy, item.TimeUnits));
             Text($"{index + 1} {item.Name}{detail}", x, MenuY + index * MenuLineHeight, menu.Usable ? BattleUiContext.Color.Green : BattleUiContext.Color.Orange);
         }
         if (!menu.Usable) Text(menu.Reason, x, MenuY + menu.Items.Count * MenuLineHeight, BattleUiContext.Color.Orange);
@@ -937,16 +937,16 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         if (Model.Aiming is not { } aiming) return;
         if (aiming.Kind == BattleAimKind.Launch)
         {
-            Text($"Launch: {Model.Waypoints.Count} waypoints, N fires", x, AimY, BattleUiContext.Color.Green);
+            Text(Port("PORT_BATTLE_LAUNCH", Model.Waypoints.Count), x, AimY, BattleUiContext.Color.Green);
             return;
         }
         if (Model.Aim is not { } aim)
         {
-            Text($"{aiming.Kind}: pick a tile", x, AimY, BattleUiContext.Color.Green);
+            Text(Port("PORT_BATTLE_PICK_TILE", aiming.Kind), x, AimY, BattleUiContext.Color.Green);
             return;
         }
         var reason = aim.Reason.Length != 0 ? aim.Reason : aim.ShortfallReason.Length != 0 ? aim.ShortfallReason : !aim.InRange ? "STR_OUT_OF_RANGE" : !aim.HasLineOfFire ? "STR_NO_LINE_OF_FIRE" : "";
-        Text(reason.Length == 0 ? $"Acc {aim.Accuracy}% Hit {aim.HitChance}% {aim.TimeUnits} TU" : $"{reason} ({aim.TimeUnits} TU)", x, AimY,
+        Text(reason.Length == 0 ? Port("PORT_BATTLE_AIM", aim.Accuracy, aim.HitChance, aim.TimeUnits) : Port("PORT_BATTLE_AIM_REFUSED", reason, aim.TimeUnits), x, AimY,
             reason.Length == 0 ? BattleUiContext.Color.Green : BattleUiContext.Color.Orange);
     }
 
@@ -992,7 +992,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         {
             var item = menu.Items[index];
             var accuracy = item.HasAccuracy ? $" {item.Accuracy}%" : "";
-            var cost = item.TimeUnits > 0 ? $" {item.TimeUnits} TU" : item.Mana > 0 ? $" {item.Mana} Mana" : "";
+            var cost = item.TimeUnits > 0 ? " " + Port("PORT_COST_TU", item.TimeUnits) : item.Mana > 0 ? " " + Port("PORT_COST_MANA", item.Mana) : "";
             Text($"{index + 1} {Context.Localize(item.SkillId)}{accuracy}{cost}", x, MenuY + index * MenuLineHeight, BattleUiContext.Color.Green);
         }
     }

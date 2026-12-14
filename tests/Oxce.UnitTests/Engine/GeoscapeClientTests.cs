@@ -467,6 +467,18 @@ public sealed class GeoscapeClientTests
     }
 
     [Fact]
+    public void ThePortsLinesAreLookedUpInTheGeoscapesLanguage()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        Dictionary<string, string> french = new(StringComparer.Ordinal) { ["PORT_SAVE_UNAVAILABLE"] = "Sauvegarde indisponible." };
+        var client = Client(Placed(content), content, localize: key => french.GetValueOrDefault(key, key));
+        Key(client, 0x4000003E);
+        Assert.Equal("Sauvegarde indisponible.", client.Status);
+        Key(client, 0x40000042);
+        Assert.Equal("Load is unavailable for this session.", client.Status);
+    }
+
+    [Fact]
     public void BaseScreensCannotAdvanceTimeAndFailuresStayInTheSession()
     {
         var content = CampaignLogisticsTests.LoadFixture();
@@ -535,7 +547,7 @@ public sealed class GeoscapeClientTests
     }
 
     private static GeoscapeClient Client(CampaignState campaign, RuntimeContent content, Action? save = null,
-        Func<CampaignUiSession>? load = null)
+        Func<CampaignUiSession>? load = null, Func<string, string>? localize = null)
     {
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
@@ -543,7 +555,7 @@ public sealed class GeoscapeClientTests
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
         return new GeoscapeClient(new GeoscapeClientSetup(Hosted(campaign), content.RuntimeRules, assets, IndexedInterfaceFont.Create(),
-            static text => text)
+            localize ?? (static text => text))
         {
             Save = save,
             Load = load,

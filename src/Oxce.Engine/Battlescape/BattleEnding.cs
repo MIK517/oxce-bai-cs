@@ -180,8 +180,8 @@ public sealed class BattleEndingScreen : BattleScreenBase
 
     protected override void Draw()
     {
-        Text(Ended.Ending == 2 ? "The campaign is lost" : "The campaign is won", 16, 16, BattleUiContext.Color.Green);
-        if (Ended.Cutscene is { Length: > 0 } video) Text("Cutscene: " + video, 16, 40);
-        Text("Any key: OK", 16, 372);
+        Text(Port(Ended.Ending == 2 ? "PORT_CAMPAIGN_LOST" : "PORT_CAMPAIGN_WON"), 16, 16, BattleUiContext.Color.Green);
+        if (Ended.Cutscene is { Length: > 0 } video) Text(Port("PORT_CUTSCENE", video), 16, 40);
+        Text(Port("PORT_ANY_KEY_OK"), 16, 372);
     }
 }

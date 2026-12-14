@@ -54,6 +54,21 @@ public sealed class GeoscapeNotificationsTests
         GeoscapeNotifications.Describe(notification, World, Tr);
 
     [Fact]
+    public void ThePortsOwnWindowsTakeALanguagesPortKeysBeforeTheirEnglish()
+    {
+        // S7: the port's own lines are PORT_ keys; a language that defines one is shown, one that does not shows the port's English.
+        Dictionary<string, string> french = new(StringComparer.Ordinal)
+        {
+            ["PORT_CAMPAIGN_LOST"] = "La campagne est perdue",
+            ["PORT_CUTSCENE"] = "Cinematique : {0}",
+        };
+        var lost = GeoscapeNotifications.Describe(new CampaignEnded(2) { Cutscene = "loseGame" }, World, key => french.GetValueOrDefault(key, key))!;
+        Assert.Equal(("La campagne est perdue", "Cinematique : loseGame"), (lost.Title, Assert.Single(lost.Lines)));
+        var unavailable = GeoscapeNotifications.Describe(new CampaignCutscenePlayed("intro"), World, key => french.GetValueOrDefault(key, key))!;
+        Assert.Equal(("Cutscene unavailable", "The cutscene intro cannot be played yet."), (unavailable.Title, Assert.Single(unavailable.Lines)));
+    }
+
+    [Fact]
     public void TheMonthlyReportShowsItsLedgerAndCouncilAndItsOkAcknowledges()
     {
         // Branch 6 S7: MonthlyReportState's lines; OK sends the acknowledgement that applies the report's effects.

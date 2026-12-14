@@ -39,7 +39,7 @@ public sealed partial class GeoscapeClient
     {
         if (_session.Readiness is null)
         {
-            _status = "Base placement is unavailable for this session.";
+            _status = PortText("PORT_BASE_PLACEMENT_UNAVAILABLE");
             return;
         }
         // Only the starting base is ever unplaced (GeoscapeState::init checks the first base).
@@ -125,7 +125,7 @@ public sealed partial class GeoscapeClient
                 .Where(lift => lift.UnavailableReason is null).ToArray();
             if (lifts.Length == 0)
             {
-                Push(Message("No access lift is available for this base type."));
+                Push(Message(PortText("PORT_NO_ACCESS_LIFT")));
                 return;
             }
             BeginNaming(name => ChooseLift(name, site, lifts));

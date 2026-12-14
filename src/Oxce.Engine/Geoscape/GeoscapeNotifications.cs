@@ -254,14 +254,14 @@ public static class GeoscapeNotifications
                 return Cutscene(played.Cutscene, tr);
             case CampaignEnded ended:
                 // The reference plays the defeat or victory cutscene; the port has none yet.
-                return new(ended.Ending == 2 ? "The campaign is lost" : "The campaign is won",
-                    ended.Cutscene is { } endingVideo ? ["Cutscene: " + endingVideo] : [], [Ok()]);
+                return new(PortStrings.Get(tr, ended.Ending == 2 ? "PORT_CAMPAIGN_LOST" : "PORT_CAMPAIGN_WON"),
+                    ended.Cutscene is { } endingVideo ? [PortStrings.Get(tr, "PORT_CUTSCENE", endingVideo)] : [], [Ok()]);
             case DeploymentRequested deployment:
                 // The host starts the battle on the request (CampaignBattles' StartBattle); a refusal shows in its own window.
-                return new("Start the battle", [tr(deployment.Request.MissionType)],
+                return new(PortStrings.Get(tr, "PORT_START_BATTLE"), [tr(deployment.Request.MissionType)],
                     [new(tr("STR_OK"), OkKey: true) { Command = new Oxce.Gameplay.Contracts.StartBattle() }]);
             case CampaignActionBlocked blocked:
-                return new("Time cannot advance", [blocked.Reason], [Ok()]);
+                return new(PortStrings.Get(tr, "PORT_TIME_CANNOT_ADVANCE"), [blocked.Reason], [Ok()]);
             default:
                 return null;
         }
@@ -404,8 +404,8 @@ public static class GeoscapeNotifications
         List<GeoscapePopup> popups = [];
         var ok = new GeoscapePopupAction(tr("STR_OK"), OkKey: true, CancelKey: true);
         // Ufopaedia::openArticle: the research article was pushed last.
-        if (acknowledged.ResearchName.Length != 0) popups.Add(new(tr(acknowledged.ResearchName), ["Ufopaedia article"], [ok]));
-        if (acknowledged.BonusResearchName.Length != 0) popups.Add(new(tr(acknowledged.BonusResearchName), ["Ufopaedia article"], [ok]));
+        if (acknowledged.ResearchName.Length != 0) popups.Add(new(tr(acknowledged.ResearchName), [PortStrings.Get(tr, "PORT_UFOPAEDIA_ARTICLE")], [ok]));
+        if (acknowledged.BonusResearchName.Length != 0) popups.Add(new(tr(acknowledged.BonusResearchName), [PortStrings.Get(tr, "PORT_UFOPAEDIA_ARTICLE")], [ok]));
         if (acknowledged.StorageExceeded && world.Bases.Count != 0)
             popups.Add(new(Format(tr("STR_STORAGE_EXCEEDED"), world.Bases[0].Name), [],
                 [new(tr("STR_OK"), ResetSpeed: true, OkKey: true, CancelKey: true) { Intent = new BaseIntent(world.Bases[0].Id) }]));
@@ -415,7 +415,7 @@ public static class GeoscapeNotifications
 
     /// <summary>A port window for a video the port cannot play yet (CutsceneState, Phase 8).</summary>
     private static GeoscapePopup Cutscene(string cutscene, Func<string, string> tr) =>
-        new("Cutscene unavailable", ["The cutscene " + cutscene + " cannot be played yet."],
+        new(PortStrings.Get(tr, "PORT_CUTSCENE_UNAVAILABLE"), [PortStrings.Get(tr, "PORT_CUTSCENE_CANNOT_PLAY", cutscene)],
             [new(tr("STR_OK"), OkKey: true, CancelKey: true)]);
 
     /// <summary>LocalizedText::arg: replaces <c>{0}</c>, <c>{1}</c>, ... in order.</summary>

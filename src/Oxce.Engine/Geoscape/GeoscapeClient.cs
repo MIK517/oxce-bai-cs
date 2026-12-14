@@ -427,17 +427,17 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
                 _globeDirty = true;
                 break;
             case 0x4000003E: // F5: GeoscapeState quick save
-                if (_setup.Save is null) _status = "Save is unavailable for this session.";
+                if (_setup.Save is null) _status = PortText("PORT_SAVE_UNAVAILABLE");
                 else Guard(() =>
                 {
                     // A step spread over frames keeps running after the save; the save holds the ticks done so far.
                     _setup.Save();
-                    _status = "Campaign saved.";
+                    _status = PortText("PORT_CAMPAIGN_SAVED");
                 });
                 break;
             case 0x40000042: // F9: quick load after confirmation
-                if (_setup.Load is null) _status = "Load is unavailable for this session.";
-                else Enqueue(new GeoscapePopup("Load saved campaign?", ["Unsaved progress will be lost."],
+                if (_setup.Load is null) _status = PortText("PORT_LOAD_UNAVAILABLE");
+                else Enqueue(new GeoscapePopup(PortText("PORT_LOAD_CAMPAIGN"), [PortText("PORT_UNSAVED_PROGRESS_LOST")],
                     [new(_setup.Localize("STR_OK"), OkKey: true), new(_setup.Localize("STR_CANCEL_UC"), CancelKey: true)]),
                     choice =>
                     {
@@ -660,10 +660,13 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         Redraw();
     }
 
+    /// <summary>A port string (<see cref="PortStrings.Get"/>) in the geoscape's language.</summary>
+    private string PortText(string key, params object?[] arguments) => PortStrings.Get(_setup.Localize, key, arguments);
+
     private void LoadCampaign()
     {
         Replace(_setup.Load!());
-        _status = "Campaign loaded.";
+        _status = PortText("PORT_CAMPAIGN_LOADED");
     }
 
     private void Replace(CampaignUiSession session)
@@ -702,7 +705,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     {
         var result = _session.Commands.Execute(new EnterCampaignWorld());
         _entryBlocked = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
-        if (_entryBlocked is not null) _status = "World entry is blocked: " + _entryBlocked;
+        if (_entryBlocked is not null) _status = PortText("PORT_WORLD_ENTRY_BLOCKED_REASON", _entryBlocked);
         _world = _session.World!.QueryWorld();
         _overview = _session.Queries.QueryOverview();
         _worldReady = _overview.Bases.Count != 0 && _overview.Bases[0].IsPlaced && _entryBlocked is null;
@@ -794,8 +797,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
             Text(_setup.Localize(SpeedLabels[index]), SidebarLeft, top + 4, current ? (byte)0 : TextColor);
         }
         var y = SpeedTop + SpeedLabels.Length * SpeedHeight + 8;
-        if (!_worldReady) Text(_entryBlocked is null ? "Place a base (B)" : "World entry blocked", SidebarLeft, y);
-        else if (!Time.Running) Text("Time halted", SidebarLeft, y);
+        if (!_worldReady) Text(PortText(_entryBlocked is null ? "PORT_PLACE_A_BASE" : "PORT_WORLD_ENTRY_BLOCKED"), SidebarLeft, y);
+        else if (!Time.Running) Text(PortText("PORT_TIME_HALTED"), SidebarLeft, y);
         y += 14;
         Text("B " + _setup.Localize("STR_BASES"), SidebarLeft, y);
         // GeoscapeState's Intercept button (also the I key).

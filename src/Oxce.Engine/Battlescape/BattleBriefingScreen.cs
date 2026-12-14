@@ -53,7 +53,7 @@ public sealed class BattleBriefingScreen : BattleScreenBase
     {
         if (_briefing is not { } briefing)
         {
-            Text("No briefing", 16, 16, BattleUiContext.Color.Orange);
+            Text(Port("PORT_NO_BRIEFING"), 16, 16, BattleUiContext.Color.Orange);
             return;
         }
         var y = 16;
@@ -78,7 +78,7 @@ public sealed class BattleBriefingScreen : BattleScreenBase
             Text(line, 16, y);
             y += 12;
         }
-        Text("Enter or Esc: OK", 16, 372);
+        Text(Port("PORT_BRIEFING_KEYS"), 16, 372);
         if (Message.Length != 0) Text(Message, 16, 388, BattleUiContext.Color.Orange);
     }
 }

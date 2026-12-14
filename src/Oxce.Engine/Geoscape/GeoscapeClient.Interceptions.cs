@@ -111,14 +111,14 @@ public sealed partial class GeoscapeClient
                 offered ? new SetInterceptionMode(window.Number, mode) : null, window.Mode == mode);
         }
         // The minimize button; a defenceless craft's button arms self-destruct instead.
-        var minimize = window.CraftDefenseless ? window.SelfDestructPressed ? "Self-destruct armed" : "Self-destruct" : "Minimise";
+        var minimize = window.CraftDefenseless ? PortText(window.SelfDestructPressed ? "PORT_SELF_DESTRUCT_ARMED" : "PORT_SELF_DESTRUCT") : PortText("PORT_MINIMISE");
         yield return new(right, top + modes.Length * (DogfightButtonHeight + 2) + 6, 88, minimize,
             new MinimizeInterception(window.Number), window.SelfDestructPressed);
         for (var index = 0; index < window.Weapons.Count; index++)
         {
             var weapon = window.Weapons[index];
             yield return new(x + 8, y + DogfightHeight - 16 - (window.Weapons.Count - index) * (DogfightButtonHeight + 2), right - x - 16,
-                string.Create(CultureInfo.InvariantCulture, $"{_setup.Localize(weapon.RuleId)} {weapon.Ammo}{(weapon.Enabled ? "" : " (off)")}"),
+                string.Create(CultureInfo.InvariantCulture, $"{_setup.Localize(weapon.RuleId)} {weapon.Ammo}{(weapon.Enabled ? "" : " " + PortText("PORT_WEAPON_OFF"))}"),
                 new ToggleInterceptionWeapon(window.Number, weapon.Slot), weapon.Enabled);
         }
     }

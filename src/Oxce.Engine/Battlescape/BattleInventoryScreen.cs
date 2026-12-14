@@ -16,9 +16,9 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
 {
     private static readonly (uint Key, InventoryFeature Feature, string Label)[] Features =
     [
-        ('u', InventoryFeature.UnloadAmmo, "U unload"),        ('p', InventoryFeature.Prime, "P prime"), ('s', InventoryFeature.SaveLayout, "S save layout"), ('o', InventoryFeature.LoadLayout, "O load layout"),
-        ('c', InventoryFeature.ClearInventory, "C clear"), ('a', InventoryFeature.AutoEquip, "A autoequip"), ('e', InventoryFeature.Template, "E template"),
-        ('r', InventoryFeature.RenameSoldier, "R rename"),
+        ('u', InventoryFeature.UnloadAmmo, "PORT_FEATURE_UNLOAD"),        ('p', InventoryFeature.Prime, "PORT_FEATURE_PRIME"), ('s', InventoryFeature.SaveLayout, "PORT_FEATURE_SAVE_LAYOUT"), ('o', InventoryFeature.LoadLayout, "PORT_FEATURE_LOAD_LAYOUT"),
+        ('c', InventoryFeature.ClearInventory, "PORT_FEATURE_CLEAR"), ('a', InventoryFeature.AutoEquip, "PORT_FEATURE_AUTOEQUIP"), ('e', InventoryFeature.Template, "PORT_FEATURE_TEMPLATE"),
+        ('r', InventoryFeature.RenameSoldier, "PORT_FEATURE_RENAME"),
     ];
 
     // The query rebuilds the loaded ammunition list every time, so record equality would see a change on every tick.
@@ -195,11 +195,11 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
     {
         if (_view is not { } view)
         {
-            Text("No inventory", 16, 16, BattleUiContext.Color.Orange);
+            Text(Port("PORT_NO_INVENTORY"), 16, 16, BattleUiContext.Color.Orange);
             Text(Message, 16, 388, BattleUiContext.Color.Orange);
             return;
         }
-        Text($"Unit {view.UnitId}   TU {view.TimeUnits}{(view.ChargesTimeUnits ? "" : " (free)")}", 16, 8, BattleUiContext.Color.Green);
+        Text(Port(view.ChargesTimeUnits ? "PORT_INVENTORY_UNIT" : "PORT_INVENTORY_UNIT_FREE", view.UnitId, view.TimeUnits), 16, 8, BattleUiContext.Color.Green);
         var y = 28;
         for (var index = 0; index < view.Slots.Count; index++)
         {
@@ -211,17 +211,17 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
         }
         y += 8;
         var items = Items;
-        Text("Items", 16, y, BattleUiContext.Color.Green);
+        Text(Port("PORT_INVENTORY_ITEMS"), 16, y, BattleUiContext.Color.Green);
         y += 14;
         for (var index = 0; index < items.Count && y < 340; index++, y += 12)
         {
             var item = items[index];
             if (index == Math.Clamp(_item, 0, items.Count - 1)) Frame.FillRectangle(12, y - 1, 400, 12, BattleUiContext.Color.Panel);
-            var place = view.Ground.Any(ground => ground.ItemId == item.ItemId) ? "ground" : item.Slot;
-            Text($"{Context.Localize(item.ItemType)}  {place} {item.SlotX},{item.SlotY}{(item.Fixed ? " fixed" : "")}", 16, y);
+            var place = view.Ground.Any(ground => ground.ItemId == item.ItemId) ? Context.Localize("STR_GROUND") : item.Slot;
+            Text($"{Context.Localize(item.ItemType)}  {place} {item.SlotX},{item.SlotY}{(item.Fixed ? " " + Port("PORT_FIXED") : "")}", 16, y);
         }
-        Text("Enter: drop (Shift: swap)  G: auto  Tab: next soldier  Esc: close", 16, 360);
-        Text(string.Join("  ", Features.Select(feature => feature.Feature == InventoryFeature.Prime ? $"{feature.Label} (fuse {PrimeTurns}, +/-)" : feature.Label)), 16, 372);
+        Text(Port("PORT_INVENTORY_KEYS"), 16, 360);
+        Text(string.Join("  ", Features.Select(feature => feature.Feature == InventoryFeature.Prime ? Port("PORT_FEATURE_FUSE", Port(feature.Label), PrimeTurns) : Port(feature.Label))), 16, 372);
         if (Message.Length != 0) Text(Message, 16, 388, BattleUiContext.Color.Orange);
     }
 }

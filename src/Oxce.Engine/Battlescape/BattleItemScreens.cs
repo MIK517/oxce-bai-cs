@@ -96,15 +96,15 @@ public sealed class BattleMedikitScreen : BattleScreenBase
     protected override void Draw()
     {
         Text($"{Context.Localize("STR_MEDIKIT")}  {View.UnitType} #{View.TargetUnitId}", LinesX, 16, BattleUiContext.Color.Green);
-        Text($"HP {View.Health}/{View.MaxHealth}  Stun {View.Stun}  Morale {View.Morale}  En {View.Energy}/{View.MaxEnergy}", LinesX, 40);
+        Text(Port("PORT_MEDIKIT_STATS", View.Health, View.MaxHealth, View.Stun, View.Morale, View.Energy, View.MaxEnergy), LinesX, 40);
         for (var part = 0; part < BodyPartNames.Count; part++)
         {
             var wounds = part < View.Wounds.Count ? View.Wounds[part] : 0;
-            Text($"{part + 1} {Context.Localize(BodyPartNames[part])}: {wounds} wounds", LinesX, LinesY + part * LineHeight, wounds > 0 ? BattleUiContext.Color.Orange : BattleUiContext.Color.White);
+            Text(Port("PORT_MEDIKIT_WOUNDS", part + 1, Context.Localize(BodyPartNames[part]), wounds), LinesX, LinesY + part * LineHeight, wounds > 0 ? BattleUiContext.Color.Orange : BattleUiContext.Color.White);
         }
         Text($"S {Context.Localize("STR_STIMULANT")}", LinesX, LinesY + 6 * LineHeight);
         Text($"P {Context.Localize("STR_PAINKILLER")}", LinesX, LinesY + 7 * LineHeight);
-        Text($"Heal {View.HealUses}  Stimulant {View.StimulantUses}  Painkiller {View.PainKillerUses}", LinesX, 80);
+        Text(Port("PORT_MEDIKIT_USES", View.HealUses, View.StimulantUses, View.PainKillerUses), LinesX, 80);
         if (Message.Length != 0) Text(Message, LinesX, 300, BattleUiContext.Color.Orange);
     }
 }
@@ -144,13 +144,13 @@ public sealed class BattleScannerScreen : BattleScreenBase
 
     protected override void Draw()
     {
-        Text($"{Context.Localize("STR_USE_SCANNER")}  facing {Scan.Direction}", Left, 16, BattleUiContext.Color.Green);
+        Text($"{Context.Localize("STR_USE_SCANNER")}  {Port("PORT_SCANNER_FACING", Scan.Direction)}", Left, 16, BattleUiContext.Color.Green);
         Frame.FillRectangle(Left, Top, Side * Cell, Side * Cell, BattleUiContext.Color.Frame);
         Frame.FillRectangle(Left + Side / 2 * Cell + 4, Top + Side / 2 * Cell + 4, Cell - 8, Cell - 8, BattleUiContext.Color.Selected);
         foreach (var blip in Scan.Blips)
             if (CellOf(blip) is var (column, row))
                 Frame.FillRectangle(Left + column * Cell + 2, Top + row * Cell + 2, Cell - 4, Cell - 4, blip.Position.Z == (Origin?.Z ?? 0) ? BattleUiContext.Color.Hostile : BattleUiContext.Color.Fire);
-        Text($"{Scan.Blips.Count} blips", Left + Side * Cell + 16, Top);
+        Text(Port("PORT_SCANNER_BLIPS", Scan.Blips.Count), Left + Side * Cell + 16, Top);
     }
 }
 
@@ -179,7 +179,7 @@ public sealed class BattleMindProbeScreen : BattleScreenBase
         string[] armor = ["STR_FRONT_ARMOR", "STR_LEFT_ARMOR", "STR_RIGHT_ARMOR", "STR_REAR_ARMOR", "STR_UNDER_ARMOR"];
         var lines = new List<string>
         {
-            $"{Context.Localize(probe.UnitType)} ({probe.Faction}){(probe.SoldierId is { } soldier ? $" soldier {N(soldier)}" : "")}",
+            $"{Context.Localize(probe.UnitType)} ({probe.Faction}){(probe.SoldierId is { } soldier ? " " + Port("PORT_PROBE_SOLDIER", N(soldier)) : "")}",
             $"{Context.Localize("STR_TIME_UNITS")} {N(probe.TimeUnits)}/{N(probe.MaxTimeUnits)}   {Context.Localize("STR_ENERGY")} {N(probe.Energy)}/{N(probe.MaxEnergy)}",
             $"{Context.Localize("STR_HEALTH")} {N(probe.Health)}/{N(probe.MaxHealth)}   {Context.Localize("STR_STUN")} {N(probe.Stun)}   {Context.Localize("STR_MORALE")} {N(probe.Morale)}",
             $"{Context.Localize("STR_MANA")} {N(probe.Mana)}/{N(probe.MaxMana)}   {Context.Localize("STR_FATAL_WOUNDS")} {N(probe.FatalWounds)}",

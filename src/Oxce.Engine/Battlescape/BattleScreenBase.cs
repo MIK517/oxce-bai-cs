@@ -51,6 +51,9 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
         _revision++;
     }
 
+    /// <summary>A port string (<see cref="PortStrings.Get"/>) in the battle's language.</summary>
+    protected string Port(string key, params object?[] arguments) => PortStrings.Get(Context.Localize, key, arguments);
+
     protected void Text(string text, int x, int y, int group = BattleUiContext.Color.White) =>
         Context.Font.DrawText(Frame, text, x, y, group);
 

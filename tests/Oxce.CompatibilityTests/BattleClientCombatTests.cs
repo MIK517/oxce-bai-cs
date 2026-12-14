@@ -34,11 +34,11 @@ public sealed class BattleClientCombatTests
 
     private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
-    internal static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) ClientOf(Arena arena, List<ICampaignCommand>? sent = null)
+    internal static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) ClientOf(Arena arena, List<ICampaignCommand>? sent = null, Func<string, string>? localize = null)
     {
         var campaign = arena.Campaign;
         var runtime = new BattleRuntime(arena.Battle, arena.Rules, new ScriptedDraws(0), null);
-        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator(), localize: localize);
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
@@ -476,6 +476,19 @@ public sealed class BattleClientCombatTests
     }
 
     // ---- throwing, priming, melee, launching ----
+
+    [Fact]
+    public void TheBattlescapeReplaysInItsLanguage()
+    {
+        var (arena, _) = BattleThrowingTests.Load();
+        Dictionary<string, string> language = new(StringComparer.Ordinal) { ["PORT_REPLAY_PRIMED"] = "Amorcee : {0} tours" };
+        var (context, screen, model) = ClientOf(arena, localize: key => language.GetValueOrDefault(key, key));
+        Press(context, BattlescapeClient.RightHandKey);
+        var kinds = model.Menu!.Items.Select(static item => item.Kind).ToList();
+        Press(context, (char)('1' + kinds.IndexOf(BattleAimKind.Prime)));
+        Play(screen);
+        Assert.Contains("Amorcee : 0 tours", Lines(screen).Concat(new[] { screen.Message }));
+    }
 
     [Fact]
     public void AThrowIsAimedFromTheMenuAndReplayedAndAPrimingLineActsAtOnce()

@@ -228,10 +228,10 @@ public sealed class BattleAfterScreen : BattleScreenBase
         // the articles are not ported (Phase 8): a named window stands in for each, in the same place, so the sequence is the articles' notice, the stores window and the cutscene's notice.
         if (result.Events.OfType<CampaignEventAcknowledged>().FirstOrDefault() is { } acknowledged)
         {
-            if (acknowledged.Cutscene is not null) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": cutscene " + acknowledged.Cutscene));
+            if (acknowledged.Cutscene is not null) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": " + Port("PORT_FOLLOW_UP_CUTSCENE", acknowledged.Cutscene)));
             if (acknowledged.StorageExceeded && Context.After!.FirstBaseId() is { } first)
                 _steps.Insert(_index + 1, new(Window.Stores, Format(Context.Localize("STR_STORAGE_EXCEEDED"), Context.After.BaseName(first)), BaseId: first));
-            if (acknowledged.BonusResearchName.Length != 0 || acknowledged.ResearchName.Length != 0) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": Ufopaedia articles"));
+            if (acknowledged.BonusResearchName.Length != 0 || acknowledged.ResearchName.Length != 0) _steps.Insert(_index + 1, new(Window.Notice, FollowUpCode + ": " + Port("PORT_FOLLOW_UP_ARTICLES")));
         }
         Advance();
     }
