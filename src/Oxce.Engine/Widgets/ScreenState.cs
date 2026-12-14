@@ -1,0 +1,341 @@
+using Oxce.Core.Graphics;
+using Oxce.Core.Text;
+using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Rendering;
+
+namespace Oxce.Engine.Widgets;
+
+/// <summary>
+/// What every screen of the layer reads (the reference's <c>Game</c> as <c>State</c> uses it): the presentation
+/// projection, the language (absent until the app loads one) and the base resolution, which the display changes (S13).
+/// </summary>
+public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLanguage? language = null)
+{
+    /// <summary>Screen::ORIGINAL_WIDTH and ORIGINAL_HEIGHT: the size a centred state is laid out in.</summary>
+    public const int OriginalWidth = 320;
+    public const int OriginalHeight = 200;
+
+    public RuntimePresentationContent Content { get; } = content ?? throw new ArgumentNullException(nameof(content));
+
+    public RuntimeLanguage? Language { get; set; } = language;
+
+    public int BaseWidth { get; set; } = OriginalWidth;
+
+    public int BaseHeight { get; set; } = OriginalHeight;
+
+    /// <summary>
+    /// The game cursor's colour (Cursor's <c>_color</c>, 0 at start), which a new state starts from and
+    /// <see cref="ScreenState.Init"/> sets; the cursor itself is S13's.
+    /// </summary>
+    public int CursorColor { get; set; }
+
+    /// <summary>Screen::getDX: the horizontal offset of a centred state.</summary>
+    public int DX => (BaseWidth - OriginalWidth) / 2;
+
+    /// <summary>Screen::getDY.</summary>
+    public int DY => (BaseHeight - OriginalHeight) / 2;
+}
+
+/// <summary>
+/// The reference's <c>State</c> (State.cpp) for the screens built on the layer: the surfaces in Z order, which the
+/// screen adds as <c>State::add</c> does (the state's palette, the text resources, and an interface element's position,
+/// size, colours and border), the palette chosen by <c>setInterface</c> and the state palette calls, centring, the
+/// battlescape theme, and the actions handed to the surfaces from the top. Drawing the stack and the cursor's palette
+/// are the compositor's (S13).
+/// </summary>
+public abstract class ScreenState
+{
+    private const string GeoscapePalette = "PAL_GEOSCAPE";
+    private const string NullRuleName = "STR_NULL";
+    private const int BackgroundPalettePosition = 224;
+    private const int BackgroundPaletteColors = 16;
+
+    private readonly List<Surface> _surfaces = [];
+    private readonly Rgba32[] _palette = new Rgba32[IndexedPalette.ColorCount];
+    private IndexedPalette? _paletteView;
+
+    protected ScreenState(ScreenContext context)
+    {
+        Context = context ?? throw new ArgumentNullException(nameof(context));
+        CursorColor = Context.CursorColor;
+    }
+
+    public ScreenContext Context { get; }
+
+    /// <summary>State::isScreen: a full screen hides the states below it; a window's popup toggles it.</summary>
+    public bool IsScreen { get; private set; } = true;
+
+    /// <summary>The surfaces in the order they were added, which is the order they are drawn in.</summary>
+    public IReadOnlyList<Surface> Surfaces => _surfaces;
+
+    /// <summary>The state's interface rule after <see cref="SetInterface"/>, and its parent.</summary>
+    public RuntimeInterface? Interface { get; private set; }
+
+    public RuntimeInterface? InterfaceParent { get; private set; }
+
+    /// <summary>State::setModal's surface: while set, only it receives actions.</summary>
+    public InteractiveSurface? Modal { get; private set; }
+
+    /// <summary>
+    /// The cursor colour the palette choice sets (State::_cursorColor), the cursor's colour when the state was built
+    /// until then, as State's constructor takes it.
+    /// </summary>
+    public int CursorColor { get; private set; }
+
+    /// <summary>State::getPalette: all black until a palette is set.</summary>
+    public IndexedPalette Palette => _paletteView ??= new IndexedPalette(_palette);
+
+    public void ToggleScreen() => IsScreen = !IsScreen;
+
+    /// <summary>
+    /// State::init's cursor colour: the cursor takes the state's. The palette push, the cursor's and the fps counter's
+    /// palettes and the window background are the compositor's (S13) and the window's (S9).
+    /// </summary>
+    public virtual void Init() => Context.CursorColor = CursorColor;
+
+    /// <summary>State::tr: the language's string.</summary>
+    public LocalizedText Tr(string id) => RequireLanguage().GetString(id);
+
+    /// <summary>State::tr with a number: the quantity form.</summary>
+    public LocalizedText Tr(string id, uint n) => RequireLanguage().GetString(id, n);
+
+    /// <summary>State::tr with a soldier gender: the <c>_FEMALE</c> or <c>_MALE</c> form.</summary>
+    public LocalizedText Tr(string id, bool female) => RequireLanguage().GetString(id, female);
+
+    /// <summary>State::trAlt: <paramref name="id"/> with <c>_</c><paramref name="alt"/> for an alternative above 0.</summary>
+    public LocalizedText TrAlt(string id, int alt) => RequireLanguage().GetString(alt > 0 ? $"{id}_{alt}" : id);
+
+    /// <summary>State::setModal.</summary>
+    public void SetModal(InteractiveSurface? surface) => Modal = surface;
+
+    /// <summary>State::add: the surface takes the state's palette and the text resources, and is drawn above the others.</summary>
+    public void Add(Surface surface)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        surface.SetPalette(Palette);
+        InitText(surface);
+        _surfaces.Add(surface);
+    }
+
+    /// <summary>
+    /// State::add with an interface element: when the category's rule has element <paramref name="id"/>, a surface with
+    /// a <paramref name="parent"/> takes its size (both set) and its position relative to the parent's (both set); any
+    /// interactive surface takes its TFTD mode, and any surface its set colour, secondary colour and border.
+    /// </summary>
+    public void Add(Surface surface, string id, string category, Surface? parent = null)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        surface.SetPalette(Palette);
+        if (FindInterface(category, error: false)?.TryGetElement(id) is { } element)
+        {
+            if (parent is not null && element.Width is { } width && element.Height is { } height)
+            {
+                surface.SetWidth(width);
+                surface.SetHeight(height);
+            }
+            if (parent is not null && element.X is { } x && element.Y is { } y)
+            {
+                surface.SetX(parent.X + x);
+                surface.SetY(parent.Y + y);
+            }
+            if (surface is InteractiveSurface interactive) interactive.TftdMode = element.TftdMode;
+            if (element.Color is { } color) surface.SetColor(unchecked((byte)color));
+            if (element.Color2 is { } color2) surface.SetSecondaryColor(unchecked((byte)color2));
+            if (element.Border is { } border) surface.SetBorderColor(unchecked((byte)border));
+        }
+        // BattlescapeButton's copy of its parent's graphics comes with the widget (S10).
+        InitText(surface);
+        _surfaces.Add(surface);
+    }
+
+    /// <summary>
+    /// State::setInterface: the category's rule (and its parent) pick the palette, the parent's when the rule names
+    /// none, <c>PAL_GEOSCAPE</c> without either, and the <c>palette</c> element's colour (<c>color2</c> with
+    /// <paramref name="alterPalette"/>) the background block; a battle's screen takes the palette of its depth instead.
+    /// </summary>
+    public void SetInterface(string category, bool alterPalette = false, int? battleDepth = null)
+    {
+        var backgroundBlock = -1;
+        var palette = GeoscapePalette;
+        Interface = FindInterface(category, error: true);
+        if (Interface is not null)
+        {
+            InterfaceParent = FindInterface(Interface.Parent, error: true);
+            palette = Interface.Palette;
+            var element = Interface.TryGetElement("palette");
+            if (InterfaceParent is not null)
+            {
+                element ??= InterfaceParent.TryGetElement("palette");
+                if (palette.Length == 0) palette = InterfaceParent.Palette;
+            }
+            if ((alterPalette ? element?.Color2 : element?.Color) is { } color) backgroundBlock = color;
+        }
+
+        if (battleDepth is { } depth)
+            SetStandardPalette(depth == 0 ? RuntimePalettes.Battlescape : $"{RuntimePalettes.Battlescape}_{depth}");
+        else
+            SetStandardPalette(palette.Length == 0 ? GeoscapePalette : palette, backgroundBlock);
+    }
+
+    /// <summary>State::setStatePalette: replaces <paramref name="colors"/>.Length colours from <paramref name="first"/>.</summary>
+    public void SetStatePalette(ReadOnlySpan<Rgba32> colors, int first)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(first);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(colors.Length, IndexedPalette.ColorCount - first);
+        colors.CopyTo(_palette.AsSpan(first));
+        _paletteView = null;
+    }
+
+    /// <summary>
+    /// State::setStandardPalette: the named palette, the cursor colour of its kind, and with
+    /// <paramref name="backgroundBlock"/> other than -1 that block of <c>BACKPALS.DAT</c> over colours 224 to 239.
+    /// The block number is truncated to a byte as <c>Palette::blockOffset</c> takes it; a block past the file's 128
+    /// colours, which the reference reads past its array for, is refused.
+    /// </summary>
+    public void SetStandardPalette(string palette, int backgroundBlock = -1)
+    {
+        var standard = Context.Content.GetPalette(palette).Colors;
+        // Every game palette has 256 colours; the reference reads past a shorter one's array (BACKPALS.DAT's 128).
+        if (standard.Length != IndexedPalette.ColorCount)
+            throw new InvalidOperationException($"Palette '{palette}' has {standard.Length} colours, not {IndexedPalette.ColorCount}.");
+        SetStatePalette(standard.AsSpan(), 0);
+        var constants = Context.Content.Constants;
+        CursorColor = palette switch
+        {
+            "PAL_GEOSCAPE" => constants.GeoscapeCursor,
+            "PAL_BASESCAPE" => constants.BasescapeCursor,
+            "PAL_UFOPAEDIA" => constants.UfopaediaCursor,
+            "PAL_GRAPHS" => constants.GraphsCursor,
+            _ => constants.BattlescapeCursor,
+        };
+        if (backgroundBlock != -1)
+        {
+            var offset = unchecked((byte)(unchecked((byte)backgroundBlock) * 16));
+            var colors = Context.Content.GetPalette(RuntimePalettes.BackgroundPalettes).Colors;
+            if (offset + BackgroundPaletteColors > colors.Length)
+                throw new InvalidOperationException(
+                    $"Background palette block {backgroundBlock} is outside '{RuntimePalettes.BackgroundPalettes}' of {colors.Length} colours.");
+            SetStatePalette(colors.AsSpan(offset, BackgroundPaletteColors), BackgroundPalettePosition);
+        }
+    }
+
+    /// <summary>State::setCustomPalette: all 256 colours and the cursor colour.</summary>
+    public void SetCustomPalette(ReadOnlySpan<Rgba32> colors, int cursorColor)
+    {
+        if (colors.Length != IndexedPalette.ColorCount)
+            throw new ArgumentException($"A custom palette has {IndexedPalette.ColorCount} colours.", nameof(colors));
+        SetStatePalette(colors, 0);
+        CursorColor = cursorColor;
+    }
+
+    /// <summary>State::centerAllSurfaces: moves a 320x200 layout to the middle of the base resolution.</summary>
+    public void CenterAllSurfaces()
+    {
+        foreach (var surface in _surfaces)
+        {
+            surface.SetX(surface.X + Context.DX);
+            surface.SetY(surface.Y + Context.DY);
+        }
+    }
+
+    /// <summary>State::lowerAllSurfaces: down by half the vertical offset.</summary>
+    public void LowerAllSurfaces()
+    {
+        foreach (var surface in _surfaces) surface.SetY(surface.Y + Context.DY / 2);
+    }
+
+    /// <summary>
+    /// State::applyBattlescapeTheme: every surface takes <c>mainMenu</c>'s <c>battlescapeTheme</c> colour and high
+    /// contrast, and the widget's own part (<see cref="Surface.ApplyBattlescapeTheme"/>) with the category's alternate
+    /// background, <c>TAC00.SCR</c> when it names none.
+    /// </summary>
+    public void ApplyBattlescapeTheme(string category)
+    {
+        var content = Context.Content;
+        var element = content.GetInterface("mainMenu").GetElement("battlescapeTheme");
+        var background = content.GetInterface(category).AlternateBackgroundImage;
+        if (background.Length == 0) background = "TAC00.SCR";
+        foreach (var surface in _surfaces)
+        {
+            // An unset colour is INT_MAX in the reference, which setColor(Uint8) truncates to 255.
+            surface.SetColor(unchecked((byte)(element.Color ?? int.MaxValue)));
+            surface.SetHighContrast(true);
+            surface.ApplyBattlescapeTheme(element, () => content.GetSurface(background));
+        }
+    }
+
+    /// <summary>State::think.</summary>
+    public virtual void Think()
+    {
+        foreach (var surface in _surfaces) surface.Think();
+    }
+
+    /// <summary>State::handle: the modal surface alone, or every interactive surface from the top.</summary>
+    public virtual void Handle(InterfaceAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (Modal is not null)
+        {
+            Modal.Handle(action);
+            return;
+        }
+        for (var index = _surfaces.Count - 1; index >= 0; index--)
+        {
+            if (_surfaces[index] is InteractiveSurface interactive) interactive.Handle(action);
+        }
+    }
+
+    /// <summary>State::blit: every surface in the order added.</summary>
+    public virtual void Blit(IndexedSurface target)
+    {
+        foreach (var surface in _surfaces) surface.Blit(target);
+    }
+
+    public void HideAll()
+    {
+        foreach (var surface in _surfaces) surface.Hidden = true;
+    }
+
+    public void ShowAll()
+    {
+        foreach (var surface in _surfaces) surface.Hidden = false;
+    }
+
+    /// <summary>State::resetAll: unpresses every interactive surface.</summary>
+    public void ResetAll()
+    {
+        foreach (var surface in _surfaces)
+        {
+            if (surface is InteractiveSurface interactive) interactive.Unpress();
+        }
+    }
+
+    /// <summary>State::resize: by default the surfaces move by half the change (State::recenter).</summary>
+    public virtual void Resize(ref int deltaX, ref int deltaY) => Recenter(deltaX, deltaY);
+
+    public void Recenter(int deltaX, int deltaY)
+    {
+        foreach (var surface in _surfaces)
+        {
+            surface.SetX(surface.X + deltaX / 2);
+            surface.SetY(surface.Y + deltaY / 2);
+        }
+    }
+
+    /// <summary>Mod::getInterface: null for an empty name or <c>STR_NULL</c>; an unknown one throws with <paramref name="error"/>.</summary>
+    private RuntimeInterface? FindInterface(string id, bool error)
+    {
+        if (id.Length == 0 || id == NullRuleName) return null;
+        if (Context.Content.Interfaces.TryGetValue(id, out var rule)) return rule;
+        return error ? Context.Content.GetInterface(id) : null;
+    }
+
+    private RuntimeLanguage RequireLanguage() =>
+        Context.Language ?? throw new InvalidOperationException("No language is loaded.");
+
+    private void InitText(Surface surface)
+    {
+        if (Context.Language is { } language)
+            surface.InitText(Context.Content.GetFont("FONT_BIG"), Context.Content.GetFont("FONT_SMALL"), language);
+    }
+}

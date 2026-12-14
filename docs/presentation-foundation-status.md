@@ -19,7 +19,7 @@ session rules.
 | S5 the presentation projection: fonts, backgrounds, cursor | Implemented (2026-12-14), awaiting audit |
 | S6 the language service | Implemented (2026-12-14), awaiting audit |
 | S7 the Engine's strings to keys | Implemented (2026-12-14), audited, findings closed |
-| S8 the surface tree and the screen base | Not started |
+| S8 the surface tree and the screen base | Implemented (2026-12-14), awaiting audit |
 | S9 widgets 1 | Not started |
 | S10 widgets 2 | Not started |
 | S11 widgets 3 | Not started |
@@ -381,10 +381,81 @@ moved to keys. M1: the four strings above on their `STR_` keys. M2: the three te
 line reverted. M3: this section. L1: invariant formatting; L2: no English entry carries layout spaces; L3:
 `CampaignLogisticsScreen.Message` documents that it holds a key or a reason. Moved by `.agent-tmp/s7fix.py`.
 
+## S8 — The surface tree and the screen base (2026-12-14)
+
+Reference: `src/Engine/Surface.cpp` (the constructor, `draw`, `blit`, `copy`, `invalidate`, `resize`, `setWidth`,
+`setHeight`, the visibility flags and the virtual colour setters), `InteractiveSurface.cpp` (all of it), `State.cpp`
+(`add` in both forms, `setInterface`, `centerAllSurfaces`, `lowerAllSurfaces`, `applyBattlescapeTheme`, `handle`, `think`,
+`blit`, `hideAll`, `showAll`, `resetAll`, `setModal`, `setStatePalette`, `setStandardPalette`, `setCustomPalette`,
+`resize`, `recenter`), `Mod::getRule`'s empty-name rule, `SavedBattleGame::setPaletteByDepth`, `Screen::getDX` and
+`getDY`, `Palette::blockOffset`.
+
+**`Oxce.Engine.Widgets`** (the reference's `Interface` is a reserved word for the analyzers) holds the layer.
+`Surface` is a position and an 8-bit buffer (`Oxce.Rendering.IndexedSurface`; `null` while the surface has no area, which
+the reference allocates empty), redrawn by `Draw` when invalidated (a size change invalidates and keeps the overlap) and
+blitted with colour 0 transparent unless invisible or hidden; `Copy` takes the overlap of another surface by position. The
+virtual `SetColor`, `SetSecondaryColor`, `SetBorderColor`, `SetHighContrast` and `InitText` do nothing until a widget
+overrides them, and `ApplyBattlescapeTheme(element, background)` stands for the reference's `dynamic_cast`s in
+`applyBattlescapeTheme` (a window's background, a list's and a combo box's arrow colour), with the background asked for
+only by a widget that takes it. `InterfaceAction` is `Action` in logical coordinates: the pointer comes in already mapped
+(S13 and S14 map the window), the relative position subtracts the handling surface's, and the held buttons stand for
+`SDL_GetMouseState`. `InteractiveSurface` ports `handle` whole (hover in and out, a list button's presses and releases as
+the pointer moves, press, release and click per button with the any-button handler first, keys only while focused with
+a key's own handler skipped under Ctrl, Alt or Shift, `SDLK_UNKNOWN` never hooked), `unpress` (a left release with no
+pointer, also when hidden by `SetVisible(false)`) and the hooks; a handler is a delegate bound to its screen. The
+reference's `unpress(0)` calls the release handler through a null state (a crash if the handler touches it); the port
+runs it on the handler's own screen. The relative pointer position is logical: a widget port drops the reference's
+`/ getXScale()` and `/ getYScale()` divisions of it (`TextList`, `ScrollBar`, `Slider`) and must not scale it again.
+
+`ScreenState` is `State` for the layer's screens over a `ScreenContext` (the presentation projection, the language, the
+base resolution whose `DX` and `DY` centre a 320x200 layout). `Add` gives a surface the state's palette and, with a
+language, `FONT_BIG`, `FONT_SMALL` and the language; with an element ID and category it applies the element as `add`
+does (size and position only with a parent and both values set, TFTD mode, colours truncated to a byte). `SetInterface`
+picks the palette (the rule's, the parent's, `PAL_GEOSCAPE`; a battle's depth palette with `battleDepth`) and the
+`palette` element's background block, which `SetStandardPalette` copies from `BACKPALS.DAT` to colours 224–239 after
+`blockOffset`'s byte truncation; it sets the cursor colour of the palette's kind from the constants. Where the reference
+reads undefined memory the port throws: a background block past the file's 128 colours, a custom palette of other than
+256 colours, a standard palette of other than 256 colours (`BACKPALS.DAT` named as an interface palette). A missing
+category, parent or `mainMenu` rule is the reference's `Interface <id> not found`; an empty name and `STR_NULL` are no
+rule. A new state starts with the cursor's current colour (`ScreenContext.CursorColor`, 0 at start) and `Init` gives the
+cursor the state's, as `State`'s constructor and `init` do. `Tr` (with a quantity or a gender) and `TrAlt` (`_<n>` for an
+alternative above 0) read the context's language, refused while none is loaded.
+
+Left out, for the slices that own them: the rest of `State::init` (the screen's and cursor's palette are S13's
+compositor, the interface's sound and music the audio branch's, the windows' invalidation S9's `Window`),
+`setWindowBackground` and `setWindowBackgroundImage` (S9's `Window`), `redrawText` (S12, once `Text`, `TextButton`,
+`TextList` and `TextEdit` of S9 to S12 exist), `hasOnlyOneScrollableTextList` (S11), `getCursorX` and `getCursorY`
+(S14's cursor), `setModPalette` (S13), `BattlescapeButton`'s `copy` and `initSurfaces` in `add` (S10), `SurfaceCrop`
+(S9's `Window`, S11's `TextList`), the shade blits (S9's `NumberText`, S10's `BattlescapeButton`; `IndexedSurface` has
+`Crop` and `BlitShaded`) and the drawing primitives (the widgets add what they use, over `IndexedSurface`'s). Nothing calls the layer yet, so nothing is refused at run time.
+
+Tests: `ScreenStateTests` (the surface's resize, blit, visibility, empty area and copy; clicks, hovers, the any-button
+order, unpress on hiding, keys and modifiers, list buttons; `add` with and without a parent and an unknown category;
+`setInterface`'s palette, parent, background block and its byte truncation, `alterPal`, the battle depth, the cursor
+colours and the missing rules; the custom palette, centring, lowering and resizing; the top-first and modal action
+order; the battlescape theme and its `TAC00.SCR` default; `MouseOver`, `IsButtonHandled`, `STR_NULL`, the starting
+cursor colour and `Init`, `InitText`'s fonts and language, `Tr` and `TrAlt`, `Think`, `Blit` and `ToggleScreen`). `NamespaceLayeringTests`' Engine Mods list gains `RuntimeFont`, `RuntimeInterface`,
+`RuntimeInterfaceElement`, `RuntimeLanguage` and `PresentationConstants`.
+
 ## Next
 
-1. **S8** — the surface tree in logical coordinates and the screen base, as the plan's branch 1 table gives it.
-2. **S9 to S16** as the plan's branch 1 table gives them.
+1. **S9** — widgets 1 (`Window` with its background and popup animation, `Text`, `Frame`, `Bar`, `NumberText`), as the
+   plan's branch 1 table gives it.
+2. **S10 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S8: `Oxce.Engine.Widgets` — `Surface` (a widget overrides `Draw`, the colour setters, `InitText`
+for the fonts and language, and `ApplyBattlescapeTheme`: `Window` takes the background there, `TextList` and `ComboBox`
+the border as their arrow colour), `InteractiveSurface` (the hooks take delegates; `MousePress` and the others are
+virtual for the buttons), `InterfaceAction` (S14 builds it from the action map, in logical coordinates after S13's
+mapping) and `ScreenState` over `ScreenContext` (`Add` with an element, `SetInterface`, the palette calls, `CursorColor`
+and `Palette` for S13's compositor, `IsScreen` and `ToggleScreen` for S9's popup). Still to port with their owners:
+the rest of `State::init` (S13 for the palettes, the audio branch for the interface's sound and music, S9 for the
+windows' invalidation; S13's cursor reads and sets `ScreenContext.CursorColor`), `setWindowBackground` and
+`setWindowBackgroundImage` (S9; the caller passes `GetBackgroundImage` a predicate that answers false for a research the
+rules do not define), `redrawText` (S12), `hasOnlyOneScrollableTextList` (S11), `getCursorX`/`getCursorY` (S14),
+`setModPalette` (S13), `BattlescapeButton`'s part of `add` (S10), `SurfaceCrop` (S9, S11) and the shade blits (S9,
+S10). Widget ports use `InterfaceAction`'s logical relative position without the reference's `getXScale()` division. The battlescape theme's default
+`TAC00.SCR` is a battlescape surface, refused until branch 3.
 
 Left to build on from S7: `PortStrings` (a new port-only line gets a `PORT_` key and its English there; `PortStringsTests`
 fails on a key without English or an unused entry) and `PortStrings.Get` with a screen's localizer. A screen rebuilt on

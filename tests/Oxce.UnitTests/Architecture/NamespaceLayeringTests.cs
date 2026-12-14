@@ -118,6 +118,12 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.RuntimePalette",
         "Oxce.Mods.Rulesets.Runtime.RuntimePresentationContent",
         "Oxce.Mods.Rulesets.Runtime.RuntimeSurfaceSet",
+        // What the screen base and its surfaces read (branch 1 S8).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeFont",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeInterface",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeInterfaceElement",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeLanguage",
+        "Oxce.Mods.Rulesets.Presentation.PresentationConstants",
     ];
 
     [Fact]
