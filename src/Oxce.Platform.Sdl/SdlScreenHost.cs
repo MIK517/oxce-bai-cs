@@ -1,0 +1,293 @@
+using System.Runtime.InteropServices;
+using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
+using Oxce.Rendering;
+
+namespace Oxce.Platform.Sdl;
+
+/// <summary>
+/// The SDL host of a <see cref="ScreenApp"/>: Game::run's loop and Screen::flip with SDL3. The window is opened and
+/// changed by <see cref="ScreenApp.WindowMode"/> with the high-pixel-density flag; each cycle begins the compositor's,
+/// hands the events to the app (and to <see cref="Input"/> with the pointer in logical coordinates, which S14 turns
+/// into actions), thinks and draws; the frame goes into a texture of its size, recreated when the size changes (the
+/// base resolution or the 640x400 legacy frame), drawn at <see cref="ScreenApp.Placement"/> instead of SDL's letterbox.
+/// </summary>
+public sealed class SdlScreenHost
+{
+    private readonly ScreenApp _app;
+    private readonly SdlWindowOptions _options;
+
+    public SdlScreenHost(ScreenApp app, SdlWindowOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        _app = app;
+        _options = options;
+    }
+
+    /// <summary>SDL_GetTicks, for <see cref="ScreenApp"/>'s clock; valid once the host has initialised SDL's video.</summary>
+    public static uint Ticks() => unchecked((uint)SdlNative.SDL_GetTicks());
+
+    /// <summary>Each event the host polled, its pointer position already in the screens' logical coordinates.</summary>
+    public Action<GameInputEvent>? Input { get; init; }
+
+    /// <summary>Whether the game asked to quit (Game::quit).</summary>
+    public Func<bool>? ExitRequested { get; init; }
+
+    public int PresentedFrames { get; private set; }
+
+    public int Run(CancellationToken cancellationToken = default)
+    {
+        PresentedFrames = 0;
+        if (cancellationToken.IsCancellationRequested) return 0;
+        if (!SdlNative.SDL_InitSubSystem(SdlNative.InitVideo)) throw Error("SDL_InitSubSystem(SDL_INIT_VIDEO)");
+        try
+        {
+            var mode = _app.WindowMode;
+            var handle = SdlNative.SDL_CreateWindow(_options.Title, mode.Width, mode.Height, WindowFlags(mode));
+            if (handle == IntPtr.Zero) throw Error("SDL_CreateWindow");
+            using var window = new SdlWindowHandle(handle);
+            Apply(window, CreationSteps(mode), mode);
+            SyncWindowSize(window);
+            if (_options.EnableTextInput) Require(SdlNative.SDL_StartTextInput(handle), "SDL_StartTextInput");
+            var rendererHandle = SdlNative.SDL_CreateRenderer(handle, IntPtr.Zero);
+            if (rendererHandle == IntPtr.Zero) throw Error("SDL_CreateRenderer");
+            using var renderer = new SdlRendererHandle(rendererHandle);
+            var texture = new FrameTexture();
+            try
+            {
+                RunLoop(window, renderer, texture, cancellationToken);
+            }
+            finally
+            {
+                texture.Dispose();
+                if (_options.EnableTextInput) SdlNative.SDL_StopTextInput(handle);
+            }
+            return 0;
+        }
+        finally
+        {
+            SdlNative.SDL_QuitSubSystem(SdlNative.InitVideo);
+        }
+    }
+
+    /// <summary>Screen::makeVideoFlags in SDL3: high pixel density always, fullscreen, borderless and resizable by the mode.</summary>
+    internal static ulong WindowFlags(ScreenWindowMode mode) =>
+        SdlNative.WindowHighPixelDensity
+        | (mode.Fullscreen ? SdlNative.WindowFullscreen : 0)
+        | (mode.Borderless ? SdlNative.WindowBorderless : 0)
+        | (mode.Resizable ? SdlNative.WindowResizable : 0);
+
+    /// <summary>
+    /// The frame's place in the renderer's pixels: <see cref="DisplayFit.Destination"/> is in the window's size, which
+    /// the high pixel density multiplies.
+    /// </summary>
+    internal static SdlFRect ToPixels(DisplayFit fit, int windowWidth, int windowHeight, int outputWidth, int outputHeight)
+    {
+        var densityX = windowWidth > 0 ? outputWidth / (float)windowWidth : 1f;
+        var densityY = windowHeight > 0 ? outputHeight / (float)windowHeight : 1f;
+        var (x, y, width, height) = fit.Destination;
+        return new SdlFRect { X = x * densityX, Y = y * densityY, W = width * densityX, H = height * densityY };
+    }
+
+    /// <summary>Whether the texture is made again: none yet, or the frame's size changed (the base resolution or the legacy frame).</summary>
+    internal static bool NeedsTexture(bool exists, int width, int height, int frameWidth, int frameHeight) =>
+        !exists || width != frameWidth || height != frameHeight;
+
+    /// <summary>A pointer event with its position in the screens' logical coordinates.</summary>
+    internal static GameInputEvent ToLogical(ScreenApp app, in GameInputEvent input)
+    {
+        if (input.Kind is not (GameInputEventKind.PointerMoved or GameInputEventKind.PointerPressed or GameInputEventKind.PointerReleased))
+        {
+            return input;
+        }
+        var (x, y) = app.ToLogical((int)input.X, (int)input.Y);
+        return input with { X = (float)x, Y = (float)y };
+    }
+
+    /// <summary>A call the host makes on its window to give it a mode.</summary>
+    internal enum WindowStep
+    {
+        Fullscreen,
+        Bordered,
+        Resizable,
+        Size,
+        MinimumSize,
+        Position,
+        Centre,
+    }
+
+    /// <summary>
+    /// After SDL_CreateWindow (which took the flags and the size): a resizable window never under 320x200, as Game::run's
+    /// resize clamps the display, then the position (Screen::makeVideoFlags: the saved one, else centred, else the system's).
+    /// </summary>
+    internal static IReadOnlyList<WindowStep> CreationSteps(ScreenWindowMode mode)
+    {
+        var steps = new List<WindowStep>();
+        if (mode.Resizable) steps.Add(WindowStep.MinimumSize);
+        AddPosition(steps, mode);
+        return steps;
+    }
+
+    /// <summary>
+    /// Screen::resetDisplay's SDL_SetVideoMode after Alt+Enter: fullscreen on or off; back in a window, the border, the
+    /// resizability, the windowed size and the position.
+    /// </summary>
+    internal static IReadOnlyList<WindowStep> ModeSteps(ScreenWindowMode mode)
+    {
+        var steps = new List<WindowStep> { WindowStep.Fullscreen };
+        if (mode.Fullscreen) return steps;
+        steps.AddRange([WindowStep.Bordered, WindowStep.Resizable, WindowStep.Size]);
+        if (mode.Resizable) steps.Add(WindowStep.MinimumSize);
+        AddPosition(steps, mode);
+        return steps;
+    }
+
+    private static void AddPosition(List<WindowStep> steps, ScreenWindowMode mode)
+    {
+        if (mode.Position is not null) steps.Add(WindowStep.Position);
+        else if (mode.Centered) steps.Add(WindowStep.Centre);
+    }
+
+    private static void Apply(SdlWindowHandle window, IReadOnlyList<WindowStep> steps, ScreenWindowMode mode)
+    {
+        var handle = window.DangerousGetHandle();
+        foreach (var step in steps)
+        {
+            switch (step)
+            {
+                case WindowStep.Fullscreen:
+                    Require(SdlNative.SDL_SetWindowFullscreen(handle, mode.Fullscreen), "SDL_SetWindowFullscreen");
+                    break;
+                case WindowStep.Bordered:
+                    Require(SdlNative.SDL_SetWindowBordered(handle, !mode.Borderless), "SDL_SetWindowBordered");
+                    break;
+                case WindowStep.Resizable:
+                    Require(SdlNative.SDL_SetWindowResizable(handle, mode.Resizable), "SDL_SetWindowResizable");
+                    break;
+                case WindowStep.Size:
+                    Require(SdlNative.SDL_SetWindowSize(handle, mode.Width, mode.Height), "SDL_SetWindowSize");
+                    break;
+                case WindowStep.MinimumSize:
+                    Require(SdlNative.SDL_SetWindowMinimumSize(handle, ScreenContext.OriginalWidth, ScreenContext.OriginalHeight),
+                        "SDL_SetWindowMinimumSize");
+                    break;
+                case WindowStep.Position:
+                    Require(SdlNative.SDL_SetWindowPosition(handle, mode.Position!.Value.X, mode.Position.Value.Y), "SDL_SetWindowPosition");
+                    break;
+                case WindowStep.Centre:
+                    Require(SdlNative.SDL_SetWindowPosition(handle, SdlNative.WindowPositionCentered, SdlNative.WindowPositionCentered),
+                        "SDL_SetWindowPosition");
+                    break;
+            }
+        }
+    }
+
+    // resetDisplay's Options::displayWidth = getWidth(): the window's actual size becomes the display's.
+    private void SyncWindowSize(SdlWindowHandle window)
+    {
+        // A timeout (false) is tolerated: the size read is then the latest known, and a later resize event corrects it.
+        SdlNative.SDL_SyncWindow(window.DangerousGetHandle());
+        Require(SdlNative.SDL_GetWindowSize(window.DangerousGetHandle(), out var width, out var height), "SDL_GetWindowSize");
+        _app.WindowSized(width, height);
+    }
+
+    private void RunLoop(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, CancellationToken cancellationToken)
+    {
+        var started = SdlNative.SDL_GetTicks();
+        // Game::run: the top thinks on every pass; a frame is drawn when the FPS option's time has passed; 1 ms between passes.
+        while (!cancellationToken.IsCancellationRequested && ExitRequested?.Invoke() != true)
+        {
+            _app.Compositor.BeginCycle();
+            if (PollEvents(window)) break;
+            _app.Compositor.Think();
+            if (_app.Compositor.Initialized && _app.FrameDue(Ticks())) Present(window, renderer, texture, _app.Compositor.Draw());
+            if (_options.MaximumRunTime is { } limit && SdlNative.SDL_GetTicks() - started >= (ulong)limit.TotalMilliseconds) break;
+            SdlNative.SDL_Delay(1);
+        }
+    }
+
+    private bool PollEvents(SdlWindowHandle window)
+    {
+        var source = default(SdlEvent);
+        while (SdlNative.SDL_PollEvent(ref source))
+        {
+            if (!SdlEventTranslator.TryTranslate(source, out var input))
+            {
+                source = default;
+                continue;
+            }
+            if (input.Kind == GameInputEventKind.QuitRequested) return true;
+            if (_app.HandleInput(input) == ScreenHostRequest.WindowModeChanged) ApplyWindowMode(window);
+            Input?.Invoke(ToLogical(_app, input));
+            source = default;
+        }
+        return false;
+    }
+
+    // Screen::resetDisplay's SDL_SetVideoMode: the window takes the mode and its actual size becomes the display's.
+    private void ApplyWindowMode(SdlWindowHandle window)
+    {
+        var mode = _app.WindowMode;
+        Apply(window, ModeSteps(mode), mode);
+        SyncWindowSize(window);
+    }
+
+    private void Present(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, IndexedSurface frame)
+    {
+        var rendererHandle = renderer.DangerousGetHandle();
+        texture.Ensure(rendererHandle, frame.Width, frame.Height);
+        IndexedFrameConverter.ConvertToRgba32(frame, _app.Compositor.Palette, texture.Rgba);
+        Require(SdlNative.SDL_UpdateTexture(texture.Handle, IntPtr.Zero, texture.Address,
+            checked(frame.Width * IndexedFrameConverter.RgbaBytesPerPixel)), "SDL_UpdateTexture");
+        Require(SdlNative.SDL_GetWindowSize(window.DangerousGetHandle(), out var windowWidth, out var windowHeight), "SDL_GetWindowSize");
+        Require(SdlNative.SDL_GetRenderOutputSize(rendererHandle, out var outputWidth, out var outputHeight), "SDL_GetRenderOutputSize");
+        var destination = ToPixels(_app.Placement, windowWidth, windowHeight, outputWidth, outputHeight);
+        Require(SdlNative.SDL_RenderClear(rendererHandle), "SDL_RenderClear");
+        Require(SdlNative.SDL_RenderTexture(rendererHandle, texture.Handle, IntPtr.Zero, in destination), "SDL_RenderTexture");
+        Require(SdlNative.SDL_RenderPresent(rendererHandle), "SDL_RenderPresent");
+        PresentedFrames++;
+    }
+
+    private static void Require(bool success, string operation)
+    {
+        if (!success) throw Error(operation);
+    }
+
+    private static SdlException Error(string operation) => new(operation, SdlNative.GetError());
+
+    /// <summary>The streaming texture and its pinned RGBA buffer, recreated when the frame's size changes.</summary>
+    private sealed class FrameTexture : IDisposable
+    {
+        private GCHandle _pin;
+        private int _width;
+        private int _height;
+
+        public IntPtr Handle { get; private set; }
+
+        public byte[] Rgba { get; private set; } = [];
+
+        public IntPtr Address => _pin.AddrOfPinnedObject();
+
+        public void Ensure(IntPtr renderer, int width, int height)
+        {
+            if (!NeedsTexture(Handle != IntPtr.Zero, _width, _height, width, height)) return;
+            Dispose();
+            var format = BitConverter.IsLittleEndian ? SdlNative.PixelFormatRgba32LittleEndian : SdlNative.PixelFormatRgba32BigEndian;
+            Handle = SdlNative.SDL_CreateTexture(renderer, format, SdlNative.TextureAccessStreaming, width, height);
+            if (Handle == IntPtr.Zero) throw Error("SDL_CreateTexture");
+            Require(SdlNative.SDL_SetTextureScaleMode(Handle, SdlNative.ScaleModeNearest), "SDL_SetTextureScaleMode");
+            Rgba = new byte[checked(width * height * IndexedFrameConverter.RgbaBytesPerPixel)];
+            _pin = GCHandle.Alloc(Rgba, GCHandleType.Pinned);
+            (_width, _height) = (width, height);
+        }
+
+        public void Dispose()
+        {
+            if (Handle != IntPtr.Zero) SdlNative.SDL_DestroyTexture(Handle);
+            Handle = IntPtr.Zero;
+            if (_pin.IsAllocated) _pin.Free();
+        }
+    }
+}

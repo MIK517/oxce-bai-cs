@@ -25,6 +25,12 @@ wheel's options and the mouse capture option are honoured.
 **Display.** The window requests high pixel density; the logical size comes from the base resolution (ADR 0049) and
 can change at a state change, so the host recreates its texture when it does. Window modes (fullscreen, borderless,
 windowed with its saved position, resizable) follow the options and the options screen changes them live.
+Fullscreen is SDL3's desktop fullscreen, not the reference's video mode switch (S13c, 2026-12-14): the display takes the
+desktop's size while fullscreen, without writing it into `displayWidth`/`displayHeight` or resizing the states, and the
+window comes back at its saved size. After opening the window and after each mode change the host reads the window's
+actual size into the display, as `resetDisplay` takes the surface's; SDL3 sends no resize for the requested size, so
+Game::run's `startupEvent` skip is not kept. The loop is the reference's: the top thinks on every pass, a frame is drawn
+by the `FPS` and `FPSInactive` options, and a resizable window is never smaller than 320x200.
 
 **Not in Phase 8: controller and touch** (maintainer, 2026-12-13). The reference has touch support (`TouchState`,
 the `touchEnabled`, `oxceBattleTouchButtonsEnabled` and `oxceBaseTouchButtons` options) and no gamepad support, so a

@@ -10,6 +10,11 @@ internal static partial class SdlNative
     internal const int ScaleModeNearest = 0;
     internal const int LogicalPresentationLetterbox = 2;
     internal const ulong WindowResizable = 0x0000000000000020;
+    internal const ulong WindowFullscreen = 0x0000000000000001;
+    internal const ulong WindowBorderless = 0x0000000000000010;
+    internal const ulong WindowHighPixelDensity = 0x0000000000002000;
+    internal const int WindowPositionCentered = 0x2FFF0000;
+    internal const int WindowPositionUndefined = 0x1FFF0000;
     internal const uint PixelFormatRgba32LittleEndian = 0x16762004;
     internal const uint PixelFormatRgba32BigEndian = 0x16462004;
     internal const uint EventQuit = 0x100;
@@ -57,6 +62,53 @@ internal static partial class SdlNative
 
     [LibraryImport(LibraryName, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial IntPtr SDL_CreateWindow(string title, int width, int height, ulong flags);
+
+    [LibraryImport(LibraryName)]
+    internal static partial ulong SDL_GetTicks();
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowFullscreen(IntPtr window, [MarshalAs(UnmanagedType.I1)] bool fullscreen);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowBordered(IntPtr window, [MarshalAs(UnmanagedType.I1)] bool bordered);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowResizable(IntPtr window, [MarshalAs(UnmanagedType.I1)] bool resizable);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowPosition(IntPtr window, int x, int y);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowSize(IntPtr window, int width, int height);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowMinimumSize(IntPtr window, int minimumWidth, int minimumHeight);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SyncWindow(IntPtr window);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_GetWindowSize(IntPtr window, out int width, out int height);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_GetRenderOutputSize(IntPtr renderer, out int width, out int height);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_RenderTexture(
+        IntPtr renderer,
+        IntPtr texture,
+        IntPtr sourceRectangle,
+        in SdlFRect destinationRectangle);
 
     [LibraryImport(LibraryName)]
     internal static partial IntPtr SDL_CreateRenderer(IntPtr window, IntPtr name);
@@ -146,4 +198,14 @@ internal static partial class SdlNative
 
     internal static string GetError() =>
         Marshal.PtrToStringUTF8(SDL_GetError()) ?? "SDL did not provide an error message";
+}
+
+/// <summary>SDL_FRect.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct SdlFRect
+{
+    internal float X;
+    internal float Y;
+    internal float W;
+    internal float H;
 }

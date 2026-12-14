@@ -28,7 +28,7 @@ session rules.
 | S12b widgets 4b (`ComboBox`, `Slider`) | Implemented (2026-12-14), awaiting audit |
 | S13 the compositor and the display (`Display`, `SlowTickClock`, `ScreenCompositor`) | Implemented (2026-12-14), awaiting audit |
 | S13b the legacy transition, the live debug option and a state's route to the display | Implemented (2026-12-14), awaiting audit |
-| S13c the display in the host (the SDL window and texture, the app's composition) | Not started |
+| S13c the display in the host (the SDL window and texture, the app's composition) | Implemented (2026-12-14), awaiting audit |
 | S14 the input action map | Not started |
 | S15 the screen harness and the screen inventory | Not started |
 | S16 the battle's small screens on the layer | Not started |
@@ -719,12 +719,50 @@ fullscreen toggle) and the app's composition (`ScreenContext.Clock` from a `Slow
 `ScreenContext.Ui.Apply` at start and on an options change with `OptionWritten` writing into the saved options, the language loaded at start and on an options change).
 S14 turns the host's logical positions into actions.
 
+## S13c — The display in the host and the app's composition (2026-12-14)
+
+Done: `ScreenApp` (Engine.Widgets), Game.cpp's constructor and run loop without SDL: the screen context with
+`ScreenContext.Clock` reading a `SlowTickClock` on the host's ticks (`SdlScreenHost.Ticks`, SDL_GetTicks), the
+`Display` from the user options and the `ScreenCompositor`; `ApplyOptions` at start and after an options change
+(OptionsBaseState's OK) applying `ScreenContext.Ui` and loading the language again (Game::loadLanguages, the detected id
+written back to `language`); `UiOptions.OptionWritten` writing into `ScreenApp.Options`, the options the app saves;
+`WindowSized`, the window's actual size read by the host after opening it and after each mode change, becoming the
+display's (resetDisplay's `Options::displayWidth = getWidth()`), written back in a window only; `HandleInput` with
+Game::run's resize (ignored in a window without `allowResize` as in the reference; with it, a new size goes through
+`Display.Resize` and is written back; no startup event is skipped, as SDL3 sends none), the fullscreen window's resize
+taking the desktop size without saving it or resizing the states (ADR 0051's desktop fullscreen, a deviation from the
+reference's video mode switch), Screen::handle's Alt+Enter (not on a repeat; `fullscreen` toggled and written back, the
+windowed size coming back with the window, the display reset, `ScreenHostRequest.WindowModeChanged`), the focus and the
+pointer's logical position (`PointerPosition`); `FrameDue`, Game::run's frame limit by `FPS` and `FPSInactive`;
+`WindowMode` as Screen::makeVideoFlags (the saved `windowedModePositionX`/`Y` with `rootWindowedMode` outside
+fullscreen, else centred when borderless); `Placement`, the base frame at the display's bands or the 640x400 legacy frame
+by `Display.Fit` with its own 16:10 bands (ADR 0049), and `ToLogical` through the legacy bands, `LegacyOffset` and
+halving. `Display.Fit` and `DisplayFit` are resetDisplay's scale and bands for any frame size (`ResetDisplay` uses it).
+`SdlScreenHost` (Platform.Sdl): the window with the high-pixel-density flag, the mode's flags, a 320x200 minimum when
+resizable and the position (`CreationSteps`), its size synced into the app; the loop thinking on every pass with 1 ms
+between passes and drawing when `FrameDue`; events into the app and to `Input` with logical pointer positions; the
+streaming texture recreated on a frame size change (`NeedsTexture`), the frame drawn at `Placement` in the renderer's
+pixels (`ToPixels`) instead of SDL's letterbox; the window mode applied after Alt+Enter (`ModeSteps`) and its size synced.
+Tests: `ScreenAppTests`, `SdlScreenHostTests` (the native loop itself is not run by tests).
+Left out: for S14, Game::run's input parts: leaving the event loop once the stack changed so the new top is initialised
+first (the host hands no action to `ScreenCompositor.Handle` yet), `pauseMode`'s slowed and paused states when minimised
+or unfocused with the 100 ms delay and no think while paused, `backgroundMute` (with the sound volume), and
+`oxceThrottleMouseMoveEvent`'s merged motion. For S16's first app command: opening a `ScreenApp` with its first state
+(`Program` keeps its existing commands), the window icon (`CrossPlatform::setWindowIcon`) and the reference's caption,
+and `Options::save` at exit. With the options screens: saving `ScreenApp.Options` and the display's reset after an
+options change.
+
 ## Next
 
-1. **S13c**, the rest of the plan's S13: the SDL host drawing a `Display` and the app's composition, as the S13b
-   section's "Left out" lists them.
-2. **S14 to S16** as the plan's branch 1 table gives them. S14 sets `TextList.CursorPosition` from the game cursor
-   (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and `ChangeValueByMouseWheel` from the options.
+1. **S14 to S16** as the plan's branch 1 table gives them. S14 sets `TextList.CursorPosition` from the game cursor
+   (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and `ChangeValueByMouseWheel` from the options, turns
+   `SdlScreenHost.Input`'s events (pointer positions already logical) into `InterfaceAction`s for
+   `ScreenCompositor.Handle`, and takes S13c's Game::run input parts (the loop's break on a stack change, `pauseMode`,
+   `backgroundMute`, the mouse-motion throttle). S16 adds the app command, the window icon and caption, and the save at exit.
+
+Left to build on from S13c: `ScreenApp` (`Options`, `ApplyOptions`, `HandleInput`, `WindowSized`, `FrameDue`, `Focused`, `WindowMode`, `Placement`,
+`ToLogical`, `PointerPosition`), `SdlScreenHost` (`Input`, `ExitRequested`, `Ticks`) for S16's first app command, and
+`Display.Fit`. No new refusals.
 
 Left to build on from S13b: `LegacyScreenState` for the battlescape's, geoscape's and logistics' 640x400 screens,
 `ScreenCompositor.LegacyFrame` and `LegacyOffset` (S13c's texture size, S14's mouse), `ScreenContext.Ui` with

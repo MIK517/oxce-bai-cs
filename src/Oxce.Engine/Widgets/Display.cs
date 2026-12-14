@@ -179,59 +179,55 @@ public sealed class Display
     /// </summary>
     public void ResetDisplay()
     {
-        var settings = Settings;
         FrameWidth = BaseWidth;
         FrameHeight = BaseHeight;
         _context.BaseWidth = BaseWidth;
         _context.BaseHeight = BaseHeight;
+        var fit = Fit(Settings, FrameWidth, FrameHeight);
+        (ScaleX, ScaleY) = (fit.ScaleX, fit.ScaleY);
+        (TopBlackBand, BottomBlackBand, LeftBlackBand, RightBlackBand) = (fit.Top, fit.Bottom, fit.Left, fit.Right);
+        (CursorTopBlackBand, CursorLeftBlackBand) = (fit.CursorTop, fit.CursorLeft);
+    }
+
+    /// <summary>
+    /// Screen::resetDisplay's scale and bands for a frame of the given size in the window of <paramref name="settings"/>:
+    /// the scale is the window's size over the frame, and with <c>keepAspectRatio</c> the wider side gets black bands,
+    /// which the cursor enters when the window mode's option allows it (the scale of that side then the other's). The
+    /// host fits ADR 0049's 640x400 legacy frame by the same rule.
+    /// </summary>
+    public static DisplayFit Fit(DisplaySettings settings, int frameWidth, int frameHeight)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameHeight);
         var width = settings.DisplayWidth;
         var height = settings.DisplayHeight;
-        ScaleX = width / (double)FrameWidth;
-        ScaleY = height / (double)FrameHeight;
+        var scaleX = width / (double)frameWidth;
+        var scaleY = height / (double)frameHeight;
         var pixelRatioY = settings.NonSquarePixelRatio && !settings.AllowResize ? 1.2 : 1.0;
         var cursorInBlackBands = !settings.KeepAspectRatio ? false
             : settings.Fullscreen ? settings.CursorInBlackBandsInFullscreen
             : !settings.Borderless ? settings.CursorInBlackBandsInWindow
             : settings.CursorInBlackBandsInBorderlessWindow;
 
-        if (ScaleX > ScaleY && settings.KeepAspectRatio)
+        if (scaleX > scaleY && settings.KeepAspectRatio)
         {
-            var targetWidth = (int)Math.Floor(ScaleY * FrameWidth);
-            TopBlackBand = BottomBlackBand = 0;
-            LeftBlackBand = Math.Max((width - targetWidth) / 2, 0);
-            RightBlackBand = width - targetWidth - LeftBlackBand;
-            CursorTopBlackBand = 0;
-            if (cursorInBlackBands)
-            {
-                ScaleX = ScaleY;
-                CursorLeftBlackBand = LeftBlackBand;
-            }
-            else
-            {
-                CursorLeftBlackBand = 0;
-            }
+            var targetWidth = (int)Math.Floor(scaleY * frameWidth);
+            var left = Math.Max((width - targetWidth) / 2, 0);
+            return cursorInBlackBands
+                ? new DisplayFit(width, height, scaleY, scaleY, 0, 0, left, width - targetWidth - left, 0, left)
+                : new DisplayFit(width, height, scaleX, scaleY, 0, 0, left, width - targetWidth - left, 0, 0);
         }
-        else if (ScaleY > ScaleX && settings.KeepAspectRatio)
+        if (scaleY > scaleX && settings.KeepAspectRatio)
         {
-            var targetHeight = (int)Math.Floor(ScaleX * FrameHeight * pixelRatioY);
-            TopBlackBand = Math.Max((height - targetHeight) / 2, 0);
-            BottomBlackBand = Math.Max(height - targetHeight - TopBlackBand, 0);
-            LeftBlackBand = RightBlackBand = 0;
-            CursorLeftBlackBand = 0;
-            if (cursorInBlackBands)
-            {
-                ScaleY = ScaleX;
-                CursorTopBlackBand = TopBlackBand;
-            }
-            else
-            {
-                CursorTopBlackBand = 0;
-            }
+            var targetHeight = (int)Math.Floor(scaleX * frameHeight * pixelRatioY);
+            var top = Math.Max((height - targetHeight) / 2, 0);
+            var bottom = Math.Max(height - targetHeight - top, 0);
+            return cursorInBlackBands
+                ? new DisplayFit(width, height, scaleX, scaleX, top, bottom, 0, 0, top, 0)
+                : new DisplayFit(width, height, scaleX, scaleY, top, bottom, 0, 0, 0, 0);
         }
-        else
-        {
-            TopBlackBand = BottomBlackBand = LeftBlackBand = RightBlackBand = CursorTopBlackBand = CursorLeftBlackBand = 0;
-        }
+        return new DisplayFit(width, height, scaleX, scaleY, 0, 0, 0, 0, 0, 0);
     }
 
     /// <summary>
@@ -272,4 +268,27 @@ public sealed class Display
         foreach (var state in statesFromBottom) state.Resize(ref deltaX, ref deltaY);
         ResetDisplay();
     }
+}
+
+/// <summary>
+/// A frame's scale and black bands in a window of <see cref="WindowWidth"/> x <see cref="WindowHeight"/>
+/// (<see cref="Display.Fit"/>).
+/// </summary>
+public readonly record struct DisplayFit(
+    int WindowWidth,
+    int WindowHeight,
+    double ScaleX,
+    double ScaleY,
+    int Top,
+    int Bottom,
+    int Left,
+    int Right,
+    int CursorTop,
+    int CursorLeft)
+{
+    /// <summary>Where the frame is drawn: between the bands.</summary>
+    public (int X, int Y, int Width, int Height) Destination => (Left, Top, WindowWidth - Left - Right, WindowHeight - Top - Bottom);
+
+    /// <summary>A window position less the cursor's band, over the scale, in the frame's coordinates.</summary>
+    public (double X, double Y) ToFrame(int windowX, int windowY) => ((windowX - CursorLeft) / ScaleX, (windowY - CursorTop) / ScaleY);
 }

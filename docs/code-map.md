@@ -14,20 +14,20 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 77 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 78 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 110 | Core, Formats, Scripting |
-| [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
+| [Oxce.Platform.Sdl](#oxceplatformsdl) | 12 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 134 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 136 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -132,7 +132,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 77 files.
+`src/Oxce.Engine` - 78 files.
 
 ### `Oxce.Engine`
 
@@ -263,6 +263,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `DisplayScaleType` (enum) [Display.cs](../src/Oxce.Engine/Widgets/Display.cs) - Options.h's `ScaleType`: the `geoscapeScale` and `battlescapeScale` option values.
 - `DisplaySettings` (record) [Display.cs](../src/Oxce.Engine/Widgets/Display.cs) - The display options `Screen` reads (Options.cpp), taken from the user options.
 - `Display` (class) [Display.cs](../src/Oxce.Engine/Widgets/Display.cs) - The reference's `Screen` without its SDL surfaces: the base resolution (`Options::baseXResolution` and `baseYResolution`, which `ScreenCo...
+- `DisplayFit` (record struct) [Display.cs](../src/Oxce.Engine/Widgets/Display.cs) - A frame's scale and black bands in a window of `WindowWidth` x `WindowHeight` (`Display.Fit`).
 - `Frame` (class) [Frame.cs](../src/Oxce.Engine/Widgets/Frame.cs) - The reference's `Frame` (Frame.cpp): a shaded border of a given thickness, its middle line in the colour, a thick one outlined in the col...
 - `ImageButton` (class) [ImageButton.cs](../src/Oxce.Engine/Widgets/ImageButton.cs) - The reference's `ImageButton` (ImageButton.cpp): a button over an image the screen draws into it, inverted around its colour plus 3 while...
 - `InteractiveSurface` (class) [InteractiveSurface.cs](../src/Oxce.Engine/Widgets/InteractiveSurface.cs) - The reference's `InteractiveSurface` (InteractiveSurface.cpp): a surface that turns a screen's actions into presses, releases, clicks, ho...
@@ -271,6 +272,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `LegacyScreenState` (class) [LegacyScreenState.cs](../src/Oxce.Engine/Widgets/LegacyScreenState.cs) - ADR 0049's transition: a 640x400 battlescape, geoscape or logistics screen kept until its branch rebuilds it on the layer.
 - `NumberText` (class) [NumberText.cs](../src/Oxce.Engine/Widgets/NumberText.cs) - The reference's `NumberText` (NumberText.cpp): an unsigned number in built-in 3x5 digits, optionally with a shaded border, offset to the...
 - `ProgressBar` (class) [ProgressBar.cs](../src/Oxce.Engine/Widgets/ProgressBar.cs) - The reference's `ProgressBar` (ProgressBar.cpp): a border around a transparent inside filled from the left by its value as a percentage o...
+- `ScreenHostRequest` (enum) [ScreenApp.cs](../src/Oxce.Engine/Widgets/ScreenApp.cs) - What the host does after `ScreenApp.HandleInput`.
+- `ScreenWindowMode` (record struct) [ScreenApp.cs](../src/Oxce.Engine/Widgets/ScreenApp.cs) - The window the host opens or changes to (Screen::makeVideoFlags): fullscreen, borderless, resizable by `allowResize`, the display's size,...
+- `ScreenApp` (class) [ScreenApp.cs](../src/Oxce.Engine/Widgets/ScreenApp.cs) - The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with its clock (Timer.cpp'...
 - `ScreenCompositor` (class) [ScreenCompositor.cs](../src/Oxce.Engine/Widgets/ScreenCompositor.cs) - The reference's state stack and compositor for the screens built on the layer (Game.cpp's `_states`, `pushState`, `popState`, `setState`...
 - `ScreenActionResult` (enum) [ScreenCompositor.cs](../src/Oxce.Engine/Widgets/ScreenCompositor.cs) - What `ScreenCompositor.Handle` did with an action.
 - `ScreenContext` (class) [ScreenState.cs](../src/Oxce.Engine/Widgets/ScreenState.cs) - What every screen of the layer reads (the reference's `Game` as `State` uses it): the presentation projection, the language (absent until...
@@ -1411,7 +1415,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Platform.Sdl
 
-`src/Oxce.Platform.Sdl` - 11 files.
+`src/Oxce.Platform.Sdl` - 12 files.
 
 ### `Oxce.Platform.Sdl`
 
@@ -1422,6 +1426,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SdlIndexedWindowHost` (class) [SdlIndexedWindowHost.cs](../src/Oxce.Platform.Sdl/SdlIndexedWindowHost.cs)
 - `SdlRunDiagnostics` (record) [SdlRunDiagnostics.cs](../src/Oxce.Platform.Sdl/SdlRunDiagnostics.cs)
 - `SdlRuntimeInfo` (class) [SdlRuntimeInfo.cs](../src/Oxce.Platform.Sdl/SdlRuntimeInfo.cs)
+- `SdlScreenHost` (class) [SdlScreenHost.cs](../src/Oxce.Platform.Sdl/SdlScreenHost.cs) - The SDL host of a `ScreenApp`: Game::run's loop and Screen::flip with SDL3.
 - `SdlWindowOptions` (record) [SdlWindowOptions.cs](../src/Oxce.Platform.Sdl/SdlWindowOptions.cs)
 
 ## Oxce.Rendering
@@ -2074,7 +2079,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 134 files.
+`tests/Oxce.UnitTests` - 136 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2094,7 +2099,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>133 test classes</summary>
+<details><summary>135 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2115,6 +2120,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
 - `PortStringsTests` ([PortStringsTests.cs](../tests/Oxce.UnitTests/Engine/PortStringsTests.cs))
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
+- `ScreenAppTests` ([ScreenAppTests.cs](../tests/Oxce.UnitTests/Engine/ScreenAppTests.cs))
 - `ScreenCompositorTests` ([ScreenCompositorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenCompositorTests.cs))
 - `ScreenNavigatorTests` ([ScreenNavigatorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenNavigatorTests.cs))
 - `ScreenStateTests` ([ScreenStateTests.cs](../tests/Oxce.UnitTests/Engine/ScreenStateTests.cs))
@@ -2215,6 +2221,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `VirtualFileCatalogTests` ([VirtualFileCatalogTests.cs](../tests/Oxce.UnitTests/Mods/VirtualFileCatalogTests.cs))
 - `SdlAudioPlaybackDeviceTests` ([SdlAudioPlaybackDeviceTests.cs](../tests/Oxce.UnitTests/Platform/SdlAudioPlaybackDeviceTests.cs))
 - `SdlEventTranslatorTests` ([SdlEventTranslatorTests.cs](../tests/Oxce.UnitTests/Platform/SdlEventTranslatorTests.cs))
+- `SdlScreenHostTests` ([SdlScreenHostTests.cs](../tests/Oxce.UnitTests/Platform/SdlScreenHostTests.cs))
 - `IndexedFrameConverterTests` ([IndexedFrameConverterTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedFrameConverterTests.cs))
 - `IndexedSpriteFontTests` ([IndexedSpriteFontTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedSpriteFontTests.cs))
 - `IndexedSurfaceTests` ([IndexedSurfaceTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedSurfaceTests.cs))
