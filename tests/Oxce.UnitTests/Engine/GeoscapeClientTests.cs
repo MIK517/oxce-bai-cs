@@ -94,7 +94,12 @@ public sealed class GeoscapeClientTests
         var client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local),
             content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text));
 
-        Assert.Same(host.Clock, client.Time);
+        // Another attachment changes the host's speed: the client's view is this host's clock, not a default.
+        observer.Execute(new SelectClockSpeed(CampaignTimeSpeed.OneHour));
+        Assert.Equal(CampaignTimeSpeed.OneHour, client.Time.Speed);
+        Assert.Equal(local.ClockView, client.Time);
+        observer.Execute(new SelectClockSpeed(CampaignTimeSpeed.FiveSeconds));
+        heard.Clear();
         var before = campaign.QueryOverview().Time;
         client.Tick(Step);
         Assert.NotEqual(before, campaign.QueryOverview().Time);
@@ -181,6 +186,93 @@ public sealed class GeoscapeClientTests
         {
             Load = load,
         });
+    }
+
+    [Fact]
+    public void AnotherPlayersCommandMovesTheRevisionAndTheGeoscapeRefreshesFromItsQueries()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var campaign = Placed(content);
+        var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        using var other = host.Attach(new PlayerId(2));
+        using var local = host.Attach(PlayerId.Local);
+        var client = Hosted(campaign, content, host, local);
+        // The other player's cover stops the host's steps, so no host notice refreshes the geoscape.
+        host.Clock.SetCovered(new PlayerId(2), true);
+        client.Tick(Step);
+        var world = client.World;
+        client.Tick(Step);
+        Assert.Same(world, client.World);
+
+        var revision = local.Revision;
+        other.Execute(new SelectClockSpeed(CampaignTimeSpeed.OneHour));
+        Assert.Equal(revision + 1, local.Revision);
+        client.Tick(Step);
+        Assert.NotSame(world, client.World);
+        // A refusal changed nothing: the revision stays.
+        other.Execute(new SelectClockSpeed((CampaignTimeSpeed)99));
+        Assert.Equal(revision + 1, local.Revision);
+    }
+
+    [Fact]
+    public void TheHostsClockStepsDoNotMoveTheRevisionSoAStepSplitAcrossFramesIsNotDrawnHalfDone()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var campaign = Placed(content);
+        // Each frame takes longer than the clock's budget, so a one-day step is split across frames with time still owed.
+        var now = TimeSpan.Zero;
+        var host = new CampaignSession(campaign, campaign, () => now += TimeSpan.FromSeconds(1));
+        using var local = host.Attach(PlayerId.Local);
+        var client = Hosted(campaign, content, host, local);
+        local.Execute(new SelectClockSpeed(CampaignTimeSpeed.OneDay));
+        client.Tick(Step);
+        var revision = local.Revision;
+        var before = campaign.QueryOverview().Time;
+        var world = client.World;
+        client.Tick(Step);
+        Assert.NotEqual(before, campaign.QueryOverview().Time);
+        Assert.True(host.Clock.Owed > 0);
+        Assert.Equal(revision, local.Revision);
+        // No notice yet (the step is not done): the geoscape keeps the view of the step's start.
+        Assert.Same(world, client.World);
+    }
+
+    [Fact]
+    public void ALoadWithoutASessionPortIsRefusedAndTheRunningSessionKeepsItsCover()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var campaign = Placed(content);
+        var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        using var local = host.Attach(PlayerId.Local);
+        var client = Hosted(campaign, content, host, local, () => CampaignUiSession.ForCampaign(campaign, campaign, campaign));
+        Key(client, 0x40000042);
+        client.Tick(Step);
+        Assert.True(host.Clock.Covered);
+        Key(client, 13);
+        Assert.Contains("session port", client.Status, StringComparison.Ordinal);
+        Assert.True(host.Clock.Covered);
+        Assert.Equal(local.ClockView, client.Time);
+    }
+
+    [Fact]
+    public void HostLocalAttachesTheGivenPlayer()
+    {
+        var campaign = Placed(CampaignLogisticsTests.LoadFixture());
+        using var port = CampaignSession.HostLocal(campaign, campaign, player: new PlayerId(3));
+        Assert.Equal(new PlayerId(3), port.Player);
+        Assert.True(port.IsAttached);
+    }
+
+    [Fact]
+    public void AGeoscapeWithoutASessionPortIsRefused()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var campaign = Placed(content);
+        var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(), new Dictionary<int, IndexedSurface>(),
+            new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
+        var error = Assert.Throws<ArgumentException>(() => new GeoscapeClient(new GeoscapeClientSetup(
+            CampaignUiSession.ForCampaign(campaign, campaign, campaign), content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text)));
+        Assert.Contains("session port", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -316,7 +408,7 @@ public sealed class GeoscapeClientTests
         var client = Client(campaign, content, save: () => saves++, load: () =>
         {
             loads++;
-            return CampaignUiSession.ForCampaign(campaign, campaign, campaign);
+            return Hosted(campaign);
         });
 
         Key(client, 0x4000003E);
@@ -406,11 +498,9 @@ public sealed class GeoscapeClientTests
         var failing = new FailingCommands(campaign);
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(), new Dictionary<int, IndexedSurface>(),
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        var client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, campaign, failing),
-            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text)
-        {
-            Stopwatch = static () => TimeSpan.Zero,
-        });
+        using var port = CampaignSession.HostLocal(failing, campaign, static () => TimeSpan.Zero);
+        var client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(port, port, port),
+            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text));
         failing.Fail = true;
         client.Tick(Step);
         Assert.False(client.Time.Running);
@@ -452,13 +542,19 @@ public sealed class GeoscapeClientTests
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, campaign, campaign),
-            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text)
+        return new GeoscapeClient(new GeoscapeClientSetup(Hosted(campaign), content.RuntimeRules, assets, IndexedInterfaceFont.Create(),
+            static text => text)
         {
             Save = save,
             Load = load,
-            Stopwatch = static () => TimeSpan.Zero,
         });
+    }
+
+    /// <summary>The app's composition for a campaign (ADR 0053): a single-player session whose port the geoscape gets.</summary>
+    private static CampaignUiSession Hosted(CampaignState campaign)
+    {
+        var port = CampaignSession.HostLocal(campaign, campaign, static () => TimeSpan.Zero);
+        return CampaignUiSession.ForCampaign(port, port, port);
     }
 
     private static void Key(GeoscapeClient client, uint key) =>

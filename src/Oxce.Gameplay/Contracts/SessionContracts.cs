@@ -197,4 +197,21 @@ public interface ISessionPort : ICampaignCommandTarget, ICampaignQueryProvider
     /// After that call the stream is kept until it is taken, every host step included, so a reader drains it every frame.
     /// </summary>
     IReadOnlyList<SessionEvents> TakeEvents();
+
+    /// <summary>
+    /// Counts the players' commands the host has committed, any player's (a refusal or a clock request without events is not counted, nor the host's own
+    /// commands: clock chunks, dogfight steps and extension commands reach a client as <see cref="TakeHostNotices"/> once a step ends). A client polls it and
+    /// refreshes from its queries when it moves, so another player's command is seen without reading the event stream, which one reader drains. It moves
+    /// even when the player's view keeps nothing of the batch.
+    /// </summary>
+    long Revision { get; }
+
+    /// <summary>The host's clock and dogfight steps since the last call, in order: the first call asks for them and returns none.</summary>
+    IReadOnlyList<HostNotice> TakeHostNotices();
+
+    /// <summary>
+    /// A client's frame for a host no host loop pumps (a test or the app's smoke run): the host runs one frame. While a host loop runs it
+    /// does nothing, so no client ticks the clock on top of the host.
+    /// </summary>
+    void PumpWithoutHostLoop(TimeSpan elapsed);
 }

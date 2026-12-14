@@ -86,7 +86,7 @@ below are about what the running game and its saves refuse.
 - "Battle unit {unit.Id} is not in this battle." — `Oxce.Gameplay/Battles/BattleMovement.cs:284` (+1)
 - "Command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:131`
 - "Commands are dispatched by their exact concrete type." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:129`
-- "Commands cannot be submitted from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs:103` (+2)
+- "Commands cannot be submitted from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs:126` (+2)
 - "Could not compile identity detection script." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionScripts.cs:54`
 - "Could not compile identity price script." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs:149`
 - "Could not compile the generated {parser} script." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs:110`
@@ -146,7 +146,7 @@ below are about what the running game and its saves refuse.
 - "The battle has no rules to see by." — `Oxce.Gameplay/Battles/BattleSight.cs:59`
 - "The battle has no rules." — `Oxce.Gameplay/Battles/BattleStateItems.cs:22`
 - "The battle's rules are not the campaign's." — `Oxce.Gameplay/Battles/BattleRuntime.cs:27`
-- "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs:410`
+- "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs:433`
 - "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs:476`
 - "The debriefing's last part runs once." — `Oxce.Gameplay/Battles/BattleDebriefingFinish.cs:73`
 - "The debriefing's statistics run once." — `Oxce.Gameplay/Battles/BattleDebriefingStatistics.cs:53`
@@ -183,7 +183,7 @@ below are about what the running game and its saves refuse.
 - "Unsupported stock kind." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:494`
 - "Waypoint IDs changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs:648`
 - "Weighted selection did not produce a result." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs:1032`
-- "{action} runs on the host's frame thread only." — `Oxce.Gameplay/Sessions/CampaignSession.cs:70`
+- "{action} runs on the host's frame thread only." — `Oxce.Gameplay/Sessions/CampaignSession.cs:71`
 - "{command.GetType().Name} is not a known clock request." — `Oxce.Gameplay/Contracts/SessionContracts.cs:117`
 
 ## Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded; forecast work budgets are marks)
@@ -563,7 +563,7 @@ below are about what the running game and its saves refuse.
 - "Vehicle is not loaded on this craft." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:298`
 - "{(int)speed} is not a clock speed." — `Oxce.Gameplay/Contracts/SessionContracts.cs:114`
 - "{player} does not control unit {unitId}." — `Oxce.Gameplay/Contracts/SessionContracts.cs:102`
-- "{player} is already attached." — `Oxce.Gameplay/Sessions/CampaignSession.cs:211`
+- "{player} is already attached." — `Oxce.Gameplay/Sessions/CampaignSession.cs:234`
 - "{player} is not attached to the session." — `Oxce.Gameplay/Contracts/SessionContracts.cs:93`
 
 ## Marks: a tick the forecasts cannot prove, or whose forecast exhausts its work budget (ADR 0048), runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045

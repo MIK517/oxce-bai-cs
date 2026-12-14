@@ -28,7 +28,7 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public ICampaignFundingQuery? Funding { get; init; } = Queries as ICampaignFundingQuery;
     /// <summary>The player's battle queries (the session fixes the viewer); the geoscape opens a battle only when they are present.</summary>
     public IBattlePlayerQueries? Battle { get; init; }
-    /// <summary>The session client the battle screens replay other players' turns from, attached with the handle (<see cref="Handle"/>); null when the host attached none.</summary>
+    /// <summary>The session client the battle screens replay other players' turns from, attached with the port (<see cref="Port"/>); null when the host attached none.</summary>
     public Battlescape.BattleSessionFeed? BattleFeed { get; init; }
     /// <summary>The pending containment decisions, which the windows after a debriefing show (null when the host publishes none).</summary>
     public IContainmentQuery? Containment { get; init; } = Queries as IContainmentQuery;
@@ -40,18 +40,11 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public Geoscape.GlobeViewState? GlobeView { get; init; }
     /// <summary>The player this client acts as; it reports its geoscape cover to the host clock under this identity.</summary>
     public PlayerId Player { get; init; } = PlayerId.Local;
-    /// <summary>The host's clock when the commands go through a session; a bare campaign has none.</summary>
-    public SessionClock? Clock => Handle?.Clock;
-    /// <summary>
-    /// The player's session handle when the commands go through a session: the geoscape's clock requests and the host's notices go through it. Only the
-    /// geoscape reads it; it moves to <see cref="Port"/> when the geoscape becomes a session client (Phase 8 branch 1 S3, ADR 0053).
-    /// </summary>
-    public SessionHandle? Handle { get; init; }
     /// <summary>The player's session port when the commands go through a session (ADR 0053); a bare campaign has none.</summary>
     public ISessionPort? Port { get; init; }
 
     /// <summary>
-    /// Reads every typed query from <paramref name="host"/> (the campaign, or a session handle) while commands use <paramref name="commands"/>.
+    /// Reads every typed query from <paramref name="host"/> (the campaign, or a session port) while commands use <paramref name="commands"/>.
     /// The battle queries are the handle's own (the viewer comes from its controller slots); a host with no session answers for the local player.
     /// </summary>
     public static CampaignUiSession ForCampaign(ICampaignQueryProvider host, ICampaignQuery queries, ICampaignCommandTarget commands)
@@ -63,7 +56,6 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
         {
             Player = port?.Player ?? PlayerId.Local,
             Port = port,
-            Handle = port as SessionHandle,
             Readiness = host.GetQuery<ICampaignReadinessQuery>(),
             ResearchProduction = host.GetQuery<ICampaignResearchProductionQuery>(),
             World = host.GetQuery<ICampaignWorldQuery>(),
@@ -77,9 +69,6 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
             Battle = port is not null ? port.Battle : battleHost is null ? null : BattlePlayerQueries.ForViewer(battleHost, BattleViewer.LocalPlayer),
         };
     }
-
-    /// <summary>A client built from a player's session handle alone: no campaign is held (ADR 0037).</summary>
-    public static CampaignUiSession ForSession(SessionHandle handle) => ForCampaign(handle, handle, handle);
 }
 
 /// <summary>Keyboard-operated indexed logistics UI; persistence is supplied by App.</summary>

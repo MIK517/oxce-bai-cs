@@ -14,7 +14,7 @@ session rules.
 | S0 planning | Done (2026-12-13): the Phase 8 plan, ADRs 0048–0053, this record; audited, findings closed |
 | S1 forecast budgets as marks | Implemented (2026-12-13), awaiting audit |
 | S2 the session port | Implemented (2026-12-14), awaiting audit |
-| S3 the geoscape as a session client | Not started |
+| S3 the geoscape as a session client | Implemented (2026-12-14), awaiting audit |
 | S4 the presentation projection: interfaces and palettes | Not started |
 | S5 the presentation projection: fonts, backgrounds, cursor | Not started |
 | S6 the language service | Not started |
@@ -153,19 +153,56 @@ Tests: `SessionPortTests` (the allow-list, the pending result, the clock view, t
 `SessionPortTests`. The battle client's tests (`BattleClientTurnTests`,
 `BattleEndClientTests`) run their end of turn through the port.
 
+## S3 — The geoscape as a session client (2026-12-14)
+
+[ADR 0053](decisions/0053-client-session-port.md). No reference code (the reference's geoscape calls the game directly).
+
+**The port gains the geoscape's host access.** `ISessionPort` adds `Revision` (the players' commands the host committed,
+any player's; a refusal, an event-less clock request such as a cover report and the host's own commands do not count: the
+clock's chunks, dogfight steps and extension commands reach the client as notices once a step ends, so a one-day step split
+across frames is not drawn half done, as `GeoscapeState::timeAdvance` draws once per step; the revision moves even when the
+player's view keeps nothing of a batch, and per-viewer revisions wait for multiplayer), `TakeHostNotices` (the host's clock and dogfight
+steps, asked for by the first call) and `PumpWithoutHostLoop` (a client's frame for a host no host loop pumps; nothing
+while one runs). `SessionHandle` implements them over `CampaignSession.Revision` (counted in `Broadcast`).
+
+**The geoscape.** `GeoscapeClient` reaches the host through `CampaignUiSession.Port` only: clock requests by
+`Port.Execute`, `Busy`, `TimeCanRun` from `ClockView`, the pump and the notices; `Time` is the `SessionClockView` of the
+frame. A session with no port is refused with an `ArgumentException` (at construction and at a load): it never builds
+a host; a refused load leaves the running session, its cover and its clock as they were. After its pump and notices each globe tick it compares `Port.Revision` with the revision its last refresh read
+and refreshes from its queries when a player's command moved it (the event stream stays the battle feed's, one
+reader). `GeoscapeClientSetup.Stopwatch` goes with the session it built; the composer's session takes the stopwatch.
+
+**Composition.** `CampaignSession.HostLocal(commands, queries, stopwatch, player)` composes a single-player session over a
+campaign or any command target (one that does not take the actor gets the command without it) and attaches its player;
+the app's SDL command already composes its session and now passes `ForCampaign(local, local, local)`. `CampaignUiSession`
+loses `Handle`, `Clock` and `ForSession`. The tests compose through `GeoscapeTestSessions.Hosted` (compatibility) and
+`GeoscapeClientTests.Hosted(campaign)`, both `ForCampaign(port, port, port)` over `HostLocal`, so commands and queries go
+through the port as the app's do.
+
+**Layering.** `NamespaceLayeringTests` forbids `Oxce.Engine` the types `SessionHandle`, `SessionRun` and `SessionClock`.
+`HostPumpedLoopClient` (the app's host loop wrapper, in the Engine) still names `CampaignSession`, as does the geoscape's
+`DogfightClock` constant.
+
+Tests: `GeoscapeClientTests.AnotherPlayersCommandMovesTheRevisionAndTheGeoscapeRefreshesFromItsQueries` (fails without
+the revision poll), `TheHostsClockStepsDoNotMoveTheRevisionSoAStepSplitAcrossFramesIsNotDrawnHalfDone`,
+`ALoadWithoutASessionPortIsRefusedAndTheRunningSessionKeepsItsCover`, `HostLocalAttachesTheGivenPlayer` and
+`AGeoscapeWithoutASessionPortIsRefused`; the geoscape's compatibility classes run over composed sessions.
+
 ## Next
 
-1. **S3** — the geoscape as a session client ([ADR 0053](decisions/0053-client-session-port.md)): it reads
-   `ISessionPort.ClockView` instead of the live `SessionClock`, polls the revision, never builds its own session
-   (`GeoscapeClient.Hosted`), and `CampaignUiSession.Handle` and `ForSession(SessionHandle)` go, so no Engine file names
-   `SessionHandle` or `SessionRun`. The geoscape still needs the host notices and the pump without a host loop through the
-   port (or the app's composition), which S3 settles.
-2. **S4 to S16** as the plan's branch 1 table gives them.
+1. **S4** — the presentation projection, part 1: interfaces and palettes with per-family link registration (the plan's
+   branch 1 table, ST8).
+2. **S5 to S16** as the plan's branch 1 table gives them.
 
 Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the mark
 class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes the
-forecasts. Left to build on from S2: `ISessionPort`, `IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a
-query a screen needs is registered there), `BattleSessionFeed(ISessionPort)` and the Engine's Mods allow-list in
-`NamespaceLayeringTests`, whose `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries S4 and S5 drop with the presentation
-projection. A port's event stream, once asked for, is kept until taken: a reader drains it every frame. Open refusals:
-the execution bounds in the inventory's bound class (`WaveWorkReason` among them) stay refusals by design; a promoted tick is still not profiled per handler (part 2).
+forecasts. Left to build on from S2 and S3: `ISessionPort` (with `Revision`, `TakeHostNotices` and `PumpWithoutHostLoop`),
+`IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a query a screen needs is registered there),
+`BattleSessionFeed(ISessionPort)`, `CampaignSession.HostLocal` for composing a screen test's session, and the Engine's Mods
+allow-list in `NamespaceLayeringTests`, whose `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries S4 and S5 drop with the
+presentation projection. A port's event stream, once asked for, is kept until taken: a reader drains it every frame; a
+second reader polls `Revision` instead. Two Engine names of `CampaignSession` remain, a follow-up
+the branch audit (S17) checks, since no slice of the plan's table owns it: `HostPumpedLoopClient` (the app's host loop
+wrapper) and the geoscape's `DogfightClock`, read from `CampaignSession.DogfightClock`. Open refusals: the execution bounds in the
+inventory's bound class (`WaveWorkReason` among them) stay refusals by design; a promoted tick is still not profiled per
+handler (part 2).

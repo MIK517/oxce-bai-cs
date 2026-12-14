@@ -47,7 +47,7 @@ public sealed class BattleClientTurnTests
         session.UseCampaign(arena.Campaign);
         var feed = new BattleSessionFeed();
         var handle = session.Attach(PlayerId.Local, feed);
-        var ui = CampaignUiSession.ForSession(handle);
+        var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize) { Feed = feed };
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
@@ -633,7 +633,7 @@ public sealed class BattleClientTurnTests
         using var handle = session.Attach(PlayerId.Local, feed);
         // Another player's turn heard on the geoscape (or in an earlier battle), before any battle screen.
         feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player)]));
-        var ui = CampaignUiSession.ForSession(handle);
+        var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator()) { Feed = feed };
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);

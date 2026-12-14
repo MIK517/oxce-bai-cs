@@ -47,7 +47,7 @@ public sealed class BattleEndClientTests
         session.UseCampaign(campaign);
         var feed = new BattleSessionFeed();
         var handle = session.Attach(PlayerId.Local, feed);
-        var ui = CampaignUiSession.ForSession(handle);
+        var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         ICampaignCommandTarget commands = answer is null ? ui.Commands : new Intercepting(ui.Commands, answer);
         var context = new BattleUiContext(commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? Localize) { Feed = feed };
         Assert.True(context.Open(target, craft));

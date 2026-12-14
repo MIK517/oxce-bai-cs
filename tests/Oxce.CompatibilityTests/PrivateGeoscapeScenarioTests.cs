@@ -53,7 +53,6 @@ public sealed class PrivateGeoscapeScenarioTests
             client = new GeoscapeClient(new GeoscapeClientSetup(Session(campaign, source.Source.GlobeView),
                 content.RuntimeRules, assets, Oxce.Rendering.IndexedInterfaceFont.Create(), static text => text)
             {
-                Stopwatch = static () => TimeSpan.Zero,
                 Save = () =>
                 {
                     var view = client!.CurrentView;
@@ -103,10 +102,10 @@ public sealed class PrivateGeoscapeScenarioTests
     }
 
     private static CampaignUiSession Session(CampaignState campaign, OxceGlobeView view) =>
-        CampaignUiSession.ForCampaign(campaign, campaign, campaign) with
+        GeoscapeTestSessions.Hosted(CampaignUiSession.ForCampaign(campaign, campaign, campaign) with
         {
             GlobeView = new GlobeViewState(view.Longitude, view.Latitude, view.Zoom),
-        };
+        });
 
     private static void Key(GeoscapeClient client, uint key) =>
         client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));

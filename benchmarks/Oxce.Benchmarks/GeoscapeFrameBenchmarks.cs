@@ -6,6 +6,7 @@ using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using static Oxce.Benchmarks.PublicCampaignFixtures;
@@ -64,11 +65,10 @@ public class GeoscapeFrameBenchmarks
             },
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(3));
-        _client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, campaign, campaign),
-            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text)
-        {
-            Stopwatch = static () => TimeSpan.Zero,
-        });
+        // The geoscape composes its session through a local host (ADR 0053); a still clock keeps the frames comparable.
+        var port = CampaignSession.HostLocal(campaign, campaign, static () => TimeSpan.Zero);
+        _client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(port, port, port),
+            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text));
         _client.View.SetZoom(Zoom);
         _client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, 'i', InputKeyModifiers.None));
         if (_client.Popups.Count == 0) throw new InvalidOperationException("The Intercept list did not open.");

@@ -184,7 +184,7 @@ internal static class CampaignSdlCommand
             host.BindFrameThread();
             hostSession = local;
             hostLoop = host;
-            return CampaignUiSession.ForSession(local) with { BattleFeed = feed };
+            return CampaignUiSession.ForCampaign(local, local, local) with { BattleFeed = feed };
         }
 
         // Refused while the AI's turn runs (ADR 0043), as the save is.

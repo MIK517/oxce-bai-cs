@@ -41,7 +41,7 @@ public sealed partial class GeoscapeClient
     private bool ApplyHostNotices()
     {
         var any = false;
-        foreach (var notice in _session.Handle!.TakeHostNotices())
+        foreach (var notice in Port.TakeHostNotices())
         {
             any = true;
             Refresh();

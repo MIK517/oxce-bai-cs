@@ -3,6 +3,7 @@ using Oxce.Engine;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
@@ -51,6 +52,7 @@ public sealed class StrategicWorldGlobeViewSaveTests
         string? saved = null;
         GeoscapeClient? client = null;
         var loads = 0;
+        SessionHandle? loadedPort = null;
         client = Client(content, CampaignUiSession.ForCampaign(campaign, campaign, campaign) with
         {
             GlobeView = new GlobeViewState(2.0, 0.4, 2),
@@ -64,10 +66,12 @@ public sealed class StrategicWorldGlobeViewSaveTests
             loads++;
             var loaded = TestFixtures.LoadLogisticsSave(saved!, content, seed: 5, name: "quick.sav");
             var view = loaded.Source.GlobeView;
-            return CampaignUiSession.ForCampaign(loaded.Campaign, loaded.Campaign, loaded.Campaign) with
+            var composed = GeoscapeTestSessions.Hosted(CampaignUiSession.ForCampaign(loaded.Campaign, loaded.Campaign, loaded.Campaign) with
             {
                 GlobeView = new GlobeViewState(view.Longitude, view.Latitude, view.Zoom),
-            };
+            });
+            loadedPort = (SessionHandle)composed.Port!;
+            return composed;
         });
         // Globe's constructor takes the saved centre and zoom.
         Assert.Equal(new GlobeViewState(2.0, 0.4, 2), client.CurrentView);
@@ -88,7 +92,7 @@ public sealed class StrategicWorldGlobeViewSaveTests
         var centre = client.View.CenterLongitude;
         client.Tick(TimeSpan.FromMilliseconds(30));
         Assert.Equal(centre, client.View.CenterLongitude);
-        Assert.Equal(0, client.Time.Owed);
+        Assert.Equal(0, loadedPort!.Clock.Owed);
         Assert.Equal(CampaignTimeSpeed.FiveSeconds, client.Time.Speed);
         Assert.Equal(new GlobeViewState(2.0, 0.4, 2), client.CurrentView);
     }
@@ -118,12 +122,11 @@ public sealed class StrategicWorldGlobeViewSaveTests
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(session, content.RuntimeRules, assets,
+        return new GeoscapeClient(new GeoscapeClientSetup(GeoscapeTestSessions.Hosted(session, stopwatch), content.RuntimeRules, assets,
             IndexedInterfaceFont.Create(), static text => text)
         {
-            Stopwatch = stopwatch,
             Save = save,
-            Load = load,
+            Load = () => GeoscapeTestSessions.Hosted(load(), stopwatch),
         });
     }
 

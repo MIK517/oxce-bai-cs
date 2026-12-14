@@ -26,6 +26,7 @@ public sealed class CampaignSession
     private bool _worldEntered;
     private TimeSpan _dogfightElapsed;
     private volatile bool _busy;
+    private long _revision;
     private SessionRun? _run;
     private ISessionCommandScheduler _scheduler = InlineSessionScheduler.Instance;
     private IBattleAiProgressQuery? _progress;
@@ -84,6 +85,28 @@ public sealed class CampaignSession
         // Commands a layer under the session originates (extensions) come back through it to be broadcast.
         if (commands is IHostRoutedCommands routed) routed.HostRoute = new HostTarget(this);
     }
+
+    /// <summary>
+    /// Composes a single-player session over a campaign (or any command target and queries) and attaches its player: the app's composition and the
+    /// tests' (ADR 0053), so no client builds a session of its own. A target that does not take the actor gets the command without it.
+    /// </summary>
+    public static SessionHandle HostLocal(ICampaignCommandTarget commands, ICampaignQuery queries, Func<TimeSpan>? stopwatch = null, PlayerId? player = null)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var session = new CampaignSession(commands as IActorCommandTarget ?? new IgnoreActor(commands), queries, stopwatch);
+        if (queries is ICampaignQueryProvider provider) session.UseQueries(provider);
+        return session.Attach(player ?? PlayerId.Local);
+    }
+
+    private sealed class IgnoreActor(ICampaignCommandTarget target) : IActorCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command) => target.Execute(command);
+
+        public CampaignCommandResult Execute(PlayerId actor, ICampaignCommand command) => target.Execute(command);
+    }
+
+    /// <summary>The players' commands committed so far (<see cref="ISessionPort.Revision"/>).</summary>
+    public long Revision => Interlocked.Read(ref _revision);
 
     /// <summary>The host clock: speed, pause policy and the time advances it sends.</summary>
     public SessionClock Clock { get; }
@@ -574,6 +597,10 @@ public sealed class CampaignSession
     {
         // A refusal changed nothing, so it is the sender's answer only (ADR 0037 rule 3).
         if (batch.Events.All(static e => e is CampaignActionBlocked)) return;
+        // The revision counts the players' commands: the host's own (clock chunks, dogfight steps, extension commands) reach clients as notices once a step
+        // ends, so a step split across frames is not drawn half done (GeoscapeState::timeAdvance draws once per step). It moves whatever the player's view
+        // keeps of the batch; per-viewer revisions wait for multiplayer (ADR 0037).
+        if (batch.Actor != PlayerId.Host) Interlocked.Increment(ref _revision);
         _dispatching = true;
         try
         {
@@ -656,6 +683,9 @@ public sealed class SessionHandle : ISessionPort, ICampaignQuery, IDisposable
     /// and refreshes from its queries.
     /// </summary>
     public IReadOnlyList<HostNotice> TakeHostNotices() => _session.TakeNotices(_attachment);
+
+    /// <inheritdoc/>
+    public long Revision => _session.Revision;
 
     /// <summary>True when the host loop pumps the session; a client then never pumps.</summary>
     public bool HostLoopRunning => _session.HostLoopRunning;

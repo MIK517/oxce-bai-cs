@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 452 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 123 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -196,7 +196,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GeoscapeClient` (class) [GeoscapeClient.Battle.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Battle.cs) - The host loop's battle hand-over (Phase 7 branch 3 S6b): when the session has a battle, the screens of its phase (`BattleUiContext.Open`)...
 - `GeoscapeClient` (class) [GeoscapeClient.Interceptions.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Interceptions.cs) - The interception windows (DogfightState) over the globe and the dogfight timer of `GeoscapeState::think` (D3): while any window is open t...
 - `GeoscapeClient` (class) [GeoscapeClient.Screens.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Screens.cs) - The craft and target screens: GeoscapeCraftState, InterceptState, SelectDestinationState, MultipleTargetsState, ConfirmDestinationState a...
-- `GeoscapeClientSetup` (record) [GeoscapeClient.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.cs) - What a geoscape client needs; persistence and the clock are supplied by the host.
+- `GeoscapeClientSetup` (record) [GeoscapeClient.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.cs) - What a geoscape client needs: the session port (`CampaignUiSession.Port`), which the app composes, and persistence.
 - `GeoscapeClient` (class) [GeoscapeClient.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.cs) - The geoscape: the globe on the left of a 640x400 frame (the reference 320x200 layout at 2x) and the clock and speed controls on the right.
 - `GeoscapePopupAction` (record) [GeoscapeNotifications.cs](../src/Oxce.Engine/Geoscape/GeoscapeNotifications.cs) - A button on a geoscape popup.
 - `GeoscapeIntent` (record) [GeoscapeNotifications.cs](../src/Oxce.Engine/Geoscape/GeoscapeNotifications.cs) - A geoscape screen a popup button leads to.
@@ -1534,7 +1534,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 452 files.
+`tests/Oxce.CompatibilityTests` - 453 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1550,6 +1550,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
 - `BattleTestTerrain` (internal class) [BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs) - Synthetic terrain files for battle tests: MCD records, MAP blocks and an in-memory file port.
 - `ContentStateDump` (internal class) [ContentStateDump.cs](../tests/Oxce.CompatibilityTests/ContentStateDump.cs) - Deterministic dump of every instance field reachable from an object graph.
+- `GeoscapeTestSessions` (internal class) [GeoscapeTestSessions.cs](../tests/Oxce.CompatibilityTests/GeoscapeTestSessions.cs) - The tests' composition of a geoscape session (ADR 0053): the geoscape never builds a host of its own, so a session over a bare campaign g...
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
@@ -2261,6 +2262,11 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `ContentStateDump` (class) - Deterministic dump of every instance field reachable from an object graph.
 - `ContentStateDump.Writer` (class)
 - members: `Of`, `ToString`, `Write`
+
+### [tests/Oxce.CompatibilityTests/GeoscapeTestSessions.cs](../tests/Oxce.CompatibilityTests/GeoscapeTestSessions.cs)
+
+- `GeoscapeTestSessions` (class) - The tests' composition of a geoscape session (ADR 0053): the geoscape never builds a host of its own, so a session over a bare campaign g...
+- members: `Hosted`
 
 ### [tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 

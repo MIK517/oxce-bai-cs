@@ -44,7 +44,7 @@ public sealed class BattleAfterScreenTests
         var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
         var handle = session.Attach(PlayerId.Local, new BattleSessionFeed());
-        var ui = CampaignUiSession.ForSession(handle);
+        var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         List<CampaignSaveKind> saves = [];
         List<string?> refusals = [];
         List<int> opened = [];
