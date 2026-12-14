@@ -24,7 +24,8 @@ session rules.
 | S10 widgets 2 | Implemented (2026-12-14), awaiting audit |
 | S11a widgets 3a (`TextList` layout and drawing) | Implemented (2026-12-14), awaiting audit |
 | S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Implemented (2026-12-14), awaiting audit |
-| S12 widgets 4 | Not started |
+| S12 widgets 4 (`TextEdit`, `ProgressBar`, `redrawText`) | Implemented (2026-12-14), awaiting audit |
+| S12b widgets 4b (`ComboBox`, `Slider`) | Not started |
 | S13 the compositor and the display | Not started |
 | S14 the input action map | Not started |
 | S15 the screen harness and the screen inventory | Not started |
@@ -333,7 +334,7 @@ files and `Strings`; the caller writes `Id` back to the `language` option, as th
 
 Left out: the reference's once-per-ID log warnings for a missing key and for a plural key read as singular (no
 behaviour; S7's key move may want them as diagnostics), `toHtml` (a debug export), `LocalizedText`'s const `arg`
-(no call site takes it), `Unicode::convUtf32ToUtf8` (S12's `TextEdit` needs it), and the reference's raw-byte strings:
+(no call site takes it), `Unicode::convUtf32ToUtf8` (S12's `TextEdit` keeps UTF-32 code points and converts with `char.ConvertFromUtf32`, so no helper was needed), and the reference's raw-byte strings:
 language files are decoded to UTF-16 first, so invalid UTF-8 becomes U+FFFD rather than the reference's
 `convUtf8ToUtf32` reading (as `RuntimeFonts` does). `FormatNumber(long.MinValue)`, undefined in the reference, prints
 its own minus sign after the leading one; `GetString` with an empty ID and a quantity looks the suffixed keys up as the
@@ -424,7 +425,7 @@ alternative above 0) read the context's language, refused while none is loaded.
 
 Left out, for the slices that own them: the rest of `State::init` (the screen's and cursor's palette are S13's
 compositor, the interface's sound and music the audio branch's, the windows' invalidation S9's `Window`),
-`setWindowBackground` and `setWindowBackgroundImage` (S9's `Window`), `redrawText` (S12, once `Text`, `TextButton`,
+`setWindowBackground` and `setWindowBackgroundImage` (S9's `Window`), `redrawText` (done in S12, once `Text`, `TextButton`,
 `TextList` and `TextEdit` of S9 to S12 exist), `hasOnlyOneScrollableTextList` (S11), `getCursorX` and `getCursorY`
 (S14's cursor), `setModPalette` (S13), `BattlescapeButton`'s `copy` and `initSurfaces` in `add` (S10), `SurfaceCrop`
 (S9's `Window`, S11's `TextList`), the shade blits (S9's `NumberText`, S10's `BattlescapeButton`; `IndexedSurface` has
@@ -513,7 +514,7 @@ on a press in TFTD mode or click inversion, in a group, and on `Toggle` in TFTD 
 
 Refused where the reference dereferences unchecked: a grouped image or battlescape button pressed while the group has no
 selection, an inverted battlescape button without its copy, a battlescape button added without a parent, an arrow
-button's timer firing without a list (ADR 0049 records them). Left out: `TextButton::setComboBox` and its `isButtonHandled` (S12's `ComboBox`),
+button's timer firing without a list (ADR 0049 records them). Left out: `TextButton::setComboBox` and its `isButtonHandled` (S12b's `ComboBox`),
 the press sound itself (the audio branch). Nothing calls the buttons yet.
 
 Tests: `WidgetButtonsTests` (the text button's bevel, press, contrast, geoscape look, group, sound and resizing; the toggle
@@ -598,14 +599,51 @@ Tests: `TheScrollBarSitsBetweenTheButtonsFollowsTheListAndTakesItsColours`,
 `ASelectableListReleasesAndClicksOnlyOnARow`, `AddingWithAnElementGivesTheListTheScreensClockAndTest`,
 `ALeftPressOnAScrollBarWithoutAListIsRefused`.
 Left out: the combo box's parts (`setComboBox`, the selector's and track's palette offset, `mouseClick`'s selection;
-S12), the options behind `MousewheelSpeed` and `ChangeValueByMouseWheel` and the cursor behind `CursorPosition` (S14).
+S12b), the options behind `MousewheelSpeed` and `ChangeValueByMouseWheel` and the cursor behind `CursorPosition` (S14).
+
+## S12 — Widgets 4: `TextEdit`, `ProgressBar` and `redrawText` (2026-12-14)
+
+Split for size: `ComboBox` and `Slider` (766 reference lines with their hand-offs) are S12b's.
+Done: `Oxce.Engine.Widgets.TextEdit` as TextEdit.cpp keeps it, over its `ScreenState` (the reference's `_state`):
+unfocused at start; `setFocus` putting the caret at the end, starting the 100 ms blink on `ScreenContext.Clock`, the key
+repeat (`ScreenContext.KeyRepeat`, a hook S14 sets for `SDL_EnableKeyRepeat`) and, modal by default, the screen's modal
+surface, undone on losing it; `handle` dropping a modal focus on a mouse press outside; `Release` for the destructor
+(key repeat off, modal cleared); the text and caret setters (`setBig`, `setSmall`, `initText`, `setWordWrap`,
+`setInvert`, `setHighContrast`, the alignments, `setColor` for both and `setSecondaryColor` for the text, `setPalette`);
+`setText`/`Content` over UTF-32; `draw` (the picked character appended while blinking under `KEYBOARD_OFF`, the colour's
+fill when an enter handler is set and `DrawBackground`, the caret after the characters before it by the alignment,
+right-aligned one pixel right of where Text.cpp draws the line, as in the reference); `mousePress` (focus, or the caret
+by the characters' halves in logical coordinates); `keyboardPress` with `ScreenContext.KeyboardOn` for
+`Options::keyboardMode` (S14 sets it): the picker's Up, Down, Left and Right, or the caret keys, Backspace, Delete,
+Escape clearing then entering, Enter leaving when there is a value or an enter handler, and a typed character
+(`InterfaceAction.Unicode`, new, which S14 fills from text input) inserted when `TextEditConstraint` allows it and it
+fits the width; the change handler after every key, the enter handler after an enter. Audit fixes: the font is read per measured character, so an empty focused edit draws and takes a press before `InitText` as in the reference; non-scalar characters refused (below). Key codes are SDL3's
+(`TextEdit.KeyLeft` and the rest). A character measured before `InitText` throws `InvalidOperationException` (ADR 0049).
+`ProgressBar` as ProgressBar.cpp draws it (border or colour plus 4, transparent inside, fill by value percent with
+SDL_Rect's Uint16 sizes; `setBorderColor` not redrawing). `ScreenState.RedrawText` as `State::redrawText` (the app's
+caller is S13's). Tests: `WidgetTextEditTests`.
+Left out: nothing of these three; `ComboBox` and `Slider` are S12b's.
 
 ## Next
 
-1. **S12 to S16** as the plan's branch 1 table gives them. S12's `ComboBox` gives `TextList` `setComboBox` (the selector's
+1. **S12b** (widgets 4b): `ComboBox` (ComboBox.cpp) and `Slider` (Slider.cpp), then **S13 to S16** as the plan's
+   branch 1 table gives them. S12b's `ComboBox` gives `TextList` `setComboBox` (the selector's
    and the scroll bar track's `offset(+1, Palette::backPos)` instead of the darkening, and `mouseClick`'s selection). S14
    sets `TextList.CursorPosition` from the game cursor (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and
    `ChangeValueByMouseWheel` from the options.
+
+Left to build on from S12: `TextEdit` (`SetFocus` with the modal, `OnChange`, `OnEnter`, `Constraint`, `Release` for a
+closing screen, which S13's state stack calls for every text edit of a screen it pops or deletes, as the reference's
+destructor runs with the state's surfaces; `Label`, `Caret`), `ProgressBar`, `ScreenState.RedrawText` (S13 calls it where `Game::run` does), and
+`ScreenContext.KeyboardOn`, `ScreenContext.KeyRepeat` and `InterfaceAction.Unicode` for S14's options, key repeat and
+text input. SDL3 sends the key and its text as two events where SDL 1.2 gave the character on the key-down: S14 sends
+one `KeyboardKey` per typed key with its `Unicode` (a text event of several code points as one action each, the key-down
+of a printable key not sent on its own), so `OnChange` runs once per character as in the reference; and since SDL3 always
+repeats keys, `KeyRepeat(false)` means dropping repeated key-downs. Open refusals (ADR 0049): a text edit measuring a
+character before `InitText` (drawing a caret after characters, a press on a focused edit with characters, typing)
+throws `InvalidOperationException`; a key action whose `Unicode` is a surrogate or past U+10FFFF throws
+`ArgumentOutOfRangeException`, and `TextEdit.SetText` of a string with a lone surrogate `ArgumentException`. S12b's `ComboBox` and `Slider` take `PressSound` and their arrow buttons' `Clock` from the
+screen as said below.
 
 Left to build on from S11b: `TextList` (`ScrollUp`, `ScrollDown`, `ScrollTo`, `Scrolling`, `SetScrolling`, `Up`, `Down`,
 `ScrollBar`, `SetArrowColumn` with the `OnLeft`/`OnRightArrow` handlers, `LeftArrow`, `RightArrow`, `Selectable`,
@@ -625,8 +663,8 @@ Left to build on from S10: `TextButton` (`SetText`, `SetBig`, `Label`, `SetGroup
 `PressSound`), `ToggleTextButton`, `ImageButton`, `ArrowButton` (`SetTextList` with an `IArrowScrollList`, which S11's
 `TextList` implements with `ScrollUp` and `ScrollDown`; give it `ScreenContext.Clock`), `BattlescapeButton` (branch 3's
 battlescape calls `InitSurfaces` with a custom surface), `Surface.Invert`. Still open: `TextButton::setComboBox` and its
-`isButtonHandled` (S12's `ComboBox`), and `redrawText` (S12) drawing text buttons among the text widgets. The press
-sound reaches a text button through `ScreenState.Add`; the reference's `soundPress` is static, so S12 gives the inner
+`isButtonHandled` (S12b's `ComboBox`); `redrawText` drawing text buttons among the text widgets is done (S12). The press
+sound reaches a text button through `ScreenState.Add`; the reference's `soundPress` is static, so S12b gives the inner
 buttons of `ComboBox` and `Slider`, which are never added, `PressSound` from the screen's `ScreenContext.ButtonPressSound`
 (an inner arrow button likewise its `Clock`).
 
@@ -636,7 +674,7 @@ Left to build on from S9: `Window` (`SetBackground`, `WindowPopup`, `Mute`, `Pop
 timers, `Surface.DrawRect` and `SetPixel`, and `ScreenState.SetWindowBackground` and `SetWindowBackgroundImage`. The audio
 branch sets `ScreenContext.WindowPopupSound` and mutes windows under an interface's sound; S13 sets `Text.DebugUi` from
 the options and gives `ScreenContext.Clock` the reference's `slowTick` (elapsed time divided by `Timer::gameSlowSpeed`,
-which `Screen`'s key cycles through 1, 5 and 15); until then the clock is the plain tick count. `redrawText` (S12) redraws `Text` among the text widgets.
+which `Screen`'s key cycles through 1, 5 and 15); until then the clock is the plain tick count. `ScreenState.RedrawText` (S12) redraws `Text` among the text widgets.
 
 Left to build on from S8: `Oxce.Engine.Widgets` — `Surface` (a widget overrides `Draw`, the colour setters, `InitText`
 for the fonts and language, and `ApplyBattlescapeTheme`: `Window` takes the background there, `TextList` and `ComboBox`
@@ -647,7 +685,7 @@ and `Palette` for S13's compositor, `IsScreen` and `ToggleScreen` for S9's popup
 the rest of `State::init` (S13 for the palettes, the audio branch for the interface's sound and music, S9 for the
 windows' invalidation; S13's cursor reads and sets `ScreenContext.CursorColor`), `setWindowBackground` and
 `setWindowBackgroundImage` (S9; the caller passes `GetBackgroundImage` a predicate that answers false for a research the
-rules do not define), `redrawText` (S12), `hasOnlyOneScrollableTextList` (S11), `getCursorX`/`getCursorY` (S14),
+rules do not define), `hasOnlyOneScrollableTextList` (S11), `getCursorX`/`getCursorY` (S14),
 `setModPalette` (S13), `SurfaceCrop` (S9, S11) and the shade blits (S9,
 S10). Widget ports use `InterfaceAction`'s logical relative position without the reference's `getXScale()` division. The battlescape theme's default
 `TAC00.SCR` is a battlescape surface, refused until branch 3.

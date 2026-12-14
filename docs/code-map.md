@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 68 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 70 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 131 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 132 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -132,7 +132,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 68 files.
+`src/Oxce.Engine` - 70 files.
 
 ### `Oxce.Engine`
 
@@ -265,6 +265,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InterfaceActionKind` (enum) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The SDL events `InteractiveSurface::handle` tells apart.
 - `InterfaceAction` (class) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The reference's `Action` (Action.cpp) in logical coordinates: one input event as the surfaces of a screen see it.
 - `NumberText` (class) [NumberText.cs](../src/Oxce.Engine/Widgets/NumberText.cs) - The reference's `NumberText` (NumberText.cpp): an unsigned number in built-in 3x5 digits, optionally with a shaded border, offset to the...
+- `ProgressBar` (class) [ProgressBar.cs](../src/Oxce.Engine/Widgets/ProgressBar.cs) - The reference's `ProgressBar` (ProgressBar.cpp): a border around a transparent inside filled from the left by its value as a percentage o...
 - `ScreenContext` (class) [ScreenState.cs](../src/Oxce.Engine/Widgets/ScreenState.cs) - What every screen of the layer reads (the reference's `Game` as `State` uses it): the presentation projection, the language (absent until...
 - `ScreenState` (class) [ScreenState.cs](../src/Oxce.Engine/Widgets/ScreenState.cs) - The reference's `State` (State.cpp) for the screens built on the layer: the surfaces in Z order, which the screen adds as `State::add` do...
 - `ScrollBar` (class) [ScrollBar.cs](../src/Oxce.Engine/Widgets/ScrollBar.cs) - The reference's `ScrollBar` (ScrollBar.cpp): the bar between a `TextList`'s up and down buttons, a track (the list's background darkened...
@@ -273,6 +274,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TextVerticalAlign` (enum) [Text.cs](../src/Oxce.Engine/Widgets/Text.cs) - Text.h's TextVAlign.
 - `Text` (class) [Text.cs](../src/Oxce.Engine/Widgets/Text.cs) - The reference's `Text` (Text.cpp): a string drawn in the big or small font with alignment, word wrapping by the language's rule, the colo...
 - `TextButton` (class) [TextButton.cs](../src/Oxce.Engine/Widgets/TextButton.cs) - The reference's `TextButton` (TextButton.cpp): a bevelled button around a centred, word-wrapped small `Text`, inverted while pressed or,...
+- `TextEditConstraint` (enum) [TextEdit.cs](../src/Oxce.Engine/Widgets/TextEdit.cs) - TextEdit.h's `TextEditConstraint`: the characters a text edit accepts.
+- `TextEdit` (class) [TextEdit.cs](../src/Oxce.Engine/Widgets/TextEdit.cs) - The reference's `TextEdit` (TextEdit.cpp): a `Text` the player types into, with a blinking caret while focused.
 - `ArrowOrientation` (enum) [TextList.cs](../src/Oxce.Engine/Widgets/TextList.cs) - TextList.h's ArrowOrientation: the arrow columns' up and down, or left and right, shapes.
 - `TextList` (class) [TextList.cs](../src/Oxce.Engine/Widgets/TextList.cs) - The reference's `TextList` (TextList.cpp): the columns, the rows of `Text` cells laid out as `addRow` lays them out, scrolling with the u...
 - `ToggleTextButton` (class) [ToggleTextButton.cs](../src/Oxce.Engine/Widgets/ToggleTextButton.cs) - The reference's `ToggleTextButton` (ToggleTextButton.cpp): a `TextButton` that a left or right press toggles, drawn pressed through a gro...
@@ -2061,7 +2064,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 131 files.
+`tests/Oxce.UnitTests` - 132 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2081,7 +2084,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>130 test classes</summary>
+<details><summary>131 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2106,6 +2109,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScreenStateTests` ([ScreenStateTests.cs](../tests/Oxce.UnitTests/Engine/ScreenStateTests.cs))
 - `ScriptedLoopClientTests` ([ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs))
 - `WidgetButtonsTests` ([WidgetButtonsTests.cs](../tests/Oxce.UnitTests/Engine/WidgetButtonsTests.cs))
+- `WidgetTextEditTests` ([WidgetTextEditTests.cs](../tests/Oxce.UnitTests/Engine/WidgetTextEditTests.cs))
 - `WidgetTextListTests` ([WidgetTextListTests.cs](../tests/Oxce.UnitTests/Engine/WidgetTextListTests.cs))
 - `WidgetsTests` ([WidgetsTests.cs](../tests/Oxce.UnitTests/Engine/WidgetsTests.cs))
 - `ManagedExtensionHostTests` ([ManagedExtensionHostTests.cs](../tests/Oxce.UnitTests/Extensions/ManagedExtensionHostTests.cs))

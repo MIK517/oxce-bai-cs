@@ -193,7 +193,7 @@ branch 11's), `src/Mod/RuleInterface.cpp`, `Mod.cpp` (fonts, palettes, interface
 | S9 | Widgets 1: `Window` (background, popup animation), `Text`, `Frame`, `Bar`, `NumberText` |
 | S10 | Widgets 2: `TextButton` with groups, `ToggleTextButton`, `ArrowButton`, `ImageButton`, `BattlescapeButton` |
 | S11 | Widgets 3: `TextList` (columns, scroll, arrows, selection), `ScrollBar` |
-| S12 | Widgets 4: `TextEdit`, `ComboBox`, `Slider`, `ProgressBar` |
+| S12 | Widgets 4: `TextEdit`, `ComboBox`, `Slider`, `ProgressBar` (split for size: S12 `TextEdit`, `ProgressBar`; S12b `ComboBox`, `Slider`) |
 | S13 | The compositor and the display (ADR 0049, ADR 0051): visible screens drawn from the last full screen up, the top screen's palette, legacy screens during the transition, the base resolution and the geoscape and battlescape scales, the scale to the window by `keepAspectRatio` and `nonSquarePixelRatio`, the host recreating its texture on a logical size change, the high-pixel-density flag, the window modes |
 | S14 | ADR 0051, input: the action map from the key options (SDL 1.2 codes translated to SDL3), text input for `TextEdit`, the reference cursor, drag scrolling and wheel options, mouse capture; screens consume actions, not raw codes |
 | S15 | The screen harness (`tests/Shared`): push a screen, script input, read the structural dump, optional indexed-frame snapshots with an update switch; public fixtures with synthetic fonts and interfaces; the [screen inventory](#screen-inventory) generator with `--check` in CI |

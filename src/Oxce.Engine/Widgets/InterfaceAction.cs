@@ -35,6 +35,9 @@ public sealed class InterfaceAction
 
     public InputKeyModifiers Modifiers { get; private init; }
 
+    /// <summary>The key's character as UTF-32 (SDL 1.2's <c>keysym.unicode</c>); 0 for none. S14 fills it from text input.</summary>
+    public int Unicode { get; private init; }
+
     /// <summary>The pointer in logical coordinates; -1 for an action without one.</summary>
     public double PointerX { get; private init; } = -1;
 
@@ -69,8 +72,16 @@ public sealed class InterfaceAction
     public static InterfaceAction MouseMotion(double x, double y, uint heldButtons = 0) =>
         new(InterfaceActionKind.MouseMotion) { PointerX = x, PointerY = y, HeldButtons = heldButtons };
 
-    public static InterfaceAction KeyboardKey(bool down, int key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
-        new(down ? InterfaceActionKind.KeyDown : InterfaceActionKind.KeyUp) { Key = key, Modifiers = modifiers };
+    /// <param name="unicode">
+    /// 0 or a Unicode scalar value; a surrogate or a value past U+10FFFF, which SDL3's text input never gives, throws
+    /// <see cref="ArgumentOutOfRangeException"/> (ADR 0049), where SDL 1.2's 16-bit <c>unicode</c> could carry a surrogate.
+    /// </param>
+    public static InterfaceAction KeyboardKey(bool down, int key, InputKeyModifiers modifiers = InputKeyModifiers.None, int unicode = 0)
+    {
+        if (unicode != 0 && !System.Text.Rune.IsValid(unicode))
+            throw new ArgumentOutOfRangeException(nameof(unicode), unicode, "A key's character must be a Unicode scalar value.");
+        return new(down ? InterfaceActionKind.KeyDown : InterfaceActionKind.KeyUp) { Key = key, Modifiers = modifiers, Unicode = unicode };
+    }
 
     /// <summary>An event no surface reacts to (Action over any other SDL event).</summary>
     public static InterfaceAction Other() => new(InterfaceActionKind.Other);

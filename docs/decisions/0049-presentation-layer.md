@@ -65,7 +65,10 @@ the fonts or with `setBig` and no big font (`_font->getHeight()` on a null font)
 background under the cursor (`_selector->copy(_bg)`), a scroll bar drawn or handed the wheel without a list
 (`_list->getRowsDoNotUse()`), Page Up or Down on an overflowing list not added to a screen
 (`state->hasOnlyOneScrollableTextList()`), a scroll left past the rows by `removeLastRow` (`_rows[_scroll]`), and a row
-added before `setArrowColumn` whose arrows are read (`_arrowLeft[i]`). Until their branches port them, the surfaces
+added before `setArrowColumn` whose arrows are read (`_arrowLeft[i]`), and in the text edit (S12) a character measured
+before the fonts (`_text->getFont()->getCharSize` on a null font); a key action's character that is not a Unicode scalar
+value, or a text edit's text with a lone surrogate, is refused, where the reference's 16-bit SDL 1.2 `unicode` could
+carry a surrogate that `convUtf32ToUtf8` encodes. Until their branches port them, the surfaces
 `Mod::loadBattlescapeResources` owns and every surface set but the globe's (`TEXTURE.DAT`, `GlobeMarkers`) are refused
 when asked for with a `NotSupportedException` naming the owning branch: the geoscape's and basescape's sets
 (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT` and the empty sets mods fill) branches 7 and 8, the battlescape's surfaces,

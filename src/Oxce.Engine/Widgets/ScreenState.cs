@@ -47,6 +47,19 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public Action? ButtonPressSound { get; set; }
 
+    /// <summary>
+    /// <c>Options::keyboardMode</c>: <see langword="true"/> for <c>KEYBOARD_ON</c> (the default; a text edit types at its
+    /// caret), <see langword="false"/> for <c>KEYBOARD_OFF</c> (the arrow keys pick and add characters). S14 sets it from
+    /// the options.
+    /// </summary>
+    public bool KeyboardOn { get; set; } = true;
+
+    /// <summary>
+    /// <c>SDL_EnableKeyRepeat</c> as a text edit calls it: <see langword="true"/> when it takes the focus (the default delay
+    /// and interval), <see langword="false"/> when it loses it. S14 sets it to the host's key repeat and text input.
+    /// </summary>
+    public Action<bool>? KeyRepeat { get; set; }
+
     /// <summary>Screen::getDX: the horizontal offset of a centred state.</summary>
     public int DX => (BaseWidth - OriginalWidth) / 2;
 
@@ -349,6 +362,15 @@ public abstract class ScreenState
         for (var index = _surfaces.Count - 1; index >= 0; index--)
         {
             if (_surfaces[index] is InteractiveSurface interactive) interactive.Handle(action);
+        }
+    }
+
+    /// <summary>State::redrawText: the texts, text buttons, text edits and text lists drawn again at once.</summary>
+    public void RedrawText()
+    {
+        foreach (var surface in _surfaces)
+        {
+            if (surface is Text or TextButton or TextEdit or TextList) surface.Draw();
         }
     }
 
