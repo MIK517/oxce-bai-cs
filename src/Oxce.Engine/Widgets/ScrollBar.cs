@@ -3,8 +3,8 @@ namespace Oxce.Engine.Widgets;
 /// <summary>
 /// The reference's <c>ScrollBar</c> (ScrollBar.cpp): the bar between a <see cref="TextList"/>'s up and down buttons,
 /// a track (the list's background darkened by a colour block) and a hollow thumb sized and placed by the list's visible
-/// rows and scroll, dragged with the left button and scrolling the list by the wheel. The combo box's track (a palette
-/// offset instead of the darkening) is S12's.
+/// rows and scroll, dragged with the left button and scrolling the list by the wheel. A combo box's track is shifted a colour up
+/// from <c>Palette::backPos</c> instead.
 /// </summary>
 public class ScrollBar : InteractiveSurface
 {
@@ -153,7 +153,8 @@ public class ScrollBar : InteractiveSurface
     {
         if (_background is null) return;
         _track.Copy(_background);
-        _track.Buffer?.OffsetColorBlocks(-5, 16);
+        if (RequireList().ComboBox is not null) _track.Buffer?.OffsetColors(+1, TextList.BackPos);
+        else _track.Buffer?.OffsetColorBlocks(-5, 16);
     }
 
     /// <summary>ScrollBar::drawThumb: a bevelled hollow square; the rectangle's sizes are SDL_Rect's Uint16.</summary>

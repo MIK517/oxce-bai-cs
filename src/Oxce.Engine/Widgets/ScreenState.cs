@@ -180,7 +180,25 @@ public abstract class ScreenState
             textList.Down.Clock = () => Context.Clock();
             textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
         }
+        HookInnerWidgets(surface);
         _surfaces.Add(surface);
+    }
+
+    /// <summary>
+    /// The reference's press sound and slowTick are global; a combo box's and a slider's own buttons, never added, take
+    /// the screen's here, and the combo box's list the screen's scrollable-list check, as the reference hands it the state.
+    /// The slider's thumb is never handed actions, so its sound is for parity only.
+    /// </summary>
+    private void HookInnerWidgets(Surface surface)
+    {
+        if (surface is ComboBox comboBox)
+        {
+            comboBox.Button.PressSound = () => Context.ButtonPressSound?.Invoke();
+            comboBox.List.Up.Clock = () => Context.Clock();
+            comboBox.List.Down.Clock = () => Context.Clock();
+            comboBox.List.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
+        }
+        if (surface is Slider slider) slider.Button.PressSound = () => Context.ButtonPressSound?.Invoke();
     }
 
     /// <summary>
@@ -225,6 +243,7 @@ public abstract class ScreenState
             textList.Down.Clock = () => Context.Clock();
             textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
         }
+        HookInnerWidgets(surface);
         _surfaces.Add(surface);
     }
 

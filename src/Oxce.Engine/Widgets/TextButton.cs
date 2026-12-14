@@ -13,6 +13,7 @@ public class TextButton : InteractiveSurface
     private WidgetGroup<TextButton>? _group;
     private bool _contrast;
     private bool _geoscapeButton;
+    private ComboBox? _comboBox;
 
     public TextButton(int width, int height, int x = 0, int y = 0)
         : base(width, height, x, y)
@@ -96,6 +97,20 @@ public class TextButton : InteractiveSurface
         Invalidate();
     }
 
+    /// <summary>
+    /// TextButton::setComboBox: the button toggles <paramref name="comboBox"/>'s list when pressed, handles the left
+    /// button only, and its label moves 6 pixels left of the arrow; <see langword="null"/> unhooks it.
+    /// </summary>
+    public void SetComboBox(ComboBox? comboBox)
+    {
+        _comboBox = comboBox;
+        _text.SetX(comboBox is null ? 0 : -6);
+    }
+
+    /// <summary>TextButton::isButtonHandled: a combo box's button handles the left button only.</summary>
+    protected override bool IsButtonHandled(byte button = 0) =>
+        _comboBox is not null ? button == LeftButton : base.IsButtonHandled(button);
+
     /// <summary>TextButton::setGeoscapeButton: the geoscape's buttons, with clipped corners and a lighter press.</summary>
     public void SetGeoscapeButton(bool geoscape) => _geoscapeButton = geoscape;
 
@@ -168,7 +183,7 @@ public class TextButton : InteractiveSurface
 
     /// <summary>
     /// TextButton::mousePress: a left press in a group selects this button and redraws the old selection and it; a handled
-    /// button plays the press sound (outside a group, not the wheel) and redraws; then the handlers run.
+    /// button plays the press sound (outside a group, not the wheel), toggles its combo box's list and redraws; then the handlers run.
     /// </summary>
     public override void MousePress(InterfaceAction action)
     {
@@ -183,6 +198,7 @@ public class TextButton : InteractiveSurface
         if (IsButtonHandled(action.Button))
         {
             if (_group is null && action.Button != Text.WheelUp && action.Button != Text.WheelDown) PressSound?.Invoke();
+            _comboBox?.Toggle(false, false);
             Draw();
         }
         base.MousePress(action);

@@ -9,7 +9,8 @@ public enum ArrowOrientation { Vertical, Horizontal }
 /// <summary>
 /// The reference's <c>TextList</c> (TextList.cpp): the columns, the rows of <see cref="Text"/> cells laid out as
 /// <c>addRow</c> lays them out, scrolling with the up and down buttons, the <see cref="ScrollBar"/>, the wheel and Page Up
-/// and Down, the arrow columns, and selection over a background. The combo box's parts are S12's.
+/// and Down, the arrow columns, and selection over a background.
+/// <see cref="ComboBox"/>'s list shifts its selector a colour up instead of darkening it.
 /// </summary>
 public class TextList : InteractiveSurface, IArrowScrollList
 {
@@ -649,8 +650,9 @@ public class TextList : InteractiveSurface, IArrowScrollList
 
     /// <summary>
     /// TextList::mouseOver: a selectable list picks the physical row under the cursor (in logical coordinates, without
-    /// the reference's y scale) and shows the selector there over a copy of the background darkened by a colour block,
-    /// half height where the row is cut by the list's edge; ComboBox's palette offset is S12's.
+    /// the reference's y scale) and shows the selector there over a copy of the background darkened by a colour block
+    /// (a combo box's list shifts it a colour up, from <c>Palette::backPos</c>), half height where the row is cut by the
+    /// list's edge.
     /// </summary>
     public override void MouseOver(InterfaceAction action)
     {
@@ -675,7 +677,9 @@ public class TextList : InteractiveSurface, IArrowScrollList
                 _selector.SetY(y);
                 // The reference copies a null background unchecked.
                 _selector.Copy(_background ?? throw new InvalidOperationException("TextList: a selectable list without a background, which the reference's selector copies unchecked."));
-                _selector.Buffer?.OffsetColorBlocks(_contrast ? -5 : -10, 16);
+                if (_contrast) _selector.Buffer?.OffsetColorBlocks(-5, 16);
+                else if (ComboBox is not null) _selector.Buffer?.OffsetColors(+1, BackPos);
+                else _selector.Buffer?.OffsetColorBlocks(-10, 16);
                 _selector.SetVisible(true);
             }
             else
@@ -700,11 +704,36 @@ public class TextList : InteractiveSurface, IArrowScrollList
         if (!Selectable || _selRow < _rows.Count) base.MouseRelease(action);
     }
 
-    /// <summary>TextList::mouseClick: a selectable list only on a row (the combo box's selection is S12's).</summary>
+    /// <summary>
+    /// TextList::mouseClick: a selectable list only on a row, where a combo box's list selects the physical row with the
+    /// left button and closes.
+    /// </summary>
     public override void MouseClick(InterfaceAction action)
     {
-        if (!Selectable || _selRow < _rows.Count) base.MouseClick(action);
+        ArgumentNullException.ThrowIfNull(action);
+        if (!Selectable)
+        {
+            base.MouseClick(action);
+        }
+        else if (_selRow < _rows.Count)
+        {
+            base.MouseClick(action);
+            if (ComboBox is not null && action.Button == LeftButton)
+            {
+                ComboBox.SetSelected(_selRow);
+                ComboBox.Toggle(false, true);
+            }
+        }
     }
+
+    /// <summary>Palette::backPos, the first colour a combo box's selector and scroll track are shifted from.</summary>
+    internal const int BackPos = 224;
+
+    /// <summary>TextList::getComboBox: the combo box whose dropdown the list is, if any.</summary>
+    public ComboBox? ComboBox { get; private set; }
+
+    /// <summary>TextList::setComboBox.</summary>
+    public void SetComboBox(ComboBox? comboBox) => ComboBox = comboBox;
 
     /// <summary>TextList::think: the buttons' scroll timers too.</summary>
     public override void Think()

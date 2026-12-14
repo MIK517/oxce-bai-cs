@@ -25,7 +25,7 @@ session rules.
 | S11a widgets 3a (`TextList` layout and drawing) | Implemented (2026-12-14), awaiting audit |
 | S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Implemented (2026-12-14), awaiting audit |
 | S12 widgets 4 (`TextEdit`, `ProgressBar`, `redrawText`) | Implemented (2026-12-14), awaiting audit |
-| S12b widgets 4b (`ComboBox`, `Slider`) | Not started |
+| S12b widgets 4b (`ComboBox`, `Slider`) | Implemented (2026-12-14), awaiting audit |
 | S13 the compositor and the display | Not started |
 | S14 the input action map | Not started |
 | S15 the screen harness and the screen inventory | Not started |
@@ -624,13 +624,42 @@ SDL_Rect's Uint16 sizes; `setBorderColor` not redrawing). `ScreenState.RedrawTex
 caller is S13's). Tests: `WidgetTextEditTests`.
 Left out: nothing of these three; `ComboBox` and `Slider` are S12b's.
 
+## S12b — Widgets 4b: `ComboBox` and `Slider` (2026-12-14)
+
+Done: `Oxce.Engine.Widgets.ComboBox` as ComboBox.cpp keeps it, over its `ScreenState`: the button (hooked by
+`TextButton.SetComboBox`: label 6 pixels left, the left button only, a press toggling the list), the 11x8 arrow of two
+nested triangles (`color + 1`, skipping 256, and `+ 2` truncated to a byte), the thin-bordered window and the selectable,
+centred, one-column list below or above the button; `SetX`, `SetY`, `SetPalette`, `InitText`, `SetBackground`,
+`SetColor`, `SetHighContrast`, `SetArrowColor` and the battlescape theme's border; `Selected` and `SetSelected` (the
+reference's unsigned -1 kept as -1; a selection past the rows leaves the button's text), `HoveredListIndex` (the selection when the open list has no row under the cursor, ADR 0049), `SetText`,
+`SetDropdown` (at most 10 rows of the button's font, fewer past the bottom of the 200-pixel screen centred in
+`ScreenContext.BaseHeight`), `SetOptions` (translated or raw); `Blit`, `Handle` (button, list, box; a press outside the
+box and its open dropdown closing it; the change handler after a list click closed it), `Think`, `Toggle` (the screen's
+modal while open; the selection scrolled mid-list with the unsigned comparison) and the list's mouse handlers.
+`TextList.SetComboBox`/`ComboBox` (the selector shifted `+1` from `Palette::backPos` instead of darkened, unless high
+contrast; a left click on a row selecting the physical row and closing the box) and `ScrollBar`'s track likewise.
+`Slider` as Slider.cpp keeps it: "-" and "+" texts, the frame track, the 10-pixel thumb button (never handled, as the
+reference's call is commented out), the range either way round, `SetValue` clamping, `SetPosition` flooring, `SetX`
+passing the double position to `setValue(int)` as the reference does, the left press grabbing at the thumb or by its
+middle, the drag by fmath's `Round` and `Clamp` with the change handler per step. `ScreenState.Add` gives a combo box's
+button and a slider's thumb the screen's press sound, and the combo box's list's buttons the screen's clock and its
+`HasOnlyOneScrollableTextList`. Refused (ADR 0049): `SetDropdown` before `InitText` and translated options before it
+throw `InvalidOperationException`; a dropdown starting past the screen's bottom or of a font with no row height, and a
+slider drag on a track exactly as wide as its thumb, `NotSupportedException`; a null state `ArgumentNullException`.
+Tests: `WidgetComboBoxTests`.
+Left out: nothing of the two; the hovered index's 64-bit quirk is replaced as ADR 0049 records.
+
 ## Next
 
-1. **S12b** (widgets 4b): `ComboBox` (ComboBox.cpp) and `Slider` (Slider.cpp), then **S13 to S16** as the plan's
-   branch 1 table gives them. S12b's `ComboBox` gives `TextList` `setComboBox` (the selector's
-   and the scroll bar track's `offset(+1, Palette::backPos)` instead of the darkening, and `mouseClick`'s selection). S14
-   sets `TextList.CursorPosition` from the game cursor (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and
-   `ChangeValueByMouseWheel` from the options.
+1. **S13 to S16** as the plan's branch 1 table gives them. S14 sets `TextList.CursorPosition` from the game cursor
+   (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and `ChangeValueByMouseWheel` from the options.
+
+Left to build on from S12b: `ComboBox` (`SetOptions`, `SetSelected`, `Selected`, `HoveredListIndex`, `OnChange`, the
+list mouse handlers, `SetBackground`) and `Slider` (`SetRange`, `SetValue`, `Value`, `OnChange`) for the options and
+other screens; `TextList.ComboBox`. Open refusals (ADR 0049): a combo box's dropdown sized or its options translated
+before `InitText` throws `InvalidOperationException`; a dropdown starting past the screen's bottom or of a font with
+no row height, and a slider drag on a track exactly as wide as its thumb, `NotSupportedException`. S13 keeps
+`ScreenContext.BaseHeight` equal to `Options::baseYResolution` on every display reset: `ComboBox.SetDropdown` reads it.
 
 Left to build on from S12: `TextEdit` (`SetFocus` with the modal, `OnChange`, `OnEnter`, `Constraint`, `Release` for a
 closing screen, which S13's state stack calls for every text edit of a screen it pops or deletes, as the reference's
@@ -642,8 +671,7 @@ of a printable key not sent on its own), so `OnChange` runs once per character a
 repeats keys, `KeyRepeat(false)` means dropping repeated key-downs. Open refusals (ADR 0049): a text edit measuring a
 character before `InitText` (drawing a caret after characters, a press on a focused edit with characters, typing)
 throws `InvalidOperationException`; a key action whose `Unicode` is a surrogate or past U+10FFFF throws
-`ArgumentOutOfRangeException`, and `TextEdit.SetText` of a string with a lone surrogate `ArgumentException`. S12b's `ComboBox` and `Slider` take `PressSound` and their arrow buttons' `Clock` from the
-screen as said below.
+`ArgumentOutOfRangeException`, and `TextEdit.SetText` of a string with a lone surrogate `ArgumentException`.
 
 Left to build on from S11b: `TextList` (`ScrollUp`, `ScrollDown`, `ScrollTo`, `Scrolling`, `SetScrolling`, `Up`, `Down`,
 `ScrollBar`, `SetArrowColumn` with the `OnLeft`/`OnRightArrow` handlers, `LeftArrow`, `RightArrow`, `Selectable`,
@@ -662,11 +690,10 @@ font.
 Left to build on from S10: `TextButton` (`SetText`, `SetBig`, `Label`, `SetGroup` with a `WidgetGroup<TextButton>`,
 `PressSound`), `ToggleTextButton`, `ImageButton`, `ArrowButton` (`SetTextList` with an `IArrowScrollList`, which S11's
 `TextList` implements with `ScrollUp` and `ScrollDown`; give it `ScreenContext.Clock`), `BattlescapeButton` (branch 3's
-battlescape calls `InitSurfaces` with a custom surface), `Surface.Invert`. Still open: `TextButton::setComboBox` and its
-`isButtonHandled` (S12b's `ComboBox`); `redrawText` drawing text buttons among the text widgets is done (S12). The press
-sound reaches a text button through `ScreenState.Add`; the reference's `soundPress` is static, so S12b gives the inner
-buttons of `ComboBox` and `Slider`, which are never added, `PressSound` from the screen's `ScreenContext.ButtonPressSound`
-(an inner arrow button likewise its `Clock`).
+battlescape calls `InitSurfaces` with a custom surface), `Surface.Invert`. `TextButton::setComboBox` and its
+`isButtonHandled` are done (S12b); `redrawText` drawing text buttons among the text widgets is done (S12). The press
+sound reaches a text button through `ScreenState.Add`, and the inner buttons of `ComboBox` and `Slider` through it too
+(S12b).
 
 Left to build on from S9: `Window` (`SetBackground`, `WindowPopup`, `Mute`, `PopupStep`), `Text` (`SetText`, `SetBig`,
 `SetWordWrap`, the alignments, `Color` and `SecondaryColor`, `GetTextWidth` and `GetTextHeight` for `TextButton`'s and
