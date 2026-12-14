@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 60 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 66 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 129 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 130 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -132,7 +132,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 60 files.
+`src/Oxce.Engine` - 66 files.
 
 ### `Oxce.Engine`
 
@@ -253,8 +253,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Engine.Widgets`
 
+- `ArrowShape` (enum) [ArrowButton.cs](../src/Oxce.Engine/Widgets/ArrowButton.cs) - ArrowShape (ArrowButton.h).
+- `IArrowScrollList` (interface) [ArrowButton.cs](../src/Oxce.Engine/Widgets/ArrowButton.cs) - The list an arrow button scrolls (TextList's `scrollUp` and `scrollDown`; S11's TextList).
+- `ArrowButton` (class) [ArrowButton.cs](../src/Oxce.Engine/Widgets/ArrowButton.cs) - The reference's `ArrowButton` (ArrowButton.cpp): an `ImageButton` drawing a bevel and an arrow, which scrolls its list every 50 ms while...
 - `Bar` (class) [Bar.cs](../src/Oxce.Engine/Widgets/Bar.cs) - The reference's `Bar` (Bar.cpp): a bordered bar as long as the maximum times the scale, filled to the value and the second value in their...
+- `InversionType` (enum) [BattlescapeButton.cs](../src/Oxce.Engine/Widgets/BattlescapeButton.cs) - InversionType (BattlescapeButton.h): when a button outside a group shows its pressed image.
+- `BattlescapeButton` (class) [BattlescapeButton.cs](../src/Oxce.Engine/Widgets/BattlescapeButton.cs) - The reference's `BattlescapeButton` (BattlescapeButton.cpp): a button cut from its parent's image by `State::add`, blitting a pressed cop...
 - `Frame` (class) [Frame.cs](../src/Oxce.Engine/Widgets/Frame.cs) - The reference's `Frame` (Frame.cpp): a shaded border of a given thickness, its middle line in the colour, a thick one outlined in the col...
+- `ImageButton` (class) [ImageButton.cs](../src/Oxce.Engine/Widgets/ImageButton.cs) - The reference's `ImageButton` (ImageButton.cpp): a button over an image the screen draws into it, inverted around its colour plus 3 while...
 - `InteractiveSurface` (class) [InteractiveSurface.cs](../src/Oxce.Engine/Widgets/InteractiveSurface.cs) - The reference's `InteractiveSurface` (InteractiveSurface.cpp): a surface that turns a screen's actions into presses, releases, clicks, ho...
 - `InterfaceActionKind` (enum) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The SDL events `InteractiveSurface::handle` tells apart.
 - `InterfaceAction` (class) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The reference's `Action` (Action.cpp) in logical coordinates: one input event as the surfaces of a screen see it.
@@ -265,6 +271,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TextHorizontalAlign` (enum) [Text.cs](../src/Oxce.Engine/Widgets/Text.cs) - Text.h's TextHAlign.
 - `TextVerticalAlign` (enum) [Text.cs](../src/Oxce.Engine/Widgets/Text.cs) - Text.h's TextVAlign.
 - `Text` (class) [Text.cs](../src/Oxce.Engine/Widgets/Text.cs) - The reference's `Text` (Text.cpp): a string drawn in the big or small font with alignment, word wrapping by the language's rule, the colo...
+- `TextButton` (class) [TextButton.cs](../src/Oxce.Engine/Widgets/TextButton.cs) - The reference's `TextButton` (TextButton.cpp): a bevelled button around a centred, word-wrapped small `Text`, inverted while pressed or,...
+- `ToggleTextButton` (class) [ToggleTextButton.cs](../src/Oxce.Engine/Widgets/ToggleTextButton.cs) - The reference's `ToggleTextButton` (ToggleTextButton.cpp): a `TextButton` that a left or right press toggles, drawn pressed through a gro...
+- `WidgetGroup<T>` (class) [WidgetGroup.cs](../src/Oxce.Engine/Widgets/WidgetGroup.cs) - The pointer a screen hands its grouped buttons (`TextButton **`, `ImageButton **`, `BattlescapeButton **`): the group's selected button,...
 - `WidgetTimer` (class) [WidgetTimer.cs](../src/Oxce.Engine/Widgets/WidgetTimer.cs) - The reference's `Timer` (Timer.cpp) as a widget uses it: a surface handler called at most once per `Think` when the interval has passed o...
 - `WindowPopup` (enum) [Window.cs](../src/Oxce.Engine/Widgets/Window.cs) - Window.h's WindowPopup: which way a window grows when it opens.
 - `Window` (class) [Window.cs](../src/Oxce.Engine/Widgets/Window.cs) - The reference's `Window` (Window.cpp): a shaded border around a background image that stays aligned to the screen's top-left corner, and...
@@ -2049,7 +2058,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 129 files.
+`tests/Oxce.UnitTests` - 130 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2069,7 +2078,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>128 test classes</summary>
+<details><summary>129 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2093,6 +2102,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScreenNavigatorTests` ([ScreenNavigatorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenNavigatorTests.cs))
 - `ScreenStateTests` ([ScreenStateTests.cs](../tests/Oxce.UnitTests/Engine/ScreenStateTests.cs))
 - `ScriptedLoopClientTests` ([ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs))
+- `WidgetButtonsTests` ([WidgetButtonsTests.cs](../tests/Oxce.UnitTests/Engine/WidgetButtonsTests.cs))
 - `WidgetsTests` ([WidgetsTests.cs](../tests/Oxce.UnitTests/Engine/WidgetsTests.cs))
 - `ManagedExtensionHostTests` ([ManagedExtensionHostTests.cs](../tests/Oxce.UnitTests/Extensions/ManagedExtensionHostTests.cs))
 - `CanonicalJsonTests` ([CanonicalJsonTests.cs](../tests/Oxce.UnitTests/Fixtures/CanonicalJsonTests.cs))

@@ -12,6 +12,12 @@ public class InteractiveSurface : Surface
     /// <summary>The key a handler for any key is hooked to (<c>SDLK_ANY</c>).</summary>
     public const int AnyKey = -1;
 
+    /// <summary>SDL_BUTTON_LEFT.</summary>
+    public const byte LeftButton = 1;
+
+    /// <summary>SDL_BUTTON_RIGHT.</summary>
+    public const byte RightButton = 3;
+
     private const int ButtonCount = 7;
     private const InputKeyModifiers BlockingModifiers = InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift;
 

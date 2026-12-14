@@ -38,9 +38,9 @@ public sealed class WidgetsTests
 
     // Small font: A is a 2x2 block of 1, B and ? 1x2 columns of 2 and 3; space and tab 1 wide, lines 2 high. Big font:
     // A is 4x3 of 1 and . a 1x3 column.
-    private static RuntimeFont Small => SharedContext.Value.Content.GetFont("FONT_SMALL");
+    internal static RuntimeFont Small => SharedContext.Value.Content.GetFont("FONT_SMALL");
 
-    private static RuntimeFont Big => SharedContext.Value.Content.GetFont("FONT_BIG");
+    internal static RuntimeFont Big => SharedContext.Value.Content.GetFont("FONT_BIG");
 
     [Fact]
     public void BigTextThatDoesNotFitFallsBackToSmallUnlessItEndsInAFullStop()

@@ -21,7 +21,7 @@ session rules.
 | S7 the Engine's strings to keys | Implemented (2026-12-14), audited, findings closed |
 | S8 the surface tree and the screen base | Implemented (2026-12-14), awaiting audit |
 | S9 widgets 1 | Implemented (2026-12-14), awaiting audit |
-| S10 widgets 2 | Not started |
+| S10 widgets 2 | Implemented (2026-12-14), awaiting audit |
 | S11 widgets 3 | Not started |
 | S12 widgets 4 | Not started |
 | S13 the compositor and the display | Not started |
@@ -484,11 +484,62 @@ Audit fixes: a custom-format token followed by one code point zeroes it as the r
 the thin border's sizes wrap as SDL_Rect's `Uint16` (a negative size fills to the edge); tests for `{SMALLLINE}`, the
 timer's restart without catch-up, vertical and both-way popups, the whole-image crop and the thin border's wrap.
 
+## S10 — Widgets 2 (2026-12-14)
+
+Reference: `src/Interface/TextButton.cpp`, `ToggleTextButton.cpp`, `ImageButton.cpp`, `ArrowButton.cpp`,
+`BattlescapeButton.cpp` (all of each but `TextButton`'s combo box), `State.cpp` (`add`'s battlescape button),
+`Surface.cpp` (`invert`).
+
+`TextButton` draws the five bevel rectangles with their two corner pixels (high contrast doubling the steps, a geoscape
+button's clipped corners), inverts around the colour plus 3 (plus 2 for a geoscape button) while pressed or, in a group,
+while it is the group's selected button, and blits its centred, word-wrapped small `Text` (`Label`) inverted with it; an
+element's `color2` is the text's colour (`setSecondaryColor`). A left press in a group selects the button and redraws
+the old selection and it before the handlers run. A group is a `WidgetGroup<T>` (the reference's `TextButton **`): the
+screen sets the first `Selected`, and a left press on a grouped text, image or battlescape button moves it there. `PressSound` stands for `TextButton::soundPress`: `ScreenState.Add` points
+every text button at `ScreenContext.ButtonPressSound`, which the audio branch (5) sets; it plays for a handled press
+outside a group other than the wheel. `ToggleTextButton` toggles on a left or right press through a group of its own,
+skipping `TextButton`'s press, with the invert colour drawn and inverted around it plus 4; a colour never set is the
+reference's -1 as a byte (255). `ImageButton` inverts its image around the colour plus 3 while a handled press holds it,
+in a group on a left press (the old selection back, this one selected and inverted), and on `Toggle`. `ArrowButton` draws the bevel
+and the six arrow shapes, and with a list (`IArrowScrollList`, which S11's `TextList` implements) handles only the left
+and right buttons, scrolls a step every 50 ms of a `WidgetTimer` while the left button holds it (the clock is the
+constructor's until `ScreenState.Add` gives it `ScreenContext.Clock`), a step with the wheel and to the end on a right click.
+`BattlescapeButton` keeps a pressed copy (`InitSurfaces`: a custom surface's shade-0 blit, TFTD's colour table, or the
+inversion around the colour plus 3) blitted while inverted, by the copy's own visibility as in the reference; it inverts
+on a press in TFTD mode or click inversion, in a group, and on `Toggle` in TFTD mode, toggle inversion or while inverted.
+`ScreenState.Add` with an element cuts a battlescape button from its parent (`Copy`) and makes its copy. `Surface` gains
+`Invert`; `InteractiveSurface` gains `LeftButton` and `RightButton`.
+
+Refused where the reference dereferences unchecked: a grouped image or battlescape button pressed while the group has no
+selection, an inverted battlescape button without its copy, a battlescape button added without a parent, an arrow
+button's timer firing without a list (ADR 0049 records them). Left out: `TextButton::setComboBox` and its `isButtonHandled` (S12's `ComboBox`),
+the press sound itself (the audio branch). Nothing calls the buttons yet.
+
+Tests: `WidgetButtonsTests` (the text button's bevel, press, contrast, geoscape look, group, sound and resizing; the toggle
+button's presses, invert colour and unset colour; the image button's press, release, toggle, group and empty group; every
+arrow shape, the arrow's timer, wheel, right click and handled buttons; the battlescape button's cut from its parent with
+TFTD's table, the inversion and custom copies, the blit while inverted and hidden, the inversion modes, the group and the
+refusals). `ScreenStateTests.Context` and `WidgetsTests`' fonts are internal for them.
+
+Audit fixes: a left press on a grouped text, image or battlescape button selects it (`*_group = this`); a text button
+takes `SetSecondaryColor` as its text colour; `ScreenState.Add` gives an arrow button the screen's clock; the crash
+refusals are in ADR 0049; tests for the selection, the label drawn and inverted, `SetTextColor`, the wheel-down sound,
+`SetShape` and `ArrowShape.None`, the scroll without a list and `SetY` moving the copy.
+
 ## Next
 
-1. **S10** — widgets 2 (`TextButton` with groups, `ToggleTextButton`, `ArrowButton`, `ImageButton`, `BattlescapeButton`),
-   as the plan's branch 1 table gives it.
-2. **S11 to S16** as the plan's branch 1 table gives them.
+1. **S11** — widgets 3 (`TextList` with its columns, scrolling, arrows and selection, `ScrollBar`), as the plan's branch 1
+   table gives it.
+2. **S12 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S10: `TextButton` (`SetText`, `SetBig`, `Label`, `SetGroup` with a `WidgetGroup<TextButton>`,
+`PressSound`), `ToggleTextButton`, `ImageButton`, `ArrowButton` (`SetTextList` with an `IArrowScrollList`, which S11's
+`TextList` implements with `ScrollUp` and `ScrollDown`; give it `ScreenContext.Clock`), `BattlescapeButton` (branch 3's
+battlescape calls `InitSurfaces` with a custom surface), `Surface.Invert`. Still open: `TextButton::setComboBox` and its
+`isButtonHandled` (S12's `ComboBox`), and `redrawText` (S12) drawing text buttons among the text widgets. The press
+sound reaches a text button through `ScreenState.Add`; the reference's `soundPress` is static, so S12 gives the inner
+buttons of `ComboBox` and `Slider`, which are never added, `PressSound` from the screen's `ScreenContext.ButtonPressSound`
+(an inner arrow button likewise its `Clock`).
 
 Left to build on from S9: `Window` (`SetBackground`, `WindowPopup`, `Mute`, `PopupStep`), `Text` (`SetText`, `SetBig`,
 `SetWordWrap`, the alignments, `Color` and `SecondaryColor`, `GetTextWidth` and `GetTextHeight` for `TextButton`'s and
@@ -508,7 +559,7 @@ the rest of `State::init` (S13 for the palettes, the audio branch for the interf
 windows' invalidation; S13's cursor reads and sets `ScreenContext.CursorColor`), `setWindowBackground` and
 `setWindowBackgroundImage` (S9; the caller passes `GetBackgroundImage` a predicate that answers false for a research the
 rules do not define), `redrawText` (S12), `hasOnlyOneScrollableTextList` (S11), `getCursorX`/`getCursorY` (S14),
-`setModPalette` (S13), `BattlescapeButton`'s part of `add` (S10), `SurfaceCrop` (S9, S11) and the shade blits (S9,
+`setModPalette` (S13), `SurfaceCrop` (S9, S11) and the shade blits (S9,
 S10). Widget ports use `InterfaceAction`'s logical relative position without the reference's `getXScale()` division. The battlescape theme's default
 `TAC00.SCR` is a battlescape surface, refused until branch 3.
 

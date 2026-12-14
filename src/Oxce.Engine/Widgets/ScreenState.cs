@@ -41,6 +41,12 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public Action? WindowPopupSound { get; set; }
 
+    /// <summary>
+    /// TextButton::soundPress (<c>BUTTON_PRESS</c>), played when a button outside a group is pressed; the audio branch (5)
+    /// sets it.
+    /// </summary>
+    public Action? ButtonPressSound { get; set; }
+
     /// <summary>Screen::getDX: the horizontal offset of a centred state.</summary>
     public int DX => (BaseWidth - OriginalWidth) / 2;
 
@@ -149,6 +155,8 @@ public abstract class ScreenState
         ArgumentNullException.ThrowIfNull(surface);
         surface.SetPalette(Palette);
         InitText(surface);
+        if (surface is TextButton textButton) textButton.PressSound = () => Context.ButtonPressSound?.Invoke();
+        if (surface is ArrowButton arrowButton) arrowButton.Clock = () => Context.Clock();
         _surfaces.Add(surface);
     }
 
@@ -178,8 +186,15 @@ public abstract class ScreenState
             if (element.Color2 is { } color2) surface.SetSecondaryColor(unchecked((byte)color2));
             if (element.Border is { } border) surface.SetBorderColor(unchecked((byte)border));
         }
-        // BattlescapeButton's copy of its parent's graphics comes with the widget (S10).
+        if (surface is BattlescapeButton button)
+        {
+            // The reference copies from the parent unchecked.
+            button.Copy(parent ?? throw new ArgumentException("A battlescape button is added with the parent it is cut from.", nameof(parent)));
+            button.InitSurfaces();
+        }
         InitText(surface);
+        if (surface is TextButton textButton) textButton.PressSound = () => Context.ButtonPressSound?.Invoke();
+        if (surface is ArrowButton arrowButton) arrowButton.Clock = () => Context.Clock();
         _surfaces.Add(surface);
     }
 

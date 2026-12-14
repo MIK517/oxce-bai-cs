@@ -153,6 +153,9 @@ public class Surface
         _buffer.FillRectangle(x, y, width, height, color);
     }
 
+    /// <summary>Surface::invert: each non-zero pixel mirrored around <paramref name="mid"/>, wrapping as a byte.</summary>
+    protected void Invert(byte mid) => _buffer?.InvertColors(mid);
+
     /// <summary>Surface::setPixel: a pixel outside the buffer is ignored.</summary>
     protected void SetPixel(int x, int y, byte color)
     {

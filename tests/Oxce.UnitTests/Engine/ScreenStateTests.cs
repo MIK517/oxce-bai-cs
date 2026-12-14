@@ -443,7 +443,7 @@ public sealed class ScreenStateTests
         Assert.Equal("Interface absent not found", Assert.Throws<InvalidOperationException>(() => state.ApplyBattlescapeTheme("absent")).Message);
     }
 
-    private static ScreenContext Context()
+    internal static ScreenContext Context()
     {
         using var fixture = new TemporaryModFixture(Rules);
         RuntimePresentationResourcesTests.Write(fixture, "GEODATA/PALETTES.DAT", RuntimePresentationContentTests.PalettesDat());
