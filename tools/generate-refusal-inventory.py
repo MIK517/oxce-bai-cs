@@ -26,7 +26,7 @@ CLASSES = [
      r'runs? once|has not run|does not end|do not come to rest|did not produce|exact concrete type|published through interfaces|'
      r'interface registration|needs a later level|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
      r'^a (melee|psi) attack|names no weapon|reported as not placed|is not in the content|from a session event callback'),
-    ('bound', 'Port work and range bounds (deterministic limits on forecast work, identities and values the reference leaves unbounded)',
+    ('bound', 'Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded; forecast work budgets are marks)',
      r'work limit|exceed|supported range|exhaust|outside the supported|reaches the reference|out of range|outside its range|'
      r'overflow|too many|more soldiers than supported|population limit'),
     ('action', 'Player command refusals the reference also makes (its states disable or refuse the action; the session\'s refusals of a battle with no player unit)',
@@ -45,7 +45,7 @@ CLASSES = [
      r'does not control unit|^the destination|^the landing target|^the ufo contact|^the interception does|^that (base|landing)|'
      r'^a craft cannot|not a clock speed|comes from a player|^order contains|^a wing needs|^a sale quantity|not available for this base type|'
      r'craft production cannot be infinite'),
-    ('mark', 'Marks: a tick the forecasts cannot prove runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045',
+    ('mark', 'Marks: a tick the forecasts cannot prove, or whose forecast exhausts its work budget (ADR 0048), runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045',
      r'forecast|ambiguous|shares|may reuse|unsupported|not supported|requires? world simulation|simulation is unavailable|latitude domain|'
      r'namespace|alternatives|guaranteed|bounded|compiler-owned|dormant ufo|reference the same|unavailable world transition|repair|require'),
     # No fallback: a sentence no pattern and no override places is an error (audit ST4). The families below are content and save
@@ -432,14 +432,27 @@ for _text, (_key, _record, _heading) in DECIDED.items():
 # The world's marks in the code (branch audit X-M1): every sentence the mark functions take is in the mark class, so MARKS checks
 # a new one too.
 MARK_SOURCE = 'src/Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs'
+# The exhausted forecast budgets (ADR 0048, part 1): ForecastLimits.BudgetMarkReasons. Each is a decided mark: the tick
+# preflight stops there and the tick is promoted (StrategicForecastBudgetTests).
+BUDGET_SOURCE = 'src/Oxce.Gameplay/Campaigns/ForecastLimits.cs'
+# The work-limit sentences that are execution bounds, not budgets (audit S1-L2): a work-limit sentence in neither list fails
+# the generator, so a new forecast budget cannot fall into the bound class and stay a refusal.
+EXECUTION_WORK_BOUNDS = {
+    # CampaignWorld.WaveWorkReason: the reference recurses without end for an endless infiltration whose waves all spawn at once.
+    'Immediate mission waves exceed the supported work limit.',
+}
+
+
+def listed_names(path, name):
+    source = io.open(path, encoding='utf-8').read()
+    body = re.search(name + r' = new HashSet<string>\(StringComparer\.Ordinal\)\s*\{(.*?)\};', source, re.S)
+    if not body:
+        raise SystemExit(name + ' was not found in ' + path)
+    return [name.strip() for name in body.group(1).split(',') if name.strip()]
 
 
 def code_marks():
-    source = io.open(MARK_SOURCE, encoding='utf-8').read()
-    body = re.search(r'WorldMarkReasons = new HashSet<string>\(StringComparer\.Ordinal\)\s*\{(.*?)\};', source, re.S)
-    if not body:
-        raise SystemExit('CampaignWorld.WorldMarkReasons was not found in ' + MARK_SOURCE)
-    names = [name.strip() for name in body.group(1).split(',') if name.strip()]
+    names = listed_names(MARK_SOURCE, 'WorldMarkReasons') + listed_names(BUDGET_SOURCE, 'BudgetMarkReasons')
     constants = {}
     for root in ROOTS:
         for folder, _, files in os.walk(root):
@@ -452,6 +465,13 @@ def code_marks():
     if missing:
         raise SystemExit('the world marks name no constant: ' + ', '.join(missing))
     return {constants[name] for name in names}
+
+
+def budget_marks():
+    constants = {}
+    for match in re.finditer(r'const string (\w+) =\s*"((?:[^"\\]|\\.)*)";', io.open(BUDGET_SOURCE, encoding='utf-8').read()):
+        constants[match.group(1)] = match.group(2)
+    return {constants[name] for name in listed_names(BUDGET_SOURCE, 'BudgetMarkReasons')}
 
 
 def literals():
@@ -491,6 +511,7 @@ def classify(text):
 
 
 CODE_MARKS = code_marks()
+MARKS |= budget_marks()
 
 
 def render():
@@ -512,6 +533,11 @@ def render():
                          '\n'.join(f'  "{text}" ({places[text][0]})' for text in unclassified))
     for text in sorted(NOT_REASONS - set(places)):
         raise SystemExit('NOT_REASONS names a sentence the code does not hold: ' + text)
+    for text in sorted(places):
+        if 'work limit' in text.lower() and text not in MARKS and text not in EXECUTION_WORK_BOUNDS:
+            raise SystemExit('a work-limit sentence is neither in ForecastLimits.BudgetMarkReasons nor a named execution bound: ' + text)
+    for text in sorted(EXECUTION_WORK_BOUNDS - set(places)):
+        raise SystemExit('EXECUTION_WORK_BOUNDS names a sentence the code does not hold: ' + text)
     for text in groups['mark']:
         if text not in MARKS:
             raise SystemExit('no decision for the mark ' + text)

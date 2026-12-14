@@ -207,7 +207,7 @@ internal sealed partial class CampaignWorld
                 {
                     siteLinkWork += _alienBases.Count;
                     if (siteLinkWork > MaximumWorldWork)
-                        return "UFO operation-base lookup exceeds the supported work limit.";
+                        return ForecastLimits.UfoOperationBaseLookupWork;
                 }
                 if (!mission.Interrupted && ufo.TrajectoryPoint + 1 < trajectory.Waypoints.Count)
                 {
@@ -217,7 +217,7 @@ internal sealed partial class CampaignWorld
                     {
                         var region = campaign.Content.RuntimeRules.Regions.GetRequiredValue(mission.RegionId);
                         siteLinkWork += (long)campaign.BaseStates.Count * (1L + region.Areas.Count);
-                        if (siteLinkWork > MaximumWorldWork) return "Aggressive retaliation base selection exceeds the supported work limit.";
+                        if (siteLinkWork > MaximumWorldWork) return ForecastLimits.AggressiveRetaliationBaseSelectionWork;
                     }
                     if (IsBaseAssaultArrival(ufo, trajectory) && !IsSiteConversion(ufo, mission, trajectory))
                     {
@@ -379,7 +379,7 @@ internal sealed partial class CampaignWorld
             ? 100_000L : _ufos.Count;
         long work = campaign.BaseStates.Count + maximumUfos;
         if (campaign.ProductionPreflight.CraftPopulationBound(highest, ref work, out var crafts) is { } reason) return reason;
-        return work + crafts > MaximumWorldWork ? "UFO arrival follower checks exceed the supported work limit." : null;
+        return work + crafts > MaximumWorldWork ? ForecastLimits.UfoArrivalFollowerChecksWork : null;
     }
 
     private bool HasEscortFollowers(UfoSnapshot ufo)
@@ -629,7 +629,7 @@ internal sealed partial class CampaignWorld
             if (campaign.ProductionPreflight.CraftPopulationBound(highest, ref work, out var crafts) is { } reason) return reason;
             work += crafts + campaign.BaseStates.Count;
         }
-        return work > MaximumWorldWork ? "UFO takeoff target lookup exceeds the supported work limit." : null;
+        return work > MaximumWorldWork ? ForecastLimits.UfoTakeoffTargetLookupWork : null;
     }
 
     private UfoSnapshot LiftUfo(UfoSnapshot ufo, bool fromSite = false)

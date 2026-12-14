@@ -10,7 +10,7 @@ public sealed partial class CampaignState
         if (owner.Productions.Count == 0) return null;
         var rules = _content.RuntimeRules;
         work += owner.Facilities.Count + (long)owner.Transfers.Count + owner.Productions.Count;
-        if (work > ForecastLimits.Work) return "Production staffing exceeds the supported work limit.";
+        if (work > ForecastLimits.Work) return ForecastLimits.ProductionStaffingWork;
         long workshops = 0;
         foreach (var facility in owner.Facilities)
             if (facility.BuildTime == 0 || highest >= CampaignTimeTrigger.OneDay && facility.BuildTime == 1)

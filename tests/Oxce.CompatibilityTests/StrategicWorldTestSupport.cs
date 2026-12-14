@@ -261,13 +261,46 @@ internal static class StrategicWorldTestSupport
         return result.Events;
     }
 
-    /// <summary>Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing.</summary>
+    /// <summary>
+    /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing. An exhausted forecast budget
+    /// (ADR 0048, part 1) marks instead: the real preflight must stop at exactly that budget, and the tick is then promoted
+    /// and adopted (see <see cref="AssertBudgetMarked"/> for a promoted tick its shadow refuses).
+    /// </summary>
     public static void AssertTimeBlocked(CampaignState campaign, string reason)
     {
         var before = campaign.Capture();
+        if (ForecastLimits.IsBudgetMark(reason))
+        {
+            AssertBudgetMarked(campaign, reason, before: before);
+            return;
+        }
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(reason, Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason);
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
+    /// <summary>
+    /// The next tick's preflight stops at the budget <paramref name="reason"/> (ADR 0048, part 1) and the tick is promoted. Its
+    /// shadow runs without budgets and is adopted (one tick, nothing blocks) when <paramref name="shadowRefusal"/> is null;
+    /// otherwise the shadow meets that refusal and nothing changes.
+    /// </summary>
+    public static void AssertBudgetMarked(CampaignState campaign, string reason, string? shadowRefusal = null, CampaignSnapshot? before = null)
+    {
+        before ??= campaign.Capture();
+        var marks = ForecastLimits.BudgetMarks;
+        var promoted = CampaignState.PromotedTicks;
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.Equal((marks + 1, reason), (ForecastLimits.BudgetMarks, ForecastLimits.LastBudgetMark));
+        var ticks = Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount;
+        if (shadowRefusal is null)
+        {
+            Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+            Assert.Equal((1, promoted + 1), (ticks, CampaignState.PromotedTicks));
+            return;
+        }
+        Assert.Equal((0, promoted), (ticks, CampaignState.PromotedTicks));
+        Assert.Equal(shadowRefusal, Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 

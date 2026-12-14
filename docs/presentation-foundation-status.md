@@ -12,7 +12,7 @@ session rules.
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-13): the Phase 8 plan, ADRs 0048–0053, this record; audited, findings closed |
-| S1 forecast budgets as marks | Not started |
+| S1 forecast budgets as marks | Implemented (2026-12-13), awaiting audit |
 | S2 the session port | Not started |
 | S3 the geoscape as a session client | Not started |
 | S4 the presentation projection: interfaces and palettes | Not started |
@@ -51,15 +51,73 @@ and the reference's display scaling options.
 Not yet decided, for the slices to settle: the exact allow-list of client queries (S2); whether a reference layout
 probe (a headless reference state dumping its widgets) is worth building for the harness (S15).
 
+## S1 — Forecast budgets as marks (2026-12-13)
+
+[ADR 0048](decisions/0048-forecast-budgets-and-promotion.md) part 1. No reference code: the budgets are the port's own
+(the reference has no forecasts).
+
+**Sorted by return site.** Of the 59 work-limit sentences, 58 are budgets: every return site compares a forecast's charge
+with a budget built on `ForecastLimits.Budget` (`ForecastLimits.Work`, `ForecastLimits.ScriptCountBudget` and the world's
+`MaximumWorldWork`, `MaximumMissionScriptChecks`, `MaximumSpawnLandWork`). The month's arc, mission and event script
+counts, once a literal 4,096 in the scheduling preflight and its seams, are now `ScriptCountBudget` (the reference caps
+none of them, audit M1). Their sentences are constants in `ForecastLimits` (the 28 that were
+literals or local constants moved there by `.agent-tmp/s1/move.py`) and listed in `ForecastLimits.BudgetMarkReasons`,
+which `tools/generate-refusal-inventory.py` reads into the mark class as it reads `CampaignWorld.WorldMarkReasons` (bound
+248 to 191, mark 20 to 78). Two sites that shared a budget sentence with a bound were sorted: the craft populations of
+`CraftPopulationBound` and `CraftTargetRemoval` only size forecast work, so their literal 1,000,000 became the budget; the
+alien base and site populations over 100,000 in the monthly base processing are an identity bound and got their own
+sentence ("Alien bases or mission sites exceed the supported population limit."). The one work-limit sentence left a
+refusal is `CampaignWorld.WaveWorkReason`: an endless infiltration whose waves all spawn at once never ends in the
+reference, and its 4,096-step bound is unscaled.
+
+**Mark, stop, promote.** `CampaignHandlerTable.Preflight` takes a budget reason from any check as a mark and stops: the
+checks after it would read a pass the exhausted forecast left incomplete. The promoted shadow runs with
+`ForecastLimits.Unbudgeted` (an `AsyncLocal`, for the whole promoted tick, restages included): each budget is lifted to
+1,000 times its bound (`ForecastLimits.UnbudgetedCeiling`), so its preflight builds the complete pass execution reads. A
+refusal its preflight finds past a budget the real first preflight met refuses the tick with nothing changed; a budget
+past its lifted ceiling, at the shadow's first preflight or a restage, refuses the tick too (audit H1: a product-shaped
+charge such as the craft population reaches 2^62; audit M3: the region proof, the spawn land search and the research
+branch enumeration do more work than the execution they prove). A stage recheck (`PreflightStages`) that meets a budget
+drops the stage shadow and leaves the mark, and the dispatcher promotes the tick from its start; an unproven mark found
+at a stage point, also before a budget mark there, stays a refusal (audit L3). The battle debriefing's research check and
+the grant it guards run with the lifted budgets (`ForecastLimits.RunUnbudgeted`): the battle never stops on a forecast
+budget (audit M2).
+
+**Test switches.** `ForecastLimits.WorkBoundDivisor` is an `AsyncLocal`; `ForecastLimits.BudgetMarks` counts the
+preflights that stopped at a budget in the flow. `PrivateStrategicOneDayTests` now divides the budgets by 2, 5, 10 … until
+a preflight meets one and requires the divided day to stop where, and in the state in which, the undivided day stops; it
+records the headroom (with the upper bound on the campaign budget's peak charge it gives, not the peak itself) and the
+budget marks per save (2026-12-13: vanilla 1,000–5,000, Rosigma `Begining`
+and `Early` 500, `Middle` and `_autogeo_` 5; every save meets a budget by 10,000 and completes its day).
+
+**Tests.** `StrategicForecastBudgetTests`: the 58 budgets and the excluded bound; a month tick past a budget at its first
+preflight and at its stage recheck is promoted, matches an unmarked control (events, state, random state), ran its check
+unbudgeted on the shadow, and saves, reloads and continues like the control (`AssertContinuesLike`); a refusal behind an
+exhausted budget refuses the tick on the shadow with nothing changed; a world campaign (the lifecycle fixture's landed UFO)
+with every budget divided to nothing plays two hours by promotion like the control and reloads like it; the divisor
+belongs to its async flow. Removing the budget mark (`IsBudgetMark` false) fails four of them. Added for the audit: a
+shadow past its lifted ceiling (ceiling zero, `UnbudgetedCeilingOverride`) refuses the tick cleanly at its first
+preflight and at a restage, and the campaign goes on (H1); an unproven mark before a budget at a stage recheck refuses
+(L3); a month-end world with three mission scripts, an alien base and the lifecycle UFO, its budget classes divided down
+to every small budget, marks the script count and world budgets, promotes each month and plays the next week like the
+control (M1, M4); `BattleDebriefingFinishTests` finishes a battle and grants its research with every budget divided to
+nothing (M2). In that world the month's first preflight already charges each forecast at least what the recheck after the
+month level does, so no real forecast marks at the stage recheck there; the stage promotion is pinned by the synthetic
+month test. The generator fails on a work-limit sentence that is neither a listed budget nor a named execution bound (L2).
+`StrategicWorldTestSupport.AssertTimeBlocked` given a budget sentence now asserts the budget mark
+(`AssertBudgetMarked`: the real preflight stopped at exactly that budget, then the tick was promoted and adopted; a caller
+expecting a refusal on the shadow names it, audit L1), so the 44 fixture tests that pinned where a forecast charges keep pinning it; three that
+asserted a repeated refusal or the base-population sentence were adapted. Command refusals with a budget sentence (the internal
+fixture seams `AdvanceMonthlyWorldAlienBases` and `ScheduleMonthlyWorldMissions`/`Arcs`/`Events`) stay refusals: only a
+tick preflight promotes, and the debriefing lifts its budgets.
+
 ## Next
 
-1. **S1** — forecast budgets as marks ([ADR 0048](decisions/0048-forecast-budgets-and-promotion.md), part 1). The
-   shadow path is `CampaignState`'s promotion (ADR 0035). Sort every return site of the 59 work-limit sentences into
-   forecast budgets (they become mark reasons, listed as `CampaignWorld.WorldMarkReasons` lists the world's) and
-   execution bounds (they stay refusals); run exhausted forecasts without the budget in the promoted shadow's
-   preflight; promote a tick whose stage recheck finds a budget mark; update `tools/generate-refusal-inventory.py`'s
-   classes; make `ForecastLimits.WorkBoundDivisor` an `AsyncLocal`; make `PrivateStrategicOneDayTests` complete a day
-   with the bound divided past each save's peak and record the peak charge per save. Tests: a
-   world forecast whose pass execution reads, past its budget, is promoted, adopted and reloads like a control
-   (`StrategicWorldTestSupport.AssertContinuesLike`); the same for a month tick past a budget at its stage recheck.
-2. **S2 to S16** as the plan's branch 1 table gives them.
+1. **S2** — the session port ([ADR 0053](decisions/0053-client-session-port.md)), as the plan's branch 1 table gives it;
+   the allow-list of client queries is still to settle there.
+2. **S3 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the mark
+class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes the
+forecasts. Open refusals: the execution bounds in the inventory's bound class (`WaveWorkReason` among them) stay refusals
+by design; a promoted tick is still not profiled per handler (part 2).

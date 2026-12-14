@@ -422,11 +422,8 @@ internal sealed class CampaignHandlerTable(
     {
         if (profile is not null) return ProfiledPreflight(next, highest, selectedSpeed, profile, ref marks);
         foreach (var check in preflights)
-            if (check.Handler(next, highest, selectedSpeed) is { } reason)
-            {
-                if (!check.Promotable) return reason;
-                (marks ??= []).Add(reason);
-            }
+            if (check.Handler(next, highest, selectedSpeed) is { } reason && Refuses(check.Promotable, reason, ref marks) is { } refusal)
+                return refusal == string.Empty ? null : refusal;
         return null;
     }
 
@@ -449,9 +446,27 @@ internal sealed class CampaignHandlerTable(
             var reason = check.Handler(next, highest, selectedSpeed);
             profile.Record(check.ProfileName, started);
             if (reason is null) continue;
-            if (!check.Promotable) return reason;
-            (marks ??= []).Add(reason);
+            if (Refuses(check.Promotable, reason, ref marks) is { } refusal) return refusal == string.Empty ? null : refusal;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// Sorts a check's reason: a refusal is returned; a mark is added to <paramref name="marks"/> and null returned, so the
+    /// checks go on. An exhausted forecast budget (ADR 0048, part 1) is a mark of any check, and the preflight stops there
+    /// (the empty string): the checks after it would read a pass the exhausted forecast left incomplete, and the promoted
+    /// shadow repeats them all without budgets.
+    /// </summary>
+    private static string? Refuses(bool promotable, string reason, ref List<string>? marks)
+    {
+        if (ForecastLimits.IsBudgetMark(reason))
+        {
+            (marks ??= []).Add(reason);
+            ForecastLimits.CountBudgetMark(reason);
+            return string.Empty;
+        }
+        if (!promotable) return reason;
+        (marks ??= []).Add(reason);
         return null;
     }
 

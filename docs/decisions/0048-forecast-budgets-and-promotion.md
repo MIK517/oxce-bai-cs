@@ -37,15 +37,22 @@ and runs on a shadow, whose execution needs no forecast.
   and bounds the execution itself needs, where a loop or an identity would overflow or never end (they stay refusals,
   in the inventory's bounds class).
 - **The pass stays complete.** Execution reads the pass the preflight builds (ADR 0035; `CampaignWorldPreflightPass`).
-  The shadow repeats the tick's preflight, and there a forecast runs without its work budget: the execution that
-  follows does the same work, so the budget protects nothing on the shadow, and the pass execution reads is complete.
-  Execution bounds still apply on the shadow. The real campaign's preflight still stops at the budget and marks.
+  The shadow repeats the tick's preflight, and there a forecast runs with its work budget lifted to 1,000 times its
+  bound (`ForecastLimits.UnbudgetedCeiling`), so the pass execution reads is complete on any save the budgets were sized
+  for. The ceiling is not unbounded because not every forecast does only execution's work: some charges are products of
+  save and rule values, and the proof-style forecasts (the region proof, the spawn land search, the research branch
+  enumeration) can do far more than the execution they prove. A forecast past the ceiling refuses the tick on the
+  shadow with nothing changed (S1 audit, H1 and M3). Execution bounds still apply on the shadow. The real campaign's
+  preflight still stops at the budget and marks. The battle debriefing's research grant, a one-off check whose grant
+  follows at once, runs with the same lifted budgets (S1 audit, M2).
 - **At a stage recheck too.** ADR 0035 refuses a mark found after a stage point of a tick that had none. For a budget
   mark this would keep the cliff where budgets were exhausted before (a month tick's later levels, audit ST1). A stage
   recheck runs before any real change, so a budget mark found there promotes the whole tick instead: the stage shadow
   is dropped and the tick runs from its start on a promoted shadow. Other marks found at a stage point stay refusals.
 - **Regression check.** `PrivateStrategicOneDayTests`' headroom measure becomes a check: with the bound divided past a
-  save's peak the day now completes by promotion, and the peak charge per save is recorded in its JSON artifact. The
+  save's peak the day now completes by promotion in the undivided day's state, and the headroom per save (the largest
+  divisor at which no preflight meets a budget, with the bound on the campaign budget's peak charge it gives) is
+  recorded in its JSON artifact. The
   divisor (`ForecastLimits.WorkBoundDivisor`, now `[ThreadStatic]`) becomes an `AsyncLocal`, as AGENTS.md asks of test
   switches.
 

@@ -37,7 +37,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
     private CampaignCommandResult ScheduleMissionScriptCommands(
         RuntimeRule<RuntimeMissionScriptRule>[] available, int month)
     {
-        if (available.Length > 4096) return Blocked(ForecastLimits.MissionScriptsWork);
+        if (available.Length > ForecastLimits.ScriptCountBudget) return Blocked(ForecastLimits.MissionScriptsWork);
         if (MissionScriptReason(available, month) is { } reason) return Blocked(reason);
 
         return RunMissionScriptCommands(available, month);

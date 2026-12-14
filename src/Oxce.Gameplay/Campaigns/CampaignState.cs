@@ -539,9 +539,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         /// <summary>True on a promoted tick's shadow: a stage recheck that fails refuses the tick instead of faulting the campaign.</summary>
         private bool _promoting;
 
+        /// <summary>True when the budget mark in <see cref="Marks"/> came from a stage recheck, not the tick's first preflight.</summary>
+        private bool _budgetAtStage;
+
         public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger)
         {
             Marks?.Clear();
+            _budgetAtStage = false;
             return campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile, ref Marks);
         }
 
@@ -556,13 +560,25 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             // Interceptions are shared with a shadow, which a five-second level could change: the mark stays a refusal.
             if (campaign.SharesStateWithShadow) return Marks![0];
             var randomState = campaign._random.State;
+            var budgeted = !ForecastLimits.Unbudgeted;
             var adopted = false;
             try
             {
                 var shadow = campaign.CreateShadow();
                 var effects = new TimeEffects(shadow, SelectedSpeed) { _promoting = true };
+                // ADR 0048, part 1: the shadow's forecasts run without their work budgets, so the pass its execution reads is
+                // complete. Past a budget exhausted at the real first preflight that preflight checked nothing more, so a
+                // refusal found there is the tick's; otherwise (no budget, or one found only at a stage recheck) the first
+                // preflight completed and the shadow must agree with it.
+                ForecastLimits.Unbudgeted = true;
                 if (effects.Preflight(nextTime, highestTrigger) is { } first)
+                {
+                    if (!_budgetAtStage && Marks!.Exists(ForecastLimits.IsBudgetMark)) return first;
                     throw new InvalidOperationException($"A shadow campaign disagreed with its original's preflight: {first}");
+                }
+                // A forecast past even its lifted ceiling (ForecastLimits.UnbudgetedCeiling) refuses the tick: nothing real
+                // has changed (audit S1-H1).
+                if (effects.Marks?.Find(ForecastLimits.IsBudgetMark) is { } exhausted) return exhausted;
                 var stages = effects.StagePoints(nextTime, highestTrigger) & ((2 << (int)highestTrigger) - 2);
                 var shadowPaused = false;
                 try
@@ -591,6 +607,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             }
             finally
             {
+                if (budgeted) ForecastLimits.Unbudgeted = false;
                 if (!adopted) campaign._random.Restore(randomState);
             }
         }
@@ -639,8 +656,18 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     _stagedSnapshots?.Enqueue(StagingVerification.Canonical(shadow.Capture(), campaign._content));
                     if (effects.Preflight(nextTime, (CampaignTimeTrigger)(trigger - 1)) is { } reason) return reason;
                     // A restriction that only marks, found after the levels above ran, would leave the real tick running
-                    // a case that was never proven: refuse it, as the restriction did before it could mark.
-                    if (effects.HasPromotion) return effects.Marks![0];
+                    // a case that was never proven: refuse it, as the restriction did before it could mark. This holds
+                    // when a budget mark follows it at the same recheck.
+                    if (effects.Marks?.Find(static mark => !ForecastLimits.IsBudgetMark(mark)) is { } unproven) return unproven;
+                    // An exhausted forecast budget found here promotes the whole tick (ADR 0048, part 1): nothing real has
+                    // changed yet, so the stage shadow is dropped and the tick runs from its start on a promoted shadow.
+                    if (effects.Marks?.Find(ForecastLimits.IsBudgetMark) is { } exhausted)
+                    {
+                        (Marks ??= []).Add(exhausted);
+                        _budgetAtStage = true;
+                        ForecastLimits.CountStageBudgetMark();
+                        return null;
+                    }
                     if ((stagePoints & ((1 << trigger) - 1)) == 0) break;
                 }
                 return null;
@@ -657,7 +684,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 StagingVerification.AssertSame(snapshots.Dequeue(), campaign.Capture(), campaign._content, "its shadow copy at a stage point");
             var reason = Preflight(current, remainingHighestTrigger);
             // A mark on the shadow of a promoted tick is expected; on the real tick it is a case the staged preflight missed.
-            if (reason is null && !_promoting && HasPromotion) reason = Marks![0];
+            // A budget past its lifted ceiling on the promoted shadow left the pass incomplete: the tick is refused (S1-H1).
+            if (reason is null && HasPromotion && (!_promoting || Marks!.Find(ForecastLimits.IsBudgetMark) is not null))
+                reason = _promoting ? Marks!.Find(ForecastLimits.IsBudgetMark) : Marks![0];
             if (reason is not null)
             {
                 if (_promoting) throw new UnsupportedTickException(reason);

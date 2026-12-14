@@ -31,7 +31,7 @@ internal sealed partial class CampaignWorld
             var wave = rule.Waves[waveIndex];
             var areas = WorldGeometry.MissionAreas(region, trajectory.Zone(next));
             work += 3L * areas.Count + 1;
-            if (work > MaximumWorldWork) return "Conditional UFO escort arrival exceeds the supported work limit.";
+            if (work > MaximumWorldWork) return ForecastLimits.ConditionalUfoEscortArrivalWork;
             if (areas.Count > 256) return null;
             var replacement = maximum * trajectory.Waypoints[next].SpeedPercentage / 100;
             if (replacement is < 0 or > int.MaxValue) return ForecastLimits.UfoHuntingStatsRange;

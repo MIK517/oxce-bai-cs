@@ -354,6 +354,23 @@ public sealed class BattleDebriefingFinishTests
     }
 
     [Fact]
+    public void AnExhaustedForecastBudgetNeverStopsTheDebriefingsResearchGrant()
+    {
+        // ADR 0048, audit S1-M2: the debriefing's research check runs with the budgets lifted, as a promoted tick's shadow
+        // does, so every budget divided to nothing still lets the battle finish and grant its research.
+        var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: OutcomeRules);
+        ForecastLimits.WorkBoundDivisor = long.MaxValue;
+        try
+        {
+            Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+            Finish(arena, false, out _);
+        }
+        finally { ForecastLimits.WorkBoundDivisor = 0; }
+        Assert.True(arena.Campaign.ArcResearch.IsResearched("RES_WIN"));
+        Assert.False(ForecastLimits.Unbudgeted);
+    }
+
+    [Fact]
     public void ALostMissionUnlocksItsFailureResearchAndCountsItsFailureCountersAndGivesNoBounty()
     {
         var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: OutcomeRules);

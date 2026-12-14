@@ -373,7 +373,12 @@ internal sealed partial class BattleDebriefing
     /// the stores of that base change (the recoveries, the bounty and the craft's reequipment), so every item that a free research needs counts as uncertain; a first base whose defense
     /// is <paramref name="lost"/> is removed first, which hands the grant to the next base.
     /// </summary>
-    private static string? ResearchReason(CampaignState campaign, string research, bool lost)
+    private static string? ResearchReason(CampaignState campaign, string research, bool lost) =>
+        // A one-off check whose grant follows at once and does the same work: it runs as a promoted shadow's forecasts do,
+        // with the budgets lifted to their ceiling, so the debriefing never stops on a forecast budget (ADR 0048, S1-M2).
+        ForecastLimits.RunUnbudgeted(() => BudgetedResearchReason(campaign, research, lost));
+
+    private static string? BudgetedResearchReason(CampaignState campaign, string research, bool lost)
     {
         var rules = campaign.Content.RuntimeRules;
         if (lost && campaign.MonthsPassed != -1)

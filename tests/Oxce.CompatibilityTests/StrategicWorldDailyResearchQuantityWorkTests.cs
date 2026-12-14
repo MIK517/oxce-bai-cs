@@ -31,11 +31,10 @@ public sealed class StrategicWorldDailyResearchQuantityWorkTests
         Assert.False(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out _));
         Assert.True(work > 1_000_000);
         Assert.Equivalent(initial, campaign.Capture(), strict: true);
+        // An exhausted budget marks the tick, which is promoted (ADR 0048, part 1).
         AssertTimeBlocked(campaign, "UFO retargeting exceeds the supported work limit.");
-        AssertTimeBlocked(campaign, "UFO retargeting exceeds the supported work limit.");
-        Assert.Empty(campaign.Execute(new ConfigureResearchProject(initial.Bases[0].Id, "CORE", 0, Cancel: true)).Events.OfType<CampaignActionBlocked>());
-        var canceled = campaign.Capture();
-        var control = CampaignState.Restore(canceled, content, new SplitMix64RandomSource(17));
+        var adopted = campaign.Capture();
+        var control = CampaignState.Restore(adopted, content, new SplitMix64RandomSource(adopted.RandomState));
         AssertContinuesLike(control, campaign, 1);
     }
 }

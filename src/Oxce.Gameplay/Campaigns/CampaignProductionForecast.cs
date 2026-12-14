@@ -28,7 +28,7 @@ public sealed partial class CampaignState
         types = System.Collections.Frozen.FrozenSet<string>.Empty;
         if (highest < CampaignTimeTrigger.OneHour) return null;
         HashSet<string>? possibleTypes = null;
-        const string reason = "Craft target removal exceeds the supported work limit.";
+        const string reason = ForecastLimits.CraftTargetRemovalWork;
         long actors = ufos, removals = 0;
         var rules = _content.RuntimeRules;
         foreach (var owner in _bases)
@@ -54,7 +54,7 @@ public sealed partial class CampaignState
                     if (material.Craft is not null) actors = Math.Min(1_000_001, actors + Math.Min(1_000_001, units * (long)material.Quantity));
             }
         }
-        if (removals != 0 && (actors > 1_000_000 || removals > (ForecastLimits.Work - work) / Math.Max(1, actors))) return reason;
+        if (removals != 0 && (actors > ForecastLimits.Work || removals > (ForecastLimits.Work - work) / Math.Max(1, actors))) return reason;
         work += removals * actors;
         if (possibleTypes is not null) types = possibleTypes;
         return null;

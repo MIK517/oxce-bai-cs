@@ -597,7 +597,7 @@ public sealed partial class CampaignState
                 }
             }
             reuseWork += reusableItems * ((long)state.Crafts.Count + incomingCrafts);
-            if (reuseWork > ForecastLimits.Work) return "Arrival item reuse exceeds the supported work limit.";
+            if (reuseWork > ForecastLimits.Work) return ForecastLimits.ArrivalItemReuseWork;
             if (scientists > int.MaxValue || engineers > int.MaxValue) return "Arrival exceeds the personnel quantity range.";
             // Pure arithmetic preflight includes the half-hour handler after all hourly deliveries.
             foreach (var transfer in state.Transfers)

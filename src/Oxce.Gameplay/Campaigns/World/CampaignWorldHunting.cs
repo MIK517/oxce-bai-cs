@@ -58,7 +58,7 @@ internal sealed partial class CampaignWorld
                 break;
             }
         if (work > MaximumWorldWork)
-            return "UFO escort movement exceeds the supported work limit.";
+            return ForecastLimits.UfoEscortMovementWork;
         _pass.HuntingForecastWork = work;
         return CanAllocateUfoMarkerIds(_pass.PossibleHuntMarkerIds)
             ? null : "UFO contact marker IDs are exhausted or collide with a saved UFO.";

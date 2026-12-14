@@ -979,8 +979,8 @@ isolated runs; inside a full `tools/verify-local.py` run, beside the other priva
 ### Forecast work headroom (ST1)
 
 The same test plays each save's first day again with every forecast work bound divided by 2, 5, 10, 20, 50 and so on
-up to 10,000 (`ForecastLimits.WorkBoundDivisor`, test-only). The largest divisor that still plays the day is how far
-the production bounds stand above the save's peak charge:
+up to 10,000 (`ForecastLimits.WorkBoundDivisor`, test-only). Measured before S1: the largest divisor at which no preflight
+met a bound is how far the production bounds stand above the save's peak charge:
 
 | Save | Headroom (at least) | First bound reached at the next divisor |
 |---|---:|---|
@@ -993,7 +993,10 @@ the production bounds stand above the save's peak charge:
 The two later Rosigma saves stand only 5–10 times below a bound: the production population forecast that new
 hunter-killer UFOs charge (`CraftPopulationBound`, against `ForecastLimits.Work`, 1,000,000) peaks between 100,000
 and 200,000 in their first day. The charge grows with bases, crafts, transfers and production assignments, so a
-longer Rosigma campaign can reach the bound, and a tick it refuses never passes.
+longer Rosigma campaign can reach the bound. Since Phase 8 branch 1 S1 ([ADR 0048](decisions/0048-forecast-budgets-and-promotion.md)
+part 1, [S1 record](presentation-foundation-status.md#s1--forecast-budgets-as-marks-2026-12-13)) a budget reached is a
+mark and the tick is promoted, and the test is a regression check: each divided day must end where and as the undivided
+day ends.
 
 ### Startup and memory (ST9)
 

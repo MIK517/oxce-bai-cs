@@ -9,7 +9,7 @@ public sealed partial class CampaignState
     internal sealed class MissionResearchForecast
     {
         private static long MaximumWork => ForecastLimits.Work;
-        private const string WorkReason = "Mission research exceeds the supported discovery work limit.";
+        private const string WorkReason = ForecastLimits.MissionResearchDiscoveryWork;
         private readonly CampaignState _campaign;
         private readonly RuntimeRuleCatalog _rules;
         private readonly int _completedBuildTime;

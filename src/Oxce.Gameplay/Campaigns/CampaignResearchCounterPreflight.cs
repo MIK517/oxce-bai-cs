@@ -22,7 +22,7 @@ public sealed partial class CampaignState
     private string? PreflightDailyResearchCounters(ref long work)
     {
         const string rangeReason = "Research custom counters exceed the supported range.";
-        const string workReason = "Research custom counters exceed the supported work limit.";
+        const string workReason = ForecastLimits.ResearchCustomCountersWork;
         if (_researchCountersPresent is null)
         {
             var present = false;
@@ -97,7 +97,7 @@ public sealed partial class CampaignState
 
     private string? DailyCounterTraceReason(IReadOnlyList<CustomCounterChange> counters, ref long work)
     {
-        const string workReason = "Research custom counters exceed the supported work limit.";
+        const string workReason = ForecastLimits.ResearchCustomCountersWork;
         if (++work > ForecastLimits.Work) return workReason;
         Dictionary<string, long> projected = new(StringComparer.Ordinal);
         foreach (var change in counters)

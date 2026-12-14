@@ -16,7 +16,7 @@ internal sealed partial class CampaignWorld
             {
                 if (craft.Logistics is not { Status: "STR_OUT" } state) continue;
                 work += 1L + state.Weapons.Count * 2L;
-                if (work > MaximumWorldWork) return "Craft flight fuel checks exceed the supported work limit.";
+                if (work > MaximumWorldWork) return ForecastLimits.CraftFlightFuelChecksWork;
                 var rule = rules.Crafts[craft.Rule].Value;
                 if (FlightFuelStateReason(state, rule) is { } reason) return reason;
             }

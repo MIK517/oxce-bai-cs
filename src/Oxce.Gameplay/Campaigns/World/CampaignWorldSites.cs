@@ -114,7 +114,7 @@ internal sealed partial class CampaignWorld
             if (transition.Remove)
             {
                 despawnWork += 6 + 2L * deployment.DespawnEvents.Count;
-                if (despawnWork > MaximumWorldWork) return "Mission site despawn checks exceed the supported work limit.";
+                if (despawnWork > MaximumWorldWork) return ForecastLimits.MissionSiteDespawnChecksWork;
                 if (SiteDespawnReason(deployment, SiteResearchAfter(site)) is { } despawnReason) return despawnReason;
             }
             if (transition.Remove)
@@ -137,7 +137,7 @@ internal sealed partial class CampaignWorld
             HashSet<string> labels = new(StringComparer.Ordinal);
             foreach (var change in counterChanges)
                 if (change.Name.Length != 0 && labels.Add(change.Name) &&
-                    ProductionCounterWorkReason(highest, ref despawnWork, "Mission site custom counter forecasts exceed the supported work limit.") is { } reason)
+                    ProductionCounterWorkReason(highest, ref despawnWork, ForecastLimits.MissionSiteCustomCounterForecastsWork) is { } reason)
                     return reason;
         }
         return campaign.CustomCounters.CapacityReason(counterChanges, highest);
@@ -205,7 +205,7 @@ internal sealed partial class CampaignWorld
     private string? PrepareBeforeHuntingSiteCounters(CampaignTimeTrigger highest, ref long work)
     {
         if (_pass.BeforeHuntingSiteCounterForecast is not null) return null;
-        const string reason = "Mission site marker forecasts exceed the supported work limit.";
+        const string reason = ForecastLimits.MissionSiteMarkerForecastsWork;
         var forecasts = new List<CustomCounterForecast>();
         if (highest >= CampaignTimeTrigger.ThirtyMinutes)
         {
@@ -243,7 +243,7 @@ internal sealed partial class CampaignWorld
     /// </summary>
     private string? LateHuntingMarkerReason(string marker, CampaignTimeTrigger highest, ref long work)
     {
-        const string workReason = "Mission site marker forecasts exceed the supported work limit.";
+        const string workReason = ForecastLimits.MissionSiteMarkerForecastsWork;
         if (PrepareBeforeHuntingSiteCounters(highest, ref work) is { } reason) return reason;
         work += 2L * _pass.BeforeHuntingSiteCounterForecast!.Count;
         if (work > MaximumWorldWork) return workReason;
@@ -277,7 +277,7 @@ internal sealed partial class CampaignWorld
         {
             if (!SiteExpiresThisTick(site, highest)) continue;
             work += _ufos.Count;
-            if (work > MaximumWorldWork) return "Mission site UFO follower repair exceeds the supported work limit.";
+            if (work > MaximumWorldWork) return ForecastLimits.MissionSiteUfoFollowerRepairWork;
             foreach (var ufo in _ufos)
                 if (FollowsSite(ufo.Destination, site) && ufo.OriginalWaypoint is null)
                     return SiteUfoFollowerBoundary;
@@ -291,7 +291,7 @@ internal sealed partial class CampaignWorld
         long followers = _ufos.Count + 1L;
         foreach (var owner in campaign.BaseStates) followers += owner.Crafts.Count;
         return followers * _sites.Count > MaximumWorldWork
-            ? "Mission site follower lookups exceed the supported work limit." : null;
+            ? ForecastLimits.MissionSiteFollowerLookupsWork : null;
     }
 
     internal static UfoSnapshot RestoreUfoOriginalWaypoint(UfoSnapshot ufo) => WorldHunting.Restore(ufo);
