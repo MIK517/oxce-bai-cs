@@ -7,9 +7,11 @@ namespace Oxce.Platform.Sdl;
 
 /// <summary>
 /// The SDL host of a <see cref="ScreenApp"/>: Game::run's loop and Screen::flip with SDL3. The window is opened and
-/// changed by <see cref="ScreenApp.WindowMode"/> with the high-pixel-density flag; each cycle begins the compositor's,
-/// hands the events to the app (and to <see cref="Input"/> with the pointer in logical coordinates, which S14 turns
-/// into actions), thinks and draws; the frame goes into a texture of its size, recreated when the size changes (the
+/// changed by <see cref="ScreenApp.WindowMode"/> with the high-pixel-density flag, SDL3's text input on (SDL 1.2's
+/// <c>SDL_EnableUNICODE</c>), the system cursor hidden for the game's and the mouse grabbed by
+/// <see cref="ScreenApp.MouseCaptured"/>; each cycle begins the app's (with the mouse position for its refresh), hands
+/// the events to the app (and to <see cref="Input"/> with the pointer in logical coordinates), thinks and draws unless
+/// paused, and waits 1 ms, or 100 ms while slowed or paused; the frame goes into a texture of its size, recreated when the size changes (the
 /// base resolution or the 640x400 legacy frame), drawn at <see cref="ScreenApp.Placement"/> instead of SDL's letterbox.
 /// </summary>
 public sealed class SdlScreenHost
@@ -50,7 +52,10 @@ public sealed class SdlScreenHost
             using var window = new SdlWindowHandle(handle);
             Apply(window, CreationSteps(mode), mode);
             SyncWindowSize(window);
-            if (_options.EnableTextInput) Require(SdlNative.SDL_StartTextInput(handle), "SDL_StartTextInput");
+            Require(SdlNative.SDL_StartTextInput(handle), "SDL_StartTextInput");
+            // Game::Game's invisible hardware cursor: the game draws its own.
+            Require(SdlNative.SDL_HideCursor(), "SDL_HideCursor");
+            ApplyMouseCapture(window);
             var rendererHandle = SdlNative.SDL_CreateRenderer(handle, IntPtr.Zero);
             if (rendererHandle == IntPtr.Zero) throw Error("SDL_CreateRenderer");
             using var renderer = new SdlRendererHandle(rendererHandle);
@@ -62,7 +67,7 @@ public sealed class SdlScreenHost
             finally
             {
                 texture.Dispose();
-                if (_options.EnableTextInput) SdlNative.SDL_StopTextInput(handle);
+                SdlNative.SDL_StopTextInput(handle);
             }
             return 0;
         }
@@ -199,12 +204,21 @@ public sealed class SdlScreenHost
         // Game::run: the top thinks on every pass; a frame is drawn when the FPS option's time has passed; 1 ms between passes.
         while (!cancellationToken.IsCancellationRequested && ExitRequested?.Invoke() != true)
         {
-            _app.Compositor.BeginCycle();
+            (float X, float Y)? pointer = null;
+            if (!_app.Compositor.Initialized)
+            {
+                SdlNative.SDL_GetMouseState(out var x, out var y);
+                pointer = (x, y);
+            }
+            Apply(window, _app.BeginCycle(pointer));
             if (PollEvents(window)) break;
-            _app.Compositor.Think();
-            if (_app.Compositor.Initialized && _app.FrameDue(Ticks())) Present(window, renderer, texture, _app.Compositor.Draw());
+            if (_app.RunningState != ScreenRunningState.Paused)
+            {
+                _app.Compositor.Think();
+                if (_app.Compositor.Initialized && _app.FrameDue(Ticks())) Present(window, renderer, texture, _app.Compositor.Draw());
+            }
             if (_options.MaximumRunTime is { } limit && SdlNative.SDL_GetTicks() - started >= (ulong)limit.TotalMilliseconds) break;
-            SdlNative.SDL_Delay(1);
+            SdlNative.SDL_Delay(_app.RunningState == ScreenRunningState.Running ? 1u : 100u);
         }
     }
 
@@ -219,12 +233,23 @@ public sealed class SdlScreenHost
                 continue;
             }
             if (input.Kind == GameInputEventKind.QuitRequested) return true;
-            if (_app.HandleInput(input) == ScreenHostRequest.WindowModeChanged) ApplyWindowMode(window);
+            Apply(window, _app.HandleInput(input));
             Input?.Invoke(ToLogical(_app, input));
             source = default;
         }
+        _app.FlushInput();
         return false;
     }
+
+    private void Apply(SdlWindowHandle window, ScreenHostRequest request)
+    {
+        if ((request & ScreenHostRequest.WindowModeChanged) != 0) ApplyWindowMode(window);
+        if ((request & ScreenHostRequest.MouseCaptureChanged) != 0) ApplyMouseCapture(window);
+    }
+
+    // SDL_WM_GrabInput(Options::captureMouse), at start, on Ctrl+G and after a mode change as resetDisplay does.
+    private void ApplyMouseCapture(SdlWindowHandle window) =>
+        Require(SdlNative.SDL_SetWindowMouseGrab(window.DangerousGetHandle(), _app.MouseCaptured), "SDL_SetWindowMouseGrab");
 
     // Screen::resetDisplay's SDL_SetVideoMode: the window takes the mode and its actual size becomes the display's.
     private void ApplyWindowMode(SdlWindowHandle window)
@@ -232,6 +257,7 @@ public sealed class SdlScreenHost
         var mode = _app.WindowMode;
         Apply(window, ModeSteps(mode), mode);
         SyncWindowSize(window);
+        ApplyMouseCapture(window);
     }
 
     private void Present(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, IndexedSurface frame)

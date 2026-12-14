@@ -350,8 +350,9 @@ public class TextList : InteractiveSurface, IArrowScrollList
     /// <summary>TextList::setScrolling's flag.</summary>
     public bool Scrolling { get; set; } = true;
 
-    /// <summary>Options::mousewheelSpeed, which the app's options set.</summary>
-    public int MousewheelSpeed { get; set; } = 3;
+    /// <summary>Options::mousewheelSpeed, read live from the options <see cref="InitText(RuntimeFont, RuntimeFont, RuntimeLanguage, UiOptions)"/> gave; set writes
+    /// them, which on a screen are the app-wide options (every list, without <c>OptionWritten</c>): for tests.</summary>
+    public int MousewheelSpeed { get => _ui.MousewheelSpeed; set => _ui.MousewheelSpeed = value; }
 
     /// <summary>TextList::scrollUp: one row (or <paramref name="howMany"/>, or the wheel's speed) up, or to the top.</summary>
     public void ScrollUp(bool toMax, bool scrollByWheel = false) => ScrollUp(toMax, scrollByWheel, 1);
@@ -423,8 +424,10 @@ public class TextList : InteractiveSurface, IArrowScrollList
         _selector?.SetY(Y);
     }
 
-    /// <summary>Options::changeValueByMouseWheel, which the app's options set: non-zero keeps the wheel off the arrow columns.</summary>
-    public int ChangeValueByMouseWheel { get; set; }
+    /// <summary>
+    /// Options::changeValueByMouseWheel, read and written as <see cref="MousewheelSpeed"/> is: non-zero keeps the wheel off the arrow columns.
+    /// </summary>
+    public int ChangeValueByMouseWheel { get => _ui.ChangeValueByMouseWheel; set => _ui.ChangeValueByMouseWheel = value; }
 
     /// <summary>TextList::getArrowsLeftEdge and getArrowsRightEdge (0 until the arrow columns set them).</summary>
     public int ArrowsLeftEdge { get; private set; }
@@ -508,7 +511,10 @@ public class TextList : InteractiveSurface, IArrowScrollList
     /// <summary>State::hasOnlyOneScrollableTextList of the screen the list was added to, which <see cref="ScreenState.Add(Surface)"/> sets.</summary>
     public Func<bool>? HasOnlyOneScrollableTextList { get; set; }
 
-    /// <summary>State::getCursorX and getCursorY: the game cursor, which S14's cursor sets.</summary>
+    /// <summary>
+    /// State::getCursorX and getCursorY: the game cursor, which <see cref="ScreenState.Add(Surface)"/> hooks to the context's
+    /// (<see cref="ScreenContext.CursorPosition"/>, the compositor's <see cref="Cursor"/>).
+    /// </summary>
     public Func<(int X, int Y)>? CursorPosition { get; set; }
 
     private bool RequireScreenTest() => (HasOnlyOneScrollableTextList
@@ -518,7 +524,7 @@ public class TextList : InteractiveSurface, IArrowScrollList
     public bool IsMouseCursorOverMe()
     {
         var (cx, cy) = (CursorPosition
-            ?? throw new NotSupportedException("TextList: Page Up or Down with several scrollable lists reads the game cursor, which is S14's."))();
+            ?? throw new NotSupportedException("TextList: Page Up or Down with several scrollable lists reads the game cursor, which a list off a screen lacks."))();
         return !(cx < X || cx > X + Width || cy < Y || cy > Y + Height);
     }
 

@@ -8,7 +8,7 @@ namespace Oxce.Engine.Widgets;
 /// <c>pushState</c>, <c>popState</c>, <c>setState</c> and <c>run</c>'s cycle; ADR 0049's composition): a pushed or popped
 /// stack initialises its new top at the next cycle, popped states are released at the start of the next cycle, only the
 /// top state thinks and is handed actions, and the frame is drawn from the last full screen up with the palette the last
-/// <see cref="ScreenState.Init"/> pushed. The cursor and the FPS counter drawn over it are S14's and branch 11's.
+/// <see cref="ScreenState.Init"/> pushed, and the game <see cref="Cursor"/> over it. The FPS counter is branch 11's.
 /// </summary>
 public sealed class ScreenCompositor
 {
@@ -28,6 +28,22 @@ public sealed class ScreenCompositor
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _context.ScreenPalette = SetPalette;
+        _context.CursorPosition = () => (Cursor.X, Cursor.Y);
+        _context.ModPalette = palette =>
+        {
+            Cursor.SetPalette(palette);
+            Cursor.Draw();
+        };
+    }
+
+    /// <summary>Game::getCursor: the game cursor, drawn over every frame unless the mouse is off.</summary>
+    public Cursor Cursor { get; } = new();
+
+    /// <summary>Game::setMouseActive: without the mouse, its events are dropped (the app's) and the cursor hidden.</summary>
+    public bool MouseActive
+    {
+        get => Cursor.Visible;
+        set => Cursor.SetVisible(value);
     }
 
     /// <summary>The states, bottom first.</summary>
@@ -78,7 +94,8 @@ public sealed class ScreenCompositor
     /// <summary>
     /// The start of Game::run's cycle: the popped states are deleted, newest first, each text edit released as its
     /// destructor does; then, after a change of the stack, the top state is initialised (its <see cref="ScreenState.Init"/>
-    /// makes its palette the screen's) and its buttons unpressed. The mouse position the reference refreshes after that is S14's.
+    /// makes its palette the screen's, and the cursor takes its palette and cursor colour) and its buttons unpressed. The
+    /// mouse position the reference refreshes after that is the app's (<see cref="ScreenApp.BeginCycle"/>).
     /// </summary>
     public void BeginCycle()
     {
@@ -96,6 +113,10 @@ public sealed class ScreenCompositor
         _init = true;
         var top = _states[^1];
         top.Init();
+        // State::init: the cursor takes the state's palette and cursor colour and is drawn.
+        Cursor.SetPalette(top.Palette);
+        Cursor.SetColor(unchecked((byte)_context.CursorColor));
+        Cursor.Draw();
         top.ResetAll();
     }
 
@@ -173,6 +194,7 @@ public sealed class ScreenCompositor
             LegacyFrame = false;
             _frame = Reuse(_frame, _context.BaseWidth, _context.BaseHeight);
             for (var index = first; index < _states.Count; index++) _states[index].Blit(_frame);
+            Cursor.Blit(_frame);
         }
         Revision++;
         return _frame;
@@ -249,10 +271,11 @@ public sealed class ScreenCompositor
         var source = _legacy.Pixels;
         var target = frame.Pixels;
         for (var index = 0; index < target.Length; index++) target[index] = _remap[source[index]];
-        if (first == _states.Count - 1) return frame;
 
+        // The logical states above and the cursor, at the base resolution.
         _logical = Reuse(_logical, _context.BaseWidth, _context.BaseHeight);
         for (var index = first + 1; index < _states.Count; index++) _states[index].Blit(_logical);
+        Cursor.Blit(_logical);
         var (offsetX, offsetY) = LegacyOffset;
         for (var y = 0; y < _logical.Height; y++)
         {

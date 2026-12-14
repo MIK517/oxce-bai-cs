@@ -72,7 +72,14 @@ combo box without a state (`_state->setModal`), a dropdown sized or options tran
 sizes) or of a font with no row height (an endless loop), and a slider drag on a track exactly as wide as its thumb
 (`(int)Round` of 0/0), and in the compositor (S13) a state pushed while already on the stack (which
 `popState` would delete twice) and a pop of an empty stack (`_states.back()`), and in the transition (S13b) a legacy
-screen given a logical widget or blitted into a logical frame (the rule below, with no reference counterpart); a combo box's hovered index with the list open and no row under the cursor is the selection,
+screen given a logical widget or blitted into a logical frame (the rule below, with no reference counterpart), and in
+the input (S14) a `pauseMode` outside 0 to 3 (read past `kbFocusRun` and `stateRun`), `keyboardMode`'s
+`KEYBOARD_VIRTUAL` (the reference's on-screen keyboard, not ported) and a screen's cursor read without a compositor's
+cursor; the mouse refresh at a new top (Game::run's `SDL_MOUSEMOTION` built with `state`, `xrel` and `yrel` left
+uninitialised, undefined behaviour) carries the held buttons and zero deltas, and when that refresh itself changes the
+stack every event waits for the next cycle, where the reference hands one polled event to the new, uninitialised top
+before its `!_init` break; Alt+Enter, Ctrl+G and Alt+F8 act on a repeated key alike, as SDL 1.2 sends repeats only
+while a text edit enabled them; a combo box's hovered index with the list open and no row under the cursor is the selection,
 where the reference widens `getSelectedRow`'s unsigned -1 to a 64-bit `size_t` and returns 4294967295; a key action's character that is not a Unicode scalar
 value, or a text edit's text with a lone surrogate, is refused, where the reference's 16-bit SDL 1.2 `unicode` could
 carry a surrogate that `convUtf32ToUtf8` encodes. Until their branches port them, the surfaces

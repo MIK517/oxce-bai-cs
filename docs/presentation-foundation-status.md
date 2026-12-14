@@ -29,7 +29,7 @@ session rules.
 | S13 the compositor and the display (`Display`, `SlowTickClock`, `ScreenCompositor`) | Implemented (2026-12-14), awaiting audit |
 | S13b the legacy transition, the live debug option and a state's route to the display | Implemented (2026-12-14), awaiting audit |
 | S13c the display in the host (the SDL window and texture, the app's composition) | Implemented (2026-12-14), awaiting audit |
-| S14 the input action map | Not started |
+| S14 the input action map (`LegacyKeyCodes`, `KeyBindings`, Game::run's input, `Cursor`) | Implemented (2026-12-14), awaiting audit |
 | S15 the screen harness and the screen inventory | Not started |
 | S16 the battle's small screens on the layer | Not started |
 | S17 branch audit | Not started |
@@ -747,21 +747,73 @@ Tests: `ScreenAppTests`, `SdlScreenHostTests` (the native loop itself is not run
 Left out: for S14, Game::run's input parts: leaving the event loop once the stack changed so the new top is initialised
 first (the host hands no action to `ScreenCompositor.Handle` yet), `pauseMode`'s slowed and paused states when minimised
 or unfocused with the 100 ms delay and no think while paused, `backgroundMute` (with the sound volume), and
-`oxceThrottleMouseMoveEvent`'s merged motion. For S16's first app command: opening a `ScreenApp` with its first state
+`oxceThrottleMouseMoveEvent`'s merged motion. For the first app command (branch 2, whose main menu is the first state): opening a `ScreenApp` with its first state
 (`Program` keeps its existing commands), the window icon (`CrossPlatform::setWindowIcon`) and the reference's caption,
 and `Options::save` at exit. With the options screens: saving `ScreenApp.Options` and the display's reset after an
 options change.
 
+## S14 — Input: the action map, Game::run's input and the cursor (2026-12-14)
+
+Done (ADR 0051): `LegacyKeyCodes` (Engine.Input), the fixed table between the reference's SDL 1.2 key codes and SDL3's
+(0, Backspace, Tab, Return, Escape, printable ASCII and Delete shared; the keypad, arrows, Insert to Page Down, F1 to F15,
+the locks, the modifiers, Clear, Pause, Mode, Compose, Help, Print, SysReq, Menu, Power and Undo moved to SDL3's scancode
+codes; the world keys, Break and Euro have none; `ToLegacy` writes a GUI key back as LSUPER), and `KeyBindings`
+(Engine.Widgets), every key option of the catalog as its SDL3 code (`Keys["keyOk"]`, `Is(action, id)`), a code the table
+lacks unbound and listed in `Untranslated` while the option keeps it. `ScreenApp` takes Game::run's input:
+`ApplyOptions` sets `ScreenContext.Keys`, notes each untranslated key option once in `KeyWarnings` and sets
+`ScreenContext.KeyboardOn` from `keyboardMode`; `BeginCycle` begins the compositor's and, after a new top was
+initialised, refreshes the mouse to it alone as a motion at the host's `SDL_GetMouseState` position, then hands out the
+events kept since the last stack change; `HandleInput` keeps every event after a stack change (the reference's break from
+its poll), and turns the rest into actions for `ScreenCompositor.Handle`: a key press held until the next event, SDL3's
+text event after it giving its `Unicode` (further code points, and a text without a key, as presses of `SDLK_UNKNOWN`),
+`FlushInput` at the end of the poll handing out a press with no text; a repeated press dropped with its text unless a
+focused text edit set `ScreenContext.KeyRepeat`; mouse events dropped while `ScreenCompositor.MouseActive` is off
+(Game::setMouseActive), setting the running state back, moving the `Cursor`, with SDL 1.2's button numbers (SDL3's X1 and
+X2 are 6 and 7; `LegacyButton`, `LegacyButtons`) and held mask (`ScreenContext.HeldButtons`, SDL_GetMouseState), each wheel
+notch a press and release of 4 or 5 (fractional steps added up); `oxceThrottleMouseMoveEvent`'s skipped motions with
+their delta added to the next (`InterfaceAction.DeltaX`/`DeltaY`); `pauseMode`'s `RunningState` (Game::run's
+`kbFocusRun` and `stateRun`) on focus and minimise events, `backgroundMute` through `BackgroundMute` for the audio
+branch; Ctrl+G toggling `captureMouse` (written back, `ScreenHostRequest.MouseCaptureChanged`, `MouseCaptured`), and in
+debug mode Alt+F8 (`SlowTickClock.CycleSlowSpeed`) and Ctrl+U (`ToggleDebugUi`), the keys still reaching the screens;
+`ScreenContext.Modifiers` (SDL_GetModState). `ScreenHostRequest` is a flags enum. `Cursor` (Cursor.cpp): the 9x13
+pointer in four shades and the tip pixel, moved by motions to the floor of the logical pointer; the compositor gives it
+the top's palette and cursor colour at its init (State::init), draws it over the frame (over the logical states of a
+legacy frame before the doubling) and exposes it as `ScreenContext.CursorPosition`; `ScreenState.CursorPosition`
+(getCursorX/Y) reads it and `ScreenState.Add` hooks every text list's, a combo box's included. `UiOptions` takes
+`mousewheelSpeed`, `changeValueByMouseWheel`, the drag scroll's time and pixel tolerances and the geoscape's and
+battlescape's drag-scroll buttons; `TextList.MousewheelSpeed` and `ChangeValueByMouseWheel` read them live.
+`SdlScreenHost` starts SDL3's text input always, hides the system cursor, grabs the mouse by `captureMouse` at start, on
+Ctrl+G and after a mode change, runs `ScreenApp.BeginCycle` with the mouse position while the stack is uninitialised,
+calls `FlushInput` after the poll, skips think and draw while paused, and waits 100 ms while slowed or paused.
+Tests: `ScreenInputTests`, `ScreenAppTests`, `ScreenCompositorTests` (the cursor over a legacy frame),
+`SdlEventTranslatorTests` (SDL3's maximise as a restore).
+Refusals (ADR 0049): `keyboardMode` 2 (`KEYBOARD_VIRTUAL`) and a `pauseMode` outside 0 to 3 throw
+`NotSupportedException` when the options are applied; a screen's `CursorPosition` without a compositor's cursor
+`NotSupportedException` (the S11b text list refusal now comes from there).
+`State::setModPalette` is `ScreenContext.ModPalette`: a state's standard or custom palette goes to the cursor at once.
+Left out: the screenshot key (Screen::handle's `keyScreenshot`, a PNG in the user folder) for branch 11 with the
+screenshots; Ctrl+N's notes for branch 10 (`NotesState`) and Ctrl+T's test screen for branch 11 (`TestState`); the drag scrolling itself, which
+the geoscape and battlescape states do with `UiOptions` and `ScreenContext.HeldButtons` (branches 3 and 7); the Engine's
+existing raw key comparisons, which each screen drops when it is rebuilt on the layer; the FPS counter (branch 11); the
+key binding screen (branch 2, `LegacyKeyCodes.ToLegacy`).
+
 ## Next
 
-1. **S14 to S16** as the plan's branch 1 table gives them. S14 sets `TextList.CursorPosition` from the game cursor
-   (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and `ChangeValueByMouseWheel` from the options, turns
-   `SdlScreenHost.Input`'s events (pointer positions already logical) into `InterfaceAction`s for
-   `ScreenCompositor.Handle`, and takes S13c's Game::run input parts (the loop's break on a stack change, `pauseMode`,
-   `backgroundMute`, the mouse-motion throttle). S16 adds the app command, the window icon and caption, and the save at exit.
+1. **S15 and S16** as the plan's branch 1 table gives them. S15 builds the screen harness (scripting actions through
+   `ScreenApp.HandleInput`/`BeginCycle`, `KeyBindings` for keys by option) and the screen inventory. S16 rebuilds the
+   battle's small screens. The app command opening a `ScreenApp` with its first state, the window icon and caption and
+   the save at exit go to branch 2 with the main menu; the screenshot key to branch 11.
+
+Left to build on from S14: `LegacyKeyCodes` (`ToSdl3`, `ToLegacy` for branch 2's key binding screen), `KeyBindings`
+(`ScreenContext.Keys`, `this[id]`, `Is`, `Untranslated`), `ScreenApp` (`BeginCycle`, `HandleInput`, `FlushInput`,
+`RunningState`, `BackgroundMute` for the audio branch, `MouseCaptured`, `KeyWarnings` for branch 2's app command to log), `ScreenCompositor`
+(`Cursor`, `MouseActive` for Game::setMouseActive), `ScreenContext` (`CursorPosition`, `HeldButtons`, `Modifiers`),
+`ScreenState.CursorPosition`, `InterfaceAction.DeltaX`/`DeltaY`, and `UiOptions`' wheel and drag-scroll options for
+branches 3 and 7. Open refusals (ADR 0049): `keyboardMode` 2 and a `pauseMode` outside 0 to 3 throw
+`NotSupportedException` when applied; a screen's `CursorPosition` without a compositor, `NotSupportedException`.
 
 Left to build on from S13c: `ScreenApp` (`Options`, `ApplyOptions`, `HandleInput`, `WindowSized`, `FrameDue`, `Focused`, `WindowMode`, `Placement`,
-`ToLogical`, `PointerPosition`), `SdlScreenHost` (`Input`, `ExitRequested`, `Ticks`) for S16's first app command, and
+`ToLogical`, `PointerPosition`), `SdlScreenHost` (`Input`, `ExitRequested`, `Ticks`) for branch 2's first app command, and
 `Display.Fit`. No new refusals.
 
 Left to build on from S13b: `LegacyScreenState` for the battlescape's, geoscape's and logistics' 640x400 screens,
@@ -803,7 +855,7 @@ Left to build on from S11b: `TextList` (`ScrollUp`, `ScrollDown`, `ScrollTo`, `S
 `ScrollBar`, `SetArrowColumn` with the `OnLeft`/`OnRightArrow` handlers, `LeftArrow`, `RightArrow`, `Selectable`,
 `SetBackground`, `SelectedRow`, `SetNoScrollArea`, Page Up and Down) and `ScrollBar`. Open refusals (ADR 0049): a
 selectable list without a background, a scroll bar without a list, and Page Up or Down on an overflowing list off a
-screen throw `InvalidOperationException`; with several scrollable lists before S14's `CursorPosition`, a scroll left
+screen throw `InvalidOperationException`; with several scrollable lists on a screen without a compositor's cursor (S14), a scroll left
 past the rows, and a row added before the arrow column, `NotSupportedException`.
 
 Left to build on from S11a: `TextList` (`SetColumns`, `AddRow` with a cell per column, `SetAlign`, `WordWrap`, `Dot`,

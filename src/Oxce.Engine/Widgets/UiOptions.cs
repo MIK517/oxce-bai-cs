@@ -24,10 +24,35 @@ public sealed class UiOptions
         OptionWritten?.Invoke("debugUi", DebugUi ? "true" : "false");
     }
 
-    /// <summary>Takes the options' values (<c>debugUi</c>) at start and after an options change.</summary>
+    /// <summary>Options::mousewheelSpeed: the rows a text list scrolls by a wheel notch.</summary>
+    public int MousewheelSpeed { get; set; } = 3;
+
+    /// <summary>Options::changeValueByMouseWheel: non-zero keeps a text list's wheel off its arrow columns.</summary>
+    public int ChangeValueByMouseWheel { get; set; }
+
+    /// <summary>Options::dragScrollTimeTolerance: the milliseconds a drag-scroll press may last and still be a click.</summary>
+    public int DragScrollTimeTolerance { get; set; } = 300;
+
+    /// <summary>Options::dragScrollPixelTolerance: the pixels a drag-scroll press may move and still be a click.</summary>
+    public int DragScrollPixelTolerance { get; set; } = 10;
+
+    /// <summary>Options::geoDragScrollButton and battleDragScrollButton: the mouse button that drag-scrolls each map.</summary>
+    public int GeoDragScrollButton { get; set; } = 2;
+
+    public int BattleDragScrollButton { get; set; }
+
+    /// <summary>
+    /// Takes the options' values (<c>debugUi</c>, the wheel's and the drag scroll's) at start and after an options change.
+    /// </summary>
     public void Apply(UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         DebugUi = options.GetBool("debugUi");
+        MousewheelSpeed = options.GetInt("mousewheelSpeed");
+        ChangeValueByMouseWheel = options.GetInt("changeValueByMouseWheel");
+        DragScrollTimeTolerance = options.GetInt("dragScrollTimeTolerance");
+        DragScrollPixelTolerance = options.GetInt("dragScrollPixelTolerance");
+        GeoDragScrollButton = options.GetInt("geoDragScrollButton");
+        BattleDragScrollButton = options.GetInt("battleDragScrollButton");
     }
 }

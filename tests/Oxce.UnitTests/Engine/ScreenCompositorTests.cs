@@ -386,6 +386,24 @@ public sealed class ScreenCompositorTests
     }
 
     [Fact]
+    public void TheCursorIsDoubledOverALegacyTopFrame()
+    {
+        var context = NewContext();
+        var stack = new ScreenCompositor(context);
+        stack.Push(new PaintingLegacyState(context));
+        stack.BeginCycle();
+        stack.Cursor.SetColor(10);
+        stack.Cursor.Draw();
+        stack.Cursor.Handle(InterfaceAction.MouseMotion(10, 5, 0));
+        var frame = stack.Draw();
+        Assert.True(stack.LegacyFrame);
+        var (x, y) = stack.LegacyOffset;
+        Assert.Equal((10, 10, 10, 10), (frame.GetPixel(x + 20, y + 10), frame.GetPixel(x + 21, y + 11), frame.GetPixel(x + 21, y + 10), frame.GetPixel(x + 20, y + 11)));
+        // Its transparent pixels let the legacy screen through.
+        Assert.Equal(3, frame.GetPixel(x + 20 + 16, y + 10));
+    }
+
+    [Fact]
     public void TheNearestColourTableTakesTheFirstClosestIndexAndIsRebuiltWhenAPaletteChanges()
     {
         var from = new Rgba32[IndexedPalette.ColorCount];

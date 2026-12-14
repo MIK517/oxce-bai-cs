@@ -98,4 +98,13 @@ public sealed class SdlEventTranslatorTests
         Assert.Equal(GameInputEventKind.QuitRequested, input.Kind);
         Assert.Equal(9u, input.WindowId);
     }
+
+    [Fact]
+    public void AMaximisedWindowIsNoLongerMinimised()
+    {
+        var source = new SdlEvent { Window = new SdlWindowEvent { Type = SdlNative.EventWindowMaximized, WindowId = 3 } };
+
+        Assert.True(SdlEventTranslator.TryTranslate(source, out var input));
+        Assert.Equal(GameInputEventKind.WindowRestored, input.Kind);
+    }
 }

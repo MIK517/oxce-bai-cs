@@ -6,12 +6,16 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Engine.Widgets;
 
 /// <summary>What the host does after <see cref="ScreenApp.HandleInput"/>.</summary>
+[Flags]
 public enum ScreenHostRequest
 {
-    None,
+    None = 0,
 
     /// <summary>The window mode changed (Alt+Enter): the host applies <see cref="ScreenApp.WindowMode"/>.</summary>
-    WindowModeChanged,
+    WindowModeChanged = 1,
+
+    /// <summary>Ctrl+G toggled <c>captureMouse</c>: the host grabs the mouse by <see cref="ScreenApp.MouseCaptured"/>.</summary>
+    MouseCaptureChanged = 2,
 }
 
 /// <summary>
@@ -32,10 +36,11 @@ public readonly record struct ScreenWindowMode(
 /// The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with
 /// its clock (Timer.cpp's <c>slowTick</c> on the host's ticks), the live interface options and the language, the
 /// <see cref="Display"/> from the user options and the <see cref="ScreenCompositor"/>. The host polls its events into
-/// <see cref="HandleInput"/> between the compositor's <c>BeginCycle</c> and <c>Think</c>, draws the compositor's frame at
-/// <see cref="Placement"/> and maps the mouse by <see cref="ToLogical"/>.
+/// <see cref="HandleInput"/> (and <see cref="FlushInput"/> after the poll) between the app's <see cref="BeginCycle"/> and
+/// the compositor's <c>Think</c>, which it skips while <see cref="RunningState"/> is paused, draws the compositor's frame
+/// at <see cref="Placement"/> and maps the mouse by <see cref="ToLogical"/>.
 /// </summary>
-public sealed class ScreenApp
+public sealed partial class ScreenApp
 {
     /// <summary>SDLK_RETURN, the same in SDL 1.2 and SDL3.</summary>
     public const uint ReturnKey = 0x0000000d;
@@ -64,6 +69,7 @@ public sealed class ScreenApp
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(options);
         _loadLanguage = loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage));
+        _ticks = ticks ?? throw new ArgumentNullException(nameof(ticks));
         Clock = new SlowTickClock(ticks);
         Context = new ScreenContext(content);
         Context.Clock = () => Clock.Now();
@@ -71,6 +77,7 @@ public sealed class ScreenApp
         Context.Ui.OptionWritten = (id, text) => Options = Options.With(id, text);
         Display = new Display(Context, DisplaySettings.FromOptions(options));
         Compositor = new ScreenCompositor(Context);
+        Context.KeyRepeat = on => _keyRepeat = on;
         (_windowedWidth, _windowedHeight) = (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
         ApplyOptions(options);
     }
@@ -88,14 +95,18 @@ public sealed class ScreenApp
     public ScreenCompositor Compositor { get; }
 
     /// <summary>
-    /// The options taken at start and after an options change (OptionsBaseState's OK): the interface options, and the
+    /// The options taken at start and after an options change (OptionsBaseState's OK): the interface options, the action
+    /// map of the key options (a code the table lacks noted once in <see cref="KeyWarnings"/>), the keyboard mode, and the
     /// language loaded again with its id written back to the <c>language</c> option, as Game::loadLanguages does.
+    /// <c>keyboardMode</c>'s <c>KEYBOARD_VIRTUAL</c> (2, the reference's on-screen keyboard) is refused
+    /// (<see cref="NotSupportedException"/>), as is a <c>pauseMode</c> past the reference's tables' 3.
     /// </summary>
     public void ApplyOptions(UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         Options = options;
         Context.Ui.Apply(options);
+        ApplyInputOptions(options);
         var language = _loadLanguage(options);
         Context.Language = language;
         Options = Options.With("language", language.Id);
@@ -140,7 +151,7 @@ public sealed class ScreenApp
         return ((x - offsetX) / 2, (y - offsetY) / 2);
     }
 
-    /// <summary>The last pointer position in logical coordinates, which S14 turns into actions.</summary>
+    /// <summary>The last pointer position in logical coordinates, the actions' and the cursor's.</summary>
     public (double X, double Y) PointerPosition { get; private set; }
 
     /// <summary>Whether the window has the input focus (SDL_APPINPUTFOCUS), which picks <c>FPS</c> or <c>FPSInactive</c>.</summary>
@@ -168,47 +179,6 @@ public sealed class ScreenApp
         Display.Settings = Display.Settings with { DisplayWidth = width, DisplayHeight = height };
         Display.ResetDisplay();
         if (!Display.Settings.Fullscreen) KeepWindowedSize();
-    }
-
-    /// <summary>
-    /// Game::run's window events and Screen::handle's Alt+Enter. A resize of a fullscreen window becomes the display's
-    /// size (<see cref="WindowSized"/>); in a window it is ignored without <c>allowResize</c>, as the reference does, and
-    /// with it (unless it is the display's size already: SDL3 sends no startup resize, so no first event is skipped)
-    /// resizes the display and the states and is written back. Alt+Enter, not repeated (SDL 1.2 repeats no key outside a
-    /// focused text edit), toggles <c>fullscreen</c>, written back, the windowed size coming back with the window, and
-    /// resets the display. Focus events keep <see cref="Focused"/>; pointer events their logical position in
-    /// <see cref="PointerPosition"/>.
-    /// </summary>
-    public ScreenHostRequest HandleInput(in GameInputEvent input)
-    {
-        switch (input.Kind)
-        {
-            case GameInputEventKind.WindowResized:
-                if (Display.Settings.Fullscreen) WindowSized(input.Width, input.Height);
-                else if (Display.Settings.AllowResize &&
-                         (input.Width, input.Height) != (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight))
-                {
-                    Display.Resize(input.Width, input.Height, Compositor.States);
-                    KeepWindowedSize();
-                }
-                return ScreenHostRequest.None;
-            case GameInputEventKind.KeyPressed when input.KeyCode == ReturnKey && !input.IsRepeat && (input.Modifiers & InputKeyModifiers.Alt) != 0:
-                var fullscreen = !Display.Settings.Fullscreen;
-                Display.Settings = fullscreen
-                    ? Display.Settings with { Fullscreen = true }
-                    : Display.Settings with { Fullscreen = false, DisplayWidth = _windowedWidth, DisplayHeight = _windowedHeight };
-                Options = Options.With("fullscreen", fullscreen ? "true" : "false");
-                Display.ResetDisplay();
-                return ScreenHostRequest.WindowModeChanged;
-            case GameInputEventKind.FocusGained or GameInputEventKind.FocusLost:
-                Focused = input.Kind == GameInputEventKind.FocusGained;
-                return ScreenHostRequest.None;
-            case GameInputEventKind.PointerMoved or GameInputEventKind.PointerPressed or GameInputEventKind.PointerReleased:
-                PointerPosition = ToLogical((int)input.X, (int)input.Y);
-                return ScreenHostRequest.None;
-            default:
-                return ScreenHostRequest.None;
-        }
     }
 
     private void KeepWindowedSize()

@@ -14,6 +14,8 @@ public sealed record SdlWindowOptions(string Title)
 
     public bool ExitOnEscape { get; init; } = true;
 
+    /// <summary>Starts SDL3's text input for <c>SdlIndexedWindowHost</c>; <c>SdlScreenHost</c> always starts it, as Game.cpp's
+    /// <c>SDL_EnableUNICODE(1)</c> does, and ignores this.</summary>
     public bool EnableTextInput { get; init; }
 
     public TimeSpan? MaximumRunTime { get; init; }

@@ -25,9 +25,24 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
 
     /// <summary>
     /// The game cursor's colour (Cursor's <c>_color</c>, 0 at start), which a new state starts from and
-    /// <see cref="ScreenState.Init"/> sets; the cursor itself is S13's.
+    /// <see cref="ScreenState.Init"/> sets; the compositor's <see cref="Cursor"/> takes it.
     /// </summary>
     public int CursorColor { get; set; }
+
+    /// <summary>The game cursor's position (State::getCursorX and getCursorY), which a <see cref="ScreenCompositor"/> sets.</summary>
+    public Func<(int X, int Y)>? CursorPosition { get; set; }
+
+    /// <summary>
+    /// The action map of the key options (ADR 0051), which the app sets from the options; a screen hooks a key by its
+    /// option (<c>Keys["keyOk"]</c>).
+    /// </summary>
+    public KeyBindings Keys { get; set; } = KeyBindings.Defaults;
+
+    /// <summary>SDL_GetMouseState's buttons, one bit per SDL 1.2 button (<see cref="InterfaceAction.ButtonMask"/>), which the app keeps.</summary>
+    public uint HeldButtons { get; set; }
+
+    /// <summary>SDL_GetModState: the modifiers of the last key event, which the app keeps.</summary>
+    public Input.InputKeyModifiers Modifiers { get; set; }
 
     /// <summary>
     /// The reference's <c>slowTick</c> in milliseconds, which the widgets' timers (a window's popup) read; the system's
@@ -65,6 +80,12 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// created; nothing receives the palette without one.
     /// </summary>
     public Action<IndexedPalette>? ScreenPalette { get; set; }
+
+    /// <summary>
+    /// State::setModPalette: the cursor takes a state's palette and is drawn again whenever the state sets one (its
+    /// standard or custom palette, at init or later, top or not). The <see cref="ScreenCompositor"/> sets it.
+    /// </summary>
+    public Action<IndexedPalette>? ModPalette { get; set; }
 
     /// <summary>
     /// The live interface options every text reads at draw time (<c>Options::debugUi</c>), handed down
@@ -183,6 +204,13 @@ public abstract class ScreenState
     /// <summary>State::trAlt: <paramref name="id"/> with <c>_</c><paramref name="alt"/> for an alternative above 0.</summary>
     public LocalizedText TrAlt(string id, int alt) => RequireLanguage().GetString(alt > 0 ? $"{id}_{alt}" : id);
 
+    /// <summary>
+    /// State::getCursorX and getCursorY: the game cursor's position, the compositor's <see cref="Cursor"/>. A context
+    /// without a compositor has no cursor: <see cref="NotSupportedException"/>.
+    /// </summary>
+    public (int X, int Y) CursorPosition() => (Context.CursorPosition
+        ?? throw new NotSupportedException("The game cursor is the compositor's; this screen's context has none."))();
+
     /// <summary>State::setModal.</summary>
     public void SetModal(InteractiveSurface? surface) => Modal = surface;
 
@@ -201,6 +229,7 @@ public abstract class ScreenState
             textList.Up.Clock = () => Context.Clock();
             textList.Down.Clock = () => Context.Clock();
             textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
+            textList.CursorPosition = CursorPosition;
         }
         HookInnerWidgets(surface);
         _surfaces.Add(surface);
@@ -219,6 +248,7 @@ public abstract class ScreenState
             comboBox.List.Up.Clock = () => Context.Clock();
             comboBox.List.Down.Clock = () => Context.Clock();
             comboBox.List.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
+            comboBox.List.CursorPosition = CursorPosition;
         }
         if (surface is Slider slider) slider.Button.PressSound = () => Context.ButtonPressSound?.Invoke();
     }
@@ -265,6 +295,7 @@ public abstract class ScreenState
             textList.Up.Clock = () => Context.Clock();
             textList.Down.Clock = () => Context.Clock();
             textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
+            textList.CursorPosition = CursorPosition;
         }
         HookInnerWidgets(surface);
         _surfaces.Add(surface);
@@ -339,6 +370,7 @@ public abstract class ScreenState
                     $"Background palette block {backgroundBlock} is outside '{RuntimePalettes.BackgroundPalettes}' of {colors.Length} colours.");
             SetStatePalette(colors.AsSpan(offset, BackgroundPaletteColors), BackgroundPalettePosition);
         }
+        Context.ModPalette?.Invoke(Palette);
     }
 
     /// <summary>State::setCustomPalette: all 256 colours and the cursor colour.</summary>
@@ -348,6 +380,7 @@ public abstract class ScreenState
             throw new ArgumentException($"A custom palette has {IndexedPalette.ColorCount} colours.", nameof(colors));
         SetStatePalette(colors, 0);
         CursorColor = cursorColor;
+        Context.ModPalette?.Invoke(Palette);
     }
 
     /// <summary>State::centerAllSurfaces: moves a 320x200 layout to the middle of the base resolution.</summary>

@@ -20,6 +20,7 @@ internal static partial class SdlNative
     internal const uint EventQuit = 0x100;
     internal const uint EventWindowResized = 0x206;
     internal const uint EventWindowMinimized = 0x209;
+    internal const uint EventWindowMaximized = 0x20a;
     internal const uint EventWindowRestored = 0x20b;
     internal const uint EventWindowFocusGained = 0x20e;
     internal const uint EventWindowFocusLost = 0x20f;
@@ -120,6 +121,17 @@ internal static partial class SdlNative
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_StopTextInput(IntPtr window);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_HideCursor();
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowMouseGrab(IntPtr window, [MarshalAs(UnmanagedType.I1)] bool grabbed);
+
+    [LibraryImport(LibraryName)]
+    internal static partial uint SDL_GetMouseState(out float x, out float y);
 
     [LibraryImport(LibraryName)]
     internal static partial IntPtr SDL_CreateTexture(

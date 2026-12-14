@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 78 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 82 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 136 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 137 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -132,7 +132,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 78 files.
+`src/Oxce.Engine` - 82 files.
 
 ### `Oxce.Engine`
 
@@ -243,6 +243,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GameInputEvent` (record struct) [GameInputEvent.cs](../src/Oxce.Engine/Input/GameInputEvent.cs)
 - `MappedPointerPosition` (record struct) [InputCoordinateMapper.cs](../src/Oxce.Engine/Input/InputCoordinateMapper.cs)
 - `InputCoordinateMapper` (class) [InputCoordinateMapper.cs](../src/Oxce.Engine/Input/InputCoordinateMapper.cs)
+- `LegacyKeyCodes` (class) [LegacyKeyCodes.cs](../src/Oxce.Engine/Input/LegacyKeyCodes.cs) - ADR 0051's fixed table between the reference's SDL 1.2 key codes (`SDLKey`, as `options.cfg` stores the key options) and SDL3's key codes...
 
 ### `Oxce.Engine.Timing`
 
@@ -260,6 +261,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InversionType` (enum) [BattlescapeButton.cs](../src/Oxce.Engine/Widgets/BattlescapeButton.cs) - InversionType (BattlescapeButton.h): when a button outside a group shows its pressed image.
 - `BattlescapeButton` (class) [BattlescapeButton.cs](../src/Oxce.Engine/Widgets/BattlescapeButton.cs) - The reference's `BattlescapeButton` (BattlescapeButton.cpp): a button cut from its parent's image by `State::add`, blitting a pressed cop...
 - `ComboBox` (class) [ComboBox.cs](../src/Oxce.Engine/Widgets/ComboBox.cs) - The reference's `ComboBox` (ComboBox.cpp): a `TextButton` with a drawn arrow that opens a thin-bordered `Window` holding a selectable, ce...
+- `Cursor` (class) [Cursor.cs](../src/Oxce.Engine/Widgets/Cursor.cs) - The reference's game cursor (Cursor.cpp): a 9x13 pointer drawn over the frame in four shades from its base colour, moved to the logical p...
 - `DisplayScaleType` (enum) [Display.cs](../src/Oxce.Engine/Widgets/Display.cs) - Options.h's `ScaleType`: the `geoscapeScale` and `battlescapeScale` option values.
 - `DisplaySettings` (record) [Display.cs](../src/Oxce.Engine/Widgets/Display.cs) - The display options `Screen` reads (Options.cpp), taken from the user options.
 - `Display` (class) [Display.cs](../src/Oxce.Engine/Widgets/Display.cs) - The reference's `Screen` without its SDL surfaces: the base resolution (`Options::baseXResolution` and `baseYResolution`, which `ScreenCo...
@@ -269,9 +271,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InteractiveSurface` (class) [InteractiveSurface.cs](../src/Oxce.Engine/Widgets/InteractiveSurface.cs) - The reference's `InteractiveSurface` (InteractiveSurface.cpp): a surface that turns a screen's actions into presses, releases, clicks, ho...
 - `InterfaceActionKind` (enum) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The SDL events `InteractiveSurface::handle` tells apart.
 - `InterfaceAction` (class) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The reference's `Action` (Action.cpp) in logical coordinates: one input event as the surfaces of a screen see it.
+- `KeyBindings` (class) [KeyBindings.cs](../src/Oxce.Engine/Widgets/KeyBindings.cs) - ADR 0051's action map: every key option of the user options (`keyOk`, `keyCancel`, `keyBattleEndTurn` …) as the SDL3 key code the host's...
 - `LegacyScreenState` (class) [LegacyScreenState.cs](../src/Oxce.Engine/Widgets/LegacyScreenState.cs) - ADR 0049's transition: a 640x400 battlescape, geoscape or logistics screen kept until its branch rebuilds it on the layer.
 - `NumberText` (class) [NumberText.cs](../src/Oxce.Engine/Widgets/NumberText.cs) - The reference's `NumberText` (NumberText.cpp): an unsigned number in built-in 3x5 digits, optionally with a shaded border, offset to the...
 - `ProgressBar` (class) [ProgressBar.cs](../src/Oxce.Engine/Widgets/ProgressBar.cs) - The reference's `ProgressBar` (ProgressBar.cpp): a border around a transparent inside filled from the left by its value as a percentage o...
+- `ScreenRunningState` (enum) [ScreenApp.Input.cs](../src/Oxce.Engine/Widgets/ScreenApp.Input.cs) - Game::run's application state: how the loop runs while the window is minimised or without the focus.
+- `ScreenApp` (class) [ScreenApp.Input.cs](../src/Oxce.Engine/Widgets/ScreenApp.Input.cs) - Game::run's input (ADR 0051): the host's events turned into the actions the screens are handed.
 - `ScreenHostRequest` (enum) [ScreenApp.cs](../src/Oxce.Engine/Widgets/ScreenApp.cs) - What the host does after `ScreenApp.HandleInput`.
 - `ScreenWindowMode` (record struct) [ScreenApp.cs](../src/Oxce.Engine/Widgets/ScreenApp.cs) - The window the host opens or changes to (Screen::makeVideoFlags): fullscreen, borderless, resizable by `allowResize`, the display's size,...
 - `ScreenApp` (class) [ScreenApp.cs](../src/Oxce.Engine/Widgets/ScreenApp.cs) - The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with its clock (Timer.cpp'...
@@ -2079,7 +2084,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 136 files.
+`tests/Oxce.UnitTests` - 137 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2099,7 +2104,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>135 test classes</summary>
+<details><summary>136 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2122,6 +2127,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
 - `ScreenAppTests` ([ScreenAppTests.cs](../tests/Oxce.UnitTests/Engine/ScreenAppTests.cs))
 - `ScreenCompositorTests` ([ScreenCompositorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenCompositorTests.cs))
+- `ScreenInputTests` ([ScreenInputTests.cs](../tests/Oxce.UnitTests/Engine/ScreenInputTests.cs))
 - `ScreenNavigatorTests` ([ScreenNavigatorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenNavigatorTests.cs))
 - `ScreenStateTests` ([ScreenStateTests.cs](../tests/Oxce.UnitTests/Engine/ScreenStateTests.cs))
 - `ScriptedLoopClientTests` ([ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs))

@@ -137,7 +137,10 @@ internal static class SdlEventTranslator
                 return true;
             case SdlNative.EventWindowMinimized:
                 return TranslateWindowSimple(source, GameInputEventKind.WindowMinimized, out input);
+            // SDL3 may report leaving the minimised state as a maximise without a restore; either way the
+            // window is no longer minimised, as SDL_GetAppState would tell the reference.
             case SdlNative.EventWindowRestored:
+            case SdlNative.EventWindowMaximized:
                 return TranslateWindowSimple(source, GameInputEventKind.WindowRestored, out input);
             case SdlNative.EventWindowFocusGained:
                 return TranslateWindowSimple(source, GameInputEventKind.FocusGained, out input);

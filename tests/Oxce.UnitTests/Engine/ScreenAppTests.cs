@@ -101,6 +101,7 @@ public sealed class ScreenAppTests
         var app = NewApp(UserOptions.Defaults.With("allowResize", "true"));
         var state = new CountingState(app.Context);
         app.Compositor.Push(state);
+        app.BeginCycle();
         Assert.Equal(ScreenHostRequest.WindowModeChanged, app.HandleInput(Key(ScreenApp.ReturnKey, InputKeyModifiers.LeftAlt)));
         app.HandleInput(GameInputEvent.Resize(0, 1, 1920, 1080));
         Assert.Equal((1920, 1080), (app.Display.Settings.DisplayWidth, app.Display.Settings.DisplayHeight));

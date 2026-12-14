@@ -35,13 +35,18 @@ public sealed class InterfaceAction
 
     public InputKeyModifiers Modifiers { get; private init; }
 
-    /// <summary>The key's character as UTF-32 (SDL 1.2's <c>keysym.unicode</c>); 0 for none. S14 fills it from text input.</summary>
+    /// <summary>The key's character as UTF-32 (SDL 1.2's <c>keysym.unicode</c>); 0 for none. The app fills it from SDL3's text input.</summary>
     public int Unicode { get; private init; }
 
     /// <summary>The pointer in logical coordinates; -1 for an action without one.</summary>
     public double PointerX { get; private init; } = -1;
 
     public double PointerY { get; private init; } = -1;
+
+    /// <summary>A mouse motion's <c>xrel</c> and <c>yrel</c>, in window pixels as SDL gives them.</summary>
+    public double DeltaX { get; private init; }
+
+    public double DeltaY { get; private init; }
 
     /// <summary>Action::getSender: the last surface that handled the action.</summary>
     public InteractiveSurface? Sender { get; internal set; }
@@ -69,8 +74,9 @@ public sealed class InterfaceAction
             HeldButtons = heldButtons,
         };
 
-    public static InterfaceAction MouseMotion(double x, double y, uint heldButtons = 0) =>
-        new(InterfaceActionKind.MouseMotion) { PointerX = x, PointerY = y, HeldButtons = heldButtons };
+    /// <param name="deltaX">The motion's <c>xrel</c> in window pixels, with the motions a throttle skipped added.</param>
+    public static InterfaceAction MouseMotion(double x, double y, uint heldButtons = 0, double deltaX = 0, double deltaY = 0) =>
+        new(InterfaceActionKind.MouseMotion) { PointerX = x, PointerY = y, HeldButtons = heldButtons, DeltaX = deltaX, DeltaY = deltaY };
 
     /// <param name="unicode">
     /// 0 or a Unicode scalar value; a surrogate or a value past U+10FFFF, which SDL3's text input never gives, throws
