@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Oxce.Core.Diagnostics;
+using Oxce.Core.Options;
 using Oxce.Mods.Files;
 using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.Presentation;
@@ -53,7 +54,57 @@ public sealed class RuntimePresentationContent
     public int RefusedRules { get; }
 
     public string FontName { get; }
+
+    /// <summary>The <c>extraStrings</c> rules by language.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Strings { get; }
+
+    /// <summary>
+    /// Game::loadLanguages: the language of the <c>language</c> and <c>wordwrap</c> options from the virtual files and
+    /// <see cref="Strings"/>; the caller writes <see cref="RuntimeLanguage.Id"/> back to the <c>language</c> option.
+    /// </summary>
+    /// <param name="systemLocale">The system's locale name, read when the <c>language</c> option is empty.</param>
+    public RuntimeLanguage LoadLanguage(UserOptions options, string systemLocale)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return RuntimeLanguage.Load(options.GetString("language"), options.GetInt("wordwrap"), systemLocale, ReadSlice,
+            LanguageFileExists, Strings);
+    }
+
+    // FileMap::fileExists: a path the catalog cannot look up (a ':' or a '..' segment from a hand-edited option) is
+    // a miss, as the reference's lower-casing lookup finds no such file.
+    private bool LanguageFileExists(string path)
+    {
+        try
+        {
+            return _files is not null && _files.TryGet(path, out var entry) && entry is not null;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private IReadOnlyList<byte[]?> ReadSlice(string path)
+    {
+        if (_files is null) return [];
+        IReadOnlyList<VirtualFileEntry?> slice;
+        try
+        {
+            slice = _files.GetSlice(path);
+        }
+        catch (ArgumentException)
+        {
+            return [];
+        }
+        return slice.Select(static entry =>
+        {
+            if (entry is null) return null;
+            using var input = entry.OpenRead();
+            using var buffer = new MemoryStream();
+            input.CopyTo(buffer);
+            return buffer.ToArray();
+        }).ToArray();
+    }
 
     /// <summary>The <c>interfaces</c> rules by ID.</summary>
     public FrozenDictionary<string, RuntimeInterface> Interfaces { get; }

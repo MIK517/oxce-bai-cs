@@ -17,7 +17,7 @@ session rules.
 | S3 the geoscape as a session client | Implemented (2026-12-14), awaiting audit |
 | S4 the presentation projection: interfaces and palettes | Implemented (2026-12-14), awaiting audit |
 | S5 the presentation projection: fonts, backgrounds, cursor | Implemented (2026-12-14), awaiting audit |
-| S6 the language service | Not started |
+| S6 the language service | Implemented (2026-12-14), awaiting audit |
 | S7 the Engine's strings to keys | Not started |
 | S8 the surface tree and the screen base | Not started |
 | S9 widgets 1 | Not started |
@@ -302,15 +302,57 @@ throw without `PALETTES.DAT`); `InstallationContentLoaderTests.PresentationInter
 with the constants, the mana-dependent `BACK06.SCR` and `TEXTURE.DAT` through the cache restore;
 `NamespaceLayeringTests`.
 
+## S6 — The language service (2026-12-14)
+
+Reference: `src/Engine/Language.cpp` (the constructor's names, CJK and direction tables and the `wordwrap` option,
+`fileNameToId`, `getList`, `loadFile`, `loadRule`, `loadString`, the three `getString`s), `Game.cpp` (`loadLanguages`),
+`LanguagePlurality.cpp`, `LocalizedText.h` (`arg`), `Unicode.h` and `Unicode.cpp` (the tokens, `isLinebreak`, `isSpace`,
+`isSeparator`, `isPrintable`, `convUtf8ToUtf32`, `replace`, `formatNumber`, `formatFunding`, `formatPercentage`).
+
+**`Oxce.Core.Text`.** `UnicodeText` holds the tokens (`ColorFlip`, `SmallLine`, `CustomFormat`, the non-breaking space),
+the code point checks `Text` uses, `ConvUtf8ToUtf32` decoding as the reference does without validation (`ToCodePoints`
+for a string), `Replace` (the search resuming after each replacement) and the number formats: thousands split by
+non-breaking spaces, a one-byte currency symbol leading and a longer one (in UTF-8 bytes) trailing, the minus first;
+`FormatFunding` takes the symbol, which S9's caller reads from `PresentationConstants.CurrencySymbol`.
+`LanguagePlurality.GetSuffix` is the reference's table (English's rules for any other language). `LocalizedText.Arg`
+replaces `{0}`, then `{1}`, ..., moving on also when a marker is absent (the non-const `arg` every call site takes).
+
+**`RuntimeLanguage`** (`Oxce.Mods.Rulesets.Runtime`). `Resolve` is `loadLanguages`' choice: the option when its file
+exists, else en-US; an empty option tries the system locale, then its language part, each only when supported and
+present. `Load` reads the five folders' en-US and chosen-language files in lockstep per mod layer
+(`VirtualFileCatalog.GetSlice`), each file's first entry's map when it is one, an empty value skipped, a map's entries
+the `_<form>` keys, the tokens replaced; then the `extraStrings` rules, en-US's and the chosen language's, an empty value
+kept. `GetString` returns the ID when it is empty or missing, a key known only in plural form as the language's form of
+`uint.MaxValue` (`_many` in ru, uk and pl, `_other` elsewhere) with `{N}` left in place; the quantity lookup tries `_zero` for 0, the language's suffix, then `_other`, and puts the number
+for `{N}`; the gender lookup appends `_MALE` or `_FEMALE`. `Wrapping` follows `wordwrap` (auto: letters for the CJK
+languages; another value is kept as the reference keeps it, and S9's `Text` wraps by neither rule for it), `Direction` is always left to right (the reference's RTL list is empty). `GetList` is the language list of
+the options screen; its caller passes the first layer's `Language` listing (`getVFolderContents("Language", 0)`).
+A `language` option the catalog cannot look up (a `:` or a `..` segment) is a missing file, so en-US loads. `RuntimePresentationContent.LoadLanguage(UserOptions, systemLocale)` composes it from the content's
+files and `Strings`; the caller writes `Id` back to the `language` option, as the reference does.
+
+Left out: the reference's once-per-ID log warnings for a missing key and for a plural key read as singular (no
+behaviour; S7's key move may want them as diagnostics), `toHtml` (a debug export), `LocalizedText`'s const `arg`
+(no call site takes it), `Unicode::convUtf32ToUtf8` (S12's `TextEdit` needs it), and the reference's raw-byte strings:
+language files are decoded to UTF-16 first, so invalid UTF-8 becomes U+FFFD rather than the reference's
+`convUtf8ToUtf32` reading (as `RuntimeFonts` does). `FormatNumber(long.MinValue)`, undefined in the reference, prints
+its own minus sign after the leading one; `GetString` with an empty ID and a quantity looks the suffixed keys up as the
+reference's release build does. Tests: `RuntimeLanguageTests` (lockstep order, fallbacks, plural forms per
+language, wrapping, the list, arguments, the Unicode helpers, the projection's `LoadLanguage`).
+
 ## Next
 
-1. **S6** — the language service: string lookup with the reference's fallback, the `{NEWLINE}`, `{SMALLLINE}` and
-   `{ALT}` tokens, arguments, plurality per language (`LanguagePlurality`), the Unicode helpers `Text` needs; the
-   language option.
-2. **S7 to S16** as the plan's branch 1 table gives them.
+1. **S7** — the Engine's literal English strings (52 in nine files, `BattleReplay`'s 24 lines) moved to keys, port-only
+   ones to a port-owned English table.
+2. **S8 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S6: `RuntimePresentationContent.LoadLanguage` and `RuntimeLanguage` (`GetString` with its
+quantity and gender forms, `Wrapping`, `Direction`, `GetList`), `LocalizedText.Arg`, and `Oxce.Core.Text.UnicodeText`
+(the tokens and checks for S9's `Text`, `FormatFunding` with `PresentationConstants.CurrencySymbol`). No caller loads a
+language yet: the app's composition (S13) loads it at start and again when the options change. Open from S6: the
+reference's missing-key warnings are not reported.
 
 Left to build on from S5: `RuntimePresentationContent.Constants` (`PresentationConstants`: the cursor colours for S14's
-cursor, `ButtonPress` and `WindowPopup` for S9 and S10, `CurrencySymbol` for S6's funding format), `GetFont`
+cursor, `ButtonPress` and `WindowPopup` for S9 and S10, `CurrencySymbol` for S9's caller of S6's `FormatFunding`), `GetFont`
 (`RuntimeFont` with `GetChar` and `GetCharSize` for S9's `Text`), `GetSurface` (`RuntimeImage`, the window backgrounds
 S8 and S9 draw) and `GetSurfaceSet` for the globe's sets. A sound's `RuleIndexReference` still needs the mod offset where
 sounds play. Open refusals from S5: the battlescape surfaces and sets (branch 3), the geoscape's and basescape's sets
