@@ -40,7 +40,12 @@ touch buttons: their `touchComponentsAdd` elements are not read (ADR 0051).
 **Content.** `RuntimePresentationContent` projects what the screens read: interfaces, palettes (the game's, custom
 palettes, background palettes), fonts (big, small, the geoscape's, per language), window backgrounds, the cursor, and
 the `Mod.cpp` presentation keys the loaders now defer. Families are linked by per-family registration, not by growing
-`RuntimeRuleLinker.Link` (ST8).
+`RuntimeRuleLinker.Link` (ST8). A rule the reference cannot load as written is refused with an error diagnostic
+(`OXCE-MOD-0032`) and skipped whole, which keeps the content from linking: a custom palette colour outside its palette
+(the reference writes past the array, undefined behaviour), a JASC file on a palette of fewer than 256 colours (the
+same) and a missing JASC file (the reference throws). A missing `GEODATA/PALETTES.DAT` or `BACKPALS.DAT`, which the
+reference refuses while loading, does not stop the build, since rule-only builds and fixture mods carry no game data:
+asking for one of those palettes throws the reference's file-map message instead.
 
 **Language.** A language service looks strings up with the reference's fallback, keeps `{NEWLINE}`, `{SMALLLINE}`
 and `{ALT}` as `Language.cpp` turns them into tokens for `Text`, formats arguments and plurality per language

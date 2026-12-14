@@ -19,7 +19,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 105 | Core, Formats, Scripting |
+| [Oxce.Mods](#oxcemods) | 107 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 123 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 124 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -926,7 +926,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 105 files.
+`src/Oxce.Mods` - 107 files.
 
 ### `Oxce.Mods`
 
@@ -1236,6 +1236,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeGlobe` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs)
 - `RuntimeGlobePolyline` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs)
 - `RuntimeGlobeColors` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs) - Globe palette indices.
+- `RuntimeInterfaceElement` (record) [RuntimeInterfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeInterfaces.cs) - One element of an interface rule (RuleInterface.h `Element`).
+- `RuntimeInterface` (class) [RuntimeInterfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeInterfaces.cs) - An `interfaces` rule as the screens read it (RuleInterface.cpp).
 - `RuntimeItemAction` (record) [RuntimeItemCombat.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemCombat.cs) - RuleItemAction as the battle reads it (`getConfigAimed` and the others): the action's range, the shots it fires and the ammunition each s...
 - `RuntimeItemCombat` (record) [RuntimeItemCombat.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemCombat.cs) - The combat fields of an item rule (`RuleItem`), starting with its four action configurations.
 - `RuntimeItemDamageRule` (record) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs) - The projection of a `RuleDamageType` (`RuleDamageType.cpp`, the predefined types of `Mod::Mod` and an item's `damageType`, `blastRadius`...
@@ -1253,7 +1255,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `VerticalLevelType` (enum) [RuntimeMapScripts.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeMapScripts.cs) - VerticalLevelType.
 - `RuntimeVerticalLevel` (record) [RuntimeMapScripts.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeMapScripts.cs) - VerticalLevel as `VerticalLevel::load` leaves it: type (an unknown type loads as middle), groups or blocks (reading "blocks" clears the g...
 - `RuntimeTunnelData` (record) [RuntimeMapScripts.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeMapScripts.cs) - MapScript `tunnelData`: the level to drill on and the MCD replacements by part (westWall, northWall, corner, floor) as data set and entry...
-- `RuntimePresentationContent` (class) [RuntimePresentationContent.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimePresentationContent.cs)
+- `RuntimePalette` (class) [RuntimePalettes.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimePalettes.cs) - A named palette as `Mod::_palettes` holds it (Palette.cpp): its colour count is the file's.
+- `RuntimePalettes` (class) [RuntimePalettes.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimePalettes.cs) - The palettes the screens read, built as the reference builds `Mod::_palettes`: the game's from `GEODATA/PALETTES.DAT` and `BACKPALS.DAT`...
+- `RuntimePresentationContent` (class) [RuntimePresentationContent.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimePresentationContent.cs) - What the screens read of the presentation rules (ADR 0049).
 - `RuntimeRuleCompatibilityEntry` (record) [RuntimeRuleCatalog.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeRuleCatalog.cs)
 - `RuntimeRuleCompatibilitySidecar` (class) [RuntimeRuleCatalog.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeRuleCatalog.cs)
 - `RuntimeRuleCatalog` (class) [RuntimeRuleCatalog.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeRuleCatalog.cs)
@@ -2009,7 +2013,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 123 files.
+`tests/Oxce.UnitTests` - 124 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2029,7 +2033,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>122 test classes</summary>
+<details><summary>123 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2130,6 +2134,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RulesetComposerTests` ([RulesetComposerTests.cs](../tests/Oxce.UnitTests/Mods/RulesetComposerTests.cs))
 - `RuntimeGlobeProjectionTests` ([RuntimeGlobeProjectionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeGlobeProjectionTests.cs))
 - `RuntimeItemDamageRuleTests` ([RuntimeItemDamageRuleTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeItemDamageRuleTests.cs))
+- `RuntimePresentationContentTests` ([RuntimePresentationContentTests.cs](../tests/Oxce.UnitTests/Mods/RuntimePresentationContentTests.cs))
 - `RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))
 - `RuntimeStartingConditionTests` ([RuntimeStartingConditionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeStartingConditionTests.cs))
 - `RuntimeTerrainCriterionTests` ([RuntimeTerrainCriterionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeTerrainCriterionTests.cs))

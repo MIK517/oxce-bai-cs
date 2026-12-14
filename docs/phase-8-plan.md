@@ -184,7 +184,7 @@ branch 11's), `src/Mod/RuleInterface.cpp`, `Mod.cpp` (fonts, palettes, interface
 | S2 | ADR 0053, the port: `ISessionPort` (execute, submit with a pending result, clock view, one event stream), `GetQuery` as an allow-list, the battle and logistics clients on it (no downcast to `SessionHandle`); the layering test extended to `Oxce.Mods` and `Oxce.Savegames` |
 | S3 | ADR 0053, the geoscape: a session client polling the revision, reading the clock view, never building its own session; the app composes the session; the last downcast to `SessionHandle` (`CampaignUiSession.Handle`, which S2 left for the geoscape's notices, pump and clock) removed, the notices and the pump moved to the port or the app's composition |
 | S4 | The presentation projection, part 1: interfaces (elements with position, size, colours, border) and palettes (game, custom, background), with per-family link registration (ST8) |
-| S5 | The presentation projection, part 2: fonts (big, small, the geoscape's, per language), window backgrounds, the cursor; the presentation keys of `Mod.cpp` read instead of deferred (ST5) |
+| S5 | The presentation projection, part 2: fonts (big, small, the geoscape's, per language), window backgrounds, the cursor; the presentation keys of `Mod.cpp` read instead of deferred (ST5); `GeoscapeAssets` reading `PAL_GEOSCAPE` and its images from the projection, the layering test's `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries dropped |
 | S6 | The language service: string lookup with the reference's fallback, the `{NEWLINE}`, `{SMALLLINE}` and `{ALT}` tokens, arguments, plurality per language (`LanguagePlurality`), the Unicode helpers `Text` needs; the language option |
 | S7 | The Engine's literal English strings (52 in nine files, `BattleReplay`'s 24 lines) moved to keys, port-only ones to a port-owned English table |
 | S8 | The surface tree in logical coordinates (`Surface`, `InteractiveSurface`: what the widgets use) and the screen base: `add` applying interface rules, centring, the battlescape theme, the state palettes |
@@ -224,7 +224,7 @@ Reference: `src/Battlescape/` `Map`, `Camera`, `UnitSprite`, `ItemSprite`, `Proj
 animation states (`UnitWalkBState`, `ProjectileFlyBState`, `ExplosionBState`, `MeleeAttackBState`, `PsiAttackBState`,
 `UnitDieBState`, `UnitFallBState`, `UnitTurnBState`, `UnitPanicBState`), `InfoboxOKState`; the presentation scripts
 (`recolorUnitSprite`, `selectUnitSprite`, `recolorItemSprite`, `selectItemSprite`, `selectMoveSoundUnit`,
-`vaporParticle*`). ADR 0050: the map and item events, presentation payloads, the client presentation model and
+`vaporParticle*`), the transparency tables `Mod::loadExtraResources` builds from the battlescape palettes. ADR 0050: the map and item events, presentation payloads, the client presentation model and
 sequencer, the battle sprite service; sound cues recorded for branch 5. Also the hand-off rows owned by 3.
 
 ### Branch 4 — Battle screens and inventory

@@ -15,7 +15,7 @@ session rules.
 | S1 forecast budgets as marks | Implemented (2026-12-13), awaiting audit |
 | S2 the session port | Implemented (2026-12-14), awaiting audit |
 | S3 the geoscape as a session client | Implemented (2026-12-14), awaiting audit |
-| S4 the presentation projection: interfaces and palettes | Not started |
+| S4 the presentation projection: interfaces and palettes | Implemented (2026-12-14), awaiting audit |
 | S5 the presentation projection: fonts, backgrounds, cursor | Not started |
 | S6 the language service | Not started |
 | S7 the Engine's strings to keys | Not started |
@@ -140,7 +140,7 @@ the one event stream; the feed attached as a session's `ISessionClient` stays fo
 The geoscape's own session over a bare campaign sets `Port` with `Handle`, so the two cannot disagree.
 
 **Layering.** `NamespaceLayeringTests` checks `Oxce.Engine` against `Oxce.Mods` by an allow-list of 34 types (the linked
-runtime rules, the mission zones, and the resolved resources the geoscape's images load from, which S4 and S5 replace)
+runtime rules, the mission zones, and the resolved resources the geoscape's images load from, which S5 replaces)
 and forbids `Oxce.Savegames`; a listed type no Engine type names fails `TheEngineModsListIsStillUsed`. The contracts' allowed
 campaign types gain `ICampaignQueryProvider` and `CampaignTime` (the port's). `SessionDataContractTests` walks every
 command and event type of `Oxce.Gameplay` through its records, value types and read-only lists and finds no delegate,
@@ -188,21 +188,74 @@ the revision poll), `TheHostsClockStepsDoNotMoveTheRevisionSoAStepSplitAcrossFra
 `ALoadWithoutASessionPortIsRefusedAndTheRunningSessionKeepsItsCover`, `HostLocalAttachesTheGivenPlayer` and
 `AGeoscapeWithoutASessionPortIsRefused`; the geoscape's compatibility classes run over composed sessions.
 
+## S4 — The presentation projection: interfaces and palettes (2026-12-14)
+
+Reference: `src/Mod/RuleInterface.cpp` (`getElementOptional`, `getElement`, `getBackgroundImage`), `Mod.cpp`
+(`loadVanillaResources`' palettes, `loadBattlescapeResources`' TFTD palettes, `loadExtraResources`' custom palettes and
+backups, `getRule`'s missing-rule message), `Palette.cpp` (`loadDat`, `initBlack`, `setColors`, `setColor`, `copyFrom`).
+
+**Per-family registration (ST8).** `RuntimePresentationContent` is built from the presentation catalog and the virtual
+files at both of its construction sites (a content build and a cache restore). Each family links through an
+`IPresentationFamilyLink` listed in `PresentationFamilyLinks.Registered` and writes its own slot of a link target;
+`RuntimeRuleLinker.Link` is not touched. A family S5 adds (fonts, backgrounds, the cursor) is one more registration.
+
+**Interfaces.** `RuntimePresentationContent.Interfaces` holds each `interfaces` rule as a `RuntimeInterface`: palette,
+parent, background, the battlescape theme's alternative, the research upgrades, music, the unresolved `GEO.CAT` sound
+reference, and `RuntimeInterfaceElement`s whose unset values are `null` where the reference keeps `INT_MAX`.
+`GetElement` throws the reference's missing-element message, `GetInterface` its missing-rule message (also for an empty
+ID or `STR_NULL`, for which the reference returns null to callers that dereference it), and
+`GetBackgroundImage` takes the first researched upgrade only with a saved game (a research predicate).
+
+**Palettes.** `RuntimePalettes.Load` builds `Mod::_palettes`: the five game palettes from `GEODATA/PALETTES.DAT`,
+`PAL_BATTLESCAPE` from palette 4 with its 16-colour grey gradient, `BACKPALS.DAT` (128 colours), TFTD's
+`UFOGRAPH/D0-D3.LBM` replacing and adding the battlescape palettes with their back colour at 255, the `customPalettes`
+rules in rule-ID order (a new target black; inline colours or a JASC file read as the reference's stream reads it), and
+a `BACKUP_` copy of every `PAL_` palette. `setColor`'s black disambiguation (a colour past 15 equal to colour 0 raised by
+one) is kept, since the palette values are what the indexed frames show; `setColors` leaves colour 0 transparent. A
+JASC line is read as the reference's `ss >> r >> g >> b` with the variables kept across lines (a read at the line's end
+or after a failure keeps the previous value, so a short file repeats its last colour).
+
+Refusals (ADR 0049): a custom colour outside its palette, a JASC file on a palette of fewer than 256 colours and a
+missing JASC file are error diagnostics `OXCE-MOD-0032` (`ModDiagnosticCodes.RefusedPresentationRule`); the rule is
+skipped whole and the content does not reach `RuntimeLinked`. A cache restore, whose content linked cleanly, throws on
+one. A missing `PALETTES.DAT` or `BACKPALS.DAT` leaves its palettes out, and `GetPalette` for one of them throws the
+reference's file-map message.
+
+Left out: the transparency lookup tables `loadExtraResources` builds from the battlescape palettes (the battle
+renderer's, branch 3), the sound offset of an interface's `sound` (applied where sounds play) and the Engine's use of
+the projection (S8 reads interfaces and palettes; S5, by the plan's row, moves `GeoscapeAssets`' palette and drops the
+layering test's `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries; branch 3 owns the transparency tables).
+
+Tests: `RuntimePresentationContentTests` (interface projection and messages, background upgrades, the game palettes
+and gradient, `BACKPALS.DAT`, the TFTD images, custom palettes with the disambiguation, the refusals, JASC parsing,
+backups, the refusal diagnostics, the rule-ID order, the missing game files, and the projection through a content build
+from a mod's files); `InstallationContentLoaderTests.PresentationInterfacesAndPalettesSurviveCompiledCache` (the cache
+restore). Audit findings H1, H2, M3, M5 and L3 were each checked to fail on their pinned line before the fix.
+
 ## Next
 
-1. **S4** — the presentation projection, part 1: interfaces and palettes with per-family link registration (the plan's
-   branch 1 table, ST8).
-2. **S5 to S16** as the plan's branch 1 table gives them.
+1. **S5** — the presentation projection, part 2: fonts (big, small, the geoscape's, per language), window backgrounds,
+   the cursor, and the presentation keys of `Mod.cpp` read instead of deferred (ST5); each a new entry in
+   `PresentationFamilyLinks.Registered`.
+2. **S6 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S4: `RuntimePresentationContent.Interfaces` and `GetInterface` (`RuntimeInterface`,
+`RuntimeInterfaceElement`), `Palettes` and `GetPalette` (`RuntimePalette`, `RuntimePalettes` with the game palette names),
+and `PresentationFamilyLinks` for a new presentation family (a refusal goes through the link context's `Refuse`). S5
+moves `GeoscapeAssets`' palette to `GetPalette("PAL_GEOSCAPE")` with its images and drops the layering test's
+`Oxce.Mods.Files` and `Oxce.Mods.Resources` entries. S8's caller of `GetBackgroundImage` passes a predicate that answers
+false for a research the rules do not define.
 
 Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the mark
 class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes the
 forecasts. Left to build on from S2 and S3: `ISessionPort` (with `Revision`, `TakeHostNotices` and `PumpWithoutHostLoop`),
 `IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a query a screen needs is registered there),
 `BattleSessionFeed(ISessionPort)`, `CampaignSession.HostLocal` for composing a screen test's session, and the Engine's Mods
-allow-list in `NamespaceLayeringTests`, whose `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries S4 and S5 drop with the
+allow-list in `NamespaceLayeringTests`, whose `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries S5 drops with the
 presentation projection. A port's event stream, once asked for, is kept until taken: a reader drains it every frame; a
 second reader polls `Revision` instead. Two Engine names of `CampaignSession` remain, a follow-up
 the branch audit (S17) checks, since no slice of the plan's table owns it: `HostPumpedLoopClient` (the app's host loop
 wrapper) and the geoscape's `DogfightClock`, read from `CampaignSession.DogfightClock`. Open refusals: the execution bounds in the
 inventory's bound class (`WaveWorkReason` among them) stay refusals by design; a promoted tick is still not profiled per
-handler (part 2).
+handler (part 2); S4's refused custom palettes (`OXCE-MOD-0032`) stay refusals by design (ADR 0049), and the
+transparency tables wait for branch 3.

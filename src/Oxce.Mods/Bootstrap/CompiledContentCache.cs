@@ -695,7 +695,7 @@ internal sealed record CachedRuntimeContent(
                 InitialValues,
                 resources,
                 runtimeRules.Catalog,
-                new RuntimePresentationContent(Catalog.Presentation.Special)),
+                new RuntimePresentationContent(Catalog.Presentation, files)),
             new ContentCompatibilityData(Catalog, runtimeRules.Compatibility));
     }
 }

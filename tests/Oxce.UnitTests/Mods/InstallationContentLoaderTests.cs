@@ -66,6 +66,31 @@ public sealed class InstallationContentLoaderTests
     }
 
     [Fact]
+    public void PresentationInterfacesAndPalettesSurviveCompiledCache()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        File.AppendAllText(installation.FirstRuleset,
+            "\ninterfaces: [{type: IFACE, palette: PAL_BASESCAPE, elements: [{id: window, pos: [3, 4]}]}]\n" +
+            "customPalettes: [{type: CUSTOM, target: PAL_NEW, palette: {1: [10, 20, 30]}}]\n");
+        var modRoot = Path.GetDirectoryName(installation.FirstRuleset)!;
+        while (!File.Exists(Path.Combine(modRoot, "metadata.yml"))) modRoot = Path.GetDirectoryName(modRoot)!;
+        Directory.CreateDirectory(Path.Combine(modRoot, "GEODATA"));
+        File.WriteAllBytes(Path.Combine(modRoot, "GEODATA", "PALETTES.DAT"), RuntimePresentationContentTests.PalettesDat());
+        var request = installation.Request("logistics", "-");
+        var first = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        var cached = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(first.IsSuccess, first.DescribeFailure());
+        Assert.True(cached.IsSuccess, cached.DescribeFailure());
+        Assert.Equal(CompiledContentCacheStatus.Hit, cached.CacheStatus);
+        foreach (var presentation in new[] { first.Content!.Presentation, cached.Content!.Presentation })
+        {
+            Assert.Equal(3, presentation.GetInterface("IFACE").GetElement("window").X);
+            Assert.Equal(new Oxce.Core.Graphics.Rgba32(4, 8, 12), presentation.GetPalette("PAL_BASESCAPE").Colors[1]);
+            Assert.Equal(new Oxce.Core.Graphics.Rgba32(10, 20, 30), presentation.GetPalette("BACKUP_PAL_NEW").Colors[1]);
+        }
+    }
+
+    [Fact]
     public void SubdividedSpriteCellsAndModOffsetsSurviveCompiledCache()
     {
         using var installation = new TemporaryInstallation("strategic-logistics");
