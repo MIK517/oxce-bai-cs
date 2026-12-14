@@ -60,6 +60,12 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public Action<bool>? KeyRepeat { get; set; }
 
+    /// <summary>
+    /// Screen::setPalette as <c>State::init</c> calls it: the <see cref="ScreenCompositor"/> sets it to its own when it is
+    /// created; nothing receives the palette without one.
+    /// </summary>
+    public Action<IndexedPalette>? ScreenPalette { get; set; }
+
     /// <summary>Screen::getDX: the horizontal offset of a centred state.</summary>
     public int DX => (BaseWidth - OriginalWidth) / 2;
 
@@ -122,12 +128,14 @@ public abstract class ScreenState
     public void ToggleScreen() => IsScreen = !IsScreen;
 
     /// <summary>
-    /// State::init: the cursor takes the state's colour and every window is invalidated. The palette push and the
-    /// cursor's and the fps counter's palettes are the compositor's (S13); the interface's sound and music and the
-    /// windows' muting under it are the audio branch's.
+    /// State::init: the screen takes the state's palette (<see cref="ScreenContext.ScreenPalette"/>, also when another
+    /// state calls this directly), the cursor takes the state's colour and every window is invalidated. The cursor's and
+    /// the fps counter's palettes are S14's and branch 11's; the interface's sound and music and the windows' muting under
+    /// it are the audio branch's.
     /// </summary>
     public virtual void Init()
     {
+        Context.ScreenPalette?.Invoke(Palette);
         Context.CursorColor = CursorColor;
         foreach (var surface in _surfaces)
         {

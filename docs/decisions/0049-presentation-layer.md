@@ -70,7 +70,8 @@ before the fonts (`_text->getFont()->getCharSize` on a null font), in the combo 
 combo box without a state (`_state->setModal`), a dropdown sized or options translated before the fonts and language
 (`_button->getFont()`, `_lang->getString`), a dropdown starting past the screen's bottom (negative window and list
 sizes) or of a font with no row height (an endless loop), and a slider drag on a track exactly as wide as its thumb
-(`(int)Round` of 0/0); a combo box's hovered index with the list open and no row under the cursor is the selection,
+(`(int)Round` of 0/0), and in the compositor (S13) a state pushed while already on the stack (which
+`popState` would delete twice) and a pop of an empty stack (`_states.back()`); a combo box's hovered index with the list open and no row under the cursor is the selection,
 where the reference widens `getSelectedRow`'s unsigned -1 to a 64-bit `size_t` and returns 4294967295; a key action's character that is not a Unicode scalar
 value, or a text edit's text with a lone surrogate, is refused, where the reference's 16-bit SDL 1.2 `unicode` could
 carry a surrogate that `convUtf32ToUtf8` encodes. Until their branches port them, the surfaces

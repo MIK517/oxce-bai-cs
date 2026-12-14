@@ -26,7 +26,8 @@ session rules.
 | S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Implemented (2026-12-14), awaiting audit |
 | S12 widgets 4 (`TextEdit`, `ProgressBar`, `redrawText`) | Implemented (2026-12-14), awaiting audit |
 | S12b widgets 4b (`ComboBox`, `Slider`) | Implemented (2026-12-14), awaiting audit |
-| S13 the compositor and the display | Not started |
+| S13 the compositor and the display (`Display`, `SlowTickClock`, `ScreenCompositor`) | Implemented (2026-12-14), awaiting audit |
+| S13b the display in the host (the legacy transition, the SDL window and texture, the app's composition) | Not started |
 | S14 the input action map | Not started |
 | S15 the screen harness and the screen inventory | Not started |
 | S16 the battle's small screens on the layer | Not started |
@@ -466,7 +467,7 @@ switching to the small font, a custom-format token padded with zeros at the end,
 indent's width counted on the line it ends, the letter after a wrap measured twice). `Draw` shifts each glyph's pixels to
 the colour (`PaletteShift`: times three in high contrast, mirrored around 3 when inverted), with the colour flip and the
 custom-format colours, horizontal and vertical alignment and the right-to-left branch (unreachable: `Language::_rtl` is
-empty in the reference); `DebugUi` stands for `Options::debugUi` (S13 sets it from the options). The wheel scrolls a
+empty in the reference); `DebugUi` stands for `Options::debugUi` (S13b sets it from the options). The wheel scrolls a
 scrollable text taller than the widget (`Text.WheelUp` and `WheelDown`, the SDL 1.2 codes). `Frame` draws its thickness
 with the block's darkest shade around a thick border (a 0-wide square is skipped as SDL skips it), `Bar` its border,
 values and stacking with SDL's `Uint16` sizes, and `NumberText` its 3x5 digits (bordered with shades 11 and 8) offset to
@@ -649,10 +650,61 @@ slider drag on a track exactly as wide as its thumb, `NotSupportedException`; a 
 Tests: `WidgetComboBoxTests`.
 Left out: nothing of the two; the hovered index's 64-bit quirk is replaced as ADR 0049 records.
 
+## S13 — The compositor and the display (2026-12-14)
+
+Done: `Oxce.Engine.Widgets.Display` as Screen.cpp keeps the display without its SDL surfaces: `DisplaySettings` from the
+user options (`displayWidth`, `displayHeight`, `fullscreen`, `borderless`, `allowResize`, `keepAspectRatio`,
+`nonSquarePixelRatio`, the three `cursorInBlackBands*` options, `geoscapeScale`, `battlescapeScale`), the base resolution
+starting at the display's size (main.cpp), `UpdateScale` with its eleven `ScaleType`s (the doubles truncated, the 1.2
+pixel ratio, never under 320x200, the base resolution changed only when asked) into `GeoscapeBase` and `BattlescapeBase`,
+`ResetDisplay` (the frame taking the base resolution, `ScreenContext.BaseWidth` and `BaseHeight` with it, the scales,
+the black bands of `keepAspectRatio` with the pixel ratio unless resizable, and the cursor's bands and scale by the window
+mode's option), `ToLogical` (Action's band and scale), and `Resize` (Game::run's `SDL_VIDEORESIZE` with `allowResize`:
+the display size, both scales unchanged in the base, each state's `Resize` from the bottom, the reset). `SlowTickClock`
+as Timer.cpp's `slowTick` with its four fractional bits and first-reading quirk, and `GameSlowSpeed` cycled 1, 5, 15 by
+`CycleSlowSpeed` (Screen::handle's Alt+F8). `ScreenCompositor` as Game.cpp's stack and drawing: `Push`, `Pop` (released
+at the next cycle, each text edit's `Release` newest surface first, as `State::~State` deletes them), `SetState`,
+`BeginCycle` (the top's `Init`, `ResetAll`), `Handle` (`ScreenActionResult`: `Refused` without handing the action out
+until the changed stack's top is initialised, the host keeping it queued; `StackChanged` after the top changed the
+stack), `Think`, `RedrawText` (the top's), `SetPalette`, and `Draw` (nothing new while uninitialised; else the
+base-resolution frame kept until that changes, cleared, drawn from the topmost full screen up, the bottom state when none
+is). `ScreenState.Init` pushes the state's palette to the screen first, as `State::init` does, through the new
+`ScreenContext.ScreenPalette`, which the compositor sets to its `SetPalette` (so a direct `Init` call and a state's own
+palette change reach it). Refused (ADR 0049): `Push` of a state already on the stack and `Pop` of an empty stack throw
+`InvalidOperationException`. Tests: `ScreenCompositorTests`.
+Left out, for S13b: the legacy transition (a 640x400 legacy screen at the bottom of the drawn stack, logical screens
+doubled and centred over it, its indices remapped by a 256-entry nearest-colour table to the top's palette); the SDL
+host drawing a `Display` (the high-pixel-density window flag, the texture recreated on a frame size change, the frame
+drawn into the bands by `ScaleX`/`ScaleY` instead of SDL's letterbox, the mouse mapped by `ToLogical`, the first resize
+event skipped, window modes and the saved window position live from the options, Alt+Enter's fullscreen toggle); the
+app's composition (`ScreenContext.Clock` from a `SlowTickClock` on SDL's ticks; `Text.DebugUi` from `debugUi` and
+Ctrl+U's toggle with `ScreenCompositor.RedrawText`: the plan leaves the design open, and the audit's advice is a shared
+live option read at draw time and handed down `InitText`, which every inner text already receives, not a copy at
+`Add`; the language loaded at start and on an options change). A state's route to the `Display`: the reference's
+states set the base resolution (`updateScale(..., true)`, `Options::baseXResolution`) and call `resetDisplay(false)`
+themselves, as S16's `BriefingState` does at construction and on OK, and the geoscape's and battlescape's `resize`
+change it; S13b gives `ScreenContext` the `Display`. Carried to S14: the cursor (`Cursor` with the state's palette and
+`ScreenContext.CursorColor` at init, `setModPalette` redrawing it after a state palette call, its blit over the frame)
+and the mouse position refreshed after `BeginCycle`'s init (Game.cpp's synthetic motion). Carried to branch 11: the FPS
+counter's palette, colour and blit.
+
 ## Next
 
-1. **S13 to S16** as the plan's branch 1 table gives them. S14 sets `TextList.CursorPosition` from the game cursor
+1. **S13b**, the rest of the plan's S13: the legacy transition, the SDL host drawing a `Display`, and the app's
+   composition, as the S13 section's "Left out" lists them.
+2. **S14 to S16** as the plan's branch 1 table gives them. S14 sets `TextList.CursorPosition` from the game cursor
    (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and `ChangeValueByMouseWheel` from the options.
+
+Left to build on from S13: `Display` (`Settings`, `BaseWidth`/`BaseHeight`, `UpdateScale`, `UpdateGeoscapeScale`,
+`UpdateBattlescapeScale`, `ResetDisplay`, which keeps `ScreenContext.BaseWidth` and `BaseHeight` equal to the base
+resolution, the bands and scales, `ToLogical` for S14's mouse, `Resize`), `SlowTickClock` (`Now` for
+`ScreenContext.Clock`, `CycleSlowSpeed` for S14's Alt+F8 in debug mode) and `ScreenCompositor` (`Push`, `Pop`,
+`SetState`, `BeginCycle`, `Handle` with S14's actions and its `ScreenActionResult`, `Think`, `Draw`, `Palette`,
+`SetPalette`, `RedrawText`), and `ScreenContext.ScreenPalette` for a state that sets the screen's palette outside its
+init. S13b also owns the `Text.DebugUi` wiring, the clock, the language and a state's route to the `Display` (S16's
+`BriefingState` needs it); S14 the cursor and the mouse refresh, branch 11 the FPS counter (the S13 section's "Left out").
+Open refusals (ADR 0049): `ScreenCompositor.Push` of a state already on the stack and `Pop` of an empty stack throw
+`InvalidOperationException`.
 
 Left to build on from S12b: `ComboBox` (`SetOptions`, `SetSelected`, `Selected`, `HoveredListIndex`, `OnChange`, the
 list mouse handlers, `SetBackground`) and `Slider` (`SetRange`, `SetValue`, `Value`, `OnChange`) for the options and
@@ -699,7 +751,7 @@ Left to build on from S9: `Window` (`SetBackground`, `WindowPopup`, `Mute`, `Pop
 `SetWordWrap`, the alignments, `Color` and `SecondaryColor`, `GetTextWidth` and `GetTextHeight` for `TextButton`'s and
 `TextList`'s layout), `Frame`, `Bar`, `NumberText`, `WidgetTimer` on `ScreenContext.Clock` for the buttons' and lists'
 timers, `Surface.DrawRect` and `SetPixel`, and `ScreenState.SetWindowBackground` and `SetWindowBackgroundImage`. The audio
-branch sets `ScreenContext.WindowPopupSound` and mutes windows under an interface's sound; S13 sets `Text.DebugUi` from
+branch sets `ScreenContext.WindowPopupSound` and mutes windows under an interface's sound; S13b (S13 built `SlowTickClock`) sets `Text.DebugUi` from
 the options and gives `ScreenContext.Clock` the reference's `slowTick` (elapsed time divided by `Timer::gameSlowSpeed`,
 which `Screen`'s key cycles through 1, 5 and 15); until then the clock is the plain tick count. `ScreenState.RedrawText` (S12) redraws `Text` among the text widgets.
 
@@ -713,7 +765,7 @@ the rest of `State::init` (S13 for the palettes, the audio branch for the interf
 windows' invalidation; S13's cursor reads and sets `ScreenContext.CursorColor`), `setWindowBackground` and
 `setWindowBackgroundImage` (S9; the caller passes `GetBackgroundImage` a predicate that answers false for a research the
 rules do not define), `hasOnlyOneScrollableTextList` (S11), `getCursorX`/`getCursorY` (S14),
-`setModPalette` (S13), `SurfaceCrop` (S9, S11) and the shade blits (S9,
+`setModPalette` (S14 with the cursor, see S13), `SurfaceCrop` (S9, S11) and the shade blits (S9,
 S10). Widget ports use `InterfaceAction`'s logical relative position without the reference's `getXScale()` division. The battlescape theme's default
 `TAC00.SCR` is a battlescape surface, refused until branch 3.
 
