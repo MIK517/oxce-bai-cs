@@ -19,7 +19,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 107 | Core, Formats, Scripting |
+| [Oxce.Mods](#oxcemods) | 109 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 124 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 125 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -191,7 +191,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Engine.Geoscape`
 
 - `BattleSavePolicy` (class) [BattleSavePolicy.cs](../src/Oxce.Engine/Geoscape/BattleSavePolicy.cs) - Where a save the campaign or the battle asked for goes (`SaveGameState`, `BattlescapeState::init`'s turn-1 block).
-- `GeoscapeAssets` (class) [GeoscapeAssets.cs](../src/Oxce.Engine/Geoscape/GeoscapeAssets.cs) - Indexed resources the globe draws with.
+- `GeoscapeAssets` (class) [GeoscapeAssets.cs](../src/Oxce.Engine/Geoscape/GeoscapeAssets.cs) - Indexed resources the globe draws with: PAL_GEOSCAPE and the `TEXTURE.DAT` and `GlobeMarkers` surface sets of the presentation projection...
 - `GeoscapeClient` (class) [GeoscapeClient.Bases.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Bases.cs) - Base placement on the globe: BuildNewBaseState (radar preview under the pointer), ConfirmNewBaseState (cost and area), BaseNameState and...
 - `GeoscapeClient` (class) [GeoscapeClient.Battle.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Battle.cs) - The host loop's battle hand-over (Phase 7 branch 3 S6b): when the session has a battle, the screens of its phase (`BattleUiContext.Open`)...
 - `GeoscapeClient` (class) [GeoscapeClient.Interceptions.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Interceptions.cs) - The interception windows (DogfightState) over the globe and the dogfight timer of `GeoscapeState::think` (D3): while any window is open t...
@@ -926,7 +926,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 107 files.
+`src/Oxce.Mods` - 109 files.
 
 ### `Oxce.Mods`
 
@@ -1163,6 +1163,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ExtraSpriteDeclaration` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
 - `ExtraSoundDeclaration` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
 - `PresentationSpecialRules` (class) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
+- `PresentationConstants` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs) - The presentation keys of `Mod::loadConstants` the screen layer reads (the `constants` section), with the reference's `Mod::resetGlobalSta...
 
 ### `Oxce.Mods.Rulesets.Runtime`
 
@@ -1231,6 +1232,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeRecoveryTransformation` (record) [RuntimeDebriefingRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeDebriefingRules.cs) - RuleItem::getRecoveryTransformations: the item a recovered item may become, and the weights of the outcomes (DebriefingState: outcome i a...
 - `RuntimeEventRule` (record) [RuntimeEventRule.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeEventRule.cs) - Scheduling inputs from RuleEvent and the payload that GeoscapeEventState::eventLogic applies.
 - `RuntimeEventPayload` (record) [RuntimeEventRule.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeEventRule.cs) - What a popped event gives or takes, in the reference's order.
+- `RuntimeFontGlyph` (record struct) [RuntimeFonts.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeFonts.cs) - Where a character is drawn from: an image of its font and the character's rectangle in it (Font::init).
+- `RuntimeFontImage` (class) [RuntimeFonts.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeFonts.cs) - One image of a font (Font.cpp's `FontImage`): the cell size, the spacing and the image's pixels.
+- `RuntimeFont` (class) [RuntimeFonts.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeFonts.cs) - A font of `Mod::_fonts` (Font.cpp): its images and the glyph of each character.
+- `RuntimeFonts` (class) [RuntimeFonts.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeFonts.cs) - Mod::loadExtraResources' fonts: the `fonts` list of `Language/&lt;fontName&gt;`, each read by Font::load with its images from `Language/`...
 - `RuntimeGlobeTexture` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs) - Reference: `Mod/Texture.cpp`.
 - `RuntimeTerrainCriterion` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs) - TerrainCriteria: a terrain name with a weight and a globe area in radians.
 - `RuntimeGlobe` (record) [RuntimeGlobe.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeGlobe.cs)
@@ -1310,6 +1315,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeMissionScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs) - RuleMissionScript, shared by ordinary and tagged adhoc scheduling.
 - `RuntimeArcScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs)
 - `RuntimeEventScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs)
+- `RuntimeImage` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - An 8-bit indexed image of the presentation projection: a surface of `Mod::_surfaces` or a frame of a set.
+- `RuntimeSurfaceSet` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - A surface set of `Mod::_sets`: its frames by runtime index, the game's first, then the mods'.
+- `RuntimeSurfaces` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - The surfaces and surface sets the screens read so far, built as the reference builds them: `Mod::loadVanillaResources`' surfaces (`GEODAT...
 - `RuntimeUfoStats` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - Craft-shaped statistics of a UFO, including the race bonus applied when a mission assigns its race.
 - `RuntimeUfoRule` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The world-simulation projection of a UFO rule.
 - `RuntimeTrajectoryWaypoint` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - One trajectory waypoint.
@@ -2013,7 +2021,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 124 files.
+`tests/Oxce.UnitTests` - 125 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2033,7 +2041,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>123 test classes</summary>
+<details><summary>124 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2135,6 +2143,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeGlobeProjectionTests` ([RuntimeGlobeProjectionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeGlobeProjectionTests.cs))
 - `RuntimeItemDamageRuleTests` ([RuntimeItemDamageRuleTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeItemDamageRuleTests.cs))
 - `RuntimePresentationContentTests` ([RuntimePresentationContentTests.cs](../tests/Oxce.UnitTests/Mods/RuntimePresentationContentTests.cs))
+- `RuntimePresentationResourcesTests` ([RuntimePresentationResourcesTests.cs](../tests/Oxce.UnitTests/Mods/RuntimePresentationResourcesTests.cs))
 - `RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))
 - `RuntimeStartingConditionTests` ([RuntimeStartingConditionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeStartingConditionTests.cs))
 - `RuntimeTerrainCriterionTests` ([RuntimeTerrainCriterionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeTerrainCriterionTests.cs))

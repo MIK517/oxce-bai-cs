@@ -113,15 +113,11 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.UfoRuleFamily",
         "Oxce.Mods.Rulesets.CampaignStart.MissionArea",
         "Oxce.Mods.Rulesets.CampaignStart.MissionZone",
-        // The resolved resources the geoscape's images load from (the presentation projection replaces them, branch 1 S4 and S5).
-        "Oxce.Mods.Files.VirtualFileCatalog",
-        "Oxce.Mods.Files.VirtualFileEntry",
-        "Oxce.Mods.Resources.ResolvedResourceCatalog",
-        "Oxce.Mods.Resources.ResolvedResourceDescriptor",
-        "Oxce.Mods.Resources.ResourceHandle",
-        "Oxce.Mods.Resources.ResourceKind",
-        "Oxce.Mods.Resources.ResourceLoadPolicy",
-        "Oxce.Mods.Resources.ResourceSubFrame",
+        // The presentation projection the geoscape's images read (branch 1 S5).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeImage",
+        "Oxce.Mods.Rulesets.Runtime.RuntimePalette",
+        "Oxce.Mods.Rulesets.Runtime.RuntimePresentationContent",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeSurfaceSet",
     ];
 
     [Fact]

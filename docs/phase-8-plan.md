@@ -160,7 +160,9 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The Engine's layering exemption for `Campaigns.World` (`NamespaceLayeringTests`, `architecture.md`) | 7 |
 | The Engine's layering exemption for `Campaigns` | 9 |
 | ST5 deferred rule keys: the presentation keys of `Mod.cpp` | 1 |
-| ST5 deferred rule keys: the rest | 14 |
+| ST5 deferred rule keys: the rest (listed in the branch 1 status record's S5 section) | 14 |
+| The geoscape's and basescape's surface sets (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT`, the empty sets mods fill), refused by S5 | 7 and 8 |
+| The battlescape's surfaces and surface sets and the `UNIBORD.PCK` fix-up, refused by S5 | 3 |
 | ST9 warm start (runs in the cache) | 12 |
 | ST9 a second large mod in the corpus | 14 |
 | TD3 shared battle scenario builders | 3 |
@@ -224,7 +226,8 @@ Reference: `src/Battlescape/` `Map`, `Camera`, `UnitSprite`, `ItemSprite`, `Proj
 animation states (`UnitWalkBState`, `ProjectileFlyBState`, `ExplosionBState`, `MeleeAttackBState`, `PsiAttackBState`,
 `UnitDieBState`, `UnitFallBState`, `UnitTurnBState`, `UnitPanicBState`), `InfoboxOKState`; the presentation scripts
 (`recolorUnitSprite`, `selectUnitSprite`, `recolorItemSprite`, `selectItemSprite`, `selectMoveSoundUnit`,
-`vaporParticle*`), the transparency tables `Mod::loadExtraResources` builds from the battlescape palettes. ADR 0050: the map and item events, presentation payloads, the client presentation model and
+`vaporParticle*`), the transparency tables `Mod::loadExtraResources` builds from the battlescape palettes, the surfaces and sets
+`Mod::loadBattlescapeResources` builds and `modResources`' `UNIBORD.PCK` fix-up. ADR 0050: the map and item events, presentation payloads, the client presentation model and
 sequencer, the battle sprite service; sound cues recorded for branch 5. Also the hand-off rows owned by 3.
 
 ### Branch 4 — Battle screens and inventory

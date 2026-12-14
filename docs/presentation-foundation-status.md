@@ -16,7 +16,7 @@ session rules.
 | S2 the session port | Implemented (2026-12-14), awaiting audit |
 | S3 the geoscape as a session client | Implemented (2026-12-14), awaiting audit |
 | S4 the presentation projection: interfaces and palettes | Implemented (2026-12-14), awaiting audit |
-| S5 the presentation projection: fonts, backgrounds, cursor | Not started |
+| S5 the presentation projection: fonts, backgrounds, cursor | Implemented (2026-12-14), awaiting audit |
 | S6 the language service | Not started |
 | S7 the Engine's strings to keys | Not started |
 | S8 the surface tree and the screen base | Not started |
@@ -232,27 +232,101 @@ backups, the refusal diagnostics, the rule-ID order, the missing game files, and
 from a mod's files); `InstallationContentLoaderTests.PresentationInterfacesAndPalettesSurviveCompiledCache` (the cache
 restore). Audit findings H1, H2, M3, M5 and L3 were each checked to fail on their pinned line before the fix.
 
+## S5 — The presentation projection: fonts, surfaces, the cursor and the constants (2026-12-14)
+
+Reference: `src/Engine/Font.cpp` (`load`, `init`, `getChar`, `getCharSize`), `Unicode.h` (`isPrintable`), `Mod.cpp`
+(`loadConstants`' presentation keys, `resetGlobalStatics`' defaults, `loadExtraResources`' fonts, `loadVanillaResources`'
+surfaces and `TEXTURE.DAT`, `loadExtraSprite`, `modResources`, `getFont`, `getSurface`), `ExtraSprites.cpp`
+(`loadSurface`), `Surface.cpp` (`loadScr`, `loadSpk`, `loadBdy`, `loadImage`, `getPixel`, `setPixel`).
+
+Three more registrations in `PresentationFamilyLinks.Registered`; the fonts, the surfaces and the globe's sets load on
+first use (`Lazy`), since the font images are large and most content builds never draw.
+
+**Constants (ST5's presentation keys).** `PresentationSpecialRulesComposer` reads the `constants` section (a mapping or
+a sequence of mappings, as `Mod::loadFile` takes it) into `PresentationConstants`: the five cursor colours
+(`geoscapeCursor` and the others, defaults 252 and the battlescape's 144), `buttonPress`, the three `windowPopup`
+sounds (a shorter sequence leaves the rest; an unset sound is `null`, the reference's default `GEO.CAT` index) as
+`RuleIndexReference`s before the mod offset, and `extendedCurrencySymbol`. They reach the cache through
+`PresentationSpecialRules.Constants`. ST5's rest, branch 14's by the plan's hand-off table, is every other
+screen-facing global key of `Mod::loadFile` and `loadConstants`, none read yet: the Ufopaedia's `hidePediaInfoButton`,
+`extraNerdyPediaInfoType` and `pediaReplaceCraftFuelWithRangeType`; the displays' `displayCustomCategories`,
+`enableNewResearchSorting`, `showUfoPreviewInBaseDefense` and `flagByKills`; the geoscape's `selectBaseSound` and
+`startDogfightSound`; the constants' dogfight sounds `ufoFire`, `ufoHit`, `ufoCrash`, `ufoExplode`, `interceptorHit` and
+`interceptorExplode`; and the battle's sounds, the inventory settings and `hiddenMovementBackgrounds`.
+
+**Fonts.** `RuntimeFonts.Load` reads `Language/<fontName>`'s `fonts` list as `Font::load` does (the font's width,
+height and spacing default each image's; images from `Language/` at their own size; a later font of an ID replaces the
+earlier one) and `Font::init`'s glyphs: cells row by row, a monospace glyph its whole cell, otherwise the first to last
+column holding a non-zero pixel (an empty cell keeps the reference's left -1, width 1). `RuntimeFont.GetChar` falls back
+to `?`; `GetCharSize` keeps the reference's blank widths (a quarter for the non-breaking space, three quarters for a
+tab, half otherwise, the whole cell when monospace). `GetFont` throws the missing-rule message. A missing font file
+leaves no fonts (rule-only builds have none) and `GetFont` then throws the file map's message
+(`FileRecord::at(Language/<fontName>): requested file not found.`), which the reference throws while loading; a missing
+font image throws that message while the fonts load, as the reference's `loadImage` does. A font with no images, a
+non-positive or too wide cell and a lookup with neither the character nor `?` (crashes in the reference) throw (ADR 0049).
+
+**Surfaces (window backgrounds).** `RuntimeSurfaces.LoadSurfaces` builds the geoscape's part of `Mod::_surfaces`:
+`GEODATA/INTERWIN.DAT` (160x600), every `GEOGRAPH` SCR (raw, a short file leaving zeros), BDY and SPK at 320x200 under
+its upper-case name, every single-image `extraSprites` pack (its first file at the file's own size, packs in type
+order), then `modResources`: `ALTGEOBORD.SCR` mirrored ninefold from `GEOBORD.SCR` unless a mod supplies it,
+`ALTBACK07.SCR` from the game file `GEOGRAPH/BACK07.SCR` with its rows moved down, and `BACK06.SCR`'s stat rows redrawn
+for the `mana` setting (the projection takes `CampaignStart.Settings.Combat.ManaEnabled` at both construction sites).
+The reference throws while loading when `GEOBORD.SCR`, `BACK07.SCR`, `BACK06.SCR` or `INTERWIN.DAT` is missing; the
+port leaves that surface out and `GetSurface` throws the file map's message for it (`RuntimeSurfaces.GameFileOf`, ADR
+0049). A missing single-image file throws that message while the surfaces load; a single-image pack with no files
+(undefined behaviour in the reference) is refused. `GetSurface` otherwise throws the missing-rule message
+(`Sprite <name> not found`). The surfaces load together on first use where the reference loads each lazily
+(`lazyLoadSurface`), so one bad single-image file fails every `GetSurface`, not only its own.
+
+**Globe sets and the geoscape.** `GetSurfaceSet` builds `TEXTURE.DAT` (32x32 frames of `GEOGRAPH/TEXTURE.DAT`) and
+`GlobeMarkers` with their resolved `extraSprites` frames (the projection now takes the resolved resource catalog).
+A missing `GEOGRAPH/TEXTURE.DAT` throws the file map's message when the set is asked for.
+`GeoscapeAssets.Load(presentation, globe)` reads `PAL_GEOSCAPE`, the textures and the markers from the projection
+(`GetPalette` throws without `PALETTES.DAT`, where the old loader fell back to grey); `ReadDatFrames` and `Copy` moved to
+`RuntimeImage`. The layering test's `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries are gone; the Engine's
+allow-list gains `RuntimePresentationContent`, `RuntimePalette`, `RuntimeSurfaceSet` and `RuntimeImage`.
+
+Refusals: `GetSurface` for a surface `Mod::loadBattlescapeResources` owns (`TAC00.SCR`, `TAC01.SCR`, the seven
+battle `.PCK` borders, any `UFOGRAPH` SPK's name and BDY's derived name) throws `NotSupportedException` naming branch
+3; `GetSurfaceSet` for any set but the globe's names branches 7 and 8 for the geoscape's and basescape's sets
+(`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT`, the empty sets mods fill) and branch 3 for the rest. ADR 0049 and the
+plan's hand-off table record them.
+
+Tests: `RuntimePresentationResourcesTests` (glyph scanning, monospace cells, `?` fallback, character sizes, the font
+replacement, a missing font file and image, the constants over the defaults, the GEOGRAPH formats and the single
+image, the battlescape refusals, `modResources` with and without mana, the globe sets and the refused set, and the
+moved frame helpers, after the audit: the missing game files' messages, a mod's `ALT` surfaces kept, the lowest-keyed
+and later single image, an empty single image, the BDY name derivation, a whole-image globe frame, a fourth
+`windowPopup` sound, an unmapped character's size); `GeoscapeAssetsTests` (`Load` from a public fixture, and its
+throw without `PALETTES.DAT`); `InstallationContentLoaderTests.PresentationInterfacesAndPalettesSurviveCompiledCache` extended
+with the constants, the mana-dependent `BACK06.SCR` and `TEXTURE.DAT` through the cache restore;
+`NamespaceLayeringTests`.
+
 ## Next
 
-1. **S5** — the presentation projection, part 2: fonts (big, small, the geoscape's, per language), window backgrounds,
-   the cursor, and the presentation keys of `Mod.cpp` read instead of deferred (ST5); each a new entry in
-   `PresentationFamilyLinks.Registered`.
-2. **S6 to S16** as the plan's branch 1 table gives them.
+1. **S6** — the language service: string lookup with the reference's fallback, the `{NEWLINE}`, `{SMALLLINE}` and
+   `{ALT}` tokens, arguments, plurality per language (`LanguagePlurality`), the Unicode helpers `Text` needs; the
+   language option.
+2. **S7 to S16** as the plan's branch 1 table gives them.
+
+Left to build on from S5: `RuntimePresentationContent.Constants` (`PresentationConstants`: the cursor colours for S14's
+cursor, `ButtonPress` and `WindowPopup` for S9 and S10, `CurrencySymbol` for S6's funding format), `GetFont`
+(`RuntimeFont` with `GetChar` and `GetCharSize` for S9's `Text`), `GetSurface` (`RuntimeImage`, the window backgrounds
+S8 and S9 draw) and `GetSurfaceSet` for the globe's sets. A sound's `RuleIndexReference` still needs the mod offset where
+sounds play. Open refusals from S5: the battlescape surfaces and sets (branch 3), the geoscape's and basescape's sets
+(branches 7 and 8).
 
 Left to build on from S4: `RuntimePresentationContent.Interfaces` and `GetInterface` (`RuntimeInterface`,
 `RuntimeInterfaceElement`), `Palettes` and `GetPalette` (`RuntimePalette`, `RuntimePalettes` with the game palette names),
-and `PresentationFamilyLinks` for a new presentation family (a refusal goes through the link context's `Refuse`). S5
-moves `GeoscapeAssets`' palette to `GetPalette("PAL_GEOSCAPE")` with its images and drops the layering test's
-`Oxce.Mods.Files` and `Oxce.Mods.Resources` entries. S8's caller of `GetBackgroundImage` passes a predicate that answers
-false for a research the rules do not define.
+and `PresentationFamilyLinks` for a new presentation family (a refusal goes through the link context's `Refuse`).
+S8's caller of `GetBackgroundImage` passes a predicate that answers false for a research the rules do not define.
 
 Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the mark
 class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes the
 forecasts. Left to build on from S2 and S3: `ISessionPort` (with `Revision`, `TakeHostNotices` and `PumpWithoutHostLoop`),
 `IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a query a screen needs is registered there),
 `BattleSessionFeed(ISessionPort)`, `CampaignSession.HostLocal` for composing a screen test's session, and the Engine's Mods
-allow-list in `NamespaceLayeringTests`, whose `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries S5 drops with the
-presentation projection. A port's event stream, once asked for, is kept until taken: a reader drains it every frame; a
+allow-list in `NamespaceLayeringTests`. A port's event stream, once asked for, is kept until taken: a reader drains it every frame; a
 second reader polls `Revision` instead. Two Engine names of `CampaignSession` remain, a follow-up
 the branch audit (S17) checks, since no slice of the plan's table owns it: `HostPumpedLoopClient` (the app's host loop
 wrapper) and the geoscape's `DogfightClock`, read from `CampaignSession.DogfightClock`. Open refusals: the execution bounds in the

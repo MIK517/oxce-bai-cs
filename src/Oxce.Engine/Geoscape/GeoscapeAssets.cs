@@ -1,26 +1,18 @@
 using System.Collections.Frozen;
-using Oxce.Formats.Binary;
-using Oxce.Formats.Images;
-using Oxce.Mods.Files;
-using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
-using Oxce.Resources;
 
 namespace Oxce.Engine.Geoscape;
 
 /// <summary>
-/// Indexed resources the globe draws with. Reference: Mod::loadVanillaResources (PAL_GEOSCAPE,
-/// GEOGRAPH/TEXTURE.DAT as 32x32 frames) and ExtraSprites::loadSurfaceSet for mod frames,
-/// including the <c>GlobeMarkers</c> set that the standard mods supply.
+/// Indexed resources the globe draws with: PAL_GEOSCAPE and the <c>TEXTURE.DAT</c> and <c>GlobeMarkers</c> surface sets
+/// of the presentation projection (<see cref="RuntimeSurfaces.LoadGlobeSet"/>).
 /// </summary>
 public sealed class GeoscapeAssets
 {
+    /// <summary>The size of a <c>TEXTURE.DAT</c> frame.</summary>
     public const int TextureSize = 32;
-    public const string TextureSet = "TEXTURE.DAT";
-    public const string MarkerSet = "GlobeMarkers";
-    private const string PalettePath = "GEODATA/PALETTES.DAT";
-    private const string TexturePath = "GEOGRAPH/TEXTURE.DAT";
+    private const string GeoscapePalette = "PAL_GEOSCAPE";
 
     public GeoscapeAssets(IndexedPalette palette, IReadOnlyDictionary<int, IndexedSurface> textures,
         IReadOnlyDictionary<int, IndexedSurface> markers, RuntimeGlobeColors colors)
@@ -45,74 +37,25 @@ public sealed class GeoscapeAssets
 
     public RuntimeGlobeColors Colors { get; }
 
-    public static GeoscapeAssets Load(VirtualFileCatalog files, ResolvedResourceCatalog resources, RuntimeGlobe globe)
+    /// <summary>The globe's palette, textures and markers from the presentation projection.</summary>
+    public static GeoscapeAssets Load(RuntimePresentationContent presentation, RuntimeGlobe globe)
     {
-        ArgumentNullException.ThrowIfNull(files);
-        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(presentation);
         ArgumentNullException.ThrowIfNull(globe);
-        var vanillaPaths = new List<(string, string, ResourceKind, ResourceLoadPolicy)>();
-        if (files.TryGet(PalettePath, out _))
-            vanillaPaths.Add(("palette", PalettePath, ResourceKind.Palette, ResourceLoadPolicy.Cache));
-        if (files.TryGet(TexturePath, out _))
-            vanillaPaths.Add(("textures", TexturePath, ResourceKind.Binary, ResourceLoadPolicy.Cache));
-        var vanilla = ResolvedResourceCatalog.FromPaths(files, vanillaPaths);
-        using var vanillaRuntime = new ResourceRuntime(files, vanilla);
-        using var modRuntime = new ResourceRuntime(files, resources);
-
-        // PAL_GEOSCAPE is palette 0 of PALETTES.DAT.
-        var palette = vanilla.TryGet("palette", out var paletteHandle)
-            ? new IndexedPalette(XcomPaletteCodec.Decode(new BinaryDataReader(vanillaRuntime.LoadBytes(paletteHandle)),
-                XcomPaletteCodec.ColorsPerPalette, XcomPaletteCodec.GetPaletteOffset(0)))
-            : IndexedPalette.CreateGrayscale();
-
-        var textures = new Dictionary<int, IndexedSurface>();
-        if (vanilla.TryGet("textures", out var textureHandle))
-            ReadDatFrames(vanillaRuntime.LoadBytes(textureHandle).Span, TextureSize, TextureSize, textures);
-        var markers = new Dictionary<int, IndexedSurface>();
-        AddExtraFrames(modRuntime, resources, TextureSet, textures);
-        AddExtraFrames(modRuntime, resources, MarkerSet, markers);
-        return new GeoscapeAssets(palette, textures, markers, globe.Colors);
+        var palette = new IndexedPalette(presentation.GetPalette(GeoscapePalette).Colors.AsSpan());
+        return new GeoscapeAssets(palette, Frames(presentation.GetSurfaceSet(RuntimeSurfaces.TextureSet)),
+            Frames(presentation.GetSurfaceSet(RuntimeSurfaces.MarkerSet)), globe.Colors);
     }
 
-    /// <summary>SurfaceSet::loadDat: whole frames of row-major pixels; a trailing partial frame is ignored.</summary>
-    public static void ReadDatFrames(ReadOnlySpan<byte> data, int width, int height, Dictionary<int, IndexedSurface> frames)
+    private static Dictionary<int, IndexedSurface> Frames(RuntimeSurfaceSet set)
     {
-        var frameBytes = checked(width * height);
-        for (var frame = 0; (frame + 1) * frameBytes <= data.Length; frame++)
+        var frames = new Dictionary<int, IndexedSurface>(set.Frames.Count);
+        foreach (var (index, image) in set.Frames)
         {
-            var surface = new IndexedSurface(width, height);
-            data.Slice(frame * frameBytes, frameBytes).CopyTo(surface.Pixels);
-            frames[frame] = surface;
+            var surface = new IndexedSurface(image.Width, image.Height);
+            image.Pixels.CopyTo(surface.Pixels);
+            frames[index] = surface;
         }
-    }
-
-    private static void AddExtraFrames(ResourceRuntime runtime, ResolvedResourceCatalog resources, string set,
-        Dictionary<int, IndexedSurface> frames)
-    {
-        foreach (var descriptor in resources.Descriptors)
-        {
-            if (descriptor.Kind != ResourceKind.Sprite || descriptor.RuntimeIndex is not { } index ||
-                descriptor.OwnerSection != "extraSprites" || descriptor.OwnerId != set) continue;
-            var image = runtime.LoadIndexedImage(descriptor.Handle);
-            // Surface::loadImage replaces a whole frame with the image at its own size.
-            frames[index] = descriptor.SubFrame is { } cell
-                ? Copy(image.Pixels.Span, image.Width, image.Height, cell.X, cell.Y, cell.Width, cell.Height)
-                : Copy(image.Pixels.Span, image.Width, image.Height, 0, 0, image.Width, image.Height);
-        }
-    }
-
-    /// <summary>Copies a cell of an image; cell pixels outside the image stay transparent.</summary>
-    public static IndexedSurface Copy(ReadOnlySpan<byte> pixels, int imageWidth, int imageHeight,
-        int x, int y, int width, int height)
-    {
-        var surface = new IndexedSurface(width, height);
-        var columns = Math.Min(imageWidth - x, width);
-        var rows = Math.Min(imageHeight - y, height);
-        for (var row = 0; row < rows; row++)
-        {
-            if (columns <= 0) break;
-            pixels.Slice((y + row) * imageWidth + x, columns).CopyTo(surface.GetRow(row));
-        }
-        return surface;
+        return frames;
     }
 }

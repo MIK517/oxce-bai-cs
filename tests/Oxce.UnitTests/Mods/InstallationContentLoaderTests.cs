@@ -71,11 +71,18 @@ public sealed class InstallationContentLoaderTests
         using var installation = new TemporaryInstallation("strategic-logistics");
         File.AppendAllText(installation.FirstRuleset,
             "\ninterfaces: [{type: IFACE, palette: PAL_BASESCAPE, elements: [{id: window, pos: [3, 4]}]}]\n" +
-            "customPalettes: [{type: CUSTOM, target: PAL_NEW, palette: {1: [10, 20, 30]}}]\n");
+            "customPalettes: [{type: CUSTOM, target: PAL_NEW, palette: {1: [10, 20, 30]}}]\n" +
+            "constants: {geoscapeCursor: 7, windowPopup: [5]}\nmana: {enabled: true}\n");
         var modRoot = Path.GetDirectoryName(installation.FirstRuleset)!;
         while (!File.Exists(Path.Combine(modRoot, "metadata.yml"))) modRoot = Path.GetDirectoryName(modRoot)!;
         Directory.CreateDirectory(Path.Combine(modRoot, "GEODATA"));
         File.WriteAllBytes(Path.Combine(modRoot, "GEODATA", "PALETTES.DAT"), RuntimePresentationContentTests.PalettesDat());
+        // The mana setting reaches the restored projection: BACK06.SCR's row 99 is a redrawn stat row only with mana.
+        Directory.CreateDirectory(Path.Combine(modRoot, "GEOGRAPH"));
+        var back06 = new byte[320 * 200];
+        back06[199 * 320] = 6;
+        File.WriteAllBytes(Path.Combine(modRoot, "GEOGRAPH", "BACK06.SCR"), back06);
+        File.WriteAllBytes(Path.Combine(modRoot, "GEOGRAPH", "TEXTURE.DAT"), new byte[32 * 32]);
         var request = installation.Request("logistics", "-");
         var first = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
         var cached = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
@@ -87,6 +94,10 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal(3, presentation.GetInterface("IFACE").GetElement("window").X);
             Assert.Equal(new Oxce.Core.Graphics.Rgba32(4, 8, 12), presentation.GetPalette("PAL_BASESCAPE").Colors[1]);
             Assert.Equal(new Oxce.Core.Graphics.Rgba32(10, 20, 30), presentation.GetPalette("BACKUP_PAL_NEW").Colors[1]);
+            Assert.Equal(7, presentation.Constants.GeoscapeCursor);
+            Assert.Equal(5, presentation.Constants.WindowPopup[0]!.Index);
+            Assert.Equal(6, presentation.GetSurface("BACK06.SCR").GetPixel(0, 99));
+            Assert.Equal([0], presentation.GetSurfaceSet("TEXTURE.DAT").Frames.Keys);
         }
     }
 

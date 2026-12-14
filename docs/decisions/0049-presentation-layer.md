@@ -45,7 +45,20 @@ the `Mod.cpp` presentation keys the loaders now defer. Families are linked by pe
 (the reference writes past the array, undefined behaviour), a JASC file on a palette of fewer than 256 colours (the
 same) and a missing JASC file (the reference throws). A missing `GEODATA/PALETTES.DAT` or `BACKPALS.DAT`, which the
 reference refuses while loading, does not stop the build, since rule-only builds and fixture mods carry no game data:
-asking for one of those palettes throws the reference's file-map message instead.
+asking for one of those palettes throws the reference's file-map message instead. The same holds for the other game
+files the reference's load needs: `Language/<fontName>` (asking for a font), `GEODATA/INTERWIN.DAT`,
+`GEOGRAPH/GEOBORD.SCR`, `BACK07.SCR` and `BACK06.SCR` (asking for that surface or the `ALT` surface `modResources`
+derives from it) and `GEOGRAPH/TEXTURE.DAT` (asking for the globe's texture set) throw
+`FileRecord::at(<path>): requested file not found.` when asked for. A font image or a single-image `extraSprites` file
+that is missing throws the same message while the fonts or the surfaces load, as the reference does. Where the
+reference crashes or reads undefined memory, the port throws instead: a font with no images (`getWidth` reads an empty
+image list), a font image whose cell width is not positive or wider than the image (`init` divides by zero), a glyph
+lookup with neither the character nor `?` mapped (`getChar` dereferences `end()`), and a single-image `extraSprites`
+pack with no files (`loadSurface` reads the first entry of an empty map). Until their branches port them, the surfaces
+`Mod::loadBattlescapeResources` owns and every surface set but the globe's (`TEXTURE.DAT`, `GlobeMarkers`) are refused
+when asked for with a `NotSupportedException` naming the owning branch: the geoscape's and basescape's sets
+(`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT` and the empty sets mods fill) branches 7 and 8, the battlescape's surfaces,
+sets and `modResources`' `UNIBORD.PCK` fix-up branch 3.
 
 **Language.** A language service looks strings up with the reference's fallback, keeps `{NEWLINE}`, `{SMALLLINE}`
 and `{ALT}` as `Language.cpp` turns them into tokens for `Text`, formats arguments and plurality per language

@@ -49,7 +49,7 @@ internal static class CampaignSdlCommand
         var startupDiagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) startupDiagnostics.Report(diagnostic);
         var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, startupDiagnostics);
-        var geoscapeAssets = GeoscapeAssets.Load(loaded.VirtualFiles!, content.Resources, content.RuntimeRules.Campaign.Globe);
+        var geoscapeAssets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
         PrintWarnings(startupDiagnostics);
         var battleFiles = new VirtualBattleTerrainFiles(loaded.VirtualFiles!);
         loaded = null!;
@@ -226,7 +226,7 @@ internal static class CampaignSdlCommand
         var diagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
         var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, diagnostics);
-        var geoscapeAssets = GeoscapeAssets.Load(loaded.VirtualFiles!, content.Resources, content.RuntimeRules.Campaign.Globe);
+        var geoscapeAssets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
         var campaign = CampaignFactory.Create(content,
             new NewCampaignRequest(new CampaignId(Guid.NewGuid()), "SDL smoke", masterId, request.ActiveMods,
                 CampaignDifficulty.Beginner)

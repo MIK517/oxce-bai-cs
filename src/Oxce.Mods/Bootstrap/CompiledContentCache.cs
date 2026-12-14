@@ -695,7 +695,8 @@ internal sealed record CachedRuntimeContent(
                 InitialValues,
                 resources,
                 runtimeRules.Catalog,
-                new RuntimePresentationContent(Catalog.Presentation, files)),
+                new RuntimePresentationContent(Catalog.Presentation, files, null, resources,
+                    Catalog.CampaignStart.Settings.Combat.ManaEnabled)),
             new ContentCompatibilityData(Catalog, runtimeRules.Compatibility));
     }
 }

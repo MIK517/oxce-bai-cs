@@ -274,7 +274,8 @@ public static class ContentSnapshotBuilder
         var runtimeLinkMeasurement = new ContentBuildStageMeasurement(
             runtimeLinkTimer.Elapsed.TotalMilliseconds,
             GC.GetAllocatedBytesForCurrentThread() - runtimeLinkAllocationStart);
-        var presentation = new RuntimePresentationContent(session.Catalog.Presentation, plan.VirtualFiles, sink);
+        var presentation = new RuntimePresentationContent(session.Catalog.Presentation, plan.VirtualFiles, sink,
+            resourceResolution.Catalog, session.Catalog.CampaignStart.Settings.Combat.ManaEnabled);
         if (capabilities.Has(ContentLoadStage.ResourcesResolved) &&
             capabilities.Has(ContentLoadStage.ScriptsCompiled) && runtimeLink.IsValid && presentation.RefusedRules == 0)
         {
