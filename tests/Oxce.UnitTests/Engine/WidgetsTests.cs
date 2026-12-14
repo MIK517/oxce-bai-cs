@@ -34,7 +34,7 @@ public sealed class WidgetsTests
             files: {0: Resources/back2.bmp}
         """;
 
-    private static readonly Lazy<ScreenContext> SharedContext = new(() => CreateContext());
+    internal static readonly Lazy<ScreenContext> SharedContext = new(() => CreateContext());
 
     // Small font: A is a 2x2 block of 1, B and ? 1x2 columns of 2 and 3; space and tab 1 wide, lines 2 high. Big font:
     // A is 4x3 of 1 and . a 1x3 column.

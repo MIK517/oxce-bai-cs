@@ -23,7 +23,7 @@ session rules.
 | S9 widgets 1 | Implemented (2026-12-14), awaiting audit |
 | S10 widgets 2 | Implemented (2026-12-14), awaiting audit |
 | S11a widgets 3a (`TextList` layout and drawing) | Implemented (2026-12-14), awaiting audit |
-| S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Not started |
+| S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Implemented (2026-12-14), awaiting audit |
 | S12 widgets 4 | Not started |
 | S13 the compositor and the display | Not started |
 | S14 the input action map | Not started |
@@ -534,24 +534,89 @@ TextList.cpp lays rows out — `addRow` (flooding's 340-pixel cells, margin, the
 the vertical margin, word wrapping into one physical row per line, dots with `.` between columns and spaces at the ends
 by the unsigned width loop, condensed columns, the row height applied only to given cells), `removeLastRow`,
 `setColumns`, `setAlign`, the colour, contrast, palette and font setters, `initText`, `setHeight` and `updateVisible`, the
-cell accessors, `clearList` and `draw`. Tests: `WidgetTextListTests`. Left for S11b: see "## Next".
+cell accessors, `clearList` and `draw`. Tests: `WidgetTextListTests`. The rest is S11b's, below.
+
+## S11b — Widgets 3b: `TextList`'s scrolling, arrows and selection, and `ScrollBar` (2026-12-14)
+
+Done: `TextList` implements `IArrowScrollList` with `scrollUp`, `scrollDown` (one row, `howMany`, the wheel's
+`MousewheelSpeed` for `Options::mousewheelSpeed`, or to the end), `scrollTo` (clamped to the last full page, drawn at
+once), `setScrolling`'s flag as `Scrolling`, `getScroll` and `clearList`'s scroll to the top. Tests:
+`WidgetTextListTests` (`ScrollingMovesByRowsWheelOrToTheEndsAndClamps`, `AListThatFitsDoesNotScroll`). Then the big up
+and down `ArrowButton`s (`Up`, `Down`; 13 by 14, `scrollPos` right of the list, the down one 14 above the bottom, the
+list their `IArrowScrollList`), `updateArrows` (shown while the physical rows outnumber the visible ones; after
+`addRow`, `removeLastRow`, `updateVisible` and `scrollTo`), `setScrolling` with the position, `setX`, `setY` and
+`setHeight` moving them, `setColor` and `setPalette` reaching them, `think` and `blit` passing to them. Tests:
+`TheArrowButtonsSitBesideTheListAndFollowIt`, `TheArrowButtonsShowWhileTheRowsOutnumberTheVisibleOnesAndScrollTheList`.
+`ScreenState.HasOnlyOneScrollableTextList` as `State::hasOnlyOneScrollableTextList` (test
+`AScreenHasOnlyOneScrollableTextListWhenExactlyOneOverflows`). Then `ScreenState.Add` giving a list's `Up` and `Down`
+the screen's clock (the reference's `slowTick` is global; the arrow columns' buttons follow `Up`'s), `handle` passing
+to the list, its buttons and the arrow buttons of the rows on screen (a partly visible first row's left out),
+`mousePress`'s wheel (`MousewheelSpeed`, `ChangeValueByMouseWheel` keeping it off the arrow columns' edges,
+`setNoScrollArea`), and the arrow columns (`setArrowColumn` with `ArrowOrientation` and the edges, a small left and
+right `ArrowButton` per row in `addRow` with the stored click, press and release handlers, `removeLastRow` dropping
+them, the `onLeft`/`onRightArrow` setters reaching existing rows, `setArrowColor`, `unpress`, `think`, `setPalette`, and
+`blit` placing them at their rows and drawing those whose first line is on screen). As in the reference, `clearList`
+keeps the arrow buttons. Tests: `TheWheelScrollsByItsSpeedOutsideTheNoScrollAreaAndTheArrowsEdges`,
+`AnAddedListsButtonsTakeTheScreensClock`, `HandlePassesTheActionToTheDownButton`,
+`TheArrowColumnGivesEachRowALeftAndRightArrowWithTheHandlers`, `TheArrowRowsShownGetTheActionsAndUnpressReachesThem`,
+`TheWheelDoesNotScrollOverTheArrowColumnWhenItChangesValues`. Then selection: `setSelectable` as `Selectable`,
+`setBackground`, the selector made with the fonts, `mouseOver` picking the physical row under the cursor (logical
+coordinates, no y scale) and showing the selector over a copy of the background darkened by `offsetBlock` (-10, or -5
+with high contrast), half height where the list's edge cuts the row, `mouseOut` hiding it, `mousePress`, `mouseRelease`
+and `mouseClick` only on a row, `getSelectedRow` (-1 for the reference's unsigned -1), and `blit`, `setX`, `setY` and
+`setPalette` reaching the selector. A selectable list without a background throws `InvalidOperationException` where the
+reference copies a null surface. Also `setBorderColor` and the battlescape theme's border colouring the up and down
+buttons. Tests: `ASelectableListHighlightsTheRowUnderTheCursorOverItsBackground`,
+`ARowCutByTheListsEdgeGetsAHalfHeightSelectorAndNoBackgroundIsRefused`,
+`TheBorderAndTheBattlescapeThemesBorderColourTheArrows`. Then `Oxce.Engine.Widgets.ScrollBar` as ScrollBar.cpp keeps it
+(the track one pixel in and two narrower, copying the list's background darkened by `offsetBlock(-5)`; the thumb's
+bevelled hollow square with its corner pixels, sized `ceil(visible * height / rows)` at `floor(scroll * height / rows)`
+with SDL_Rect's Uint16 sizes, not hollowed under 7 pixels (a 1-pixel thumb wraps and is); redrawn at every blit; the left press grabbing the thumb at
+the cursor or centred on it off the thumb, the drag scrolling by fmath's `Round` and `Clamp` while pressed, the release,
+the wheel scrolling the list) and the list's `ScrollBar` between its buttons (`max(down.y - up.y - up.height, 1)` high;
+`setX`, `setY`, `setHeight`, `setScrolling`, `setColor`, `setHighContrast`, `setArrowColor`, `setBorderColor`,
+`setPalette`, `setBackground`, `updateArrows` (shown with the buttons, and blitted onto the list's own buffer as the
+reference does), `think`, `handle`, `blit`, `ScrollbarColor`, `IsScrollbarVisible`; `Surface.DrawRect` and `SetPixel`
+are now `protected internal` for its thumb). A scroll bar drawn or given the wheel without a list throws
+`InvalidOperationException`. Then Page Up and Down in `handle`, scrolling by the visible rows when the rows overflow and
+the screen has only one scrollable list (`HasOnlyOneScrollableTextList`, which `ScreenState.Add` sets) or the game
+cursor is over the list (`IsMouseCursorOverMe`, edges included, over `CursorPosition`); the key is tested first, both
+tests being side-effect free. Page Up or Down on an overflowing list not added to a screen throws
+`InvalidOperationException`; with several scrollable lists and no `CursorPosition` (S14's cursor) it throws
+`NotSupportedException`. Also refused with `NotSupportedException` where the reference reads past its vectors: a scroll
+left past the rows by `RemoveLastRow`, and a row added before `SetArrowColumn` whose arrows are read. `ScrollTo` of a
+negative goes to the last page, as the reference's `size_t` does. The key codes are SDL3's (`TextList.KeyPageUp`, `KeyPageDown`) as the actions carry them.
+Tests: `TheScrollBarSitsBetweenTheButtonsFollowsTheListAndTakesItsColours`,
+`TheScrollBarShowsWithTheButtonsAndDrawsAHollowThumbAtTheScroll`, `AShortThumbIsNotHollowedAndTheTrackDarkensTheBackground`,
+`DraggingTheThumbScrollsTheListAndTheWheelOverTheBarScrollsIt`, `AScrollBarWithoutAListIsRefused`,
+`PageUpAndDownScrollByTheVisibleRowsOnTheOnlyScrollableList`, `WithSeveralScrollableListsPageDownScrollsTheListUnderTheCursor`, and after the audit `AScrollLeftPastTheRowsIsRefused`,
+`RowsAddedBeforeTheArrowColumnAreRefusedWhereTheirArrowsAreRead`, `ThinkRunsTheHeldButtonsScrollTimers`,
+`HandlePassesTheActionToTheUpButton`, `TheDragRoundsHalfAwayFromZero`, `TheTrackAndThumbFollowTheBarAndTheTrackIsBlitted`,
+`TheThumbIsHollowedFromSevenPixels`, `ScrollToAndScrollUpStopWhenScrollingIsOff`, `TheSelectorDarkensByTenOrFiveWithHighContrast`,
+`AWrappedRowCutAtTheTopGetsAHalfHeightSelectorAtTheListsTop`, `ScrolledArrowsSkipAPartlyShownFirstRowAndStartAtTheScroll`,
+`TheArrowColumnsHandlersPaletteAndUnpressReachEveryRow`, `SetBigAndSetSmallRebuildTheSelectorAtTheFontsHeight`,
+`ASelectableListReleasesAndClicksOnlyOnARow`, `AddingWithAnElementGivesTheListTheScreensClockAndTest`,
+`ALeftPressOnAScrollBarWithoutAListIsRefused`.
+Left out: the combo box's parts (`setComboBox`, the selector's and track's palette offset, `mouseClick`'s selection;
+S12), the options behind `MousewheelSpeed` and `ChangeValueByMouseWheel` and the cursor behind `CursorPosition` (S14).
 
 ## Next
 
-1. **S11b** — the rest of widgets 3: `TextList`'s scrolling (`scrollUp`, `scrollDown`, `scrollTo`, `setScrolling`,
-   `updateArrows`, the up and down `ArrowButton`s as `IArrowScrollList`, wheel and `think`), the arrow columns
-   (`setArrowColumn`, the left and right handlers, `getArrowsLeftEdge`/`RightEdge`, `setNoScrollArea`), selection
-   (`setSelectable`, the selector, `getSelectedRow`, `mouseOver`/`Out`/`Press`/`Release`/`Click`, `handle`, `blit` with
-   `setBackground`), `setX`/`setY` moving the buttons, `ApplyBattlescapeTheme`'s border as the arrow colour,
-   `unpress` unpressing the arrow columns, `setArrowColor`, `setBorderColor` (`ScreenState.Add` calls `SetBorderColor`,
-   a no-op on a list until then), `isMouseCursorOverMe`, the parts of `setColor`, `setHighContrast` and `setPalette` that
-   reach the up and down buttons, scroll bar, arrow columns and selector, `setHeight`'s scroll-bar height,
-   `ScreenState`'s `hasOnlyOneScrollableTextList`, and `ScrollBar`. `TextList.setComboBox` stays S12's.
-2. **S12 to S16** as the plan's branch 1 table gives them.
+1. **S12 to S16** as the plan's branch 1 table gives them. S12's `ComboBox` gives `TextList` `setComboBox` (the selector's
+   and the scroll bar track's `offset(+1, Palette::backPos)` instead of the darkening, and `mouseClick`'s selection). S14
+   sets `TextList.CursorPosition` from the game cursor (`State::getCursorX`/`getCursorY`) and `MousewheelSpeed` and
+   `ChangeValueByMouseWheel` from the options.
+
+Left to build on from S11b: `TextList` (`ScrollUp`, `ScrollDown`, `ScrollTo`, `Scrolling`, `SetScrolling`, `Up`, `Down`,
+`ScrollBar`, `SetArrowColumn` with the `OnLeft`/`OnRightArrow` handlers, `LeftArrow`, `RightArrow`, `Selectable`,
+`SetBackground`, `SelectedRow`, `SetNoScrollArea`, Page Up and Down) and `ScrollBar`. Open refusals (ADR 0049): a
+selectable list without a background, a scroll bar without a list, and Page Up or Down on an overflowing list off a
+screen throw `InvalidOperationException`; with several scrollable lists before S14's `CursorPosition`, a scroll left
+past the rows, and a row added before the arrow column, `NotSupportedException`.
 
 Left to build on from S11a: `TextList` (`SetColumns`, `AddRow` with a cell per column, `SetAlign`, `WordWrap`, `Dot`,
 `DotFirstColumn`, `Condensed`, `Flooding`, `IgnoreSeparators`, `Margin`, the cell and row setters, `RemoveLastRow`,
-`ClearList`, `VisibleRows`, `PhysicalRowCount`, and `Draw` from `Scroll`, which stays 0 until S11b). Open refusals
+`ClearList`, `VisibleRows`, `PhysicalRowCount`, and `Draw` from `Scroll`). Open refusals
 (ADR 0049's crash list): `AddRow` reading a column past `SetColumns`'s throws `NotSupportedException`; `AddRow` before
 `InitText`, and the visible rows counted with a positive height before `InitText` (as `ScreenState.Add` with a parent
 does) or after `SetBig` without a big font, throw `InvalidOperationException`, where the reference dereferences a null

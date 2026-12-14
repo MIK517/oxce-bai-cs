@@ -61,7 +61,11 @@ buttons (Phase 8 branch 1 S10) a grouped image or battlescape button pressed whi
 battlescape button added without a parent (`State::add`'s `copy(parent)`) and an arrow button's scroll timer firing
 without a list (`_list->scrollUp`), and in the text list (S11a) a row with a cell past the columns where a column
 width is read (`_columns[i]`), a row added before the fonts, and the visible rows counted with a positive height before
-the fonts or with `setBig` and no big font (`_font->getHeight()` on a null font). Until their branches port them, the surfaces
+the fonts or with `setBig` and no big font (`_font->getHeight()` on a null font), and a selectable list without a
+background under the cursor (`_selector->copy(_bg)`), a scroll bar drawn or handed the wheel without a list
+(`_list->getRowsDoNotUse()`), Page Up or Down on an overflowing list not added to a screen
+(`state->hasOnlyOneScrollableTextList()`), a scroll left past the rows by `removeLastRow` (`_rows[_scroll]`), and a row
+added before `setArrowColumn` whose arrows are read (`_arrowLeft[i]`). Until their branches port them, the surfaces
 `Mod::loadBattlescapeResources` owns and every surface set but the globe's (`TEXTURE.DAT`, `GlobeMarkers`) are refused
 when asked for with a `NotSupportedException` naming the owning branch: the geoscape's and basescape's sets
 (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT` and the empty sets mods fill) branches 7 and 8, the battlescape's surfaces,

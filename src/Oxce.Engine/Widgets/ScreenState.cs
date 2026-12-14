@@ -86,6 +86,9 @@ public abstract class ScreenState
     /// <summary>The surfaces in the order they were added, which is the order they are drawn in.</summary>
     public IReadOnlyList<Surface> Surfaces => _surfaces;
 
+    /// <summary>State::hasOnlyOneScrollableTextList: exactly one text list has more physical rows than it shows.</summary>
+    public bool HasOnlyOneScrollableTextList() => _surfaces.Count(static s => s is TextList list && list.PhysicalRowCount > list.VisibleRows) == 1;
+
     /// <summary>The state's interface rule after <see cref="SetInterface"/>, and its parent.</summary>
     public RuntimeInterface? Interface { get; private set; }
 
@@ -157,6 +160,13 @@ public abstract class ScreenState
         InitText(surface);
         if (surface is TextButton textButton) textButton.PressSound = () => Context.ButtonPressSound?.Invoke();
         if (surface is ArrowButton arrowButton) arrowButton.Clock = () => Context.Clock();
+        if (surface is TextList textList)
+        {
+            // The reference's slowTick is global; the list's own buttons, never added, take the screen's clock here.
+            textList.Up.Clock = () => Context.Clock();
+            textList.Down.Clock = () => Context.Clock();
+            textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
+        }
         _surfaces.Add(surface);
     }
 
@@ -195,6 +205,13 @@ public abstract class ScreenState
         InitText(surface);
         if (surface is TextButton textButton) textButton.PressSound = () => Context.ButtonPressSound?.Invoke();
         if (surface is ArrowButton arrowButton) arrowButton.Clock = () => Context.Clock();
+        if (surface is TextList textList)
+        {
+            // The reference's slowTick is global; the list's own buttons, never added, take the screen's clock here.
+            textList.Up.Clock = () => Context.Clock();
+            textList.Down.Clock = () => Context.Clock();
+            textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
+        }
         _surfaces.Add(surface);
     }
 

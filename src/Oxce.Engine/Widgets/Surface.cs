@@ -145,7 +145,7 @@ public class Surface
     /// Surface::drawRect: SDL_FillRect clipped to the buffer; nothing when the width or height is 0. The sizes are
     /// SDL_Rect's Uint16, so a negative one wraps and fills to the edge.
     /// </summary>
-    protected void DrawRect(int x, int y, int width, int height, byte color)
+    protected internal void DrawRect(int x, int y, int width, int height, byte color)
     {
         width = (ushort)width;
         height = (ushort)height;
@@ -157,7 +157,7 @@ public class Surface
     protected void Invert(byte mid) => _buffer?.InvertColors(mid);
 
     /// <summary>Surface::setPixel: a pixel outside the buffer is ignored.</summary>
-    protected void SetPixel(int x, int y, byte color)
+    protected internal void SetPixel(int x, int y, byte color)
     {
         if (_buffer is null || x < 0 || y < 0 || x >= Width || y >= Height) return;
         _buffer.SetPixel(x, y, color);
