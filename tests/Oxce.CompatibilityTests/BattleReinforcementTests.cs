@@ -135,6 +135,13 @@ public sealed class BattleReinforcementTests
         first.Battle.Side = BattleFaction.Hostile;
         first.Battle.RunReinforcements(Difficulty(first));
         Assert.Equal(count + 1, first.Battle.Units.Count);
+        // A first-turn wave with a briefing gives no alert but the "tell me more" button (NextTurnState gates only the alert by the turn).
+        var briefed = Open(Wave(Aliens(1), "useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: STR_WAVE_BRIEFING}")
+            .Replace("turns: [1]", "turns: [0]", StringComparison.Ordinal));
+        briefed.Battle.Turn = 0;
+        briefed.Battle.Side = BattleFaction.Player;
+        briefed.Battle.RunReinforcements(Difficulty(briefed));
+        Assert.Equal(new ReinforcementsArrived(0, true, Alert: false), Assert.Single(briefed.Battle.Events.Of<ReinforcementsArrived>()));
     }
 
     [Fact]

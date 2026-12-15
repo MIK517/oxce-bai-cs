@@ -164,7 +164,10 @@ internal sealed partial class BattleState
     internal void RunReinforcements(int difficulty)
     {
         if (!(Side == BattleFaction.Hostile && Turn > 0 || Side == BattleFaction.Player && Turn == 0)) return;
-        if (DetermineReinforcements(difficulty, out var hasBriefing) && Turn > 0) Events.Add(new ReinforcementsArrived(Turn, hasBriefing));
+        if (!DetermineReinforcements(difficulty, out var hasBriefing)) return;
+        // NextTurnState gates only the alert by the turn: a first-turn wave with a briefing still shows its "tell me more" button.
+        if (Turn > 0) Events.Add(new ReinforcementsArrived(Turn, hasBriefing));
+        else if (hasBriefing) Events.Add(new ReinforcementsArrived(Turn, true, Alert: false));
     }
 
     /// <summary>NextTurnState::determineReinforcements: whether any wave deployed a unit, and whether one of those has a custom briefing (<c>_showBriefing</c>).</summary>

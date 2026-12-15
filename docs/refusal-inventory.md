@@ -1091,7 +1091,7 @@ below are about what the running game and its saves refuse.
 - "The new stage has no craft inventory tile for the items that came along." — `Oxce.Gameplay/Battles/BattleNextStagePlacement.cs:80`
 - "The reference purchase path cannot divide by a zero adjusted price." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:143`
 - "The reference purchase path cannot divide by a zero hire price." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:186`
-- "The reinforcements have no race." — `Oxce.Gameplay/Battles/BattleReinforcements.cs:240`
+- "The reinforcements have no race." — `Oxce.Gameplay/Battles/BattleReinforcements.cs:243`
 - "The retaliation assault trajectory starts on the ground, where the reference sets no ground timer." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs:37`
 - "The rules define no inventory section {id}, which battle generation requires." — `Oxce.Gameplay/Battles/BattleInventoryAmmo.cs:43`
 - "The save holds a battle, whose map needs the installation's terrain files, which the host has not attached." — `Oxce.Gameplay/Battles/CampaignBattles.cs:42`

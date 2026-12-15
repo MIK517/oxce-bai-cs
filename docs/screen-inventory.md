@@ -8,11 +8,11 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 3, not ported 10, not started 192.
+States: 205; ported 5, not ported 10, not started 190.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
-| 1 `claude/presentation-foundation` | 5 | 3 | 0 | 2 |
+| 1 `claude/presentation-foundation` | 5 | 5 | 0 | 0 |
 | 2 `claude/menus-saves-options` | 27 | 0 | 0 | 27 |
 | 3 `claude/battle-map` | 12 | 0 | 10 | 2 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
@@ -191,7 +191,7 @@ States: 205; ported 3, not ported 10, not started 192.
 | `BattleState` | 3 | not ported: the base class of the battle's animation states, which become the sequencer's steps ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `BattlescapeState` | 3 | not started |
 | `BriefingLightState` | 4 | not started |
-| `BriefingState` | 1 | not started |
+| `BriefingState` | 1 | ported: `BriefingState`, tested by `BattleTurnStateTests` |
 | `CannotReequipState` | 4 | not started |
 | `CommendationLateState` | 4 | not started |
 | `CommendationState` | 4 | not started |
@@ -210,7 +210,7 @@ States: 205; ported 3, not ported 10, not started 192.
 | `MedikitState` | 4 | not started |
 | `MeleeAttackBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `MiniMapState` | 4 | not started |
-| `NextTurnState` | 1 | not started |
+| `NextTurnState` | 1 | ported: `NextTurnState`, tested by `BattleTurnStateTests` |
 | `NoExperienceState` | 4 | not started |
 | `PrimeGrenadeState` | 4 | not started |
 | `ProjectileFlyBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |

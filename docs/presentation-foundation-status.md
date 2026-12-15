@@ -32,7 +32,7 @@ session rules.
 | S14 the input action map (`LegacyKeyCodes`, `KeyBindings`, Game::run's input, `Cursor`) | Implemented (2026-12-14), awaiting audit |
 | S15 the screen harness and the screen inventory | Implemented (2026-12-15), awaiting audit |
 | S16 the battle's small screens on the layer, part 1 (`InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`) | Implemented (2026-12-15), awaiting audit |
-| S16b `BriefingState` and `NextTurnState` on the layer | Not started |
+| S16b `BriefingState` and `NextTurnState` on the layer | Implemented (2026-12-15), awaiting audit |
 | S16c the battle client opening the layer's screens, their `BattleScreenBase` drawing removed | Not started |
 | S17 branch audit | Not started |
 
@@ -872,21 +872,62 @@ to the craft equipment screen, which opens no battle in the port: branch 8 build
 `BattleMessageStateTests` also snapshots the three windows (`tests/Oxce.UnitTests/Engine/Snapshots`) and centres them on a
 wider base. New refusal (ADR 0049): a state's `PopState` without a compositor throws `InvalidOperationException`.
 
+## S16b — The briefing and the next turn screen on the layer (2026-12-15)
+
+Done (reference: `BriefingState.cpp`, `NextTurnState.cpp`'s constructor, `handle`, `think`, `close`'s pop, `resize` and
+`btnBriefingReinforcementsClick`): `BriefingState` (the geoscape's base resolution through `ScreenContext.Display` at
+construction and the battlescape's on OK, `PAL_GEOSCAPE` with the briefing's background block, its background, the
+craft and briefing lines moved by `textOffset`, the target and craft lines shown or hidden, the `briefing` category,
+the target line as `STR_OPERATION_UC` with the name when the rules have operation names, the word-wrapped description;
+OK by click, `keyOk` or `keyCancel` popping and, unless information only, calling the battlescape's start; `Init`
+handing the cutscene once, else the music, to the client, neither for a reopened briefing without a custom one) and
+`NextTurnState` (the screen-wide `_bg` of the map's background colour, the colour -1 high-contrast window on the hidden
+movement background, everything lined up at `Map::getMessageY`, the reinforcement alert in the inventory's `weight`
+`color2`, the "tell me more" button shown for a wave with a briefing, the title with the version, the turn from 1 with
+its limit and the warning colour within 3 turns, the side, the prompt, the environmental lines in their colours (the
+neutrals' in the third line); a key or button press closes it except a press on the visible button, whose click asks
+for the wave's briefing; `skipNextTurnScreen` with nothing to read closes it after 500 ms), in
+`src/Oxce.Engine/Battlescape/BattleTurnStates.cs`. What the reference computes there from the battle (the operation
+name, the deployment lookup, the environmental conditions, reinforcements, the hit log, bug hunt mode) is the rules'
+already (`BattleBriefing`, `BattleTurnNotice`); `close`'s end check, centring and autosave stay the battlescape's,
+passed in as `closed`. The fixture `screen-harness` gains the `briefing` and `inventory` categories and the deployment
+`STR_HARNESS_MISSION`, whose `briefing: textOffset: 20` is the plan's acceptance: `BattleTurnStateTests` reads it from
+the fixture's rules and sees the craft line at 76 and the briefing at 92. Tests: `BattleTurnStateTests` (both dumps,
+the palette and background, the base resolution switch, OK and the keys, information only and a wave's briefing, the
+cutscene once then the music, the turn and its warning, the button's press and click, the skip timer, a briefing
+without a display). The screen inventory's `PORTED` lists both.
+
+Left out: the preview's description suffixes (`_DUMMY`, `_PREVIEW`) and `NextTurnState`'s preview branch belong to
+the craft deployment preview (branch 8); `setRandomHiddenMovementBackground`, the alien speed reset and
+`clearMouseScrollingState` are the battlescape's, which S16c's client calls when it opens the screen. The skip
+check is the reference's: any hostile or neutral line keeps the screen (the reference appends their texts to the turn
+line's reused stream, so its message is never empty), the player's only with a text. The rules now raise
+`ReinforcementsArrived` with `Alert: false` for X-COM's turn 0 when a wave with a briefing deployed
+(`NextTurnState.cpp:295-308` gates only the alert by the turn), and `BattleTurnPlan` shows the alert only for
+`Alert`, so the first screen can show the "tell me more" button (`BattleReinforcementTests`, `BattleClientTurnTests`).
+The base fixture leaves the inventory's `weight` `color2` unset (the warning colour is then 255, `Element`'s
+`INT_MAX` as a byte) and the `restyle` add-on sets it to 27; `BattleTurnStateTests` also snapshots both screens and
+centres the next turn screen on a wider base. New refusal (ADR 0049): a `BriefingState` without
+`ScreenContext.Display` throws `InvalidOperationException`.
+
 ## Next
 
-1. **S16b** `BriefingState` (the `briefing` category, its background, music and cutscene left to the client's
-   presentation as today, the target and craft lines, the operation name) and `NextTurnState` (the turn, side, limit
-   warning colour, environmental messages, reinforcements alert and its "tell me more" button, the `_bg` and window)
-   rebuilt on the layer with `BattleMessageStateTests`-style structural tests, and `PORTED` entries; the acceptance's
-   move as a public fixture deployment whose `briefing: textOffset` moves the craft and briefing lines, with the
-   structural test seeing the moved lines.
-2. **S16c** The battle client opens the layer's screens: an `IIndexedLoopClient` bridge hosting a `ScreenCompositor`
+1. **S16c** The battle client opens the layer's screens: an `IIndexedLoopClient` bridge hosting a `ScreenCompositor`
    whose 320x200 frame is drawn doubled and centred in the 640x400 frame, with the pointer mapped back (ADR 0049's
    transition), a `ScreenContext` and `RuntimeLanguage` built in the app's composition for `BattleUiContext`; then
-   `BattleAbortScreen`, `BattleBriefingScreen` and `BattleNextTurnScreen` replaced by the new states,
+   `BattleAbortScreen`, `BattleBriefingScreen` and `BattleNextTurnScreen` replaced by the new states (the briefing's
+   OK sending `ConfirmBriefing` and opening the pre-battle inventory or the crash window, the next turn screen built from
+   the `BattleTurnNotice` with the map's message y, hidden movement background, enviro colour and `skipNextTurnScreen`, its
+   "tell me more" opening an information-only custom `BriefingState`; the first screen's notice, after the briefing,
+   built from `ConfirmBriefing`'s events, whose `ReinforcementsArrived` with `Alert: false` shows only the button),
    `EndMissionConfirmationAsked` opening `ConfirmEndMissionState` and the panics' and deaths' messages opening
    `InfoboxState`; their `BattleScreenBase` drawing removed. `AbortMissionState.Refusal` is not drawn (the reference
    has no refusal): the client shows its code as `BattleAbortScreen` showed it, as its message, when it replaces it.
+
+Left to build on from S16b: `BriefingState` (`confirmed`, `infoOnly`, `customBriefing`, `playCutscene`, `playMusic`)
+and `NextTurnState` (`closed`, `showBriefing`, `Delay`), the fixture's `briefing` and `inventory` categories and its
+deployment `STR_HARNESS_MISSION`. Open refusal (ADR 0049): a `BriefingState` without `ScreenContext.Display` throws
+`InvalidOperationException`.
 
 Left to build on from S16: `InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`, `ScreenContext.Screens`,
 `ScreenState.PopState`, `TAC00.SCR` in the presentation's surfaces, `ScreenHarness.RestyledContent` and the fixture's

@@ -75,7 +75,8 @@ sizes) or of a font with no row height (an endless loop), and a slider drag on a
 screen given a logical widget or blitted into a logical frame (the rule below, with no reference counterpart), and in
 the input (S14) a `pauseMode` outside 0 to 3 (read past `kbFocusRun` and `stateRun`), `keyboardMode`'s
 `KEYBOARD_VIRTUAL` (the reference's on-screen keyboard, not ported) and a screen's cursor read without a compositor's
-cursor, and among the battle's small screens (S16) a state popping itself without a compositor (`_game->popState()`);
+cursor, and among the battle's small screens (S16) a state popping itself without a compositor (`_game->popState()`) and (S16b) a briefing without the screen
+context's display (`_game->getScreen()->resetDisplay`);
 the mouse refresh at a new top (Game::run's `SDL_MOUSEMOTION` built with `state`, `xrel` and `yrel` left
 uninitialised, undefined behaviour) carries the held buttons and zero deltas, and when that refresh itself changes the
 stack every event waits for the next cycle, where the reference hands one polled event to the new, uninitialised top

@@ -47,7 +47,7 @@ public static class BattleTurnPlan
             var notice = screen is { } pushed
                 ? new BattleTurnNotice(pushed.Turn, pushed.Side,
                     [.. group.OfType<EnvironmentalConditionApplied>().Select(static line => new BattleEnvironmentLine(line.Faction, line.Message, line.Color))],
-                    group.OfType<ReinforcementsArrived>().Any(), group.OfType<ReinforcementsArrived>().Any(static arrived => arrived.HasBriefing))
+                    group.OfType<ReinforcementsArrived>().Any(static arrived => arrived.Alert), group.OfType<ReinforcementsArrived>().Any(static arrived => arrived.HasBriefing))
                 : null;
             if (notice is not null || frames.Count != 0) steps.Add(new(notice, frames));
             group.Clear();

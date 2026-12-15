@@ -339,6 +339,9 @@ public sealed class BattleClientTurnTests
         Assert.Equal(["Unit 5 STR_HAS_PANICKED_MALE"], steps[1].Frames.Select(static frame => frame.Text));
         AssertNotice(steps[2].Notice, 5, BattleFaction.Player, false);
         Assert.False(steps[2].Notice!.ReinforcementBriefing);
+        // A first-turn wave's briefing comes without the alert: the button shows, the alert line does not.
+        var first = BattleTurnPlan.From([new NextTurnScreenPushed(0, BattleFaction.Player), new ReinforcementsArrived(0, true, Alert: false)]);
+        Assert.Equal((false, true), (first[0].Notice!.Reinforcements, first[0].Notice!.ReinforcementBriefing));
         // A battle that is over shows the neutral side's screen too (the rules push NextTurnState at its start when the battle is complete).
         var over = BattleTurnPlan.From([.. run.Take(9), new NextTurnScreenPushed(4, BattleFaction.Neutral), .. run.Skip(9)]);
         Assert.Equal<BattleFaction?>([null, BattleFaction.Hostile, BattleFaction.Neutral, BattleFaction.Player], over.Select(static each => each.Notice?.Side));

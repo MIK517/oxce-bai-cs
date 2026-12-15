@@ -119,9 +119,10 @@ public sealed record BattleOutcomePending(bool SaveAborted, bool Abort, int Coun
 /// <summary>
 /// A reinforcement wave brought units at the start of the aliens' turn <paramref name="Turn"/> (<c>NextTurnState</c>'s "STR_REINFORCEMENTS_ALERT"). It names no unit
 /// and no place: where the units stand is for the sides that see them to find out (the first turn's waves come with no alert). <paramref name="HasBriefing"/> says a wave that
-/// deployed has a custom briefing (the screen's "STR_TELL_ME_MORE" button opens it).
+/// deployed has a custom briefing (the screen's "STR_TELL_ME_MORE" button opens it); <paramref name="Alert"/> is false for X-COM's
+/// turn 0, raised only for such a wave: the first screen shows the button without the alert.
 /// </summary>
-public sealed record ReinforcementsArrived(int Turn, bool HasBriefing = false) : ICampaignEvent;
+public sealed record ReinforcementsArrived(int Turn, bool HasBriefing = false, bool Alert = true) : ICampaignEvent;
 
 /// <summary>
 /// What the briefing screen shows (<c>BriefingState</c>): title and description keys, music, background and cutscene, the
