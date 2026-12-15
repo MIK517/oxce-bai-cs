@@ -8,11 +8,11 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 0, not ported 10, not started 195.
+States: 205; ported 3, not ported 10, not started 192.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
-| 1 `claude/presentation-foundation` | 5 | 0 | 0 | 5 |
+| 1 `claude/presentation-foundation` | 5 | 3 | 0 | 2 |
 | 2 `claude/menus-saves-options` | 27 | 0 | 0 | 27 |
 | 3 `claude/battle-map` | 12 | 0 | 10 | 2 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
@@ -184,7 +184,7 @@ States: 205; ported 0, not ported 10, not started 195.
 
 | State | Branch | State of the port |
 |---|---|---|
-| `AbortMissionState` | 1 | not started |
+| `AbortMissionState` | 1 | ported: `AbortMissionState`, tested by `BattleMessageStateTests` |
 | `ActionMenuState` | 4 | not started |
 | `AlienInventoryState` | 4 | not started |
 | `AliensCrashState` | 4 | not started |
@@ -195,14 +195,14 @@ States: 205; ported 0, not ported 10, not started 195.
 | `CannotReequipState` | 4 | not started |
 | `CommendationLateState` | 4 | not started |
 | `CommendationState` | 4 | not started |
-| `ConfirmEndMissionState` | 1 | not started |
+| `ConfirmEndMissionState` | 1 | ported: `ConfirmEndMissionState`, tested by `BattleMessageStateTests` |
 | `DebriefingState` | 4 | not started |
 | `ExperienceOverviewState` | 4 | not started |
 | `ExplosionBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `ExtendedBattlescapeLinksState` | 4 | not started |
 | `ExtendedInventoryLinksState` | 4 | not started |
 | `InfoboxOKState` | 3 | not started |
-| `InfoboxState` | 1 | not started |
+| `InfoboxState` | 1 | ported: `InfoboxState`, tested by `BattleMessageStateTests` |
 | `InventoryLoadState` | 4 | not started |
 | `InventoryPersonalState` | 4 | not started |
 | `InventorySaveState` | 4 | not started |

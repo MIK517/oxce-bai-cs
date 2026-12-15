@@ -47,8 +47,8 @@ same) and a missing JASC file (the reference throws). A missing `GEODATA/PALETTE
 reference refuses while loading, does not stop the build, since rule-only builds and fixture mods carry no game data:
 asking for one of those palettes throws the reference's file-map message instead. The same holds for the other game
 files the reference's load needs: `Language/<fontName>` (asking for a font), `GEODATA/INTERWIN.DAT`,
-`GEOGRAPH/GEOBORD.SCR`, `BACK07.SCR` and `BACK06.SCR` (asking for that surface or the `ALT` surface `modResources`
-derives from it) and `GEOGRAPH/TEXTURE.DAT` (asking for the globe's texture set) throw
+`GEOGRAPH/GEOBORD.SCR`, `BACK07.SCR`, `BACK06.SCR` and `UFOGRAPH/TAC00.SCR` (asking for that surface or the `ALT`
+surface `modResources` derives from it) and `GEOGRAPH/TEXTURE.DAT` (asking for the globe's texture set) throw
 `FileRecord::at(<path>): requested file not found.` when asked for. A font image or a single-image `extraSprites` file
 that is missing throws the same message while the fonts or the surfaces load, as the reference does. Where the
 reference crashes or reads undefined memory, the port throws instead: a font with no images (`getWidth` reads an empty
@@ -75,7 +75,8 @@ sizes) or of a font with no row height (an endless loop), and a slider drag on a
 screen given a logical widget or blitted into a logical frame (the rule below, with no reference counterpart), and in
 the input (S14) a `pauseMode` outside 0 to 3 (read past `kbFocusRun` and `stateRun`), `keyboardMode`'s
 `KEYBOARD_VIRTUAL` (the reference's on-screen keyboard, not ported) and a screen's cursor read without a compositor's
-cursor; the mouse refresh at a new top (Game::run's `SDL_MOUSEMOTION` built with `state`, `xrel` and `yrel` left
+cursor, and among the battle's small screens (S16) a state popping itself without a compositor (`_game->popState()`);
+the mouse refresh at a new top (Game::run's `SDL_MOUSEMOTION` built with `state`, `xrel` and `yrel` left
 uninitialised, undefined behaviour) carries the held buttons and zero deltas, and when that refresh itself changes the
 stack every event waits for the next cycle, where the reference hands one polled event to the new, uninitialised top
 before its `!_init` break; Alt+Enter, Ctrl+G and Alt+F8 act on a repeated key alike, as SDL 1.2 sends repeats only
@@ -83,7 +84,8 @@ while a text edit enabled them; a combo box's hovered index with the list open a
 where the reference widens `getSelectedRow`'s unsigned -1 to a 64-bit `size_t` and returns 4294967295; a key action's character that is not a Unicode scalar
 value, or a text edit's text with a lone surrogate, is refused, where the reference's 16-bit SDL 1.2 `unicode` could
 carry a surrogate that `convUtf32ToUtf8` encodes. Until their branches port them, the surfaces
-`Mod::loadBattlescapeResources` owns and every surface set but the globe's (`TEXTURE.DAT`, `GlobeMarkers`) are refused
+`Mod::loadBattlescapeResources` owns (except `TAC00.SCR`, loaded with the screens' surfaces since S16) and every surface set but the globe's
+(`TEXTURE.DAT`, `GlobeMarkers`) are refused
 when asked for with a `NotSupportedException` naming the owning branch: the geoscape's and basescape's sets
 (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT` and the empty sets mods fill) branches 7 and 8, the battlescape's surfaces,
 sets and `modResources`' `UNIBORD.PCK` fix-up branch 3.

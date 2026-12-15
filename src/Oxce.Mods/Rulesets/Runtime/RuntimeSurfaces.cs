@@ -91,10 +91,15 @@ public static class RuntimeSurfaces
     private const int ScreenWidth = 320;
     private const int ScreenHeight = 200;
     private const int TextureSize = 32;
+    private const string BattleWindowBackground = "TAC00.SCR";
+    private const string BattleWindowBackgroundFile = "UFOGRAPH/TAC00.SCR";
 
-    /// <summary>Mod::loadBattlescapeResources' fixed surfaces: the battle renderer's (branch 3), refused here.</summary>
+    /// <summary>
+    /// Mod::loadBattlescapeResources' fixed surfaces: the battle renderer's (branch 3), refused here. <c>TAC00.SCR</c>, the
+    /// battle's window background, is loaded with the screens' surfaces (Phase 8 branch 1 S16).
+    /// </summary>
     private static readonly FrozenSet<string> BattlescapeSurfaces = FrozenSet.ToFrozenSet(
-        ["TAC00.SCR", "TAC01.SCR", "DETBORD.PCK", "DETBORD2.PCK", "ICONS.PCK", "MEDIBORD.PCK", "SCANBORD.PCK", "UNIBORD.PCK"],
+        ["TAC01.SCR", "DETBORD.PCK", "DETBORD2.PCK", "ICONS.PCK", "MEDIBORD.PCK", "SCANBORD.PCK", "UNIBORD.PCK"],
         StringComparer.Ordinal);
 
     /// <summary>
@@ -151,6 +156,8 @@ public static class RuntimeSurfaces
             SpkImageCodec.Decode(new BinaryDataReader(data), image);
             surfaces[upper] = new RuntimeImage(ScreenWidth, ScreenHeight, image);
         }
+        // Mod::loadBattlescapeResources' TAC00.SCR, the battle's window background (loadScr: raw 320x200).
+        if (readFile(BattleWindowBackgroundFile) is { } tac00) surfaces[BattleWindowBackground] = Raw(tac00, ScreenWidth, ScreenHeight);
         // Mod::loadExtraSprite: each single-image pack replaces the surface with its first file at the file's size.
         foreach (var pair in sprites.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
@@ -230,6 +237,7 @@ public static class RuntimeSurfaces
         "GEOBORD.SCR" or "ALTGEOBORD.SCR" => "GEOGRAPH/GEOBORD.SCR",
         "BACK07.SCR" or "ALTBACK07.SCR" => "GEOGRAPH/BACK07.SCR",
         "BACK06.SCR" => "GEOGRAPH/BACK06.SCR",
+        BattleWindowBackground => BattleWindowBackgroundFile,
         _ => null,
     };
 

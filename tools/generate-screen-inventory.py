@@ -82,6 +82,9 @@ OWNERS = {
 
 # Ported states: the reference state, the port's screen class (in src) and its structural test class (in tests).
 PORTED = {
+    'AbortMissionState': ('AbortMissionState', 'BattleMessageStateTests'),
+    'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),
+    'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
 }
 
 # States that are not screens of their own: the ADR that decides it and the reason.

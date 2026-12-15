@@ -202,9 +202,24 @@ public sealed class RuntimePresentationResourcesTests
         Assert.Throws<InvalidOperationException>(() => presentation.GetSurface("X.SPK"));
         // TAC01.BDY names TAC01.SCR, not TAC01.PCK.
         Assert.Throws<InvalidOperationException>(() => presentation.GetSurface("TAC01.PCK"));
-        foreach (var name in new[] { "TAC00.SCR", "UNIBORD.PCK", "MAN_0F0.SPK", "MAN_1M0.SPK", "TAC01.SCR", "X.PCK" })
+        foreach (var name in new[] { "UNIBORD.PCK", "MAN_0F0.SPK", "MAN_1M0.SPK", "TAC01.SCR", "X.PCK" })
             Assert.Equal($"Surface {name} requires the battlescape resources (Phase 8 branch 3).",
                 Assert.Throws<NotSupportedException>(() => presentation.GetSurface(name)).Message);
+        // TAC00.SCR, the battle's window background, is the screens' (S16): without its game file it is the file map's.
+        Assert.Equal("FileRecord::at(UFOGRAPH/TAC00.SCR): requested file not found.",
+            Assert.Throws<InvalidOperationException>(() => presentation.GetSurface("TAC00.SCR")).Message);
+    }
+
+    [Fact]
+    public void TheBattlesWindowBackgroundIsLoadedRawFromUfograph()
+    {
+        using var fixture = new TemporaryModFixture("fontName: Font.dat\n");
+        var tac00 = new byte[320 * 200];
+        tac00[0] = 7;
+        tac00[199 * 320 + 319] = 3;
+        Write(fixture, "UFOGRAPH/TAC00.SCR", tac00);
+        var surface = Build(fixture).GetSurface("TAC00.SCR");
+        Assert.Equal((320, 200, 7, 3), (surface.Width, surface.Height, surface.GetPixel(0, 0), surface.GetPixel(319, 199)));
     }
 
     [Fact]

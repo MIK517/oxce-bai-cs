@@ -197,7 +197,7 @@ branch 11's), `src/Mod/RuleInterface.cpp`, `Mod.cpp` (fonts, palettes, interface
 | S13 | The compositor and the display (ADR 0049, ADR 0051): visible screens drawn from the last full screen up, the top screen's palette, legacy screens during the transition, the base resolution and the geoscape and battlescape scales, the scale to the window by `keepAspectRatio` and `nonSquarePixelRatio`, the host recreating its texture on a logical size change, the high-pixel-density flag, the window modes |
 | S14 | ADR 0051, input: the action map from the key options (SDL 1.2 codes translated to SDL3), text input for `TextEdit`, the reference cursor, drag scrolling and wheel options, mouse capture; screens consume actions, not raw codes |
 | S15 | The screen harness (`tests/Shared`): push a screen, script input, read the structural dump, optional indexed-frame snapshots with an update switch; public fixtures with synthetic fonts and interfaces; the [screen inventory](#screen-inventory) generator with `--check` in CI |
-| S16 | Proof on the battle's small screens: `BriefingState`, `NextTurnState`, `AbortMissionState`, `ConfirmEndMissionState`, `InfoboxState` rebuilt on the layer with structural tests; their `BattleScreenBase` drawing removed |
+| S16 | Proof on the battle's small screens: `BriefingState`, `NextTurnState`, `AbortMissionState`, `ConfirmEndMissionState`, `InfoboxState` rebuilt on the layer with structural tests; their `BattleScreenBase` drawing removed (split for size: S16 the infobox, end-mission and abort windows, S16b the briefing and next turn, S16c the battle client's route to the layer) |
 | S17 | Branch audit |
 
 Acceptance: the five screens open from a battle in the SDL app over the legacy battlescape with the mod's interface
@@ -227,7 +227,7 @@ animation states (`UnitWalkBState`, `ProjectileFlyBState`, `ExplosionBState`, `M
 `UnitDieBState`, `UnitFallBState`, `UnitTurnBState`, `UnitPanicBState`), `InfoboxOKState`; the presentation scripts
 (`recolorUnitSprite`, `selectUnitSprite`, `recolorItemSprite`, `selectItemSprite`, `selectMoveSoundUnit`,
 `vaporParticle*`), the transparency tables `Mod::loadExtraResources` builds from the battlescape palettes, the surfaces and sets
-`Mod::loadBattlescapeResources` builds and `modResources`' `UNIBORD.PCK` fix-up. ADR 0050: the map and item events, presentation payloads, the client presentation model and
+`Mod::loadBattlescapeResources` builds (except `TAC00.SCR`, loaded with the screens' surfaces since S16) and `modResources`' `UNIBORD.PCK` fix-up. ADR 0050: the map and item events, presentation payloads, the client presentation model and
 sequencer, the battle sprite service; sound cues recorded for branch 5. Also the hand-off rows owned by 3.
 
 ### Branch 4 — Battle screens and inventory

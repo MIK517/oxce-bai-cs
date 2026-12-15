@@ -1,0 +1,12 @@
+# The acceptance of Phase 8 branch 1 S16: an add-on that recolours the battle's message windows. None of the five
+# screens adds a surface with a parent, so State::add moves none of them by an element's position; this pos is
+# read and left unused, as in the reference.
+interfaces:
+  - type: battlescape
+    elements:
+      - id: messageWindows
+        pos: [40, 40]
+        color: 33
+        color2: 34
+      - id: messageWindowButtons
+        color: 35

@@ -62,6 +62,16 @@ internal sealed class ScreenHarness
     /// </summary>
     internal static RuntimePresentationContent PublicContent => FixtureContent.Value;
 
+    private static readonly Lazy<RuntimePresentationContent> RestyledFixtureContent = new(static () =>
+        ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(TestFixtures.PublicModsPath("screen-harness"), "fixture", ["fixture", "restyle"]))
+            .Content.Presentation);
+
+    /// <summary>
+    /// <see cref="PublicContent"/> with the add-on <c>restyle</c> of the same folder, which recolours the
+    /// <c>battlescape</c> category's message windows (Phase 8 branch 1 S16's acceptance).
+    /// </summary>
+    internal static RuntimePresentationContent RestyledContent => RestyledFixtureContent.Value;
+
     internal ScreenApp App { get; }
 
     internal ScreenContext Context => App.Context;

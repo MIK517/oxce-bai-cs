@@ -365,8 +365,9 @@ public sealed class WidgetsTests
         state.ApplyBattlescapeTheme("themed");
         Assert.Equal(7, window.Color);
         Assert.Same(SharedContext.Value.Content.GetSurface("BACK02.SCR"), window.Background);
-        // windowed names no alternate background: the theme's default is a battlescape surface.
-        Assert.Throws<NotSupportedException>(() => state.ApplyBattlescapeTheme("windowed"));
+        // windowed names no alternate background: the theme's default TAC00.SCR, whose game file the fixture lacks.
+        Assert.Equal("FileRecord::at(UFOGRAPH/TAC00.SCR): requested file not found.",
+            Assert.Throws<InvalidOperationException>(() => state.ApplyBattlescapeTheme("windowed")).Message);
     }
 
     [Fact]

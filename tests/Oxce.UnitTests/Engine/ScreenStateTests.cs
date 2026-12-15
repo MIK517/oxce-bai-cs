@@ -508,7 +508,10 @@ public sealed class ScreenStateTests
             }
             catch (Exception error) when (error is InvalidOperationException or NotSupportedException)
             {
-                Background = error.Message.Split(' ')[1];
+                // "Surface X requires ...", "Sprite X not found", or the file map's "FileRecord::at(FOLDER/X): ...".
+                Background = error.Message.StartsWith("FileRecord::at(", StringComparison.Ordinal)
+                    ? error.Message[(error.Message.IndexOf('/', StringComparison.Ordinal) + 1)..error.Message.IndexOf(')', StringComparison.Ordinal)]
+                    : error.Message.Split(' ')[1];
             }
         }
     }

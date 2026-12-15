@@ -31,7 +31,9 @@ session rules.
 | S13c the display in the host (the SDL window and texture, the app's composition) | Implemented (2026-12-14), awaiting audit |
 | S14 the input action map (`LegacyKeyCodes`, `KeyBindings`, Game::run's input, `Cursor`) | Implemented (2026-12-14), awaiting audit |
 | S15 the screen harness and the screen inventory | Implemented (2026-12-15), awaiting audit |
-| S16 the battle's small screens on the layer | Not started |
+| S16 the battle's small screens on the layer, part 1 (`InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`) | Implemented (2026-12-15), awaiting audit |
+| S16b `BriefingState` and `NextTurnState` on the layer | Not started |
+| S16c the battle client opening the layer's screens, their `BattleScreenBase` drawing removed | Not started |
 | S17 branch audit | Not started |
 
 ## S0 — Planning (2026-12-13)
@@ -834,14 +836,63 @@ mismatch writing its PNG). No new refusals.
 Left out: the full-flow acceptance through the harness (branch 14); a session port in the harness (a screen takes its
 `ISessionPort` in its constructor, ADR 0053).
 
+## S16 — The battle's small screens on the layer, part 1 (2026-12-15)
+
+The item is several parts' size (`NextTurnState.cpp` alone is 1,143 lines, and the battle client runs on the old
+`ScreenNavigator`, which has no route to a `ScreenState` yet), so it is split for size: S16 the three message windows,
+S16b `BriefingState` and `NextTurnState`, S16c the battle client opening them and the `BattleScreenBase` drawing removed.
+
+Done (reference: `InfoboxState.cpp`, `ConfirmEndMissionState.cpp`, `AbortMissionState.cpp`,
+`SavedBattleGame::setPaletteByDepth`, `Mod::loadBattlescapeResources`' `TAC00.SCR`): `InfoboxState` (the
+`infoBox`/`infoBoxText` frame and big centred word-wrapped text, high contrast, thickness 9, closed by a key or button
+press or after 2,000 ms, an empty message hidden and closed after 500 ms, the timer on the context's clock),
+`ConfirmEndMissionState` (title, the fatal wounds count by `tr(id, n)`, the question, OK by click or `keyOk` popping and
+then calling the battlescape's end of the turn, Cancel by click, `keyCancel` or `keyBattleAbort`) and
+`AbortMissionState` (the craft or entrance, exit and outside lines from the rules' `BattleAbortView`, the exit line
+hidden and the others at 26 and 54 without an exit, all hidden for a base defense; OK sends `AbortMission`, pops and hands
+the `BattleOutcomePending` to the battlescape, a refusal keeping the window with its code in `Refusal`), in
+`src/Oxce.Engine/Battlescape/BattleMessageStates.cs`, each a popup (`_screen = false`) with `PAL_BATTLESCAPE` or
+`PAL_BATTLESCAPE_<depth>` and the `battlescape` category's elements. `ScreenContext.Screens` (the compositor, set by its
+constructor) and `ScreenState.PopState` are the reference's `_game->popState()`. `TAC00.SCR` is no longer refused as a
+battle renderer resource: it is read raw from `UFOGRAPH/TAC00.SCR` with the screens' surfaces (an `extraSprites` single
+image replaces it) and its absence is the file map's message when asked for (ADR 0049 updated). The fixture
+`screen-harness` gains the `battlescape` category and `TAC00.SCR`; its new add-on `restyle`
+(`ScreenHarness.RestyledContent`) recolours `messageWindows` and `messageWindowButtons`. Tests:
+`BattleMessageStateTests` (the three dumps, the infobox's delays and closing presses, OK and the three cancels, the abort's
+command, outcome and refusal, the line layouts, the restyle, the depth palette and a pop without a compositor),
+`RuntimePresentationResourcesTests` (`TAC00.SCR` loaded raw and its missing file). The screen inventory's `PORTED` lists
+the three.
+
+Not as the plan's acceptance says: none of the five screens adds a surface with a parent, and `State::add` moves a
+surface by an element's `x` and `y` only with one, so no interface element moves them; the restyle add-on's `pos`
+is read and left unused, as in the reference, and its test checks that nothing moved. A mod can still move
+`BriefingState`'s craft and briefing lines, by its deployment's `briefing: textOffset` (BriefingState.cpp:114-115), which
+S16b uses for the acceptance's move. The craft deployment preview's variant of `AbortMissionState` (`isPreview`) belongs
+to the craft equipment screen, which opens no battle in the port: branch 8 builds it with the craft deployment preview.
+`BattleMessageStateTests` also snapshots the three windows (`tests/Oxce.UnitTests/Engine/Snapshots`) and centres them on a
+wider base. New refusal (ADR 0049): a state's `PopState` without a compositor throws `InvalidOperationException`.
+
 ## Next
 
-1. **S16** as the plan's branch 1 table gives it: `BriefingState`, `NextTurnState`, `AbortMissionState`,
-   `ConfirmEndMissionState` and `InfoboxState` rebuilt on the layer with structural tests through `ScreenHarness`, their
-   `BattleScreenBase` drawing removed; each goes into `PORTED` in `tools/generate-screen-inventory.py` with its class and
-   test, and the public fixture mod that moves and recolours one of them (the acceptance) can extend
-   `fixtures/public/mods/screen-harness` or be its own. The app command opening a `ScreenApp` with its first state, the
-   window icon and caption and the save at exit go to branch 2 with the main menu; the screenshot key to branch 11.
+1. **S16b** `BriefingState` (the `briefing` category, its background, music and cutscene left to the client's
+   presentation as today, the target and craft lines, the operation name) and `NextTurnState` (the turn, side, limit
+   warning colour, environmental messages, reinforcements alert and its "tell me more" button, the `_bg` and window)
+   rebuilt on the layer with `BattleMessageStateTests`-style structural tests, and `PORTED` entries; the acceptance's
+   move as a public fixture deployment whose `briefing: textOffset` moves the craft and briefing lines, with the
+   structural test seeing the moved lines.
+2. **S16c** The battle client opens the layer's screens: an `IIndexedLoopClient` bridge hosting a `ScreenCompositor`
+   whose 320x200 frame is drawn doubled and centred in the 640x400 frame, with the pointer mapped back (ADR 0049's
+   transition), a `ScreenContext` and `RuntimeLanguage` built in the app's composition for `BattleUiContext`; then
+   `BattleAbortScreen`, `BattleBriefingScreen` and `BattleNextTurnScreen` replaced by the new states,
+   `EndMissionConfirmationAsked` opening `ConfirmEndMissionState` and the panics' and deaths' messages opening
+   `InfoboxState`; their `BattleScreenBase` drawing removed. `AbortMissionState.Refusal` is not drawn (the reference
+   has no refusal): the client shows its code as `BattleAbortScreen` showed it, as its message, when it replaces it.
+
+Left to build on from S16: `InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`, `ScreenContext.Screens`,
+`ScreenState.PopState`, `TAC00.SCR` in the presentation's surfaces, `ScreenHarness.RestyledContent` and the fixture's
+`battlescape` category. Open refusal (ADR 0049): `PopState` without a compositor throws `InvalidOperationException`.
+The plan's acceptance asks for a mod that moves one of the five screens: no interface element can (they add no surface
+with a parent), so S16 recolours and S16b moves `BriefingState`'s lines through `briefing: textOffset`.
 
 Left to build on from S15: `ScreenHarness` (`Push`, `Cycle`, `Advance`, `Move`, `Click`, `Key`, `Type`, `Dump`,
 `MatchSnapshot`, `MatchSnapshotHash`, `PublicContent`), `Surface.InterfaceId`, `TextList.CellCount`, and the screen

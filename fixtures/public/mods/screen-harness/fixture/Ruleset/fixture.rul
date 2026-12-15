@@ -1,5 +1,6 @@
 # The screen harness's synthetic fixture (Phase 8 branch 1 S15): two fonts of block glyphs, five synthetic palettes,
-# a background and one interface category for the harness's own tests.
+# a background and one interface category for the harness's own tests; the battlescape category and TAC00.SCR for the
+# battle's small screens (S16).
 fontName: Fonts.dat
 interfaces:
   - type: harness
@@ -17,7 +18,26 @@ interfaces:
         color: 8
       - id: list
         border: 11
+  - type: battlescape
+    elements:
+      - id: messageWindowBorder
+        color: 12
+      - id: messageWindows
+        color: 13
+        color2: 14
+      - id: messageWindowButtons
+        color: 15
+        color2: 16
+      - id: infoBox
+        color: 17
+        color2: 18
+      - id: infoBoxText
+        color: 19
+        color2: 20
 extraSprites:
   - type: BACK_HARNESS
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: TAC00.SCR
     singleImage: true
     files: {0: Resources/back.bmp}

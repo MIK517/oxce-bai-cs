@@ -28,6 +28,7 @@ public sealed class ScreenCompositor
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _context.ScreenPalette = SetPalette;
+        _context.Screens = this;
         _context.CursorPosition = () => (Cursor.X, Cursor.Y);
         _context.ModPalette = palette =>
         {

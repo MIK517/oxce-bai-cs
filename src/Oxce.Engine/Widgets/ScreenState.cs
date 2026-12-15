@@ -100,6 +100,12 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public Display? Display { get; set; }
 
+    /// <summary>
+    /// The reference's <c>Game</c> as a state pushes and pops through it (<c>_game->popState()</c>): the
+    /// <see cref="ScreenCompositor"/> made for this context sets it; absent without one.
+    /// </summary>
+    public ScreenCompositor? Screens { get; set; }
+
     /// <summary>Screen::getDX: the horizontal offset of a centred state.</summary>
     public int DX => (BaseWidth - OriginalWidth) / 2;
 
@@ -213,6 +219,13 @@ public abstract class ScreenState
 
     /// <summary>State::setModal.</summary>
     public void SetModal(InteractiveSurface? surface) => Modal = surface;
+
+    /// <summary>
+    /// <c>_game->popState()</c>: the top state leaves the context's stack. A state without a compositor, which has no game
+    /// to pop from, is refused.
+    /// </summary>
+    protected void PopState() => (Context.Screens ?? throw new InvalidOperationException(
+        "A state pops only from the stack of its context's compositor.")).Pop();
 
     /// <summary>State::add: the surface takes the state's palette and the text resources, and is drawn above the others.</summary>
     public void Add(Surface surface)
