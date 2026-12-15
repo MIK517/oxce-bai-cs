@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 137 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 138 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -2084,7 +2084,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 137 files.
+`tests/Oxce.UnitTests` - 138 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2104,7 +2104,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>136 test classes</summary>
+<details><summary>137 test classes</summary>
 
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2127,6 +2127,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
 - `ScreenAppTests` ([ScreenAppTests.cs](../tests/Oxce.UnitTests/Engine/ScreenAppTests.cs))
 - `ScreenCompositorTests` ([ScreenCompositorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenCompositorTests.cs))
+- `ScreenHarnessTests` ([ScreenHarnessTests.cs](../tests/Oxce.UnitTests/Engine/ScreenHarnessTests.cs))
 - `ScreenInputTests` ([ScreenInputTests.cs](../tests/Oxce.UnitTests/Engine/ScreenInputTests.cs))
 - `ScreenNavigatorTests` ([ScreenNavigatorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenNavigatorTests.cs))
 - `ScreenStateTests` ([ScreenStateTests.cs](../tests/Oxce.UnitTests/Engine/ScreenStateTests.cs))
@@ -2408,6 +2409,11 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `ManualSessionScheduler` (class) - A scheduler that holds the work until the test runs it, so a test can pin the session's busy state between the submit and the run (ADR 00...
 - members: `Pending`, `Start`, `RunNext`
 
+### [tests/Shared/ScreenHarness.cs](../tests/Shared/ScreenHarness.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `ScreenHarness` (class) - ADR 0049's screen harness (Phase 8 branch 1 S15): a `ScreenApp` driven as the SDL host drives it, without a window.
+- members: `UpdateSnapshotsVariable`, `PublicContent`, `App`, `Context`, `Compositor`, `Top`, `Pointer`, `Cycle`, `Advance`, `Move`, `Click`, `Press`, `Release`, `Click`, `Key`, `KeyCode`, `Type`, `Frame`, `Dump`, `Describe`, `MatchSnapshot`, `MatchSnapshot`, `MatchSnapshotHash`, `FrameHash`, `EncodePng`, `UpdateSnapshots`
+
 ### [tests/Shared/ScriptedDraws.cs](../tests/Shared/ScriptedDraws.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
 - `ScriptedDraws` (class) - A random source whose inclusive draws return the scripted numbers in order (kept inside the asked range; zero once the script runs out),...
@@ -2588,6 +2594,7 @@ A test is listed when it names the manifest id or its expected file.
 | `mods/resource-resolution` | `ResourceResolutionFixtureTests` ([ResourceResolutionFixtureTests.cs](../tests/Oxce.CompatibilityTests/ResourceResolutionFixtureTests.cs)) |
 | `mods/rule-operations` | `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))<br>`RulesetCompositionFixtureTests` ([RulesetCompositionFixtureTests.cs](../tests/Oxce.CompatibilityTests/RulesetCompositionFixtureTests.cs)) |
 | `mods/runtime-rule-linking` | `RuntimeRuleLinkingBenchmarks (benchmark)` ([RuntimeRuleLinkingBenchmarks.cs](../benchmarks/Oxce.Benchmarks/RuntimeRuleLinkingBenchmarks.cs))<br>`CompiledResourceDependencyTests` ([CompiledResourceDependencyTests.cs](../tests/Oxce.CompatibilityTests/CompiledResourceDependencyTests.cs))<br>`RuntimeRuleLinkingFixtureTests` ([RuntimeRuleLinkingFixtureTests.cs](../tests/Oxce.CompatibilityTests/RuntimeRuleLinkingFixtureTests.cs))<br>`StartingPersonnelFixtureTests` ([StartingPersonnelFixtureTests.cs](../tests/Oxce.CompatibilityTests/StartingPersonnelFixtureTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
+| `mods/screen-harness` | `ScreenHarness (helper)` ([ScreenHarness.cs](../tests/Shared/ScreenHarness.cs)) |
 | `mods/script-content` | `Phase3ContentBenchmarks (benchmark)` ([Phase3ContentBenchmarks.cs](../benchmarks/Oxce.Benchmarks/Phase3ContentBenchmarks.cs)) |
 | `mods/strategic-logistics` | `PublicCampaignFixtures (benchmark)` ([PublicCampaignFixtures.cs](../benchmarks/Oxce.Benchmarks/PublicCampaignFixtures.cs))<br>`StrategicLogisticsFixtureTests` ([StrategicLogisticsFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicLogisticsFixtureTests.cs))<br>`StrategicReadinessTestContent (helper)` ([StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
 | `mods/terrain-deployment-rules` | `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs)) |

@@ -41,6 +41,13 @@ foreach ($area in @("Basescape", "Battlescape", "Geoscape", "Menu")) {
     $gameplayAreas[$area] = (Get-ChildItem -LiteralPath $areaPath -File -Include *.cpp,*.h).Count
 }
 
+# The screen states the screen inventory counts (Phase 8 plan, "Screen inventory"): every *State.cpp of the five
+# screen folders and the Ufopaedia article variants.
+$screenStateFiles = @(foreach ($area in @("Menu", "Geoscape", "Basescape", "Battlescape", "Ufopaedia")) {
+        Get-RelativeFiles (Join-Path $source $area) "*State.cpp"
+    }) + @(Get-RelativeFiles (Join-Path $source "Ufopaedia") "ArticleState*.cpp") |
+    Sort-Object -Unique
+
 $headOutput = & git -c "safe.directory=$reference" -C $reference rev-parse HEAD
 if ($LASTEXITCODE -ne 0) {
     throw "Could not read the reference Git commit."
@@ -75,6 +82,7 @@ $inventory = [ordered]@{
             "src/Mod/MapDataSet.cpp"
         )
         gameplaySourceFileCounts = $gameplayAreas
+        screenStateFiles = @($screenStateFiles)
     }
 }
 

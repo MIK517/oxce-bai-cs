@@ -68,8 +68,8 @@ runtime objects directly.
 
 Use exact indexed-buffer assertions for software primitives and resource decoders. For
 complete screens use structural assertions and tolerant snapshots; UI and final pixels
-are allowed to differ. No screen harness or snapshot tooling exists yet: Phase 8 builds it with its
-widget layer ([2026-12-13 audit](project-audit-2026-12-13.md), TD4). Always test that gameplay-relevant information is present.
+are allowed to differ. The screen harness (`tests/Shared/ScreenHarness.cs`, ADR 0049) gives the structural dump
+and indexed snapshots (Phase 8 branch 1 S15; [2026-12-13 audit](project-audit-2026-12-13.md), TD4). Always test that gameplay-relevant information is present.
 
 The path-scoped `SDL validation` workflow publishes `Oxce.App` and stages a
 checksum-pinned SDL 3.4.10 native library beside it. Linux and macOS build the pinned
@@ -133,7 +133,7 @@ directories, archive names, save directories, and save filenames.
 ## Running the suites
 
 `python tools/verify-local.py` is the local verify (AGENTS.md, test conventions). CI runs the build, format, the
-code map and refusal inventory checks and both suites on three systems, without the private corpus, so the
+code map, refusal inventory and screen inventory checks and both suites on three systems, without the private corpus, so the
 `Category=PrivateCorpus` classes and the `Category=BattleOracle` theories skip there: their evidence is the local
 run's summary in `artifacts/verify/`. Recorded times (Release with the server GC unless noted):
 

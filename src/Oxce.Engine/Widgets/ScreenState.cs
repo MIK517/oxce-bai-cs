@@ -263,6 +263,7 @@ public abstract class ScreenState
         ArgumentNullException.ThrowIfNull(surface);
         RefuseLegacy();
         surface.SetPalette(Palette);
+        surface.InterfaceId = id;
         if (FindInterface(category, error: false)?.TryGetElement(id) is { } element)
         {
             if (parent is not null && element.Width is { } width && element.Height is { } height)

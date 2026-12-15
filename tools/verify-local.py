@@ -42,6 +42,7 @@ FORMAT = ["dotnet", "format", "Oxce.slnx", "--verify-no-changes"]
 CHECKS = [
     ("code-map", [sys.executable, "tools/generate-code-map.py", "--check"]),
     ("refusal-inventory", [sys.executable, "tools/generate-refusal-inventory.py", "--check"]),
+    ("screen-inventory", [sys.executable, "tools/generate-screen-inventory.py", "--check"]),
 ]
 PRIVATE = ("Category", "PrivateCorpus")
 ORACLE = ("Category", "BattleOracle")

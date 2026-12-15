@@ -30,7 +30,7 @@ session rules.
 | S13b the legacy transition, the live debug option and a state's route to the display | Implemented (2026-12-14), awaiting audit |
 | S13c the display in the host (the SDL window and texture, the app's composition) | Implemented (2026-12-14), awaiting audit |
 | S14 the input action map (`LegacyKeyCodes`, `KeyBindings`, Game::run's input, `Cursor`) | Implemented (2026-12-14), awaiting audit |
-| S15 the screen harness and the screen inventory | Not started |
+| S15 the screen harness and the screen inventory | Implemented (2026-12-15), awaiting audit |
 | S16 the battle's small screens on the layer | Not started |
 | S17 branch audit | Not started |
 
@@ -52,8 +52,10 @@ stale matrix rows, the layering exemptions' owners, the dependencies of branches
 inputs and the views' script fields and random source (ADR 0050), owned-asset snapshots kept out of the repository,
 and the reference's display scaling options.
 
-Not yet decided, for the slices to settle: the exact allow-list of client queries (S2); whether a reference layout
-probe (a headless reference state dumping its widgets) is worth building for the harness (S15).
+Not yet decided, for the slices to settle: the exact allow-list of client queries (S2). A reference layout probe (a
+headless reference state dumping its widgets) was not built in S15: the structural tests pin the rectangles and
+colours read from the reference's constructors and rulesets; it is reconsidered if a screen's layout disagrees in
+manual comparison.
 
 ## S1 — Forecast budgets as marks (2026-12-13)
 
@@ -797,12 +799,53 @@ the geoscape and battlescape states do with `UiOptions` and `ScreenContext.HeldB
 existing raw key comparisons, which each screen drops when it is rebuilt on the layer; the FPS counter (branch 11); the
 key binding screen (branch 2, `LegacyKeyCodes.ToLegacy`).
 
+## S15 — The screen harness, its fixture and the screen inventory (2026-12-15)
+
+Done (ADR 0049's screen tests): `ScreenHarness` (`tests/Shared`, linked into both test projects) drives a `ScreenApp` as
+`SdlScreenHost` does, without a window: `Push` a screen built on the harness's `ScreenContext` (a cycle initialises it),
+`Cycle` (`FlushInput`, `BeginCycle` with the pointer, `Think` unless paused), `Advance` the SDL_GetTicks clock, `Move`,
+`Click`/`Press`/`Release` at logical coordinates or on a surface's middle (mapped to window coordinates through the
+display's scale and cursor band, and checked back through `ScreenApp.ToLogical`), `Key` by key option
+(`ScreenContext.Keys`), `KeyCode`, `Type` (SDL3's text input), `Frame`; `Dump`, the structural dump (the stack's state
+types, the screen palette's hash, the top's modal, and per surface of the top its index, interface id, type, rectangle,
+visibility and popup flag, `Color`/`SecondaryColor`/`BorderColor`/`TextColor`/`ArrowColor`/`InnerColor`, and the
+text of a `Text`, `TextButton`, `TextEdit`, `NumberText` or `TextList`); `MatchSnapshot`, an indexed PNG beside the test compared pixel by pixel with the palette's
+RGB and written under `OXCE_UPDATE_SNAPSHOTS=1`; `MatchSnapshotHash` for frames drawn from owned assets (a SHA-256 kept in
+the test, the PNG written under the ignored `fixtures/private/snapshots/`). The language is `en-US` from the strings the
+test gives. The public fixture mod `fixtures/public/mods/screen-harness` (`ScreenHarness.PublicContent`): `FONT_BIG` 8x9
+and `FONT_SMALL` 4x5 with block glyphs one to three columns wide (A-Z, 0-9, `.:-?|`), five synthetic palettes and
+`BACKPALS.DAT`, the 320x200 `BACK_HARNESS` and the interface category `harness`; its binary files were written by a
+one-off script (each glyph's first `1 + index % 3` columns of colour 1; palette p's colour c is `(c % 64, c / 64 * 16 + p,
+c * 7 % 64)`). Engine additions for the dump: `Surface.InterfaceId` (set by `ScreenState.Add` with an id; the reference
+keeps none) and `TextList.CellCount`. The screen inventory: `tools/update-reference-inventory.ps1` adds
+`screenStateFiles` to `docs/compatibility/reference-inventory.json` (the 186 `*State.cpp` and the 19 article variants,
+205 states), and `tools/generate-screen-inventory.py` writes `docs/screen-inventory.md` from it and its reviewed tables
+(`OWNERS` by branch from the plan's branch sections, `PORTED` with the screen class and its structural test class, and
+`NOT_PORTED` with the ADR: `BattleState` and the nine `*BState`, ADR 0050); `--check` fails on a state without an owner,
+an owner entry without a state, a ported state whose class (in `src`) or test class (in `tests`, naming the class) is
+missing, or a stale file. CI and `tools/verify-local.py` run it. A harness pass is the host's: `BeginCycle`, the
+pass's events, `FlushInput`, and the top's think unless paused, so a screen pushed by an event thinks once before its
+init. Engine getters for the dump: `TextButton.TextColor`, `TextList.ArrowColor`, `ComboBox.ArrowColor`,
+`Window.InnerColor`. Tests: `ScreenHarnessTests` (the dump of a screen of the `harness` category with the fixture's
+`color2` and `border`, clicks, a key by option and typed text through the app, a pushed screen's refreshed pointer and
+a pop, the pre-init think, the clock and a paused app, a 640x400 and a 1280x800 base with a refused position, the
+snapshot `Engine/Snapshots/ScreenHarness.png` and a changed pixel or colour failing it, a missing snapshot and a hash
+mismatch writing its PNG). No new refusals.
+Left out: the full-flow acceptance through the harness (branch 14); a session port in the harness (a screen takes its
+`ISessionPort` in its constructor, ADR 0053).
+
 ## Next
 
-1. **S15 and S16** as the plan's branch 1 table gives them. S15 builds the screen harness (scripting actions through
-   `ScreenApp.HandleInput`/`BeginCycle`, `KeyBindings` for keys by option) and the screen inventory. S16 rebuilds the
-   battle's small screens. The app command opening a `ScreenApp` with its first state, the window icon and caption and
-   the save at exit go to branch 2 with the main menu; the screenshot key to branch 11.
+1. **S16** as the plan's branch 1 table gives it: `BriefingState`, `NextTurnState`, `AbortMissionState`,
+   `ConfirmEndMissionState` and `InfoboxState` rebuilt on the layer with structural tests through `ScreenHarness`, their
+   `BattleScreenBase` drawing removed; each goes into `PORTED` in `tools/generate-screen-inventory.py` with its class and
+   test, and the public fixture mod that moves and recolours one of them (the acceptance) can extend
+   `fixtures/public/mods/screen-harness` or be its own. The app command opening a `ScreenApp` with its first state, the
+   window icon and caption and the save at exit go to branch 2 with the main menu; the screenshot key to branch 11.
+
+Left to build on from S15: `ScreenHarness` (`Push`, `Cycle`, `Advance`, `Move`, `Click`, `Key`, `Type`, `Dump`,
+`MatchSnapshot`, `MatchSnapshotHash`, `PublicContent`), `Surface.InterfaceId`, `TextList.CellCount`, and the screen
+inventory's tables. No new refusals.
 
 Left to build on from S14: `LegacyKeyCodes` (`ToSdl3`, `ToLegacy` for branch 2's key binding screen), `KeyBindings`
 (`ScreenContext.Keys`, `this[id]`, `Is`, `Untranslated`), `ScreenApp` (`BeginCycle`, `HandleInput`, `FlushInput`,

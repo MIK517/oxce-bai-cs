@@ -93,6 +93,9 @@ public class Window : Surface
 
     public void SetInnerColor(byte innerColor) => _innerColor = innerColor;
 
+    /// <summary>The inner fill's colour (0 for none).</summary>
+    public byte InnerColor => _innerColor;
+
     /// <summary>Window::mute: no popup sound, as when the state plays its own.</summary>
     public void Mute() => _mute = true;
 

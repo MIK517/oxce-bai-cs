@@ -49,6 +49,12 @@ public class Surface
     /// <summary>Whether the next blit draws first (Surface::invalidate's flag, set by a size change).</summary>
     public bool NeedsRedraw { get; private set; }
 
+    /// <summary>
+    /// The interface element id <c>State::add</c> was given, or <see langword="null"/>; the reference keeps no such
+    /// field, the screen harness's structural dump names the widget by it (ADR 0049's screen tests).
+    /// </summary>
+    public string? InterfaceId { get; internal set; }
+
     public virtual void SetX(int x) => X = x;
 
     public virtual void SetY(int y) => Y = y;

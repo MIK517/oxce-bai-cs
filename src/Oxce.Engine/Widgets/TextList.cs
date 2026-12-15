@@ -105,6 +105,9 @@ public class TextList : InteractiveSurface, IArrowScrollList
     /// <summary>The cell's <see cref="Text"/> (the reference's <c>_texts[row][column]</c>).</summary>
     public Text Cell(int row, int column) => _texts[row][column];
 
+    /// <summary>The number of cells in a text row (the reference's <c>_texts[row].size()</c>).</summary>
+    public int CellCount(int row) => _texts[row].Count;
+
     /// <summary>TextList::getCellText.</summary>
     public string GetCellText(int row, int column) => _texts[row][column].Content;
 
@@ -602,6 +605,9 @@ public class TextList : InteractiveSurface, IArrowScrollList
         _rightRelease = handler;
         foreach (var button in _arrowRight) button.OnMouseRelease(handler);
     }
+
+    /// <summary>The arrow colour (an element's <c>border</c>), read from the up button.</summary>
+    public byte ArrowColor => Up.Color;
 
     /// <summary>TextList::setArrowColor: the up and down buttons and the scroll bar.</summary>
     public void SetArrowColor(byte color)

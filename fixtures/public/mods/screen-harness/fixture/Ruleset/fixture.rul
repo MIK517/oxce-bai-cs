@@ -1,0 +1,23 @@
+# The screen harness's synthetic fixture (Phase 8 branch 1 S15): two fonts of block glyphs, five synthetic palettes,
+# a background and one interface category for the harness's own tests.
+fontName: Fonts.dat
+interfaces:
+  - type: harness
+    palette: PAL_BASESCAPE
+    backgroundImage: BACK_HARNESS
+    elements:
+      - id: palette
+        color: 2
+      - id: window
+        color: 5
+      - id: button
+        color: 6
+        color2: 7
+      - id: title
+        color: 8
+      - id: list
+        border: 11
+extraSprites:
+  - type: BACK_HARNESS
+    singleImage: true
+    files: {0: Resources/back.bmp}

@@ -38,7 +38,8 @@ model is compared with the new view; a difference is snapped to the view and, in
 timing (`UnitWalkBState`, `ProjectileFlyBState`, `ExplosionBState`, `MeleeAttackBState`, `PsiAttackBState`,
 `UnitDieBState`, `UnitFallBState`, `UnitTurnBState`, `UnitPanicBState`), the speed options (`battleXcomSpeed`,
 `battleAlienSpeed`, `battleFireSpeed`) and the camera rules (follow, centre on the hostile unit). Input can skip the
-rest of a batch. Steps decide nothing; the session's command flow is unchanged.
+rest of a batch. Steps decide nothing; the session's command flow is unchanged. These nine states and their base class
+`BattleState` are not ported as screens: they become the sequencer's steps.
 
 **The renderer and sprites.** The map is drawn as `Map.cpp` draws it (tile parts in order, units by their armor's
 drawing routine through `UnitSprite`, items through `ItemSprite`, projectiles, explosions, particles, light shade,

@@ -106,7 +106,8 @@ the 640x400 frame into the window by the same `keepAspectRatio` rule as the base
 aspect rather than the base resolution's, and maps the mouse back through those bands, the scale, and the logical
 states' centring and doubling.
 
-**Screen tests.** A harness in `tests/Shared` pushes a screen over a session port (ADR 0053), scripts input (actions,
+**Screen tests.** A harness in `tests/Shared` pushes a screen (one that needs a session port, ADR 0053, takes it in its
+constructor; the harness holds none), scripts input (actions,
 clicks at logical coordinates, text) and reads a structural dump: each widget's ID, type, rectangle, visibility, text
 and colours, and the frame's palette. Optional indexed-frame snapshots (pixels and palette) are compared with an update
 switch (`OXCE_UPDATE_SNAPSHOTS=1`). Public tests use a synthetic font and interface fixture mod, and their snapshots

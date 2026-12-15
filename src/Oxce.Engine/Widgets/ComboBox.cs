@@ -148,6 +148,9 @@ public class ComboBox : InteractiveSurface
         List.SetHighContrast(contrast);
     }
 
+    /// <summary>The list's arrow colour.</summary>
+    public byte ArrowColor => List.ArrowColor;
+
     /// <summary>ComboBox::setArrowColor: the list's arrow buttons and scroll bar.</summary>
     public void SetArrowColor(byte color) => List.SetArrowColor(color);
 

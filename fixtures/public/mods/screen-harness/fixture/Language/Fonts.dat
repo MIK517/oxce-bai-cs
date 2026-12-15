@@ -1,0 +1,13 @@
+fonts:
+  - id: FONT_BIG
+    width: 8
+    height: 9
+    images:
+      - file: Big.bmp
+        chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-?|"
+  - id: FONT_SMALL
+    width: 4
+    height: 5
+    images:
+      - file: Small.bmp
+        chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-?|"

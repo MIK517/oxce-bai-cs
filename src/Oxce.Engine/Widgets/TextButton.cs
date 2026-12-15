@@ -25,6 +25,9 @@ public class TextButton : InteractiveSurface
         _text.SetWordWrap(true);
     }
 
+    /// <summary>The label's colour (TextButton::setTextColor, an element's <c>color2</c>).</summary>
+    public byte TextColor => _text.Color;
+
     /// <summary>TextButton::getColor.</summary>
     public byte Color { get; private set; }
 
