@@ -52,7 +52,11 @@ public sealed partial class GeoscapeClient
     /// <summary>Pushes the screen of the battle's phase. The briefing names are the client's; this client has none yet.</summary>
     private void OpenBattle()
     {
-        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _screens, _setup.Font, _setup.Localize);
+        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _screens, _setup.Font, _setup.Localize)
+        {
+            Layer = _setup.Layer,
+            SkipNextTurnScreen = _setup.SkipNextTurnScreen,
+        };
         _battle.FirstTurnStarted = RequestTurnOneSave;
         // The end turn command's autosave request (every autosaveFrequency turns) is made the same way, and other players' turns are replayed from the feed.
         _battle.AutosaveRequested = RequestTurnOneSave;

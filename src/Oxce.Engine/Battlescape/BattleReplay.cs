@@ -11,6 +11,12 @@ public readonly record struct BattleReplayFrame(int UnitId, BattlePosition? Posi
 {
     /// <summary>The camera centres on the unit when the frame plays (<c>handlePanickingUnit</c>'s <c>centerOnPosition</c>).</summary>
     public bool Center { get; init; }
+
+    /// <summary>The frame's line is an infobox (<c>handlePanickingUnit</c>'s <c>InfoboxState</c>), which the battlescape opens on the layer and waits for.</summary>
+    public bool Infobox { get; init; }
+
+    /// <summary>The infobox's message with the language's line breaks (<c>{NEWLINE}</c>), which <see cref="Text"/> shows on one line; empty for a frame without an infobox.</summary>
+    public string InfoboxText { get; init; } = "";
 }
 
 /// <summary>
@@ -96,7 +102,10 @@ public static class BattleReplay
                     frames.Add(new(controlled.UnitId, null, P("PORT_REPLAY_MIND_CONTROLLED", controlled.UnitId, controlled.ControllerUnitId)));
                     break;
                 case UnitPanicked panicked:
-                    frames.Add(new(panicked.UnitId, null, PanicText(panicked, localize)) { Center = true });
+                    {
+                        var text = PanicText(panicked, localize);
+                        frames.Add(new(panicked.UnitId, null, text.Replace("{NEWLINE}", " ", StringComparison.Ordinal)) { Center = true, Infobox = true, InfoboxText = text.Replace("{NEWLINE}", "\n", StringComparison.Ordinal) });
+                    }
                     break;
                 case UnitWalkEnded ended:
                     frames.Add(new(ended.UnitId, null, P("PORT_REPLAY_WALK_ENDS", ended.Stop, ended.Steps, ended.TimeUnitsSpent, ended.EnergySpent)));
@@ -115,7 +124,7 @@ public static class BattleReplay
         var name = panicked.UnitType.Length != 0 ? localize(panicked.UnitType) : PortStrings.Get(localize, "PORT_REPLAY_UNIT", panicked.UnitId);
         var template = localize(key);
         var text = template.Contains("{0}", StringComparison.Ordinal) ? template.Replace("{0}", name, StringComparison.Ordinal) : $"{name} {template}";
-        return text.Replace("{NEWLINE}", " ", StringComparison.Ordinal);
+        return text;
     }
 
     private static BattlePosition TileOf(BattlePosition voxel) => new(voxel.X / 16, voxel.Y / 16, voxel.Z / 24);

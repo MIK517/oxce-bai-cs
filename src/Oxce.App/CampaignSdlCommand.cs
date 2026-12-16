@@ -6,6 +6,7 @@ using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Extensions;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles.Terrain;
@@ -94,6 +95,10 @@ internal static class CampaignSdlCommand
             // _autogeo_.asav beside it.
             SaveRequested = savePath is null ? null : kind => SaveRequested(kind, savePath),
             Load = savePath is null ? null : Load,
+            // ADR 0049's transition: the battle's briefing, next turn and message windows are the layer's, over its 640x400 screens.
+            Layer = LayerScreenClient.CreateContext(content.Presentation,
+                content.Presentation.LoadLanguage(userOptions, CultureInfo.CurrentCulture.Name), userOptions),
+            SkipNextTurnScreen = userOptions.GetBool("skipNextTurnScreen"),
         });
         Console.WriteLine("Geoscape: 1-6 speed, arrows rotate, +/- zoom, wheel zoom, right click centre, middle drag scroll,");
         Console.WriteLine("Tab detail, R radar, ./, select target, Enter target info, B bases, I intercept, F funding, N new base, F5/F9 save/load, Esc quit");

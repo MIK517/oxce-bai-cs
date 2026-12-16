@@ -72,6 +72,81 @@ internal sealed class ScreenHarness
     /// </summary>
     internal static RuntimePresentationContent RestyledContent => RestyledFixtureContent.Value;
 
+    /// <summary>
+    /// The layer's context a legacy battle client opens its layer screens in (<see cref="LayerScreenClient.CreateContext"/>),
+    /// on <see cref="PublicContent"/> with the <c>en-US</c> <see cref="BattleLayerStrings"/> and <paramref name="strings"/> and the clock at
+    /// <paramref name="clock"/> (0 without one).
+    /// </summary>
+    internal static ScreenContext BattleLayer(IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null)
+    {
+        var extra = new Dictionary<string, IReadOnlyDictionary<string, string>>
+        {
+            ["en-US"] = BattleLayerStrings.Concat(strings ?? new Dictionary<string, string>())
+                .GroupBy(static pair => pair.Key).ToDictionary(static group => group.Key, static group => group.Last().Value),
+        };
+        var context = LayerScreenClient.CreateContext(PublicContent,
+            RuntimeLanguage.Load("en-US", UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => false, extra), UserOptions.Defaults);
+        context.Clock = clock ?? (static () => 0);
+        return context;
+    }
+
+    /// <summary>The strings of <see cref="BattleLayer"/> without others: the turn and side lines name their argument after the key.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> BattleLayerStrings = new Dictionary<string, string>
+    {
+        ["STR_TURN"] = "STR_TURN {0}",
+        ["STR_SIDE"] = "STR_SIDE {0}",
+    };
+
+    /// <summary>
+    /// What a <see cref="Oxce.Engine.Battlescape.NextTurnState"/> shows, top to bottom: the alert when there is one, the
+    /// title, the turn, the side, the prompt and the environmental lines that have a text.
+    /// </summary>
+    internal static string[] NextTurnLines(Oxce.Engine.Battlescape.NextTurnState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<string>();
+        if (state.Reinforcements.Content.Length != 0) lines.Add(state.Reinforcements.Content);
+        lines.AddRange([state.Title.Content, state.Turn.Content, state.Side.Content, state.Message.Content]);
+        lines.AddRange(new[] { state.Message2.Content, state.Message3.Content }.Where(static line => line.Length != 0));
+        return [.. lines];
+    }
+
+    /// <summary>The lines an <see cref="Oxce.Engine.Battlescape.AbortMissionState"/> shows, top to bottom: the entrance, exit and outside lines that are visible.</summary>
+    internal static string[] AbortLines(Oxce.Engine.Battlescape.AbortMissionState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return [.. new[] { state.InEntrance, state.InExit, state.Outside }.Where(static line => line.Visible).Select(static line => line.Content)];
+    }
+
+    /// <summary>A press of the left button at the logical position of a layer client's states, in its 640x400 frame.</summary>
+    internal static GameInputEvent LayerClick(LayerScreenClient client, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        var (offsetX, offsetY) = client.Compositor.LegacyOffset;
+        return GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, offsetX + 2 * x + 1, offsetY + 2 * y + 1, 1, 1);
+    }
+
+    /// <summary>A click (press and release of the left button) at a logical position of the layer client on top of <paramref name="screens"/>.</summary>
+    internal static void LayerClick(Oxce.Engine.ScreenNavigator screens, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(screens);
+        var press = LayerClick(Assert.IsType<LayerScreenClient>(screens.Top), x, y);
+        screens.HandleInput(press);
+        screens.HandleInput(press with { Kind = GameInputEventKind.PointerReleased, PointerButtons = 0 });
+    }
+
+    /// <summary>The top state of the layer client on top of <paramref name="screens"/>, of type <typeparamref name="T"/>.</summary>
+    internal static T LayerTop<T>(Oxce.Engine.ScreenNavigator screens)
+        where T : ScreenState
+    {
+        ArgumentNullException.ThrowIfNull(screens);
+        return Assert.IsType<T>(Assert.IsType<LayerScreenClient>(screens.Top).Compositor.Top);
+    }
+
+    /// <summary>Whether the top of <paramref name="screens"/> is a layer client whose top state is a <typeparamref name="T"/>.</summary>
+    internal static bool IsLayerTop<T>(Oxce.Engine.ScreenNavigator screens)
+        where T : ScreenState => screens?.Top is LayerScreenClient { Compositor.Top: T };
+
     internal ScreenApp App { get; }
 
     internal ScreenContext Context => App.Context;

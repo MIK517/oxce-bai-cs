@@ -1,6 +1,7 @@
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -48,7 +49,7 @@ public sealed class BattleClientTurnTests
         var feed = new BattleSessionFeed();
         var handle = session.Attach(PlayerId.Local, feed);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
-        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize) { Feed = feed };
+        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize) { Feed = feed, Layer = ScreenHarness.BattleLayer() };
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
@@ -57,7 +58,7 @@ public sealed class BattleClientTurnTests
         return (handle, context, screen);
     }
 
-    private static BattleNextTurnScreen Notice(BattleUiContext context) => Assert.IsType<BattleNextTurnScreen>(context.Screens.Top);
+    private static NextTurnState Notice(BattleUiContext context) => ScreenHarness.LayerTop<NextTurnState>(context.Screens);
 
     /// <summary>A notice's parts (the record's own equality would compare its list by reference).</summary>
     private static void AssertNotice(BattleTurnNotice? actual, int turn, BattleFaction side, bool reinforcements, params BattleEnvironmentLine[] environment)
@@ -82,7 +83,7 @@ public sealed class BattleClientTurnTests
         // The aliens' turn started: its screen hides the map, with the turn, the side and the prompt.
         var aliens = Notice(context);
         AssertNotice(aliens.Notice, 1, BattleFaction.Hostile, false);
-        Assert.Equal(["STR_OPENXCOM", "STR_TURN 1", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE"], aliens.Lines);
+        Assert.Equal(["STR_OPENXCOM", "STR_TURN 1", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE"], ScreenHarness.NextTurnLines(aliens));
         Assert.True(screen.TurnPlaying);
         // Any key closes it and what the aliens did follows: the soldier sees the alien walk, step by step.
         context.Screens.HandleInput(Key(' '));
@@ -94,7 +95,7 @@ public sealed class BattleClientTurnTests
         Tick(screen);
         var xcom = Notice(context);
         AssertNotice(xcom.Notice, 2, BattleFaction.Player, false);
-        Assert.Equal("STR_SIDE STR_XCOM", xcom.Lines[2]);
+        Assert.Equal("STR_SIDE STR_XCOM", ScreenHarness.NextTurnLines(xcom)[2]);
         context.Screens.HandleInput(Key(' '));
         Tick(screen);
         Assert.False(screen.TurnPlaying);
@@ -252,7 +253,7 @@ public sealed class BattleClientTurnTests
         Assert.Equal([new BattlePosition(16, 10, 0), new BattlePosition(17, 10, 0), new BattlePosition(18, 10, 0)], steps);
     }
 
-    private static BattleFaction AssertNoticeSide(BattleUiContext context) => Assert.IsType<BattleNextTurnScreen>(context.Screens.Top).Notice!.Side;
+    private static BattleFaction AssertNoticeSide(BattleUiContext context) => Notice(context).Notice.Side;
 
     [Fact]
     public void AnAliensWalkOutOfSightIsNotReplayed()
@@ -294,7 +295,9 @@ public sealed class BattleClientTurnTests
         // The reference's infobox has no "flees": the flight is not part of the message. An alien is named by its localized type; a soldier, whose name the battle has no copy of, by its ID.
         Assert.Equal(["Sectoid has Panicked", "Sectoid has gone Berserk", "Unit 9 has Panicked (she)", "Unit 10 has gone Berserk (she)"], frames.Select(static frame => frame.Text));
         Assert.Equal([7, 8, 9, 10], frames.Select(static frame => frame.UnitId));
-        Assert.All(frames, static frame => Assert.True(frame.Center));
+        Assert.All(frames, static frame => Assert.True(frame.Center && frame.Infobox));
+        // The infobox keeps the language's line break: InfoboxState shows the name and "has panicked" on two centred lines.
+        Assert.Equal("Sectoid\nhas Panicked", frames[0].InfoboxText);
         // Without a localizer the keys stand in for the strings.
         Assert.Equal("Unit 7 STR_HAS_PANICKED_MALE", BattleReplay.From([new UnitPanicked(7, false, false)])[0].Text);
     }
@@ -303,7 +306,7 @@ public sealed class BattleClientTurnTests
     public void ThePlayersCameraCentresOnAPanickingUnitWhenItsFramePlays()
     {
         var arena = Alive();
-        var (handle, context, screen) = Attached(arena, localize: static key => key == "STR_HAS_PANICKED_MALE" ? "{0} panics" : key);
+        var (handle, context, screen) = Attached(arena, localize: static key => key == "STR_HAS_PANICKED_MALE" ? "{0}{NEWLINE}panics" : key);
         using var _ = handle;
         screen.Model.Camera.CenterOn(new BattlePosition(25, 25, 0));
         Assert.Equal(new BattlePosition(25, 25, 0), screen.Model.Camera.Center with { Z = 0 });
@@ -311,9 +314,56 @@ public sealed class BattleClientTurnTests
             [new NextTurnScreenPushed(3, BattleFaction.Player), new UnitPanicked(arena.Alien.Id, false, false) { UnitType = "STR_SECTOID" }]));
         Tick(screen);
         context.Screens.HandleInput(Key(' '));
-        Play(screen);
+        Tick(screen);
         Assert.Equal("STR_SECTOID panics", screen.Message);
         Assert.Equal(arena.Alien.RequiredPosition, screen.Model.Camera.Center with { Z = arena.Alien.RequiredPosition.Z });
+        // The panic's InfoboxState opens on the layer over the battlescape, with the line; a press closes it and the battlescape shows again.
+        Assert.Equal("STR_SECTOID\npanics", ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
+        Assert.True(Assert.IsType<LayerScreenClient>(context.Screens.Top).Compositor.LegacyFrame);
+        context.Screens.HandleInput(Key(' '));
+        Assert.Same(screen, context.Screens.Top);
+    }
+
+    [Fact]
+    public void TheFatalWoundsWindowARunAsksForOpensOnceTheRunHasBeenShown()
+    {
+        var arena = Alive();
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        // X-COM's turn starts and a death at its start leaves only wounded soldiers: battleAutoEnd's requestEndTurn asks for the window.
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null,
+            [new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player), new EndMissionConfirmationAsked(2)]));
+        Tick(screen);
+        Notice(context);
+        context.Screens.HandleInput(Key(' '));
+        Tick(screen);
+        Tick(screen);
+        Assert.False(screen.TurnPlaying);
+        ScreenHarness.LayerTop<ConfirmEndMissionState>(context.Screens);
+    }
+
+    [Fact]
+    public void APressDuringAReplaySkipsNoPanicsInfobox()
+    {
+        var arena = Alive();
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null,
+            [new NextTurnScreenPushed(3, BattleFaction.Player), new UnitKneeled(arena.Alien.Id, true, 0), new UnitPanicked(arena.Alien.Id, false, false),
+                new UnitPanicked(arena.Alien.Id, true, false)]));
+        Tick(screen);
+        context.Screens.HandleInput(Key(' '));
+        Assert.True(screen.Replaying);
+        // handlePanickingUnit always pushes its infobox: a press plays up to the first panic and opens it.
+        context.Screens.HandleInput(Key(' '));
+        Assert.Contains("STR_HAS_PANICKED_MALE", ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content, StringComparison.Ordinal);
+        Assert.Equal(2, screen.ReplayPlayed);
+        context.Screens.HandleInput(Key(' '));
+        Assert.Same(screen, context.Screens.Top);
+        // The next press opens the second one, the berserk's.
+        context.Screens.HandleInput(Key(' '));
+        Assert.Contains("STR_HAS_GONE_BERSERK_MALE", ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content, StringComparison.Ordinal);
+        Assert.False(screen.Replaying);
     }
 
     [Fact]
@@ -354,62 +404,79 @@ public sealed class BattleClientTurnTests
     public void TheNextTurnScreenShowsTheTurnLimitTheMessagesAndTheReinforcementAlert()
     {
         var arena = Alive();
-        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
+        {
+            Layer = ScreenHarness.BattleLayer(),
+        };
         arena.Battle.TurnLimit = 20;
         Assert.True(context.Open());
+        var battlescape = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         context.Model.Refresh();
-        var screen = new BattleNextTurnScreen(context, new BattleTurnNotice(7, BattleFaction.Hostile,
-            [new(BattleFaction.Hostile, "STR_FIRE", 12), new(BattleFaction.Neutral, "", 3)], true));
-        // The alert comes first; a condition with no message adds no line; the limit follows the turn.
-        Assert.Equal(["STR_REINFORCEMENTS_ALERT", "STR_OPENXCOM", "STR_TURN 7/20", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE", "STR_FIRE"], screen.Lines);
-        // The condition's message is drawn in its own colour; the rest keep the placeholder groups; the turn is far from the limit.
-        Assert.Equal([-1, -1, -1, -1, -1, 12], screen.PaletteColors);
-        Assert.False(screen.TurnLineWarning);
-        // Within three turns of the limit the turn line takes the warning colour (NextTurnState: turnLimit - turn <= 3).
-        Assert.True(new BattleNextTurnScreen(context, new BattleTurnNotice(17, BattleFaction.Hostile, [], false)).TurnLineWarning);
-        Assert.False(new BattleNextTurnScreen(context, new BattleTurnNotice(16, BattleFaction.Hostile, [], false)).TurnLineWarning);
-        // The colours are drawn, not only carried: the line of an environmental message differs with its colour, and the turn line with the warning.
-        static byte[] Region(BattleNextTurnScreen drawn, int top) =>
-            [.. Enumerable.Range(16, 160).SelectMany(x => Enumerable.Range(top, 14).Select(y => drawn.Frame.GetPixel(x, y)))];
-        static BattleTurnNotice Condition(int color) => new(7, BattleFaction.Hostile, [new(BattleFaction.Hostile, "STR_FIRE", color)], false);
-        Assert.NotEqual(Region(new BattleNextTurnScreen(context, Condition(12)), 136), Region(new BattleNextTurnScreen(context, Condition(44)), 136));
-        Assert.Equal(Region(new BattleNextTurnScreen(context, Condition(12)), 136), Region(new BattleNextTurnScreen(context, Condition(12)), 136));
-        Assert.Contains(Region(new BattleNextTurnScreen(context, Condition(12)), 136), static pixel => pixel > 1);
-        // (Turns 17 and 11 print the same width: only the colour group differs between the warning and the plain line.)
-        Assert.NotEqual(Region(new BattleNextTurnScreen(context, new BattleTurnNotice(17, BattleFaction.Hostile, [], false)), 64).Where(static pixel => pixel > 1).Distinct().Order(),
-            Region(new BattleNextTurnScreen(context, new BattleTurnNotice(11, BattleFaction.Hostile, [], false)), 64).Where(static pixel => pixel > 1).Distinct().Order());
-        // The release of the click that ended the turn does not close it; a key or a press does, and a key repeat does not.
-        screen.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, 5, 5, 1, 1));
-        Assert.False(screen.ExitRequested);
-        screen.HandleInput(Key('x') with { IsRepeat = true });
-        Assert.False(screen.ExitRequested);
-        screen.HandleInput(Click(5, 5));
-        Assert.True(screen.ExitRequested);
+        battlescape.OpenNextTurn(new BattleTurnNotice(7, BattleFaction.Hostile, [new(BattleFaction.Hostile, "STR_FIRE", 12), new(BattleFaction.Neutral, "", 3)], true));
+        var layer = Assert.IsType<LayerScreenClient>(context.Screens.Top);
+        var screen = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
+        // NextTurnState over the battlescape: the alert comes first; a condition with no message adds no line; the limit follows the turn.
+        Assert.Equal(["STR_REINFORCEMENTS_ALERT", "STR_OPENXCOM", "STR_TURN 7/20", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE", "STR_FIRE"], ScreenHarness.NextTurnLines(screen));
+        // The condition's message in its colour; the turn line is far from the limit, so it keeps the window's colour, not the alert's.
+        Assert.Equal(12, screen.Message2.Color);
+        Assert.NotEqual(screen.Reinforcements.Color, screen.Turn.Color);
+        // The map's message y of the battlescape's 320x200 base: the window at the top.
+        Assert.Equal(0, screen.Window.Y);
+        // Map::getMessageY on a taller base: the 200-high message centred in the 400 - 56 above the interface's icons (the fixture's icons element).
+        (context.Layer!.Display!.BaseWidth, context.Layer.Display.BaseHeight) = (320, 400);
+        context.Layer.Display.ResetDisplay();
+        Assert.Equal(72, BattleUiContext.MessageY(context.Layer));
+        Assert.Equal(50, BattleUiContext.MessageY(400, 100));
+        (context.Layer.Display.BaseWidth, context.Layer.Display.BaseHeight) = (320, 200);
+        context.Layer.Display.ResetDisplay();
+        // The layer's 320x200 frame fills the 640x400 frame doubled: the next turn screen is a full screen, the battlescape is not drawn.
+        Assert.False(layer.Compositor.LegacyFrame);
+        Assert.Equal((640, 400), (layer.Frame.Width, layer.Frame.Height));
+        Assert.Same(layer.Compositor.Palette, layer.Palette);
+        // The release of the click that ended the turn does not close it, nor a key repeat; a press does, and the battlescape shows again.
+        context.Screens.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, 5, 5, 1, 1));
+        Assert.Same(layer, context.Screens.Top);
+        context.Screens.HandleInput(Key('x') with { IsRepeat = true });
+        Assert.Same(layer, context.Screens.Top);
+        context.Screens.HandleInput(Click(5, 5));
+        Assert.Same(battlescape, context.Screens.Top);
+        // Within three turns of the limit the turn line takes the warning colour, the alert's (NextTurnState: turnLimit - turn <= 3).
+        battlescape.OpenNextTurn(new BattleTurnNotice(17, BattleFaction.Hostile, [], true));
+        var warned = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
+        Assert.Equal(warned.Reinforcements.Color, warned.Turn.Color);
     }
 
     [Fact]
     public void TheTellMeMoreButtonOfAWaveWithABriefingNamesItsOwnerAndDoesNotCloseTheScreen()
     {
         var arena = Alive();
-        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
+        {
+            Layer = ScreenHarness.BattleLayer(),
+        };
         Assert.True(context.Open());
+        var battlescape = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         context.Model.Refresh();
-        var screen = new BattleNextTurnScreen(context, new BattleTurnNotice(3, BattleFaction.Hostile, [], true, true));
-        Assert.True(screen.HasBriefingButton);
-        Assert.False(new BattleNextTurnScreen(context, new BattleTurnNotice(3, BattleFaction.Hostile, [], true)).HasBriefingButton);
-        // The button sits under the last line (five lines with the alert); a click on it is refused by the briefing screen's owner and the screen stays (the reference returns before it closes).
-        var y = 40 + 24 * screen.Lines.Count + 4;
-        screen.HandleInput(Click(20, y));
-        Assert.False(screen.ExitRequested);
-        Assert.Equal(BattleNextTurnScreen.ReinforcementBriefingCode, screen.Message);
-        // A click elsewhere closes it, as before.
-        screen.HandleInput(Click(300, 300));
-        Assert.True(screen.ExitRequested);
+        battlescape.OpenNextTurn(new BattleTurnNotice(3, BattleFaction.Hostile, [], true, true));
+        var layer = Assert.IsType<LayerScreenClient>(context.Screens.Top);
+        var screen = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
+        Assert.True(screen.BriefingButton.Visible);
+        // A click on the button (in the 640x400 frame, mapped back to the layer) does not close the screen: the wave's briefing is refused by its owner in an infobox.
+        var button = ScreenHarness.LayerClick(layer, screen.BriefingButton.X + 2, screen.BriefingButton.Y + 2);
+        context.Screens.HandleInput(button);
+        context.Screens.HandleInput(button with { Kind = GameInputEventKind.PointerReleased });
+        var refused = ScreenHarness.LayerTop<InfoboxState>(context.Screens);
+        Assert.Equal(BattlescapeClient.ReinforcementBriefingCode, refused.Text.Content);
+        // A press closes the infobox, and the next one the screen.
+        context.Screens.HandleInput(Click(600, 380));
+        Assert.Same(screen, layer.Compositor.Top);
+        context.Screens.HandleInput(Click(600, 380));
+        Assert.Same(battlescape, context.Screens.Top);
         // A screen with no briefing has no such button: the same click closes it.
-        var plain = new BattleNextTurnScreen(context, new BattleTurnNotice(3, BattleFaction.Hostile, [], true));
-        plain.HandleInput(Click(20, y));
-        Assert.True(plain.ExitRequested);
-        Assert.Equal("", plain.Message);
+        battlescape.OpenNextTurn(new BattleTurnNotice(3, BattleFaction.Hostile, [], true));
+        Assert.False(ScreenHarness.LayerTop<NextTurnState>(context.Screens).BriefingButton.Visible);
+        context.Screens.HandleInput(button);
+        Assert.Same(battlescape, context.Screens.Top);
     }
 
     [Fact]
@@ -474,7 +541,7 @@ public sealed class BattleClientTurnTests
         Assert.NotNull(screen.Outcome);
         Assert.Equal(arena.Battle.PendingOutcome!.Value.Count, screen.Outcome!.Count);
         Assert.Equal(arena.Battle.PendingOutcome.Value.SaveAborted, screen.Outcome.SaveAborted);
-        while (context.Screens.Top is BattleNextTurnScreen) context.Screens.HandleInput(Key(' '));
+        while (ScreenHarness.IsLayerTop<NextTurnState>(context.Screens)) context.Screens.HandleInput(Key(' '));
         Tick(screen);
         // The turn has been shown: the client sent FinishBattle and the debriefing took the battlescape's place; the battle is gone.
         Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
@@ -496,11 +563,11 @@ public sealed class BattleClientTurnTests
             context.Screens.HandleInput(Key('e'));
             // The turn limit is passed only at the end of the neutral side's turn, after the aliens' screen; a destroyed objective is found at the end of X-COM's own turn.
             var shown = new List<(int, BattleFaction)>();
-            for (var guard = 0; guard < 20 && (context.Screens.Top is BattleNextTurnScreen || screen.TurnPlaying); guard++)
+            for (var guard = 0; guard < 20 && (ScreenHarness.IsLayerTop<NextTurnState>(context.Screens) || screen.TurnPlaying); guard++)
             {
-                if (context.Screens.Top is BattleNextTurnScreen notice)
+                if (ScreenHarness.IsLayerTop<NextTurnState>(context.Screens))
                 {
-                    shown.Add((notice.Notice.Turn, notice.Notice.Side));
+                    shown.Add((Notice(context).Notice.Turn, Notice(context).Notice.Side));
                     context.Screens.HandleInput(Key(' '));
                 }
                 Play(screen);
@@ -619,6 +686,11 @@ public sealed class BattleClientTurnTests
         context.Screens.HandleInput(Key(' '));
         Assert.Equal([$"Unit {arena.Alien.Id} STR_HAS_PANICKED_MALE"], screen.Replay.Select(static frame => frame.Text));
         Play(screen);
+        // The panic's infobox holds the run until it closes.
+        Tick(screen);
+        Assert.True(screen.TurnPlaying);
+        ScreenHarness.LayerTop<InfoboxState>(context.Screens);
+        context.Screens.HandleInput(Key(' '));
         Tick(screen);
         Assert.False(screen.TurnPlaying);
         Assert.Empty(feed.Take());
@@ -637,7 +709,7 @@ public sealed class BattleClientTurnTests
         // Another player's turn heard on the geoscape (or in an earlier battle), before any battle screen.
         feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player)]));
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
-        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator()) { Feed = feed };
+        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator()) { Feed = feed, Layer = ScreenHarness.BattleLayer() };
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Tick(screen);
@@ -700,7 +772,7 @@ public sealed class BattleClientTurnTests
     {
         var arena = Alive();
         arena.Battle.SelectedUnitId = null;
-        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
         // No battlescape client is opened (its opening selects a unit): the model alone, with the rules' selection empty.
         context.Model.Refresh();
         Assert.Null(context.Model.SelectedUnitId);
@@ -727,8 +799,8 @@ public sealed class BattleClientTurnTests
         context.Screens.HandleInput(Key('e'));
         var aliens = Notice(context);
         AssertNotice(aliens.Notice, 1, BattleFaction.Hostile, false, new BattleEnvironmentLine(BattleFaction.Hostile, "STR_GAS", 12));
-        Assert.Equal(["STR_OPENXCOM", "STR_TURN 1", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE", "STR_GAS"], aliens.Lines);
-        Assert.Equal([-1, -1, -1, -1, 12], aliens.PaletteColors);
+        Assert.Equal(["STR_OPENXCOM", "STR_TURN 1", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE", "STR_GAS"], ScreenHarness.NextTurnLines(aliens));
+        Assert.Equal(12, aliens.Message2.Color);
         context.Screens.HandleInput(Key(' '));
         Play(screen);
         Tick(screen);

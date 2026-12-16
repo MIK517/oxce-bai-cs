@@ -1,7 +1,10 @@
 # The screen harness's synthetic fixture (Phase 8 branch 1 S15): two fonts of block glyphs, five synthetic palettes,
 # a background and one interface category for the harness's own tests; the battlescape category and TAC00.SCR for the
 # battle's small screens (S16); the briefing and inventory categories and a deployment whose briefing moves the
-# craft and briefing lines by its textOffset (S16b's acceptance).
+# craft and briefing lines by its textOffset (S16b's acceptance); BACK16.SCR, the default briefing's background, for
+# the battle client's briefing on the layer and the icons' height of the hidden movement message's y (S16c);
+# BACK01.SCR and BACK05.SCR, the briefing backgrounds the standard UFO and TFTD rules name (base defenses, T'leth),
+# for the private battles whose briefings open on the layer (S16c).
 fontName: Fonts.dat
 interfaces:
   - type: harness
@@ -21,6 +24,8 @@ interfaces:
         border: 11
   - type: battlescape
     elements:
+      - id: icons
+        size: [320, 56]
       - id: messageWindowBorder
         color: 12
       - id: messageWindows
@@ -54,6 +59,15 @@ extraSprites:
     singleImage: true
     files: {0: Resources/back.bmp}
   - type: TAC00.SCR
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: BACK01.SCR
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: BACK05.SCR
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: BACK16.SCR
     singleImage: true
     files: {0: Resources/back.bmp}
 alienDeployments:

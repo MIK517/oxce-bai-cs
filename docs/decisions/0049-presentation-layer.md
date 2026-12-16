@@ -109,6 +109,15 @@ the 640x400 frame into the window by the same `keepAspectRatio` rule as the base
 aspect rather than the base resolution's, and maps the mouse back through those bands, the scale, and the logical
 states' centring and doubling.
 
+The inverse bridge, while the legacy `ScreenNavigator` is still the host's stack (the battle client, Phase 8 branch 1
+S16c): a legacy client opens a layer screen through a `LayerScreenClient` on that navigator, which owns a compositor of
+its own with the legacy client below as a `LegacyClientState`. A popup is drawn over it in the 640x400 legacy frame; a
+full screen's base frame is drawn doubled and centred in the 640x400 frame, cut at its edges. Every such compositor
+shares the one `ScreenContext` and rebinds its `Screens`, palette, cursor position and mod palette when it is built, so
+only the newest open layer client may push or pop; an older one revealed again after a newer one closed is not supported.
+The fatal wounds window opens once the run that asked for it has been shown rather than at once over the remaining
+states (`requestEndTurn`), since the rules have already run; it is presentation only.
+
 **Screen tests.** A harness in `tests/Shared` pushes a screen (one that needs a session port, ADR 0053, takes it in its
 constructor; the harness holds none), scripts input (actions,
 clicks at logical coordinates, text) and reads a structural dump: each widget's ID, type, rectangle, visibility, text

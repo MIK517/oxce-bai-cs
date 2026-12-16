@@ -38,7 +38,7 @@ public sealed class BattleClientCombatTests
     {
         var campaign = arena.Campaign;
         var runtime = new BattleRuntime(arena.Battle, arena.Rules, new ScriptedDraws(0), null);
-        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator(), localize: localize);
+        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator(), localize: localize) { Layer = ScreenHarness.BattleLayer() };
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
@@ -422,6 +422,44 @@ public sealed class BattleClientCombatTests
         Play(screen);
         context.Screens.HandleInput(ClickTile(screen, 15, 10));
         Assert.Equal((40, 10), (arena.Soldier.TimeUnits, clip.AmmoQuantity));
+    }
+
+    [Fact]
+    public void TheFatalWoundsWindowTheRulesAskForOpensOnTheLayerAfterTheShotAndItsOkEndsTheTurn()
+    {
+        foreach (var ok in new[] { true, false })
+        {
+            var (arena, _, _) = BattleShootingTests.Load();
+            var sent = new List<ICampaignCommand>();
+            var (context, screen, model) = ClientOf(arena, sent);
+            arena.Battle.Options = arena.Battle.Options with { AutoEnd = true };
+            arena.Alien.Health = 5;
+            arena.Soldier.FatalWounds[0] = 2;
+            Pick(context, model, BattleAimKind.SnapShot);
+            context.Screens.HandleInput(ClickTile(screen, 15, 10));
+            Assert.Equal(BattleUnitStatus.Dead, arena.Alien.Status);
+            Assert.Contains(model.LastEvents, static raised => raised is EndMissionConfirmationAsked);
+            // The shot is shown first; the window opens once the replay is over.
+            Assert.Same(screen, context.Screens.Top);
+            Play(screen);
+            context.Screens.Tick(TimeSpan.Zero);
+            var window = ScreenHarness.LayerTop<ConfirmEndMissionState>(context.Screens);
+            Assert.Equal("STR_UNITS_WITH_FATAL_WOUNDS", window.Wounded.Content);
+            Assert.False(window.IsScreen);
+            if (!ok)
+            {
+                // Cancel: the window closes and the turn goes on.
+                context.Screens.HandleInput(Key(27));
+                Assert.Same(screen, context.Screens.Top);
+                Assert.Equal((BattleFaction.Player, 1, false), (arena.Battle.Side, arena.Battle.Turn, screen.TurnPlaying));
+                Assert.DoesNotContain(sent, static command => command is EndTurn);
+                continue;
+            }
+            // OK: the window closes, and the turn ends once the battlescape shows again (this client's runtime target sends it on and knows no campaign command).
+            context.Screens.HandleInput(Key(13));
+            Assert.Same(screen, context.Screens.Top);
+            Assert.IsType<EndTurn>(sent[^1]);
+        }
     }
 
     [Fact]

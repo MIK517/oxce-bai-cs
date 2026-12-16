@@ -1,4 +1,5 @@
 using Oxce.Core.Graphics;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Rendering;
@@ -102,10 +103,101 @@ public sealed class BattleUiContext
         if (overview is null) return null;
         return overview.Phase switch
         {
-            BattlePhase.Briefing => new BattleBriefingScreen(this, targetName, craftOrBaseName),
+            BattlePhase.Briefing => CreateBriefing(targetName, craftOrBaseName),
             BattlePhase.Inventory => new BattleInventoryScreen(this, preBattle: true),
             _ => new BattlescapeClient(this),
         };
+    }
+
+    /// <summary>
+    /// The context of the presentation layer's screens (ADR 0049) the battle opens over its 640x400 screens through a
+    /// <see cref="LayerScreenClient"/>: the briefing, the next turn screen, the abort and end of mission windows and the
+    /// infobox. The host's composition builds it with its language and display; a screen of the layer opened without it
+    /// throws <see cref="InvalidOperationException"/> (<see cref="RequireLayer"/>).
+    /// </summary>
+    public ScreenContext? Layer { get; set; }
+
+    /// <summary>The option <c>skipNextTurnScreen</c>, which the host sets from the user options.</summary>
+    public bool SkipNextTurnScreen { get; set; }
+
+    /// <summary>The layer's context, or the refusal of a layer screen opened by a host that built none.</summary>
+    public ScreenContext RequireLayer() => Layer ?? throw new InvalidOperationException(
+        "The battle's briefing, next turn and message windows are the presentation layer's (ADR 0049): the host sets BattleUiContext.Layer.");
+
+    /// <summary>
+    /// The first turn's screen (<c>BriefingState::btnOkClick</c> pushes <c>NextTurnState</c> under the inventory): built from
+    /// <see cref="ConfirmBriefing"/>'s events and shown by the battlescape the inventory opens; null once shown or without a briefing.
+    /// </summary>
+    public BattleTurnNotice? FirstTurnNotice { get; set; }
+
+    /// <summary>
+    /// Map::getMessageY for the layer's base height: the hidden movement message, at most 200 high, centred in the map above
+    /// the icons, whose height is the battlescape interface's <c>icons</c> element's (<c>Map::_iconHeight</c>).
+    /// </summary>
+    public static int MessageY(ScreenContext layer)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        var icons = layer.Content.GetInterface("battlescape").GetElement("icons").Height
+            ?? throw new InvalidOperationException("The battlescape interface's icons element has no height (Map::_iconHeight).");
+        return MessageY(layer.BaseHeight, icons);
+    }
+
+    /// <summary>Map::getMessageY for a base height and the icons' height.</summary>
+    public static int MessageY(int baseHeight, int iconHeight)
+    {
+        var visible = baseHeight - iconHeight;
+        return (visible - Math.Min(visible, 200)) / 2;
+    }
+
+    /// <summary>
+    /// <c>BriefingState</c> on the layer: <see cref="BeginBriefing"/> with the client's lines, then the rules' briefing; OK
+    /// sends <see cref="ConfirmBriefing"/> (<see cref="Confirmed"/>).
+    /// </summary>
+    internal IIndexedLoopClient? CreateBriefing(string targetName = "", string craftOrBaseName = "")
+    {
+        var layer = RequireLayer();
+        // The names are the client's composed lines; a second open of the briefing is refused by the rules and ignored.
+        Commands.Execute(new BeginBriefing(targetName, craftOrBaseName));
+        if (Queries.QueryBriefing() is not { } briefing)
+        {
+            // Another player confirmed the next stage's briefing before this client heard of the stage: the battle's current phase opens instead.
+            if (Queries.QueryBattle()?.Phase == BattlePhase.Briefing) throw new InvalidOperationException("The battle in its briefing phase answers no briefing.");
+            return CreateScreen();
+        }
+        return new LayerScreenClient(layer, NewBriefing(layer, briefing));
+    }
+
+    private BriefingState NewBriefing(ScreenContext layer, BattleBriefing briefing) =>
+        new(layer, briefing, confirmed: () => Confirmed(layer, briefing));
+
+    /// <summary>
+    /// <c>BriefingState::btnOkClick</c> after the pop: <see cref="ConfirmBriefing"/>, then the pre-battle inventory, or the
+    /// aliens' crash window when no live alien is left after the spawns. A refusal of the rules (the reference has none)
+    /// brings the briefing back with the code in an <see cref="InfoboxState"/>.
+    /// </summary>
+    private void Confirmed(ScreenContext layer, BattleBriefing briefing)
+    {
+        var result = Commands.Execute(new ConfirmBriefing());
+        if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
+        {
+            var screens = layer.Screens!;
+            screens.Push(NewBriefing(layer, briefing));
+            screens.Push(new InfoboxState(layer, blocked.Code));
+            return;
+        }
+        if (result.Events.OfType<BattleOutcomePending>().Any())
+        {
+            Screens.Replace(new BattleCrashScreen(this));
+            return;
+        }
+        FirstTurnNotice = new BattleTurnNotice(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player,
+            [.. result.Events.OfType<EnvironmentalConditionApplied>().Select(static line => new BattleEnvironmentLine(line.Faction, line.Message, line.Color))],
+            result.Events.OfType<ReinforcementsArrived>().Any(static arrived => arrived.Alert),
+            result.Events.OfType<ReinforcementsArrived>().Any(static arrived => arrived.HasBriefing));
+        var inventory = new BattleInventoryScreen(this, preBattle: true);
+        Screens.Replace(inventory);
+        // InventoryState::init: when no unit has an inventory (a mission with just vehicles) the inventory closes at once.
+        if (inventory.Inventory is null) inventory.CloseWhenNoUnitHasInventory();
     }
 
     /// <summary>Pushes the screen of the battle's phase on the stack; false while there is no battle.</summary>

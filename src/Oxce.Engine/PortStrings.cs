@@ -14,8 +14,6 @@ public static class PortStrings
     public static IReadOnlyDictionary<string, string> English { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         // The battle screens.
-        ["PORT_NO_BRIEFING"] = "No briefing",
-        ["PORT_BRIEFING_KEYS"] = "Enter or Esc: OK",
         ["PORT_CUTSCENE"] = "Cutscene: {0}",
         ["PORT_FOLLOW_UP_CUTSCENE"] = "cutscene {0}",
         ["PORT_FOLLOW_UP_ARTICLES"] = "Ufopaedia articles",

@@ -28,6 +28,10 @@ public sealed record GeoscapeClientSetup(
     public bool AllRadarsOnBaseBuild { get; init; } = true;
     /// <summary>Opens the base screens; defaults to the indexed logistics client.</summary>
     public Func<CampaignUiSession, IIndexedLoopClient>? OpenBases { get; init; }
+    /// <summary>The presentation layer's context the battle's layer screens open in (<see cref="Battlescape.BattleUiContext.Layer"/>); the app's composition builds it.</summary>
+    public Widgets.ScreenContext? Layer { get; init; }
+    /// <summary>Options::skipNextTurnScreen.</summary>
+    public bool SkipNextTurnScreen { get; init; }
 }
 
 /// <summary>

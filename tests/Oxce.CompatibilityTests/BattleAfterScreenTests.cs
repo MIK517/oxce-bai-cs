@@ -5,6 +5,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattleContainmentTests;
@@ -50,6 +51,7 @@ public sealed class BattleAfterScreenTests
         List<int> opened = [];
         var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? (static id => id))
         {
+            Layer = ScreenHarness.BattleLayer(),
             SaveRequested = kind =>
             {
                 saves.Add(kind);

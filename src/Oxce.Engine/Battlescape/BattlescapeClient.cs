@@ -1,4 +1,5 @@
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
@@ -36,7 +37,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     private const uint KeyBackspace = 8, KeyDelete = 0x7f;
 
-    /// <summary>The abort button (<c>btnAbortClick</c>, <c>keyBattleAbort</c>; the port's key), which opens <see cref="BattleAbortScreen"/>.</summary>
+    /// <summary>The abort button (<c>btnAbortClick</c>, <c>keyBattleAbort</c>; the port's key), which opens <see cref="AbortMissionState"/>.</summary>
     public const char AbortKey = 'a';
 
     /// <summary>The abort window shows on X-COM's turn only (<see cref="IBattlePlayerQueries.QueryAbort"/> answers nothing otherwise).</summary>
@@ -82,6 +83,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private readonly Queue<BattleTurnStep> _turnSteps = new();
     private IReadOnlyList<BattleReplayFrame> _afterScreen = [];
     private bool _turnRunning, _opensTurn, _screenOpensTurn, _opened;
+    private EndMissionConfirmationAsked? _endConfirmation;
+    private bool _endTurnConfirmed;
     private BattleMedikitScreen? _medikit;
 
     public BattlescapeClient(BattleUiContext context) : base(context)
@@ -134,6 +137,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         }
         // The abort window closed with its outcome recorded: the battle is finished now that this screen shows again.
         FinishIfOver();
+        // ConfirmEndMissionState's OK: the turn ends now that the window has closed.
+        if (_endTurnConfirmed)
+        {
+            _endTurnConfirmed = false;
+            Ended();
+        }
         Changed();
     }
 
@@ -163,7 +172,45 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             Message = AbortUnavailableCode;
             return;
         }
-        Context.Screens.Push(new BattleAbortScreen(Context, this, view, id));
+        var layer = Context.RequireLayer();
+        var state = new AbortMissionState(layer, view, Context.Commands, id, Aborted);
+        // The reference has no refusal of the abort: the window stays and the battlescape below shows the code as its message.
+        Context.Screens.Push(new LayerScreenClient(layer, state, this)
+        {
+            Handled = () =>
+            {
+                if (state.Refusal.Length == 0 || state.Refusal == Message) return;
+                Message = state.Refusal;
+                Changed();
+            },
+        });
+    }
+
+    /// <summary>
+    /// <c>NextTurnState</c> over the battlescape (a side change's, and the first turn's that the briefing left under the inventory, <see cref="BattleUiContext.FirstTurnNotice"/>), at the map's message y, with <c>skipNextTurnScreen</c>; its close is
+    /// <see cref="Revealed"/>'s. A wave's "tell me more" opens the refusal <see cref="ReinforcementBriefingCode"/> in an
+    /// <see cref="InfoboxState"/>: the rules keep only whether the wave has a briefing.
+    /// </summary>
+    public void OpenNextTurn(BattleTurnNotice notice)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        var layer = Context.RequireLayer();
+        var state = new NextTurnState(layer, notice, static () => { }, Model.Overview?.TurnLimit ?? 0, BattleUiContext.MessageY(layer),
+            skipScreen: Context.SkipNextTurnScreen, showBriefing: () => layer.Screens?.Push(new InfoboxState(layer, ReinforcementBriefingCode)));
+        Context.Screens.Push(new LayerScreenClient(layer, state, this));
+    }
+
+    /// <summary>The "tell me more" button of a wave with a briefing: the wave's <c>BriefingState</c> needs the wave's briefing, which the rules do not project yet.</summary>
+    public const string ReinforcementBriefingCode = "battle.reinforcement-briefing-unsupported (Phase 8 branch 1 S16d: the wave's briefing is not projected)";
+
+    /// <summary>
+    /// <c>ConfirmEndMissionState</c> for the rules' <see cref="EndMissionConfirmationAsked"/>: OK ends the turn once the
+    /// window has closed (<see cref="Revealed"/>), so the turn's screens open above the battlescape.
+    /// </summary>
+    private void OpenEndMissionConfirmation(EndMissionConfirmationAsked asked)
+    {
+        var layer = Context.RequireLayer();
+        Context.Screens.Push(new LayerScreenClient(layer, new ConfirmEndMissionState(layer, asked.Soldiers, () => _endTurnConfirmed = true), this));
     }
 
     /// <summary>True while a run of side changes is being played back: its frames and next-turn screens are not all shown yet.</summary>
@@ -171,7 +218,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     /// <summary>
     /// Plays back the events of an end turn run, or of turns another player ended (the session's feed): the end of the side's own turn, then for each side change the
-    /// next-turn screen (<see cref="BattleNextTurnScreen"/>) and what happened in that turn. The autosave the run asked for is the host's to make.
+    /// next-turn screen (<see cref="NextTurnState"/>) and what happened in that turn. The autosave the run asked for is the host's to make.
     /// </summary>
     private void StartTurn(IReadOnlyList<ICampaignEvent> events, bool own)
     {
@@ -183,6 +230,9 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         foreach (var step in BattleTurnPlan.From(events, Context.Localize)) _turnSteps.Enqueue(step);
         // X-COM's turn opens with a selection and the camera (and a command to select): for a run that ends in this viewer's turn, not for any batch another player's command made.
         _opensTurn = own || events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
+        // A death at the turn's start (fire, smoke, bleeding) can end the battle under battleAutoEnd: requestEndTurn's fatal wounds window, for the
+        // player whose turn the run opens, once the run has been shown.
+        if (_opensTurn && events.OfType<EndMissionConfirmationAsked>().LastOrDefault() is { } asked) _endConfirmation = asked;
         _turnRunning = true;
         NextStep();
     }
@@ -199,7 +249,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             {
                 _afterScreen = step.Frames;
                 _screenOpensTurn = _opensTurn && notice.Side == Model.Viewer.Faction;
-                Context.Screens.Push(new BattleNextTurnScreen(Context, notice));
+                OpenNextTurn(notice);
                 return;
             }
             if (step.Frames.Count == 0) continue;
@@ -266,7 +316,14 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         // The battle already holds the result of the command: the replay only shows how it came about, one event a tick.
         if (!Replaying)
         {
-            if (_turnRunning && _afterScreen.Count == 0 && Context.Screens.Top is not BattleNextTurnScreen)
+            // The fatal wounds window opens once what the command did has been shown.
+            if (_endConfirmation is { } asked && !_turnRunning && ReferenceEquals(Context.Screens.Top, this))
+            {
+                _endConfirmation = null;
+                OpenEndMissionConfirmation(asked);
+                return;
+            }
+            if (_turnRunning && _afterScreen.Count == 0 && Context.Screens.Top is not LayerScreenClient)
             {
                 NextStep();
                 Changed();
@@ -289,6 +346,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             base.Tick(fixedInterval);
             return;
         }
+        PlayFrame();
+    }
+
+    /// <summary>Plays the replay's next frame; a panic's frame opens its infobox, which the replay waits under.</summary>
+    private void PlayFrame()
+    {
         Model.Refresh();
         var frame = _replay[_replayAt];
         Message = frame.Text;
@@ -296,10 +359,17 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         if (frame.Center) Model.CenterOnUnit(frame.UnitId);
         _replayAt++;
         Changed();
+        // handlePanickingUnit's InfoboxState: the replay waits under it until it closes (a press, or its delay).
+        if (frame.Infobox)
+        {
+            var layer = Context.RequireLayer();
+            Context.Screens.Push(new LayerScreenClient(layer, new InfoboxState(layer, frame.InfoboxText), this));
+        }
     }
 
     private void StartReplay()
     {
+        if (Model.LastEvents.OfType<EndMissionConfirmationAsked>().LastOrDefault() is { } asked) _endConfirmation = asked;
         _replay = BattleReplay.From(Model.LastEvents, Context.Localize);
         _replayAt = 0;
     }
@@ -313,6 +383,15 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     /// <summary>Plays out what has not been replayed yet at once: the last frame's line stays as the message.</summary>
     private void FinishReplay()
     {
+        // handlePanickingUnit always pushes its infobox: the press plays up to the next panic and opens it, the frames after it wait.
+        var next = _replayAt;
+        while (next < _replay.Count && !_replay[next].Infobox) next++;
+        if (next < _replay.Count)
+        {
+            _replayAt = next;
+            PlayFrame();
+            return;
+        }
         if (_replay.Count != 0) Message = _replay[^1].Text;
         EndReplay();
     }

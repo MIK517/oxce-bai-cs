@@ -3,6 +3,7 @@ using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
@@ -360,7 +361,7 @@ public sealed class PrivateBattleGenerationTests
         var label = battle.TerrainId + "/" + battle.MapScriptId + staged;
         var context = Context(campaign);
         Assert.True(context.Open("Target", "Craft"));
-        Assert.IsType<BattleBriefingScreen>(context.Screens.Top);
+        ScreenHarness.LayerTop<BriefingState>(context.Screens);
         Press(context.Screens, 13);
         // A refusal of a later branch (gravity, scripts) leaves the battle in its briefing with the code on the screen; it still saves and reloads into the briefing.
         // No live alien after the spawns ends the battle in the aliens' crash (the outcome is recorded and the crash window shows): the briefing holds, and the battle is not saved.
@@ -373,8 +374,12 @@ public sealed class PrivateBattleGenerationTests
             FinishTheBattle(loaded, label, campaign, battle);
             return AliensCrash;
         }
-        if (context.Screens.Top is BattleBriefingScreen refused) return AssertRefusedAtTheBriefing(loaded, campaign, battle, refused);
+        if (ScreenHarness.IsLayerTop<InfoboxState>(context.Screens))
+            return AssertRefusedAtTheBriefing(loaded, campaign, battle, ScreenHarness.LayerTop<InfoboxState>(context.Screens));
         Assert.Equal(BattlePhase.Inventory, battle.Phase);
+        Press(context.Screens, 27);
+        // The first turn's screen over the battlescape; a key closes it.
+        ScreenHarness.LayerTop<NextTurnState>(context.Screens);
         Press(context.Screens, 27);
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.Equal((BattlePhase.InProgress, 1), (battle.Phase, battle.Turn));
@@ -448,9 +453,10 @@ public sealed class PrivateBattleGenerationTests
             live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), Sources.TryGetValue(live, out var from) ? from : throw new InvalidOperationException("The campaign was not loaded by LoadSave.")),
             text => OxceSaveAdapter.Load(text, "debriefed.sav", loaded.Content, new SplitMix64RandomSource(17), loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign);
 
-    private static string AssertRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, BattleBriefingScreen briefing)
+    private static string AssertRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, InfoboxState refusal)
     {
-        var code = briefing.Message;
+        // The briefing came back with the rules' code in an infobox (the reference has no refusal).
+        var code = refusal.Text.Content;
         Assert.StartsWith("battle.", code, StringComparison.Ordinal);
         Assert.Equal(BattlePhase.Briefing, battle.Phase);
         AssertOtherSidesSeeOnlyTheirOwn(campaign, battle);
@@ -475,7 +481,7 @@ public sealed class PrivateBattleGenerationTests
         Assert.Equal(BattlePhase.Briefing, BattleStartTests.Battle(reloaded).Phase);
         var again = Context(reloaded);
         Assert.True(again.Open("Target", "Craft"));
-        Assert.IsType<BattleBriefingScreen>(again.Screens.Top);
+        ScreenHarness.LayerTop<BriefingState>(again.Screens);
         return code;
     }
 
@@ -488,7 +494,7 @@ public sealed class PrivateBattleGenerationTests
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         session.UseCampaign(campaign);
         var local = session.Attach(PlayerId.Local);
-        return new(local, local.Battle!, new ScreenNavigator());
+        return new(local, local.Battle!, new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
     }
 
     internal static void Press(ScreenNavigator screens, uint key) =>

@@ -33,7 +33,8 @@ session rules.
 | S15 the screen harness and the screen inventory | Implemented (2026-12-15), awaiting audit |
 | S16 the battle's small screens on the layer, part 1 (`InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`) | Implemented (2026-12-15), awaiting audit |
 | S16b `BriefingState` and `NextTurnState` on the layer | Implemented (2026-12-15), awaiting audit |
-| S16c the battle client opening the layer's screens, their `BattleScreenBase` drawing removed | Not started |
+| S16c the battle client opening the layer's screens, their `BattleScreenBase` drawing removed | Implemented (2026-12-16), audited, findings closed |
+| S16d the wave's briefing, the deaths' infoboxes and the next turn screen's battle values | Not started |
 | S17 branch audit | Not started |
 
 ## S0 — Planning (2026-12-13)
@@ -910,19 +911,78 @@ The base fixture leaves the inventory's `weight` `color2` unset (the warning col
 centres the next turn screen on a wider base. New refusal (ADR 0049): a `BriefingState` without
 `ScreenContext.Display` throws `InvalidOperationException`.
 
+## S16c — The battle client on the layer (2026-12-16)
+
+Done (reference: `BriefingState::btnOkClick`, `NextTurnState`'s construction from `BattlescapeGame::endTurn` and
+`BriefingState`, `BattlescapeState::btnAbortClick`, `BattlescapeGame::requestEndTurn`'s `ConfirmEndMissionState`,
+`handlePanickingUnit`'s `InfoboxState`, `Map::getMessageY`, ADR 0049's transition): `LayerScreenClient` in
+`src/Oxce.Engine/Widgets/LayerScreenClient.cs`, an `IIndexedLoopClient` on the legacy `ScreenNavigator` that hosts a
+`ScreenCompositor` of its own for the context, with the legacy client below it (when given) as the compositor's bottom
+(`LegacyClientState`), so a popup is drawn over it in the compositor's legacy frame and a full screen's base frame is
+drawn doubled and centred in the 640x400 frame, cut at its edges; the pointer is mapped back by the same centring and
+halving, SDL3's buttons become SDL 1.2's with the wheel as presses of 4 and 5, key repeats and text are dropped, the
+game cursor is off (the legacy host shows the system pointer), `Handled` lets the opener read the states after each
+input, and the client asks to exit once no layer state is left. `LayerScreenClient.CreateContext` is the app's
+composition of the context: the content, the language (`RuntimePresentationContent.LoadLanguage` for the system
+locale), the options' key map and interface options, and a display of the default settings at the original 320x200 base.
+`CampaignSdlCommand` builds it into `GeoscapeClientSetup.Layer` with `SkipNextTurnScreen`, which `GeoscapeClient` hands to
+`BattleUiContext.Layer` and `SkipNextTurnScreen`. The battle client then opens: the briefing as `BriefingState`
+(`BattleUiContext.CreateBriefing`, for a battle's briefing phase and a next stage), whose OK sends `ConfirmBriefing` and
+opens the pre-battle inventory or the crash window, a refusal (the reference has none) bringing the briefing back with
+the code in an `InfoboxState`; the first turn's `NextTurnState`, built from `ConfirmBriefing`'s events
+(`BattleUiContext.FirstTurnNotice`, the reinforcements' alert and briefing button, the environmental lines) and shown
+over the battlescape once the inventory closes (the reference pushes it under the inventory); each side change's
+`NextTurnState` (`BattlescapeClient.OpenNextTurn`) with the turn limit, `MessageY` for the layer's base height and the
+battlescape interface's `icons` element's height (`Map::_iconHeight`), and `skipNextTurnScreen`; `AbortMissionState`, whose refusal the battlescape below shows as its message
+while the window stays; `ConfirmEndMissionState` for the rules' `EndMissionConfirmationAsked` once the command's replay or the
+turn's run that asked for it (a death at X-COM's turn start under `battleAutoEnd`) has been shown, its OK ending the turn
+when the battlescape shows again (ADR 0049 records the timing); and the panic's `InfoboxState` (`BattleReplayFrame.Infobox`,
+its message with the language's line break in `InfoboxText`), which holds the replay and the turn's run until it closes;
+a press during a replay plays up to the next panic and opens its infobox, as `handlePanickingUnit` always pushes it. A
+next stage whose briefing another player already confirmed and whose first turn began opens in its current phase
+(`CreateBriefing` falls back to `CreateScreen`). `BattleBriefingScreen`, `BattleNextTurnScreen` and
+`BattleAbortScreen` are removed, with the port strings only the briefing used. The fixture `screen-harness` gains
+`BACK16.SCR`, the default briefing's background. Tests: `LayerScreenClientTests` (the doubled full screen and the
+pointer, the popup over the remapped legacy client, a wider base centred and cut, keys and repeats, the exit and the
+navigator's pop), `BattleClientTurnTests`, `BattleEndClientTests`, `BattleScreensTests`, `GeoscapeBattleHostTests` and
+`PrivateBattleGenerationTests` driven through the layer (the screens' texts and colours, the "tell me more" refusal, the
+abort window's buttons in the 640x400 frame, the briefing's refusal, the first turn's screen, the panic infobox),
+`BattleClientCombatTests` (the fatal wounds window, its OK sending `EndTurn` and its Cancel none). The fixture's
+`battlescape` category gains the `icons` element. After the audit: the fatal wounds window of a turn's run, the next
+stage already begun, the icons' height on a taller base, the first turn's notice from `ConfirmBriefing`'s events, the
+`skipNextTurnScreen` wiring, the refusal without a layer, the two-line panic infobox, a press during a replay with
+panics, and `LayerScreenClient`'s retry after a stack change and its blit of a legacy frame of another size.
+
+Left out, for S16d: the wave's custom briefing (the rules project only `HasBriefing`; "tell me more" opens the refusal
+`BattlescapeClient.ReinforcementBriefingCode` in an `InfoboxState`); the deaths' infoboxes of `UnitDieBState`
+(`STR_HAS_DIED_FROM_A_FATAL_WOUND`, `STR_HAS_BECOME_UNCONSCIOUS`), whose events do not say which; and what
+`NextTurnState` reads from the battle that no query gives yet: the random hidden movement background
+(`oxceHiddenMovementBackgroundChangeFrequency`), the enviro effects' map background colour, the depth's palette and
+the master's version (the defaults `TAC00.SCR`, 15, 0 and "" stand). The briefing's cutscene and music hooks are not
+connected (the audio branch's and branch 11's). The panic infobox shows only for a unit the viewer sees: the rules'
+audience (`BattleEventAudience`) sends `UnitPanicked` only to its viewers, where the reference shows it for any unit
+with `noAlienPanicMessages` off and an empty `InfoboxState` pause for an unseen one with it on (`noAlienPanicMessages`
+is read nowhere); that is the audience's rule to change, not the client's. The layer's language is loaded apart from the
+battle client's `Localize`, so the panic line localized by the client sits in the layer's infobox.
+New refusals (ADR 0049): a layer screen opened without `BattleUiContext.Layer` throws `InvalidOperationException`; so
+does a briefing phase that answers no briefing, and a battlescape interface without an `icons` height.
+
 ## Next
 
-1. **S16c** The battle client opens the layer's screens: an `IIndexedLoopClient` bridge hosting a `ScreenCompositor`
-   whose 320x200 frame is drawn doubled and centred in the 640x400 frame, with the pointer mapped back (ADR 0049's
-   transition), a `ScreenContext` and `RuntimeLanguage` built in the app's composition for `BattleUiContext`; then
-   `BattleAbortScreen`, `BattleBriefingScreen` and `BattleNextTurnScreen` replaced by the new states (the briefing's
-   OK sending `ConfirmBriefing` and opening the pre-battle inventory or the crash window, the next turn screen built from
-   the `BattleTurnNotice` with the map's message y, hidden movement background, enviro colour and `skipNextTurnScreen`, its
-   "tell me more" opening an information-only custom `BriefingState`; the first screen's notice, after the briefing,
-   built from `ConfirmBriefing`'s events, whose `ReinforcementsArrived` with `Alert: false` shows only the button),
-   `EndMissionConfirmationAsked` opening `ConfirmEndMissionState` and the panics' and deaths' messages opening
-   `InfoboxState`; their `BattleScreenBase` drawing removed. `AbortMissionState.Refusal` is not drawn (the reference
-   has no refusal): the client shows its code as `BattleAbortScreen` showed it, as its message, when it replaces it.
+1. **S16d** What the battle's layer screens still read from the battle: the wave's custom briefing projected by the
+   rules (`RuntimeReinforcementWave`'s `briefing` as a `RuntimeBriefing`, carried by `ReinforcementsArrived`) and opened
+   by "tell me more" as an information-only custom `BriefingState` in place of `ReinforcementBriefingCode`; the deaths'
+   infoboxes of `UnitDieBState` (fatal wound, unconscious) from events that say which; `NextTurnState`'s hidden movement
+   background, map background colour, depth and version from the battle's queries; and a decision on the panic
+   infobox of an unseen unit (`BattleEventAudience`'s `UnitPanicked` rule and `noAlienPanicMessages`). Then S17, the
+   branch audit.
+
+Left to build on from S16c: `LayerScreenClient` (`CreateContext`, `Compositor`, `States`, `Handled`, `ToLogical`),
+`LegacyClientState`, `BattleUiContext` (`Layer`, `RequireLayer`, `SkipNextTurnScreen`, `FirstTurnNotice`, `MessageY`),
+`BattlescapeClient.OpenNextTurn`, `BattleReplayFrame.Infobox` and `InfoboxText`, `GeoscapeClientSetup.Layer` and
+`SkipNextTurnScreen`, and the test helpers `ScreenHarness.BattleLayer`, `LayerTop`, `IsLayerTop`, `LayerClick`,
+`NextTurnLines` and `AbortLines`. Open refusals: a layer screen without `BattleUiContext.Layer` throws
+`InvalidOperationException`; "tell me more" shows `BattlescapeClient.ReinforcementBriefingCode`.
 
 Left to build on from S16b: `BriefingState` (`confirmed`, `infoOnly`, `customBriefing`, `playCutscene`, `playMusic`)
 and `NextTurnState` (`closed`, `showBriefing`, `Delay`), the fixture's `briefing` and `inventory` categories and its
