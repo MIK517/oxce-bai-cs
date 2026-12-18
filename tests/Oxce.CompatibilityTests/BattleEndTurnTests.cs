@@ -306,15 +306,15 @@ public sealed class BattleEndTurnTests
         Zero(arena);
         var result = End(arena, arena.Soldier);
         // The roll (0 below 100) panics it, the draw of 0 makes it berserk; it has no weapon, so it stands, with no time units and 15 morale.
-        // The infobox names an alien by its unit type and has the unit's gender (a soldier's name is the campaign's: its type is empty).
-        Assert.Equal(new UnitPanicked(arena.Alien.Id, true, false) { UnitType = arena.Alien.UnitType, Gender = arena.Alien.Gender }, Single<UnitPanicked>(result.Events));
+        // The infobox names an alien by its unit type and has the unit's gender (a soldier's is its campaign name: its type is empty).
+        Assert.Equal(new UnitPanicked(arena.Alien.Id, true, false) { UnitType = arena.Alien.UnitType, Gender = arena.Alien.Gender, Position = arena.Alien.RequiredPosition }, Single<UnitPanicked>(result.Events));
         Assert.NotEqual("", arena.Alien.UnitType);
         Assert.Equal((BattleUnitStatus.Standing, 0, 15, true), (arena.Alien.Status, arena.Alien.TimeUnits, arena.Alien.Morale, arena.Alien.HasPanickedLastTurn));
         Assert.Equal(arena.Alien.Id, arena.Battle.SelectedUnitId);
         // The soldier's panic comes at its own turn.
         arena.Soldier.Morale = 0;
         var back = End(arena, arena.Alien);
-        Assert.Equal(new UnitPanicked(arena.Soldier.Id, true, false) { UnitType = arena.Soldier.SoldierId is null ? arena.Soldier.UnitType : "", Gender = arena.Soldier.Gender }, Single<UnitPanicked>(back.Events));
+        Assert.Equal(new UnitPanicked(arena.Soldier.Id, true, false) { UnitType = arena.Soldier.SoldierId is null ? arena.Soldier.UnitType : "", Name = "Alex Example", Gender = arena.Soldier.Gender, Position = arena.Soldier.RequiredPosition }, Single<UnitPanicked>(back.Events));
         Assert.Equal((BattleUnitStatus.Standing, 0, 15), (arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale));
     }
 
@@ -366,6 +366,21 @@ public sealed class BattleEndTurnTests
         }
         Assert.Equal(BattleFlowReasons.OutcomePending.Text, arena.Campaign.QuerySaveRefusal());
         Assert.Equal(before, Frozen(arena));
+    }
+
+    [Fact]
+    public void TheOverviewGivesTheDepthAndTheEnviroEffectsMapColour()
+    {
+        var arena = Duel(more: static rules => rules.Replace("    armorTransformations: {ARMOR: SUIT}\n",
+            "    armorTransformations: {ARMOR: SUIT}\n    mapBackgroundColor: 33\n  - type: ENV_PLAIN\n", StringComparison.Ordinal));
+        BattleOverview Overview() => arena.Battle.Overview(new BattleViewer(BattleFaction.Player));
+        arena.Battle.EnviroEffectsId = "";
+        Assert.Equal((0, 15), (Overview().Depth, Overview().MapBackgroundColor));
+        arena.Battle.Depth = 2;
+        arena.Battle.EnviroEffectsId = "ENV_SUIT";
+        Assert.Equal((2, 33), (Overview().Depth, Overview().MapBackgroundColor));
+        arena.Battle.EnviroEffectsId = "ENV_PLAIN";
+        Assert.Equal(15, Overview().MapBackgroundColor);
     }
 
     [Fact]

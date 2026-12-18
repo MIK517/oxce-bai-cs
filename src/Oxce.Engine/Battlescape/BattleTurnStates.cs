@@ -285,7 +285,7 @@ public sealed class NextTurnState : ScreenState
         }
 
         if (notice.Reinforcements) Reinforcements.SetText(Tr("STR_REINFORCEMENTS_ALERT").Text);
-        if (notice.ReinforcementBriefing) BriefingButton.SetVisible(true);
+        if (notice.ReinforcementBriefing is not null) BriefingButton.SetVisible(true);
 
         if (skipScreen && !hasMessage && !notice.Reinforcements)
         {

@@ -173,7 +173,7 @@ public sealed class ScreenHarnessTests
         }
 
         var written = TestFixtures.RepositoryPath("fixtures", "private", "snapshots", "screen-harness-mismatch.png");
-        File.Delete(written);
+        if (File.Exists(written)) File.Delete(written);
         Assert.ThrowsAny<Exception>(() => harness.MatchSnapshotHash("0", "screen-harness-mismatch"));
         var png = IndexedPngCodec.Decode(new BinaryDataReader(File.ReadAllBytes(written)));
         Assert.Equal(harness.Frame().Pixels.ToArray(), png.Pixels.ToArray());

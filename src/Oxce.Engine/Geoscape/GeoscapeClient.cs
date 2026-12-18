@@ -32,6 +32,12 @@ public sealed record GeoscapeClientSetup(
     public Widgets.ScreenContext? Layer { get; init; }
     /// <summary>Options::skipNextTurnScreen.</summary>
     public bool SkipNextTurnScreen { get; init; }
+    /// <summary>Options::noAlienPanicMessages.</summary>
+    public bool HideUnseenPanics { get; init; }
+    /// <summary>Options::oxceHiddenMovementBackgroundChangeFrequency.</summary>
+    public int HiddenMovementBackgroundChangeFrequency { get; init; } = 1;
+    /// <summary>The active master's version (ModInfo::getVersionDisplay), which the battle's next turn screen shows.</summary>
+    public string VersionDisplay { get; init; } = "";
 }
 
 /// <summary>

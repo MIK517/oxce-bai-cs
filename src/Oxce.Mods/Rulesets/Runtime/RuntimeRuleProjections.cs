@@ -510,6 +510,9 @@ public sealed record RuntimeSoldierRule(
     public IReadOnlyDictionary<string, short> MinimumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public IReadOnlyDictionary<string, short> MaximumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public int FemaleFrequency { get; init; } = 50;
+    /// <summary>Whether the rule has panic and berserk sounds for a gender (<c>panicMale</c>, <c>panicFemale</c>, <c>berserkMale</c>, <c>berserkFemale</c>): <c>handlePanickingUnit</c>'s <c>soundPlayed</c>.</summary>
+    public bool HasPanicSound(bool berserk, bool female) => PanicSounds.Contains((berserk ? "berserk" : "panic") + (female ? "Female" : "Male"));
+    public IReadOnlyList<string> PanicSounds { get; init; } = [];
     /// <summary>RuleSoldier::getValue (<c>value</c>, 20): what a soldier is worth in the debriefing's scores, before his missions and rank are added.</summary>
     public int Value { get; init; } = 20;
     public IReadOnlyList<RuntimeSoldierNamePool> NamePools { get; init; } = [];

@@ -12,6 +12,20 @@ namespace Oxce.UnitTests.Mods;
 public sealed class PresentationRuleCatalogTests
 {
     [Fact]
+    public void HiddenMovementBackgroundsAreAnEditableListThatKeepsItsRepeats()
+    {
+        static IReadOnlyList<string> Read(string yaml)
+        {
+            using var fixture = new TemporaryModFixture(yaml);
+            return PresentationRuleCatalog.Load(TestFixtures.CreatePlan(fixture.Root), new DiagnosticCollector()).Special.HiddenMovementBackgrounds;
+        }
+        // Mod::loadUnorderedNames: a repeated name weighs twice in the draw.
+        Assert.Equal(["A.SCR", "B.SCR", "A.SCR"], Read("hiddenMovementBackgrounds: [A.SCR, B.SCR, A.SCR]"));
+        Assert.Equal(["C.SCR"], Read("hiddenMovementBackgrounds: !add [C.SCR]"));
+        Assert.Empty(Read("hiddenMovementBackgrounds: !remove [C.SCR]"));
+    }
+
+    [Fact]
     public void ReplaysNamedAndSpecialPresentationRulesWithReferenceMergeSemantics()
     {
         const string yaml = """
@@ -77,6 +91,7 @@ public sealed class PresentationRuleCatalogTests
 
         var content = PresentationRuleCatalog.Load(TestFixtures.CreatePlan(fixture.Root), diagnostics);
         Assert.Equal("InterfaceFonts.dat", content.Special.FontName);
+        Assert.Empty(content.Special.HiddenMovementBackgrounds);
 
         var interfaceRule = Assert.Single(content.Interfaces.Rules).Value;
         Assert.Equal("PAL_NEW", interfaceRule.Palette);

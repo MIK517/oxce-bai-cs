@@ -2,6 +2,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
+using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
 using static Oxce.CompatibilityTests.BattlePanicTests;
 using static Oxce.CompatibilityTests.BattleSightTests;
@@ -99,21 +100,53 @@ public sealed class BattleReinforcementTests
     }
 
     [Fact]
-    public void TheAlertTellsWhetherAWaveThatDeployedHasACustomBriefing()
+    public void TheAlertCarriesTheCustomBriefingOfAWaveThatDeployed()
     {
         // NextTurnState shows its "tell me more" button when a wave that deployed has a briefing with a title (_showBriefing); an empty title is none.
         var draws = new[] { 0, 0, 1, 4, 3, 5, 3, 0, 1, 0, 1, 1, 6, 0 };
         foreach (var (more, expected) in new[]
         {
-            ("useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: STR_WAVE_BRIEFING}", true),
-            ("useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: \"\"}", false),
-            ("useSpawnNodes: false, mapBlockFilterType: 0", false),
+            ("useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: STR_WAVE, desc: STR_WAVE_TEXT, music: GMWAVE, background: BACK05.SCR, palette: 2, textOffset: 7, showCraft: false, cutscene: wave}",
+                new BattleBriefing("STR_WAVE", "STR_WAVE_TEXT", "GMWAVE", "BACK05.SCR", "wave", 2, 7, true, false, false, "TARGET", "CRAFT", BattlePhase.InProgress)),
+            // The description defaults to the mission type's.
+            ("useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: STR_WAVE}",
+                new BattleBriefing("STR_WAVE", "STR_MISSION_BRIEFING", RuntimeBriefing.Default.Music, RuntimeBriefing.Default.Background, "", 0, 0, true, true, false, "TARGET", "CRAFT", BattlePhase.InProgress)),
+            ("useSpawnNodes: false, mapBlockFilterType: 0, briefing: {title: \"\"}", null),
+            ("useSpawnNodes: false, mapBlockFilterType: 0", (BattleBriefing?)null),
         })
         {
             var arena = Open(Wave(Aliens(2), more));
+            arena.Battle.MissionType = "STR_MISSION";
+            arena.Battle.TargetName = "TARGET";
+            arena.Battle.CraftOrBaseName = "CRAFT";
             Run(arena, draws);
             Assert.Equal(new ReinforcementsArrived(1, expected), Assert.Single(arena.Battle.Events.Of<ReinforcementsArrived>()));
         }
+    }
+
+    [Fact]
+    public void TheLastWaveThatDeployedWithABriefingGivesItAndOneThatBroughtNothingDoesNot()
+    {
+        static string Briefed(string type, int aliens, string title) =>
+            Wave(Aliens(aliens), "useSpawnNodes: false, mapBlockFilterType: 0" + (title.Length == 0 ? "" : $", briefing: {{title: {title}}}"), type);
+        // determineReinforcements overwrites _customBriefing for each wave that deployed; a wave without a briefing leaves the one before it.
+        foreach (var (waves, expected) in new[]
+        {
+            (Briefed("A", 1, "STR_FIRST") + ", " + Briefed("B", 1, "STR_LAST"), "STR_LAST"),
+            (Briefed("A", 1, "STR_FIRST") + ", " + Briefed("B", 1, ""), "STR_FIRST"),
+            (Briefed("A", 1, "STR_FIRST") + ", " + Briefed("B", 0, "STR_LAST"), "STR_FIRST"),
+            (Briefed("A", 1, "") + ", " + Briefed("B", 0, "STR_LAST"), null),
+        })
+        {
+            var arena = Open(waves);
+            // Each unit on the ground level (the shuffle's 1), on tiles apart.
+            Run(arena, 0, 0, 1, 0, 2, 2, 5, 0, 0, 0, 1, 4, 5, 5, 5, 0);
+            Assert.Equal(expected, Assert.Single(arena.Battle.Events.Of<ReinforcementsArrived>()).Briefing?.Title);
+        }
+        // The turn's screen takes the last of the events with one, too.
+        var other = ScreenHarness.WaveBriefing with { Title = "STR_LAST" };
+        Assert.Same(other, Oxce.Engine.Battlescape.BattleTurnNotice.From(1, BattleFaction.Hostile,
+            [new ReinforcementsArrived(1, ScreenHarness.WaveBriefing), new ReinforcementsArrived(1, other), new ReinforcementsArrived(1)]).ReinforcementBriefing);
     }
 
     [Fact]
@@ -141,7 +174,8 @@ public sealed class BattleReinforcementTests
         briefed.Battle.Turn = 0;
         briefed.Battle.Side = BattleFaction.Player;
         briefed.Battle.RunReinforcements(Difficulty(briefed));
-        Assert.Equal(new ReinforcementsArrived(0, true, Alert: false), Assert.Single(briefed.Battle.Events.Of<ReinforcementsArrived>()));
+        var early = Assert.Single(briefed.Battle.Events.Of<ReinforcementsArrived>());
+        Assert.Equal((0, "STR_WAVE_BRIEFING", false), (early.Turn, early.Briefing!.Title, early.Alert));
     }
 
     [Fact]

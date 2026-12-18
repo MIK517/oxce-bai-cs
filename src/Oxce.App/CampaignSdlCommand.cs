@@ -53,6 +53,7 @@ internal static class CampaignSdlCommand
         var geoscapeAssets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
         PrintWarnings(startupDiagnostics);
         var battleFiles = new VirtualBattleTerrainFiles(loaded.VirtualFiles!);
+        var versionDisplay = loaded.MasterVersionDisplay;
         loaded = null!;
         var activeMods = request.ActiveMods;
 
@@ -99,6 +100,9 @@ internal static class CampaignSdlCommand
             Layer = LayerScreenClient.CreateContext(content.Presentation,
                 content.Presentation.LoadLanguage(userOptions, CultureInfo.CurrentCulture.Name), userOptions),
             SkipNextTurnScreen = userOptions.GetBool("skipNextTurnScreen"),
+            HideUnseenPanics = userOptions.GetBool("noAlienPanicMessages"),
+            HiddenMovementBackgroundChangeFrequency = userOptions.GetInt("oxceHiddenMovementBackgroundChangeFrequency"),
+            VersionDisplay = versionDisplay,
         });
         Console.WriteLine("Geoscape: 1-6 speed, arrows rotate, +/- zoom, wheel zoom, right click centre, middle drag scroll,");
         Console.WriteLine("Tab detail, R radar, ./, select target, Enter target info, B bases, I intercept, F funding, N new base, F5/F9 save/load, Esc quit");

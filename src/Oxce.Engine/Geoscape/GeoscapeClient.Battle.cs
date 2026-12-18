@@ -56,6 +56,9 @@ public sealed partial class GeoscapeClient
         {
             Layer = _setup.Layer,
             SkipNextTurnScreen = _setup.SkipNextTurnScreen,
+            HideUnseenPanics = _setup.HideUnseenPanics,
+            HiddenMovementBackgroundChangeFrequency = _setup.HiddenMovementBackgroundChangeFrequency,
+            VersionDisplay = _setup.VersionDisplay,
         };
         _battle.FirstTurnStarted = RequestTurnOneSave;
         // The end turn command's autosave request (every autosaveFrequency turns) is made the same way, and other players' turns are replayed from the feed.

@@ -74,17 +74,18 @@ internal sealed class ScreenHarness
 
     /// <summary>
     /// The layer's context a legacy battle client opens its layer screens in (<see cref="LayerScreenClient.CreateContext"/>),
-    /// on <see cref="PublicContent"/> with the <c>en-US</c> <see cref="BattleLayerStrings"/> and <paramref name="strings"/> and the clock at
+    /// on <paramref name="content"/> (<see cref="PublicContent"/> by default) with the <c>en-US</c> <see cref="BattleLayerStrings"/> and <paramref name="strings"/> and the clock at
     /// <paramref name="clock"/> (0 without one).
     /// </summary>
-    internal static ScreenContext BattleLayer(IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null)
+    internal static ScreenContext BattleLayer(IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null,
+        RuntimePresentationContent? content = null)
     {
         var extra = new Dictionary<string, IReadOnlyDictionary<string, string>>
         {
             ["en-US"] = BattleLayerStrings.Concat(strings ?? new Dictionary<string, string>())
                 .GroupBy(static pair => pair.Key).ToDictionary(static group => group.Key, static group => group.Last().Value),
         };
-        var context = LayerScreenClient.CreateContext(PublicContent,
+        var context = LayerScreenClient.CreateContext(content ?? PublicContent,
             RuntimeLanguage.Load("en-US", UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => false, extra), UserOptions.Defaults);
         context.Clock = clock ?? (static () => 0);
         return context;
@@ -117,6 +118,10 @@ internal sealed class ScreenHarness
         ArgumentNullException.ThrowIfNull(state);
         return [.. new[] { state.InEntrance, state.InExit, state.Outside }.Where(static line => line.Visible).Select(static line => line.Content)];
     }
+
+    /// <summary>A wave's custom briefing, with its own background and the craft line hidden, for the next turn screen's "tell me more".</summary>
+    internal static readonly Oxce.Gameplay.Contracts.BattleBriefing WaveBriefing = new("STR_WAVE", "STR_WAVE_BRIEFING", "GMWAVE", "BACK_HARNESS", "", 1, 0,
+        true, false, false, "ALPHA", "CRAFT 1", Oxce.Gameplay.Contracts.BattlePhase.InProgress);
 
     /// <summary>A press of the left button at the logical position of a layer client's states, in its 640x400 frame.</summary>
     internal static GameInputEvent LayerClick(LayerScreenClient client, int x, int y)

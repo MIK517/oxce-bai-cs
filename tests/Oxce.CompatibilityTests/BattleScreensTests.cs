@@ -65,7 +65,7 @@ public sealed class BattleScreensTests
         var first = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
         Assert.Equal(1, first.CurrentTurn);
         // BriefingState::btnOkClick's NextTurnState: X-COM's turn from ConfirmBriefing's events, with no condition and no wave in this battle.
-        Assert.Equal((BattleFaction.Player, false, false), (first.Notice.Side, first.Notice.Reinforcements, first.Notice.ReinforcementBriefing));
+        Assert.Equal((BattleFaction.Player, false, (BattleBriefing?)null), (first.Notice.Side, first.Notice.Reinforcements, first.Notice.ReinforcementBriefing));
         Assert.Empty(first.Notice.Environment);
         Assert.Null(context.FirstTurnNotice);
         Press(context.Screens, Escape);
@@ -88,14 +88,14 @@ public sealed class BattleScreensTests
     {
         var (campaign, _, open) = Open(BattlePhase.Briefing);
         var context = new BattleUiContext(new AddedEvents(campaign,
-                new EnvironmentalConditionApplied(BattleFaction.Neutral, "STR_GAS", 3), new ReinforcementsArrived(0, HasBriefing: true, Alert: false)),
+                new EnvironmentalConditionApplied(BattleFaction.Neutral, "STR_GAS", 3), new ReinforcementsArrived(0, ScreenHarness.WaveBriefing, Alert: false)),
             BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
         { Layer = open.Layer };
         Assert.True(context.Open());
         Press(context.Screens, Enter);
         Assert.Equal(new BattleEnvironmentLine(BattleFaction.Neutral, "STR_GAS", 3), Assert.Single(context.FirstTurnNotice!.Environment));
         // A wave at turn 0 with a briefing has no alert: only the "tell me more" button.
-        Assert.Equal((false, true), (context.FirstTurnNotice.Reinforcements, context.FirstTurnNotice.ReinforcementBriefing));
+        Assert.Equal((false, ScreenHarness.WaveBriefing), (context.FirstTurnNotice.Reinforcements, context.FirstTurnNotice.ReinforcementBriefing));
     }
 
     [Fact]
@@ -162,7 +162,8 @@ public sealed class BattleScreensTests
     [Fact]
     public void TheBriefingRefusalStaysOnTheScreen()
     {
-        var (campaign, _, context) = Open(BattlePhase.Briefing);
+        var (campaign, battle, context) = Open(BattlePhase.Briefing);
+        battle.Depth = 2;
         context.Open();
         var layer = Assert.IsType<LayerScreenClient>(context.Screens.Top);
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
@@ -170,7 +171,9 @@ public sealed class BattleScreensTests
         campaign.Execute(new ConfirmBriefing());
         Press(context.Screens, Enter);
         Assert.Same(layer, context.Screens.Top);
-        Assert.Equal("battle.not-in-briefing", ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
+        var refused = ScreenHarness.LayerTop<InfoboxState>(context.Screens);
+        Assert.Equal("battle.not-in-briefing", refused.Text.Content);
+        Assert.Equal(ScreenHarness.PublicContent.GetPalette("PAL_BATTLESCAPE_2").Colors[15], refused.Palette[15]);
         Assert.IsType<BriefingState>(layer.States[^2]);
     }
 

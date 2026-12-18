@@ -72,9 +72,11 @@ public sealed class InstallationContentLoaderTests
         File.AppendAllText(installation.FirstRuleset,
             "\ninterfaces: [{type: IFACE, palette: PAL_BASESCAPE, elements: [{id: window, pos: [3, 4]}]}]\n" +
             "customPalettes: [{type: CUSTOM, target: PAL_NEW, palette: {1: [10, 20, 30]}}]\n" +
-            "constants: {geoscapeCursor: 7, windowPopup: [5]}\nmana: {enabled: true}\n");
+            "constants: {geoscapeCursor: 7, windowPopup: [5]}\nmana: {enabled: true}\n" +
+            "hiddenMovementBackgrounds: [A.SCR, B.SCR]\n");
         var modRoot = Path.GetDirectoryName(installation.FirstRuleset)!;
         while (!File.Exists(Path.Combine(modRoot, "metadata.yml"))) modRoot = Path.GetDirectoryName(modRoot)!;
+        File.AppendAllText(Path.Combine(modRoot, "metadata.yml"), "\nversionDisplay: 7.5 beta\n");
         Directory.CreateDirectory(Path.Combine(modRoot, "GEODATA"));
         File.WriteAllBytes(Path.Combine(modRoot, "GEODATA", "PALETTES.DAT"), RuntimePresentationContentTests.PalettesDat());
         // The mana setting reaches the restored projection: BACK06.SCR's row 99 is a redrawn stat row only with mana.
@@ -89,8 +91,10 @@ public sealed class InstallationContentLoaderTests
         Assert.True(first.IsSuccess, first.DescribeFailure());
         Assert.True(cached.IsSuccess, cached.DescribeFailure());
         Assert.Equal(CompiledContentCacheStatus.Hit, cached.CacheStatus);
+        Assert.Equal(("7.5 beta", "7.5 beta"), (first.MasterVersionDisplay, cached.MasterVersionDisplay));
         foreach (var presentation in new[] { first.Content!.Presentation, cached.Content!.Presentation })
         {
+            Assert.Equal(["A.SCR", "B.SCR"], presentation.HiddenMovementBackgrounds);
             Assert.Equal(3, presentation.GetInterface("IFACE").GetElement("window").X);
             Assert.Equal(new Oxce.Core.Graphics.Rgba32(4, 8, 12), presentation.GetPalette("PAL_BASESCAPE").Colors[1]);
             Assert.Equal(new Oxce.Core.Graphics.Rgba32(10, 20, 30), presentation.GetPalette("BACKUP_PAL_NEW").Colors[1]);
@@ -99,6 +103,23 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal(6, presentation.GetSurface("BACK06.SCR").GetPixel(0, 99));
             Assert.Equal([0], presentation.GetSurfaceSet("TEXTURE.DAT").Frames.Keys);
         }
+    }
+
+    [Fact]
+    public void TheMastersVersionIsTheActiveMastersAndNotItsParents()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        var child = Path.Combine(installation.Root, "user", "mods", "child");
+        Directory.CreateDirectory(child);
+        File.WriteAllText(Path.Combine(child, "metadata.yml"), "id: child\nname: Child\nversion: 9.9\nisMaster: true\nmaster: logistics\n");
+        // Options::getActiveMasterInfo, on a fresh build and from the cache; the parent loads first.
+        foreach (var status in new[] { CompiledContentCacheStatus.Miss, CompiledContentCacheStatus.Hit })
+        {
+            var loaded = InstallationContentLoader.Load(installation.Request("child", "-"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+            Assert.Equal((status, "9.9"), (loaded.CacheStatus, loaded.MasterVersionDisplay));
+        }
+        Assert.Equal("1.0", InstallationContentLoader.Load(installation.Request("logistics", "-"), cancellationToken: TestContext.Current.CancellationToken).MasterVersionDisplay);
     }
 
     [Fact]

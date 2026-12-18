@@ -34,7 +34,7 @@ session rules.
 | S16 the battle's small screens on the layer, part 1 (`InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`) | Implemented (2026-12-15), awaiting audit |
 | S16b `BriefingState` and `NextTurnState` on the layer | Implemented (2026-12-15), awaiting audit |
 | S16c the battle client opening the layer's screens, their `BattleScreenBase` drawing removed | Implemented (2026-12-16), audited, findings closed |
-| S16d the wave's briefing, the deaths' infoboxes and the next turn screen's battle values | Not started |
+| S16d the wave's briefing, the deaths' infoboxes and the next turn screen's battle values | Implemented and audited (2026-12-18), findings closed |
 | S17 branch audit | Not started |
 
 ## S0 — Planning (2026-12-13)
@@ -967,22 +967,58 @@ battle client's `Localize`, so the panic line localized by the client sits in th
 New refusals (ADR 0049): a layer screen opened without `BattleUiContext.Layer` throws `InvalidOperationException`; so
 does a briefing phase that answers no briefing, and a battlescape interface without an `icons` height.
 
+## S16d — The wave's briefing, the deaths' infoboxes and the next turn screen's battle values (2026-12-18)
+
+Done (reference: `NextTurnState`'s constructor, `checkReinforcements` and `btnBriefingReinforcementsClick`,
+`UnitDieBState::think`, `BattlescapeGame::convertInfected`, `BattlescapeGame::handlePanickingUnit`, `InfoboxOKState`,
+`SavedBattleGame::setRandomHiddenMovementBackground`): the wave's `briefing` is projected
+(`RuntimeReinforcementWave.Briefing`, null for an empty title) and `ReinforcementsArrived.Briefing` carries the last
+deployed wave's as the `BattleBriefing` that `QueryBriefing` builds too (`BattleState.BriefingOf`); "tell me more" opens it
+as a custom `BriefingState` for information only. `UnitCasualtyNoticed` (`BattleCasualtyNotice`) says that a unit of
+X-COM's died of a fatal wound, fell unconscious, or was killed, the last under the option `battleNotifyDeath`
+(`BattleOptions.NotifyDeath`, for geoscape soldiers and for infected units that turn); the replay shows the first two in
+the new `InfoboxOKState` (closed by its button, `keyOk` or `keyCancel`) and the last in `InfoboxState`, as the reference
+does, and waits under them. `BattleOverview` gives the depth, which every layer window of the battle takes its palette
+from, and the enviro effects' `mapBackgroundColor` (`RuntimeBattleRules.EnviroMapBackgroundColors`, else 15). The root key
+`hiddenMovementBackgrounds` is read (`RuntimePresentationContent.HiddenMovementBackgrounds`, compiled cache revision 78);
+the client draws one when the battle is first shown and again at X-COM's turns that are multiples of
+`oxceHiddenMovementBackgroundChangeFrequency`, from its own random source (`BattleUiContext.Seedless`). The title
+takes the active master's (not a parent master's) `versionDisplay` (`InstallationContentLoadResult.MasterVersionDisplay`). The panic of an unseen unit
+is decided as the reference shows it, and recorded in ADR 0042 ("The panic message"): X-COM's viewers get every panic,
+an unseen unit's without its ID and its flight, and `noAlienPanicMessages` is the client's. The camera centres where
+the unit was when it panicked, and a soldier is named by its campaign name. `CampaignSdlCommand` wires the two options
+and the version through `GeoscapeClientSetup`. The fixture `screen-harness` gains the `infoBoxOK` and
+`infoBoxOKButton` elements, two hidden movement backgrounds and `PAL_BATTLESCAPE_1` to `_3`.
+
+Tests: `BattleMessageStateTests` (the OK infobox's layout, snapshot, keys and cursor; each window's palette by depth),
+`BattleReinforcementTests` (the briefing's fields and defaults, the last deployed wave's), `BattleCasualtyTests` (each
+notice by its conditions, the option off and on, infected units and their order), `BattlePanicTests` (the sound by unit,
+gender and kind; the name, the race's included, and place), `BattleEventFilterTests` (who gets a panic and a notice, and
+what is blanked), `BattleClientTurnTests` (the option, in a run and in a command's replay; the replay under the OK
+infobox, the briefing opened and closed, the background's changes and fallback, the map colour, the version, the depth
+of every window the battlescape opens), `BattleScreensTests` (the refusal's depth), `BattleEndTurnTests` (the overview's values),
+`GeoscapeBattleHostTests` (the setup's options), `PresentationRuleCatalogTests` and `InstallationContentLoaderTests`.
+
+Left out: the panic and berserk sounds (the audio branch; the rules keep only whether the lists are empty); the stat
+string in a soldier's name (no port of `calcStatString` yet); the player's own `battleNotifyDeath`, which like every battle
+option is the default with the mod's `fixedUserOptions` over it until the battle's set-options command (branch 2, BA4); the briefing's cutscene and music hooks, as S16c left
+them. No new refusals; `battle.reinforcement-briefing-unsupported` is retired.
+
 ## Next
 
-1. **S16d** What the battle's layer screens still read from the battle: the wave's custom briefing projected by the
-   rules (`RuntimeReinforcementWave`'s `briefing` as a `RuntimeBriefing`, carried by `ReinforcementsArrived`) and opened
-   by "tell me more" as an information-only custom `BriefingState` in place of `ReinforcementBriefingCode`; the deaths'
-   infoboxes of `UnitDieBState` (fatal wound, unconscious) from events that say which; `NextTurnState`'s hidden movement
-   background, map background colour, depth and version from the battle's queries; and a decision on the panic
-   infobox of an unseen unit (`BattleEventAudience`'s `UnitPanicked` rule and `noAlienPanicMessages`). Then S17, the
-   branch audit.
+1. **S17** The branch audit (the plan's table and the follow-ups named below).
+
+Left to build on from S16d: `InfoboxOKState`, `UnitCasualtyNoticed`, `BattleReplayFrame.CenterOn` and `NeedsOk`,
+`BattleTurnNotice.From`, `BattleOverview.Depth` and `MapBackgroundColor`, `BattleUiContext.HiddenMovementBackground` (branch 3's
+hidden movement message shows the same one), `HideUnseenPanics` and `VersionDisplay`, and
+`InstallationContentLoadResult.MasterVersionDisplay` (branch 2's main menu shows it too). Open refusals: none of its own.
 
 Left to build on from S16c: `LayerScreenClient` (`CreateContext`, `Compositor`, `States`, `Handled`, `ToLogical`),
 `LegacyClientState`, `BattleUiContext` (`Layer`, `RequireLayer`, `SkipNextTurnScreen`, `FirstTurnNotice`, `MessageY`),
 `BattlescapeClient.OpenNextTurn`, `BattleReplayFrame.Infobox` and `InfoboxText`, `GeoscapeClientSetup.Layer` and
 `SkipNextTurnScreen`, and the test helpers `ScreenHarness.BattleLayer`, `LayerTop`, `IsLayerTop`, `LayerClick`,
 `NextTurnLines` and `AbortLines`. Open refusals: a layer screen without `BattleUiContext.Layer` throws
-`InvalidOperationException`; "tell me more" shows `BattlescapeClient.ReinforcementBriefingCode`.
+`InvalidOperationException`.
 
 Left to build on from S16b: `BriefingState` (`confirmed`, `infoOnly`, `customBriefing`, `playCutscene`, `playMusic`)
 and `NextTurnState` (`closed`, `showBriefing`, `Delay`), the fixture's `briefing` and `inventory` categories and its

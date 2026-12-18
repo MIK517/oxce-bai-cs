@@ -35,13 +35,13 @@ BRANCHES = {
 # reached from another branch's screen keeps its owner (InventoryState opens branch 8's SoldierDiaryLightState in
 # battle too, so branch 4 needs it built first).
 OWNERS = {
-    1: '''AbortMissionState BriefingState ConfirmEndMissionState InfoboxState NextTurnState''',
+    1: '''AbortMissionState BriefingState ConfirmEndMissionState InfoboxOKState InfoboxState NextTurnState''',
     2: '''AbandonGameState ConfirmLoadState DeleteGameState ErrorMessageState ListGamesState ListLoadState ListSaveState
         LoadGameState MainMenuState ModConfirmExtendedState ModListState NewGameState OptionsAdvancedState
         OptionsAudioState OptionsBaseState OptionsBattlescapeState OptionsConfirmState OptionsControlsState
         OptionsDefaultsState OptionsFoldersState OptionsGeoscapeState OptionsNoAudioState OptionsVideoState PauseState
         SaveGameState SetWindowedRootState StartState''',
-    3: '''BattleState BattlescapeState ExplosionBState InfoboxOKState MeleeAttackBState ProjectileFlyBState
+    3: '''BattleState BattlescapeState ExplosionBState MeleeAttackBState ProjectileFlyBState
         PsiAttackBState UnitDieBState UnitFallBState UnitPanicBState UnitTurnBState UnitWalkBState''',
     4: '''ActionMenuState AlienInventoryState AliensCrashState BriefingLightState CannotReequipState
         CommendationLateState CommendationState DebriefingState ExperienceOverviewState ExtendedBattlescapeLinksState
@@ -85,6 +85,7 @@ PORTED = {
     'AbortMissionState': ('AbortMissionState', 'BattleMessageStateTests'),
     'BriefingState': ('BriefingState', 'BattleTurnStateTests'),
     'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),
+    'InfoboxOKState': ('InfoboxOKState', 'BattleMessageStateTests'),
     'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
     'NextTurnState': ('NextTurnState', 'BattleTurnStateTests'),
 }

@@ -25,6 +25,9 @@ public sealed class PresentationSpecialRules
     /// <summary>The presentation keys of the <c>constants</c> section (Mod::loadConstants).</summary>
     public PresentationConstants Constants { get; init; } = PresentationConstants.Default;
 
+    /// <summary>Mod::getHiddenMovementBackgrounds: the surfaces the battle's hidden movement and next turn screens pick from (<c>hiddenMovementBackgrounds</c>); none for <c>TAC00.SCR</c>.</summary>
+    public IReadOnlyList<string> HiddenMovementBackgrounds { get; init; } = Array.AsReadOnly(Array.Empty<string>());
+
     internal PresentationSpecialRules(
         IDictionary<string, SortedDictionary<string, string>> strings,
         IDictionary<string, List<ExtraSpriteDeclaration>> sprites,

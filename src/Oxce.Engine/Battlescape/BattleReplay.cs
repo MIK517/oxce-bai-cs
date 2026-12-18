@@ -9,10 +9,13 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 public readonly record struct BattleReplayFrame(int UnitId, BattlePosition? Position, string Text, BattlePosition? Marker = null)
 {
-    /// <summary>The camera centres on the unit when the frame plays (<c>handlePanickingUnit</c>'s <c>centerOnPosition</c>).</summary>
-    public bool Center { get; init; }
+    /// <summary>Where the camera centres when the frame plays (<c>handlePanickingUnit</c>'s <c>centerOnPosition</c>); null leaves it.</summary>
+    public BattlePosition? CenterOn { get; init; }
 
-    /// <summary>The frame's line is an infobox (<c>handlePanickingUnit</c>'s <c>InfoboxState</c>), which the battlescape opens on the layer and waits for.</summary>
+    /// <summary>The infobox has an OK button that alone closes it (<c>InfoboxOKState</c>, <c>UnitDieBState</c>'s).</summary>
+    public bool NeedsOk { get; init; }
+
+    /// <summary>The frame's line is an infobox (<c>handlePanickingUnit</c>'s and <c>UnitDieBState</c>'s <c>InfoboxState</c>; an empty message is a short pause), which the battlescape opens on the layer and waits for.</summary>
     public bool Infobox { get; init; }
 
     /// <summary>The infobox's message with the language's line breaks (<c>{NEWLINE}</c>), which <see cref="Text"/> shows on one line; empty for a frame without an infobox.</summary>
@@ -26,7 +29,10 @@ public readonly record struct BattleReplayFrame(int UnitId, BattlePosition? Posi
 public static class BattleReplay
 {
     /// <summary>The frames of the events, in order; events that are not part of a movement are skipped.</summary>
-    public static IReadOnlyList<BattleReplayFrame> From(IReadOnlyList<ICampaignEvent> events, Func<string, string>? localize = null)
+    /// <param name="events">The events, as the viewer sees them.</param>
+    /// <param name="localize">The client's localizer; null keeps the keys.</param>
+    /// <param name="hideUnseenPanics">The option <c>noAlienPanicMessages</c>: the panic of a unit the viewer does not see is a pause when it has a sound, else nothing.</param>
+    public static IReadOnlyList<BattleReplayFrame> From(IReadOnlyList<ICampaignEvent> events, Func<string, string>? localize = null, bool hideUnseenPanics = false)
     {
         ArgumentNullException.ThrowIfNull(events);
         localize ??= static key => key;
@@ -102,10 +108,18 @@ public static class BattleReplay
                     frames.Add(new(controlled.UnitId, null, P("PORT_REPLAY_MIND_CONTROLLED", controlled.UnitId, controlled.ControllerUnitId)));
                     break;
                 case UnitPanicked panicked:
+                    if (panicked.Seen || !hideUnseenPanics)
+                        frames.Add(Infobox(panicked.UnitId, UnitText(panicked.Berserk ? "STR_HAS_GONE_BERSERK" : "STR_HAS_PANICKED", panicked.UnitId, panicked.UnitType, panicked.Name, panicked.Gender, localize)) with { CenterOn = panicked.Position });
+                    else if (panicked.SoundPlayed) frames.Add(Infobox(-1, ""));
+                    break;
+                case UnitCasualtyNoticed noticed:
+                    var notice = noticed.Notice switch
                     {
-                        var text = PanicText(panicked, localize);
-                        frames.Add(new(panicked.UnitId, null, text.Replace("{NEWLINE}", " ", StringComparison.Ordinal)) { Center = true, Infobox = true, InfoboxText = text.Replace("{NEWLINE}", "\n", StringComparison.Ordinal) });
-                    }
+                        BattleCasualtyNotice.FatalWound => "STR_HAS_DIED_FROM_A_FATAL_WOUND",
+                        BattleCasualtyNotice.Unconscious => "STR_HAS_BECOME_UNCONSCIOUS",
+                        _ => "STR_HAS_BEEN_KILLED",
+                    };
+                    frames.Add(Infobox(noticed.UnitId, UnitText(notice, noticed.UnitId, noticed.UnitType, noticed.Name, noticed.Gender, localize)) with { NeedsOk = noticed.Notice != BattleCasualtyNotice.Killed });
                     break;
                 case UnitWalkEnded ended:
                     frames.Add(new(ended.UnitId, null, P("PORT_REPLAY_WALK_ENDS", ended.Stop, ended.Steps, ended.TimeUnitsSpent, ended.EnergySpent)));
@@ -114,14 +128,17 @@ public static class BattleReplay
         return frames;
     }
 
+    private static BattleReplayFrame Infobox(int unitId, string text) =>
+        new(unitId, null, text.Replace("{NEWLINE}", " ", StringComparison.Ordinal)) { Infobox = true, InfoboxText = text.Replace("{NEWLINE}", "\n", StringComparison.Ordinal) };
+
     /// <summary>
-    /// The infobox of <c>handlePanickingUnit</c>: the gendered "has panicked" or "has gone berserk" string with the unit's name at its <c>{0}</c>. An alien is named by its localized
-    /// type; a soldier's name is the campaign's and the battle's view has none (Phase 8's unit info screens bring it), so the line names it by its unit ID.
+    /// The infobox of a unit (<c>handlePanickingUnit</c>, <c>UnitDieBState::think</c>): the string's form for its gender with its name at the <c>{0}</c>. A unit that is no soldier
+    /// is named by its localized type, a soldier by its name, or by its unit ID in a battle no campaign named.
     /// </summary>
-    private static string PanicText(UnitPanicked panicked, Func<string, string> localize)
+    private static string UnitText(string id, int unitId, string unitType, string soldier, int gender, Func<string, string> localize)
     {
-        var key = $"{(panicked.Berserk ? "STR_HAS_GONE_BERSERK" : "STR_HAS_PANICKED")}_{(panicked.Gender == 1 ? "FEMALE" : "MALE")}";
-        var name = panicked.UnitType.Length != 0 ? localize(panicked.UnitType) : PortStrings.Get(localize, "PORT_REPLAY_UNIT", panicked.UnitId);
+        var key = $"{id}_{(gender == 1 ? "FEMALE" : "MALE")}";
+        var name = unitType.Length != 0 ? localize(unitType) : soldier.Length != 0 ? soldier : PortStrings.Get(localize, "PORT_REPLAY_UNIT", unitId);
         var template = localize(key);
         var text = template.Contains("{0}", StringComparison.Ordinal) ? template.Replace("{0}", name, StringComparison.Ordinal) : $"{name} {template}";
         return text;

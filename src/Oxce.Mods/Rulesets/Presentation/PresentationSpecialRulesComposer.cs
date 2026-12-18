@@ -17,11 +17,14 @@ internal static class PresentationSpecialRulesComposer
         var operations = 0;
         var fontName = "Font.dat";
         var constants = PresentationConstants.Default;
+        var backgrounds = new List<string>();
 
         foreach (var document in documents.Documents)
         {
             var root = document.Root;
             if (root.TryGet("fontName", out var font)) fontName = YamlValueReader.ReadString(font!);
+            if (root.TryGet("hiddenMovementBackgrounds", out var hidden))
+                CampaignStart.CampaignStartYaml.ApplyEditableNames(backgrounds, hidden!, unique: false);
             // Mod::loadFile: the constants section, a mapping or (the backward compatible form) a sequence of mappings.
             if (root.TryGet("constants", out var constantsNode))
                 foreach (var node in constantsNode is YamlSequenceNode list ? list.Items : [constantsNode!])
@@ -45,7 +48,12 @@ internal static class PresentationSpecialRulesComposer
             });
         }
 
-        return new PresentationSpecialRules(strings, sprites, sounds) { FontName = fontName, Constants = constants };
+        return new PresentationSpecialRules(strings, sprites, sounds)
+        {
+            FontName = fontName,
+            Constants = constants,
+            HiddenMovementBackgrounds = Array.AsReadOnly(backgrounds.ToArray()),
+        };
 
         void Count(YamlMappingNode item)
         {

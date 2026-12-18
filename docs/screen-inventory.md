@@ -8,13 +8,13 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 5, not ported 10, not started 190.
+States: 205; ported 6, not ported 10, not started 189.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
-| 1 `claude/presentation-foundation` | 5 | 5 | 0 | 0 |
+| 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
 | 2 `claude/menus-saves-options` | 27 | 0 | 0 | 27 |
-| 3 `claude/battle-map` | 12 | 0 | 10 | 2 |
+| 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
 | 7 `claude/geoscape-screens` | 39 | 0 | 0 | 39 |
@@ -201,7 +201,7 @@ States: 205; ported 5, not ported 10, not started 190.
 | `ExplosionBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `ExtendedBattlescapeLinksState` | 4 | not started |
 | `ExtendedInventoryLinksState` | 4 | not started |
-| `InfoboxOKState` | 3 | not started |
+| `InfoboxOKState` | 1 | ported: `InfoboxOKState`, tested by `BattleMessageStateTests` |
 | `InfoboxState` | 1 | ported: `InfoboxState`, tested by `BattleMessageStateTests` |
 | `InventoryLoadState` | 4 | not started |
 | `InventoryPersonalState` | 4 | not started |

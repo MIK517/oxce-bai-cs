@@ -499,10 +499,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             var ufo = campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape;
             if (ufo.Length != 0) deployment = Find(battle.AlienCustomMission.Length != 0 ? battle.AlienCustomMission : ufo);
         }
-        var data = deployment?.Battle.Briefing ?? RuntimeBriefing.Default;
-        return new BattleBriefing(data.Title.Length != 0 ? data.Title : mission, data.Description.Length != 0 ? data.Description : mission + "_BRIEFING",
-            data.Music, data.Background, data.Cutscene, data.Palette, data.TextOffset, data.ShowTarget, data.ShowCraft,
-            rules.Campaign.OperationNamesFirst.Count != 0, battle.TargetName, battle.CraftOrBaseName, battle.Phase);
+        return battle.BriefingOf(deployment?.Battle.Briefing ?? RuntimeBriefing.Default);
     });
 
 

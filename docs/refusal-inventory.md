@@ -67,7 +67,7 @@ below are about what the running game and its saves refuse.
 - "A soldier template with tags needs the script tag catalog." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs:283`
 - "A stage point needs a later level to check." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:220`
 - "A staged tick's campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expected, start)})." — `Oxce.Gameplay/Campaigns/StagingVerification.cs:33`
-- "A trial copy needs the battle's runtime." — `Oxce.Gameplay/Battles/CampaignBattles.cs:550`
+- "A trial copy needs the battle's runtime." — `Oxce.Gameplay/Battles/CampaignBattles.cs:547`
 - "A {what} has an unsupported kind." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs:602`
 - "Accounting bounds are reversed." — `Oxce.Gameplay/Campaigns/ProductionAccountingCapacity.cs:16`
 - "An intercepted UFO has no mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs:94`
@@ -138,7 +138,7 @@ below are about what the running game and its saves refuse.
 - "Soldier was not found." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:33`
 - "The AI's turn does not end." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:121`
 - "The AI's {action.Type} of unit {unit.Id} names no weapon." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:335`
-- "The action has no actor." — `Oxce.Gameplay/Battles/BattleActions.cs:332`
+- "The action has no actor." — `Oxce.Gameplay/Battles/BattleActions.cs:336`
 - "The action is not a shot." — `Oxce.Gameplay/Battles/BattleShooting.cs:314` (+1)
 - "The base defense has no base to generate the map from." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:230`
 - "The battle does not know this command." — `Oxce.Gameplay/Contracts/BattleReasons.cs:113`
@@ -759,18 +759,18 @@ below are about what the running game and its saves refuse.
 - "Battle item ID {highest} leaves no ID for the next item." — `Oxce.Gameplay/Battles/BattleStateItems.cs:210`
 - "Battle item ID {item.Id} is saved twice." — `Oxce.Gameplay/Battles/BattleStateItems.cs:202`
 - "Battle item {entry.Id} 'ammoItem' names item {legacy}, which the battle does not have." — `Oxce.Gameplay/Battles/BattleStateItems.cs:228`
-- "Battle item {item.Id} belongs to missing unit {owner}." — `Oxce.Gameplay/Battles/BattleState.cs:440`
-- "Battle item {item.Id} is both on the map and in {kind} recovery." — `Oxce.Gameplay/Battles/BattleState.cs:459`
-- "Battle item {item.Id} is carried in no inventory section." — `Oxce.Gameplay/Battles/BattleState.cs:442`
-- "Battle item {item.Id} is listed twice for recovery." — `Oxce.Gameplay/Battles/BattleState.cs:460`
-- "Battle item {item.Id} is listed twice." — `Oxce.Gameplay/Battles/BattleState.cs:427`
-- "Battle item {item.Id} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs:435`
-- "Battle item {item.Id} is owned by unit {holder} but listed for {kind} recovery." — `Oxce.Gameplay/Battles/BattleState.cs:463`
-- "Battle item {item.Id} is the corpse of missing unit {corpse}." — `Oxce.Gameplay/Battles/BattleState.cs:430`
+- "Battle item {item.Id} belongs to missing unit {owner}." — `Oxce.Gameplay/Battles/BattleState.cs:449`
+- "Battle item {item.Id} is both on the map and in {kind} recovery." — `Oxce.Gameplay/Battles/BattleState.cs:468`
+- "Battle item {item.Id} is carried in no inventory section." — `Oxce.Gameplay/Battles/BattleState.cs:451`
+- "Battle item {item.Id} is listed twice for recovery." — `Oxce.Gameplay/Battles/BattleState.cs:469`
+- "Battle item {item.Id} is listed twice." — `Oxce.Gameplay/Battles/BattleState.cs:436`
+- "Battle item {item.Id} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs:444`
+- "Battle item {item.Id} is owned by unit {holder} but listed for {kind} recovery." — `Oxce.Gameplay/Battles/BattleState.cs:472`
+- "Battle item {item.Id} is the corpse of missing unit {corpse}." — `Oxce.Gameplay/Battles/BattleState.cs:439`
 - "Battle item {item.Id} lies at {position}, outside the map." — `Oxce.Gameplay/Battles/BattleStateItems.cs:195`
-- "Battle item {item.Id} was carried by missing unit {previous}." — `Oxce.Gameplay/Battles/BattleState.cs:432`
-- "Battle item {item} has {count} holders." — `Oxce.Gameplay/Battles/BattleState.cs:466`
-- "Battle item {weapon.Id} is loaded with {ammo}, which is no loaded ammo of the battle." — `Oxce.Gameplay/Battles/BattleState.cs:451`
+- "Battle item {item.Id} was carried by missing unit {previous}." — `Oxce.Gameplay/Battles/BattleState.cs:441`
+- "Battle item {item} has {count} holders." — `Oxce.Gameplay/Battles/BattleState.cs:475`
+- "Battle item {weapon.Id} is loaded with {ammo}, which is no loaded ammo of the battle." — `Oxce.Gameplay/Battles/BattleState.cs:460`
 - "Battle save 'baseItems' has a key that is not a scalar." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:283`
 - "Battle save 'battleGame' is not a mapping." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:300`
 - "Battle save 'binTiles' ends inside a tile at byte {cursor}." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:531`
@@ -833,13 +833,13 @@ below are about what the running game and its saves refuse.
 - "Battle tag '{name}' has the {valueType} value type, which the content compiler never declares." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:308`
 - "Battle unit {Id} has no line of fire template {entry}." — `Oxce.Gameplay/Battles/BattleUnitSight.cs:139`
 - "Battle unit {Id} is of armor size {ArmorSize}; the reference supports sizes 1 and 2." — `Oxce.Gameplay/Battles/BattleUnitSight.cs:154`
-- "Battle unit {unit.Id} cannot stand at {position}." — `Oxce.Gameplay/Battles/BattleState.cs:395`
+- "Battle unit {unit.Id} cannot stand at {position}." — `Oxce.Gameplay/Battles/BattleState.cs:404`
 - "Battle unit {unit.Id} has armor size {unit.ArmorSize}; pathfinding handles sizes 1 and 2." — `Oxce.Gameplay/Battles/BattlePathfinding.cs:282`
 - "Battle unit {unit.Id} has no unit rule '{unit.UnitType}' to change its armor from." — `Oxce.Gameplay/Battles/BattleNextStageArmor.cs:50`
 - "Battle unit {unit.Id} is a {unit.UnitType}, which does not exist." — `Oxce.Gameplay/Battles/BattleMovement.cs:241`
-- "Battle unit {unit.Id} is listed twice." — `Oxce.Gameplay/Battles/BattleState.cs:386`
-- "Battle unit {unit.Id} is not on its tile {covered}." — `Oxce.Gameplay/Battles/BattleState.cs:393`
-- "Battle unit {unit.Id} is out but stands on the map." — `Oxce.Gameplay/Battles/BattleState.cs:389`
+- "Battle unit {unit.Id} is listed twice." — `Oxce.Gameplay/Battles/BattleState.cs:395`
+- "Battle unit {unit.Id} is not on its tile {covered}." — `Oxce.Gameplay/Battles/BattleState.cs:402`
+- "Battle unit {unit.Id} is out but stands on the map." — `Oxce.Gameplay/Battles/BattleState.cs:398`
 - "Battle unit {unit.Id} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs:322` (+1)
 - "Battle unit {unit.Id} is soldier {soldierId}, which the campaign does not have." — `Oxce.Gameplay/Battles/BattleNextStageArmor.cs:41`
 - "Battle unit {unit.Id} stands on unit {other}." — `Oxce.Gameplay/Battles/BattleState.cs:324`
@@ -1032,9 +1032,9 @@ below are about what the running game and its saves refuse.
 - "Retaliation assault spawning requires a UFO rule." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs:30`
 - "Retaliation assault spawning requires a source trajectory." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs:28`
 - "Retaliation assault spawning requires the assault trajectory." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs:32` (+1)
-- "Route node {node.Id} is at index {index}." — `Oxce.Gameplay/Battles/BattleState.cs:412`
-- "Route node {node.Id} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs:413`
-- "Route node {node.Id} links to {link}, which is no node of the map." — `Oxce.Gameplay/Battles/BattleState.cs:416` (+1)
+- "Route node {node.Id} is at index {index}." — `Oxce.Gameplay/Battles/BattleState.cs:421`
+- "Route node {node.Id} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs:422`
+- "Route node {node.Id} links to {link}, which is no node of the map." — `Oxce.Gameplay/Battles/BattleState.cs:425` (+1)
 - "Save difficulty is outside 0..4." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:194`
 - "Save does not target active master '{options.MasterId}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:169`
 - "Save path has no parent directory." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:116`
@@ -1099,7 +1099,7 @@ below are about what the running game and its saves refuse.
 - "The {kind} version '{value}' is invalid." — `Oxce.Extensions/ManagedExtensionHost.cs:311`
 - "The {name} must be an object." — `Oxce.Extensions/ExtensionStateJsonCodec.cs:299`
 - "Tile part refers to missing map data {id} in set {set}." — `Oxce.Gameplay/Battles/BattleMap.cs:158`
-- "Tile {tile} names battle unit {standing}, which is not in the battle." — `Oxce.Gameplay/Battles/BattleState.cs:399`
+- "Tile {tile} names battle unit {standing}, which is not in the battle." — `Oxce.Gameplay/Battles/BattleState.cs:408`
 - "Transfer coordinates must be finite." — `Oxce.Gameplay/Campaigns/StrategicLogisticsMath.cs:27`
 - "Transfer cost divisor must not be zero." — `Oxce.Gameplay/Campaigns/StrategicLogisticsMath.cs:38`
 - "Transfer hours would overflow." — `Oxce.Gameplay/Campaigns/CampaignState.cs:939`

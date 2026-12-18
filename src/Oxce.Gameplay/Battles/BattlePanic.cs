@@ -83,6 +83,24 @@ internal sealed partial class BattleState
         }
     }
 
+    /// <summary>
+    /// <c>BattleUnit::getName</c> for a message: the string key of a unit that is no soldier (its type, or its race when the type has no <c>STR_</c>; the type again when it has no
+    /// race, where the reference's name is empty), or the soldier's name from the campaign.
+    /// </summary>
+    private (string Type, string Name) NameOf(BattleUnit unit)
+    {
+        if (unit.SoldierId is { } soldier) return ("", CampaignLink?.DescribeSoldier(soldier)?.Name ?? "");
+        return (unit.UnitType.Contains("STR_", StringComparison.Ordinal) || unit.UnitRule is not { Race.Length: > 0 } rule ? unit.UnitType : rule.Race, "");
+    }
+
+    /// <summary><c>handlePanickingUnit</c>'s <c>soundPlayed</c>: the unit's rule, or the soldier's for its gender, lists a sound (which one plays is the client's, ADR 0042).</summary>
+    private bool HasPanicSound(BattleUnit unit, bool berserk)
+    {
+        if (unit.SoldierId is null) return unit.UnitRule is { } rule && (berserk ? rule.HasBerserkSound : rule.HasPanicSound);
+        return CampaignLink?.SoldierOf(unit.SoldierId.Value) is { } soldier && RequiredRules.Soldiers.TryGet(soldier.SoldierType, out var handle) &&
+            RequiredRules.Soldiers[handle].Value.HasPanicSound(berserk, female: unit.Gender == 1);
+    }
+
     private void RunPanic(BattleUnit unit)
     {
         var status = unit.Status;
@@ -90,7 +108,8 @@ internal sealed partial class BattleState
         var berserk = status == BattleUnitStatus.Berserk;
         var flee = RandomPercent(50);
         var flees = !berserk && flee;
-        Events.Add(new UnitPanicked(unit.Id, berserk, flees) { UnitType = unit.SoldierId is null ? unit.UnitType : "", Gender = unit.Gender });
+        var (type, name) = NameOf(unit);
+        Events.Add(new UnitPanicked(unit.Id, berserk, flees) { UnitType = type, Name = name, Gender = unit.Gender, Position = unit.RequiredPosition, SoundPlayed = HasPanicSound(unit, berserk) });
         if (flees)
         {
             if (HandWeapon(unit, RightHand) is { } right) ItemDrop(unit.RequiredPosition, right, true);

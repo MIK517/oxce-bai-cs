@@ -53,6 +53,9 @@ internal sealed record BattleOptions
     /// </summary>
     public bool AutoEnd { get; init; }
 
+    /// <summary><c>Options::battleNotifyDeath</c> (off): a killed soldier's death shows "STR_HAS_BEEN_KILLED" (<see cref="UnitCasualtyNoticed"/>). The player's own choice comes with the battle's set-options command (Phase 8 branch 2, BA4), as every battle option's does.</summary>
+    public bool NotifyDeath { get; init; }
+
     /// <summary><c>Options::allowPsiStrengthImprovement</c>: a psi attack trains its victim's psi strength (off).</summary>
     public bool AllowPsiStrengthImprovement { get; init; }
 
@@ -172,6 +175,7 @@ internal sealed record BattleOptions
             {
                 "allowPsionicCapture" => options with { AllowPsionicCapture = Flag(text) },
                 "battleAutoEnd" => options with { AutoEnd = Flag(text) },
+                "battleNotifyDeath" => options with { NotifyDeath = Flag(text) },
                 "allowPsiStrengthImprovement" => options with { AllowPsiStrengthImprovement = Flag(text) },
                 "strafe" => options with { Strafe = Flag(text) },
                 "battleRealisticAccuracy" => options with { RealisticAccuracy = Flag(text) },

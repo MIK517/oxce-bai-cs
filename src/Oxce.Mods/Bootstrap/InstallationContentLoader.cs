@@ -139,6 +139,9 @@ public sealed record InstallationContentLoadResult(
     /// </summary>
     public VirtualFileCatalog? VirtualFiles { get; init; }
 
+    /// <summary>ModInfo::getVersionDisplay of the active master (<c>Options::getActiveMasterInfo</c>); empty when loading failed.</summary>
+    public string MasterVersionDisplay { get; init; } = "";
+
     public bool IsSuccess => Content is not null && Failure is null;
 
     public string DescribeFailure(int maximumDiagnostics = 25) =>
@@ -299,7 +302,7 @@ public static class InstallationContentLoader
                     null,
                     cached.Status,
                     cached.RejectionReason)
-                { StartupMeasurements = measurements.Snapshot(), VirtualFiles = plan.Plan!.VirtualFiles };
+                { StartupMeasurements = measurements.Snapshot(), VirtualFiles = plan.Plan!.VirtualFiles, MasterVersionDisplay = MasterVersion(plan.Plan, request.MasterId) };
             }
             ContentSnapshot snapshot;
             using (measurements.Measure(InstallationStartupStage.FreshBuild))
@@ -340,7 +343,7 @@ public static class InstallationContentLoader
                 null,
                 cached.Status,
                 cached.RejectionReason)
-            { StartupMeasurements = measurements.Snapshot(), VirtualFiles = plan.Plan!.VirtualFiles };
+            { StartupMeasurements = measurements.Snapshot(), VirtualFiles = plan.Plan!.VirtualFiles, MasterVersionDisplay = MasterVersion(plan.Plan, request.MasterId) };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -366,6 +369,10 @@ public static class InstallationContentLoader
             CompiledContentCacheStatus.Disabled)
         { StartupMeasurements = measurements.Snapshot() };
     }
+
+    /// <summary>Options::getActiveMasterInfo: the active master itself, not a master it builds on (which the plan loads before it).</summary>
+    private static string MasterVersion(ModLoadPlan plan, string masterId) =>
+        plan.Groups.FirstOrDefault(group => string.Equals(group.Mod.Metadata.Id, masterId, StringComparison.Ordinal))?.Mod.Metadata.VersionDisplay ?? "";
 
     private sealed class ContentProgressRelay(
         IProgress<InstallationLoadProgress>? destination,

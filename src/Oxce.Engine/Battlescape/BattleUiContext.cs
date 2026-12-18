@@ -1,4 +1,5 @@
 using Oxce.Core.Graphics;
+using Oxce.Core.Random;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -120,6 +121,34 @@ public sealed class BattleUiContext
     /// <summary>The option <c>skipNextTurnScreen</c>, which the host sets from the user options.</summary>
     public bool SkipNextTurnScreen { get; set; }
 
+    /// <summary>The option <c>noAlienPanicMessages</c>: the panic of a unit the player does not see has no infobox.</summary>
+    public bool HideUnseenPanics { get; set; }
+
+    /// <summary>The active master's version (<c>ModInfo::getVersionDisplay</c>), in the next turn screen's title.</summary>
+    public string VersionDisplay { get; set; } = "";
+
+    /// <summary>The option <c>oxceHiddenMovementBackgroundChangeFrequency</c>: the hidden movement background changes at X-COM's turns that are multiples of it; 0 or less keeps the battle's first.</summary>
+    public int HiddenMovementBackgroundChangeFrequency { get; set; } = 1;
+
+    /// <summary>The client's own draws, of the backgrounds (<c>RNG::seedless</c>: no host stream and no save, ADR 0050).</summary>
+    public IRandomSource Seedless { get; set; } = new SplitMix64RandomSource((ulong)System.Diagnostics.Stopwatch.GetTimestamp());
+
+    private string? _hiddenMovementBackground;
+
+    /// <summary><c>SavedBattleGame::getHiddenMovementBackground</c>: drawn when the battle is first shown, and by <see cref="ChangeHiddenMovementBackground"/>.</summary>
+    public string HiddenMovementBackground => _hiddenMovementBackground ??= RandomHiddenMovementBackground();
+
+    /// <summary><c>NextTurnState</c>'s change of the background at the start of X-COM's turn.</summary>
+    internal void ChangeHiddenMovementBackground(BattleTurnNotice notice)
+    {
+        if (notice.Side == BattleFaction.Player && HiddenMovementBackgroundChangeFrequency > 0 && notice.Turn % HiddenMovementBackgroundChangeFrequency == 0)
+            _hiddenMovementBackground = RandomHiddenMovementBackground();
+    }
+
+    /// <summary><c>SavedBattleGame::setRandomHiddenMovementBackground</c>.</summary>
+    private string RandomHiddenMovementBackground() =>
+        RequireLayer().Content.HiddenMovementBackgrounds is { Count: > 0 } backgrounds ? backgrounds[Seedless.NextExclusive(backgrounds.Count)] : "TAC00.SCR";
+
     /// <summary>The layer's context, or the refusal of a layer screen opened by a host that built none.</summary>
     public ScreenContext RequireLayer() => Layer ?? throw new InvalidOperationException(
         "The battle's briefing, next turn and message windows are the presentation layer's (ADR 0049): the host sets BattleUiContext.Layer.");
@@ -182,7 +211,7 @@ public sealed class BattleUiContext
         {
             var screens = layer.Screens!;
             screens.Push(NewBriefing(layer, briefing));
-            screens.Push(new InfoboxState(layer, blocked.Code));
+            screens.Push(new InfoboxState(layer, blocked.Code, Queries.QueryBattle()?.Depth ?? 0));
             return;
         }
         if (result.Events.OfType<BattleOutcomePending>().Any())
@@ -190,10 +219,7 @@ public sealed class BattleUiContext
             Screens.Replace(new BattleCrashScreen(this));
             return;
         }
-        FirstTurnNotice = new BattleTurnNotice(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player,
-            [.. result.Events.OfType<EnvironmentalConditionApplied>().Select(static line => new BattleEnvironmentLine(line.Faction, line.Message, line.Color))],
-            result.Events.OfType<ReinforcementsArrived>().Any(static arrived => arrived.Alert),
-            result.Events.OfType<ReinforcementsArrived>().Any(static arrived => arrived.HasBriefing));
+        FirstTurnNotice = BattleTurnNotice.From(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player, result.Events);
         var inventory = new BattleInventoryScreen(this, preBattle: true);
         Screens.Replace(inventory);
         // InventoryState::init: when no unit has an inventory (a mission with just vehicles) the inventory closes at once.

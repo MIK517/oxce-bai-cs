@@ -27,7 +27,7 @@ public sealed class GeoscapeBattleHostTests
 
     internal static GeoscapeClient Client(CampaignState campaign, List<CampaignSaveKind> saves, out CampaignSession host, out SessionHandle local,
         Func<string, string>? localize = null, BattleSessionFeed? feed = null, PlayerId? player = null, Func<CampaignSession, Action>? save = null,
-        Func<CampaignSession, Func<CampaignUiSession>>? load = null, bool skipNextTurnScreen = false, ScreenContext? layer = null)
+        Func<CampaignSession, Func<CampaignUiSession>>? load = null, bool skipNextTurnScreen = false, ScreenContext? layer = null, Func<GeoscapeClientSetup, GeoscapeClientSetup>? adjust = null)
     {
         host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         local = host.Attach(player ?? PlayerId.Local, feed);
@@ -37,7 +37,7 @@ public sealed class GeoscapeBattleHostTests
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local) with { BattleFeed = feed },
+        var setup = new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local) with { BattleFeed = feed },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
             SaveRequested = saves.Add,
@@ -45,7 +45,8 @@ public sealed class GeoscapeBattleHostTests
             SkipNextTurnScreen = skipNextTurnScreen,
             Save = save?.Invoke(host),
             Load = load?.Invoke(host),
-        });
+        };
+        return new GeoscapeClient(adjust is null ? setup : adjust(setup));
     }
 
     private static CampaignState Briefing()
@@ -97,6 +98,22 @@ public sealed class GeoscapeBattleHostTests
             client.Tick(Step);
             Assert.Equal(skip, client.Screens.Top is BattlescapeClient);
         }
+    }
+
+    [Fact]
+    public void TheHostGivesTheBattleThePanicOptionTheBackgroundsFrequencyAndTheMastersVersion()
+    {
+        var client = Client(Briefing(), [], out _, out var local,
+            layer: ScreenHarness.BattleLayer(new Dictionary<string, string> { ["STR_OPENXCOM"] = "OXCE {0}" }),
+            adjust: static setup => setup with { HideUnseenPanics = true, HiddenMovementBackgroundChangeFrequency = 3, VersionDisplay = "7.5" });
+        using var session = local;
+        client.Tick(Step);
+        var battle = client.BattleContext!;
+        Assert.Equal((true, 3, "7.5"), (battle.HideUnseenPanics, battle.HiddenMovementBackgroundChangeFrequency, battle.VersionDisplay));
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        Assert.Equal("OXCE 7.5", ScreenHarness.LayerTop<NextTurnState>(client.Screens).Title.Content);
     }
 
     [Fact]

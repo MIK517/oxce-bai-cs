@@ -188,7 +188,7 @@ public sealed class BattleTurnStateTests
         var harness = Harness();
         var notice = new BattleTurnNotice(8, BattleFaction.Hostile,
             [new BattleEnvironmentLine(BattleFaction.Hostile, "STR_HOT", 40), new BattleEnvironmentLine(BattleFaction.Neutral, "STR_COLD", 41)],
-            Reinforcements: true, ReinforcementBriefing: true);
+            Reinforcements: true, ReinforcementBriefing: ScreenHarness.WaveBriefing);
         var state = harness.Push(context => NextTurn(context, notice, turnLimit: 10, messageY: -4));
         Assert.True(state.IsScreen);
         Assert.Equal(
@@ -232,7 +232,7 @@ public sealed class BattleTurnStateTests
         var harness = Harness();
         var notice = new BattleTurnNotice(8, BattleFaction.Hostile,
             [new BattleEnvironmentLine(BattleFaction.Hostile, "STR_HOT", 40), new BattleEnvironmentLine(BattleFaction.Neutral, "STR_COLD", 41)],
-            Reinforcements: true, ReinforcementBriefing: true);
+            Reinforcements: true, ReinforcementBriefing: ScreenHarness.WaveBriefing);
         harness.Push<ScreenState>(name == "Briefing"
             ? static context => new BriefingState(context, Briefing(HarnessBriefing.Value with { Description = "STR_LONG" }))
             : context => NextTurn(context, notice, turnLimit: 10));
@@ -263,7 +263,7 @@ public sealed class BattleTurnStateTests
         var harness = Harness();
         var closed = 0;
         var briefings = 0;
-        var notice = new BattleTurnNotice(3, BattleFaction.Hostile, [], true, ReinforcementBriefing: true);
+        var notice = new BattleTurnNotice(3, BattleFaction.Hostile, [], true, ReinforcementBriefing: ScreenHarness.WaveBriefing);
         var state = harness.Push(context => NextTurn(context, notice, () => closed++, showBriefing: () => briefings++));
         harness.Click(state.BriefingButton);
         Assert.Equal((0, 1), (closed, briefings));
@@ -279,7 +279,7 @@ public sealed class BattleTurnStateTests
         Assert.Empty(harness.Compositor.States);
 
         // A hidden button is no exception to the press.
-        harness.Push(context => NextTurn(context, notice with { ReinforcementBriefing = false }, () => closed++));
+        harness.Push(context => NextTurn(context, notice with { ReinforcementBriefing = null }, () => closed++));
         harness.Press(state.BriefingButton.X + 1, state.BriefingButton.Y + 1);
         Assert.Equal(3, closed);
     }

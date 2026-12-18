@@ -27,6 +27,7 @@ public sealed class RuntimePresentationContent
         ArgumentNullException.ThrowIfNull(catalog);
         var source = catalog.Special;
         FontName = source.FontName;
+        HiddenMovementBackgrounds = source.HiddenMovementBackgrounds;
         Strings = source.Strings.ToFrozenDictionary(p => p.Key,
             p => (IReadOnlyDictionary<string, string>)p.Value.ToFrozenDictionary(StringComparer.Ordinal), StringComparer.Ordinal);
         var target = new PresentationLinkTarget();
@@ -54,6 +55,9 @@ public sealed class RuntimePresentationContent
     public int RefusedRules { get; }
 
     public string FontName { get; }
+
+    /// <summary>Mod::getHiddenMovementBackgrounds: the surfaces <c>SavedBattleGame::setRandomHiddenMovementBackground</c> picks from; empty for <c>TAC00.SCR</c>.</summary>
+    public IReadOnlyList<string> HiddenMovementBackgrounds { get; }
 
     /// <summary>The <c>extraStrings</c> rules by language.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Strings { get; }

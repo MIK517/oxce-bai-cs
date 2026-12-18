@@ -55,6 +55,62 @@ public sealed class BattleMessageStateTests
     }
 
     [Fact]
+    public void TheInfoboxWithAnOkButtonStaysUntilItsButtonOrKeysCloseIt()
+    {
+        var harness = Harness();
+        var below = harness.Push(static context => new ConfirmEndMissionState(context, 1, static () => { }));
+        var state = harness.Push(static context => new InfoboxOKState(context, "DEAD"));
+        Assert.False(state.IsScreen);
+        Assert.Equal(
+            """
+            #0 infoBoxOK Frame 30,48 261x89 visible color=25 secondaryColor=26
+            #1 infoBoxOKButton TextButton 100,112 120x18 visible color=27 textColor=28 "OK"
+            #2 infoBoxOK Text 33,51 255x61 visible color=25 secondaryColor=26 "DEAD"
+            """.ReplaceLineEndings("\n"),
+            string.Join('\n', harness.Dump().Split('\n').SkipWhile(static line => !line.StartsWith("#0 infoBoxOK", StringComparison.Ordinal)).Take(3)));
+        harness.MatchSnapshot(TestFixtures.RepositoryPath("tests", "Oxce.UnitTests", "Engine", "Snapshots", "InfoboxOKState.png"));
+
+        // Neither time, another key nor a press beside the button closes it (InfoboxState's do).
+        harness.Advance(10 * InfoboxState.Delay);
+        harness.KeyCode('x');
+        harness.Click(5, 5);
+        Assert.Same(state, harness.Top);
+        harness.Click(state.Ok);
+        Assert.Same(below, harness.Top);
+        foreach (var key in new[] { "keyOk", "keyCancel" })
+        {
+            harness.Push(static context => new InfoboxOKState(context, "DEAD"));
+            harness.Key(key);
+            Assert.Same(below, harness.Top);
+        }
+    }
+
+    [Fact]
+    public void TheInfoboxWithAnOkButtonShowsTheCursorTheBattlescapeHid()
+    {
+        var harness = Harness();
+        harness.Compositor.Cursor.SetVisible(false);
+        harness.Push(static context => new InfoboxState(context, "PANIC"));
+        Assert.False(harness.Compositor.Cursor.Visible);
+        harness.Push(static context => new InfoboxOKState(context, "DEAD"));
+        Assert.True(harness.Compositor.Cursor.Visible);
+    }
+
+    [Fact]
+    public void EveryWindowTakesThePaletteOfTheBattlesDepth()
+    {
+        var harness = Harness();
+        foreach (var create in new Func<ScreenContext, ScreenState>[]
+        {
+            static context => new InfoboxState(context, "PANIC", 2), static context => new InfoboxOKState(context, "DEAD", 2),
+            static context => new ConfirmEndMissionState(context, 1, static () => { }, 2),
+            static context => new AbortMissionState(context, new BattleAbortView(3, 1, 2, true, true, true), new Commands(), 7, static _ => { }, 2),
+            static context => new NextTurnState(context, new BattleTurnNotice(1, BattleFaction.Player, [], false), static () => { }, depth: 2),
+        })
+            Assert.Equal(ScreenHarness.PublicContent.GetPalette("PAL_BATTLESCAPE_2").Colors[15], harness.Push(create).Palette[15]);
+    }
+
+    [Fact]
     public void TheInfoboxClosesOnAPressOrAfterItsDelayAndAnEmptyOneSooner()
     {
         var harness = Harness();
@@ -211,9 +267,9 @@ public sealed class BattleMessageStateTests
     public void ABattleBelowTheSurfaceTakesThePaletteOfItsDepthAndAStateWithoutACompositorCannotPop()
     {
         var harness = Harness();
-        // The fixture has no TFTD palettes: depth 1 asks for PAL_BATTLESCAPE_1, which it lacks.
-        Assert.Equal("Palette PAL_BATTLESCAPE_1 not found",
-            Assert.Throws<InvalidOperationException>(() => new InfoboxState(harness.Context, "X", depth: 1)).Message);
+        // Depth 4 asks for PAL_BATTLESCAPE_4, which no game and not the fixture has.
+        Assert.Equal("Palette PAL_BATTLESCAPE_4 not found",
+            Assert.Throws<InvalidOperationException>(() => new InfoboxState(harness.Context, "X", depth: 4)).Message);
 
         var lone = new ScreenContext(ScreenHarness.PublicContent, harness.Context.Language);
         var state = new ConfirmEndMissionState(lone, 1, static () => { });

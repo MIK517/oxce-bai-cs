@@ -40,6 +40,12 @@ interfaces:
       - id: infoBoxText
         color: 19
         color2: 20
+      - id: infoBoxOK
+        color: 25
+        color2: 26
+      - id: infoBoxOKButton
+        color: 27
+        color2: 28
   - type: briefing
     elements:
       - id: window
@@ -54,6 +60,21 @@ interfaces:
     elements:
       - id: weight
         color: 26
+# The next turn screen's backgrounds; a battle draws one of them.
+hiddenMovementBackgrounds:
+  - TAC00.SCR
+  - BACK_HARNESS
+# TFTD's palettes by depth, which the screens of a battle below the surface take.
+customPalettes:
+  - type: PAL_HARNESS_DEPTH_1
+    target: PAL_BATTLESCAPE_1
+    palette: {1: [4, 8, 12], 15: [8, 16, 24]}
+  - type: PAL_HARNESS_DEPTH_2
+    target: PAL_BATTLESCAPE_2
+    palette: {1: [8, 12, 16], 15: [16, 24, 32]}
+  - type: PAL_HARNESS_DEPTH_3
+    target: PAL_BATTLESCAPE_3
+    palette: {1: [12, 16, 20], 15: [24, 32, 40]}
 extraSprites:
   - type: BACK_HARNESS
     singleImage: true

@@ -681,6 +681,13 @@ public sealed class BattleViewModel
         return true;
     }
 
+    /// <summary><c>Camera::centerOnPosition</c>: the camera shows a tile.</summary>
+    public void CenterOnTile(BattlePosition position)
+    {
+        Camera.CenterOn(position);
+        Refresh();
+    }
+
     /// <summary>A visible-unit button's right click: the rules select the unit of the side that sees it with the most time units left, and the camera centers on it.</summary>
     public bool SelectSpotter(int targetUnitId)
     {

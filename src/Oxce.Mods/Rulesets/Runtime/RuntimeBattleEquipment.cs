@@ -235,6 +235,8 @@ public sealed class RuntimeBattleEquipment
             MoraleLossWhenKilled = rule.Value.Integers["moraleLossWhenKilled"],
             SpotterDuration = rule.Value.Integers["spotter"] == -1 ? rule.Value.Integers["intelligence"] : rule.Value.Integers["spotter"],
             Heights = HeightsOf(rule.Value.Integers),
+            HasPanicSound = rule.Value.Sounds["panicSound"].Count != 0,
+            HasBerserkSound = rule.Value.Sounds["berserkSound"].Count != 0,
         };
 
     /// <summary>
@@ -686,6 +688,10 @@ public sealed record RuntimeBattleUnitRule(
 
     /// <summary>Unit::getStandHeight, getKneelHeight and getFloatHeight.</summary>
     public RuntimeUnitHeights Heights { get; init; } = new(0, 0, 0);
+
+    /// <summary>Whether the unit has <c>panicSound</c> and <c>berserkSound</c> entries (<c>handlePanickingUnit</c>'s <c>soundPlayed</c>).</summary>
+    public bool HasPanicSound { get; init; }
+    public bool HasBerserkSound { get; init; }
 
     /// <summary>Unit's <c>energyRecovery</c> (basicEnergyRegeneration for a unit that is no soldier).</summary>
     public int EnergyRecovery { get; init; }

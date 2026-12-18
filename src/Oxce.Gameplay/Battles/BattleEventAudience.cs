@@ -7,7 +7,7 @@ namespace Oxce.Gameplay.Battles;
 /// The per-viewer filter of the battle's events (Phase 7 branch 6 S2, audit B2; ADR 0037 and the plan's "Hidden information").
 /// The sink stamps each event, when it is raised, with the factions that see each unit it names, the faction each owns and, for a
 /// fire, the factions that know its tile; the session asks for the form a viewer may see. An event about a unit the
-/// viewer has not spotted is dropped; a unit an event only mentions (a shooter, a killer, an attacker) the viewer has not spotted is
+/// viewer has not spotted is dropped (but for a panic, which X-COM's viewers get with the unit's ID and flight left out, ADR 0042); a unit an event only mentions (a shooter, a killer, an attacker) the viewer has not spotted is
 /// blanked to -1, with its items, and a shot shows the voxels of its trajectory over the tiles the viewer's side saw at the stamp (a tile one of
 /// its units saw then, not one it explored before), all of them on the viewer's own turn (<c>Map::draw</c> draws the projectile while X-COM is on
 /// turn or its tile is visible), so the tile of a shooter no unit of the viewer's side sees stays hidden. What a
@@ -146,8 +146,12 @@ internal static class BattleEventAudience
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
             : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 });
-        // The panic message shows when the unit is seen (Options::noAlienPanicMessages is off, so the reference shows it always; the port keeps what the viewer sees).
-        Add<UnitPanicked>(e => [e.UnitId]);
+        // handlePanickingUnit shows every unit's infobox on X-COM's screen, seen or not, with the camera where it stands (ADR 0042, "The panic message"); noAlienPanicMessages, which
+        // hides the unseen ones, is the client's. The reference tells nothing more of an unseen unit: neither which it is nor that it flees. Another side's viewer gets the units it sees.
+        Add<UnitPanicked>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) >= 0 ? e
+            : v.Faction != BattleFaction.Player ? null : e with { UnitId = e.UnitType.Length == 0 ? e.UnitId : -1, Flees = false, Seen = false });
+        // The notices of X-COM's own casualties are its screen's, whoever controls the unit.
+        Add<UnitCasualtyNoticed>(e => [e.UnitId], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         Add<UnitKneeled>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
         // What the unit's own side knows or decided: the viewer's other factions never get it.
         Add<UnitsSpotted>(e => [e.UnitId], own: true);

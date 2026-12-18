@@ -52,6 +52,10 @@ public sealed class RuntimeBattleRules
     public IReadOnlyDictionary<string, RuntimeEnviroConditions> EnviroConditions { get; private init; } =
         new ReadOnlyDictionary<string, RuntimeEnviroConditions>(new Dictionary<string, RuntimeEnviroConditions>(StringComparer.Ordinal));
 
+    /// <summary>RuleEnviroEffects::getMapBackgroundColor (15 unless the rule sets it) by enviro effects ID.</summary>
+    public IReadOnlyDictionary<string, int> EnviroMapBackgroundColors { get; private init; } =
+        new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(StringComparer.Ordinal));
+
     /// <summary>The rules the battle reads when it equips units.</summary>
     public RuntimeBattleEquipment Equipment { get; private init; } = RuntimeBattleEquipment.Empty;
 
@@ -80,6 +84,8 @@ public sealed class RuntimeBattleRules
             EnviroConditions = new ReadOnlyDictionary<string, RuntimeEnviroConditions>(content.EnviroEffects.Rules.ToDictionary(
                 static rule => rule.Id, static rule => new RuntimeEnviroConditions(Condition(rule.Value, "STR_FRIENDLY"),
                     Condition(rule.Value, "STR_HOSTILE"), Condition(rule.Value, "STR_NEUTRAL")), StringComparer.Ordinal)),
+            EnviroMapBackgroundColors = new ReadOnlyDictionary<string, int>(content.EnviroEffects.Rules.ToDictionary(
+                static rule => rule.Id, static rule => rule.Value.MapBackgroundColor, StringComparer.Ordinal)),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
         };
     }

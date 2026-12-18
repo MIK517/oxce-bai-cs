@@ -92,6 +92,59 @@ public sealed class InfoboxState : ScreenState
 }
 
 /// <summary>
+/// <c>InfoboxOKState</c>: the battlescape's message with an OK button (a soldier that died of a fatal wound or fell
+/// unconscious), closed by the button, <c>keyOk</c> or <c>keyCancel</c> alone.
+/// </summary>
+public sealed class InfoboxOKState : ScreenState
+{
+    /// <param name="context">The screen context.</param>
+    /// <param name="message">The translated message.</param>
+    /// <param name="depth">The battle's depth, which picks the palette.</param>
+    public InfoboxOKState(ScreenContext context, string message, int depth = 0)
+        : base(context)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ToggleScreen();
+        Frame = new Frame(261, 89, 30, 48);
+        Ok = new TextButton(120, 18, 100, 112);
+        Title = new Text(255, 61, 33, 51);
+
+        BattleStatePalette.SetByDepth(this, depth);
+
+        Add(Frame, "infoBoxOK", "battlescape");
+        Add(Ok, "infoBoxOKButton", "battlescape");
+        Add(Title, "infoBoxOK", "battlescape");
+
+        CenterAllSurfaces();
+
+        Frame.SetThickness(3);
+        Frame.SetHighContrast(true);
+
+        Ok.SetText(Tr("STR_OK").Text);
+        Ok.OnMouseClick(_ => PopState());
+        Ok.OnKeyboardPress(_ => PopState(), Context.Keys["keyOk"]);
+        Ok.OnKeyboardPress(_ => PopState(), Context.Keys["keyCancel"]);
+        Ok.SetHighContrast(true);
+
+        Title.SetBig();
+        Title.SetAlign(TextHorizontalAlign.Center);
+        Title.SetVerticalAlign(TextVerticalAlign.Middle);
+        Title.SetHighContrast(true);
+        Title.SetWordWrap(true);
+        Title.SetText(message);
+
+        // The battlescape may have hidden the game cursor. In a legacy host this runs before the state's own compositor is built, which keeps the cursor off for the system's.
+        Context.Screens?.Cursor.SetVisible(true);
+    }
+
+    public Frame Frame { get; }
+
+    public TextButton Ok { get; }
+
+    public Text Title { get; }
+}
+
+/// <summary>
 /// <c>ConfirmEndMissionState</c>: ending the turn with soldiers whose wounds are fatal (the rules'
 /// <see cref="EndMissionConfirmationAsked"/>). OK (the button or <c>keyOk</c>) closes the window and ends the turn
 /// (<c>requestEndTurn(false)</c>, the battlescape's); Cancel (the button, <c>keyCancel</c> or <c>keyBattleAbort</c>)

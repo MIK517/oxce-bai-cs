@@ -118,11 +118,11 @@ public sealed record BattleOutcomePending(bool SaveAborted, bool Abort, int Coun
 
 /// <summary>
 /// A reinforcement wave brought units at the start of the aliens' turn <paramref name="Turn"/> (<c>NextTurnState</c>'s "STR_REINFORCEMENTS_ALERT"). It names no unit
-/// and no place: where the units stand is for the sides that see them to find out (the first turn's waves come with no alert). <paramref name="HasBriefing"/> says a wave that
-/// deployed has a custom briefing (the screen's "STR_TELL_ME_MORE" button opens it); <paramref name="Alert"/> is false for X-COM's
+/// and no place: where the units stand is for the sides that see them to find out (the first turn's waves come with no alert). <paramref name="Briefing"/> is the custom briefing
+/// of the last wave that deployed with one, null without (the screen's "STR_TELL_ME_MORE" button opens it); <paramref name="Alert"/> is false for X-COM's
 /// turn 0, raised only for such a wave: the first screen shows the button without the alert.
 /// </summary>
-public sealed record ReinforcementsArrived(int Turn, bool HasBriefing = false, bool Alert = true) : ICampaignEvent;
+public sealed record ReinforcementsArrived(int Turn, BattleBriefing? Briefing = null, bool Alert = true) : ICampaignEvent;
 
 /// <summary>
 /// What the briefing screen shows (<c>BriefingState</c>): title and description keys, music, background and cutscene, the
@@ -182,6 +182,14 @@ public sealed record BattleOverview(
 
     /// <summary>What the restore noticed and kept going (a fifth special built-in item the load leaves in no slot).</summary>
     public IReadOnlyList<string> RestoreNotes { get; init; } = [];
+
+    /// <summary><c>SavedBattleGame::getDepth</c>: 0 on the surface; the battle's screens take the palette of the depth.</summary>
+    public int Depth { get; init; }
+
+    /// <summary><c>RuleEnviroEffects::getMapBackgroundColor</c> of the battle's enviro effects, 15 without them: the colour behind the next turn screen.</summary>
+    public int MapBackgroundColor { get; init; } = DefaultMapBackgroundColor;
+
+    public const int DefaultMapBackgroundColor = 15;
 }
 
 /// <summary>The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).</summary>
