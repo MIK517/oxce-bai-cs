@@ -3,7 +3,8 @@
 Plan date: 2026-12-13. Baseline: `main` at `573f8594` (the audit's housekeeping and correctness branch, PR #86).
 Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
 Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
-Branches 2 to 14 are planned.
+Branch 2 is sliced below: [menus, saves and options status](menus-saves-options-status.md). Branches 3 to 14 are
+planned.
 
 ## Goal and scope
 
@@ -64,6 +65,7 @@ Each is an ADR written by this planning slice; the branch that implements it rec
 | D4 | Input actions over the key options, the display's logical size, high DPI and window modes | [0051](decisions/0051-input-actions-and-display.md) | UI4 |
 | D5 | Game audio: a client audio service, music sources and decoders, MIDI and AdLib synthesis | [0052](decisions/0052-game-audio.md) | UI5 |
 | D6 | The client session port every Phase 8 screen uses | [0053](decisions/0053-client-session-port.md) | UI6 |
+| D7 | The game on one application stack with a start screen; menu services; saves as the host's action; options edited as a draft; the mod list and the log (branch 2) | [0054](decisions/0054-menus-saves-and-options.md) | BA4 |
 
 Later branches add their own ADRs at their S0: the scalers, shaders and display scaling, packaging and the updater
 strategy, accessibility (branch 12), the original save import's differences (branch 13), and each area's intentional
@@ -80,16 +82,17 @@ whose test is missing; CI runs it. The inventory is the screen count's one sourc
 ## Delivery shape
 
 Sequential feature branches, each from the previous merged `main`, each with a status record (Progress table, "Next"
-as its last section) and slices sized for one worker (about 800 added source lines, testable alone, reference files
-named). A branch's S0 writes its slices' scope into this plan; the status record keeps their state, audits and
-evidence. Branch 1's slices are below. A screen is ported with its commands and queries; gameplay a screen needs that
-is missing is ported in the same branch, headless first. An options page is ported in branch 2 and stores its values;
-the branch that owns the behaviour applies them (audio in 5, display scaling and scalers in 12).
+as its last section) and slices sized for one worker (about 1,200 changed lines of source and tests together, working
+and testable alone, reference files named). A branch's S0 writes its slices' scope into this plan; the status record
+keeps their state, audits and evidence. The slices of branches 1 and 2 are below. A screen is ported with its commands
+and queries; gameplay a screen needs that is missing is ported in the same branch, headless first. An options page is
+ported in branch 2 and stores its values; the branch that owns the behaviour applies them (audio in 5, display scaling
+and scalers in 12).
 
 | Order | Branch | Acceptance boundary |
 |---|---|---|
 | 1 | `claude/presentation-foundation` | Forecast budgets mark; the client port; the presentation projection, language service, widgets, compositor, input action map and display; the screen harness and inventory; the battle's small screens rebuilt on it |
-| 2 | `claude/menus-saves-options` | Main menu, new game, save and load lists, pause, every options page with the key bindings, the mod list, the battle's set-options command; a campaign starts and loads from the menu |
+| 2 | `claude/menus-saves-options` | Main menu, new game, save and load lists, pause, every options page with the key bindings, the mod list, the set-options action for the running campaign and battle; a campaign starts and loads from the menu |
 | 3 | `claude/battle-map` | The battle drawn from its map, units and items, and its events replayed as animation, with the presentation scripts; the battlescape screen in reference layout |
 | 4 | `claude/battle-screens-inventory` | Every remaining battle screen: the inventory with its flows and templates, unit info, minimap, alien inventory, the item screens, briefings, the debriefing and the commendations; the battle options' rules and `autoCombat` |
 | 5 | `claude/game-audio` | Sound and music in the game: the audio service, every music format of the corpus, MIDI and AdLib, the battle's and the geoscape's sounds |
@@ -151,7 +154,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | BA1 `BattleState` split: map and sight | 3 |
 | BA1 `BattleState` split: the inventory component; the campaign's battle forwards derived from the runtime registry | 4 |
 | BA1 `BattleState` split: AI and turn flow | 14, unless an earlier branch touches them |
-| BA4 one options factory and the set-options command | 2 |
+| BA4 one options factory and the set-options command (an action of the host: [ADR 0054](decisions/0054-menus-saves-and-options.md)) | 2 |
 | BA5 inventory open and close commands | 4 |
 | BA6 a monotonic change counter | 3 |
 | BA7 trial copies, TD8 test switches | 6 |
@@ -174,6 +177,13 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The options screen's language list (`RuntimeLanguage.GetList`, which has no caller yet and expects the file map's lower-case names) | 2 |
 | `BriefingState`'s music (`playMusic`), the interfaces' sound and music (`State::init`), the panic and berserk sounds | 5 |
 | `BriefingState`'s cutscene (`playCutscene`) | 11 |
+| The main menu's New Battle button and the intro after a change of master (`StartState`, `playIntro`) | 11 |
+| A loaded campaign that has ended (`LoadGameState` opens `StatisticsState`) | 10 |
+| The load list's original saves button (`ListLoadState`) | 13 |
+| The main menu's update check and button (`MainMenuState`, `oxceUpdateCheck`), part of the updater strategy; the local check of the `standard` and `common` folders' versions beside it is branch 2's (S4) | 12 |
+| `customInitialBase`: the first base without its template's facilities, built from `PlaceLiftState` on (`Base::load`, `NewGameState`, `BaseNameState`); branch 2 shows and stores the option | 8 |
+| The audio page's values heard: volumes, formats, the sample played at a change (`OptionsAudioState`) | 5 |
+| The video page's filters and shaders applied (`OptionsVideoState`, stored from branch 2) | 12 |
 | `CampaignUiAssets`, the legacy screens' font and one-line strings, removed with the last of them (after branches 3, 7, 8 and 9) | 9 |
 | `ScreenApp`: a late resize event handled after leaving fullscreen might overwrite the saved windowed size (read from the code, not reproduced): test it, and fix it if real | 2 |
 | `LayerScreenClient` halves the motion's `DeltaX` and `DeltaY`, which `InterfaceAction` documents as window pixels (nothing reads them yet): settle the unit | 3 or 7, whichever first reads them on a layer screen |
@@ -217,7 +227,7 @@ played by promotion; the screen inventory's `--check` and the routine suite pass
 
 ## Branches 2–14
 
-Each branch's S0 fills its slices; the scope here is the boundary.
+Each branch's S0 fills its slices; until then the scope here is the boundary.
 
 ### Branch 2 — Menus, saves and options
 
@@ -227,7 +237,41 @@ Reference: `src/Menu/` `StartState`, `MainMenuState`, `NewGameState`, `ListGames
 `ModConfirmExtendedState`; `Options.cpp` (save, defaults, the user `mods` folder, the log); `src/Engine/ModInfo.cpp`.
 Includes the new campaign's flow from the menu to the first base on the existing geoscape placement (branch 7
 rebuilds the placement screens, branch 8 the start facilities), the language choice, the key binding page, the
-battle's set-options command with one options factory (BA4), and a restart when the mod list changes.
+host's set-options action with one options factory (BA4), and a restart when the mod list changes.
+
+| Slice | Scope |
+|---|---|
+| S0 | This section, [ADR 0054](decisions/0054-menus-saves-and-options.md), the status record |
+| S1 | The mod list and the user folder's `mods`: the `mods` sequence of `options.cfg` (`Options::load`, `save`), `ModActivationReconciler` brought to `Options::refreshMods` (masters after add-ons moved to the front, new masters inserted there, one active master in id order, the default master's choice, `_masterMod` from `-master`), `_setDefaultMods`, `updateMods`' checks (`ModConfirmExtendedState::isModNotValid`, which skips masters; "Incompatible mods are active") in place of `ModLoadPlanner`'s stricter ones, `getActiveMods`, the folders `setFolders` and `userSplitMasters` create; `InstallationPlanBuilder` given the user folder's mods and the saved activations, and the user folder before the data folder for the game's own files (`UFO`, `TFTD`, `common`; `mapExtResources`, `_gameIsInstalled`) (`Options.cpp`, `ModInfo.cpp`, `FileMap.cpp` `scanModDir` and `checkModsDependencies`) |
+| S2 | The log and the command line: `openxcom.log` (`Options::init`, `Logger.h`, `CrossPlatform::log`) as a provider for `LoggingDiagnosticSink`, the levels of `verboseLogging`, the start-up lines, `Language::getString`'s warnings for a missing key and a plural key read as singular, `ScreenApp.KeyWarnings`; `Options::loadArgs`, `updateOptions` and `showHelp` (`-data`, `-user`, `-master`, `-continue`, `-load`, `-KEY VALUE` over the loaded options, written to `options.cfg` by the next save as in the reference) beside the port's own commands |
+| S3 | The game on `ScreenApp`: the active legacy state (the geoscape's client on the application's stack: input, fixed step, cover, exit), the campaign's composition taken out of `CampaignSdlCommand` into a session the app can open and close, the host pumped by the loop, `--campaign-sdl` and the smoke run on `SdlScreenHost`, `SdlIndexedWindowHost` removed if unused; the window's icon and caption (`CrossPlatform::setWindowIcon`, `Game::Game`), `Options::save` at exit (the end of `Game::run`), the late resize after fullscreen tested and fixed if real |
+| S4 | The start and the main menu: `StartState` (the content loaded on a worker, its stages, a failure's text, restart), the context's content set after it, the launch without a command and its data folder; `GoToMainMenuState`, `MainMenuState` (its title, `resize`, the check that `standard` and `common` are not older than 8.6.0 with its three messages (`getXcomRulesetInfo`, `dont-touch.me`, `isLowerThanRequiredVersion`), refusals for the buttons whose screens come later, Quit), `ErrorMessageState`; the menus' categories and images in the `screen-harness` fixture |
+| S5 | The new campaign: `NewGameState` (difficulties, `startingDifficulty`; the ironman button refused until S8, which asks for the campaign's name), the service that creates and opens a campaign, `btnOkClick`'s cases for the first base: without a location on the existing placement, with one that the rules' starting base gives (`startingBase`'s `lon`, `lat` and `name`, which `RuntimeStartingBaseTemplate` and `CampaignFactory` drop today) only named when it has no name, or placed and named already, the globe centred on it; `AbandonGameState` and the return to the main menu (the session closed, the content kept); Esc in the geoscape opens `AbandonGameState` until S8's pause, and leaving a loaded ironman campaign, which saves it, is refused until S8 |
+| S6 | The save catalogue, headless: `SavedGame::getList`, `getSaveInfo`, `sanitizeModName`, `_isCurrentGameType`, `CrossPlatform::getYamlSaveHeader` (the header only, bounded), `timeToString`, `sanitizeFilename`, the natural order of names; the file names by `SaveType` with the geoscape's and the battle's slots (`SaveGameState`'s constructors), rename and delete, the last save (`-continue`); `BattleSavePolicy` folded in |
+| S7 | Loading: `ListGamesState` (sorting by `saveOrder`, the details, the right-click delete), `ListLoadState` with its mod check, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState` (quick load, the errors, a battle's save), `-continue` and `-load` at start; the original saves' button and an ended campaign refused by name |
+| S8 | Saving: `ListSaveState` (the name edited in the list, overwrite, rename), `SaveGameState` (every `SaveType`), `PauseState` from its two origins (the geoscape and the battle); the new callers: a new ironman campaign's name (`GeoscapeState::init` opens `ListSaveState`, without Cancel; `NewGameState`'s ironman button works from here), `GeoscapeState`'s quick, instant and load keys, the daily autosave of `time1Day` (`oxceGeoAutosaveFrequency`, `oxceGeoAutosaveSlots`, the ironman save in its place), leaving an ironman campaign (`SAVE_IRONMAN_END`), `BattlescapeState`'s keys and Esc, the battle's slots (`autosaveSlots`); the callers the port has, moved to the same path with a test each: the save after the monthly report, after a mission (`DebriefingState::btnOkClick`), at a battle's turn, and at an ironman campaign's end (by the geoscape's tick, the monthly report and a battle's video); the port's F5, F9 and Esc popups retired |
+| S9 | The options' frame: the draft and the display's second set (`Options::backupDisplay`, `switchDisplay`), `OptionsBaseState` (tabs, tooltips, OK, Cancel, `restart` by origin), `OptionsDefaultsState` (`Options::resetDefault`), `OptionsConfirmState` (the 15 seconds), applying to `ScreenApp` live (window mode, scale, mouse capture, keys, language; the legacy clients follow in S13), the restart through `StartState`; tested in the harness only, as no menu opens it before its pages: the Options button stays refused in the main menu until S10 and in the pause menu until S11 |
+| S10 | `OptionsVideoState` (resolutions, window modes, language list, the filters stored only, the geoscape's and the battlescape's scales, letterbox, the mouse capture acting at the click, the root position), `SetWindowedRootState`; the display modes from SDL (`Screen`'s `SDL_ListModes` counterpart), `RuntimeLanguage.GetList` with its first caller |
+| S11 | The short pages: `OptionsAudioState` (stored; the volumes told to the app as the sliders move, heard from branch 5), `OptionsNoAudioState`, `OptionsGeoscapeState`, `OptionsBattlescapeState`, `OptionsFoldersState` (`CrossPlatform::openExplorer` on the port's folders) |
+| S12 | The lists: `OptionsControlsState` (the key captured through `LegacyKeyCodes.ToLegacy`, the categories by owner, unbinding) and `OptionsAdvancedState` (flags and numbers with their ranges, the fixed options greyed, `lazyLoadResources`) |
+| S13 | Options in the running game: one `BattleOptions` factory (BA4: `CampaignBattles.SetBattle`, `BattleStatePersistence`, `BattleGenerator`), the host's set-options action for the campaign (`CampaignState.Options`, init-only today, and `UserOptions`) and the battle, with its refusal before `options.cfg` is written and the session's and the battle's revisions moved by it, each tested; the geoscape's and the battle client's options, keys and language given anew after it: their strings (`CampaignUiAssets`) and their own `ScreenContext` (`LayerScreenClient.CreateContext`), which do not follow `ScreenApp`'s, with a test that changes the language from the pause menu in each; `battle.options-unsupported` retired |
+| S14 | The mods: `ModListState` (master choice, activation, the arrows and the wheel moving rows, the `mods` folder, the restart), `ModConfirmExtendedState` |
+| S15 | The full flow: menu, new campaign, save, options, abandon, load (a geoscape and a battle save), a mod switched and the restart, through the harness on the app's real composition with a public fixture, and the same in the smoke run over the private installation; the memory after a restart measured; the matrices' rows |
+| S16 | Branch audit |
+
+Each slice is about 1,200 changed lines of source and tests together, S15 about 700 (the estimates are in the [status
+record](menus-saves-options-status.md#s0--planning-2026-12-19)). The main menu's and the pause menu's buttons exist
+from the slice that ports their screen; a button whose target comes in a later slice is refused by the code
+`menu.<target>-unsupported` with its owner, as the battle client's buttons are.
+
+Acceptance: the app started without a command reaches the main menu on a UFO, a TFTD and a Rosigma installation; a
+campaign starts from the menu, places its first base, is saved from the pause menu and by the quick and automatic
+saves, abandoned, and loaded again from the list, from the geoscape and in a battle; an option changed in each page is
+in `options.cfg`, applies at once where the reference applies it and survives a restart; a rebound key works on the
+layer's screens and for the save and load keys; a mod switched on loads after the restart; a battle plays on with
+changed options, or refuses them by name and leaves `options.cfg` as it was; a language chosen from the pause menu is
+the geoscape's and the battle's at once; the screen inventory has branch 2's 27 states as ported; no client code names
+the options, pause or save screens; the routine suite passes.
 
 ### Branch 3 — The battle map
 

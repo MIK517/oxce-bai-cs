@@ -56,7 +56,7 @@ platform branch and the commented-out ones. The probe's 382 are the registered o
 ## The file
 
 `options.cfg` of the port is YAML with an `options` map. It is the port's own file, not the reference's: the reference's `mods`
-list (the active mods) is Phase 8's and is not written. The rules follow `Options::load` and `Options::save`, with the deviations named below:
+list (the active mods) is Phase 8 branch 2's ([ADR 0054](0054-menus-saves-and-options.md)) and is not written before it. The rules follow `Options::load` and `Options::save`, with the deviations named below:
 
 - a value is read as rapidyaml reads a scalar (`readVal(default)`, `node.hpp:1610-1650`, `charconv.hpp:1454-1497, 2446-2483`): one
   leading `+` is skipped; a flag is `true`, `True`, `TRUE`, `false`, `False` or `FALSE` (no other casing) or any integer, non-zero

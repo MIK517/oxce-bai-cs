@@ -14,7 +14,9 @@ ports the reference's screens; each would copy whichever access path its neighbo
 
 ## Decision
 
-- **`ISessionPort`** is the only way a screen reaches the host: execute a command, submit a long command with a
+- **`ISessionPort`** is the only way a screen reaches the host (amended by
+  [ADR 0054](0054-menus-saves-and-options.md): the menus' loading, saving, new campaign and options are host actions
+  behind the app's services; play stays on the port): execute a command, submit a long command with a
   pending result the screen polls (an interface, not `SessionRun`), read a clock view (time, speed, paused, busy;
   an immutable value per frame), take the player's event stream, and get a typed query.
 - **Queries by allow-list.** `GetQuery<T>` answers only the query interfaces registered for clients; anything else is

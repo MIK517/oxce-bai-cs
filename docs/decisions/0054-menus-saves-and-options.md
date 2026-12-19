@@ -1,0 +1,134 @@
+# ADR 0054: The menus, the save list and the options screens
+
+Status: accepted for Phase 8 (branch 2 planning slice, 2026-12-19). Implemented by Phase 8 branch 2 ([Phase 8
+plan](../phase-8-plan.md#branch-2--menus-saves-and-options)), which records what it changes. Builds on [ADR
+0037](0037-host-authoritative-session.md), [ADR 0046](0046-user-options.md), [ADR 0049](0049-presentation-layer.md),
+[ADR 0051](0051-input-actions-and-display.md) and [ADR 0053](0053-client-session-port.md).
+
+## Context
+
+The game has no menu. `Oxce.App` starts from a command line that names the installation, the master, an add-on and one
+save path, and runs the 640x400 geoscape in `SdlIndexedWindowHost`; `ScreenApp` and `SdlScreenHost` are tested but
+unused. The save adapter has no list, no header-only read and no slot names. `options.cfg` has no `mods` list, the
+installation's add-ons are scanned in `<root>/user/mods`, and nothing is logged to a file.
+
+The reference's menu states do the work themselves: they read and write global options, scan folders, build and
+replace the `SavedGame`, and restart by going back to `StartState`. The port cannot copy that: screens may not
+reference `Oxce.Savegames`, mod discovery or the campaign session (ADR 0053), options are an immutable value (ADR
+0046), and a saved game belongs to the host (ADR 0037).
+
+## Decision
+
+**One application, one stack.** The game runs on `ScreenApp` in `SdlScreenHost`. Started without a command it opens
+`StartState`, then `MainMenuState`. The geoscape, with its own navigator and the battle and logistics clients on it,
+runs as one state on the application's stack until branches 3, 7, 8 and 9 replace it: an active form of
+`LegacyScreenState` that receives the frame's events, ticks on the fixed step while it is on top, and leaves the stack
+when its client exits. A menu state above it covers it, and the cover is reported to the host clock as the geoscape's
+own windows are, so time stands still behind the pause menu. The host session is pumped by the application's loop, not
+by the geoscape. `--campaign-sdl` and its smoke run stay as developer commands on the same composition, and
+`SdlIndexedWindowHost` goes when nothing uses it.
+
+**The start screen needs no content.** `StartState` draws with a font and a palette of its own, loads the content on a
+worker thread and shows the loader's stages and, after a failure, its diagnostics; a key then quits, as in the
+reference. Until the content is published the application has no rules, interface or language, so the context's
+content is set once, by the start screen, on the loop's thread. A restart (the mod list or an option that needs one)
+ends the session, drops the content and opens `StartState` again, in the same process. After a failure the reference's
+lines follow (`StartState::think`): `ERROR:` with the message, the log's path and the advice to check the
+installation. The reference's text (a DOS imitation) is ported with its terminal font (`Font::loadTerminal`,
+`DosFont.h`): it is part of the reference's GPL source, not a game asset, so the port embeds it and names it in
+`NOTICE.md`.
+
+**Menu screens ask services, not files.** The Engine defines the interfaces the menu screens use and the records they
+show; the app implements them: the saves (list, load, save, rename, delete), the new campaign, the options, the mods,
+and the application itself (quit, restart, open a folder, the language list). This amends ADR 0053's rule that
+`ISessionPort` is a screen's only way to the host: what opens, saves, replaces or ends the session, or sets the host's
+options, goes through these services; play (commands, queries, events, the clock) goes through the port only. The
+records are the port's own view types, immutable, with no path the screen could use directly. A failure is a result
+with a message for `ErrorMessageState`, not an exception.
+
+**Saves are the host's.** Loading, saving and the choice of the file are the host's actions. `_quick_.asav`,
+`_autogeo_.asav`, `_autobattle_.asav`, their numbered slots and the instant save's name are the reference's. A save is
+written to a temporary file and replaces the old one in one step, where the reference writes a `.bak` and moves it:
+the player sees the same, and a failed write leaves the old save. A save is taken between commands and ticks; the host
+refuses one while a run is going, and an ironman campaign offers only its own save, whose name is asked when the new
+campaign opens. Every save the rules ask for (`CampaignSaveRequested`, the debriefing report's) takes the same path as
+the player's. The list reads each save's header document only, within a size bound; a file that cannot be read is
+logged and left out, as in the reference. A save is deleted or overwritten only after the player confirms where the
+reference asks.
+
+**Options are edited as a draft.** An options screen changes a draft `UserOptions` held by the app. OK asks the host
+first, when a campaign is open: after its refusal nothing is stored or applied, and the screen stays with the reason.
+After its yes the draft is stored, then applied. The reference saves first, but it has no refusal; stored first, a
+refused set would block the same battle at the next start. Cancel drops the draft. Two kinds of option act before OK,
+as in the reference: the mouse capture at the click and the volumes while a slider moves. The app previews them from
+the draft, and Cancel puts the stored values back. The display options have their second set (the reference's `new*`
+variables, `backupDisplay` and `switchDisplay`) in the draft, so the fifteen-second confirmation can restore the old
+display. What an option changes is applied by its owner: the display, the mouse capture, the language and the keys by
+`ScreenApp`; the campaign and the battle by the host. An option whose behaviour a later branch ports is shown and
+stored, and has no effect until then. An option the active mods fix is shown and cannot be changed on the advanced
+page, as in the reference. The other pages need no such rule: a mod fixes only options with a category
+(`Mod::loadAll`), and theirs have none.
+
+A value given on the command line (`-KEY VALUE`) replaces the option's loaded value, so the next save of the options
+writes it to `options.cfg`, as in the reference, whose start saves them (`refreshMods`).
+
+**One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
+mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign
+its new `UserOptions` and a running battle its new `BattleOptions`, between commands. It refuses before any change
+when the battle cannot be played with them (a value the rules model at one setting only), with the reason the same
+battle gives at its start, and the player keeps the old options. It is an action of the host, not a command of a
+player: a remote client will not set the host's rules options. This replaces the set-options battle command that the
+audit (BA4) and the phase plan named. The change is observable (ADR 0037, rule 3): the action moves the session's
+revision once, and the battle's once when one is running, so every attached client refreshes from its queries.
+
+**The legacy clients get the new options and language.** The geoscape's and the battle's clients hold their own
+strings and a second `ScreenContext`. After the set-options action the app gives them new ones from the same
+composition (`CampaignComposition`), where the reference loads the languages again and rebuilds `GeoscapeState` and
+`BattlescapeState`.
+
+**Campaign options of a loaded save.** The reference plays every campaign with the user's current options. ADR 0046
+keeps the options a save records, with the mods' fixed ones over them. The options screens change the running
+campaign's options, as the reference does, because the player has just asked for it; loading alone still changes
+nothing.
+
+**The mod list is in `options.cfg`.** The file gains the reference's `mods` sequence (`active`, `id`), read and
+written with the options, in the reference's order and with its repairs (`Options::refreshMods`). The game scans the
+`mods` folder of the user folder, which it creates, and the data folder's `standard`. The developer commands keep
+`<root>/user/mods`, the same folder for an installation whose user folder is its `user` subfolder. The reference's
+refusal to start with an active add-on that needs another or a newer engine is kept; as there, a master is not checked
+at the start (only when it is chosen in the mod list), and an add-on that needs a newer master is logged and loaded.
+The game's own files (`UFO`, `TFTD`, as folders or ZIPs) are looked for in the user folder, then in the data folder.
+
+**The log.** `openxcom.log` in the user folder is the reference's name and place, started anew at each launch, with
+the levels of `verboseLogging`. It receives the structured diagnostics through ADR 0009's `LoggingDiagnosticSink`, a
+provider of the app's own (no package), the language's missing keys once each, and the keys with no SDL3 equivalent.
+The wording of a line is not a contract.
+
+**The data folder.** Until branch 12 finds the data folder by itself, it is `-data <folder>`, else the application
+folder when it holds `standard` and `common`. Without one the start screen fails with the reference's message for a
+start without any master, `No X-COM installations found` (`Options::refreshMods`).
+
+## Not ported, or left to another branch
+
+- The reference's own updater (`MainMenuState::btnUpdateClick`, the update check and its downloads) is for its
+  executable. The button stays hidden and nothing connects to a network; branch 12 decides the port's updater
+  strategy. The local check beside it, that the `standard` and `common` folders are not too old, is ported.
+- "New Battle" needs `NewBattleState` (branch 11); the original saves' button needs `ListLoadOriginalState` (branch
+  13); a loaded campaign that has ended opens `StatisticsState` (branch 10); the intro after a change of master is
+  branch 11's. Each has a named refusal until then.
+- `customInitialBase`, a first base built from its lift on, is branch 8's, with `PlaceLiftState` (ADR 0032 records it
+  as not supported); until then the option is stored and has no effect.
+- `-cfg`, the separate configuration folder, stays unported (ADR 0046). The options for touch are shown only where the
+  reference shows them on a desktop and stay unread (ADR 0051).
+- The embedded archives of the reference's executable (`standard.zip`, `common.zip`, `oxceEmbeddedOnly`) have no
+  counterpart: the option is stored and unread.
+
+## Consequences
+
+- The menu screens are tested with the screen harness and in-memory services; the files, folders and the session with
+  the app's tests.
+- A player's `options.cfg` from the reference can be copied over with its mod list.
+- Branches 3, 4, 7 to 11 and 13 open their screens on the application's stack and reach the pause menu and the options
+  from there.
+- The content is reloaded in the same process, so a restart must release the old content; the branch's last part
+  measures it.
