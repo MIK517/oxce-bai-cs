@@ -118,13 +118,13 @@ internal static class CampaignSdlCommand
         using var extensions = ManagedExtensionHost.LoadFromDirectory(
             Path.Combine(Path.GetFullPath(installationRoot), "extensions"), extensionDiagnostics);
         // A bare file name is a save in the master mod's folder of the user folder (Options::getMasterUserFolder); any other path is used as given.
-        var savePath = destination == "-" ? null : userFolder.SavePath(masterId, destination);
         GameSession session;
         try
         {
+            var save = destination == "-" ? null : SaveSlot.At(userFolder.SavePath(masterId, destination), content, log);
             session = loadAtStart
-                ? GameSession.Load(content, extensions, log, savePath!)
-                : GameSession.Open(content, extensions, log, GameSession.CreateCampaign(content, "SDL campaign", 0x4F584345UL), savePath);
+                ? GameSession.Load(content, extensions, log, save!)
+                : GameSession.Open(content, extensions, log, GameSession.CreateCampaign(content, "SDL campaign", 0x4F584345UL), save);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -169,7 +169,12 @@ internal static class CampaignSdlCommand
         GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
         // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
         if (session.Host.Busy) Console.WriteLine("Waiting for the AI's turn to finish before saving...");
-        if (session.SaveAndClose() is { } failure) Console.Error.WriteLine(failure);
+        if (session.SaveAndClose() is { } failure)
+        {
+            log.Write(LogLevel.Error, failure);
+            Console.Error.WriteLine(failure);
+        }
+
         return result;
     }
 
@@ -195,7 +200,7 @@ internal static class CampaignSdlCommand
         var extensionDiagnostics = new DiagnosticCollector();
         using var extensions = ManagedExtensionHost.LoadFromDirectory(
             Path.Combine(Path.GetFullPath(installationRoot), "extensions"), extensionDiagnostics);
-        using var session = GameSession.Open(content, extensions, log, campaign, savePath: null);
+        using var session = GameSession.Open(content, extensions, log, campaign, save: null);
         var client = session.Client;
         static ScriptedInput Key(double seconds, uint key) => new(TimeSpan.FromSeconds(seconds),
             GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));

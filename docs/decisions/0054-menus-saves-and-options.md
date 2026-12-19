@@ -115,6 +115,30 @@ the player's. The list reads each save's header document only, within a size bou
 logged and left out, as in the reference. A save is deleted or overwritten only after the player confirms where the
 reference asks.
 
+**The save catalogue** (settled by S6).
+
+- *As the reference.* A save without mods is the first game's. A file without a second document has an empty header, so it is
+  listed under its file name with the first moment of a new game. The automatic saves come first in every order. A save under a new
+  name renames the file it replaces, and a name that is taken gets an underscore, also for a change of case on Windows.
+- *The header* is looked for in the first megabyte; a file without an end of the header there is left out and logged. The reference
+  reads the whole file.
+- *The `.bak`.* The finished temporary file takes the save's name in one move. When only that move fails (another program holds the
+  old save, or it is read-only), the new save is kept as `<name>.bak` and the message names it, as in the reference; if that name is
+  not free either, it stays under its temporary one. After a save that succeeds there is none from it, as in the reference; one that
+  an earlier failure left stays, where the reference's next save takes it away. The earlier port kept the replaced save as `.bak`, in
+  two steps that could leave only the `.bak`. At the exit, where nothing can be tried again, a failure is printed and logged.
+- *The natural order of names* is that of Windows' `StrCmpLogicalW`, which the reference calls, written out so that it is the same on
+  every system (the reference has the locale's order elsewhere): punctuation in Windows' order, then numbers by value, then letters;
+  hyphens, apostrophes, accents and case decide only between names otherwise the same. Compared with the real function over random
+  names it differs in about one pair in a thousand with hyphens, apostrophes or leading zeros, where several of them compete, and
+  where fractions and digits of other scripts stand against numbers: Windows takes their value, the port sorts them as letters.
+- *Saves equal in the order* follow by file name; the reference's sort leaves them in any order.
+- *Differences.* A month outside 1 to 12, which the reference looks up past its table, leaves the save out with a line in the log. An
+  `autosaveFrequency` of 0 with several slots, a division by zero there, gives the one-file name. On Linux and macOS a save whose name
+  begins with a dot is listed, and a missing folder is an empty list. Only whole extensions count, where Windows' search also finds
+  `.save` by its short name. A failed rename is logged; the reference says nothing.
+- *A master whose ID names no folder* (a separator, a colon, only dots) has no saves, and writing one is refused with the reason.
+
 **Options are edited as a draft.** An options screen changes a draft `UserOptions` held by the app. OK asks the host
 first, when a campaign is open: after its refusal nothing is stored or applied, and the screen stays with the reason.
 After its yes the draft is stored, then applied. The reference saves first, but it has no refusal; stored first, a

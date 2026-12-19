@@ -144,6 +144,12 @@ public static class YamlCompatibilityReader
             var span = CreateSpan(sourceName, exception.Start, exception.End);
             throw new YamlFormatException("Invalid YAML syntax.", span, exception);
         }
+        // YamlDotNet's scanner also lets its own slips on damaged text through: an escape past the last character, an empty tag.
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IndexOutOfRangeException or
+                                              FormatException or OverflowException or NullReferenceException)
+        {
+            throw new YamlFormatException($"Invalid YAML syntax: {exception.Message}", UnknownSpan(sourceName), exception);
+        }
     }
 
     private static string DecodeWindows1252(ReadOnlySpan<byte> bytes)

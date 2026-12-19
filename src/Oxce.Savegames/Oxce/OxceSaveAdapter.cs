@@ -116,7 +116,6 @@ public static partial class OxceSaveAdapter
             throw new ArgumentException("Save path has no parent directory.", nameof(path));
         Directory.CreateDirectory(directory);
         var temporary = Path.Combine(directory, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
-        var backup = target + ".bak";
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
@@ -128,14 +127,41 @@ public static partial class OxceSaveAdapter
                 stream.Flush(flushToDisk: true);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (File.Exists(target))
-                File.Replace(temporary, target, backup, ignoreMetadataErrors: true);
-            else
-                File.Move(temporary, target);
         }
-        finally
+        catch
         {
             if (File.Exists(temporary)) File.Delete(temporary);
+            throw;
+        }
+
+        TakeName(temporary, target);
+    }
+
+    /// <summary>
+    /// The end of <c>SaveGameState::think</c>'s save: the finished file takes the save's name in one step, so a failure leaves the
+    /// old save under it (<see cref="File.Replace(string, string, string?)"/> does not promise that). The finished file is then
+    /// kept as the reference's <c>.bak</c>, and the exception names it.
+    /// </summary>
+    /// <exception cref="IOException">The file did not take the name; where it is kept is in the message.</exception>
+    internal static void TakeName(string finished, string target)
+    {
+        try
+        {
+            File.Move(finished, target, overwrite: true);
+        }
+        catch (Exception error) when ((error is IOException or UnauthorizedAccessException) && File.Exists(finished))
+        {
+            var kept = target + ".bak";
+            try
+            {
+                File.Move(finished, kept, overwrite: true);
+            }
+            catch (Exception second) when (second is IOException or UnauthorizedAccessException)
+            {
+                kept = finished;
+            }
+
+            throw new IOException($"'{Path.GetFileName(target)}' could not be replaced; the save is kept in '{Path.GetFileName(kept)}'. {error.Message}", error);
         }
     }
 
@@ -163,7 +189,7 @@ public static partial class OxceSaveAdapter
                 "expenditures", "researchScores", "ids", "countries", "regions", "bases", "tags", "warned"]);
 
         var modLabels = Sequence(header, "mods").Select(YamlValueReader.ReadString).ToArray();
-        var modIds = modLabels.Select(SanitizeModName).ToArray();
+        var modIds = modLabels.Select(OxceSaveHeader.ModId).ToArray();
         if (modIds.Length == 0) modIds = ["xcom1"];
         if (!modIds.Contains(options.MasterId, StringComparer.Ordinal))
             throw new InvalidDataException($"Save does not target active master '{options.MasterId}'.");
@@ -440,7 +466,7 @@ public static partial class OxceSaveAdapter
         OxceSaveWriteOptions options)
     {
         var labels = source is not null &&
-            source.ModLabels.Select(SanitizeModName).SequenceEqual(snapshot.Identity.ActiveMods)
+            source.ModLabels.Select(OxceSaveHeader.ModId).SequenceEqual(snapshot.Identity.ActiveMods)
             ? source.ModLabels
             : snapshot.Identity.ActiveMods;
         return Overlay(source?.Header,
@@ -1382,12 +1408,6 @@ public static partial class OxceSaveAdapter
         foreach (var entry in owner.Entries)
             if (entry.ScalarKey is { } key && keys.Contains(key) && !seen.Add(key))
                 throw new InvalidDataException($"Duplicate save field '{key}'.");
-    }
-
-    private static string SanitizeModName(string value)
-    {
-        var index = value.IndexOf(" ver: ", StringComparison.Ordinal);
-        return index < 0 ? value : value[..index];
     }
 
     private static Guid DeriveGuid(byte[] data)

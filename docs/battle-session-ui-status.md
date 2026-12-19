@@ -334,15 +334,15 @@ Reference: `BattlescapeState::init` (the `_autosave` block: ironman save, else `
   is offered again, because the request keeps holding the clock.
 - **Briefing lines**: before `StartBattle` consumes the request, the client composes the target (the landing's destination name) and the craft-or-base
   line (the craft that landed, else the base) and passes them to `BattleUiContext.Open`.
-- **Save mapping**: `BattleSavePolicy.PathFor` (Engine) decides the file for each `CampaignSaveKind`; the SDL host only calls it. The three scenario tests that read its title now expect the new one.
+- **Save mapping**: `BattleSavePolicy.PathFor` (Engine; `OxceSaveFiles.ForRequest` since Phase 8 branch 2 S6) decides the file for each `CampaignSaveKind`; the SDL host only calls it. The three scenario tests that read its title now expect the new one.
 - **Turn-1 save**: when the polled phase moves from the pre-battle inventory to the running battle the client calls
   `SaveRequested(CampaignSaveKind.BattleTurnOne)` (new enum value). The SDL host maps it: ironman campaign saves to the campaign path,
   otherwise `Options.Autosave` writes `_autobattle_.asav` beside it. A battle loaded already running makes no save.
-  The reference's multi-slot names (`autosaveSlots`, `autosaveFrequency`) and the later-turn autosaves (`_currentTurn % autosaveFrequency`, branch 6's end turn) are not done.
+  The reference's multi-slot names (`autosaveSlots`, `autosaveFrequency`) and the later-turn autosaves (`_currentTurn % autosaveFrequency`, branch 6's end turn) came later: the later turns with branch 6, the slots with Phase 8 branch 2 S6.
 
 Tests: `GeoscapeBattleHostTests` (the briefing opens above the geoscape and the clock stays still; briefing to battlescape requests the
 turn-1 save once; a running battle opens the battlescape without a save; OK on the popup starts the battle and the briefing carries a craft-or-base line;
-a refused start shows the reason and offers the request again; `BattleSavePolicy` for every kind). The turn-1 save reload is covered in two halves here, and end to end since the branch audit (`GeoscapeBattleHostTests`): branch 2's
+a refused start shows the reason and offers the request again; the file of every kind, in `OxceSaveFilesTests` since Phase 8 branch 2 S6). The turn-1 save reload is covered in two halves here, and end to end since the branch audit (`GeoscapeBattleHostTests`): branch 2's
 save tests reload a turn-1 save, and the host test opens a running battle; no single test saves through the host and reloads.
 
 Not done:

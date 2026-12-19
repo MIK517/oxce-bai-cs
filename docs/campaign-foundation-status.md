@@ -22,8 +22,8 @@ unimplemented nested state remain in an opaque YAML sidecar and survive overlay 
 Base sidecars follow persistent IDs and facility sidecars follow `(base ID, type, x, y)`;
 reordering, adding, or removing either entity cannot transfer unknown fields by list
 position. Reference saves without base IDs receive deterministic IDs on import.
-Writes use a flushed temporary file, atomic replacement, and a recoverable `.bak` when
-replacing an existing save.
+Writes use a flushed temporary file and atomic replacement (since Phase 8 branch 2 S6 a
+`.bak` is left only by a save that could not take its name, ADR 0054).
 New-campaign writes and loaded-campaign rewrites use distinct public adapter methods;
 the rewrite methods require the opaque source document so an omitted optional argument
 cannot silently discard forward-compatible state.

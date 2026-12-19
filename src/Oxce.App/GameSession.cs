@@ -20,7 +20,7 @@ internal sealed class GameSession : IDisposable
     private readonly GameContent _content;
     private readonly ManagedExtensionHost _extensions;
     private readonly GameLog _log;
-    private readonly string? _savePath;
+    private readonly SaveSlot? _save;
     private readonly Action? _leave;
     private CampaignExtensionSession? _extensionSession;
     private SessionHandle? _handle;
@@ -29,12 +29,12 @@ internal sealed class GameSession : IDisposable
     private LegacyLoopState? _state;
     private bool _closed;
 
-    private GameSession(GameContent content, ManagedExtensionHost extensions, GameLog log, string? savePath, Action? leave)
+    private GameSession(GameContent content, ManagedExtensionHost extensions, GameLog log, SaveSlot? save, Action? leave)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(extensions);
         ArgumentNullException.ThrowIfNull(log);
-        (_content, _extensions, _log, _savePath, _leave) = (content, extensions, log, savePath, leave);
+        (_content, _extensions, _log, _save, _leave) = (content, extensions, log, save, leave);
     }
 
     public CampaignState Campaign { get; private set; } = null!;
@@ -63,12 +63,12 @@ internal sealed class GameSession : IDisposable
     }
 
     /// <summary>Opens a campaign that has no file yet.</summary>
-    /// <param name="savePath">The file every save goes to; null for a campaign that cannot be saved.</param>
+    /// <param name="save">The campaign's file, with the autosaves beside it; null for a campaign that cannot be saved.</param>
     /// <param name="leave">What the geoscape's cancel key opens; null ends the geoscape's state.</param>
-    public static GameSession Open(GameContent content, ManagedExtensionHost extensions, GameLog log, CampaignState campaign, string? savePath, Action? leave = null)
+    public static GameSession Open(GameContent content, ManagedExtensionHost extensions, GameLog log, CampaignState campaign, SaveSlot? save, Action? leave = null)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        var session = new GameSession(content, extensions, log, savePath, leave);
+        var session = new GameSession(content, extensions, log, save, leave);
         return session.Start(() => session.Attach(campaign, null) with { GlobeView = StartView(campaign) });
     }
 
@@ -82,10 +82,10 @@ internal sealed class GameSession : IDisposable
             : null;
 
     /// <summary>Opens the campaign of the file, which every save then replaces.</summary>
-    public static GameSession Load(GameContent content, ManagedExtensionHost extensions, GameLog log, string savePath)
+    public static GameSession Load(GameContent content, ManagedExtensionHost extensions, GameLog log, SaveSlot save)
     {
-        ArgumentNullException.ThrowIfNull(savePath);
-        var session = new GameSession(content, extensions, log, savePath, leave: null);
+        ArgumentNullException.ThrowIfNull(save);
+        var session = new GameSession(content, extensions, log, save, leave: null);
         return session.Start(session.LoadNow);
     }
 
@@ -126,7 +126,7 @@ internal sealed class GameSession : IDisposable
         try
         {
             // The exit with a battle whose outcome is recorded: the debriefing runs before the save (a refusal writes none). Nothing to finish is no refusal.
-            return HostSaveGuard.Close(Host, _savePath is null ? null : () => Save(_savePath), () => HostSaveGuard.FinishPendingBattle(Campaign));
+            return HostSaveGuard.Close(Host, _save is null ? null : () => Save(_save.FileName), () => HostSaveGuard.FinishPendingBattle(Campaign));
         }
         finally
         {
@@ -151,15 +151,15 @@ internal sealed class GameSession : IDisposable
         try
         {
             var setup = CampaignComposition.CreateSetup(open(), _content) with { Leave = _leave };
-            Client = new GeoscapeClient(_savePath is null ? setup : setup with
+            Client = new GeoscapeClient(_save is null ? setup : setup with
             {
-                Save = () => Save(_savePath),
+                Save = () => Save(_save.FileName),
                 // MonthlyReportState's SaveGameState: the ironman save replaces the campaign's save; the autosave writes
                 // _autogeo_.asav beside it.
                 SaveRequested = kind =>
                 {
-                    // BattlescapeState::init on turn 1: the ironman save, else the battle autosave when the option is on.
-                    if (BattleSavePolicy.PathFor(kind, Campaign.Identity.Ironman, Campaign.Options.Autosave, _savePath) is { } target) Save(target);
+                    // The battle's turn picks its autosave's slot.
+                    if (FileFor(kind, 0) is not null) Save(snapshot => FileFor(kind, snapshot.Battle?.Turn ?? 0)!);
                 },
                 // Refused while the AI's turn runs (ADR 0043), as the save is.
                 Load = () => HostSaveGuard.Load(Host, LoadNow),
@@ -173,8 +173,13 @@ internal sealed class GameSession : IDisposable
         }
     }
 
+    private string? FileFor(CampaignSaveKind kind, int turn) => OxceSaveFiles.ForRequest(
+        kind, Campaign.Identity.Ironman, Campaign.Options.Autosave, _save!.FileName, Campaign.UserOptions ?? _content.Options, turn);
+
+    private void Save(string file) => Save(_ => file);
+
     // Refused while the AI's turn runs (ADR 0043); the geoscape shows the message as its status.
-    private void Save(string path) => HostSaveGuard.Save(Host, () =>
+    private void Save(Func<CampaignSnapshot, string> file) => HostSaveGuard.Save(Host, () =>
     {
         // D2: a pending acknowledgement with gameplay effects cannot be saved; the geoscape shows why.
         if (Campaign.CaptureForSave(out var refusal) is not { } snapshot)
@@ -182,14 +187,13 @@ internal sealed class GameSession : IDisposable
         // SavedGame keeps where the globe looked.
         var view = Client.CurrentView;
         var options = new OxceSaveWriteOptions { GlobeView = new(view.Longitude, view.Latitude, view.Zoom) };
-        if (_source is null) OxceSaveAdapter.WriteNewCampaignAtomic(path, snapshot, options);
-        else OxceSaveAdapter.RewriteLoadedCampaignAtomic(path, snapshot, _source, options);
+        _save!.Saves.Write(file(snapshot), snapshot, _source, options);
     });
 
     private CampaignUiSession LoadNow()
     {
         var diagnostics = new DiagnosticCollector();
-        var restored = OxceSaveAdapter.LoadFile(_savePath!, _content.Content, new SplitMix64RandomSource(0),
+        var restored = _save!.Saves.Load(_save.FileName, _content.Content, new SplitMix64RandomSource(0),
             new(_content.MasterId, _content.ActiveMods.ToHashSet(StringComparer.Ordinal), Diagnostics: diagnostics)
             {
                 BattleTerrainFiles = _content.BattleFiles,

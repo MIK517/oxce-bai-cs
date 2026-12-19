@@ -194,6 +194,25 @@ public sealed class UserFolderResolverTests
         Assert.Equal(Path.Combine(@"C:\Game", "xcom1"), choice.MasterFolder("xcom1"));
     }
 
+    [Theory]
+    [InlineData("40k", true)]
+    [InlineData("My mod 1.0", true)]
+    [InlineData(".hidden", true)]
+    [InlineData("..", false)]
+    [InlineData("...", false)]
+    [InlineData(". .", false)]
+    [InlineData("a/b", false)]
+    [InlineData("..\\a", false)]
+    [InlineData("C:a", false)]
+    [InlineData("a\0b", false)]
+    public void OnlyAPlainNameIsAMastersFolder(string id, bool plain)
+    {
+        Assert.Equal(plain, UserFolderChoice.IsFolderName(id));
+        var choice = new UserFolderChoice(@"C:\Game", UserFolderSource.FirstWritable);
+        if (plain) Assert.Equal(Path.Combine(@"C:\Game", id), choice.MasterFolder(id));
+        else Assert.Throws<InvalidDataException>(() => choice.MasterFolder(id));
+    }
+
     [Fact]
     public void ABareSaveNameGoesToTheMasterFolderAndOtherPathsAreUsedAsGiven()
     {

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
@@ -36,6 +37,8 @@ public sealed class GameSessionTests : IDisposable
 
     private string SavePath => Path.Combine(_root, "game.sav");
 
+    private SaveSlot Save => SaveSlot.At(SavePath, _content, _log);
+
     public void Dispose()
     {
         _extensions.Dispose();
@@ -47,7 +50,7 @@ public sealed class GameSessionTests : IDisposable
     public void TheApplicationPumpsTheSessionAndTimeStandsStillBehindAMenu()
     {
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
-        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
         session.Show(app);
         Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(app.Compositor.States)).Client);
         // Screen::updateScale with the geoscape's scale.
@@ -75,7 +78,7 @@ public sealed class GameSessionTests : IDisposable
     public void ANewCampaignLooksBelowABaseWhoseSiteTheRulesGive(string startingBase, double longitude, double latitude)
     {
         var content = _content with { Content = GeoscapeClientTests.FixedBaseContent(startingBase) };
-        using var session = GameSession.Open(content, _extensions, _log, GameSession.CreateCampaign(content, "", 1), savePath: null);
+        using var session = GameSession.Open(content, _extensions, _log, GameSession.CreateCampaign(content, "", 1), save: null);
         var view = session.Client.CurrentView;
         Assert.Equal((longitude, latitude, 0), (view.Longitude, Math.Round(view.Latitude, 12), view.Zoom));
     }
@@ -84,7 +87,7 @@ public sealed class GameSessionTests : IDisposable
     public void TheCoverIsReportedBeforeTheFirstStepUnderAMenu()
     {
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
-        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
         session.Show(app);
         Pass(app, 0);
         var moved = 0;
@@ -108,7 +111,7 @@ public sealed class GameSessionTests : IDisposable
     {
         var content = _content with { Options = _content.Options.With("geoscapeScale", "2").With("battlescapeScale", "1") };
         var app = content.CreateApp(() => _now, new DiagnosticCollector());
-        using var session = GameSession.Open(content, _extensions, _log, Placed(), SavePath);
+        using var session = GameSession.Open(content, _extensions, _log, Placed(), Save);
         session.Show(app);
         Assert.Equal((640, 400), (app.Context.BaseWidth, app.Context.BaseHeight));
     }
@@ -129,7 +132,7 @@ public sealed class GameSessionTests : IDisposable
             ResearchScores = [.. snapshot.ResearchScores.Select(static _ => 1000)],
         };
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
-        using var session = GameSession.Open(_content, _extensions, _log, CampaignState.Restore(snapshot, _content.Content, new SplitMix64RandomSource(5)), SavePath);
+        using var session = GameSession.Open(_content, _extensions, _log, CampaignState.Restore(snapshot, _content.Content, new SplitMix64RandomSource(5)), Save);
         session.Show(app);
         Pass(app, 0);
         Run(app);
@@ -141,11 +144,28 @@ public sealed class GameSessionTests : IDisposable
         Assert.Equal(file is null ? [] : [file], Directory.GetFiles(_root).Select(Path.GetFileName));
     }
 
+    [Theory]
+    [InlineData(7, "_1_autobattle_.asav")]
+    [InlineData(10, "_2_autobattle_.asav")]
+    public void TheBattlesAutosaveTakesTheSlotOfItsTurn(int turn, string file)
+    {
+        var content = _content with { Options = _content.Options.With("autosaveSlots", "3") };
+        var campaign = Placed(content);
+        using var session = GameSession.Open(content, _extensions, _log, campaign, Save);
+        var battles = campaign.GetQuery<IBattleOutcomeQuery>()!;
+        var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = content.Content.RuntimeRules };
+        typeof(BattleState).GetProperty(nameof(BattleState.Turn))!.SetValue(battle, turn);
+        battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
+        var setup = (GeoscapeClientSetup)typeof(GeoscapeClient).GetField("_setup", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session.Client)!;
+        setup.SaveRequested!(CampaignSaveKind.BattleTurnOne);
+        Assert.Equal([file], Directory.GetFiles(_root).Select(Path.GetFileName));
+    }
+
     [Fact]
     public void ABattleWhoseOutcomeIsRecordedIsDebriefedBeforeTheSaveAtTheExit()
     {
         var campaign = Placed();
-        var session = GameSession.Open(_content, _extensions, _log, campaign, SavePath);
+        var session = GameSession.Open(_content, _extensions, _log, campaign, Save);
         var battles = campaign.GetQuery<IBattleOutcomeQuery>()!;
         var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = _content.Content.RuntimeRules };
         battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
@@ -162,7 +182,7 @@ public sealed class GameSessionTests : IDisposable
     public void TheSessionRunsTheAiOnAThreadAndIsPumpedByTheWindowsThreadAlsoAfterALoad()
     {
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
-        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
         session.Show(app);
         Pass(app, 0);
         Check(session.Host);
@@ -191,7 +211,7 @@ public sealed class GameSessionTests : IDisposable
     {
         var user = AppUserFolder.Resolve(Path.Combine(_root, "user"))!;
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
-        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
         session.Show(app);
         var code = CampaignSdlCommand.Play(app, session, user, _log, () =>
         {
@@ -205,10 +225,38 @@ public sealed class GameSessionTests : IDisposable
     }
 
     [Fact]
+    public void ASaveThatCannotTakeItsNameAtTheExitIsKeptAndToldAndLogged()
+    {
+        var user = AppUserFolder.Resolve(Path.Combine(_root, "user"))!;
+        var logPath = Path.Combine(_root, "openxcom.log");
+        _log.Open(logPath, LogLevel.Information);
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
+        var saved = Time(session);
+        session.Show(app);
+        // A folder under the save's name cannot be replaced on any system.
+        Directory.CreateDirectory(SavePath);
+        Assert.Equal(7, CampaignSdlCommand.Play(app, session, user, _log, static () => 7));
+        Assert.Contains(File.ReadAllLines(logPath), static line => line.Contains("[ERROR]", StringComparison.Ordinal) && line.Contains("kept in 'game.sav.bak'", StringComparison.Ordinal));
+        using var again = GameSession.Load(_content, _extensions, _log, SaveSlot.At(SavePath + ".bak", _content, _log));
+        Assert.Equal(saved, Time(again));
+    }
+
+    [Fact]
+    public void ADeveloperCommandsPathMustNameAFile()
+    {
+        // The exception Run reports before the window opens.
+        Assert.Throws<InvalidDataException>(() => SaveSlot.At(_root + Path.DirectorySeparatorChar, _content, _log));
+        Assert.Throws<InvalidDataException>(() => SaveSlot.At(Path.Combine(_root, "none") + Path.DirectorySeparatorChar, _content, _log));
+        Assert.Throws<InvalidDataException>(() => SaveSlot.At(_root, _content, _log));
+        Assert.Equal("game.sav", Save.FileName);
+    }
+
+    [Fact]
     public void ASessionSavedAndClosedIsOpenedAgainFromItsFileInTheSameApplication()
     {
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
-        var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
         session.Show(app);
         Pass(app, 0);
         Run(app);
@@ -221,7 +269,7 @@ public sealed class GameSessionTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => session.Show(app));
         Assert.Throws<ObjectDisposedException>(() => session.SaveAndClose());
 
-        using var again = GameSession.Load(_content, _extensions, _log, SavePath);
+        using var again = GameSession.Load(_content, _extensions, _log, Save);
         Assert.Equal(saved, Time(again));
         Assert.Equal((1.25, 0.5), (Math.Round(again.Client.CurrentView.Longitude, 6), Math.Round(again.Client.CurrentView.Latitude, 6)));
         again.Show(app);
@@ -234,7 +282,7 @@ public sealed class GameSessionTests : IDisposable
     public void AQuickLoadReplacesTheCampaignAndTheApplicationPumpsTheLoadedOne()
     {
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
-        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
         session.Show(app);
         Pass(app, 0);
         app.HandleInput(Key(0x4000003E)); // F5
@@ -255,10 +303,10 @@ public sealed class GameSessionTests : IDisposable
     [Fact]
     public void ACampaignWithoutAFileIsClosedWithoutASave()
     {
-        var session = GameSession.Open(_content, _extensions, _log, Placed(), savePath: null);
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), save: null);
         Assert.Null(session.SaveAndClose());
         Assert.Empty(Directory.GetFiles(_root));
-        Assert.ThrowsAny<IOException>(() => GameSession.Load(_content, _extensions, _log, SavePath));
+        Assert.ThrowsAny<IOException>(() => GameSession.Load(_content, _extensions, _log, Save));
     }
 
     private sealed record Background : IBackgroundCommand;
@@ -277,7 +325,7 @@ public sealed class GameSessionTests : IDisposable
     public void ClosingACampaignWaitsForTheRunOnItsWorker()
     {
         using var release = new ManualResetEventSlim(false);
-        var session = GameSession.Open(_content, _extensions, _log, Placed(), savePath: null);
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), save: null);
         session.Host.Scheduler = new HeldScheduler(release);
         using var other = session.Host.Attach(new PlayerId(2));
         other.Submit(new Background());
@@ -377,9 +425,9 @@ public sealed class GameSessionTests : IDisposable
     private static GameInputEvent Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
         GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, key, modifiers);
 
-    private CampaignState Placed()
+    private CampaignState Placed(GameContent? content = null)
     {
-        var campaign = GameSession.CreateCampaign(_content, "Session", 42);
+        var campaign = GameSession.CreateCampaign(content ?? _content, "Session", 42);
         var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
         Assert.Empty(campaign.Execute(new PlaceStartingBase(0, "Alpha", site.Longitude, site.Latitude)).Events.OfType<CampaignActionBlocked>());
         return campaign;

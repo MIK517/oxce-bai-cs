@@ -57,6 +57,9 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     /// <summary>Game::_save: the open campaign; null in the menus.</summary>
     public GameSession? Session { get; private set; }
 
+    /// <summary>The saves of the active master; null before the first load is done and while a restart loads.</summary>
+    public SaveCatalogue? Saves { get; private set; }
+
     /// <summary>Game::quit, which the host reads at the start of each cycle.</summary>
     public bool QuitRequested { get; private set; }
 
@@ -90,6 +93,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         GameContent.SaveOptions(App.Options, _start.Options, _start.Log);
         _baseline = App.Options;
         Content = null;
+        Saves = null;
         App.DropContent();
         Open(restart: true);
     }
@@ -108,7 +112,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         try
         {
             var campaign = GameSession.CreateCampaign(Content, "", _seed(), difficulty);
-            Session = GameSession.Open(Content, _extensions!, _start.Log, campaign, savePath: null,
+            Session = GameSession.Open(Content, _extensions!, _start.Log, campaign, save: null,
                 leave: () => App.Compositor.Push(new AbandonGameState(App.Context, this, OptionsOrigin.Geoscape)));
             Session.Show(App);
             return null;
@@ -137,7 +141,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         return new MainMenuView(content.VersionDisplay, GameVersion.Title, problem);
     }
 
-    /// <summary><c>MainMenuState::init</c>: <c>-load</c>'s file, else <c>-continue</c> when the master has a save (the catalogue that reads them is S6's).</summary>
+    /// <summary><c>MainMenuState::init</c>: <c>-load</c>'s file, else <c>-continue</c> when the list of saves is not empty.</summary>
     public bool TakeLoadRequest()
     {
         if (!_loadRequested) return false;
@@ -147,10 +151,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
             _start.Log.Write(LogLevel.Information, "Loading saved game passed as parameter");
             return true;
         }
-        var folder = Path.Combine(_start.UserFolder.Folder, Content!.MasterId);
-        if (!Directory.Exists(folder) || !Directory.EnumerateFiles(folder).Any(static file =>
-                Path.GetExtension(file).Equals(".sav", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(file).Equals(".asav", StringComparison.OrdinalIgnoreCase)))
-            return false;
+
+        if (Saves!.List(automatic: true).Count == 0) return false;
         _start.Log.Write(LogLevel.Information, "Loading last saved game");
         return true;
     }
@@ -237,6 +239,10 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         // A mod sets options of the game's lists only, so none that the port refuses (ModUserOptions).
         App.SetContent(content.Content.Presentation, WithChanges(content.Options), options => content.LoadLanguage(options, _start.Log.Diagnostics));
         Content = content with { Options = App.Options };
+        // The load has warned of a master whose ID names no folder.
+        Saves = new SaveCatalogue(
+            UserFolderChoice.IsFolderName(content.MasterId) ? _start.UserFolder.MasterFolder(content.MasterId) : null,
+            content.MasterId, _start.Log, () => App.Context.Language!);
         _start.Log.Write(LogLevel.Information, "OpenXcom started successfully!");
         // The reference plays it above the main menu.
         if (_loadedMaster != content.MasterId && App.Options.GetBool("playIntro")) _start.Log.Write(LogLevel.Information, IntroCode);

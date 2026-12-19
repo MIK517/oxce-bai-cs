@@ -345,6 +345,16 @@ public sealed class YamlCompatibilityReaderTests
             new YamlNormalizationOptions { MaxOutputBytes = 16 }));
     }
 
+    [Theory]
+    [InlineData("name: \"\\UB0000041\"\n", typeof(ArgumentOutOfRangeException))]
+    [InlineData("time: {day:\n21}\n", typeof(InvalidOperationException))]
+    [InlineData("name: !!]ap {\n", typeof(ArgumentException))]
+    public void TheLibrarysOwnExceptionsOnDamagedTextAreFormatErrors(string yaml, Type library)
+    {
+        var error = Assert.Throws<YamlFormatException>(() => YamlCompatibilityReader.Parse(yaml, "damaged.yml"));
+        Assert.IsType(library, error.InnerException);
+    }
+
     private static YamlNode Scalar(string value)
     {
         var documents = YamlCompatibilityReader.Parse($"value: '{value}'\n", "scalar.yml");

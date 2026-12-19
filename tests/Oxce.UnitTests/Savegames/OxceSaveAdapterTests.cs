@@ -282,6 +282,10 @@ public sealed class OxceSaveAdapterTests
                 cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.Contains("futureHeader: retained", File.ReadAllText(path), StringComparison.Ordinal);
+            // A second write replaces the file and leaves nothing beside it.
+            OxceSaveAdapter.WriteNewCampaignAtomic(path, loaded.Campaign.Capture(), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.DoesNotContain("futureHeader", File.ReadAllText(path), StringComparison.Ordinal);
+            Assert.Equal([path], Directory.GetFiles(directory));
             Assert.Throws<ArgumentNullException>(() =>
                 OxceSaveAdapter.EmitLoadedCampaign(loaded.Campaign.Capture(), null!));
         }

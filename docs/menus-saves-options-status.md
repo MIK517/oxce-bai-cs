@@ -17,7 +17,7 @@ rules.
 | S3 the game on `ScreenApp` | Ported (2026-12-19): `--campaign-sdl` and its smoke run are on it |
 | S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Ported (2026-12-19): the launch without a command reaches the main menu |
 | S5 the new campaign (`NewGameState`, `AbandonGameState`) | Ported (2026-12-19): a campaign is opened from the main menu and left for it |
-| S6 the save catalogue, headless | Not started |
+| S6 the save catalogue, headless | Ported (2026-12-19): the menus' list, the files' names, write, rename and delete |
 | S7 loading (`ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState`) | Not started |
 | S8 saving (`ListSaveState`, `SaveGameState`, `PauseState`) and its callers | Not started |
 | S9 the options' frame (`OptionsBaseState`, `OptionsDefaultsState`, `OptionsConfirmState`) | Not started |
@@ -226,6 +226,36 @@ the main menu. The decisions are in [ADR 0054](decisions/0054-menus-saves-and-op
 Tests: `NewGameStateTests`, `AbandonGameStateTests`, and tests in `GameApplicationTests`, `GameSessionTests`, `GeoscapeClientTests`,
 `MainMenuStateTests`, `RuntimeRuleLinkerTests` and `OxceSaveAdapterTests`.
 
+## S6 — The save catalogue (2026-12-19)
+
+Headless: no screen shows it yet. The decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The save catalogue".
+
+| Reference | Port |
+|---|---|
+| `SavedGame::getList`, `getSaveInfo`, `timeToString` | `SaveCatalogue.List` (`Oxce.App`), `SaveEntry` (`Oxce.Engine/Menus`) |
+| `getYamlSaveHeader`, the header's reads, `sanitizeModName`, `_isCurrentGameType` | `OxceSaveHeader` (`Read`, `ModId`, `IsOf`) |
+| `SaveGameState`'s constructors, `sanitizeFilename` | `OxceSaveFiles`; `ForRequest` is the former `BattleSavePolicy` |
+| `SaveGameState::think`'s write and move | `SaveCatalogue.Write` over `OxceSaveAdapter` |
+| `ListSaveState::saveGame`'s file name and rename | `SaveCatalogue.TakeFile` |
+| `DeleteGameState::btnYesClick`'s `deleteFile` | `SaveCatalogue.Delete` |
+| `compareSaveName`, `compareSaveTimestamp`, `ListLoadState::init`'s search | `SaveList.Sort`, `Newest` |
+| `Unicode::naturalCompare` | `NaturalOrder` (`Oxce.Core/Text`) |
+| `Options::getMasterUserFolder` | `UserFolderChoice.MasterFolder`, which refuses an ID that is no folder name (`IsFolderName`) |
+
+- `GameSession` has a `SaveSlot` (the catalogue and the campaign's file) where it had a path. The developer commands make one of the
+  path they are given; a campaign from the menus still has none until S8.
+- The battle's autosave now takes the slot of its turn (`autosaveSlots`), also under `--campaign-sdl`.
+- A save no longer leaves the old one beside it as `.bak`. A finished save that cannot take its name is kept as `<name>.bak`, and the
+  message says so (`OxceSaveAdapter.TakeName`); at the exit it is printed and logged, where an `IOException` ended the program before.
+- `YamlCompatibilityReader` turns the YAML library's own exceptions on damaged text into `YamlFormatException`, for every file it reads.
+- `--campaign-sdl` refuses a save path that names a folder before the window opens.
+- `-continue` counts the saves of the list, so an unreadable file or another master's is none.
+
+Tests: `SaveCatalogueTests`, `OxceSaveHeaderTests`, `OxceSaveFilesTests`, `SaveListTests`, and tests in `GameApplicationTests`,
+`GameSessionTests`, `UserFolderResolverTests`, `OxceSaveAdapterTests`, `YamlCompatibilityReaderTests`, `HostSaveGuardTests` and `PrivateCampaignSaveTests` (the headers of the corpus). All
+of them write to temporary folders. A save whose name is taken by a folder tests the kept `.bak` on every system; that a file another
+program holds survives is tested on Windows only.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -238,14 +268,13 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `IGameApplication`, which the menus ask; the other services of ADR 0054 go beside it. `Restart` saves the application's
   options, so a screen stores its mod list and gives its options to `ScreenApp.ApplyOptions` first (S9, S14); it has no caller
   but a test. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; in one, the callers pass `battlescapeColor`, `TAC00.SCR` and `battlescapePalette` (S7, S8).
-  `TakeLoadRequest` looks only for a file with a save's extension until S6's catalogue; `GameArguments.LoadThisSave` is the
-  file S7 loads.
+  `GameArguments.LoadThisSave` is the file S7 loads.
 - **The game, from S3 (S5 to S8, S13):** `GameContent`, what a restart drops; `GameContent.Create` builds it.
-  `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one save path, which S6 to S8
+  `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one `SaveSlot`, which S7 and S8
   replace. Under `--campaign-sdl` the geoscape still ends its state at Esc, so the stack is empty and it quits.
   `GameContent.SaveOptions` runs at a normal exit only, not after a crash.
 - **The campaign from the menus, from S5 (S7, S8, S13):** `GameApplication.StartCampaign`, `Session`, `CloseCampaign` (also by
-  `Restart`, `Close`, `Dispose`). It opens the session without a save path, so F5, F9, the autosave and the save after a battle
+  `Restart`, `Close`, `Dispose`). It opens the session without a `SaveSlot`, so F5, F9, the autosave and the save after a battle
   do nothing or say so until S8. `GeoscapeClientSetup.Leave` is what Esc opens: `AbandonGameState` now, `PauseState` in S8, which
   also passes `AbandonGameState` the battle's origin and depth. Refusals: `NewGameState.IronmanCode`, `AbandonGameState.IronmanCode`
   (both S8). `ErrorMessageState.ForUnsupported` shows a refusal.
@@ -258,25 +287,31 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
 - **Mods (S14), from S1:** `InstalledMods` (`Catalog` and `Activation` for the mod list screen; `GameApplication` keeps the
   last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
-  options. A master's ID comes from a mod's file: `InstalledMods` refuses one that is no plain folder name, and
-  `UserFolderChoice.MasterFolder` does not (S6).
-- **Saves (S6 to S8):** `OxceSaveAdapter`, `BattleSavePolicy`, `CampaignSaveRequested`, `HostSaveGuard`.
+  options. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can name a
+  folder.
+- **Saves, from S6 (S7, S8):** `ISaveCatalogue` (`List`, `Delete`, `TakeFile`), `SaveList`, `SaveCatalogue.Write` and `Load`,
+  `OxceSaveFiles` (`ForInstant`, `ForGeoscape` with the days passed for the daily autosave and `ForName` for an ironman campaign have no
+  caller yet), `CampaignSaveRequested`, `HostSaveGuard`. The campaign's name changes with each save (`SaveGameState::think`,
+  `ListSaveState::saveGame`), which the host cannot do yet (S8). `TakeFile` renames before the write, as the reference does.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture, the ported table of `tools/generate-screen-inventory.py`.
 
 ## Next
 
-**S6, the save catalogue, headless** (the plan's S6 row has the scope and the reference functions).
+**S7, loading** (the plan's S7 row has the states and the reference functions): `ListGamesState`, `ListLoadState`,
+`ConfirmLoadState`, `DeleteGameState`, `LoadGameState`.
 
-- The service of ADR 0054's "Saves are the host's", beside `IGameApplication`: the list of a master's folder, each save's header
-  document only within a size bound, an unreadable file logged and left out; the slot names; the write through a temporary file;
-  rename and delete. Its records are the port's own view types, with no path.
-- `GameApplication.TakeLoadRequest` asks it for `-continue`'s newest save, where it looks only for a file's extension today.
-- A master's ID as a folder name: `UserFolderChoice.MasterFolder` does not refuse one that is no plain name, `InstalledMods` does.
-- `GameSession`'s one save path becomes the catalogue's choice of file; the screens that use it are S7 and S8.
+- The lists ask `ISaveCatalogue`, which `GameApplication.Saves` implements and `IGameApplication` does not offer yet. A change of
+  the order sorts the same list again (`SaveList.Sort`) and changes the `saveOrder` option.
+- `-continue`: `TakeLoadRequest` says only that there is a save. The list opens hidden and loads `SaveList.Newest` of its sorted
+  list, with the question for missing mods; `-load`'s file is loaded without it. The reference joins that name to the master's folder
+  as it is, so a path in it works there; `SaveCatalogue` takes a file's name alone.
+- `ConfirmLoadState` asks when one of `SaveEntry.ModIds` is not active in the whole mod list (`Options::mods`), but
+  `OxceSaveAdapter.Load` refuses a save whose mods are not active: after the player's yes it must load (a mod's missing rules then
+  follow the adapter's rules).
+- The catalogue's `Load` throws; the screen shows the message and keeps the campaign that was open. `newSeedOnLoad` and the
+  quick load without a file, which does nothing, are `SavedGame::load`'s and `LoadGameState::init`'s.
 
-A new campaign has an empty name until its first save (ADR 0054), so a header may hold an empty one.
+Uses from "Left to build on": "Saves", "The application", "The game", "The campaign from the menus", "Screens". Refusals touched:
+`menu.load-unsupported` goes; new ones for the original saves (branch 13) and a campaign that has ended (branch 10).
 
-Uses from "Left to build on": "Saves", "The application", "The campaign from the menus", "Mods". Refusals touched: none go; the
-load and save screens' stay until S7 and S8.
-
-After it: S7, loading.
+After it: S8, saving.

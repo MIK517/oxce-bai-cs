@@ -240,7 +240,7 @@ public sealed class GameApplicationTests : IDisposable
         game.CloseCampaign();
         var campaign = CampaignState.Restore(snapshot with { Identity = snapshot.Identity with { Ironman = true } }, game.Content!.Content, new SplitMix64RandomSource(1));
         using var extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "none"), new DiagnosticCollector(), cancellationToken: TestContext.Current.CancellationToken);
-        var session = GameSession.Open(game.Content, extensions, _log, campaign, savePath: null);
+        var session = GameSession.Open(game.Content, extensions, _log, campaign, save: null);
         typeof(GameApplication).GetProperty(nameof(GameApplication.Session))!.SetValue(game, session);
         session.Show(game.App);
         Assert.True(game.Ironman);
@@ -346,19 +346,21 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("-load my.sav", null, "Loading saved game passed as parameter")]
-    [InlineData("-continue", null, null)]
-    [InlineData("-continue", "a.txt", null)]
-    [InlineData("-continue", "a.sav", "Loading last saved game")]
-    [InlineData("-continue", "_auto_.ASAV", "Loading last saved game")]
-    [InlineData("-strafe true", "a.sav", null)]
-    public void TheCommandLinesSaveIsAskedForOnce(string arguments, string? file, string? line)
+    [InlineData("-load my.sav", null, "", "Loading saved game passed as parameter")]
+    [InlineData("-continue", null, "", null)]
+    [InlineData("-continue", "a.txt", "", null)]
+    [InlineData("-continue", "a.sav", "", "Loading last saved game")]
+    [InlineData("-continue", "a.sav", "name: [\n---\n", null)]
+    [InlineData("-continue", "a.sav", "mods: [xcom2]\n---\n", null)]
+    [InlineData("-continue", "_auto_.ASAV", "mods: [xcom1]\n---\n", "Loading last saved game")]
+    [InlineData("-strafe true", "a.sav", "", null)]
+    public void TheCommandLinesSaveIsAskedForOnce(string arguments, string? file, string text, string? line)
     {
         Install();
         if (file is not null)
         {
             Directory.CreateDirectory(Path.Combine(User, "xcom1"));
-            File.WriteAllText(Path.Combine(User, "xcom1", file), "");
+            File.WriteAllText(Path.Combine(User, "xcom1", file), text);
         }
         Open(arguments.Split(' '));
         RunToMenu(covered: line is not null);
@@ -366,6 +368,36 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(line is null ? 0 : 1, Log.Count(text => text.StartsWith("[INFO]\tLoading ", StringComparison.Ordinal) && text.Contains("save", StringComparison.Ordinal)));
         if (line is not null) Assert.Contains("[INFO]\t" + line, Log);
         Assert.False(_game.TakeLoadRequest());
+    }
+
+    [Fact]
+    public void TheSavesAreTheActiveMastersInTheGamesLanguage()
+    {
+        Install();
+        var game = Open();
+        Assert.Null(game.Saves);
+        RunToMenu();
+        Directory.CreateDirectory(Path.Combine(User, "xcom1"));
+        File.WriteAllText(Path.Combine(User, "xcom1", "_quick_.asav"), "mods: [xcom1]\n---\n");
+        Assert.Equal(game.App.Context.Language!.GetString("STR_QUICK_SAVE_SLOT").Text, Assert.Single(game.Saves!.List(automatic: true)).DisplayName);
+        game.Restart();
+        Assert.Null(game.Saves);
+    }
+
+    [Fact]
+    public void AMasterWhoseIdNamesNoFolderHasNoSaves()
+    {
+        Install();
+        TestFixtures.CopyDirectory(Path.Combine(Data, "standard", "xcom1"), Path.Combine(User, "mods", "outside"));
+        File.WriteAllText(Path.Combine(User, "mods", "outside", "metadata.yml"), "id: ../outside\nname: Fixture\nisMaster: true\nversion: 8.6.0\nreservedSpace: 1000\n");
+        Directory.CreateDirectory(Path.Combine(_root, "outside"));
+        File.WriteAllText(Path.Combine(_root, "outside", "a.sav"), "mods: [../outside]\n---\n");
+        Saved.Save(UserOptions.Defaults, [new UserModEntry("../outside", true), new UserModEntry("xcom1", false)]);
+        Open("-continue");
+        RunToMenu();
+        Assert.Equal("../outside", _game!.Content!.MasterId);
+        Assert.Empty(_game.Saves!.List(automatic: true));
+        Assert.Contains(Log, static line => line.Contains("'../outside' cannot name a folder", StringComparison.Ordinal));
     }
 
     [Theory]

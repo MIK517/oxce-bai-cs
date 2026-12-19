@@ -479,17 +479,4 @@ public sealed class GeoscapeBattleHostTests
         Assert.Equal("Start the battle", Assert.Single(client.Popups).Title);
         Assert.Null(campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer));
     }
-
-    [Theory]
-    [InlineData(CampaignSaveKind.Ironman, false, false, "save.sav")]
-    [InlineData(CampaignSaveKind.Autosave, true, false, "_autogeo_.asav")]
-    [InlineData(CampaignSaveKind.BattleTurnOne, true, true, "save.sav")]
-    [InlineData(CampaignSaveKind.BattleTurnOne, false, true, "_autobattle_.asav")]
-    [InlineData(CampaignSaveKind.BattleTurnOne, false, false, null)]
-    public void TheSavePolicyMapsEachRequestToItsFile(CampaignSaveKind kind, bool ironman, bool autosave, string? file)
-    {
-        var path = Path.Combine(Path.GetTempPath(), "policy", "save.sav");
-        var expected = file is null ? null : Path.Combine(Path.GetDirectoryName(path)!, file);
-        Assert.Equal(expected, BattleSavePolicy.PathFor(kind, ironman, autosave, path));
-    }
 }

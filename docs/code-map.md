@@ -12,8 +12,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | Project | Files | References |
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
-| [Oxce.App](#oxceapp) | 12 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
-| [Oxce.Core](#oxcecore) | 19 | - |
+| [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
+| [Oxce.Core](#oxcecore) | 20 | - |
 | [Oxce.Engine](#oxceengine) | 88 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
@@ -23,11 +23,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
-| [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
+| [Oxce.Savegames](#oxcesavegames) | 10 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 154 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 158 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -61,7 +61,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.App
 
-`src/Oxce.App` - 12 files. No public API; top-level types:
+`src/Oxce.App` - 13 files. No public API; top-level types:
 
 - `AppUserFolder` (internal class) [AppUserFolder.cs](../src/Oxce.App/AppUserFolder.cs) - The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.
 - `LocalCampaignSession` (internal record) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - The local player's side of a hosted campaign: the host session, the player's handle and what the clients read and command through it.
@@ -77,10 +77,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GameSession` (internal class) [GameSession.cs](../src/Oxce.App/GameSession.cs) - The open campaign (the reference's `Game::_save`): the campaign, the host session with the local player's handle, the extensions attached...
 - `GameStart` (internal class) [GameStart.cs](../src/Oxce.App/GameStart.cs) - The game's start up to its first screen (`Options::init`, `Options.cpp:883-933`): the folders, the options with the command line's values...
 - `GameVersion` (internal class) [GameVersion.cs](../src/Oxce.App/GameVersion.cs) - The port's version and the reference engine's whose mods it loads (`version.h`).
+- `SaveCatalogue` (internal class) [SaveCatalogue.cs](../src/Oxce.App/SaveCatalogue.cs) - The save files of one master (ADR 0054), the only place in the app that touches them: the list for the menus, the files' names, and the r...
+- `SaveSlot` (internal record) [SaveCatalogue.cs](../src/Oxce.App/SaveCatalogue.cs) - The file of an open campaign, which its saves replace.
 
 ## Oxce.Core
 
-`src/Oxce.Core` - 19 files.
+`src/Oxce.Core` - 20 files.
 
 ### `Oxce.Core`
 
@@ -142,6 +144,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `LanguagePlurality` (class) [LanguagePlurality.cs](../src/Oxce.Core/Text/LanguagePlurality.cs) - LanguagePlurality: the key suffix of a quantity's form, by the language's rules.
 - `LocalizedText` (record struct) [LocalizedText.cs](../src/Oxce.Core/Text/LocalizedText.cs) - LocalizedText: a looked-up string whose `{0}`, `{1}`, ...
+- `NaturalOrder` (class) [NaturalOrder.cs](../src/Oxce.Core/Text/NaturalOrder.cs) - `Unicode::naturalCompare`: names in the order a person expects, as Windows' `StrCmpLogicalW` gives it and the same on every system (ADR 0...
 - `UnicodeText` (class) [UnicodeText.cs](../src/Oxce.Core/Text/UnicodeText.cs) - Unicode.h's helpers that `Language` and `Text` use: the text tokens, the code point checks and the number formats.
 
 ## Oxce.Engine
@@ -213,7 +216,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Engine.Geoscape`
 
-- `BattleSavePolicy` (class) [BattleSavePolicy.cs](../src/Oxce.Engine/Geoscape/BattleSavePolicy.cs) - Where a save the campaign or the battle asked for goes (`SaveGameState`, `BattlescapeState::init`'s turn-1 block).
 - `GeoscapeAssets` (class) [GeoscapeAssets.cs](../src/Oxce.Engine/Geoscape/GeoscapeAssets.cs) - Indexed resources the globe draws with: PAL_GEOSCAPE and the `TEXTURE.DAT` and `GlobeMarkers` surface sets of the presentation projection...
 - `GeoscapeClient` (class) [GeoscapeClient.Bases.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Bases.cs) - Base placement on the globe: BuildNewBaseState (radar preview under the pointer), ConfirmNewBaseState (cost and area), BaseNameState and...
 - `GeoscapeClient` (class) [GeoscapeClient.Battle.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Battle.cs) - The host loop's battle hand-over (Phase 7 branch 3 S6b): when the session has a battle, the screens of its phase (`BattleUiContext.Open`)...
@@ -270,6 +272,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IGameApplication` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The application itself as the menu screens ask it (ADR 0054); the app implements it.
 - `GameLoadPhase` (enum) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - StartState's `LoadingPhase`.
 - `IGameLoad` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The load of the game's content on a worker, as the start screen follows it.
+- `SaveEntry` (record) [ISaveCatalogue.cs](../src/Oxce.Engine/Menus/ISaveCatalogue.cs) - A save as the lists show it (`SaveInfo`).
+- `SaveOrder` (enum) [ISaveCatalogue.cs](../src/Oxce.Engine/Menus/ISaveCatalogue.cs) - `SaveSort`: the `saveOrder` option's values.
+- `ISaveCatalogue` (interface) [ISaveCatalogue.cs](../src/Oxce.Engine/Menus/ISaveCatalogue.cs) - The saves of the active master as the menu screens ask for them (ADR 0054); the app implements it.
+- `SaveList` (class) [ISaveCatalogue.cs](../src/Oxce.Engine/Menus/ISaveCatalogue.cs) - The order of the lists of saves (`ListGamesState::sortList`).
 - `GoToMainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `GoToMainMenuState`: takes the geoscape's base resolution and opens the main menu in its place.
 - `MainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `MainMenuState`.
 - `NewGameState` (class) [NewGameState.cs](../src/Oxce.Engine/Menus/NewGameState.cs) - `NewGameState`: the difficulty of a new campaign.
@@ -1504,7 +1510,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Savegames
 
-`src/Oxce.Savegames` - 8 files.
+`src/Oxce.Savegames` - 10 files.
 
 ### `Oxce.Savegames`
 
@@ -1522,6 +1528,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `OxceGlobeView` (record) [OxceSaveContracts.cs](../src/Oxce.Savegames/Oxce/OxceSaveContracts.cs) - SavedGame::_globeLon, _globeLat (radians) and _globeZoom: where the geoscape globe looks.
 - `OxceSaveDocument` (class) [OxceSaveContracts.cs](../src/Oxce.Savegames/Oxce/OxceSaveContracts.cs)
 - `LoadedOxceCampaign` (record) [OxceSaveContracts.cs](../src/Oxce.Savegames/Oxce/OxceSaveContracts.cs)
+- `OxceSaveFiles` (class) [OxceSaveFiles.cs](../src/Oxce.Savegames/Oxce/OxceSaveFiles.cs) - The names of the save files (`SaveGameState`'s constructors, `CrossPlatform::sanitizeFilename`), without a folder.
+- `OxceSaveHeader` (record) [OxceSaveHeader.cs](../src/Oxce.Savegames/Oxce/OxceSaveHeader.cs) - A save's first document as `SavedGame::getSaveInfo` reads it for the list of saves: the values as written, with the reference's defaults.
+- `OxceSaveHeaderTime` (record) [OxceSaveHeader.cs](../src/Oxce.Savegames/Oxce/OxceSaveHeader.cs) - What the list of saves shows of a campaign's time, with the first moment of a new game as the default.
 - `OxceSaveAdapter` (class) [OxceWorldSave.cs](../src/Oxce.Savegames/Oxce/OxceWorldSave.cs) - The strategic world sections of the save: alien missions, UFOs, waypoints, mission sites, alien bases, scheduled events and the alien str...
 
 ## Oxce.Scripting
@@ -2125,7 +2134,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 154 files.
+`tests/Oxce.UnitTests` - 158 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2145,7 +2154,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>153 test classes</summary>
+<details><summary>157 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2153,6 +2162,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GameLogTests` ([GameLogTests.cs](../tests/Oxce.UnitTests/App/GameLogTests.cs))
 - `GameSessionTests` ([GameSessionTests.cs](../tests/Oxce.UnitTests/App/GameSessionTests.cs))
 - `GameStartTests` ([GameStartTests.cs](../tests/Oxce.UnitTests/App/GameStartTests.cs))
+- `SaveCatalogueTests` ([SaveCatalogueTests.cs](../tests/Oxce.UnitTests/App/SaveCatalogueTests.cs))
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
 - `SessionDataContractTests` ([SessionDataContractTests.cs](../tests/Oxce.UnitTests/Architecture/SessionDataContractTests.cs))
@@ -2180,6 +2190,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `NewGameStateTests` ([NewGameStateTests.cs](../tests/Oxce.UnitTests/Engine/NewGameStateTests.cs))
 - `PortStringsTests` ([PortStringsTests.cs](../tests/Oxce.UnitTests/Engine/PortStringsTests.cs))
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
+- `SaveListTests` ([SaveListTests.cs](../tests/Oxce.UnitTests/Engine/SaveListTests.cs))
 - `ScreenAppTests` ([ScreenAppTests.cs](../tests/Oxce.UnitTests/Engine/ScreenAppTests.cs))
 - `ScreenCompositorTests` ([ScreenCompositorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenCompositorTests.cs))
 - `ScreenHarnessTests` ([ScreenHarnessTests.cs](../tests/Oxce.UnitTests/Engine/ScreenHarnessTests.cs))
@@ -2291,6 +2302,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IndexedSurfaceTests` ([IndexedSurfaceTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedSurfaceTests.cs))
 - `ResourceRuntimeTests` ([ResourceRuntimeTests.cs](../tests/Oxce.UnitTests/Resources/ResourceRuntimeTests.cs))
 - `OxceSaveAdapterTests` ([OxceSaveAdapterTests.cs](../tests/Oxce.UnitTests/Savegames/OxceSaveAdapterTests.cs))
+- `OxceSaveFilesTests` ([OxceSaveFilesTests.cs](../tests/Oxce.UnitTests/Savegames/OxceSaveFilesTests.cs))
+- `OxceSaveHeaderTests` ([OxceSaveHeaderTests.cs](../tests/Oxce.UnitTests/Savegames/OxceSaveHeaderTests.cs))
 - `ScreenNavigatorRevealTests` ([ScreenNavigatorRevealTests.cs](../tests/Oxce.UnitTests/ScreenNavigatorRevealTests.cs))
 - `ScriptApiAndHostTests` ([ScriptApiAndHostTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptApiAndHostTests.cs))
 - `ScriptCompilerAndVmTests` ([ScriptCompilerAndVmTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptCompilerAndVmTests.cs))

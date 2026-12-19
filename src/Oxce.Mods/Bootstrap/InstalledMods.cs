@@ -143,8 +143,7 @@ public sealed class InstalledMods
 
     private static void CreateFolder(string parent, string name, IDiagnosticSink diagnostics)
     {
-        // A mod's ID is the mod author's text: it names a folder in the user folder and nothing outside it.
-        if (name is "" or "." or ".." || name.AsSpan().ContainsAny('/', '\\', ':') || name.Contains('\0', StringComparison.Ordinal))
+        if (!UserFolderChoice.IsFolderName(name))
         {
             diagnostics.Report(new DiagnosticEvent(
                 ModDiagnosticCodes.UserFolderNotWritten, DiagnosticSeverity.Warning, $"'{name}' cannot name a folder in the user folder."));

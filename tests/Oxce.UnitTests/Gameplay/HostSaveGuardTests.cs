@@ -104,6 +104,9 @@ public sealed class HostSaveGuardTests
         Assert.Null(HostSaveGuard.Close(session, () => saved++));
         Assert.Equal(1, saved);
         Assert.Equal("The campaign was not saved", HostSaveGuard.Close(session, static () => throw new InvalidOperationException("The campaign was not saved")));
+        // A file that cannot be written is told too, not thrown past the exit.
+        Assert.Equal("kept in a.bak", HostSaveGuard.Close(session, static () => throw new IOException("kept in a.bak")));
+        Assert.Equal("denied", HostSaveGuard.Close(session, static () => throw new UnauthorizedAccessException("denied")));
         Assert.Null(HostSaveGuard.Close(null, null));
     }
 

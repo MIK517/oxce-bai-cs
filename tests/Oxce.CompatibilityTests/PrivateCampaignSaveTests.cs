@@ -30,6 +30,29 @@ public sealed class PrivateCampaignSaveTests
             expectedFiles: 7, expectedBattleGames: 3, expectedDebugLogs: 7);
     }
 
+    [Fact]
+    public void TheHeadersOfTheCorpusAreReadForTheListOfSaves()
+    {
+        var saves = TestFixtures.RepositoryPath("fixtures", "private", "saves");
+        Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
+        var files = TestFixtures.CorpusFiles("*.*", saves).Where(static path => Path.GetExtension(path) is ".sav" or ".asav").ToArray();
+        Assert.NotEmpty(files);
+        TestFixtures.ForEachCorpusFile(files, path =>
+        {
+            var master = path.Contains("vanilla-ufo", StringComparison.Ordinal) ? "xcom1" : path.Contains("vanilla-tftd", StringComparison.Ordinal) ? "xcom2" : "40k";
+            var header = OxceSaveHeader.ReadFile(path);
+            // The same document as the whole save's first.
+            var document = (YamlMappingNode)YamlCompatibilityReader.ParseFile(path, new YamlReadOptions { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 }).Documents[0].Root;
+            Assert.NotEmpty(header.Mods);
+            Assert.True(header.IsOf(master));
+            Assert.Equal(document.ReadString("name", "?"), header.Name);
+            Assert.Equal(document.TryGet("turn", out _), header.Turn is not null);
+            Assert.Equal(document.TryGet("mission", out _), header.Mission is not null);
+            Assert.InRange(header.Time.Month, 1, 12);
+            Assert.Equal(((YamlMappingNode)document.Entries.Single(static entry => entry.ScalarKey == "time").Value).ReadInt32("year", 0), header.Time.Year);
+        });
+    }
+
     private static void VerifyFamily(
         string installation,
         string saves,
