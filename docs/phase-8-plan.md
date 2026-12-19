@@ -175,6 +175,9 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | `BriefingState`'s music (`playMusic`), the interfaces' sound and music (`State::init`), the panic and berserk sounds | 5 |
 | `BriefingState`'s cutscene (`playCutscene`) | 11 |
 | `CampaignUiAssets`, the legacy screens' font and one-line strings, removed with the last of them (after branches 3, 7, 8 and 9) | 9 |
+| `ScreenApp`: a late resize event handled after leaving fullscreen might overwrite the saved windowed size (read from the code, not reproduced): test it, and fix it if real | 2 |
+| `LayerScreenClient` halves the motion's `DeltaX` and `DeltaY`, which `InterfaceAction` documents as window pixels (nothing reads them yet): settle the unit | 3 or 7, whichever first reads them on a layer screen |
+| `LayerScreenClient` does not update `ScreenContext.CursorPosition`, which `TextList`'s Page Up and Down read on a screen with several scrollable lists | the first branch to host such a screen through it (4, 7, 8 or 9) |
 
 ## Branch 1 — Presentation foundation
 

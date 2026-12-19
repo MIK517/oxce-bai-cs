@@ -1079,6 +1079,15 @@ architecture's Engine row, the plan's status and hand-off rows (the missing-key 
 icon and caption, the language list, the briefing's and interfaces' sounds, the cutscene, the branch that retires
 `CampaignUiAssets`), ADR 0049's refusals and messages, ADR 0044's plural rule and this record's stale lines.
 
+### Second audit (2026-12-19)
+
+A second audit of the branch against `main`, at `7d2d0283`, confirmed no defect. The full verify passed there: 1,474 unit
+tests, 6,367 compatibility tests and 87 private corpus tests, none failed or skipped
+(`artifacts/verify/2026-12-19T014821Z-7d2d0283.json`, local). It left three minor points to later branches, in the
+[plan's hand-off table](phase-8-plan.md#hand-off-from-phase-7-and-the-audit): `ScreenApp`'s saved window size after
+fullscreen (not reproduced), the unit of `LayerScreenClient`'s `DeltaX` and `DeltaY`, and its cursor position for a screen
+with several scrollable lists. The game was not launched, and the new tests were only skimmed.
+
 ## Next
 
 Branch 1 is complete: S0 to S17 are done and audited. The order of the later branches and what each takes over are in
