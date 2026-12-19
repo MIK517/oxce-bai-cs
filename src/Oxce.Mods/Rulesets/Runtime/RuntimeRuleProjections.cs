@@ -608,6 +608,14 @@ public sealed record RuntimeStartingBaseTemplate(
     int Engineers)
 {
     public bool AssignRandomSoldiers { get; init; }
+
+    /// <summary>Target::load of the template (<c>lon</c>, <c>lat</c>, <c>name</c>): the first base's fixed site, 0 and 0 for none, and its fixed name.</summary>
+    public double Longitude { get; init; }
+    public double Latitude { get; init; }
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>Base::load's <c>fakeUnderwater</c>.</summary>
+    public bool FakeUnderwater { get; init; }
 }
 
 public sealed record RuntimeCampaignSettings(

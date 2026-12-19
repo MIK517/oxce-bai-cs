@@ -16,7 +16,7 @@ rules.
 | S2 the log and the command line | Ported (2026-12-19) |
 | S3 the game on `ScreenApp` | Ported (2026-12-19): `--campaign-sdl` and its smoke run are on it |
 | S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Ported (2026-12-19): the launch without a command reaches the main menu |
-| S5 the new campaign (`NewGameState`, `AbandonGameState`) | Not started |
+| S5 the new campaign (`NewGameState`, `AbandonGameState`) | Ported (2026-12-19): a campaign is opened from the main menu and left for it |
 | S6 the save catalogue, headless | Not started |
 | S7 loading (`ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState`) | Not started |
 | S8 saving (`ListSaveState`, `SaveGameState`, `PauseState`) and its callers | Not started |
@@ -54,8 +54,6 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
 
 **Found in the code while planning**, for the slices named:
 
-- `CampaignFactory` gives the starting base no name and no location, and `RuntimeStartingBaseTemplate` does not read
-  them; `IsPlaced` is "has a name", so a base with a location and no name would be placed on the globe again (S5).
 - `CampaignState.Options` is init-only and the setter of `BattleState.Options` marks nothing changed; the session's
   revision counts only the players' commands (S13).
 - `CampaignUiAssets.Localize` and the layer's `ScreenContext` hold a language of their own, so neither follows
@@ -68,8 +66,8 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
   `CampaignMonthly`, `BattleFinish`); S8 moves all of them to its path without losing one.
 - `CampaignBattles.SetBattle` overlays the campaign's `AllowPsiStrengthImprovement` on the battle's options and
   `BattleStatePersistence` does not (BA4, S13).
-- The `screen-harness` fixture has the menus' `mainMenu` and `errorMessages` categories only; each screen's slice adds its
-  own from `interfaces.rul`'s names, with the port's own colours and images.
+- The `screen-harness` fixture has the menus' `mainMenu`, `errorMessages`, `newGameMenu` and `geoscape` categories; each screen's
+  slice adds its own from `interfaces.rul`'s names, with the port's own colours and images.
 
 **Not settled here**, for the slice to decide from measurement: whether the old content is released after a restart in
 the same process (S15 measures it; a leak is fixed there).
@@ -188,9 +186,9 @@ decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The sta
   options.
 - The loader's diagnostics go to `openxcom.log`, also after a failed load. On the terminal a rules error is named with its
   file and line.
-- `--sdl-menu-smoke [game options]` runs the same launch unattended: it ends a second after the main menu opened (exit
-  code 0), or with 1 after a failed load or 150 seconds.
-- Refusals: `menu.new-game-unsupported` (S5), `menu.new-battle-unsupported` (branch 11), `menu.load-unsupported` (S7; also
+- `--sdl-menu-smoke [game options]` runs the same launch unattended (S5 goes on into a new campaign): exit code 0, or 1 after a
+  failed load or 150 seconds.
+- Refusals: `menu.new-battle-unsupported` (branch 11), `menu.load-unsupported` (S7; also
   for `-load`, and for `-continue` when the master has a save), `menu.options-unsupported` (S10),
   `menu.mods-unsupported` (S14), each shown in `ErrorMessageState`; `menu.intro-unsupported` (branch 11) is only logged, as
   the menu behind the intro is there.
@@ -199,6 +197,34 @@ Checked with the owned installation (`--sdl-menu-smoke`, the dummy video driver)
 main menu. No test sees the flash on a real window.
 
 Tests: `StartStateTests`, `MainMenuStateTests`, `ErrorMessageStateTests`, `GameApplicationTests`.
+
+## S5 — The new campaign (2026-12-19)
+
+The main menu's New Game opens the difficulties, OK the geoscape of a new campaign, and Esc there asks whether to leave it for
+the main menu. The decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The new campaign".
+
+| Reference | Port |
+|---|---|
+| `NewGameState` | the same name; `btnOkClick` through `IGameApplication.StartCampaign` (`GameApplication`) |
+| `btnOkClick`'s first base, `BaseNameState` with a fixed location | `GameSession.StartView` (the globe), `GeoscapeClient.EnterWorld` (what is asked), `PlaceStartingBase` (a fixed site is kept) |
+| `Target::load`, `Base::load` of the starting base (`lon`, `lat`, `name`, `fakeUnderwater`) | `RuntimeStartingBaseTemplate`, `CampaignFactory.StartingSite` |
+| `Base::getMarker` | `IsLocated` (`CampaignBaseOverview`, the campaign's base); an unnamed base with a site is on the globe |
+| `AbandonGameState` from both origins | the same name; `IGameApplication.CloseCampaign` |
+| `RandomState::RandomState` | `GameApplication`'s seed |
+
+- Not here: `resetTouchButtonFlags` (the touch buttons are unported, ADR 0051), the battle's ambient sound that Yes stops (branch
+  5), `customInitialBase` with `PlaceLiftState` (branch 8), the offered names of `baseNamesFirst` in the name window (as before,
+  with `BaseNameState`).
+- The starting base's `globalTemplates` and `ufopediaRuleStatus`, which `Mod::newSave` gives to the new campaign, are named by a
+  warning when the rules are linked (`OXCE-MOD-0022`) and left out until branches 4 and 8 (the templates) and 10 (the status); the
+  phase plan's hand-off has their rows.
+- No mod of the private corpus gives its starting base a site; the public tests build one from the logistics fixture.
+- `--sdl-menu-smoke` goes on from the main menu: it clicks New Game and OK and ends a second after the geoscape opened. Checked
+  with the owned installation for xcom1, xcom2 and 40k with Rosigma. It places no base and does not leave the campaign;
+  `GameApplicationTests` does.
+
+Tests: `NewGameStateTests`, `AbandonGameStateTests`, and tests in `GameApplicationTests`, `GameSessionTests`, `GeoscapeClientTests`,
+`MainMenuStateTests`, `RuntimeRuleLinkerTests` and `OxceSaveAdapterTests`.
 
 ## Left to build on
 
@@ -209,17 +235,20 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `Push`, `Pop`), `Display` (`UpdateScale`, `ResetDisplay`, `Resize`), `CampaignComposition` (`AttachLocal`, `LoadAssets`,
   `CreateSetup`).
 - **The application, from S4 (S5 to S14):** `GameApplication` (`App`, `Content`, `QuitRequested`, `Close`) implements
-  `IGameApplication`, which the menus ask; the other services of ADR 0054 go beside it. It opens no campaign yet: `Restart` and
-  `Close` know of no `GameSession`, and the extension host (`ManagedExtensionHost.LoadFromDirectory`) is loaded only by the
-  developer commands (S5). `Restart` saves the application's options, so a screen stores its mod list and gives its options to
-  `ScreenApp.ApplyOptions` first (S9, S14); it has no caller but a test. `ErrorMessageState.ForMenu` is the message of every
-  menu outside a battle; in one, the callers pass `battlescapeColor`, `TAC00.SCR` and `battlescapePalette` (S7, S8).
+  `IGameApplication`, which the menus ask; the other services of ADR 0054 go beside it. `Restart` saves the application's
+  options, so a screen stores its mod list and gives its options to `ScreenApp.ApplyOptions` first (S9, S14); it has no caller
+  but a test. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; in one, the callers pass `battlescapeColor`, `TAC00.SCR` and `battlescapePalette` (S7, S8).
   `TakeLoadRequest` looks only for a file with a save's extension until S6's catalogue; `GameArguments.LoadThisSave` is the
   file S7 loads.
 - **The game, from S3 (S5 to S8, S13):** `GameContent`, what a restart drops; `GameContent.Create` builds it.
   `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one save path, which S6 to S8
-  replace. The geoscape still ends its state at Esc, so `--campaign-sdl`'s stack is empty and it quits: S8 opens `PauseState`
-  there. `GameContent.SaveOptions` runs at a normal exit only, not after a crash.
+  replace. Under `--campaign-sdl` the geoscape still ends its state at Esc, so the stack is empty and it quits.
+  `GameContent.SaveOptions` runs at a normal exit only, not after a crash.
+- **The campaign from the menus, from S5 (S7, S8, S13):** `GameApplication.StartCampaign`, `Session`, `CloseCampaign` (also by
+  `Restart`, `Close`, `Dispose`). It opens the session without a save path, so F5, F9, the autosave and the save after a battle
+  do nothing or say so until S8. `GeoscapeClientSetup.Leave` is what Esc opens: `AbandonGameState` now, `PauseState` in S8, which
+  also passes `AbandonGameState` the battle's origin and depth. Refusals: `NewGameState.IronmanCode`, `AbandonGameState.IronmanCode`
+  (both S8). `ErrorMessageState.ForUnsupported` shows a refusal.
 - **The geoscape under a menu, from S3 (S8, S13):** `LegacyLoopState` (`Covered`, `Client`), one state of the stack.
   `GameSession` reports its cover (`GeoscapeClient.Cover`) before each pump; `Revealed` runs when the menu is gone.
 - **Screens (S5 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`, `ScreenContext.KeyRepeat`;
@@ -236,25 +265,18 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S5, the new campaign** (the plan's S5 row has the scope and the reference functions).
+**S6, the save catalogue, headless** (the plan's S6 row has the scope and the reference functions).
 
-- `NewGameState` in the main menu's New Game button (`menu.new-game-unsupported` goes): the difficulties,
-  `startingDifficulty`, `btnOkClick`, `btnCancelClick`; the ironman button refused until S8.
-- The service that creates and opens a campaign, beside `IGameApplication`: `GameSession.CreateCampaign` and `Open` with the
-  extension host, which `GameApplication` has to load and dispose; `Show` on `GameApplication.App`. A failure is a message for
-  `ErrorMessageState`.
-- The first base: `RuntimeStartingBaseTemplate` and `CampaignFactory` drop the rules' `lon`, `lat` and `name`; `IsPlaced` is
-  "has a name", so a base with a location and no name would be placed again. `btnOkClick`'s cases are in the plan's row.
-- `AbandonGameState` and the return to the main menu: the session closed, the content kept. Esc in the geoscape opens it until
-  S8's pause, where the geoscape's client now ends its state. `GameApplication.Close` and `Restart` close an open session;
-  an AI turn still running finishes first (`GameSession.Dispose`).
-- Without a save path the campaign cannot be saved; leaving a loaded ironman campaign is refused until S8.
-- The categories `newGameMenu` and `geoscape` (`AbandonGameState`'s) in the `screen-harness` fixture.
+- The service of ADR 0054's "Saves are the host's", beside `IGameApplication`: the list of a master's folder, each save's header
+  document only within a size bound, an unreadable file logged and left out; the slot names; the write through a temporary file;
+  rename and delete. Its records are the port's own view types, with no path.
+- `GameApplication.TakeLoadRequest` asks it for `-continue`'s newest save, where it looks only for a file's extension today.
+- A master's ID as a folder name: `UserFolderChoice.MasterFolder` does not refuse one that is no plain name, `InstalledMods` does.
+- `GameSession`'s one save path becomes the catalogue's choice of file; the screens that use it are S7 and S8.
 
-Open decisions: the seed of a new campaign (the developer command's is a constant) and its name, which the reference leaves
-empty until the first save.
+A new campaign has an empty name until its first save (ADR 0054), so a header may hold an empty one.
 
-Refusals touched: `menu.new-game-unsupported` goes; a new one for the ironman button. Uses from "Left to build on": "The
-application", "The game", "Screens".
+Uses from "Left to build on": "Saves", "The application", "The campaign from the menus", "Mods". Refusals touched: none go; the
+load and save screens' stay until S7 and S8.
 
-After it: S6, the save catalogue.
+After it: S7, loading.

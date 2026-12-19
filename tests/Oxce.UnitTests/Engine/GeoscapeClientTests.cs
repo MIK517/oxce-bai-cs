@@ -72,6 +72,112 @@ public sealed class GeoscapeClientTests
         Assert.Equal(before.Second, after.Second);
     }
 
+    [Fact]
+    public void AFirstBaseOnAFixedSiteOnlyAsksForItsNameAndIsOnTheGlobeMeanwhile()
+    {
+        var content = FixedBaseContent("{lon: -1.0, lat: 0.25}");
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        var unnamed = campaign.QueryOverview().Bases[0];
+        Assert.Equal((false, true), (unnamed.IsPlaced, unnamed.IsLocated));
+        Assert.Equal(Math.Tau - 1.0, unnamed.Longitude, 12);
+        // No land there: the rules' site is not checked.
+        Assert.NotNull(campaign.QueryBaseSite(unnamed.Longitude, unnamed.Latitude, true).UnavailableReason);
+        var client = Client(campaign, content);
+        Assert.Equal(("", null), (client.BaseName, client.PlacingBase));
+        Assert.Equal(unnamed.Longitude, Assert.Single(client.World.Bases).Longitude);
+        Assert.False(client.TimeCanRun);
+        Assert.Equal(-1, campaign.MonthsPassed);
+        client.HandleInput(GameInputEvent.TextEntry(0, 0, "Alpha"));
+        Key(client, 13);
+        Assert.Equal((null, null), (client.BaseName, client.PlacingBase));
+        var named = campaign.QueryOverview().Bases[0];
+        Assert.Equal(("Alpha", unnamed.Longitude, unnamed.Latitude), (named.Name, named.Longitude, named.Latitude));
+        Assert.Equal(0, campaign.MonthsPassed);
+        Assert.True(client.TimeCanRun);
+    }
+
+    [Fact]
+    public void AFirstBaseWithItsSiteAndNameStartsTheWorldAtOnce()
+    {
+        var content = FixedBaseContent("{lon: 1.0, lat: 0.25, name: Home, fakeUnderwater: true, crafts: [{type: SHIP}]}");
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        var first = campaign.Capture().Bases[0];
+        Assert.Equal(("Home", 1.0, 0.25, true), (first.Name, first.Longitude, first.Latitude, first.FakeUnderwater));
+        Assert.Equal((1.0, 0.25), (first.Crafts[0].Logistics!.Longitude, first.Crafts[0].Logistics!.Latitude));
+        var client = Client(campaign, content);
+        Assert.Equal((null, null, 0), (client.BaseName, client.PlacingBase, campaign.MonthsPassed));
+        Assert.True(client.TimeCanRun);
+    }
+
+    [Fact]
+    public void AFirstBaseWithANameAloneIsPlacedAndNamedByThePlayer()
+    {
+        var content = FixedBaseContent("{name: Home}");
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        Assert.Equal("", campaign.QueryOverview().Bases[0].Name);
+        var client = Client(campaign, content);
+        Assert.Equal((null, true, -1), (client.BaseName, client.PlacingBase, campaign.MonthsPassed));
+    }
+
+    [Theory]
+    [InlineData("{lon: 1.0}", 1.0, 0)]
+    [InlineData("{lat: 0.25}", 0, 0.25)]
+    // A whole turn on the equator is a site too, as the reference keeps the longitude as it is.
+    [InlineData("{lon: 6.283185307179586}", 6.283185307179586, 0)]
+    [InlineData("{lon: -12.566370614359172}", 6.283185307179586, 0)]
+    public void AFirstBaseOnTheEquatorOrThePrimeMeridianHasItsSite(string startingBase, double longitude, double latitude)
+    {
+        var content = FixedBaseContent(startingBase);
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        var first = campaign.QueryOverview().Bases[0];
+        Assert.True(first.IsLocated);
+        Assert.InRange(first.Longitude, 0, Math.BitDecrement(Math.Tau));
+        Assert.Equal(longitude, first.Longitude, 12);
+        Assert.Equal(latitude, first.Latitude);
+        var client = Client(campaign, content);
+        Assert.Equal(("", null), (client.BaseName, client.PlacingBase));
+        Assert.Single(client.World.Bases);
+    }
+
+    [Theory]
+    [InlineData("{lon: 1, lat: 2}")]
+    [InlineData("{lon: .nan, lat: 0.25}")]
+    [InlineData("{lon: .inf, lat: 0.25}")]
+    public void ASiteOffTheGlobeStartsNoCampaign(string startingBase)
+    {
+        var content = FixedBaseContent(startingBase);
+        Assert.Contains("no place on the globe", Assert.Throws<InvalidDataException>(() => TestFixtures.CreateLogisticsCampaign(content, "Fixed")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EscOpensTheApplicationsMenuWhenItHasOne()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var leaves = 0;
+        var client = Client(Placed(content), content, leave: () => leaves++);
+        Key(client, 27);
+        Assert.Equal((1, false), (leaves, client.ExitRequested));
+        client = Client(Placed(content), content);
+        Key(client, 27);
+        Assert.True(client.ExitRequested);
+    }
+
+    /// <summary>The logistics fixture whose starting base has also what <paramref name="startingBase"/> says.</summary>
+    internal static RuntimeContent FixedBaseContent(string startingBase)
+    {
+        var root = Directory.CreateTempSubdirectory("oxce-fixed-base-").FullName;
+        try
+        {
+            TestFixtures.CopyDirectory(TestFixtures.PublicModsPath("strategic-logistics"), root);
+            File.WriteAllText(Path.Combine(root, TestFixtures.LogisticsModId, "Ruleset", "z-fixed.rul"), $"startingBase: {startingBase}\n");
+            return ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(root, TestFixtures.LogisticsModId)).Content;
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private sealed class Heard(List<SessionEvents> sink) : ISessionClient
     {
         public void OnEvents(SessionEvents batch) => sink.Add(batch);
@@ -676,7 +782,7 @@ public sealed class GeoscapeClientTests
 
     private static GeoscapeClient Client(CampaignState campaign, RuntimeContent content, Action? save = null,
         Func<CampaignUiSession>? load = null, Func<string, string>? localize = null,
-        Func<CampaignUiSession, CampaignUiSession>? adjust = null)
+        Func<CampaignUiSession, CampaignUiSession>? adjust = null, Action? leave = null)
     {
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
@@ -688,6 +794,7 @@ public sealed class GeoscapeClientTests
         {
             Save = save,
             Load = load,
+            Leave = leave,
         });
     }
 

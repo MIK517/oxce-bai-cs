@@ -77,6 +77,26 @@ installation. The reference's text (a DOS imitation) is ported with its terminal
 - *The intro* after a change of master is logged as not supported and not shown as a message, since the menu is what follows
   it.
 
+**The new campaign** (settled by S5).
+
+- *The seed.* The reference seeds its one random source at the start of the process from the clock and an address
+  (`RandomState::RandomState`), and a new game goes on from there. The port's source belongs to the campaign, so each new
+  campaign gets a seed of its own from the system's random generator. A test gives the seed; the developer commands keep their
+  constants, so that their runs repeat.
+- *The name* is empty until the first save gives it one, as `SavedGame::_name` is.
+- *The first base's site.* `btnOkClick`'s cases follow from the rules' starting base. Without a `lon` and `lat` (both 0 is
+  none, as in `Base::getMarker`) the player chooses the site, then the name. With them the base is on the globe at once,
+  whatever is there, the globe is centred 35 degrees below it, and only a missing name is asked for.
+- *Differences.* A starting base with a name and no site loses the name, since the player gives it one; the reference starts the
+  world with it before the base has a site. A longitude is brought into one turn (a whole turn on the equator becomes the last
+  value below it, since 0, 0 is no site), and a latitude beyond the poles or a value that is not finite starts no campaign. A
+  starting base's `globalTemplates` and `ufopediaRuleStatus` are left out with a warning until the branches that own them. A
+  campaign that cannot be opened shows its reason over the difficulties and is logged; the reference has no such
+  case.
+- *Leaving.* The geoscape's cancel key asks the application what to open (`AbandonGameState` until S8's pause). Yes closes the
+  session and keeps the content and the extensions. While the first base's site is chosen the key does nothing, as there.
+- *Extensions* are loaded with the content from the data folder's `extensions`, once for the process.
+
 **Menu screens ask services, not files.** The Engine defines the interfaces the menu screens use and the records they
 show; the app implements them: the saves (list, load, save, rename, delete), the new campaign, the options, the mods,
 and the application itself (quit, restart, open a folder, the language list). This amends ADR 0053's rule that

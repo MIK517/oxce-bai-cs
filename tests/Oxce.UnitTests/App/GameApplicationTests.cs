@@ -1,12 +1,18 @@
 using Microsoft.Extensions.Logging;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
+using Oxce.Core.Random;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
+using Oxce.Extensions;
 using Oxce.Formats.Yaml;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.TestExtension;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Extensions;
 using Xunit;
 
 namespace Oxce.UnitTests.App;
@@ -128,6 +134,176 @@ public sealed class GameApplicationTests : IDisposable
         Assert.DoesNotContain("did not reach", state.Output.Content, StringComparison.Ordinal);
         Assert.Equal(errors, Log.Count(static line => line.StartsWith("[ERROR]", StringComparison.Ordinal) && line.Contains("extra.rul", StringComparison.Ordinal)));
         Assert.DoesNotContain("[INFO]\tData loaded successfully.", Log);
+    }
+
+    [Fact]
+    public void ANewCampaignIsOpenedFromTheMenuLeftByEscAndOpenedAgainWithAnotherSeed()
+    {
+        InstallCampaign();
+        var seeds = new Queue<ulong>([7, 8]);
+        var game = Open(seeds.Dequeue);
+        var menu = RunToMenu();
+        Settle();
+        Click(menu.NewGame);
+        Settle();
+        var choice = Assert.IsType<NewGameState>(game.App.Compositor.Top);
+        Assert.Equal(CampaignDifficulty.Experienced, choice.Difficulty);
+        Click(choice.Difficulties[2]);
+        Click(choice.Ok);
+        Cycle();
+        Assert.Same(game.Session!.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+        var first = game.Session.Campaign;
+        // startingBaseVeteran's soldiers; the name waits for the first save.
+        Assert.Equal((CampaignDifficulty.Veteran, "", false, 4), (first.Capture().Difficulty, first.Identity.Name, game.Ironman, first.Capture().Bases[0].Soldiers.Count));
+        Assert.NotNull(game.App.HostStep);
+
+        // Esc does nothing while the first base has no site (BuildNewBaseState without Cancel).
+        Cycle(Key(27));
+        Assert.Single(game.App.Compositor.States);
+        Place(game);
+        Cycle(Key(27));
+        Settle();
+        var abandon = Assert.IsType<AbandonGameState>(game.App.Compositor.Top);
+        Assert.Equal((2, 20), (game.App.Compositor.States.Count, abandon.Window.X));
+        var time = first.QueryOverview().Time;
+        Settle();
+        Assert.Equal(time, first.QueryOverview().Time);
+        Cycle(Key(27));
+        Cycle();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Settle();
+        Assert.NotEqual(time, first.QueryOverview().Time);
+        Cycle(Key(27));
+        Settle();
+        var (content, left, host) = (game.Content, game.Session, game.Session.Host);
+        Cycle(Key(13));
+        Cycle();
+        Assert.IsType<MainMenuState>(Assert.Single(game.App.Compositor.States));
+        Assert.Null(game.Session);
+        AssertClosed(left);
+        Assert.Null(game.App.HostStep);
+        Assert.Same(content, game.Content);
+
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Veteran));
+        Assert.NotSame(host, game.Session!.Host);
+        Assert.NotEqual(first.Identity.Id, game.Session.Campaign.Identity.Id);
+        Assert.Empty(seeds);
+        var last = game.Session;
+        game.Close();
+        Assert.Null(game.Session);
+        AssertClosed(last);
+        Assert.Empty(Directory.EnumerateFiles(User, "*.sav", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void TwoCampaignsOfTheGameHaveDifferentSeeds()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        var session = game.Session!;
+        var first = session.Campaign.Capture().RandomState;
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.NotEqual(first, game.Session!.Campaign.Capture().RandomState);
+        AssertClosed(session);
+        // After a crash the application is only disposed.
+        session = game.Session;
+        game.Dispose();
+        AssertClosed(session);
+    }
+
+    [Fact]
+    public void ANewCampaignTakesTheOptionsAsTheyAreWhenItStarts()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        var changed = !game.App.Options.GetBool("canTransferCraftsWhileAirborne");
+        game.App.ApplyOptions(game.App.Options.With("canTransferCraftsWhileAirborne", changed ? "true" : "false"));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        var campaign = game.Session!.Campaign;
+        Assert.Equal(CampaignOptions.FromUserOptions(game.App.Options), campaign.Capture().Options);
+        Assert.Equal(changed, campaign.UserOptions!.GetBool("canTransferCraftsWhileAirborne"));
+    }
+
+    [Fact]
+    public void AnIronmanCampaignIsNotLeftFromTheGeoscape()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.False(game.Ironman);
+        // No menu opens one before S8.
+        var snapshot = game.Session!.Campaign.Capture();
+        game.CloseCampaign();
+        var campaign = CampaignState.Restore(snapshot with { Identity = snapshot.Identity with { Ironman = true } }, game.Content!.Content, new SplitMix64RandomSource(1));
+        using var extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "none"), new DiagnosticCollector(), cancellationToken: TestContext.Current.CancellationToken);
+        var session = GameSession.Open(game.Content, extensions, _log, campaign, savePath: null);
+        typeof(GameApplication).GetProperty(nameof(GameApplication.Session))!.SetValue(game, session);
+        session.Show(game.App);
+        Assert.True(game.Ironman);
+        game.App.Compositor.Push(new AbandonGameState(game.App.Context, game, OptionsOrigin.Geoscape));
+        Settle();
+        Cycle(Key(13));
+        Settle();
+        Assert.Contains(AbandonGameState.IronmanCode, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+        Assert.Same(session, game.Session);
+        game.CloseCampaign();
+    }
+
+    [Fact]
+    public void TheExtensionsOfTheDataFolderAreLoadedOnceAndAttachedToEachCampaign()
+    {
+        InstallCampaign();
+        ManagedExtensionHostTests.ExtensionInstallation.Install(Path.Combine(Data, "extensions"), "example.lifecycle", typeof(LifecycleExtension));
+        var game = Open();
+        RunToMenu();
+        Assert.Equal(["initialized"], Steps());
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        game.Restart();
+        RunToMenu();
+        Assert.Equal(["initialized", "attached", "detached"], Steps());
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        game.Close();
+        Assert.Equal(["initialized", "attached", "detached", "attached", "detached", "shut down"], Steps());
+
+        string[] Steps() => [.. Log.Where(static line => line.Contains("TESTEXT002", StringComparison.Ordinal)).Select(static line => line[(line.LastIndexOf(": ", StringComparison.Ordinal) + 2)..])];
+    }
+
+    [Fact]
+    public void ARestartClosesTheCampaign()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        var session = game.Session!;
+        game.Restart();
+        Assert.Null(game.Session);
+        AssertClosed(session);
+        Assert.Null(game.App.HostStep);
+        RunToMenu();
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+    }
+
+    [Fact]
+    public void RulesThatCannotStartACampaignAreNamedOverTheDifficultiesAndLogged()
+    {
+        Install();
+        var game = Open();
+        var menu = RunToMenu();
+        Settle();
+        Click(menu.NewGame);
+        Settle();
+        Cycle(Key(13));
+        Settle();
+        var message = Assert.IsType<ErrorMessageState>(game.App.Compositor.Top);
+        Assert.Equal("A new campaign requires at least one geographic country.", message.Message.Content);
+        Assert.Equal(3, game.App.Compositor.States.Count);
+        Assert.Null(game.Session);
+        Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe campaign could not be opened: ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -263,14 +439,71 @@ public sealed class GameApplicationTests : IDisposable
     public void TheTerminalsPromptIsTheFolderAsDosNamesIt(string? executable, bool windows, string expected) =>
         Assert.Equal(expected, GameApplication.DosPath(executable, windows));
 
-    private GameApplication Open(params string[] arguments)
+    private GameApplication Open(params string[] arguments) => Open(null, arguments);
+
+    private GameApplication Open(Func<ulong>? seed, params string[] arguments)
     {
         var start = GameStart.Begin(["-user", User, "-data", Data, .. arguments], _log, _console, _console, out _)!;
-        _game = new GameApplication(start, () => _now, _root);
+        _game = new GameApplication(start, () => _now, _root, seed);
         _game.App.WindowSized(640, 400);
         _game.Open();
         Cycle();
         return _game;
+    }
+
+    // The screen-harness fixture with the logistics fixture's world and a globe's textures.
+    private void InstallCampaign()
+    {
+        Install();
+        var logistics = TestFixtures.PublicModsPath(Path.Combine("strategic-logistics", "logistics"));
+        TestFixtures.CopyDirectory(Path.Combine(logistics, "SoldierName"), Path.Combine(Data, "standard", "xcom1", "SoldierName"));
+        File.Copy(Path.Combine(logistics, "Ruleset", "logistics.rul"), Path.Combine(Data, "standard", "xcom1", "Ruleset", "logistics.rul"));
+        // Thirty-nine textures of 32x32 pixels.
+        Write("standard/xcom1/GEOGRAPH/TEXTURE.DAT", new string('A', 39 * 32 * 32));
+        Write("standard/xcom1/Ruleset/globe.rul", """
+            startingDifficulty: 1
+            extraSprites:
+              - type: GlobeMarkers
+                width: 320
+                height: 200
+                subX: 4
+                subY: 4
+                files: {0: Resources/back.bmp}
+            """);
+    }
+
+    private static void Place(GameApplication game)
+    {
+        var campaign = game.Session!.Campaign;
+        var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
+        game.Session.Client.View.Center(site.Longitude, site.Latitude);
+        // The globe's middle in its 640x400 frame, then the name.
+        game.Session.Client.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, 256, 200, 1, 1));
+        game.Session.Client.HandleInput(GameInputEvent.TextEntry(0, 0, "Alpha"));
+        game.Session.Client.HandleInput(Key(13));
+        Assert.Equal("Alpha", campaign.QueryOverview().Bases[0].Name);
+    }
+
+    private void AssertClosed(GameSession session) => Assert.Throws<ObjectDisposedException>(() => session.Show(_game!.App));
+
+    private static GameInputEvent Key(uint key) => GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, key, InputKeyModifiers.None, false);
+
+    // Two seconds: the window's popup, and the clock's steps.
+    private void Settle()
+    {
+        for (var pass = 0; pass < 40; pass++)
+        {
+            _now += 50;
+            Cycle();
+        }
+    }
+
+    // The window is twice the base resolution.
+    private void Click(Surface button)
+    {
+        var (x, y) = (2 * (button.X + 5), 2 * (button.Y + 5));
+        Cycle(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 1, x, y, 1, 1));
+        Cycle(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 1, x, y, 1, 1));
     }
 
     private MainMenuState RunToMenu(bool covered = false)

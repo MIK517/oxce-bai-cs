@@ -3,6 +3,7 @@ using Oxce.Core.Options;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
@@ -261,6 +262,24 @@ internal sealed class MenuApplication : IGameApplication
         LoadRequested = false;
         return requested;
     }
+
+    public int StartingDifficulty { get; set; }
+
+    public List<CampaignDifficulty> Started { get; } = [];
+
+    public string? StartFailure { get; set; }
+
+    public bool Ironman { get; set; }
+
+    public int Closes { get; private set; }
+
+    public string? StartCampaign(CampaignDifficulty difficulty)
+    {
+        Started.Add(difficulty);
+        return StartFailure;
+    }
+
+    public void CloseCampaign() => Closes++;
 
     public void Quit() => Quits++;
 

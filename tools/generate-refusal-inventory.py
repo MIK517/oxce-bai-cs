@@ -101,6 +101,7 @@ OVERRIDES = {
     'A new {name} identity {id} is already held by another UFO.': 'input',
     'A new {marker} identity {id} is already held by another target.': 'input',
     'A new campaign requires at least one geographic country.': 'input',
+    "The starting base's location is no place on the globe.": 'input',
     'Unsupported stock kind.': 'invariant',
     # Restore-only checks of a loaded battle save, wrapped as "Battle save is corrupted: ..." (Phase 7 branch 2 audit).
     'Battle item ID {highest} leaves no ID for the next item.': 'input',

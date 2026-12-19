@@ -22,7 +22,6 @@ public sealed class GoToMainMenuState(ScreenContext context, IGameApplication ap
 /// </summary>
 public sealed class MainMenuState : ScreenState
 {
-    public const string NewGameCode = "menu.new-game-unsupported (Phase 8 branch 2 S5, NewGameState)";
     public const string NewBattleCode = "menu.new-battle-unsupported (Phase 8 branch 11, NewBattleState)";
     public const string LoadCode = "menu.load-unsupported (Phase 8 branch 2 S7, ListLoadState)";
     public const string OptionsCode = "menu.options-unsupported (Phase 8 branch 2 S10, OptionsVideoState)";
@@ -68,7 +67,7 @@ public sealed class MainMenuState : ScreenState
         SetWindowBackground(Window, Category);
 
         NewGame.SetText(Tr("STR_NEW_GAME").Text);
-        NewGame.OnMouseClick(_ => Refuse(NewGameCode));
+        NewGame.OnMouseClick(_ => Context.Screens!.Push(new NewGameState(Context, _application)));
 
         NewBattle.SetText(Tr("STR_NEW_BATTLE").Text);
         NewBattle.OnMouseClick(_ => Refuse(NewBattleCode));
@@ -143,6 +142,5 @@ public sealed class MainMenuState : ScreenState
         base.Resize(ref deltaX, ref deltaY);
     }
 
-    private void Refuse(string code) => Context.Screens!.Push(
-        ErrorMessageState.ForMenu(Context, PortStrings.Get(key => Tr(key).Text, "PORT_MENU_UNSUPPORTED", code), Palette));
+    private void Refuse(string code) => Context.Screens!.Push(ErrorMessageState.ForUnsupported(this, code));
 }

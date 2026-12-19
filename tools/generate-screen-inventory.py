@@ -82,6 +82,7 @@ OWNERS = {
 
 # Ported states: the reference state, the port's screen class (in src) and its structural test class (in tests).
 PORTED = {
+    'AbandonGameState': ('AbandonGameState', 'AbandonGameStateTests'),
     'AbortMissionState': ('AbortMissionState', 'BattleMessageStateTests'),
     'BriefingState': ('BriefingState', 'BattleTurnStateTests'),
     'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),
@@ -89,6 +90,7 @@ PORTED = {
     'InfoboxOKState': ('InfoboxOKState', 'BattleMessageStateTests'),
     'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
     'MainMenuState': ('MainMenuState', 'MainMenuStateTests'),
+    'NewGameState': ('NewGameState', 'NewGameStateTests'),
     'NextTurnState': ('NextTurnState', 'BattleTurnStateTests'),
     'StartState': ('StartState', 'StartStateTests'),
 }

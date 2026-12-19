@@ -21,6 +21,8 @@ public sealed record GeoscapeClientSetup(
     /// <summary>Makes a save the campaign requested: an ironman save, or the autosave (SaveGameState).</summary>
     public Action<CampaignSaveKind>? SaveRequested { get; init; }
     public Func<CampaignUiSession>? Load { get; init; }
+    /// <summary>The geoscape's cancel key on the globe, which opens the application's menu; without one the client asks to exit.</summary>
+    public Action? Leave { get; init; }
     public GlobeRenderOptions Options { get; init; } = new();
     /// <summary>Options::oxceShowETAMode: 0 (default) no ETA, 1 not for moving targets, 2 always.</summary>
     public int ShowEtaMode { get; init; }
@@ -484,7 +486,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
                     });
                 break;
             case 27:
-                ExitRequested = true;
+                if (_setup.Leave is { } leave) leave();
+                else ExitRequested = true;
                 break;
         }
     }
@@ -748,8 +751,11 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         _world = _session.World!.QueryWorld();
         _overview = _session.Queries.QueryOverview();
         _worldReady = _overview.Bases.Count != 0 && _overview.Bases[0].IsPlaced && _entryBlocked is null;
-        // A new game starts by choosing the starting base's site (BuildNewBaseState for the first base).
-        if (_placing is null && _overview.Bases.Count != 0 && !_overview.Bases[0].IsPlaced && _session.Readiness is not null)
+        // A new game whose rules fix the first base's site asks only for its name (BaseNameState with a fixed location).
+        if (_naming is null && _overview.Bases.Count != 0 && _overview.Bases[0] is { IsPlaced: false, IsLocated: true } located)
+            BeginNaming(name => PlaceStartingBase(0, name, located.Longitude, located.Latitude));
+        // Any other starts by choosing the site (BuildNewBaseState for the first base).
+        else if (_placing is null && _naming is null && _overview.Bases.Count != 0 && !_overview.Bases[0].IsPlaced && _session.Readiness is not null)
             BeginBasePlacement();
         Notify(result.Events.Where(static e => e is not CampaignActionBlocked).ToArray());
         ReopenPendingWindows();

@@ -156,7 +156,7 @@ public sealed class ManagedExtensionHostTests
             ["value"] = ExtensionStateValue.WholeNumber(1),
         }));
 
-    private sealed class ExtensionInstallation : IDisposable
+    internal sealed class ExtensionInstallation : IDisposable
     {
         public ExtensionInstallation()
         {
@@ -171,9 +171,11 @@ public sealed class ManagedExtensionHostTests
             Type entryType,
             string minimumApi = "0.2",
             string maximumApi = "0.3",
-            string? directoryName = null)
+            string? directoryName = null) => Install(Root, id, entryType, minimumApi, maximumApi, directoryName);
+
+        public static void Install(string root, string id, Type entryType, string minimumApi = "0.2", string maximumApi = "0.3", string? directoryName = null)
         {
-            var directory = Directory.CreateDirectory(Path.Combine(Root, directoryName ?? id));
+            var directory = Directory.CreateDirectory(Path.Combine(root, directoryName ?? id));
             var sourceAssembly = entryType.Assembly.Location;
             var destinationAssembly = Path.Combine(directory.FullName, Path.GetFileName(sourceAssembly));
             File.Copy(sourceAssembly, destinationAssembly);

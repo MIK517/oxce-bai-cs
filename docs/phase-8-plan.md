@@ -135,6 +135,9 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | Save keys `globalCraftLoadout*` | 8 |
 | Save key `hiddenPurchaseItems` | 9 |
 | Save keys `graph*Toggles`, `userNotes`, `ufopediaRuleStatus` | 10 |
+| The starting base's `globalTemplates` (`Mod::newSave`, `SavedGame::loadTemplates`), named by a warning until then: the equipment layouts | 4 |
+| The starting base's `globalTemplates`: the craft loadouts | 8 |
+| The starting base's `ufopediaRuleStatus` (`Mod::newSave`), named by a warning until then | 10 |
 | Save key `geoscapeDebugLog` | 11 |
 | Manufacture shortcuts (`RuleManufacture::breakDown`) | 6 |
 | The pre-battle inventory's armor change and `initUnit` at its call site | 4 |

@@ -1,3 +1,5 @@
+using Oxce.Gameplay.Campaigns;
+
 namespace Oxce.Engine.Menus;
 
 /// <summary>What the main menu shows of the loaded game.</summary>
@@ -14,6 +16,21 @@ public interface IGameApplication
 
     /// <summary>Whether the command line asked for a save (<c>Options::getLoadLastSave</c>); true once (<c>expendLoadLastSave</c>).</summary>
     bool TakeLoadRequest();
+
+    /// <summary>The rules' <c>startingDifficulty</c>, as written: any number.</summary>
+    int StartingDifficulty { get; }
+
+    /// <summary>
+    /// <c>Mod::newSave</c> and the geoscape over it, which becomes the application's only state. The message of a failure, after
+    /// which no campaign is open and the stack is as it was; null when the campaign is open.
+    /// </summary>
+    string? StartCampaign(CampaignDifficulty difficulty);
+
+    /// <summary><c>SavedGame::isIronman</c> of the open campaign; false without one.</summary>
+    bool Ironman { get; }
+
+    /// <summary><c>Game::setSavedGame(0)</c>: the open campaign is closed without a save. Its state is the caller's to replace.</summary>
+    void CloseCampaign();
 
     /// <summary>Game::quit.</summary>
     void Quit();

@@ -763,6 +763,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             throw new ArgumentOutOfRangeException(nameof(command), "Latitude must be in [-π/2, π/2].");
         var target = _bases[command.BaseIndex];
         if (target.IsPlaced) throw new InvalidOperationException("The starting base is already placed.");
+        if (target.IsLocated)
+        {
+            // BaseNameState with a fixed location: the rules' site is taken as it is, land or not.
+            target.Name = command.Name;
+            _quotes.Clear();
+            return new CampaignCommandResult([new StartingBasePlaced(command.BaseIndex, command.Name, target.Longitude, target.Latitude)]);
+        }
         if (BaseSiteRestriction(command.Longitude, command.Latitude, true) is { } siteReason) return Blocked(siteReason);
         target.Name = command.Name;
         target.Longitude = command.Longitude;
@@ -774,6 +781,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         return new CampaignCommandResult(
             [new StartingBasePlaced(command.BaseIndex, command.Name, command.Longitude, command.Latitude)]);
     }
+
+    /// <summary><c>Base::getMarker</c>'s test (<c>AreSame</c>): a base at 0, 0 has not been placed yet.</summary>
+    internal static bool HasSite(double longitude, double latitude) =>
+        Math.Abs(longitude) > DoubleEpsilon || Math.Abs(latitude) > DoubleEpsilon;
+
+    /// <summary>C's <c>DBL_EPSILON</c>.</summary>
+    private const double DoubleEpsilon = 2.2204460492503131e-16;
 
     private void ValidateState()
     {
@@ -1053,7 +1067,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private static CampaignIdentity ValidateIdentity(CampaignIdentity identity)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        ArgumentException.ThrowIfNullOrWhiteSpace(identity.Name);
+        // SavedGame::_name is empty until the first save names the campaign.
+        ArgumentNullException.ThrowIfNull(identity.Name);
         ArgumentException.ThrowIfNullOrWhiteSpace(identity.MasterId);
         if (identity.ActiveMods.Count == 0 || !identity.ActiveMods.Contains(identity.MasterId, StringComparer.Ordinal))
             throw new InvalidDataException("The campaign mod list must contain its master.");
@@ -1149,6 +1164,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public List<ResearchProjectState> Research { get; } = [];
         public List<ProductionState> Productions { get; } = [];
         public bool IsPlaced => Name.Length != 0;
+        public bool IsLocated => HasSite(Longitude, Latitude);
 
         /// <summary>A copy with its own lists; the records inside, the item map and the production maps are shared.</summary>
         public BaseState Clone()

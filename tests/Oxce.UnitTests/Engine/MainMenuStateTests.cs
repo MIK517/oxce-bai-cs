@@ -57,7 +57,7 @@ public sealed class MainMenuStateTests
         var state = Open(harness);
         foreach (var (button, code) in new[]
                  {
-                     (state.NewGame, MainMenuState.NewGameCode), (state.NewBattle, MainMenuState.NewBattleCode), (state.Load, MainMenuState.LoadCode),
+                     (state.NewBattle, MainMenuState.NewBattleCode), (state.Load, MainMenuState.LoadCode),
                      (state.Options, MainMenuState.OptionsCode), (state.Mods, MainMenuState.ModsCode),
                  })
         {
@@ -69,6 +69,16 @@ public sealed class MainMenuStateTests
             Assert.Same(state, harness.Top);
         }
         Assert.Equal(0, _application.Quits);
+    }
+
+    [Fact]
+    public void NewGameOpensTheDifficulties()
+    {
+        var harness = new ScreenHarness(strings: Strings);
+        var state = Open(harness);
+        harness.Click(state.NewGame);
+        Assert.IsType<NewGameState>(harness.Top);
+        Assert.Equal(2, harness.Compositor.States.Count);
     }
 
     [Fact]

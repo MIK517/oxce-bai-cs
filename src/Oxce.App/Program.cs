@@ -141,7 +141,7 @@ Console.WriteLine("Use --sdl-audio-smoke to run the SDL3 managed-mixer playback 
 Console.WriteLine("Use --campaign-sdl <installation> <master> <add-on|-> <save|-> [--load] to run the campaign view;");
 Console.WriteLine("--load starts from the save instead of a new campaign.");
 Console.WriteLine("Use --campaign-sdl-smoke <installation> <master> <add-on|-> for an unattended geoscape window run.");
-Console.WriteLine("Use --sdl-menu-smoke [game options] for an unattended run of the game up to its main menu.");
+Console.WriteLine("Use --sdl-menu-smoke [game options] for an unattended run of the game to its main menu and into a new campaign.");
 Console.WriteLine("Without one of these commands the game itself starts; use -help for its options.");
 Console.WriteLine("Prefix --user-folder=<path> to force the folder of options.cfg and the saves; otherwise it is the first usable of the application folder's user subfolder,");
 Console.WriteLine("the per-user data folder's oxce-bai-cs subfolder and ~/.oxce-bai-cs, preferring one that already exists.");

@@ -165,6 +165,16 @@ public sealed class OxceSaveAdapterTests
     }
 
     [Fact]
+    public void ACampaignWithoutANameKeepsItEmptyThroughASave()
+    {
+        var content = CampaignFoundationTests.LoadFixture();
+        var snapshot = CampaignFoundationTests.Create(content).Capture();
+        snapshot = snapshot with { Identity = snapshot.Identity with { Name = "" } };
+        var loaded = OxceSaveAdapter.Load(OxceSaveAdapter.EmitNewCampaign(snapshot), "campaign.sav", content, new SplitMix64RandomSource(0), Options());
+        Assert.Equal("", loaded.Campaign.Capture().Identity.Name);
+    }
+
+    [Fact]
     public void LegacyEncodedSaveLoadsWithWarning()
     {
         var content = CampaignFoundationTests.LoadFixture();

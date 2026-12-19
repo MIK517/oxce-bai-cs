@@ -21,6 +21,7 @@ internal sealed class GameSession : IDisposable
     private readonly ManagedExtensionHost _extensions;
     private readonly GameLog _log;
     private readonly string? _savePath;
+    private readonly Action? _leave;
     private CampaignExtensionSession? _extensionSession;
     private SessionHandle? _handle;
     private OxceSaveDocument? _source;
@@ -28,12 +29,12 @@ internal sealed class GameSession : IDisposable
     private LegacyLoopState? _state;
     private bool _closed;
 
-    private GameSession(GameContent content, ManagedExtensionHost extensions, GameLog log, string? savePath)
+    private GameSession(GameContent content, ManagedExtensionHost extensions, GameLog log, string? savePath, Action? leave)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(extensions);
         ArgumentNullException.ThrowIfNull(log);
-        (_content, _extensions, _log, _savePath) = (content, extensions, log, savePath);
+        (_content, _extensions, _log, _savePath, _leave) = (content, extensions, log, savePath, leave);
     }
 
     public CampaignState Campaign { get; private set; } = null!;
@@ -43,12 +44,16 @@ internal sealed class GameSession : IDisposable
     public GeoscapeClient Client { get; private set; } = null!;
 
     /// <summary>A new campaign of the content with the user options, as the reference's new game takes them.</summary>
-    public static CampaignState CreateCampaign(GameContent content, string name, ulong seed)
+    /// <param name="content">The loaded game.</param>
+    /// <param name="name">The campaign's name; empty until its first save gives it one, as in the reference.</param>
+    /// <param name="seed">The seed of its random source.</param>
+    /// <param name="difficulty">NewGameState's choice.</param>
+    public static CampaignState CreateCampaign(GameContent content, string name, ulong seed, CampaignDifficulty difficulty = CampaignDifficulty.Beginner)
     {
         ArgumentNullException.ThrowIfNull(content);
         var campaign = CampaignFactory.Create(
             content.Content,
-            new NewCampaignRequest(new CampaignId(Guid.NewGuid()), name, content.MasterId, content.ActiveMods, CampaignDifficulty.Beginner)
+            new NewCampaignRequest(new CampaignId(Guid.NewGuid()), name, content.MasterId, content.ActiveMods, difficulty)
             { Options = CampaignOptions.FromUserOptions(content.Options) },
             new SplitMix64RandomSource(seed),
             SystemCampaignClock.Instance);
@@ -59,18 +64,28 @@ internal sealed class GameSession : IDisposable
 
     /// <summary>Opens a campaign that has no file yet.</summary>
     /// <param name="savePath">The file every save goes to; null for a campaign that cannot be saved.</param>
-    public static GameSession Open(GameContent content, ManagedExtensionHost extensions, GameLog log, CampaignState campaign, string? savePath)
+    /// <param name="leave">What the geoscape's cancel key opens; null ends the geoscape's state.</param>
+    public static GameSession Open(GameContent content, ManagedExtensionHost extensions, GameLog log, CampaignState campaign, string? savePath, Action? leave = null)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        var session = new GameSession(content, extensions, log, savePath);
-        return session.Start(() => session.Attach(campaign, null));
+        var session = new GameSession(content, extensions, log, savePath, leave);
+        return session.Start(() => session.Attach(campaign, null) with { GlobeView = StartView(campaign) });
     }
+
+    /// <summary>
+    /// NewGameState::btnOkClick: the globe of a new campaign whose first base has its site already is centred 35 degrees below it,
+    /// so the player sees the base behind the window that asks for its name.
+    /// </summary>
+    private static GlobeViewState? StartView(CampaignState campaign) =>
+        campaign.MonthsPassed == -1 && campaign.QueryOverview().Bases is [.., { IsLocated: true } first]
+            ? new GlobeViewState(first.Longitude, first.Latitude + 0.61, 0)
+            : null;
 
     /// <summary>Opens the campaign of the file, which every save then replaces.</summary>
     public static GameSession Load(GameContent content, ManagedExtensionHost extensions, GameLog log, string savePath)
     {
         ArgumentNullException.ThrowIfNull(savePath);
-        var session = new GameSession(content, extensions, log, savePath);
+        var session = new GameSession(content, extensions, log, savePath, leave: null);
         return session.Start(session.LoadNow);
     }
 
@@ -135,7 +150,7 @@ internal sealed class GameSession : IDisposable
     {
         try
         {
-            var setup = CampaignComposition.CreateSetup(open(), _content);
+            var setup = CampaignComposition.CreateSetup(open(), _content) with { Leave = _leave };
             Client = new GeoscapeClient(_savePath is null ? setup : setup with
             {
                 Save = () => Save(_savePath),

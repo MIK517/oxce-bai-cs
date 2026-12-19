@@ -8,12 +8,12 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 9, not ported 10, not started 186.
+States: 205; ported 11, not ported 10, not started 184.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
-| 2 `claude/menus-saves-options` | 27 | 3 | 0 | 24 |
+| 2 `claude/menus-saves-options` | 27 | 5 | 0 | 22 |
 | 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
@@ -28,7 +28,7 @@ States: 205; ported 9, not ported 10, not started 186.
 
 | State | Branch | State of the port |
 |---|---|---|
-| `AbandonGameState` | 2 | not started |
+| `AbandonGameState` | 2 | ported: `AbandonGameState`, tested by `AbandonGameStateTests` |
 | `ConfirmLoadState` | 2 | not started |
 | `CutsceneState` | 11 | not started |
 | `DeleteGameState` | 2 | not started |
@@ -42,7 +42,7 @@ States: 205; ported 9, not ported 10, not started 186.
 | `ModConfirmExtendedState` | 2 | not started |
 | `ModListState` | 2 | not started |
 | `NewBattleState` | 11 | not started |
-| `NewGameState` | 2 | not started |
+| `NewGameState` | 2 | ported: `NewGameState`, tested by `NewGameStateTests` |
 | `NotesState` | 10 | not started |
 | `OptionsAdvancedState` | 2 | not started |
 | `OptionsAudioState` | 2 | not started |

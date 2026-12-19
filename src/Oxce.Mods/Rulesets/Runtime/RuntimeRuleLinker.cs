@@ -1063,6 +1063,10 @@ public static class RuntimeRuleLinker
                 }
             }
 
+            // Mod::newSave gives both to the new campaign.
+            DeferStartingBaseKey("globalTemplates", "the equipment templates are Phase 8 branch 4's and the craft loadouts branch 8's (SavedGame::loadTemplates)");
+            DeferStartingBaseKey("ufopediaRuleStatus", "the articles' status is Phase 8 branch 10's (SavedGame::loadUfopediaRuleStatus)");
+
             return new RuntimeStartingBaseTemplate(
                 variant,
                 Array.AsReadOnly(facilities),
@@ -1073,7 +1077,24 @@ public static class RuntimeRuleLinker
                 Array.AsReadOnly(random),
                 Integer(node, "scientists"),
                 Integer(node, "engineers"))
-            { AssignRandomSoldiers = node.TryGet("randomSoldiers", out _) };
+            {
+                AssignRandomSoldiers = node.TryGet("randomSoldiers", out _),
+                Longitude = YamlValueReader.ReadDouble(node, "lon", 0),
+                Latitude = YamlValueReader.ReadDouble(node, "lat", 0),
+                Name = node.TryGet("name", out var baseName) ? YamlValueReader.ReadString(baseName!) : string.Empty,
+                FakeUnderwater = Flag(node, "fakeUnderwater"),
+            };
+
+            void DeferStartingBaseKey(string key, string reason)
+            {
+                if (!node.TryGet(key, out var value)) return;
+                diagnostics.Report(new DiagnosticEvent(
+                    ModDiagnosticCodes.DeferredRuleProperty,
+                    DiagnosticSeverity.Warning,
+                    $"The starting base's '{key}' ({variant}) is not given to a new campaign yet: {reason}.",
+                    value!.Span,
+                    new DiagnosticContext(RuleType: "startingBase", RuleId: variant.ToString(), RelatedId: key)));
+            }
         }
 
         RuleHandle<TFamily> RequiredRule<TFamily, TRule>(

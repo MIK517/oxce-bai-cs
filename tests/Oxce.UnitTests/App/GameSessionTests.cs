@@ -16,6 +16,7 @@ using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Engine;
 using Oxce.UnitTests.Gameplay;
 using Oxce.UnitTests.Mods;
 using Xunit;
@@ -66,6 +67,17 @@ public sealed class GameSessionTests : IDisposable
         app.Compositor.Pop();
         Run(app);
         Assert.NotEqual(running, Time(session));
+    }
+
+    [Theory]
+    [InlineData("{lon: 1.0, lat: 0.25}", 1.0, 0.86)]
+    [InlineData("{}", 0, 0)]
+    public void ANewCampaignLooksBelowABaseWhoseSiteTheRulesGive(string startingBase, double longitude, double latitude)
+    {
+        var content = _content with { Content = GeoscapeClientTests.FixedBaseContent(startingBase) };
+        using var session = GameSession.Open(content, _extensions, _log, GameSession.CreateCampaign(content, "", 1), savePath: null);
+        var view = session.Client.CurrentView;
+        Assert.Equal((longitude, latitude, 0), (view.Longitude, Math.Round(view.Latitude, 12), view.Zoom));
     }
 
     [Fact]
@@ -247,6 +259,41 @@ public sealed class GameSessionTests : IDisposable
         Assert.Null(session.SaveAndClose());
         Assert.Empty(Directory.GetFiles(_root));
         Assert.ThrowsAny<IOException>(() => GameSession.Load(_content, _extensions, _log, SavePath));
+    }
+
+    private sealed record Background : IBackgroundCommand;
+
+    /// <summary>The run waits for the test before it touches the session.</summary>
+    private sealed class HeldScheduler(ManualResetEventSlim release) : ISessionCommandScheduler
+    {
+        public void Start(Action work) => new ThreadSessionScheduler().Start(() =>
+        {
+            release.Wait(TimeSpan.FromSeconds(60));
+            work();
+        });
+    }
+
+    [Fact]
+    public void ClosingACampaignWaitsForTheRunOnItsWorker()
+    {
+        using var release = new ManualResetEventSlim(false);
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), savePath: null);
+        session.Host.Scheduler = new HeldScheduler(release);
+        using var other = session.Host.Attach(new PlayerId(2));
+        other.Submit(new Background());
+        Assert.True(session.Host.Busy);
+        var closing = new Thread(session.Dispose);
+        closing.Start();
+        try
+        {
+            Assert.False(closing.Join(TimeSpan.FromMilliseconds(300)));
+        }
+        finally
+        {
+            release.Set();
+            Assert.True(closing.Join(TimeSpan.FromSeconds(60)));
+        }
+        Assert.False(session.Host.Busy);
     }
 
     [Fact]
