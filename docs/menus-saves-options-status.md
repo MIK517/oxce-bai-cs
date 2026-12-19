@@ -14,7 +14,7 @@ rules.
 | S0 planning | Done (2026-12-19): the slices, ADR 0054, this record |
 | S1 the mod list and the user folder's `mods` | Ported (2026-12-19), headless; S4 starts the game with it |
 | S2 the log and the command line | Ported (2026-12-19), headless; S4 opens the game with it |
-| S3 the game on `ScreenApp` | Not started |
+| S3 the game on `ScreenApp` | Ported (2026-12-19): `--campaign-sdl` and its smoke run are on it; S4 opens it without a command |
 | S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Not started |
 | S5 the new campaign (`NewGameState`, `AbandonGameState`) | Not started |
 | S6 the save catalogue, headless | Not started |
@@ -62,8 +62,6 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
   `ScreenApp` (S13).
 - `ScreenApp` takes its `RuntimePresentationContent` in the constructor and `ScreenContext.Content` cannot be set
   (S4).
-- `LegacyClientState`, the battle's bridge, takes no input and does not think; S3 needs an active one. The two are
-  kept apart.
 - The geoscape's and the battle's clients compare their own key codes until branches 3 and 7 rebuild them, so a
   rebound key works on the layer's screens and for the save, load and options keys (S8), not for the rest.
 - The daily autosave of `GeoscapeState::time1Day` is not in the port; the one after the monthly report
@@ -137,14 +135,52 @@ folder, the missing tests, the level of "No X-COM installations found", the buff
 Tests: `GameLogTests`, `GameStartTests`, `CampaignSdlCommandTests`, `UserOptionArgumentsTests`, and tests in `RuntimeLanguageTests`, `ScreenInputTests`,
 `CampaignCompositionTests`, `InstalledModsTests`, `ModActivationReconcilerTests` and `UserOptionsTests`.
 
+## S3 — The game on `ScreenApp` (2026-12-19)
+
+`--campaign-sdl` and its smoke run open the geoscape as one state of the application's stack in `SdlScreenHost`. The decisions
+are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The game on the application's stack".
+
+| Reference | Port |
+|---|---|
+| `Game::run` (a fixed step for the 640x400 clients and the host session) | `ScreenApp.Think` (`HostStep`, `Steps`), called by `SdlScreenHost` |
+| `GeoscapeState` on the game's stack (`init`, `handle`, `think`) | `LegacyLoopState`; `GeoscapeClient.Revealed` (`rotateStop`, the held Shift and Ctrl), `Cover` |
+| `Game::_save`, `setSavedGame`; `setState(new GeoscapeState)` with the geoscape's base (`GoToMainMenuState::init`'s `updateScale`, `LoadGameState`'s `resetDisplay`) | `GameSession` (`Open`, `Load`, `Show`, `SaveAndClose`, `Dispose`) |
+| `Game::_mod`, the language and the options beside it | `GameContent` (`CreateApp`) |
+| `Game::Game`'s caption, `CrossPlatform::setWindowIcon` | `SdlWindowOptions.Title`, `Icon`; `GameVersion.Title`, `GameContent.ReadIcon` |
+| the end of `Game::run` (`Options::save`) | `GameContent.SaveOptions`, called by `CampaignSdlCommand.Play` |
+| `SDL_VIDEORESIZE` after fullscreen | `ScreenApp.WindowSize`, set by the host |
+
+- While the legacy state is on top it gets the events as the host polled them (`InterfaceAction.Source`), the pointer in the
+  640x400 frame. A key that opens another state does not type its character there.
+- Under a state above, the client neither ticks nor gets input; the session is still pumped, with the cover reported first, so
+  the clock stands. When it is back it is told which modifier keys are held (`IRevealedScreen.Revealed(held)`), as the state
+  above took their events and the reference asks `SDL_GetModState`.
+- The late resize was real: the event of the desktop's size, handled after leaving fullscreen, was saved as the window's
+  size. An event whose size is not the window's is dropped.
+- `SdlIndexedWindowHost`, `HostPumpedLoopClient` and `IMonotonicClock` are gone. `SdlIndexedFramePresenter` (`--sdl-smoke` and
+  the resource browser) shows its frame on `SdlScreenHost` over `RuntimePresentationContent.Empty`.
+- Seen by a player: the window opens at the options' size (640x400 at first, 1280x800 before), the game's cursor replaces the
+  system's, and Alt+Enter and Ctrl+G work.
+
+Tests: `LegacyLoopStateTests`, `GameSessionTests`, and tests in `CampaignSdlCommandTests`, `ScreenAppTests`,
+`SdlScreenHostTests`, `GeoscapeClientTests` and `ScriptedLoopClientTests`. Only the smoke runs reach `SdlScreenHost.Run` and
+`CampaignSdlCommand.Run` past the load; no test sees the icon on a real window.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
 
-- **Host and stack (S3, S4, S9, S10):** `ScreenApp` (`Options`, `ApplyOptions`, `WindowMode`, `WindowSized`,
-  `KeyWarnings`, `FrameDue`), `SdlScreenHost`, `ScreenHostRequest`, `ScreenCompositor` (`SetState`, `Push`, `Pop`),
-  `LegacyScreenState`, `Display` (`UpdateScale`, `ResetDisplay`, `Resize`), `CampaignComposition` (`AttachLocal`,
-  `LoadAssets`, `CreateSetup`), `HostPumpedLoopClient`.
+- **Host and stack (S4, S9, S10):** `ScreenApp` (`Options`, `ApplyOptions`, `WindowMode`, `WindowSized`, `KeyWarnings`,
+  `HostStep`), `SdlScreenHost` (`ExitRequested`: the stack is empty), `ScreenHostRequest`, `ScreenCompositor` (`SetState`,
+  `Push`, `Pop`), `Display` (`UpdateScale`, `ResetDisplay`, `Resize`), `CampaignComposition` (`AttachLocal`, `LoadAssets`,
+  `CreateSetup`).
+- **The game, from S3 (S4 to S8, S13):** `GameContent`, what a restart drops; `CampaignSdlCommand.LoadContent` builds it.
+  `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one save path, which S6 to S8
+  replace. The geoscape still ends its state at Esc, so the app quits: S8 opens `PauseState` there.
+  `GameContent.SaveOptions` runs at a normal exit only, not after a crash. `RuntimePresentationContent.Empty` is a content for
+  the time before the load (S4).
+- **The geoscape under a menu, from S3 (S8, S13):** `LegacyLoopState` (`Covered`, `Client`), one state of the stack.
+  `GameSession` reports its cover (`GeoscapeClient.Cover`) before each pump; `Revealed` runs when the menu is gone.
 - **Screens (S4 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`,
   `InstallationContentLoadResult.MasterVersionDisplay` (the main menu's title), `ScreenContext.KeyRepeat`.
 - **Options (S9 to S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`,
@@ -155,7 +191,7 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `Catalog` and `Activation` for the mod list screen, `IUserOptionsStore.Save(options, mods)` for its OK. A master's ID
   comes from a mod's file: `InstalledMods` refuses one that is no plain folder name, and `UserFolderChoice.MasterFolder`
   does not (S6).
-- **The start, from S2 (S3, S4, S7):** `GameStart.Begin` (null with an exit code after the help or a refusal), `RefreshMods`
+- **The start, from S2 (S4, S7):** `GameStart.Begin` (null with an exit code after the help or a refusal), `RefreshMods`
   for the start and each restart, `GameStart.Options` as the store of every later save of the options, `GameLog.Path` for the
   failure's text. `RefreshMods` has logged what it throws; S4 does not log it again. The loader's diagnostics are not written
   to the log by themselves: S4 reports `InstallationContentLoadResult.Diagnostics` and the loader's failure to
@@ -166,20 +202,26 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S3, the game on `ScreenApp`** (the plan's S3 row has the scope and the reference functions).
+**S4, the start and the main menu** (the plan's S4 row has the scope and the reference functions).
 
-- The active form of `LegacyScreenState`: the geoscape's client on the application's stack gets the frame's events, ticks on
-  the fixed step while it is on top, reports its cover to the host clock and leaves the stack when the client exits. Today's
-  `LegacyClientState` (the battle's bridge) takes no input and stays apart.
-- The campaign's composition out of `CampaignSdlCommand` into a session the app can open and close; the host session pumped
-  by the loop. `--campaign-sdl` and its smoke run on `SdlScreenHost`; `SdlIndexedWindowHost` removed if nothing uses it.
-- The window's icon and caption, `Options::save` at exit (the end of `Game::run`), the late resize after fullscreen tested
-  and fixed if it is real.
-- The app's `ScreenApp` takes the log: `GameLog.Diagnostics`, and a language loader with
-  `CampaignComposition.CreateLanguageWarnings` (one object for the process, so a key is warned about once).
+- `StartState`: the content loaded on a worker thread with its stages shown, a failure's text (`ERROR:`, the message, the log's
+  path, the advice) and a key that quits; its terminal font embedded (`Font::loadTerminal`, `DosFont.h`) and named in
+  `NOTICE.md`. The launch without a command opens it through `GameStart.Begin`.
+- The context's content, rules and language set once on the loop's thread after the load: `ScreenApp` takes its
+  `RuntimePresentationContent` in the constructor today and `ScreenContext.Content` cannot be set. Start with
+  `RuntimePresentationContent.Empty`, or make the content settable; the slice decides.
+- The window is open before any state takes a base resolution. `GameSession.Show` computes the geoscape's base from the display's
+  size, and `--campaign-sdl` calls it before the window exists, so with `fullscreen` and a `geoscapeScale` that divides the
+  screen the base comes from `displayWidth`, not the desktop (audit S3 L3; not visible while the frame is 640x400).
+  `GoToMainMenuState::init` and `Show` run after `ScreenApp.WindowSized`.
+- A restart drops the session and the `GameContent` and opens `StartState` again, in the same process.
+- `GoToMainMenuState`, `MainMenuState` (title, `resize`, the age check of `standard` and `common`, Quit, a named refusal for
+  each button whose screen comes later) and `ErrorMessageState`.
+- The menus' interface categories and images in the `screen-harness` fixture, which has none of them.
 
-Open decisions: none known; ADR 0054's "One application, one stack" has them.
+Open decisions: none known; ADR 0054's "The start screen needs no content" and "Menu screens ask services" have them.
 
-Refusals touched: none. Uses from "Left to build on": "Host and stack", "The start, from S2".
+Refusals touched: new ones for the main menu's buttons. Uses from "Left to build on": "Host and stack", "The game", "Screens",
+"Mods", "The start".
 
-After it: S4, the start screen and the main menu.
+After it: S5, the new campaign.

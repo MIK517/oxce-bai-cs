@@ -49,7 +49,7 @@ public sealed record GeoscapeClientSetup(
 /// queue and show one at a time; speed selection, timer resets, quick save and confirmed quick
 /// load. Base management opens the existing base screens on top.
 /// </summary>
-public sealed partial class GeoscapeClient : IIndexedLoopClient
+public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
 {
     public const int Width = 640;
     public const int Height = 400;
@@ -244,6 +244,37 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     /// </summary>
     internal void TickCovered(TimeSpan fixedInterval) => ReportCover(true);
 
+    /// <summary>
+    /// A state of the application's stack (a menu) is above the geoscape, which then does not tick: the application reports its
+    /// cover to the host clock at every step, as the geoscape does for its own windows.
+    /// </summary>
+    public void Cover() => ReportCover(true);
+
+    /// <summary>
+    /// The application's state above is gone (GeoscapeState::init): the globe stops rotating and scrolling, and Shift and Ctrl are
+    /// what is held now (<c>SDL_GetModState</c>), as the other state took their events. A screen of the geoscape's own stack on
+    /// top is told as a pop tells it.
+    /// </summary>
+    public void Revealed(InputKeyModifiers held)
+    {
+        _rotateLongitude = _rotateLatitude = 0;
+        _dragging = false;
+        HoldModifiers((held & InputKeyModifiers.Shift) != 0, (held & InputKeyModifiers.Control) != 0);
+        if (!SessionBusy) (_screens.Top as IRevealedScreen)?.Revealed(held);
+    }
+
+    public void Revealed() => Revealed(InputKeyModifiers.None);
+
+    private void HoldModifiers(bool shift, bool control)
+    {
+        _shift = shift;
+        // ConfirmLandingState::togglePatrolButton relabels its button as Ctrl goes down and up.
+        var relabel = control != _control && PopupShown &&
+            _popups[0].Popup.Actions.Any(static action => action.ControlAlternative is not null);
+        _control = control;
+        if (relabel) Redraw();
+    }
+
     /// <summary>The globe's own tick: the root and the geoscape's mode screens run it.</summary>
     internal void TickGlobe(TimeSpan fixedInterval)
     {
@@ -294,16 +325,12 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
             : null;
         if (input.Kind is GameInputEventKind.KeyPressed or GameInputEventKind.KeyReleased)
         {
-            _shift = (input.Modifiers & InputKeyModifiers.Shift) != 0 ||
+            var shift = (input.Modifiers & InputKeyModifiers.Shift) != 0 ||
                 (input.Kind == GameInputEventKind.KeyPressed && input.KeyCode is ShiftLeft or ShiftRight);
             var control = input.KeyCode is ControlLeft or ControlRight
                 ? input.Kind == GameInputEventKind.KeyPressed
                 : (input.Modifiers & InputKeyModifiers.Control) != 0;
-            // ConfirmLandingState::togglePatrolButton relabels its button as Ctrl goes down and up.
-            var relabel = control != _control && PopupShown &&
-                _popups[0].Popup.Actions.Any(static action => action.ControlAlternative is not null);
-            _control = control;
-            if (relabel) Redraw();
+            HoldModifiers(shift, control);
         }
         _screens.HandleInput(input);
         SyncScreens();

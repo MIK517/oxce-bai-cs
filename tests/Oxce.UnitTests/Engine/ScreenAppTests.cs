@@ -254,6 +254,32 @@ public sealed class ScreenAppTests
         Assert.Equal((320.0, 100.0), fit.ToFrame(500, 100));
     }
 
+    [Fact]
+    public void ALateResizeEventOfTheFullscreenWindowIsNotSavedAsTheWindowsSize()
+    {
+        var app = NewApp(UserOptions.Defaults.With("allowResize", "true"));
+        var state = new CountingState(app.Context);
+        app.Compositor.Push(state);
+        app.BeginCycle();
+        var window = (Width: 640, Height: 400);
+        app.WindowSize = () => window;
+        app.HandleInput(Key(ScreenApp.ReturnKey, InputKeyModifiers.LeftAlt));
+        window = (1920, 1080);
+        app.WindowSized(1920, 1080);
+        app.HandleInput(Key(ScreenApp.ReturnKey, InputKeyModifiers.LeftAlt));
+        window = (640, 400);
+        app.WindowSized(640, 400);
+        var resized = state.Resized;
+        // The desktop's size, queued before the window came back.
+        app.HandleInput(GameInputEvent.Resize(0, 1, 1920, 1080));
+        Assert.Equal((640, 400), (app.Options.GetInt("displayWidth"), app.Options.GetInt("displayHeight")));
+        Assert.Equal((640, 400, resized), (app.Display.Settings.DisplayWidth, app.Display.Settings.DisplayHeight, state.Resized));
+        // The window's own size is taken.
+        window = (800, 500);
+        app.HandleInput(GameInputEvent.Resize(0, 1, 800, 500));
+        Assert.Equal((800, 500, resized + 1), (app.Options.GetInt("displayWidth"), app.Options.GetInt("displayHeight"), state.Resized));
+    }
+
     private static GameInputEvent Key(uint key, InputKeyModifiers modifiers, bool released = false, bool repeat = false) =>
         GameInputEvent.Key(released ? GameInputEventKind.KeyReleased : GameInputEventKind.KeyPressed, 0, 1, 0, key, modifiers, repeat);
 

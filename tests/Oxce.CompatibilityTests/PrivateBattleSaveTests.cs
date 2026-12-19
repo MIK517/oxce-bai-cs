@@ -210,7 +210,7 @@ public sealed class PrivateBattleSaveTests
             Assert.Equal(Emit(OxceBattleSave.Write(battle.Capture(), source)), Emit(OxceBattleSave.Write(captured.Battle!, source)));
         var rewritten = OxceSaveAdapter.EmitLoadedCampaign(captured, loaded.Source);
         Assert.Equal(battle.Turn, BattleSaveConformance.CheckSave(rewritten, name).ReadInt32("turn", 0));
-        // The SDL host's save and load (CampaignSdlCommand.Save and Load; Oxce.App has no test project): CaptureForSave,
+        // The SDL host's save and load (GameSession.Save and LoadNow in Oxce.App): CaptureForSave,
         // the atomic rewrite over the loaded source with the globe view, and LoadFile with the terrain files; the battle
         // comes back as saved.
         var hostFile = Path.Combine(Directory.CreateTempSubdirectory("oxce-private-battle-host-").FullName, name);

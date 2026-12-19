@@ -60,7 +60,7 @@ public sealed class NamespaceLayeringTests
         // (Oxce.Gameplay.Campaigns, in 17 files) and the world's (Oxce.Gameplay.Campaigns.World, in 10); those are the campaign's contracts and are
         // not moved yet. Phase 8's client work finishes the geoscape screens' contracts and removes both from this list (plan, branch 6 B5).
         // The host types (ADR 0053): a screen reaches the host through ISessionPort only, and the app composes the session and
-        // pumps it (its HostPumpedLoopClient).
+        // pumps it (its GameSession).
         new("Oxce.Engine", [Battles], ["Oxce.Gameplay.Campaigns.CampaignState", "Oxce.Gameplay.Sessions.CampaignSession", "Oxce.Gameplay.Sessions.SessionHandle", "Oxce.Gameplay.Sessions.SessionRun",
                 "Oxce.Gameplay.Sessions.SessionClock"],
             "the engine reads the battle through the contracts and the session port, holds no campaign and builds no host",

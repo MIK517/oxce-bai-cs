@@ -173,7 +173,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | UI8 event delivery edge cases | 3 |
 | Accessibility (implementation plan deliverable) | 12 |
 | The log warnings for a missing language key and a plural key read as singular (`Language::getString`), left out by branch 1's S6 and S7 | 2 (the user folder's log) |
-| `ScreenApp.KeyWarnings` written to the log; the window's icon and caption and `Options::save` at exit | 2 |
+| `ScreenApp.KeyWarnings` written to the log; the window's icon and caption and `Options::save` at exit | 2 (done in S2 and S3) |
 | The options screen's language list (`RuntimeLanguage.GetList`, which has no caller yet and expects the file map's lower-case names) | 2 |
 | `BriefingState`'s music (`playMusic`), the interfaces' sound and music (`State::init`), the panic and berserk sounds | 5 |
 | `BriefingState`'s cutscene (`playCutscene`) | 11 |
@@ -185,7 +185,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The audio page's values heard: volumes, formats, the sample played at a change (`OptionsAudioState`) | 5 |
 | The video page's filters and shaders applied (`OptionsVideoState`, stored from branch 2) | 12 |
 | `CampaignUiAssets`, the legacy screens' font and one-line strings, removed with the last of them (after branches 3, 7, 8 and 9) | 9 |
-| `ScreenApp`: a late resize event handled after leaving fullscreen might overwrite the saved windowed size (read from the code, not reproduced): test it, and fix it if real | 2 |
+| `ScreenApp`: a late resize event handled after leaving fullscreen might overwrite the saved windowed size (read from the code, not reproduced): test it, and fix it if real | 2 (real, fixed in S3) |
 | `LayerScreenClient` halves the motion's `DeltaX` and `DeltaY`, which `InterfaceAction` documents as window pixels (nothing reads them yet): settle the unit | 3 or 7, whichever first reads them on a layer screen |
 | `LayerScreenClient` does not update `ScreenContext.CursorPosition`, which `TextList`'s Page Up and Down read on a screen with several scrollable lists | the first branch to host such a screen through it (4, 7, 8 or 9) |
 

@@ -8,7 +8,6 @@ internal static partial class SdlNative
     internal const uint InitVideo = 0x00000020;
     internal const int TextureAccessStreaming = 1;
     internal const int ScaleModeNearest = 0;
-    internal const int LogicalPresentationLetterbox = 2;
     internal const ulong WindowResizable = 0x0000000000000020;
     internal const ulong WindowFullscreen = 0x0000000000000001;
     internal const ulong WindowBorderless = 0x0000000000000010;
@@ -63,6 +62,19 @@ internal static partial class SdlNative
 
     [LibraryImport(LibraryName, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial IntPtr SDL_CreateWindow(string title, int width, int height, ulong flags);
+
+    [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_IOFromConstMem(IntPtr memory, nuint size);
+
+    [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_LoadPNG_IO(IntPtr source, [MarshalAs(UnmanagedType.I1)] bool closeSource);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowIcon(IntPtr window, IntPtr icon);
+
+    [LibraryImport(LibraryName)]
+    internal static partial void SDL_DestroySurface(IntPtr surface);
 
     [LibraryImport(LibraryName)]
     internal static partial ulong SDL_GetTicks();
@@ -147,31 +159,11 @@ internal static partial class SdlNative
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
-    internal static partial bool SDL_SetRenderLogicalPresentation(
-        IntPtr renderer,
-        int width,
-        int height,
-        int mode);
-
-    [LibraryImport(LibraryName)]
-    [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_PollEvent(ref SdlEvent sdlEvent);
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
-    internal static partial bool SDL_ConvertEventToRenderCoordinates(IntPtr renderer, ref SdlEvent sdlEvent);
-
-    [LibraryImport(LibraryName)]
-    [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_UpdateTexture(IntPtr texture, IntPtr rectangle, IntPtr pixels, int pitch);
-
-    [LibraryImport(LibraryName)]
-    [return: MarshalAs(UnmanagedType.I1)]
-    internal static partial bool SDL_RenderTexture(
-        IntPtr renderer,
-        IntPtr texture,
-        IntPtr sourceRectangle,
-        IntPtr destinationRectangle);
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]

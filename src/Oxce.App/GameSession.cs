@@ -1,0 +1,205 @@
+using Oxce.Core.Diagnostics;
+using Oxce.Core.Random;
+using Oxce.Engine;
+using Oxce.Engine.Geoscape;
+using Oxce.Engine.Widgets;
+using Oxce.Extensions;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
+using Oxce.Savegames.Oxce;
+
+/// <summary>
+/// The open campaign (the reference's <c>Game::_save</c>): the campaign, the host session with the local player's handle, the
+/// extensions attached to it, its save file and the geoscape's client. The application opens one over the loaded
+/// <see cref="GameContent"/>, shows it as one state of its stack, pumps it at every fixed step and closes it; a quick load
+/// replaces the campaign inside it.
+/// </summary>
+internal sealed class GameSession : IDisposable
+{
+    private readonly GameContent _content;
+    private readonly ManagedExtensionHost _extensions;
+    private readonly GameLog _log;
+    private readonly string? _savePath;
+    private CampaignExtensionSession? _extensionSession;
+    private SessionHandle? _handle;
+    private OxceSaveDocument? _source;
+    private ScreenApp? _app;
+    private LegacyLoopState? _state;
+    private bool _closed;
+
+    private GameSession(GameContent content, ManagedExtensionHost extensions, GameLog log, string? savePath)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(extensions);
+        ArgumentNullException.ThrowIfNull(log);
+        (_content, _extensions, _log, _savePath) = (content, extensions, log, savePath);
+    }
+
+    public CampaignState Campaign { get; private set; } = null!;
+
+    public CampaignSession Host { get; private set; } = null!;
+
+    public GeoscapeClient Client { get; private set; } = null!;
+
+    /// <summary>A new campaign of the content with the user options, as the reference's new game takes them.</summary>
+    public static CampaignState CreateCampaign(GameContent content, string name, ulong seed)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var campaign = CampaignFactory.Create(
+            content.Content,
+            new NewCampaignRequest(new CampaignId(Guid.NewGuid()), name, content.MasterId, content.ActiveMods, CampaignDifficulty.Beginner)
+            { Options = CampaignOptions.FromUserOptions(content.Options) },
+            new SplitMix64RandomSource(seed),
+            SystemCampaignClock.Instance);
+        campaign.BattleTerrainFiles = content.BattleFiles;
+        campaign.UserOptions = content.Options;
+        return campaign;
+    }
+
+    /// <summary>Opens a campaign that has no file yet.</summary>
+    /// <param name="savePath">The file every save goes to; null for a campaign that cannot be saved.</param>
+    public static GameSession Open(GameContent content, ManagedExtensionHost extensions, GameLog log, CampaignState campaign, string? savePath)
+    {
+        ArgumentNullException.ThrowIfNull(campaign);
+        var session = new GameSession(content, extensions, log, savePath);
+        return session.Start(() => session.Attach(campaign, null));
+    }
+
+    /// <summary>Opens the campaign of the file, which every save then replaces.</summary>
+    public static GameSession Load(GameContent content, ManagedExtensionHost extensions, GameLog log, string savePath)
+    {
+        ArgumentNullException.ThrowIfNull(savePath);
+        var session = new GameSession(content, extensions, log, savePath);
+        return session.Start(session.LoadNow);
+    }
+
+    /// <summary>Game::setState with the geoscape: the campaign's client becomes the application's only state and the application pumps the session.</summary>
+    /// <param name="wrap">What stands between the application and the client, for an unattended run.</param>
+    public void Show(ScreenApp app, Func<IIndexedLoopClient, IIndexedLoopClient>? wrap = null)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _app = app;
+        // LoadGameState takes the geoscape's base and calls resetDisplay(false); a new game keeps the base GoToMainMenuState::init and
+        // MainMenuState set by updateScale with the geoscape's scale. The base is the same.
+        app.Display.UpdateGeoscapeScale(change: true);
+        app.Display.ResetDisplay();
+        _state = new LegacyLoopState(app.Context, wrap?.Invoke(Client) ?? Client);
+        app.Compositor.SetState(_state);
+        app.HostStep = Step;
+    }
+
+    /// <summary>
+    /// One fixed step of the application's loop: the host session's clock, dogfights and finished runs. A state above the
+    /// geoscape, whose client does not tick then, is reported as its cover first, so time stands still behind a menu.
+    /// </summary>
+    private void Step(TimeSpan interval)
+    {
+        if (_state!.Covered) Client.Cover();
+        Host.HostLoopRunning = true;
+        Host.Pump(interval);
+    }
+
+    /// <summary>
+    /// The exit: an AI turn still on its worker finishes first (ADR 0043), a battle whose outcome is recorded is debriefed, the
+    /// campaign is saved when it has a file, and the session is closed. The line to report, or null.
+    /// </summary>
+    public string? SaveAndClose()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        try
+        {
+            // The exit with a battle whose outcome is recorded: the debriefing runs before the save (a refusal writes none). Nothing to finish is no refusal.
+            return HostSaveGuard.Close(Host, _savePath is null ? null : () => Save(_savePath), () => HostSaveGuard.FinishPendingBattle(Campaign));
+        }
+        finally
+        {
+            Dispose();
+        }
+    }
+
+    /// <summary>Closes the session without a save. Its state stays on the stack, which the application empties or replaces.</summary>
+    public void Dispose()
+    {
+        if (_closed) return;
+        _closed = true;
+        if (_app is not null) _app.HostStep = null;
+        // The worker holds the extension session's lock: wait for it before disposing.
+        Host?.WaitForRun();
+        _handle?.Dispose();
+        _extensionSession?.Dispose();
+    }
+
+    private GameSession Start(Func<CampaignUiSession> open)
+    {
+        try
+        {
+            var setup = CampaignComposition.CreateSetup(open(), _content);
+            Client = new GeoscapeClient(_savePath is null ? setup : setup with
+            {
+                Save = () => Save(_savePath),
+                // MonthlyReportState's SaveGameState: the ironman save replaces the campaign's save; the autosave writes
+                // _autogeo_.asav beside it.
+                SaveRequested = kind =>
+                {
+                    // BattlescapeState::init on turn 1: the ironman save, else the battle autosave when the option is on.
+                    if (BattleSavePolicy.PathFor(kind, Campaign.Identity.Ironman, Campaign.Options.Autosave, _savePath) is { } target) Save(target);
+                },
+                // Refused while the AI's turn runs (ADR 0043), as the save is.
+                Load = () => HostSaveGuard.Load(Host, LoadNow),
+            });
+            return this;
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    // Refused while the AI's turn runs (ADR 0043); the geoscape shows the message as its status.
+    private void Save(string path) => HostSaveGuard.Save(Host, () =>
+    {
+        // D2: a pending acknowledgement with gameplay effects cannot be saved; the geoscape shows why.
+        if (Campaign.CaptureForSave(out var refusal) is not { } snapshot)
+            throw new InvalidOperationException($"The campaign was not saved: {refusal}");
+        // SavedGame keeps where the globe looked.
+        var view = Client.CurrentView;
+        var options = new OxceSaveWriteOptions { GlobeView = new(view.Longitude, view.Latitude, view.Zoom) };
+        if (_source is null) OxceSaveAdapter.WriteNewCampaignAtomic(path, snapshot, options);
+        else OxceSaveAdapter.RewriteLoadedCampaignAtomic(path, snapshot, _source, options);
+    });
+
+    private CampaignUiSession LoadNow()
+    {
+        var diagnostics = new DiagnosticCollector();
+        var restored = OxceSaveAdapter.LoadFile(_savePath!, _content.Content, new SplitMix64RandomSource(0),
+            new(_content.MasterId, _content.ActiveMods.ToHashSet(StringComparer.Ordinal), Diagnostics: diagnostics)
+            {
+                BattleTerrainFiles = _content.BattleFiles,
+                UserOptions = _content.Options,
+            });
+        CampaignSdlCommand.PrintWarnings(diagnostics, _log);
+        var view = restored.Source.GlobeView;
+        return Attach(restored.Campaign, restored.Source) with { GlobeView = new GlobeViewState(view.Longitude, view.Latitude, view.Zoom) };
+    }
+
+    // The local player's handle: every command and query of the clients goes through the host session.
+    private CampaignUiSession Attach(CampaignState campaign, OxceSaveDocument? source)
+    {
+        // Attached before the swap, so a failure leaves the running campaign and its session intact.
+        var attached = _extensions.AttachCampaign(campaign, campaign);
+        _extensionSession?.Dispose();
+        _extensionSession = attached;
+        (Campaign, _source) = (campaign, source);
+        _handle?.Dispose();
+        // The AI's turn runs on a worker thread, so the window keeps drawing (ADR 0043).
+        var host = new CampaignSession(attached, attached) { Scheduler = new ThreadSessionScheduler() };
+        var local = CampaignComposition.AttachLocal(host, campaign);
+        // The window's frame loop is the only thread that pumps the session and submits commands (audit UI7).
+        host.BindFrameThread();
+        (_handle, Host) = (local.Handle, host);
+        return local.Ui;
+    }
+}

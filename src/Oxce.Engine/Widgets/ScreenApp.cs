@@ -2,6 +2,7 @@ using System.Globalization;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine.Input;
+using Oxce.Engine.Timing;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Engine.Widgets;
@@ -38,11 +39,14 @@ public readonly record struct ScreenWindowMode(
 /// its clock (Timer.cpp's <c>slowTick</c> on the host's ticks), the live interface options and the language, the
 /// <see cref="Display"/> from the user options and the <see cref="ScreenCompositor"/>. The host polls its events into
 /// <see cref="HandleInput"/> (and <see cref="FlushInput"/> after the poll) between the app's <see cref="BeginCycle"/> and
-/// the compositor's <c>Think</c>, which it skips while <see cref="RunningState"/> is paused, draws the compositor's frame
+/// <see cref="Think"/>, which it skips while <see cref="RunningState"/> is paused, draws the compositor's frame
 /// at <see cref="Placement"/> and maps the mouse by <see cref="ToLogical"/>.
 /// </summary>
 public sealed partial class ScreenApp
 {
+    /// <summary>The step the host session and the 640x400 clients advance by.</summary>
+    public static readonly TimeSpan FixedStep = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+
     /// <summary>SDLK_RETURN, the same in SDL 1.2 and SDL3.</summary>
     public const uint ReturnKey = 0x0000000d;
 
@@ -54,6 +58,8 @@ public sealed partial class ScreenApp
     private int _windowedWidth;
     private int _windowedHeight;
     private uint _timeOfLastFrame;
+    private readonly FixedStepScheduler _scheduler = new(FixedStep, maximumCatchUpSteps: 8);
+    private uint? _timeOfLastThink;
 
     /// <summary>
     /// The app's composition with the language read from the content's files for the system's locale
@@ -120,6 +126,38 @@ public sealed partial class ScreenApp
         Context.Language = language;
         Options = Options.With("language", language.Id);
     }
+
+    /// <summary>
+    /// The application's fixed step (ADR 0054): the open campaign's host session is pumped here, whatever state is on top,
+    /// before the legacy client ticks, so a client sees each step before the next one runs. Absent without a campaign.
+    /// </summary>
+    public Action<TimeSpan>? HostStep { get; set; }
+
+    /// <summary>The fixed steps run so far.</summary>
+    public int Steps { get; private set; }
+
+    /// <summary>
+    /// Game::run's logic step, on every pass of the loop. First the fixed steps the passed time gives, at most eight, the rest
+    /// dropped (the first pass starts the count): each runs <see cref="HostStep"/> and then ticks the top when it is a
+    /// <see cref="LegacyLoopState"/>; <c>Timer::gameSlowSpeed</c> slows them as it does the reference's timers. Then the top
+    /// state thinks.
+    /// </summary>
+    public void Think()
+    {
+        var now = _ticks();
+        var passed = unchecked(now - (_timeOfLastThink ?? now));
+        _timeOfLastThink = now;
+        _scheduler.AdvanceBy(TimeSpan.FromTicks(passed * TimeSpan.TicksPerMillisecond / Clock.GameSlowSpeed), interval =>
+        {
+            Steps++;
+            HostStep?.Invoke(interval);
+            (Compositor.Top as LegacyLoopState)?.Tick(interval);
+        });
+        Compositor.Think();
+    }
+
+    /// <summary>The window's size now, which the host sets: a resize event of another size is late (<see cref="HandleInput"/>).</summary>
+    public Func<(int Width, int Height)>? WindowSize { get; set; }
 
     /// <summary>The window the host opens, or changes to after <see cref="ScreenHostRequest.WindowModeChanged"/>.</summary>
     public ScreenWindowMode WindowMode

@@ -12,7 +12,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | Project | Files | References |
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
-| [Oxce.App](#oxceapp) | 10 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
+| [Oxce.App](#oxceapp) | 11 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 19 | - |
 | [Oxce.Engine](#oxceengine) | 82 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
@@ -20,14 +20,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Formats](#oxceformats) | 36 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
-| [Oxce.Platform.Sdl](#oxceplatformsdl) | 12 | Core, Engine, Rendering |
+| [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 8 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 147 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 148 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -61,7 +61,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.App
 
-`src/Oxce.App` - 10 files. No public API; top-level types:
+`src/Oxce.App` - 11 files. No public API; top-level types:
 
 - `AppUserFolder` (internal class) [AppUserFolder.cs](../src/Oxce.App/AppUserFolder.cs) - The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.
 - `LocalCampaignSession` (internal record) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - The local player's side of a hosted campaign: the host session, the player's handle and what the clients read and command through it.
@@ -70,10 +70,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `CampaignUiAssets` (internal record) [CampaignUiAssets.cs](../src/Oxce.App/CampaignUiAssets.cs) - What the 640x400 screens draw text with until their branches rebuild them on the layer (Phase 8 plan, "Hand-off"): the small font and the...
 - `GameArguments` (internal record) [GameCommandLine.cs](../src/Oxce.App/GameCommandLine.cs) - What the game's command line asks for (`Options::loadArgs`); an argument given twice counts at its last place.
 - `GameCommandLine` (internal class) [GameCommandLine.cs](../src/Oxce.App/GameCommandLine.cs) - The reference's command line (`Options.cpp:711-854`); the port's own commands are `Program`'s.
+- `GameContent` (internal record) [GameContent.cs](../src/Oxce.App/GameContent.cs) - The loaded game without a campaign: what stays while campaigns are opened and closed, until a restart loads other mods.
 - `GameLog` (internal class) [GameLog.cs](../src/Oxce.App/GameLog.cs) - `openxcom.log` (`Logger.h`, `CrossPlatform::log`): the logging provider of the app (ADR 0009, ADR 0054).
+- `GameSession` (internal class) [GameSession.cs](../src/Oxce.App/GameSession.cs) - The open campaign (the reference's `Game::_save`): the campaign, the host session with the local player's handle, the extensions attached...
 - `GameStart` (internal class) [GameStart.cs](../src/Oxce.App/GameStart.cs) - The game's start up to its first screen (`Options::init`, `Options.cpp:883-933`): the folders, the options with the command line's values...
 - `GameVersion` (internal class) [GameVersion.cs](../src/Oxce.App/GameVersion.cs) - The port's version and the reference engine's whose mods it loads (`version.h`).
-- `HostPumpedLoopClient` (internal class) [HostPumpedLoopClient.cs](../src/Oxce.App/HostPumpedLoopClient.cs) - The host loop of a session (ADR 0037 rule 5): pumps the session's clock and dogfight timer once per frame, then ticks the client.
 
 ## Oxce.Core
 
@@ -262,8 +263,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `FixedStepAdvanceResult` (record struct) [FixedStepScheduler.cs](../src/Oxce.Engine/Timing/FixedStepScheduler.cs)
 - `FixedStepScheduler` (class) [FixedStepScheduler.cs](../src/Oxce.Engine/Timing/FixedStepScheduler.cs)
-- `IMonotonicClock` (interface) [IMonotonicClock.cs](../src/Oxce.Engine/Timing/IMonotonicClock.cs)
-- `StopwatchMonotonicClock` (class) [IMonotonicClock.cs](../src/Oxce.Engine/Timing/IMonotonicClock.cs)
 
 ### `Oxce.Engine.Widgets`
 
@@ -287,6 +286,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `KeyBindings` (class) [KeyBindings.cs](../src/Oxce.Engine/Widgets/KeyBindings.cs) - ADR 0051's action map: every key option of the user options (`keyOk`, `keyCancel`, `keyBattleEndTurn` …) as the SDL3 key code the host's...
 - `LayerScreenClient` (class) [LayerScreenClient.cs](../src/Oxce.Engine/Widgets/LayerScreenClient.cs) - ADR 0049's transition inside a stack of 640x400 clients (`ScreenNavigator`): an `IIndexedLoopClient` hosting a `ScreenCompositor` of its...
 - `LegacyClientState` (class) [LayerScreenClient.cs](../src/Oxce.Engine/Widgets/LayerScreenClient.cs) - A legacy client below a `LayerScreenClient`: its frame and palette as the compositor's legacy screen.
+- `LegacyLoopState` (class) [LegacyLoopState.cs](../src/Oxce.Engine/Widgets/LegacyLoopState.cs) - ADR 0054's active legacy state: a 640x400 client (the geoscape with its own `ScreenNavigator`) as one state of the application's stack.
 - `LegacyScreenState` (class) [LegacyScreenState.cs](../src/Oxce.Engine/Widgets/LegacyScreenState.cs) - ADR 0049's transition: a 640x400 battlescape, geoscape or logistics screen kept until its branch rebuilds it on the layer.
 - `NumberText` (class) [NumberText.cs](../src/Oxce.Engine/Widgets/NumberText.cs) - The reference's `NumberText` (NumberText.cpp): an unsigned number in built-in 3x5 digits, optionally with a shaded border, offset to the...
 - `ProgressBar` (class) [ProgressBar.cs](../src/Oxce.Engine/Widgets/ProgressBar.cs) - The reference's `ProgressBar` (ProgressBar.cpp): a border around a transparent inside filled from the left by its value as a percentage o...
@@ -1444,19 +1444,18 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Platform.Sdl
 
-`src/Oxce.Platform.Sdl` - 12 files.
+`src/Oxce.Platform.Sdl` - 11 files.
 
 ### `Oxce.Platform.Sdl`
 
 - `AssemblyMarker` (class) [AssemblyMarker.cs](../src/Oxce.Platform.Sdl/AssemblyMarker.cs) - Marks the assembly containing SDL3 window, input, audio, and presentation code.
 - `SdlAudioPlaybackDevice` (class) [SdlAudioPlaybackDevice.cs](../src/Oxce.Platform.Sdl/SdlAudioPlaybackDevice.cs)
 - `SdlException` (class) [SdlException.cs](../src/Oxce.Platform.Sdl/SdlException.cs)
-- `SdlIndexedFramePresenter` (class) [SdlIndexedFramePresenter.cs](../src/Oxce.Platform.Sdl/SdlIndexedFramePresenter.cs)
-- `SdlIndexedWindowHost` (class) [SdlIndexedWindowHost.cs](../src/Oxce.Platform.Sdl/SdlIndexedWindowHost.cs)
+- `SdlIndexedFramePresenter` (class) [SdlIndexedFramePresenter.cs](../src/Oxce.Platform.Sdl/SdlIndexedFramePresenter.cs) - Shows one frame in the game's own host, without the game's content: a screen as large as the frame.
 - `SdlRunDiagnostics` (record) [SdlRunDiagnostics.cs](../src/Oxce.Platform.Sdl/SdlRunDiagnostics.cs)
 - `SdlRuntimeInfo` (class) [SdlRuntimeInfo.cs](../src/Oxce.Platform.Sdl/SdlRuntimeInfo.cs)
 - `SdlScreenHost` (class) [SdlScreenHost.cs](../src/Oxce.Platform.Sdl/SdlScreenHost.cs) - The SDL host of a `ScreenApp`: Game::run's loop and Screen::flip with SDL3.
-- `SdlWindowOptions` (record) [SdlWindowOptions.cs](../src/Oxce.Platform.Sdl/SdlWindowOptions.cs)
+- `SdlWindowOptions` (record) [SdlWindowOptions.cs](../src/Oxce.Platform.Sdl/SdlWindowOptions.cs) - What `SdlScreenHost` gives its window; its size, mode and position are the user options' (`ScreenApp.WindowMode`).
 
 ## Oxce.Rendering
 
@@ -2108,7 +2107,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 147 files.
+`tests/Oxce.UnitTests` - 148 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2128,13 +2127,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>146 test classes</summary>
+<details><summary>147 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
 - `GameLogTests` ([GameLogTests.cs](../tests/Oxce.UnitTests/App/GameLogTests.cs))
+- `GameSessionTests` ([GameSessionTests.cs](../tests/Oxce.UnitTests/App/GameSessionTests.cs))
 - `GameStartTests` ([GameStartTests.cs](../tests/Oxce.UnitTests/App/GameStartTests.cs))
-- `HostPumpedLoopClientTests` ([HostPumpedLoopClientTests.cs](../tests/Oxce.UnitTests/App/HostPumpedLoopClientTests.cs))
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
 - `SessionDataContractTests` ([SessionDataContractTests.cs](../tests/Oxce.UnitTests/Architecture/SessionDataContractTests.cs))
@@ -2154,6 +2153,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GlobeViewTests` ([GlobeViewTests.cs](../tests/Oxce.UnitTests/Engine/GlobeViewTests.cs))
 - `InputAudioTests` ([InputAudioTests.cs](../tests/Oxce.UnitTests/Engine/InputAudioTests.cs))
 - `LayerScreenClientTests` ([LayerScreenClientTests.cs](../tests/Oxce.UnitTests/Engine/LayerScreenClientTests.cs))
+- `LegacyLoopStateTests` ([LegacyLoopStateTests.cs](../tests/Oxce.UnitTests/Engine/LegacyLoopStateTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
 - `PortStringsTests` ([PortStringsTests.cs](../tests/Oxce.UnitTests/Engine/PortStringsTests.cs))
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
@@ -2486,6 +2486,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TypedRuleReplayFixtureTests.ProbeRule` (private record) [TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)
 - `VirtualFileCatalogFixtureTests.FixtureRow` (private record) [VirtualFileCatalogFixtureTests.cs](../tests/Oxce.CompatibilityTests/VirtualFileCatalogFixtureTests.cs)
 - `UserFolderResolverTests.FakeFileSystem` (private class) [UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs)
+- `LegacyLoopStateTests.Recorder` (private class) [LegacyLoopStateTests.cs](../tests/Oxce.UnitTests/Engine/LegacyLoopStateTests.cs)
 - `ScriptedLoopClientTests.Recorder` (private class) [ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs)
 - `CampaignSessionRunTests.Recorder` (private class) [CampaignSessionRunTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionRunTests.cs)
 - `CampaignSessionTests.Recorder` (private class) [CampaignSessionTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionTests.cs)

@@ -30,7 +30,7 @@ public sealed class LayerScreenClient : IIndexedLoopClient
         ArgumentNullException.ThrowIfNull(state);
         Compositor = new ScreenCompositor(context)
         {
-            // The legacy host shows the system pointer: the game cursor would be a second one.
+            // The application's compositor draws the game cursor over the legacy frame: this one would be a second.
             MouseActive = false,
         };
         if (below is not null) Compositor.Push(new LegacyClientState(context, below));
@@ -218,11 +218,5 @@ public sealed class LegacyClientState(ScreenContext context, IIndexedLoopClient 
 
     public override IndexedPalette LegacyPalette => Client.Palette;
 
-    public override void DrawLegacy(IndexedSurface frame)
-    {
-        ArgumentNullException.ThrowIfNull(frame);
-        var source = Client.Frame;
-        if (source.Width == frame.Width && source.Height == frame.Height) source.Pixels.CopyTo(frame.Pixels);
-        else frame.Blit(source, 0, 0, transparent: false);
-    }
+    public override void DrawLegacy(IndexedSurface frame) => CopyFrame(Client, frame);
 }

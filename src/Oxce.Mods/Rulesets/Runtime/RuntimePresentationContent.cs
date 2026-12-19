@@ -44,6 +44,9 @@ public sealed class RuntimePresentationContent
         RefusedRules = context.RefusedRules;
     }
 
+    /// <summary>The content of no mod and no file: what a screen that draws with nothing of the game's is shown with.</summary>
+    public static RuntimePresentationContent Empty { get; } = new(PresentationRuleCatalog.Empty(), files: null);
+
     private readonly VirtualFileCatalog? _files;
     private readonly Lazy<FrozenDictionary<string, RuntimeFont>> _fonts;
     private readonly Func<string, RuntimeImage?> _surfaces;

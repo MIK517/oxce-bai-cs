@@ -28,6 +28,25 @@ own windows are, so time stands still behind the pause menu. The host session is
 by the geoscape. `--campaign-sdl` and its smoke run stay as developer commands on the same composition, and
 `SdlIndexedWindowHost` goes when nothing uses it.
 
+**The game on the application's stack** (settled by S3).
+
+- *Events, not actions.* The legacy clients read the host's events, so the application hands them on as they came, with the
+  pointer in the 640x400 frame. SDL3 sends a key and its text as two events where SDL 1.2 has one: the text of a key that
+  changed the top state is dropped, so it is not typed into the state the key opened.
+  When the geoscape is the top again it takes the Shift and Ctrl held then, whose events the other state had.
+- *One fixed step.* The application runs the sixtieth-of-a-second step the old host ran, at most eight in a pass. Each step
+  pumps the host session and then ticks the legacy client, so the client sees every step of the session before the next.
+  `Timer::gameSlowSpeed` (Alt+F8 in debug mode) slows it, as it slows the reference's timers.
+- *The palette.* The legacy client's palette is the screen's while its state is on top. The game's cursor takes the four
+  shades of that palette nearest to the geoscape cursor's.
+- *A late resize.* A resize event whose size is no longer the window's is dropped. SDL3 changes the window before its events are
+  read, so the desktop's size would be saved as the window's after leaving fullscreen.
+- *`Options::save` at the exit* follows a normal end only, not a crash. It writes the loaded options with the changes made in the
+  game, the mods' recommended and fixed values among them, as in the reference.
+- *The window.* The icon is the layered files' `openxcom.png` on every system, where the reference uses its executable's own icon
+  on Windows; the port's executable has none. Without the file the system's icon stays. The caption is the port's name and
+  version.
+
 **The start screen needs no content.** `StartState` draws with a font and a palette of its own, loads the content on a
 worker thread and shows the loader's stages and, after a failure, its diagnostics; a key then quits, as in the
 reference. Until the content is published the application has no rules, interface or language, so the context's

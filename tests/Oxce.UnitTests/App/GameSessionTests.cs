@@ -1,0 +1,355 @@
+using System.Reflection;
+using System.Text;
+using Oxce.Core.Diagnostics;
+using Oxce.Core.Options;
+using Oxce.Core.Random;
+using Oxce.Engine.Geoscape;
+using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
+using Oxce.Extensions;
+using Oxce.FixtureSupport;
+using Oxce.Formats.Yaml;
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
+using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Rendering;
+using Oxce.TestSupport;
+using Oxce.UnitTests.Gameplay;
+using Oxce.UnitTests.Mods;
+using Xunit;
+
+namespace Oxce.UnitTests.App;
+
+/// <summary>The campaign the application opens, pumps and closes, and the application over the loaded content (Phase 8 branch 2 S3).</summary>
+public sealed class GameSessionTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("oxce-session-").FullName;
+    private readonly ManagedExtensionHost _extensions;
+    private readonly GameLog _log = new();
+    private readonly GameContent _content = Content();
+    private uint _now;
+
+    public GameSessionTests() => _extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "extensions"), new DiagnosticCollector());
+
+    private string SavePath => Path.Combine(_root, "game.sav");
+
+    public void Dispose()
+    {
+        _extensions.Dispose();
+        _log.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void TheApplicationPumpsTheSessionAndTimeStandsStillBehindAMenu()
+    {
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        session.Show(app);
+        Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(app.Compositor.States)).Client);
+        // Screen::updateScale with the geoscape's scale.
+        Assert.Equal((320, 200), (app.Context.BaseWidth, app.Context.BaseHeight));
+        Pass(app, 0);
+        Assert.False(session.Host.HostLoopRunning);
+        var start = Time(session);
+        Run(app);
+        Assert.True(session.Host.HostLoopRunning);
+        var running = Time(session);
+        Assert.NotEqual(start, running);
+
+        app.Compositor.Push(new Menu(app.Context));
+        Run(app);
+        Assert.Equal(running, Time(session));
+        Assert.False(session.Client.Time.TimeCanRun);
+        app.Compositor.Pop();
+        Run(app);
+        Assert.NotEqual(running, Time(session));
+    }
+
+    [Fact]
+    public void TheCoverIsReportedBeforeTheFirstStepUnderAMenu()
+    {
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        session.Show(app);
+        Pass(app, 0);
+        var moved = 0;
+        for (var round = 0; round < 60; round++)
+        {
+            // The first step tells the host that the menu is gone, the others run its clock.
+            var before = Time(session);
+            Pass(app, 100);
+            var running = Time(session);
+            if (running != before) moved++;
+            app.Compositor.Push(new Menu(app.Context));
+            Pass(app, 100);
+            Assert.Equal(running, Time(session));
+            app.Compositor.Pop();
+        }
+        Assert.NotEqual(0, moved);
+    }
+
+    [Fact]
+    public void TheBaseResolutionIsTheGeoscapeScales()
+    {
+        var content = _content with { Options = _content.Options.With("geoscapeScale", "2").With("battlescapeScale", "1") };
+        var app = content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(content, _extensions, _log, Placed(), SavePath);
+        session.Show(app);
+        Assert.Equal((640, 400), (app.Context.BaseWidth, app.Context.BaseHeight));
+    }
+
+    [Theory]
+    [InlineData(false, true, "_autogeo_.asav")]
+    [InlineData(false, false, null)]
+    [InlineData(true, false, "game.sav")]
+    public void TheMonthlyReportsOkWritesTheAutosaveOrTheIronmanSave(bool ironman, bool autosave, string? file)
+    {
+        var snapshot = Placed().Capture();
+        snapshot = snapshot with
+        {
+            Time = new CampaignTime(1, 31, 1, 1999, 23, 59, 55),
+            Identity = snapshot.Identity with { Ironman = ironman },
+            Options = snapshot.Options with { Autosave = autosave },
+            // A month the council does not end the game for, which asks for no autosave.
+            ResearchScores = [.. snapshot.ResearchScores.Select(static _ => 1000)],
+        };
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, CampaignState.Restore(snapshot, _content.Content, new SplitMix64RandomSource(5)), SavePath);
+        session.Show(app);
+        Pass(app, 0);
+        Run(app);
+        Assert.NotEmpty(session.Client.Popups);
+        for (var windows = 0; session.Client.Popups.Count != 0 && windows < 20; windows++) app.HandleInput(Key(13));
+        Assert.Empty(Directory.GetFiles(_root));
+        Run(app);
+        Assert.Equal("", session.Client.Status);
+        Assert.Equal(file is null ? [] : [file], Directory.GetFiles(_root).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void ABattleWhoseOutcomeIsRecordedIsDebriefedBeforeTheSaveAtTheExit()
+    {
+        var campaign = Placed();
+        var session = GameSession.Open(_content, _extensions, _log, campaign, SavePath);
+        var battles = campaign.GetQuery<IBattleOutcomeQuery>()!;
+        var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = _content.Content.RuntimeRules };
+        battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
+        typeof(BattleState).GetProperty(nameof(BattleState.PendingOutcome), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(battle, new BattleOutcome(false, false, 1));
+        // The save alone refuses a campaign with a pending outcome.
+        Assert.NotNull(campaign.QuerySaveRefusal());
+        Assert.Null(session.SaveAndClose());
+        Assert.Null(campaign.Capture().Battle);
+        Assert.True(File.Exists(SavePath));
+    }
+
+    [Fact]
+    public void TheSessionRunsTheAiOnAThreadAndIsPumpedByTheWindowsThreadAlsoAfterALoad()
+    {
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        session.Show(app);
+        Pass(app, 0);
+        Check(session.Host);
+        var first = session.Host;
+        app.HandleInput(Key(0x4000003E)); // F5
+        app.HandleInput(Key(0x40000042)); // F9
+        app.HandleInput(Key(13));
+        Assert.NotSame(first, session.Host);
+        Check(session.Host);
+
+        static void Check(CampaignSession host)
+        {
+            Assert.IsType<ThreadSessionScheduler>(host.Scheduler);
+            Exception? thrown = null;
+            var other = new Thread(() => thrown = Record.Exception(() => host.Pump(ScreenApp.FixedStep)));
+            other.Start();
+            other.Join();
+            Assert.IsType<InvalidOperationException>(thrown);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOptionsAndTheCampaignAreSavedAtTheEndOfTheGameButNotAfterACrash(bool crash)
+    {
+        var user = AppUserFolder.Resolve(Path.Combine(_root, "user"))!;
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        session.Show(app);
+        var code = CampaignSdlCommand.Play(app, session, user, _log, () =>
+        {
+            app.HandleInput(Key('g', InputKeyModifiers.LeftControl));
+            return crash ? throw new InvalidOperationException("broken") : 7;
+        });
+        Assert.Equal(crash ? 3 : 7, code);
+        Assert.Equal((!crash, !crash), (File.Exists(user.OptionsFilePath), File.Exists(SavePath)));
+        if (!crash) Assert.True(new FileUserOptionsStore(user.OptionsFilePath).Read().Options.GetBool("captureMouse"));
+        Assert.Equal(crash ? 1 : 0, Directory.GetFiles(user.Folder, "crash-*.log").Length);
+    }
+
+    [Fact]
+    public void ASessionSavedAndClosedIsOpenedAgainFromItsFileInTheSameApplication()
+    {
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        session.Show(app);
+        Pass(app, 0);
+        Run(app);
+        session.Client.View.Center(1.25, 0.5);
+        app.HandleInput(Key(27));
+        Assert.Empty(app.Compositor.States);
+        var saved = Time(session);
+        Assert.Null(session.SaveAndClose());
+        Assert.Null(app.HostStep);
+        Assert.Throws<ObjectDisposedException>(() => session.Show(app));
+        Assert.Throws<ObjectDisposedException>(() => session.SaveAndClose());
+
+        using var again = GameSession.Load(_content, _extensions, _log, SavePath);
+        Assert.Equal(saved, Time(again));
+        Assert.Equal((1.25, 0.5), (Math.Round(again.Client.CurrentView.Longitude, 6), Math.Round(again.Client.CurrentView.Latitude, 6)));
+        again.Show(app);
+        Pass(app, 0);
+        Run(app);
+        Assert.NotEqual(saved, Time(again));
+    }
+
+    [Fact]
+    public void AQuickLoadReplacesTheCampaignAndTheApplicationPumpsTheLoadedOne()
+    {
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), SavePath);
+        session.Show(app);
+        Pass(app, 0);
+        app.HandleInput(Key(0x4000003E)); // F5
+        Assert.True(File.Exists(SavePath));
+        var (campaign, host, saved) = (session.Campaign, session.Host, Time(session));
+        Run(app);
+        app.HandleInput(Key(0x40000042)); // F9
+        app.HandleInput(Key(13));
+        Assert.NotSame(campaign, session.Campaign);
+        Assert.NotSame(host, session.Host);
+        Assert.Equal(saved, Time(session));
+        var left = campaign.QueryOverview().Time;
+        Run(app);
+        Assert.NotEqual(saved, Time(session));
+        Assert.Equal(left, campaign.QueryOverview().Time);
+    }
+
+    [Fact]
+    public void ACampaignWithoutAFileIsClosedWithoutASave()
+    {
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), savePath: null);
+        Assert.Null(session.SaveAndClose());
+        Assert.Empty(Directory.GetFiles(_root));
+        Assert.ThrowsAny<IOException>(() => GameSession.Load(_content, _extensions, _log, SavePath));
+    }
+
+    [Fact]
+    public void TheApplicationTakesTheLoadedLanguageAndLogsAKeyItCannotBindOnce()
+    {
+        var log = new DiagnosticCollector();
+        var content = _content with { Options = _content.Options.With("keyCancel", "160"), LanguageWarnings = CampaignComposition.CreateLanguageWarnings(log) };
+        var app = content.CreateApp(() => _now, log);
+        Assert.Same(content.Assets.Language, app.Context.Language);
+        Assert.Contains("keyCancel", Assert.Single(app.KeyWarnings), StringComparison.Ordinal);
+        Assert.Equal(KeyBindings.UntranslatedCode, Assert.Single(log.Snapshot()).Code);
+        app.ApplyOptions(app.Options.With("debugUi", "true"));
+        Assert.Same(content.Assets.Language, app.Context.Language);
+        // Another language option is loaded, with the same warnings object.
+        app.ApplyOptions(app.Options.With("wordwrap", "1"));
+        Assert.NotSame(content.Assets.Language, app.Context.Language);
+        Assert.Single(log.Snapshot());
+        app.Context.Language!.GetString("STR_NOT_THERE");
+        Assert.Single(log.Snapshot(), static e => e.Message.Contains("STR_NOT_THERE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnOptionThatIsNotPortedEndsTheCommandWithItsReasonInTheLog()
+    {
+        var path = Path.Combine(_root, GameLog.FileName);
+        _log.Open(path, GameLog.MinimumLevel(false));
+        Assert.Null(CampaignSdlCommand.CreateApp(_content with { Options = _content.Options.With("keyboardMode", "2") }, _log));
+        _log.Dispose();
+        Assert.Contains("keyboardMode", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheOptionsChangedFromInsideTheGameAreSavedAtTheExitWithTheModListKept()
+    {
+        var path = Path.Combine(_root, "options.cfg");
+        var store = new FileUserOptionsStore(path);
+        store.Save(UserOptions.Defaults, [new UserModEntry("xcom1", true)]);
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        app.HandleInput(Key('g', InputKeyModifiers.LeftControl));
+        app.WindowSized(800, 500);
+        GameContent.SaveOptions(app, store, _log);
+        var saved = store.Read();
+        Assert.Equal((true, "en-US"), (saved.Options.GetBool("captureMouse"), saved.Options.GetString("language")));
+        Assert.Equal(app.Options.GetInt("displayWidth"), saved.Options.GetInt("displayWidth"));
+        Assert.Equal([new UserModEntry("xcom1", true)], saved.Mods);
+
+        // A file that cannot be written is logged and nothing more: here a folder has its name.
+        _log.Open(Path.Combine(_root, GameLog.FileName), GameLog.MinimumLevel(false));
+        var blocked = Path.Combine(_root, "blocked.cfg");
+        Directory.CreateDirectory(blocked);
+        GameContent.SaveOptions(app, new FileUserOptionsStore(blocked), _log);
+        _log.Dispose();
+        Assert.Contains("Failed to save the options", File.ReadAllText(Path.Combine(_root, GameLog.FileName)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWindowsIconIsTheLayeredFilesOpenxcomPng()
+    {
+        using var fixture = new TemporaryModFixture("constants: {}");
+        Assert.True(GameContent.ReadIcon(TestFixtures.CreatePlan(fixture.Root).VirtualFiles).IsEmpty);
+        RuntimePresentationResourcesTests.Write(fixture, "openxcom.png", Encoding.ASCII.GetBytes("icon"));
+        Assert.Equal("icon"u8.ToArray(), GameContent.ReadIcon(TestFixtures.CreatePlan(fixture.Root).VirtualFiles).ToArray());
+    }
+
+    private void Pass(ScreenApp app, uint milliseconds)
+    {
+        _now += milliseconds;
+        app.BeginCycle();
+        app.FlushInput();
+        app.Think();
+    }
+
+    // Two and a half seconds of the loop.
+    private void Run(ScreenApp app)
+    {
+        for (var pass = 0; pass < 25; pass++) Pass(app, 100);
+    }
+
+    private static CampaignTime Time(GameSession session) => session.Campaign.QueryOverview().Time;
+
+    private static GameInputEvent Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
+        GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, key, modifiers);
+
+    private CampaignState Placed()
+    {
+        var campaign = GameSession.CreateCampaign(_content, "Session", 42);
+        var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
+        Assert.Empty(campaign.Execute(new PlaceStartingBase(0, "Alpha", site.Longitude, site.Latitude)).Events.OfType<CampaignActionBlocked>());
+        return campaign;
+    }
+
+    private static GameContent Content()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var warnings = CampaignComposition.CreateLanguageWarnings(new DiagnosticCollector());
+        var options = UserOptions.Defaults.With("language", "en-US");
+        return new GameContent(content, new CampaignUiAssets(IndexedInterfaceFont.Create(), content.Presentation.LoadLanguage(options, "en-US", warnings: warnings)),
+            options, TestFixtures.LogisticsModId, [TestFixtures.LogisticsModId])
+        {
+            LanguageWarnings = warnings,
+            Geoscape = new GeoscapeAssets(IndexedPalette.CreateGrayscale(), new Dictionary<int, IndexedSurface>(), new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default),
+        };
+    }
+
+    private sealed class Menu(ScreenContext context) : ScreenState(context);
+}

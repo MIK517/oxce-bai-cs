@@ -32,6 +32,16 @@ public abstract class LegacyScreenState(ScreenContext context) : ScreenState(con
         Context.CursorColor = CursorColor;
     }
 
+    /// <summary>A client's own frame into the legacy frame: the same size as it is, another one at the top left.</summary>
+    protected static void CopyFrame(IIndexedLoopClient client, IndexedSurface frame)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(frame);
+        var source = client.Frame;
+        if (source.Width == frame.Width && source.Height == frame.Height) source.Pixels.CopyTo(frame.Pixels);
+        else frame.Blit(source, 0, 0, transparent: false);
+    }
+
     /// <summary>A legacy screen draws only through the compositor's legacy frame.</summary>
     public override void Blit(IndexedSurface target) => throw new InvalidOperationException(
         "A legacy screen is drawn by the compositor's legacy frame, never into a logical frame.");

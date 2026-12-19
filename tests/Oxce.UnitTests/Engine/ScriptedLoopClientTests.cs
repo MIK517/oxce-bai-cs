@@ -38,6 +38,17 @@ public sealed class ScriptedLoopClientTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptedLoopClient(inner, [], TimeSpan.Zero));
     }
 
+    [Fact]
+    public void TheInputsGoWhereTheRunSendsThem()
+    {
+        var inner = new Recorder();
+        var sent = new List<uint>();
+        var scripted = new ScriptedLoopClient(inner, [new(TimeSpan.Zero, Key('a'))], TimeSpan.FromSeconds(1)) { Send = input => sent.Add(input.KeyCode) };
+        scripted.Tick(TimeSpan.FromMilliseconds(20));
+        Assert.Equal('a', Assert.Single(sent));
+        Assert.Equal((1, "tick"), (scripted.Replayed, Assert.Single(inner.Log)));
+    }
+
     private static GameInputEvent Key(char key) =>
         GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None);
 

@@ -48,6 +48,12 @@ public sealed class InterfaceAction
 
     public double DeltaY { get; private init; }
 
+    /// <summary>
+    /// The host's event as it came, with the pointer in the 640x400 legacy frame: only for the top
+    /// <see cref="LegacyLoopState"/>, whose client reads events instead of actions. No surface reacts to such an action.
+    /// </summary>
+    public GameInputEvent? Source { get; private init; }
+
     /// <summary>Action::getSender: the last surface that handled the action.</summary>
     public InteractiveSurface? Sender { get; internal set; }
 
@@ -94,6 +100,9 @@ public sealed class InterfaceAction
 
     /// <summary>An event no surface reacts to (Action over any other SDL event).</summary>
     public static InterfaceAction Other() => new(InterfaceActionKind.Other);
+
+    /// <summary>The action that hands <paramref name="source"/> to a legacy client.</summary>
+    internal static InterfaceAction FromEvent(in GameInputEvent source) => new(InterfaceActionKind.Other) { Source = source };
 
     /// <summary>The bit of <paramref name="button"/> in <see cref="HeldButtons"/> (<c>SDL_BUTTON</c>).</summary>
     public static uint ButtonMask(byte button) => button == 0 ? 0 : 1u << (button - 1);
