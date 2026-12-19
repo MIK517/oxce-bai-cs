@@ -1,3 +1,4 @@
+using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
 using Oxce.Mods;
 using Oxce.Mods.Discovery;
@@ -10,45 +11,53 @@ namespace Oxce.UnitTests.Mods;
 
 public sealed class ModActivationReconcilerTests
 {
-    [Fact]
-    public void ReconcilesMissingModsAndMultipleMastersWhilePreservingUserOrder()
+    /// <summary><c>Options::refreshMods</c> (<c>Options.cpp:975-1102</c>). A master is <c>m*</c> or <c>xcom*</c>; a leading minus is a mod that is off.</summary>
+    [Theory]
+    // :980-985: a missing mod leaves the list. :1032-1047: the masters are visited in ID order, so xcom1 stays and not the first of the list.
+    [InlineData("xcom1 xcom2 addon", "missing xcom2 xcom1 addon", null, "-xcom2 xcom1 addon")]
+    // :986-997, :1008-1012: a master after an add-on goes to the front with its state, each before the last (a std::map's order).
+    [InlineData("m1 m2 m3 addon", "m2 addon -m1 -m3", null, "-m3 -m1 m2 addon")]
+    [InlineData("m1 addon", "addon m1", null, "m1 addon")]
+    // :1071-1088: a new master goes to the front, a new add-on to the end, both off.
+    [InlineData("m1 m2 m3 a b c", "m2 b", null, "-m3 -m1 m2 b -a -c")]
+    // :1051-1056: with none active, the last of xcom1 and xcom2 that the list holds.
+    [InlineData("m1 xcom1 xcom2", "-m1 -xcom1 -xcom2", null, "-m1 -xcom1 xcom2")]
+    [InlineData("a1 xcom1 z9", "-z9 -xcom1", null, "-a1 -z9 xcom1")]
+    // The first listed one when neither is there, and the first by ID when the list is empty (:1078-1081), even before xcom1.
+    [InlineData("m1 m2", "-m2 -m1", null, "-m2 m1")]
+    [InlineData("m1 xcom1", "", null, "-xcom1 m1")]
+    // :1033-1036: -master switches every listed master.
+    [InlineData("m1 xcom1 addon", "xcom1 -m1 addon", "m1", "-xcom1 m1 addon")]
+    // A master that is not in the list yet is not chosen by -master: the listed xcom2 is off and comes back as the default.
+    [InlineData("xcom1 xcom2", "xcom2", "xcom1", "-xcom1 xcom2")]
+    [InlineData("xcom1 m1", "m1 -xcom1", "unknown", "-m1 xcom1")]
+    // An ID named twice counts at its first place.
+    [InlineData("m1 addon", "m1 -addon addon m1", null, "m1 -addon")]
+    public void RefreshesTheListAsTheReferenceDoes(string available, string saved, string? preferred, string expected)
     {
+        static string[] Split(string list) => list.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var catalog = ModCatalog.Create(
-            [Candidate("xcom1", isMaster: true), Candidate("xcom2", isMaster: true), Candidate("addon", master: "xcom1")], []);
-        var diagnostics = new DiagnosticCollector();
+            Split(available).Select(id => Candidate(id, isMaster: id.StartsWith('m') || id.StartsWith("xcom", StringComparison.Ordinal) || id is "a1" or "z9")), []);
 
         var state = ModActivationReconciler.Reconcile(
-            catalog,
-            [
-                new ModActivation("missing", true),
-                new ModActivation("xcom2", true),
-                new ModActivation("addon", true),
-                new ModActivation("xcom1", true),
-            ],
-            diagnostics: diagnostics);
+            catalog, Split(saved).Select(static id => new ModActivation(id.TrimStart('-'), !id.StartsWith('-'))), preferred);
 
-        Assert.Equal("xcom2", state.ActiveMasterId);
-        Assert.Equal(["xcom2", "xcom1", "addon"], state.Activations.Select(item => item.Id));
-        Assert.Equal([true, false, true], state.Activations.Select(item => item.Enabled));
-        Assert.Contains(diagnostics.Snapshot(), item => item.Code == ModDiagnosticCodes.MissingActivation);
-        Assert.Contains(diagnostics.Snapshot(), item => item.Code == ModDiagnosticCodes.MultipleActiveMasters);
+        Assert.Equal(expected, string.Join(' ', state.Activations.Select(static mod => (mod.Enabled ? "" : "-") + mod.Id)));
+        Assert.Equal(state.ActiveMasterId, Assert.Single(state.Activations, mod => mod.Enabled && catalog.Mods[mod.Id].Metadata.IsMaster).Id);
     }
 
     [Fact]
-    public void PreferredMasterOverridesPersistedFlagsAndNewModsDefaultDisabled()
+    public void RepairsAreReportedAndNoMasterAtAllIsTheReferencesError()
     {
-        var catalog = ModCatalog.Create(
-            [Candidate("xcom1", isMaster: true), Candidate("xcom2", isMaster: true), Candidate("new-addon", master: "xcom1")], []);
+        var diagnostics = new DiagnosticCollector();
+        ModActivationReconciler.Reconcile(
+            ModCatalog.Create([Candidate("xcom1", isMaster: true), Candidate("xcom2", isMaster: true)], []),
+            [new("missing", true), new("xcom1", true), new("xcom2", true)],
+            diagnostics: diagnostics);
+        Assert.Equal([ModDiagnosticCodes.MissingActivation, ModDiagnosticCodes.MultipleActiveMasters], diagnostics.Snapshot().Select(static item => item.Code));
 
-        var state = ModActivationReconciler.Reconcile(
-            catalog,
-            [new ModActivation("xcom2", true)],
-            preferredMasterId: "xcom1");
-
-        Assert.Equal("xcom1", state.ActiveMasterId);
-        Assert.Equal(
-            [new ModActivation("xcom2", false), new ModActivation("xcom1", true), new ModActivation("new-addon", false)],
-            state.Activations);
+        var error = Assert.Throws<InvalidDataException>(() => ModActivationReconciler.Reconcile(ModCatalog.Create([Candidate("addon")], []), [], diagnostics: diagnostics));
+        Assert.Equal("No X-COM installations found", error.Message);
     }
 
     [Theory]
@@ -93,16 +102,41 @@ public sealed class ModActivationReconcilerTests
         Assert.Contains(diagnostics.Snapshot(), item => item.Code == ModDiagnosticCodes.RequiredExtendedEngine);
     }
 
+    /// <summary><c>Options::updateMods</c>'s checks (<c>Options.cpp:1114-1145</c>) over <c>isModNotValid</c>, which skips masters; strict mode refuses every misfit.</summary>
+    [Theory]
+    [InlineData("xcom1", "Other", null, true, null)]
+    [InlineData("addon", "Other", null, false, DiagnosticSeverity.Error)]
+    [InlineData("addon", "", "2.0", true, DiagnosticSeverity.Warning)]
+    [InlineData("addon", "", "1.0", true, null)]
+    public void ThePlanInCompatibilityModeChecksTheAddOnsOnly(string mod, string engine, string? masterVersion, bool valid, DiagnosticSeverity? severity)
+    {
+        var master = Candidate("xcom1", isMaster: true, requiredEngine: mod == "xcom1" ? engine : "");
+        var addOn = Candidate("addon", "xcom1", requiredEngine: mod == "addon" ? engine : "", requiredMasterVersion: masterVersion);
+        var catalog = ModCatalog.Create([master, addOn], []);
+        ModLoadPlan Plan(InputValidationMode mode, DiagnosticCollector diagnostics) => ModLoadPlanner.Create(
+            catalog, [new("xcom1", true), new("addon", true)], "xcom1", new ModEngineIdentity("Extended", "8.6.1.0"), diagnostics, mode);
+
+        var diagnostics = new DiagnosticCollector();
+        var plan = Plan(InputValidationMode.Compatibility, diagnostics);
+        Assert.Equal(valid, plan.IsValid);
+        Assert.Equal(["xcom1", "addon"], plan.Groups.Select(static group => group.Mod.Metadata.Id));
+        if (severity is null) Assert.Empty(diagnostics.Snapshot());
+        else Assert.Equal(severity, Assert.Single(diagnostics.Snapshot()).Severity);
+        Assert.Equal(masterVersion == "1.0", Plan(InputValidationMode.Strict, new DiagnosticCollector()).IsValid);
+    }
+
     private static ModCandidate Candidate(
         string id,
         string master = "",
         bool isMaster = false,
-        string requiredEngine = "")
+        string requiredEngine = "",
+        string? requiredMasterVersion = null)
     {
         var metadata = Metadata(id, master, isMaster) with
         {
             RequiredExtendedEngine = requiredEngine,
             RequiredExtendedVersion = requiredEngine.Length == 0 ? string.Empty : "1.0",
+            RequiredMasterVersion = requiredMasterVersion is null ? null : ModVersion.Parse(requiredMasterVersion),
         };
         return new ModCandidate(
             metadata,

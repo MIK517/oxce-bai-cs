@@ -1,3 +1,4 @@
+using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
 using Oxce.Mods.Files;
@@ -13,32 +14,79 @@ public static class ModDiscovery
         ModDiscoveryOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modsDirectory);
+        return Scan([new ModScanLocation(modsDirectory)], diagnostics, options);
+    }
+
+    /// <summary>
+    /// Scans the locations in order as one set of mods: an ID found again is skipped, in whichever location it is, and the external resources are mapped after the last
+    /// location (<c>Options::refreshMods</c>: <c>scanModDir</c> per location, then <c>checkModsDependencies</c>).
+    /// </summary>
+    public static ModDiscoveryResult Scan(
+        IReadOnlyList<ModScanLocation> locations,
+        IDiagnosticSink? diagnostics = null,
+        ModDiscoveryOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(locations);
         diagnostics ??= NullDiagnosticSink.Instance;
         options ??= new ModDiscoveryOptions();
         options.Validate();
-        var root = Path.GetFullPath(modsDirectory);
-        if (!Directory.Exists(root))
+        var mods = new List<ModCandidate>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var rejected = 0;
+        foreach (var location in locations)
+        {
+            ScanLocation(location, ids, mods, ref rejected, diagnostics, options);
+        }
+
+        return MapExternalResources(mods, rejected, diagnostics, options);
+    }
+
+    private static void ScanLocation(
+        ModScanLocation location,
+        HashSet<string> ids,
+        List<ModCandidate> mods,
+        ref int rejected,
+        IDiagnosticSink diagnostics,
+        ModDiscoveryOptions options)
+    {
+        var compatibility = options.ValidationMode == InputValidationMode.Compatibility;
+        var leftOut = LeftOut(options);
+        var root = Path.GetFullPath(location.DirectoryPath);
+        var directoryExists = Directory.Exists(root);
+        if (!directoryExists && location.IsRequired)
         {
             throw new DirectoryNotFoundException($"Mod directory '{root}' was not found.");
         }
 
-        var archives = Directory.EnumerateFiles(root)
-            .Where(path => string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.Ordinal)
+        var files = directoryExists ? Directory.EnumerateFiles(root).Order(StringComparer.Ordinal).ToArray() : [];
+        if (location.StandardModsOnly)
+        {
+            foreach (var file in files)
+            {
+                ReportInvalidStandardMod(file, diagnostics);
+                ++rejected;
+            }
+
+            files = [];
+        }
+
+        // The ZIP of the whole folder (mods.zip) comes before the folder, whatever is in it. The reference opens every file of the folder as a ZIP, whatever its name; strict
+        // mode takes those named so.
+        var archives = files
+            .Where(path => compatibility || IsNamedZip(path))
+            .Prepend(location.ArchivePath)
+            .OfType<string>()
+            .Where(File.Exists)
             .ToArray();
-        if (archives.Length > options.MaximumArchives)
+        if (archives.Count(IsNamedZip) > options.MaximumArchives)
         {
             throw new InvalidDataException(
                 $"Mod directory '{root}' exceeds the {options.MaximumArchives}-archive limit.");
         }
 
-        var directories = Directory.EnumerateDirectories(root)
-            .Where(static path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        var mods = new List<ModCandidate>();
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        var rejected = 0;
+        var directories = directoryExists
+            ? Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal).ToArray()
+            : [];
 
         // The reference scans archives before directories, so a duplicate directory mod cannot
         // replace an already-discovered ZIP mod with the same ID.
@@ -78,8 +126,14 @@ public static class ModDiscovery
                     options.CancellationToken.ThrowIfCancellationRequested();
                     try
                     {
+                        // The reference maps the files before it reads the metadata, so a mod of one file is left out whatever its metadata is.
+                        if (compatibility && CountFiles(archive, prefix) <= 1)
+                        {
+                            throw ModLeftOutException.WithoutContent(prefix.Length == 0 ? Path.GetFileName(archivePath) : prefix);
+                        }
+
                         var candidate = ReadArchiveCandidate(archive, prefix, diagnostics, options);
-                        if (!TryAdd(candidate, ids, mods, diagnostics))
+                        if (!TryAdd(candidate, ids, mods, diagnostics, leftOut))
                         {
                             ++rejected;
                         }
@@ -90,7 +144,7 @@ public static class ModDiscovery
                         Report(
                             diagnostics,
                             ModDiagnosticCodes.InvalidMetadata,
-                            DiagnosticSeverity.Error,
+                            exception is ModMetadataRootException or ModLeftOutException ? leftOut : DiagnosticSeverity.Error,
                             $"Could not load metadata for ZIP mod '{modName}': {exception.Message}",
                             $"{archivePath}!/{(prefix.Length == 0 ? string.Empty : prefix + "/")}metadata.yml",
                             modName);
@@ -103,7 +157,7 @@ public static class ModDiscovery
                 Report(
                     diagnostics,
                     ModDiagnosticCodes.InvalidArchive,
-                    DiagnosticSeverity.Error,
+                    leftOut,
                     $"Could not load mod ZIP '{Path.GetFileName(archivePath)}': {exception.Message}",
                     archivePath,
                     Path.GetFileNameWithoutExtension(archivePath));
@@ -115,7 +169,32 @@ public static class ModDiscovery
         {
             options.CancellationToken.ThrowIfCancellationRequested();
             var fallbackId = Path.GetFileName(directory);
-            var metadataPath = FindMetadataPath(directory);
+            if (location.StandardModsOnly && !GameFolders.StandardMods.Contains(fallbackId))
+            {
+                ReportInvalidStandardMod(directory, diagnostics);
+                ++rejected;
+                continue;
+            }
+
+            string? metadataPath;
+            try
+            {
+                metadataPath = FindMetadataPath(directory);
+            }
+            catch (Exception exception) when (IsDiscoveryFailure(exception))
+            {
+                // A link to a folder that is gone, or a folder the player may not read.
+                Report(
+                    diagnostics,
+                    ModDiagnosticCodes.MissingMetadata,
+                    leftOut,
+                    $"Could not read mod directory '{fallbackId}': {exception.Message}",
+                    directory,
+                    fallbackId);
+                ++rejected;
+                continue;
+            }
+
             if (metadataPath is null)
             {
                 Report(
@@ -129,19 +208,30 @@ public static class ModDiscovery
                 continue;
             }
 
+            var readingMetadata = false;
             try
             {
+                // mapPlainDir maps a folder of more than one file only, subfolders included.
+                var layerScan = WithCancellation(options.LayerScan, options.CancellationToken);
+                if (compatibility && !VirtualFileLayer.EnumerateFiles(directory, layerScan).Skip(1).Any())
+                {
+                    throw ModLeftOutException.WithoutContent(fallbackId);
+                }
+
+                readingMetadata = true;
                 var metadata = ModMetadataReader.ReadFile(
                     metadataPath,
                     directory,
                     diagnostics,
                     options.MetadataYaml);
+                RequireId(metadata);
+                readingMetadata = false;
                 var layer = VirtualFileLayer.ScanDirectory(
                     directory,
                     fallbackId,
                     metadata.Id,
-                    WithCancellation(options.LayerScan, options.CancellationToken));
-                if (!TryAdd(new ModCandidate(metadata, layer), ids, mods, diagnostics))
+                    layerScan);
+                if (!TryAdd(new ModCandidate(metadata, layer), ids, mods, diagnostics, leftOut))
                 {
                     ++rejected;
                 }
@@ -153,7 +243,7 @@ public static class ModDiscovery
                     : FileStart(metadataPath);
                 diagnostics.Report(new DiagnosticEvent(
                     ModDiagnosticCodes.InvalidMetadata,
-                    DiagnosticSeverity.Error,
+                    readingMetadata && exception is not (ModMetadataRootException or ModLeftOutException) ? DiagnosticSeverity.Error : leftOut,
                     $"Could not load metadata for mod directory '{fallbackId}': {exception.Message}",
                     source,
                     new DiagnosticContext(LayerId: fallbackId, ModId: fallbackId)));
@@ -162,7 +252,14 @@ public static class ModDiscovery
         }
 
         EnsureModLimit(mods.Count, root, options.MaximumMods);
+    }
 
+    private static ModDiscoveryResult MapExternalResources(
+        List<ModCandidate> mods,
+        int rejected,
+        IDiagnosticSink diagnostics,
+        ModDiscoveryOptions options)
+    {
         var resolved = new List<ModCandidate>(mods.Count);
         var resourceRoots = options.ExternalResourceRoots.Select(Path.GetFullPath).ToArray();
         foreach (var candidate in mods)
@@ -190,7 +287,7 @@ public static class ModDiscovery
                 Report(
                     diagnostics,
                     ModDiagnosticCodes.MissingExternalResource,
-                    DiagnosticSeverity.Error,
+                    LeftOut(options),
                     $"Could not map external resources for mod '{candidate.Metadata.Id}': {exception.Message}",
                     candidate.Metadata.Path,
                     candidate.Metadata.Id);
@@ -203,6 +300,33 @@ public static class ModDiscovery
             rejected,
             () => ExternalResourceMapper.MapCommon(resourceRoots, options));
     }
+
+    /// <summary>The severity of a mod that is left out: the reference logs it and starts, strict mode fails.</summary>
+    private static DiagnosticSeverity LeftOut(ModDiscoveryOptions options) =>
+        options.ValidationMode == InputValidationMode.Compatibility ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error;
+
+    private static bool IsNamedZip(string path) => string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase);
+
+    // A single-mod ZIP has the prefix "", so the layer is named after the archive.
+    private static int CountFiles(ZipArchiveIndex archive, string prefix) =>
+        archive.CreateLayer(prefix, new VirtualFileProvenance(archive.ArchivePath, null, archive.ArchivePath)).MappedFileCount;
+
+    /// <summary>The list, the save and the user folder name a mod by its ID, so one without is left out (ADR 0054); the reference loads it under the empty name.</summary>
+    private static void RequireId(ModMetadata metadata)
+    {
+        if (string.IsNullOrWhiteSpace(metadata.Id))
+        {
+            throw new ModLeftOutException("its 'id' is empty.");
+        }
+    }
+
+    private static void ReportInvalidStandardMod(string path, IDiagnosticSink diagnostics) => Report(
+        diagnostics,
+        ModDiagnosticCodes.InvalidStandardMod,
+        DiagnosticSeverity.Warning,
+        $"'{Path.GetFileName(path)}' is no standard mod; the folder is for the game's own mods only. Skipped.",
+        path,
+        Path.GetFileName(path));
 
     private static DirectoryScanOptions WithCancellation(
         DirectoryScanOptions source,
@@ -248,6 +372,7 @@ public static class ModDiscovery
             modPath,
             diagnostics,
             options.MetadataYaml);
+        RequireId(metadata);
         var layer = archive.CreateLayer(
             prefix,
             new VirtualFileProvenance($"zip:{Path.GetFileName(archive.ArchivePath)}:{fallbackId}", metadata.Id, modPath));
@@ -288,7 +413,8 @@ public static class ModDiscovery
         ModCandidate candidate,
         HashSet<string> ids,
         List<ModCandidate> mods,
-        IDiagnosticSink diagnostics)
+        IDiagnosticSink diagnostics,
+        DiagnosticSeverity duplicateSeverity)
     {
         if (ids.Add(candidate.Metadata.Id))
         {
@@ -299,7 +425,7 @@ public static class ModDiscovery
         Report(
             diagnostics,
             ModDiagnosticCodes.DuplicateId,
-            DiagnosticSeverity.Error,
+            duplicateSeverity,
             $"Mod ID '{candidate.Metadata.Id}' is already mapped; skipping '{candidate.Metadata.Path}'.",
             candidate.Metadata.Path,
             candidate.Metadata.Id);
@@ -317,6 +443,12 @@ public static class ModDiscovery
         {
             throw new InvalidDataException($"Mod directory '{root}' exceeds the {maximum}-mod limit.");
         }
+    }
+
+    /// <summary>A mod that cannot be used though its metadata can be read: it is left out and the start goes on.</summary>
+    private sealed class ModLeftOutException(string message) : IOException(message)
+    {
+        public static ModLeftOutException WithoutContent(string mod) => new($"'{mod}' holds no file beside its metadata.");
     }
 
     private static bool IsDiscoveryFailure(Exception exception) =>

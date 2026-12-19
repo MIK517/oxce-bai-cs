@@ -16,8 +16,16 @@ public sealed class ModActivationState
     public IReadOnlyList<ModActivation> Activations { get; }
 }
 
+/// <summary>
+/// The saved mod list against the mods that are there (<c>Options::refreshMods</c>, <c>Options.cpp:975-1102</c>): a missing mod leaves the list, the masters come before the add-ons, a
+/// new mod joins switched off (a master at the front, an add-on at the end) and exactly one master is active.
+/// </summary>
 public static class ModActivationReconciler
 {
+    /// <param name="catalog">The mods that can be loaded.</param>
+    /// <param name="persistedActivations">The saved list; an ID named twice counts at its first place.</param>
+    /// <param name="preferredMasterId"><c>_masterMod</c> as <c>-master</c> sets it: the only listed master that may be active. One that is not in the list yet is not chosen, as in the reference.</param>
+    /// <param name="diagnostics">Receives what was repaired.</param>
     public static ModActivationState Reconcile(
         ModCatalog catalog,
         IEnumerable<ModActivation> persistedActivations,
@@ -27,95 +35,94 @@ public static class ModActivationReconciler
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(persistedActivations);
         diagnostics ??= NullDiagnosticSink.Instance;
-        var persisted = new List<ModActivation>();
+        var mods = new List<ModActivation>();
+        var misplacedMasters = new List<ModActivation>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var addOnFound = false;
         foreach (var activation in persistedActivations)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(activation.Id);
-            if (seen.Add(activation.Id) && catalog.Mods.ContainsKey(activation.Id))
+            if (!catalog.Mods.TryGetValue(activation.Id, out var candidate))
             {
-                persisted.Add(activation);
+                Report(ModDiagnosticCodes.MissingActivation, DiagnosticSeverity.Information, $"Removed persisted activation for unavailable mod '{activation.Id}'.", activation.Id);
+                continue;
             }
-            else if (!catalog.Mods.ContainsKey(activation.Id))
+
+            if (!seen.Add(activation.Id))
             {
-                diagnostics.Report(new DiagnosticEvent(
-                    ModDiagnosticCodes.MissingActivation,
-                    DiagnosticSeverity.Information,
-                    $"Removed persisted activation for unavailable mod '{activation.Id}'.",
-                    context: new DiagnosticContext(ModId: activation.Id)));
+                continue;
             }
+
+            addOnFound |= !candidate.Metadata.IsMaster;
+            (candidate.Metadata.IsMaster && addOnFound ? misplacedMasters : mods).Add(activation);
         }
 
-        var masters = catalog.Mods.Values
-            .Where(candidate => candidate.Metadata.IsMaster)
-            .OrderBy(candidate => candidate.Metadata.Id, StringComparer.Ordinal)
-            .ToArray();
-        if (masters.Length == 0)
+        // Each is inserted at the beginning, in ID order, so the last ID ends up first.
+        foreach (var master in misplacedMasters.OrderBy(static activation => activation.Id, StringComparer.Ordinal))
         {
-            diagnostics.Report(new DiagnosticEvent(
-                ModDiagnosticCodes.NoAvailableMaster,
-                DiagnosticSeverity.Critical,
-                "No master mods are available."));
-            throw new InvalidOperationException("No master mods are available.");
+            mods.Insert(0, master);
         }
 
-        var availableMasterIds = masters.Select(candidate => candidate.Metadata.Id).ToHashSet(StringComparer.Ordinal);
         string? activeMasterId = null;
-        if (!string.IsNullOrEmpty(preferredMasterId) && availableMasterIds.Contains(preferredMasterId))
+        string? inactiveMasterId = null;
+        foreach (var (id, candidate) in catalog.Mods.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
-            activeMasterId = preferredMasterId;
-        }
-        else
-        {
-            var enabledMasters = persisted
-                .Where(activation => activation.Enabled && availableMasterIds.Contains(activation.Id))
-                .Select(activation => activation.Id)
-                .ToArray();
-            activeMasterId = enabledMasters.FirstOrDefault();
-            if (enabledMasters.Length > 1)
+            var index = mods.FindIndex(activation => string.Equals(activation.Id, id, StringComparison.Ordinal));
+            if (index < 0)
             {
-                diagnostics.Report(new DiagnosticEvent(
-                    ModDiagnosticCodes.MultipleActiveMasters,
-                    DiagnosticSeverity.Warning,
-                    $"Multiple active masters were persisted; keeping '{activeMasterId}' and disabling the rest.",
-                    context: new DiagnosticContext(ModId: activeMasterId)));
+                var added = new ModActivation(id, false);
+                if (!candidate.Metadata.IsMaster)
+                {
+                    mods.Add(added);
+                    continue;
+                }
+
+                mods.Insert(0, added);
+                inactiveMasterId ??= id;
+                continue;
             }
+
+            if (!candidate.Metadata.IsMaster)
+            {
+                continue;
+            }
+
+            var enabled = string.IsNullOrEmpty(preferredMasterId)
+                ? mods[index].Enabled
+                : string.Equals(id, preferredMasterId, StringComparison.Ordinal);
+            if (enabled && activeMasterId is not null)
+            {
+                Report(ModDiagnosticCodes.MultipleActiveMasters, DiagnosticSeverity.Warning, $"Too many active masters; '{activeMasterId}' stays and '{id}' is switched off.", id);
+                enabled = false;
+            }
+            else if (enabled)
+            {
+                activeMasterId = id;
+            }
+            else if (inactiveMasterId is null || id is "xcom1" or "xcom2")
+            {
+                // The standard masters are preferred to a third party's, which may be broken.
+                inactiveMasterId = id;
+            }
+
+            mods[index] = new ModActivation(id, enabled);
         }
 
-        activeMasterId ??= SelectDefaultMaster(availableMasterIds, masters);
-        var persistedById = persisted.ToDictionary(activation => activation.Id, StringComparer.Ordinal);
-        var orderedIds = persisted
-            .Where(activation => availableMasterIds.Contains(activation.Id))
-            .Select(activation => activation.Id)
-            .Concat(masters.Select(candidate => candidate.Metadata.Id))
-            .Concat(persisted.Where(activation => !availableMasterIds.Contains(activation.Id)).Select(activation => activation.Id))
-            .Concat(catalog.Mods.Keys.Order(StringComparer.Ordinal))
-            .Distinct(StringComparer.Ordinal);
-        var reconciled = orderedIds.Select(id =>
+        if (activeMasterId is null)
         {
-            var isMaster = availableMasterIds.Contains(id);
-            var enabled = isMaster
-                ? string.Equals(id, activeMasterId, StringComparison.Ordinal)
-                : persistedById.TryGetValue(id, out var activation) && activation.Enabled;
-            return new ModActivation(id, enabled);
-        });
-        return new ModActivationState(activeMasterId, reconciled);
-    }
+            if (inactiveMasterId is null)
+            {
+                const string message = "No X-COM installations found";
+                diagnostics.Report(new DiagnosticEvent(ModDiagnosticCodes.NoAvailableMaster, DiagnosticSeverity.Critical, message));
+                throw new InvalidDataException(message);
+            }
 
-    private static string SelectDefaultMaster(
-        HashSet<string> availableMasterIds,
-        ModCandidate[] masters)
-    {
-        if (availableMasterIds.Contains("xcom1"))
-        {
-            return "xcom1";
+            activeMasterId = inactiveMasterId;
+            mods[mods.FindIndex(activation => string.Equals(activation.Id, activeMasterId, StringComparison.Ordinal))] = new ModActivation(activeMasterId, true);
         }
 
-        if (availableMasterIds.Contains("xcom2"))
-        {
-            return "xcom2";
-        }
+        return new ModActivationState(activeMasterId, mods);
 
-        return masters[0].Metadata.Id;
+        void Report(string code, DiagnosticSeverity severity, string message, string modId) =>
+            diagnostics.Report(new DiagnosticEvent(code, severity, message, context: new DiagnosticContext(ModId: modId)));
     }
 }

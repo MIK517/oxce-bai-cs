@@ -12,7 +12,7 @@ rules.
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-19): the slices, ADR 0054, this record |
-| S1 the mod list and the user folder's `mods` | Not started |
+| S1 the mod list and the user folder's `mods` | Ported (2026-12-19), headless; S4 starts the game with it |
 | S2 the log and the command line | Not started |
 | S3 the game on `ScreenApp` | Not started |
 | S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Not started |
@@ -32,7 +32,7 @@ rules.
 ## S0 — Planning (2026-12-19)
 
 The scope of each slice is in the [plan](phase-8-plan.md#branch-2--menus-saves-and-options), the decisions in [ADR
-0054](decisions/0054-menus-saves-and-options.md). Nothing is ported yet.
+0054](decisions/0054-menus-saves-and-options.md).
 
 **Sizes.** In changed lines of source and tests together, from the reference's line counts (the 27 states are 7,062
 lines) and from the size of branch 1's slices (630 to 1,540 lines in `src` and `tests`):
@@ -54,16 +54,6 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
 
 **Found in the code while planning**, for the slices named:
 
-- `ModActivationReconciler` differs from `Options::refreshMods` (S1). With several enabled masters the reference keeps
-  the first by id, the port the first in the saved list. With none enabled the reference takes the last of `xcom1` and
-  `xcom2` that the list holds (so `xcom2` when both are there), the port `xcom1`; a first start has `_setDefaultMods`'
-  choice by the installed games. New masters go to the front of the list, new add-ons to its end.
-- `InstallationPlanBuilder` fails the whole load at any discovery diagnostic of error level (S1). The reference drops
-  the mod and starts; with a player's own `mods` folder one broken add-on would stop the game.
-- `ModLoadPlanner` makes an engine or a master version that does not fit an error for every mod, masters included (S1).
-  The reference skips masters, stops only for an add-on's engine, and logs a master version that is too low.
-- The game's own files are looked for in the installation root only (`ExternalResourceRoots = [root]`, S1); the
-  reference looks in the user folder first.
 - `CampaignFactory` gives the starting base no name and no location, and `RuntimeStartingBaseTemplate` does not read
   them; `IsPlaced` is "has a name", so a base with a location and no name would be placed on the globe again (S5).
 - `CampaignState.Options` is init-only and the setter of `BattleState.Options` marks nothing changed; the session's
@@ -88,6 +78,34 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
 **Not settled here**, for the slice to decide from measurement: whether the old content is released after a restart in
 the same process (S15 measures it; a leak is fixed there).
 
+## S1 — The mod list and the user folder's `mods` (2026-12-19)
+
+Headless: the game's start (S4) calls it, nothing in the app does yet. The decisions are in [ADR
+0054](decisions/0054-menus-saves-and-options.md), "The mod list is in `options.cfg`".
+
+| Reference | Port |
+|---|---|
+| `Options::load`, `save` (the `mods` sequence) | `UserOptionsFile.Read`, `Emit`; `IUserOptionsStore.LoadMods`, `Save(options, mods)`; `Save(options)` keeps the list |
+| `_gameIsInstalled`, `_setDefaultMods`, `searchDataFolder`'s minimum sizes | `GameFolders` |
+| `refreshMods`, `getActiveMods`, the `mods` folder of `setFolders` | `InstalledMods.Refresh`, `ActiveMods`; the list's repair in `ModActivationReconciler` |
+| `scanModDir`, `checkModsDependencies`, `mapExtResources` | `ModDiscovery.Scan` over `ModScanLocation`s; `ModDiscoveryOptions.ExternalResourceRoots` and `DataFolder` |
+| `updateMods`' checks, `isModNotValid`, `userSplitMasters` | `ModLoadPlanner` in compatibility mode; `InstallationPlanBuilder` creates the folders after the checks |
+
+- The two behaviours are the two input validation modes (ADR 0026). The game's start always uses compatibility; a
+  developer command uses the one it is given, strict by default, and so follows the reference's checks under
+  `--input-mode=compatibility`.
+- `standard` accepts only the reference's 49 mod names at the game's start. The developer commands take any name, as
+  the public fixtures need.
+- The game's files are looked for in the user folder, the data folder, then the working directory (`Refresh`'s
+  `workingFolder`, for tests).
+- `mods.zip` in the user folder and `standard.zip` in the data folder are scanned before the folders.
+- The compiled content cache of the game's start is in the user folder (`cache/compiled-content`).
+
+The audit's 13 findings are closed: ZIPs of one mod, empty IDs, linked folders, ZIPs with another extension, an add-on below
+a master, the working directory, a `metadata.yml` of several documents, the missing tests and the documents.
+
+Tests: `InstalledModsTests`, `ModActivationReconcilerTests`, the mod list's tests in `UserOptionsTests`.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -101,33 +119,35 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 - **Options (S9 to S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`,
   `LegacyKeyCodes.ToLegacy`, `KeyBindings`, `RuntimeLanguage.GetList`, `BattleOptions.FromUserOptions` and
   `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
+- **Mods (S4, S14), from S1:** `InstalledMods.Refresh` (throws `InvalidDataException` with the text the start screen shows;
+  `-master` only at the first start, null after a restart), `CreateLoadRequest` for `InstallationContentLoader.Load`,
+  `Catalog` and `Activation` for the mod list screen, `IUserOptionsStore.Save(options, mods)` for its OK. A master's ID
+  comes from a mod's file: `InstalledMods` refuses one that is no plain folder name, and `UserFolderChoice.MasterFolder`
+  does not (S6).
 - **Saves (S6 to S8):** `OxceSaveAdapter`, `BattleSavePolicy`, `CampaignSaveRequested`, `HostSaveGuard`.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture, the ported table of `tools/generate-screen-inventory.py`.
 
 ## Next
 
-**S1, the mod list and the user folder's `mods`** (headless; the plan's S1 row has the reference functions).
+**S2, the log and the command line** (headless; the plan's S2 row has the reference functions).
 
-- `options.cfg` gains the reference's `mods` sequence (`active`, `id`) beside `options`, read and written together; an
-  old or unreadable file gives no list. Keep `UserOptions` the options' value: the list is a second value of the same
-  file, not an option.
-- `ModActivationReconciler` follows `Options::refreshMods`; the differences found are in "S0" above.
-  `ModActivationReconcilerTests` pins today's order, so change those tests with the reference's lines beside them.
-- `_setDefaultMods` for a first start: the master by the installed games (`_gameIsInstalled`: a `UFO` or `TFTD` folder
-  of at least 8 files, or the ZIP, in the data folder or the user folder).
-- `ModDiscoveryOptions.ExternalResourceRoots` gets the user folder, then the data folder: `ExternalResourceMapper`
-  takes the first root that has the folder, and the first that has the ZIP, as `mapExtResources` does.
-- The discovery takes the data folder's `standard` and the user folder's `mods` as two roots. The developer commands
-  keep `<root>/user/mods`.
-- `updateMods`' checks on the active mods, masters skipped (`isModNotValid`): an add-on that needs another engine stops
-  the start with the reference's message; one that needs a newer master is logged and loaded. `ModLoadPlanner.Create`
-  makes both an error today, for masters too; `ModEngineIdentity.Supports` has the engine's part.
-- The folders: `mods` in the user folder and one folder for each master (`userSplitMasters`).
+- `openxcom.log` in the user folder, started anew at each launch: a provider of the app's own for
+  `LoggingDiagnosticSink` (ADR 0009, no package), with the levels of `verboseLogging` (`Options::init`, `Logger.h`,
+  `CrossPlatform::log`). A log that cannot be written does not stop the game.
+- The start-up lines: the version, the platform, the folders, and after `InstalledMods.Refresh` the active mods with
+  their versions (the end of `Options::updateMods`). `Refresh` reports what it leaves out or repairs to the sink it is
+  given.
+- `Language::getString`'s warnings, once for each key: a missing key, and a plural key read as singular.
+  `ScreenApp.KeyWarnings` go to the log too.
+- The command line: `Options::loadArgs`, `updateOptions` and `showHelp` (`-data`, `-user`, `-master`, `-continue`,
+  `-load`, `-KEY VALUE`) beside the port's own commands. A `-KEY VALUE` goes over the loaded options, and
+  `InstalledMods.Refresh` saves what its store's `Load` returns: give it a store that holds the values from the
+  command line, so that they are written as in the reference.
 
-Open decisions: what a broken mod in the user's `mods` folder does (recommended: as the reference, it is logged and
-left out, and the game starts; strict mode keeps the failure for the developer commands and CI). The same split is
-recommended for `ModLoadPlanner`'s errors: the reference's checks in the game, today's in strict mode.
+Open decisions: none known; ADR 0054 has the log's name, place and levels, the `-data` folder and the command line's
+values.
 
-Refusals touched: none. Uses from "Left to build on": `FileUserOptionsStore`, `ModUserOptions.Apply`.
+Refusals touched: none. Uses from "Left to build on": `ScreenApp.KeyWarnings`, `FileUserOptionsStore`,
+`InstalledMods`.
 
-After it: S2, the log and the command line.
+After it: S3, the game on `ScreenApp`.

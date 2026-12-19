@@ -2,7 +2,7 @@ using Oxce.Core.Diagnostics;
 
 namespace Oxce.Formats.Yaml;
 
-public sealed class YamlFormatException : FormatException
+public class YamlFormatException : FormatException
 {
     public YamlFormatException(string message, SourceSpan span)
         : base($"{message} ({span})")

@@ -19,7 +19,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 110 | Core, Formats, Scripting |
+| [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 12 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 142 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 143 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -104,6 +104,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Core.Options`
 
+- `UserModEntry` (record struct) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - An entry of the options file's `mods` sequence (`Options::mods`): a mod's ID and whether the player has it switched on.
 - `IUserOptionsStore` (interface) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - Where the user's options persist.
 - `InMemoryUserOptionsStore` (class) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - A store that keeps its options in memory and counts its saves.
 - `ModUserOptions` (class) [ModUserOptions.cs](../src/Oxce.Core/Options/ModUserOptions.cs) - What the loaded mods do to the user's options once the content has loaded (`Mod::loadAll`, `Mod.cpp:2443-2479`): the recommended options...
@@ -434,7 +435,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Formats.Yaml`
 
-- `UserOptionsFile` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The saved form of `UserOptions`: a YAML file with an `options` map, as the reference's `options.cfg` has (`Options::load`, `Options::save...
+- `UserOptionsFileContent` (record) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - What an options file holds: the options and the mod list, which is null when the file gives none (`IUserOptionsStore.LoadMods`).
+- `UserOptionsFile` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The saved form of `UserOptions` and the mod list: a YAML file with a `mods` sequence and an `options` map, as the reference's `options.cf...
 - `FileUserOptionsStore` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - A store that keeps the options in a YAML file (`UserOptionsFile`), written atomically.
 - `PhysicalUserFolderFileSystem` (class) [UserOptionsFile.cs](../src/Oxce.Formats/Yaml/UserOptionsFile.cs) - The real file system for `UserFolderResolver`: a folder is usable when it can be created and a probe file written and read back in it.
 - `YamlCompatibilityReader` (class) [YamlCompatibilityReader.cs](../src/Oxce.Formats/Yaml/YamlCompatibilityReader.cs)
@@ -994,7 +996,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 110 files.
+`src/Oxce.Mods` - 113 files.
 
 ### `Oxce.Mods`
 
@@ -1018,13 +1020,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InstallationStartupStage` (enum) [InstallationStartupMeasurements.cs](../src/Oxce.Mods/Bootstrap/InstallationStartupMeasurements.cs)
 - `InstallationStartupStageMeasurement` (record struct) [InstallationStartupMeasurements.cs](../src/Oxce.Mods/Bootstrap/InstallationStartupMeasurements.cs)
 - `InstallationStartupMeasurements` (record) [InstallationStartupMeasurements.cs](../src/Oxce.Mods/Bootstrap/InstallationStartupMeasurements.cs) - Non-overlapping wall-clock and calling-thread allocation samples for one synchronous load.
+- `InstalledMods` (class) [InstalledMods.cs](../src/Oxce.Mods/Bootstrap/InstalledMods.cs) - The mods the game can load and the player's list of them, as the game's start finds them (`Options::refreshMods`, `Options.cpp:937-1103`)...
 
 ### `Oxce.Mods.Discovery`
 
+- `GameFolders` (class) [GameFolders.cs](../src/Oxce.Mods/Discovery/GameFolders.cs) - What the reference looks for in the data and user folders: the installed games and the names of its own mods.
 - `ModCandidate` (class) [ModCandidate.cs](../src/Oxce.Mods/Discovery/ModCandidate.cs)
 - `ModDiscovery` (class) [ModDiscovery.cs](../src/Oxce.Mods/Discovery/ModDiscovery.cs)
 - `ModDiscoveryOptions` (record) [ModDiscoveryOptions.cs](../src/Oxce.Mods/Discovery/ModDiscoveryOptions.cs)
 - `ModDiscoveryResult` (class) [ModDiscoveryResult.cs](../src/Oxce.Mods/Discovery/ModDiscoveryResult.cs)
+- `ModScanLocation` (record) [ModScanLocation.cs](../src/Oxce.Mods/Discovery/ModScanLocation.cs) - A folder of mods, each a folder or a ZIP (`scanModDir`, `FileMap.cpp:1035-1192`).
 
 ### `Oxce.Mods.Files`
 
@@ -1041,16 +1046,17 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `ModActivation` (record struct) [ModActivation.cs](../src/Oxce.Mods/Loading/ModActivation.cs)
 - `ModActivationState` (class) [ModActivationReconciler.cs](../src/Oxce.Mods/Loading/ModActivationReconciler.cs)
-- `ModActivationReconciler` (class) [ModActivationReconciler.cs](../src/Oxce.Mods/Loading/ModActivationReconciler.cs)
+- `ModActivationReconciler` (class) [ModActivationReconciler.cs](../src/Oxce.Mods/Loading/ModActivationReconciler.cs) - The saved mod list against the mods that are there (`Options::refreshMods`, `Options.cpp:975-1102`): a missing mod leaves the list, the m...
 - `ModCatalog` (class) [ModCatalog.cs](../src/Oxce.Mods/Loading/ModCatalog.cs)
 - `ModEngineIdentity` (class) [ModEngineIdentity.cs](../src/Oxce.Mods/Loading/ModEngineIdentity.cs)
 - `ModLoadGroup` (record) [ModLoadPlan.cs](../src/Oxce.Mods/Loading/ModLoadPlan.cs)
 - `ModLoadPlan` (class) [ModLoadPlan.cs](../src/Oxce.Mods/Loading/ModLoadPlan.cs)
-- `ModLoadPlanner` (class) [ModLoadPlanner.cs](../src/Oxce.Mods/Loading/ModLoadPlanner.cs)
+- `ModLoadPlanner` (class) [ModLoadPlanner.cs](../src/Oxce.Mods/Loading/ModLoadPlanner.cs) - The order the enabled mods load in, each after its masters (`FileMap::setup`).
 
 ### `Oxce.Mods.Metadata`
 
 - `ModMetadata` (record) [ModMetadata.cs](../src/Oxce.Mods/Metadata/ModMetadata.cs)
+- `ModMetadataRootException` (class) [ModMetadataReader.cs](../src/Oxce.Mods/Metadata/ModMetadataReader.cs) - A `metadata.yml` that is YAML but no mapping, or several documents: the reference logs it and skips the mod, where malformed YAML stops i...
 - `ModMetadataReader` (class) [ModMetadataReader.cs](../src/Oxce.Mods/Metadata/ModMetadataReader.cs)
 - `ModVersion` (class) [ModVersion.cs](../src/Oxce.Mods/Metadata/ModVersion.cs)
 
@@ -2094,7 +2100,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 142 files.
+`tests/Oxce.UnitTests` - 143 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2114,7 +2120,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>141 test classes</summary>
+<details><summary>142 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `HostPumpedLoopClientTests` ([HostPumpedLoopClientTests.cs](../tests/Oxce.UnitTests/App/HostPumpedLoopClientTests.cs))
@@ -2213,6 +2219,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ContentSnapshotTests` ([ContentSnapshotTests.cs](../tests/Oxce.UnitTests/Mods/ContentSnapshotTests.cs))
 - `EquipmentProductionRuleCatalogTests` ([EquipmentProductionRuleCatalogTests.cs](../tests/Oxce.UnitTests/Mods/EquipmentProductionRuleCatalogTests.cs))
 - `InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))
+- `InstalledModsTests` ([InstalledModsTests.cs](../tests/Oxce.UnitTests/Mods/InstalledModsTests.cs))
 - `ItemRuleCatalogTests` ([ItemRuleCatalogTests.cs](../tests/Oxce.UnitTests/Mods/ItemRuleCatalogTests.cs))
 - `MissionEventRuleCatalogTests` ([MissionEventRuleCatalogTests.cs](../tests/Oxce.UnitTests/Mods/MissionEventRuleCatalogTests.cs))
 - `ModActivationReconcilerTests` ([ModActivationReconcilerTests.cs](../tests/Oxce.UnitTests/Mods/ModActivationReconcilerTests.cs))
@@ -2546,7 +2553,7 @@ A test is listed when it names the manifest id or its expected file.
 | [strategic-infiltration-repeat](../fixtures/manifests/strategic-infiltration-repeat.json) | cpp-reference | `savegames/strategic-infiltration-repeat.expected.json` | `StrategicInfiltrationRepeatTests` ([StrategicInfiltrationRepeatTests.cs](../tests/Oxce.CompatibilityTests/StrategicInfiltrationRepeatTests.cs))<br>`StrategicWorldSiteResearchGeneratedObjectiveTests` ([StrategicWorldSiteResearchGeneratedObjectiveTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldSiteResearchGeneratedObjectiveTests.cs)) |
 | [strategic-infiltration](../fixtures/manifests/strategic-infiltration.json) | cpp-reference | `savegames/strategic-infiltration.expected.json` | `StrategicInfiltrationTests` ([StrategicInfiltrationTests.cs](../tests/Oxce.CompatibilityTests/StrategicInfiltrationTests.cs))<br>`StrategicWorldAlienBaseGenerationTests` ([StrategicWorldGeneratedObjectiveOpeningTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldGeneratedObjectiveOpeningTests.cs))<br>`StrategicWorldOptionalPactResearchTests` ([StrategicWorldOptionalPactResearchTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalPactResearchTests.cs)) |
 | [strategic-landing-shade](../fixtures/manifests/strategic-landing-shade.json) | cpp-reference | `savegames/strategic-landing-shade.expected.json` | `StrategicLandingShadeOracleTests` ([StrategicLandingShadeOracleTests.cs](../tests/Oxce.CompatibilityTests/StrategicLandingShadeOracleTests.cs)) |
-| [strategic-logistics](../fixtures/manifests/strategic-logistics.json) | cpp-reference | `savegames/strategic-logistics.expected.json` | `PublicCampaignFixtures (benchmark)` ([PublicCampaignFixtures.cs](../benchmarks/Oxce.Benchmarks/PublicCampaignFixtures.cs))<br>`StrategicLogisticsFixtureTests` ([StrategicLogisticsFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicLogisticsFixtureTests.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
+| [strategic-logistics](../fixtures/manifests/strategic-logistics.json) | cpp-reference | `savegames/strategic-logistics.expected.json` | `PublicCampaignFixtures (benchmark)` ([PublicCampaignFixtures.cs](../benchmarks/Oxce.Benchmarks/PublicCampaignFixtures.cs))<br>`StrategicLogisticsFixtureTests` ([StrategicLogisticsFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicLogisticsFixtureTests.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`InstalledModsTests` ([InstalledModsTests.cs](../tests/Oxce.UnitTests/Mods/InstalledModsTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
 | [strategic-mission-base-target](../fixtures/manifests/strategic-mission-base-target.json) | cpp-reference | `savegames/strategic-mission-base-target.expected.json` | `StrategicMissionBaseTargetTests` ([StrategicMissionBaseTargetTests.cs](../tests/Oxce.CompatibilityTests/StrategicMissionBaseTargetTests.cs))<br>`StrategicMissionStrategyTests` ([StrategicMissionStrategyTests.cs](../tests/Oxce.CompatibilityTests/StrategicMissionStrategyTests.cs)) |
 | [strategic-mission-counter](../fixtures/manifests/strategic-mission-counter.json) | cpp-reference | `savegames/strategic-mission-counter.expected.json` | `StrategicMissionCounterForecastTests` ([StrategicMissionCounterForecastTests.cs](../tests/Oxce.CompatibilityTests/StrategicMissionCounterForecastTests.cs)) |
 | [strategic-mission-operation](../fixtures/manifests/strategic-mission-operation.json) | cpp-reference | `savegames/strategic-mission-operation.expected.json` | `StrategicMissionInitializationTests` ([StrategicMissionInitializationTests.cs](../tests/Oxce.CompatibilityTests/StrategicMissionInitializationTests.cs)) |
@@ -2610,6 +2617,6 @@ A test is listed when it names the manifest id or its expected file.
 | `mods/runtime-rule-linking` | `RuntimeRuleLinkingBenchmarks (benchmark)` ([RuntimeRuleLinkingBenchmarks.cs](../benchmarks/Oxce.Benchmarks/RuntimeRuleLinkingBenchmarks.cs))<br>`CompiledResourceDependencyTests` ([CompiledResourceDependencyTests.cs](../tests/Oxce.CompatibilityTests/CompiledResourceDependencyTests.cs))<br>`RuntimeRuleLinkingFixtureTests` ([RuntimeRuleLinkingFixtureTests.cs](../tests/Oxce.CompatibilityTests/RuntimeRuleLinkingFixtureTests.cs))<br>`StartingPersonnelFixtureTests` ([StartingPersonnelFixtureTests.cs](../tests/Oxce.CompatibilityTests/StartingPersonnelFixtureTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
 | `mods/screen-harness` | `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))<br>`ScreenHarness (helper)` ([ScreenHarness.cs](../tests/Shared/ScreenHarness.cs)) |
 | `mods/script-content` | `Phase3ContentBenchmarks (benchmark)` ([Phase3ContentBenchmarks.cs](../benchmarks/Oxce.Benchmarks/Phase3ContentBenchmarks.cs)) |
-| `mods/strategic-logistics` | `PublicCampaignFixtures (benchmark)` ([PublicCampaignFixtures.cs](../benchmarks/Oxce.Benchmarks/PublicCampaignFixtures.cs))<br>`StrategicLogisticsFixtureTests` ([StrategicLogisticsFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicLogisticsFixtureTests.cs))<br>`StrategicReadinessTestContent (helper)` ([StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
+| `mods/strategic-logistics` | `PublicCampaignFixtures (benchmark)` ([PublicCampaignFixtures.cs](../benchmarks/Oxce.Benchmarks/PublicCampaignFixtures.cs))<br>`StrategicLogisticsFixtureTests` ([StrategicLogisticsFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicLogisticsFixtureTests.cs))<br>`StrategicReadinessTestContent (helper)` ([StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`InstalledModsTests` ([InstalledModsTests.cs](../tests/Oxce.UnitTests/Mods/InstalledModsTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
 | `mods/terrain-deployment-rules` | `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs)) |
 | `mods/typed-rule-replay` | `TypedRuleReplayFixtureTests` ([TypedRuleReplayFixtureTests.cs](../tests/Oxce.CompatibilityTests/TypedRuleReplayFixtureTests.cs)) |

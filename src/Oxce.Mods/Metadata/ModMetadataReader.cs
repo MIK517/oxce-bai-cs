@@ -3,6 +3,9 @@ using Oxce.Formats.Yaml;
 
 namespace Oxce.Mods.Metadata;
 
+/// <summary>A <c>metadata.yml</c> that is YAML but no mapping, or several documents: the reference logs it and skips the mod, where malformed YAML stops its start (<c>scanModDir</c>, <c>FileRecord::getYAML</c>).</summary>
+public sealed class ModMetadataRootException(string message, SourceSpan span) : YamlFormatException(message, span);
+
 public static class ModMetadataReader
 {
     public static ModMetadata ReadFile(
@@ -16,11 +19,11 @@ public static class ModMetadataReader
         diagnostics ??= NullDiagnosticSink.Instance;
         var documents = YamlCompatibilityReader.ParseFile(metadataPath, yamlOptions);
         YamlCompatibilityReader.ReportLegacyEncoding(documents, diagnostics);
-        if (documents.Documents.Count == 0 || documents.Documents[0].Root is not YamlMappingNode mapping)
+        if (documents.Documents.Count != 1 || documents.Documents[0].Root is not YamlMappingNode mapping)
         {
             SourceSpan? source = documents.Documents.Count == 0 ? null : documents.Documents[0].Root.Span;
-            throw new YamlFormatException(
-                "Mod metadata root must be a mapping.",
+            throw new ModMetadataRootException(
+                "Mod metadata must be one document whose root is a mapping.",
                 source ?? new SourceSpan(metadataPath, new SourcePosition(1, 1, 0), new SourcePosition(1, 1, 0)));
         }
 
@@ -40,11 +43,11 @@ public static class ModMetadataReader
         diagnostics ??= NullDiagnosticSink.Instance;
         var documents = YamlCompatibilityReader.Parse(metadata, sourceName, yamlOptions);
         YamlCompatibilityReader.ReportLegacyEncoding(documents, diagnostics);
-        if (documents.Documents.Count == 0 || documents.Documents[0].Root is not YamlMappingNode mapping)
+        if (documents.Documents.Count != 1 || documents.Documents[0].Root is not YamlMappingNode mapping)
         {
             SourceSpan? source = documents.Documents.Count == 0 ? null : documents.Documents[0].Root.Span;
-            throw new YamlFormatException(
-                "Mod metadata root must be a mapping.",
+            throw new ModMetadataRootException(
+                "Mod metadata must be one document whose root is a mapping.",
                 source ?? new SourceSpan(sourceName, new SourcePosition(1, 1, 0), new SourcePosition(1, 1, 0)));
         }
 

@@ -4,6 +4,11 @@ using Oxce.Mods.Discovery;
 
 namespace Oxce.Mods.Loading;
 
+/// <summary>
+/// The order the enabled mods load in, each after its masters (<c>FileMap::setup</c>). Strict mode refuses any mod whose engine or master version does not fit. Compatibility
+/// follows the reference's start (<c>Options::updateMods</c>, <c>ModConfirmExtendedState::isModNotValid</c>): a master is not checked, nor is a mod that is only loaded below
+/// another; an add-on that needs another engine makes the plan invalid, and one that needs a newer master is warned about and loaded.
+/// </summary>
 public static class ModLoadPlanner
 {
     public static ModLoadPlan Create(
@@ -40,6 +45,7 @@ public static class ModLoadPlanner
         var ordered = new List<ModCandidate>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var valid = true;
+        var compatibility = validationMode == InputValidationMode.Compatibility;
         if (!catalog.TryGet(activeMasterId, out var activeMaster) || !activeMaster!.Metadata.IsMaster)
         {
             throw new ArgumentException(
@@ -95,33 +101,18 @@ public static class ModLoadPlanner
                     continue;
                 }
 
-                if (item.Metadata.RequiredMasterVersion is not null &&
-                    !activeMaster.Metadata.Version.Satisfies(item.Metadata.RequiredMasterVersion))
+                if (!compatibility)
                 {
-                    diagnostics.Report(Diagnostic(
-                        ModDiagnosticCodes.RequiredMasterVersion,
-                        DiagnosticSeverity.Error,
-                        $"Mod '{item.Metadata.Id}' requires master version '{item.Metadata.RequiredMasterVersion.Text}', " +
-                        $"but active master '{activeMasterId}' is version '{activeMaster.Metadata.Version.Text}'.",
-                        item,
-                        activeMasterId));
-                    valid = false;
-                }
-
-                if (!engineIdentity.Supports(item.Metadata))
-                {
-                    diagnostics.Report(Diagnostic(
-                        ModDiagnosticCodes.RequiredExtendedEngine,
-                        DiagnosticSeverity.Error,
-                        $"Mod '{item.Metadata.Id}' requires engine '{item.Metadata.RequiredExtendedEngine}' " +
-                        $"version '{item.Metadata.RequiredExtendedVersion}', but the application provides " +
-                        $"'{engineIdentity.Name}' version '{engineIdentity.Version}'.",
-                        item,
-                        item.Metadata.RequiredExtendedEngine));
-                    valid = false;
+                    Check(item);
                 }
 
                 ordered.Add(item);
+            }
+
+            // Whatever its place: an add-on that a master builds on may already be in the order.
+            if (compatibility && !candidate.Metadata.IsMaster)
+            {
+                Check(candidate);
             }
         }
 
@@ -131,6 +122,35 @@ public static class ModLoadPlanner
                 .OrderByDescending(entry => entry.SourcePath, StringComparer.Ordinal)
                 .ToArray())));
         return new ModLoadPlan(groups, valid, validationMode, catalog.CommonLayers);
+
+        void Check(ModCandidate item)
+        {
+            if (item.Metadata.RequiredMasterVersion is not null &&
+                !activeMaster.Metadata.Version.Satisfies(item.Metadata.RequiredMasterVersion))
+            {
+                diagnostics.Report(Diagnostic(
+                    ModDiagnosticCodes.RequiredMasterVersion,
+                    compatibility ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
+                    $"Mod '{item.Metadata.Id}' requires master version '{item.Metadata.RequiredMasterVersion.Text}', " +
+                    $"but active master '{activeMasterId}' is version '{activeMaster.Metadata.Version.Text}'.",
+                    item,
+                    activeMasterId));
+                valid &= compatibility;
+            }
+
+            if (!engineIdentity.Supports(item.Metadata))
+            {
+                diagnostics.Report(Diagnostic(
+                    ModDiagnosticCodes.RequiredExtendedEngine,
+                    DiagnosticSeverity.Error,
+                    $"Mod '{item.Metadata.Id}' requires engine '{item.Metadata.RequiredExtendedEngine}' " +
+                    $"version '{item.Metadata.RequiredExtendedVersion}', but the application provides " +
+                    $"'{engineIdentity.Name}' version '{engineIdentity.Version}'.",
+                    item,
+                    item.Metadata.RequiredExtendedEngine));
+                valid = false;
+            }
+        }
     }
 
     private static DiagnosticEvent Diagnostic(

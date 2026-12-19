@@ -97,7 +97,31 @@ written with the options, in the reference's order and with its repairs (`Option
 `<root>/user/mods`, the same folder for an installation whose user folder is its `user` subfolder. The reference's
 refusal to start with an active add-on that needs another or a newer engine is kept; as there, a master is not checked
 at the start (only when it is chosen in the mod list), and an add-on that needs a newer master is logged and loaded.
-The game's own files (`UFO`, `TFTD`, as folders or ZIPs) are looked for in the user folder, then in the data folder.
+The game's own files (`UFO`, `TFTD`, as folders or ZIPs) are looked for in the user folder, then in the data folder, then
+in the working directory, where the reference's searches end with the bare name. In the data folder a game counts with
+nine entries; in the working directory any folder is mapped, and the first start's list asks for eight.
+
+S1 settled the rest of it:
+
+- *Two behaviours, by the input validation mode (ADR 0026).* The game starts in compatibility mode, with the
+  reference's checks. Strict mode, the default of the developer commands and CI, keeps failing on any mod that is left
+  out and on any engine or master version that does not fit.
+- *A broken mod at the game's start.* A bad ZIP, a missing `metadata.yml` or one that is no mapping, a mod of one
+  file, an ID already taken, a missing master or game folder, an unreadable folder: the mod is logged and left out. A
+  `metadata.yml` that is not YAML, or has a value of the wrong type, stops the start and is named: the reference's
+  `FileRecord::getYAML` and `ModInfo::load` throw there and nothing catches it before `StartState::load`.
+- *Differences.* After a `metadata.yml` that is no mapping the reference leaves the rest of the folder unscanned (a
+  `return` beside the message "skipping"); the port skips that mod only. An ID named twice in the saved list counts at
+  its first place, where the reference keeps both entries. A mod whose `id` is empty or blank is left out and logged,
+  where the reference loads it under that name: the list, the saves and the folders name a mod by its ID. Folders and
+  files are scanned in ordinal order, so which of two mods with one ID is kept does not depend on the file system,
+  whose order the reference takes. A link inside a mod to a folder above it is not followed, where the reference goes
+  round until the path is too long. A master's ID that is no plain folder name gets no folder in the user folder,
+  where the reference would create one outside it.
+- *Kept as it is.* Linked folders are followed, and every file in `mods` is opened as a ZIP whatever its name; one
+  that is no ZIP is logged. (Strict mode opens only files named `.zip`.) `-master` with a master that is not in the
+  saved list yet does not choose it: the listed masters are switched off and the default is chosen, as in the
+  reference.
 
 **The log.** `openxcom.log` in the user folder is the reference's name and place, started anew at each launch, with
 the levels of `verboseLogging`. It receives the structured diagnostics through ADR 0009's `LoggingDiagnosticSink`, a

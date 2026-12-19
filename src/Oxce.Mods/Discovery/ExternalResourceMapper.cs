@@ -68,7 +68,8 @@ internal static class ExternalResourceMapper
         _ = VirtualPath.NormalizeDirectory(resource);
         var resourceLayers = new List<VirtualFileLayer>();
 
-        var archivePath = roots.Select(root => Path.Combine(root, resource + ".zip")).FirstOrDefault(File.Exists);
+        var archivePath = roots.Select(root => Path.Combine(root, resource + ".zip")).FirstOrDefault(File.Exists)
+            ?? (options.DataFolder is { } archiveFolder ? GameFolders.FindArchive(archiveFolder, options.WorkingFolder, resource) : null);
         if (archivePath is not null)
         {
             var archive = ZipArchiveIndex.Read(archivePath, options.ArchiveScan);
@@ -89,7 +90,8 @@ internal static class ExternalResourceMapper
             }
         }
 
-        var directoryPath = roots.Select(root => Path.Combine(root, resource)).FirstOrDefault(Directory.Exists);
+        var directoryPath = roots.Select(root => Path.Combine(root, resource)).FirstOrDefault(Directory.Exists)
+            ?? (options.DataFolder is { } dataFolder ? GameFolders.FindFolder(dataFolder, options.WorkingFolder, resource) : null);
         if (directoryPath is not null)
         {
             var scan = options.LayerScan;

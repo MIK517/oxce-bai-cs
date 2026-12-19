@@ -246,6 +246,53 @@ public sealed class UserOptionsTests : IDisposable
     }
 
     [Fact]
+    public void TheModListIsWrittenBeforeTheOptionsAndReadBackInItsOrder()
+    {
+        UserModEntry[] mods = [new("xcom1", true), new("40k", false), new("true", true), new("a: b #c", true), new("", false), new("~", true), new("M\u00d6D", false)];
+        var text = UserOptionsFile.Emit(UserOptions.Defaults.With("strafe", "true"), mods: mods);
+        Assert.StartsWith("mods:", text, StringComparison.Ordinal);
+        var content = UserOptionsFile.Read(text);
+        Assert.Equal(mods, content.Mods);
+        Assert.True(content.Options.GetBool("strafe"));
+    }
+
+    /// <summary><c>Options::load</c> (<c>Options.cpp:1317-1351</c>); null is a file without a list, where the installed games decide.</summary>
+    [Theory]
+    [InlineData("mods:\n  - active: true\n    id: xcom1\n  - id: addon\n", "xcom1,-addon")]
+    [InlineData("mods:\n  - active: 1\n    id: xcom1\noptions:\n  strafe: true\n", "xcom1")]
+    [InlineData("options:\n  strafe: true\n", null)]
+    [InlineData("mods: []\n", null)]
+    [InlineData("mods: text\n", null)]
+    // An old file, text that is not YAML and an option that stops the load come before the list is read.
+    [InlineData("mods:\n  - id: a\noptions:\n  NewBattleMission: x\n", null)]
+    [InlineData("mods:\n  - id: a\noptions: [unclosed\n", null)]
+    [InlineData("mods:\n  - id: a\noptions:\n  strafe: perhaps\n", null)]
+    // An entry that cannot be read ends the list; the list was emptied by then, so the games do not decide.
+    [InlineData("mods:\n  - id: a\n  - active: true\n  - id: b\n", "-a")]
+    [InlineData("mods:\n  - id: a\n  - id: b\n    active: perhaps\n", "-a")]
+    [InlineData("mods:\n  - id: [a]\n", "")]
+    [InlineData("mods:\n  - text\n", "")]
+    public void TheModListIsReadAsTheReferenceReadsIt(string text, string? expected)
+    {
+        var mods = UserOptionsFile.Read(text).Mods;
+        Assert.Equal(expected, mods is null ? null : string.Join(',', mods.Select(static mod => (mod.Active ? "" : "-") + mod.Id)));
+    }
+
+    [Fact]
+    public void SavingTheOptionsAloneKeepsTheModList()
+    {
+        IUserOptionsStore[] stores = [new FileUserOptionsStore(Path.Combine(_folder, "options.cfg")), new InMemoryUserOptionsStore()];
+        foreach (var store in stores)
+        {
+            Assert.Null(store.LoadMods());
+            store.Save(UserOptions.Defaults, [new("xcom1", true), new("addon", false)]);
+            store.Save(UserOptions.Defaults.With("strafe", "true"));
+            Assert.Equal([new("xcom1", true), new("addon", false)], store.LoadMods());
+            Assert.True(store.Load().GetBool("strafe"));
+        }
+    }
+
+    [Fact]
     public void TheInMemoryStoreHoldsTheLastSavedOptionsAndCountsSaves()
     {
         var store = new InMemoryUserOptionsStore();
