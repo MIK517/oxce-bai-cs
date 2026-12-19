@@ -5,16 +5,6 @@ using Oxce.Gameplay.Contracts;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>
-/// <c>SavedBattleGame::setPaletteByDepth</c> for the battle's states on the layer: <c>PAL_BATTLESCAPE</c> at depth 0,
-/// <c>PAL_BATTLESCAPE_&lt;depth&gt;</c> below the surface.
-/// </summary>
-internal static class BattleStatePalette
-{
-    public static void SetByDepth(ScreenState state, int depth) =>
-        state.SetStandardPalette(depth == 0 ? Mods.Rulesets.Runtime.RuntimePalettes.Battlescape : $"{Mods.Rulesets.Runtime.RuntimePalettes.Battlescape}_{depth}");
-}
-
-/// <summary>
 /// <c>InfoboxState</c>: the battlescape's message in a high-contrast frame (a panic, a berserk unit, a death, a mind
 /// control), closed by any key or button press or after <see cref="Delay"/> ms; an empty message shows nothing and
 /// closes after <see cref="EmptyDelay"/> ms.
@@ -40,7 +30,7 @@ public sealed class InfoboxState : ScreenState
         Frame = new Frame(261, 122, 34, 10);
         Text = new Text(251, 112, 39, 15);
 
-        BattleStatePalette.SetByDepth(this, depth);
+        SetPaletteByDepth(depth);
 
         Add(Frame, "infoBox", "battlescape");
         Add(Text, "infoBoxText", "battlescape");
@@ -109,7 +99,7 @@ public sealed class InfoboxOKState : ScreenState
         Ok = new TextButton(120, 18, 100, 112);
         Title = new Text(255, 61, 33, 51);
 
-        BattleStatePalette.SetByDepth(this, depth);
+        SetPaletteByDepth(depth);
 
         Add(Frame, "infoBoxOK", "battlescape");
         Add(Ok, "infoBoxOKButton", "battlescape");
@@ -170,7 +160,7 @@ public sealed class ConfirmEndMissionState : ScreenState
         Ok = new TextButton(120, 16, 16, 110);
         Cancel = new TextButton(120, 16, 184, 110);
 
-        BattleStatePalette.SetByDepth(this, depth);
+        SetPaletteByDepth(depth);
 
         Add(Window, "messageWindowBorder", "battlescape");
         Add(Title, "messageWindows", "battlescape");
@@ -266,7 +256,7 @@ public sealed class AbortMissionState : ScreenState
         Ok = new TextButton(120, 16, 16, 110);
         Cancel = new TextButton(120, 16, 184, 110);
 
-        BattleStatePalette.SetByDepth(this, depth);
+        SetPaletteByDepth(depth);
 
         Add(Window, "messageWindowBorder", "battlescape");
         Add(InEntrance, "messageWindows", "battlescape");

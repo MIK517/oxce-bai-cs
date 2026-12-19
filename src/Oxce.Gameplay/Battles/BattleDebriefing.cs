@@ -375,7 +375,7 @@ internal sealed partial class BattleDebriefing
     /// </summary>
     private static string? ResearchReason(CampaignState campaign, string research, bool lost) =>
         // A one-off check whose grant follows at once and does the same work: it runs as a promoted shadow's forecasts do,
-        // with the budgets lifted to their ceiling, so the debriefing never stops on a forecast budget (ADR 0048, S1-M2).
+        // with the budgets lifted to their ceiling (UnbudgetedCeiling), past which alone the debriefing refuses (ADR 0048, S1-M2).
         ForecastLimits.RunUnbudgeted(() => BudgetedResearchReason(campaign, research, lost));
 
     private static string? BudgetedResearchReason(CampaignState campaign, string research, bool lost)

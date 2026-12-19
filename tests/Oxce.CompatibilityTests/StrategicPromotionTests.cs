@@ -41,7 +41,7 @@ public sealed class StrategicPromotionTests
 
     private enum Variant
     {
-        Control, Marked, MarkedFailing, MarkedGuarded, MarkedWithHardRefusal, MarkedLateRefusal, MarkedInvalidData,
+        Control, Marked, MarkedFailing, MarkedWithHardRefusal, MarkedLateRefusal, MarkedInvalidData,
         MarkedInvalidState, UnmarkedLateMark, ControlDefect,
     }
 
@@ -77,7 +77,6 @@ public sealed class StrategicPromotionTests
                 registry.Restriction(9_991, "test late mark", (_, highest, _) =>
                     highest < CampaignTimeTrigger.OneDay && campaign.PeekNextId(Counter) > 1 ? LateMark : null);
             }
-            if (variant == Variant.MarkedGuarded) registry.PromotionGuard(static () => true);
             if (variant == Variant.MarkedWithHardRefusal)
                 registry.Preflight(9_995, "test hard refusal", (_, highest) => highest >= CampaignTimeTrigger.OneDay ? "Test hard refusal." : null);
             if (variant == Variant.MarkedLateRefusal)
@@ -205,21 +204,6 @@ public sealed class StrategicPromotionTests
         foreach (var reason in CampaignWorld.WorldMarkReasons) Assert.Equal(reason, decided.Invoke(null, [reason]));
         var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => decided.Invoke(null, ["A new restriction."]));
         Assert.Equal("The mark 'A new restriction.' is not a decided mark.", Assert.IsType<InvalidOperationException>(error.InnerException).Message);
-    }
-
-    [Fact]
-    public void SharedStateInUseKeepsTheMarkAsTheRefusal()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, MidnightSnapshot(content), Variant.MarkedGuarded);
-        var before = campaign.Capture();
-
-        var result = campaign.Execute(new AdvanceCampaignTime(3));
-
-        Assert.Equal(Mark, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-        Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(1, campaign.PeekNextId(Counter));
     }
 
     [Fact]

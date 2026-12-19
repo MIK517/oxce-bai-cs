@@ -1,4 +1,5 @@
 using System.Globalization;
+using Oxce.Core.Text;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
@@ -60,7 +61,7 @@ public static class GeoscapeNotifications
 {
     /// <param name="rules">Labels the craft screen's weapon slots; the defaults are used without it.</param>
     public static GeoscapePopup? Describe(ICampaignEvent notification, CampaignWorldOverview world, Func<string, string> tr,
-        RuntimeRuleCatalog? rules = null, int etaMode = 0)
+        RuntimeRuleCatalog? rules = null, int etaMode = 0, string currency = "$")
     {
         ArgumentNullException.ThrowIfNull(notification);
         ArgumentNullException.ThrowIfNull(world);
@@ -233,7 +234,7 @@ public static class GeoscapeNotifications
                         damaged.StoresOverfull ? [GoToBase(damaged.BaseId, "STR_OK", okKey: true)] : [Ok()]);
                 }
             case MonthlyReportReady ready:
-                return MonthlyReport(ready.Report, tr);
+                return MonthlyReport(ready.Report, tr, currency);
             case MonthlyReportAcknowledged { Cutscene: { } reportVideo }:
                 return Cutscene(reportVideo, tr);
             case SoldiersCommended commended:
@@ -299,20 +300,17 @@ public static class GeoscapeNotifications
     };
 
     /// <summary>FundingState: each country's funding and change, then the total.</summary>
-    public static GeoscapePopup Funding(IReadOnlyList<CampaignCountryFunding> countries, Func<string, string> tr)
+    public static GeoscapePopup Funding(IReadOnlyList<CampaignCountryFunding> countries, Func<string, string> tr, string currency = "$")
     {
         ArgumentNullException.ThrowIfNull(countries);
         ArgumentNullException.ThrowIfNull(tr);
-        static string Change(long change) => (change > 0 ? "+" : "") + Funding(change);
+        string Money(long value) => UnicodeText.FormatFunding(value, currency);
+        string Change(long change) => (change > 0 ? "+" : "") + Money(change);
         List<string> lines = [tr("STR_COUNTRY") + " | " + tr("STR_FUNDING") + " | " + tr("STR_CHANGE")];
-        lines.AddRange(countries.Select(country => tr(country.CountryId) + " | " + Funding(country.Funding) + " | " + Change(country.Change)));
-        lines.Add(tr("STR_TOTAL_UC") + " | " + Funding(countries.Sum(static c => (long)c.Funding)));
+        lines.AddRange(countries.Select(country => tr(country.CountryId) + " | " + Money(country.Funding) + " | " + Change(country.Change)));
+        lines.Add(tr("STR_TOTAL_UC") + " | " + Money(countries.Sum(static c => (long)c.Funding)));
         return new(tr("STR_INTERNATIONAL_RELATIONS"), lines, [new(tr("STR_OK"), OkKey: true, CancelKey: true)]);
     }
-
-    /// <summary>Unicode::formatFunding: thousands separated, the one-character currency in front.</summary>
-    public static string Funding(long value) =>
-        (value < 0 ? "-$" : "$") + Math.Abs(value).ToString("N0", CultureInfo.InvariantCulture);
 
     private static readonly string[] Months =
         ["STR_JAN", "STR_FEB", "STR_MAR", "STR_APR", "STR_MAY", "STR_JUN", "STR_JUL", "STR_AUG", "STR_SEP", "STR_OCT", "STR_NOV", "STR_DEC"];
@@ -321,8 +319,9 @@ public static class GeoscapeNotifications
     /// MonthlyReportState: the month, rating, income with its change, maintenance, bonus, balance, the council's text
     /// with the debt warning and the country lists, or the failure screen; OK acknowledges the report.
     /// </summary>
-    private static GeoscapePopup MonthlyReport(CampaignMonthlyReport report, Func<string, string> tr)
+    private static GeoscapePopup MonthlyReport(CampaignMonthlyReport report, Func<string, string> tr, string currency)
     {
+        string Money(long value) => UnicodeText.FormatFunding(value, currency);
         var acknowledge = new GeoscapePopupAction(tr("STR_OK"), OkKey: true, CancelKey: true) { Command = new AcknowledgeMonthlyReport() };
         // A failed month: the first OK hides the report for the failure screen, whose OK plays the lose cutscene.
         var ok = report.GameOver == 0 ? acknowledge : new GeoscapePopupAction(tr("STR_OK"), OkKey: true, CancelKey: true)
@@ -330,17 +329,17 @@ public static class GeoscapeNotifications
             Next = new(tr("STR_YOU_HAVE_FAILED"), [], [acknowledge]) { ResetsSpeedWhenShown = true },
         };
         var month = report.Month is >= 1 and <= 12 ? tr(Months[report.Month - 1]) : "";
-        var change = (report.FundingChange > 0 ? "+" : "") + Funding(report.FundingChange);
+        var change = (report.FundingChange > 0 ? "+" : "") + Money(report.FundingChange);
         List<string> lines =
         [
             Format(tr("STR_MONTH"), month, report.Year),
             Format(tr("STR_MONTHLY_RATING"), report.Rating, tr(report.RatingText)),
-            tr("STR_INCOME") + "> " + Funding(report.CountryFunding) + " (" + change + ")",
+            tr("STR_INCOME") + "> " + Money(report.CountryFunding) + " (" + change + ")",
         ];
         // With a bonus, the bonus takes the maintenance line and maintenance and balance move down.
-        if (report.PerformanceBonus > 0) lines.Add(tr("STR_PERFORMANCE_BONUS") + "> " + Funding(report.PerformanceBonus));
-        lines.Add(tr("STR_MAINTENANCE") + "> " + Funding(report.Maintenance));
-        lines.Add(tr("STR_BALANCE") + "> " + Funding(report.Balance));
+        if (report.PerformanceBonus > 0) lines.Add(tr("STR_PERFORMANCE_BONUS") + "> " + Money(report.PerformanceBonus));
+        lines.Add(tr("STR_MAINTENANCE") + "> " + Money(report.Maintenance));
+        lines.Add(tr("STR_BALANCE") + "> " + Money(report.Balance));
         lines.Add(tr(report.CouncilText));
         if (report.DebtWarning) lines.Add(tr("STR_COUNCIL_REDUCE_DEBTS"));
         AddCountries(report.HappyCountries, "STR_COUNTRY_IS_PARTICULARLY_PLEASED", "STR_COUNTRIES_ARE_PARTICULARLY_HAPPY");
@@ -390,9 +389,9 @@ public static class GeoscapeNotifications
     /// Every window a notification opens, in the order they show: an event's OK opens several (Describe gives the first).
     /// </summary>
     public static IReadOnlyList<GeoscapePopup> DescribeAll(ICampaignEvent notification, CampaignWorldOverview world,
-        Func<string, string> tr, RuntimeRuleCatalog? rules = null, int etaMode = 0) =>
+        Func<string, string> tr, RuntimeRuleCatalog? rules = null, int etaMode = 0, string currency = "$") =>
         notification is CampaignEventAcknowledged acknowledged ? EventOk(acknowledged, world, tr)
-            : Describe(notification, world, tr, rules, etaMode) is { } popup ? [popup] : [];
+            : Describe(notification, world, tr, rules, etaMode, currency) is { } popup ? [popup] : [];
 
     /// <summary>
     /// GeoscapeEventState::btnOkClick pushes the cutscene, then the sell screen with its storage warning, then the bonus
@@ -419,12 +418,6 @@ public static class GeoscapeNotifications
             [new(tr("STR_OK"), OkKey: true, CancelKey: true)]);
 
     /// <summary>LocalizedText::arg: replaces <c>{0}</c>, <c>{1}</c>, ... in order.</summary>
-    public static string Format(string text, params object[] arguments)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        for (var index = 0; index < arguments.Length; index++)
-            text = text.Replace("{" + index.ToString(CultureInfo.InvariantCulture) + "}",
-                Convert.ToString(arguments[index], CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        return text;
-    }
+    public static string Format(string text, params object[] arguments) =>
+        PortStrings.Format(text, arguments);
 }

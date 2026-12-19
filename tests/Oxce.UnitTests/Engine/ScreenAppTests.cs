@@ -155,18 +155,63 @@ public sealed class ScreenAppTests
     public void AFrameIsDueOnceTheFpsOptionsTimeHasPassedWithTheInactiveLimitWithoutFocus()
     {
         var app = NewApp(UserOptions.Defaults);
-        Assert.False(app.FrameDue(10));
-        Assert.True(app.FrameDue(17));
-        Assert.False(app.FrameDue(20));
+        // Game::_timeUntilNextFrame is an int: 1000 / 60 - 16 is 0.67, truncated to 0.
+        Assert.False(app.FrameDue(15));
+        Assert.True(app.FrameDue(16));
+        Assert.False(app.FrameDue(31));
         app.HandleInput(GameInputEvent.Simple(GameInputEventKind.FocusLost, 0, 1));
-        Assert.False(app.FrameDue(40));
-        Assert.True(app.FrameDue(51));
+        Assert.False(app.FrameDue(48));
+        Assert.True(app.FrameDue(49));
         app.HandleInput(GameInputEvent.Simple(GameInputEventKind.FocusGained, 0, 1));
-        Assert.True(app.FrameDue(68));
+        Assert.True(app.FrameDue(65));
 
-        var unlimited = NewApp(UserOptions.Defaults.With("FPS", "0"));
-        Assert.True(unlimited.FrameDue(0));
-        Assert.True(unlimited.FrameDue(0));
+        // A whole rest of 1 ms still waits: 1000 / 40 is 25.
+        var whole = NewApp(UserOptions.Defaults.With("FPS", "40"));
+        Assert.False(whole.FrameDue(24));
+        Assert.True(whole.FrameDue(25));
+    }
+
+    [Fact]
+    public void NoFpsLimitHoldsWithoutTheFocusTooAndAnInactiveLimitOfZeroIsNone()
+    {
+        // Game::run tests FPS first, then picks FPSInactive, by whose 0 it divides.
+        foreach (var options in new[] { UserOptions.Defaults.With("FPS", "0"), UserOptions.Defaults.With("FPSInactive", "0") })
+        {
+            var app = NewApp(options);
+            app.HandleInput(GameInputEvent.Simple(GameInputEventKind.FocusLost, 0, 1));
+            Assert.True(app.FrameDue(0));
+            Assert.True(app.FrameDue(0));
+        }
+        var focused = NewApp(UserOptions.Defaults.With("FPS", "0"));
+        Assert.True(focused.FrameDue(0));
+        Assert.True(focused.FrameDue(0));
+        Assert.False(NewApp(UserOptions.Defaults.With("FPSInactive", "0")).FrameDue(0));
+    }
+
+    [Fact]
+    public void AfterAStackChangeThePointerIsMappedByTheNewTopsKindOfFrame()
+    {
+        var app = NewApp(UserOptions.Defaults.With("displayWidth", "1000"));
+        app.Display.BaseWidth = 300;
+        app.Display.BaseHeight = 180;
+        app.Display.ResetDisplay();
+        app.Compositor.Push(new BlankLegacyState(app.Context));
+        app.BeginCycle((350, 120));
+        app.Compositor.Draw();
+        Assert.Equal((75.0, 50.0), app.PointerPosition);
+        var logical = app.Display.ToLogical(350, 120);
+        Assert.NotEqual((75.0, 50.0), logical);
+
+        // The refresh motion and the kept events reach the new top before any frame of it is drawn.
+        var state = new CountingState(app.Context);
+        app.Compositor.SetState(state);
+        app.BeginCycle((350, 120));
+        Assert.Equal(logical, Assert.Single(state.Pointers));
+        app.Compositor.Draw();
+
+        app.Compositor.SetState(new BlankLegacyState(app.Context));
+        app.BeginCycle((350, 120));
+        Assert.Equal((75.0, 50.0), app.PointerPosition);
     }
 
     [Fact]
@@ -224,7 +269,15 @@ public sealed class ScreenAppTests
     {
         public int Resized { get; private set; }
 
+        public List<(double X, double Y)> Pointers { get; } = [];
+
         public override void Resize(ref int deltaX, ref int deltaY) => Resized++;
+
+        public override void Handle(InterfaceAction action)
+        {
+            if (action.Kind == InterfaceActionKind.MouseMotion) Pointers.Add((action.PointerX, action.PointerY));
+            base.Handle(action);
+        }
     }
 
     private sealed class BlankLegacyState(ScreenContext context) : LegacyScreenState(context)

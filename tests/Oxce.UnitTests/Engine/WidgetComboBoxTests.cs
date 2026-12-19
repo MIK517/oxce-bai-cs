@@ -421,6 +421,38 @@ public sealed class WidgetComboBoxTests
     }
 
     [Fact]
+    public void TheSliderDrawsItsMinusAndPlusBesideTheTrackAndMovesThem()
+    {
+        var slider = new Slider(100, 10, 10, 0);
+        slider.InitText(WidgetsTests.Big, WidgetsTests.Small, Language());
+        slider.SetColor(9);
+        // Both signs are the fixture font's ? glyph, a 1x2 column of colour 3, centred in 8x8 at (x - 1, y) and (x + width - 8, y).
+        Assert.Equal([(13, 3), (13, 4), (106, 3), (106, 4)], Signs(slider, 12));
+        slider.SetX(20);
+        slider.SetY(5);
+        Assert.Equal([(23, 8), (23, 9), (116, 8), (116, 9)], Signs(slider, 12));
+        slider.SetHighContrast(true);
+        Assert.Equal([(23, 8), (23, 9), (116, 8), (116, 9)], Signs(slider, 18));
+        slider.SetVisible(false);
+        Assert.Empty(Signs(slider, 18));
+
+        // The pixels of a colour outside the track and the thumb.
+        static List<(int X, int Y)> Signs(Slider slider, byte color)
+        {
+            var target = new IndexedSurface(140, 20);
+            slider.Blit(target);
+            var found = new List<(int, int)>();
+            for (var x = 0; x < target.Width; x++)
+            {
+                if (x >= slider.Track.X && x < slider.Track.X + slider.Track.Width) continue;
+                for (var y = 0; y < target.Height; y++)
+                    if (target.GetPixel(x, y) == color) found.Add((x, y));
+            }
+            return found;
+        }
+    }
+
+    [Fact]
     public void ADragOnATrackExactlyAsWideAsTheThumbIsRefusedAndANarrowerOneGoesToTheMaximum()
     {
         var slider = new Slider(26, 10);

@@ -32,7 +32,9 @@ public static class BattleTurnPlan
     /// <param name="events">The events of one end turn run, as the viewer sees them.</param>
     /// <param name="localize">The client's localizer for the frames' lines (the panic infobox's text); null keeps the keys.</param>
     /// <param name="hideUnseenPanics">The option <c>noAlienPanicMessages</c> (see <see cref="BattleReplay.From"/>).</param>
-    public static IReadOnlyList<BattleTurnStep> From(IReadOnlyList<ICampaignEvent> events, Func<string, string>? localize = null, bool hideUnseenPanics = false)
+    /// <param name="infobox">The layer's strings for the infoboxes; null takes <paramref name="localize"/>'s.</param>
+    public static IReadOnlyList<BattleTurnStep> From(IReadOnlyList<ICampaignEvent> events, Func<string, string>? localize = null, bool hideUnseenPanics = false,
+        Func<string, string>? infobox = null)
     {
         ArgumentNullException.ThrowIfNull(events);
         var steps = new List<BattleTurnStep>();
@@ -55,7 +57,7 @@ public static class BattleTurnPlan
 
         void Flush()
         {
-            var frames = BattleReplay.From(group, localize, hideUnseenPanics);
+            var frames = BattleReplay.From(group, localize, hideUnseenPanics, infobox);
             var notice = screen is { } pushed ? BattleTurnNotice.From(pushed.Turn, pushed.Side, group) : null;
             if (notice is not null || frames.Count != 0) steps.Add(new(notice, frames));
             group.Clear();

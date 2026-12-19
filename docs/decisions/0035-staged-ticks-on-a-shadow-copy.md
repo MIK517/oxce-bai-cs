@@ -114,9 +114,9 @@ named restrictions that a forecast cannot prove.
   `OverflowException` refuses the same way). The tick is refused with the reason, before it, with the campaign untouched and the
   random source put back, as for a staged refusal. A defect (any other exception) is not refused: the random source is put
   back and the exception reaches the host.
-- **Shared state.** A capability whose state a shadow would share with the campaign and a promoted tick would change can
-  register `PromotionGuard`: while it is in use the mark stays a refusal, as it was before promotion. None registers one since the
-  branch 8 audit (X-H2): the world copies its open and pending interceptions to the shadow, each with its craft, one copy of each
+- **Shared state.** A shadow shares no state a promoted tick changes. The `PromotionGuard` a capability could register for such
+  state (its mark then stayed a refusal) had no user since the branch 8 audit (X-H2) and is
+  gone (Phase 8 branch 1 S17): the world copies its open and pending interceptions to the shadow, each with its craft, one copy of each
   UFO and its step view bound to the shadow (`CopyInterceptionsTo`), so a promoted tick plays with every dogfight minimized as the
   reference's timer does (`GeoscapeState.cpp:778-786`), a refused one leaves the campaign's windows as they were, and adoption
   copies the shadow's windows back bound to the campaign. A tick that leaves something on the shadow that adoption cannot hand over registers `AdoptionGate`, which refuses

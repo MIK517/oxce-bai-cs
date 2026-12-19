@@ -68,17 +68,18 @@ internal sealed class ScreenHarness
 
     /// <summary>
     /// <see cref="PublicContent"/> with the add-on <c>restyle</c> of the same folder, which recolours the
-    /// <c>battlescape</c> category's message windows (Phase 8 branch 1 S16's acceptance).
+    /// <c>battlescape</c> category's message windows (Phase 8 branch 1 S16's acceptance) and the <c>briefing</c> category, whose lines the
+    /// base fixture's deployment moves (S17).
     /// </summary>
     internal static RuntimePresentationContent RestyledContent => RestyledFixtureContent.Value;
 
     /// <summary>
     /// The layer's context a legacy battle client opens its layer screens in (<see cref="LayerScreenClient.CreateContext"/>),
     /// on <paramref name="content"/> (<see cref="PublicContent"/> by default) with the <c>en-US</c> <see cref="BattleLayerStrings"/> and <paramref name="strings"/> and the clock at
-    /// <paramref name="clock"/> (0 without one).
+    /// <paramref name="clock"/> (0 without one); <paramref name="language"/> gives the plural rules.
     /// </summary>
     internal static ScreenContext BattleLayer(IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null,
-        RuntimePresentationContent? content = null)
+        RuntimePresentationContent? content = null, string language = RuntimeLanguage.DefaultLanguage)
     {
         var extra = new Dictionary<string, IReadOnlyDictionary<string, string>>
         {
@@ -86,7 +87,7 @@ internal sealed class ScreenHarness
                 .GroupBy(static pair => pair.Key).ToDictionary(static group => group.Key, static group => group.Last().Value),
         };
         var context = LayerScreenClient.CreateContext(content ?? PublicContent,
-            RuntimeLanguage.Load("en-US", UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => false, extra), UserOptions.Defaults);
+            RuntimeLanguage.Load(language, UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => true, extra), UserOptions.Defaults);
         context.Clock = clock ?? (static () => 0);
         return context;
     }

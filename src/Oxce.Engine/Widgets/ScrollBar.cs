@@ -161,10 +161,20 @@ public class ScrollBar : InteractiveSurface
     private void DrawThumb()
     {
         var list = RequireList();
-        var scale = (double)Height / list.PhysicalRowCount;
         var thumbW = (ushort)_thumb.Width;
-        ThumbY = (int)Math.Floor(list.Scroll * scale);
-        ThumbHeight = (ushort)(int)Math.Ceiling(list.VisibleRows * scale);
+        if (list.PhysicalRowCount == 0)
+        {
+            // TextList::clearList leaves the bar of an overflowing list visible. The reference then divides by the 0 rows and
+            // converts infinity and NaN to integers (undefined); the thumb fills the bar (ADR 0049).
+            ThumbY = 0;
+            ThumbHeight = ushort.MaxValue;
+        }
+        else
+        {
+            var scale = (double)Height / list.PhysicalRowCount;
+            ThumbY = (int)Math.Floor(list.Scroll * scale);
+            ThumbHeight = (ushort)(int)Math.Ceiling(list.VisibleRows * scale);
+        }
 
         _thumb.Buffer?.Clear();
         int sx = 0, sy = ThumbY;

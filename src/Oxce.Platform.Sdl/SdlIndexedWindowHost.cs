@@ -199,7 +199,7 @@ public sealed class SdlIndexedWindowHost : IGameHost
                 (_options.ExitOnEscape &&
                  input.Kind == GameInputEventKind.KeyPressed &&
                  input.KeyCode == DesktopQuitShortcut.EscapeKey) ||
-                DesktopQuitShortcut.IsMatch(input, GetDesktopPlatform()))
+                DesktopQuitShortcut.IsMatch(input, DesktopQuitShortcut.CurrentPlatform))
             {
                 return true;
             }
@@ -250,16 +250,6 @@ public sealed class SdlIndexedWindowHost : IGameHost
         var elapsed = Stopwatch.GetElapsedTime(started);
         _totalPresentationDuration += elapsed;
         if (elapsed > _maximumPresentationDuration) _maximumPresentationDuration = elapsed;
-    }
-
-    private static DesktopPlatform GetDesktopPlatform()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return DesktopPlatform.Windows;
-        }
-
-        return OperatingSystem.IsMacOS() ? DesktopPlatform.MacOS : DesktopPlatform.Other;
     }
 
     private static SdlWindowHandle CreateWindow(string title, int width, int height, bool resizable)

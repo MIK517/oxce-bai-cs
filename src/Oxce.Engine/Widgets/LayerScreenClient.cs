@@ -15,8 +15,9 @@ namespace Oxce.Engine.Widgets;
 /// </summary>
 public sealed class LayerScreenClient : IIndexedLoopClient
 {
-    private readonly IndexedSurface _frame = new(LegacyScreenState.FrameWidth, LegacyScreenState.FrameHeight);
-    private long _drawn = -1;
+    private IndexedSurface _frame = new(LegacyScreenState.FrameWidth, LegacyScreenState.FrameHeight);
+    private IndexedSurface _next = new(LegacyScreenState.FrameWidth, LegacyScreenState.FrameHeight);
+    private IndexedPalette? _shownPalette;
     private long _revision;
     private double _wheel;
 
@@ -98,7 +99,7 @@ public sealed class LayerScreenClient : IIndexedLoopClient
     /// <summary>
     /// One event of the legacy host as <see cref="ScreenApp.HandleInput"/> turns it into actions, without its queue: the
     /// stack is initialised first, a repeated key press and the text events are dropped (no layer screen of the battle
-    /// edits text), SDL3's buttons are SDL 1.2's and each wheel notch is a press and a release of 4 or 5.
+    /// edits text), the pointer is cut to whole pixels as SDL 1.2's is, SDL3's buttons are SDL 1.2's and each wheel notch is a press and a release of 4 or 5.
     /// </summary>
     public void HandleInput(in GameInputEvent input)
     {
@@ -107,14 +108,14 @@ public sealed class LayerScreenClient : IIndexedLoopClient
         {
             case GameInputEventKind.PointerMoved:
                 {
-                    var (x, y) = ToLogical(input.X, input.Y);
+                    var (x, y) = ToLogical((int)input.X, (int)input.Y);
                     Context.HeldButtons = ScreenApp.LegacyButtons(input.PointerButtons);
                     Send(InterfaceAction.MouseMotion(x, y, Context.HeldButtons, input.DeltaX / 2, input.DeltaY / 2));
                     break;
                 }
             case GameInputEventKind.PointerPressed or GameInputEventKind.PointerReleased:
                 {
-                    var (x, y) = ToLogical(input.X, input.Y);
+                    var (x, y) = ToLogical((int)input.X, (int)input.Y);
                     var button = ScreenApp.LegacyButton(input.PointerButton);
                     var down = input.Kind == GameInputEventKind.PointerPressed;
                     Context.HeldButtons = down ? Context.HeldButtons | InterfaceAction.ButtonMask(button) : Context.HeldButtons & ~InterfaceAction.ButtonMask(button);
@@ -123,7 +124,7 @@ public sealed class LayerScreenClient : IIndexedLoopClient
                 }
             case GameInputEventKind.PointerWheel:
                 {
-                    var (x, y) = ToLogical(input.X, input.Y);
+                    var (x, y) = ToLogical((int)input.X, (int)input.Y);
                     _wheel += input.DeltaY;
                     while (Math.Abs(_wheel) >= 1)
                     {
@@ -164,30 +165,46 @@ public sealed class LayerScreenClient : IIndexedLoopClient
         }
     }
 
+    /// <summary>
+    /// Draws the stack into the 640x400 frame, as Game::run draws every pass: a state's animation, its blink or the client
+    /// below can change without a word. The revision moves only with the pixels or the palette, so the host presents nothing
+    /// new while a window stands still.
+    /// </summary>
     private void Redraw()
     {
         if (ExitRequested) return;
         Compositor.BeginCycle();
         var frame = Compositor.Draw();
-        if (Compositor.Revision == _drawn) return;
-        _drawn = Compositor.Revision;
         if (Compositor.LegacyFrame)
         {
-            frame.Pixels.CopyTo(_frame.Pixels);
+            frame.Pixels.CopyTo(_next.Pixels);
         }
         else
         {
-            _frame.Clear();
+            _next.Clear();
             var (offsetX, offsetY) = Compositor.LegacyOffset;
-            var target = _frame.Pixels;
-            for (var ty = Math.Max(0, offsetY); ty < _frame.Height && ty < offsetY + 2 * frame.Height; ty++)
+            var target = _next.Pixels;
+            for (var ty = Math.Max(0, offsetY); ty < _next.Height && ty < offsetY + 2 * frame.Height; ty++)
             {
                 var row = frame.GetRow((ty - offsetY) / 2);
-                for (var tx = Math.Max(0, offsetX); tx < _frame.Width && tx < offsetX + 2 * frame.Width; tx++)
-                    target[ty * _frame.Width + tx] = row[(tx - offsetX) / 2];
+                for (var tx = Math.Max(0, offsetX); tx < _next.Width && tx < offsetX + 2 * frame.Width; tx++)
+                    target[ty * _next.Width + tx] = row[(tx - offsetX) / 2];
             }
         }
+        var palette = Compositor.Palette;
+        if (_shownPalette is { } shown && SameColors(shown, palette) && _next.Pixels.SequenceEqual(_frame.Pixels))
+            return;
+        _shownPalette = palette;
+        (_frame, _next) = (_next, _frame);
         _revision++;
+    }
+
+    private static bool SameColors(IndexedPalette first, IndexedPalette second)
+    {
+        if (ReferenceEquals(first, second)) return true;
+        for (var index = 0; index < IndexedPalette.ColorCount; index++)
+            if (first[(byte)index] != second[(byte)index]) return false;
+        return true;
     }
 }
 

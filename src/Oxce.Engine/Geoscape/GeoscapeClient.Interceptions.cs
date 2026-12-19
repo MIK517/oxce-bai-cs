@@ -2,8 +2,6 @@ using System.Globalization;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
-using Oxce.Gameplay.Sessions;
-
 
 namespace Oxce.Engine.Geoscape;
 
@@ -16,8 +14,6 @@ namespace Oxce.Engine.Geoscape;
 /// </summary>
 public sealed partial class GeoscapeClient
 {
-    /// <summary>Options::dogfightSpeed default.</summary>
-    public static readonly TimeSpan DogfightClock = CampaignSession.DogfightClock;
     private const int DogfightWidth = 248;
     private const int DogfightHeight = 190;
     private const int DogfightButtonHeight = 14;

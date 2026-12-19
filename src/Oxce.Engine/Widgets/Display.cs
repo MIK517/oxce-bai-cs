@@ -231,16 +231,6 @@ public sealed class Display
     }
 
     /// <summary>
-    /// Where the host draws the frame in the window (Screen::flip's blit between the bands): the left and top bands, and
-    /// the window's size less the bands. The host draws by this instead of its own letterbox.
-    /// </summary>
-    public (int X, int Y, int Width, int Height) Destination => (
-        LeftBlackBand,
-        TopBlackBand,
-        Settings.DisplayWidth - LeftBlackBand - RightBlackBand,
-        Settings.DisplayHeight - TopBlackBand - BottomBlackBand);
-
-    /// <summary>
     /// Action's <c>setMouseAction</c> and <c>getAbsoluteXMouse</c>/<c>getAbsoluteYMouse</c>: a window position less the
     /// cursor's band, over the scale, in the frame's logical coordinates.
     /// </summary>
@@ -251,7 +241,7 @@ public sealed class Display
     /// Game::run's <c>SDL_VIDEORESIZE</c> with <c>allowResize</c>: the display takes the new size (never under 320x200),
     /// the battlescape's and geoscape's bases are recomputed without changing the base resolution, each state from the
     /// bottom is resized (a state may change the base resolution and the deltas for those above it), and the display reset.
-    /// The host skips the first resize event at start, as the reference's <c>startupEvent</c> does.
+    /// The reference skips the first resize event at start (<c>startupEvent</c>); SDL3 sends none, so nothing is skipped.
     /// </summary>
     public void Resize(int windowWidth, int windowHeight, IEnumerable<ScreenState> statesFromBottom)
     {
@@ -286,7 +276,7 @@ public readonly record struct DisplayFit(
     int CursorTop,
     int CursorLeft)
 {
-    /// <summary>Where the frame is drawn: between the bands.</summary>
+    /// <summary>Where the host draws the frame in the window (Screen::flip's blit): between the bands.</summary>
     public (int X, int Y, int Width, int Height) Destination => (Left, Top, WindowWidth - Left - Right, WindowHeight - Top - Bottom);
 
     /// <summary>A window position less the cursor's band, over the scale, in the frame's coordinates.</summary>

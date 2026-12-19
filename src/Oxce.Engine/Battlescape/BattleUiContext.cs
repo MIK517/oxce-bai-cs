@@ -1,8 +1,10 @@
 using Oxce.Core.Graphics;
 using Oxce.Core.Random;
+using Oxce.Core.Text;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;
@@ -43,10 +45,21 @@ public sealed class BattleUiContext
     public Func<string, string> Localize { get; }
 
     /// <summary>
-    /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>). It is <c>OneSingular</c>'s (<c>_one</c> for 1, else <c>_other</c>) until the host sets the language's own rules,
-    /// which the port's language loading has not built yet (ADR 0044).
+    /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>): the rules of the <see cref="Layer"/>'s
+    /// language, the one the host loaded; English's for a context without a layer.
     /// </summary>
-    public Func<int, string> PluralSuffix { get; set; } = static count => count == 1 ? "_one" : "_other";
+    private string PluralSuffix(int count) => LanguagePlurality.GetSuffix(Layer?.Language?.Id ?? RuntimeLanguage.DefaultLanguage, unchecked((uint)count));
+
+    /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a layer.</summary>
+    public Func<string, string>? LayerText => Layer?.Language is { } language ? key => language.GetString(key).Text : null;
+
+    /// <summary>A faction's name, by the keys the reference's rules name the factions with.</summary>
+    internal string FactionName(BattleFaction faction) => Localize(faction switch
+    {
+        BattleFaction.Player => "STR_FRIENDLY",
+        BattleFaction.Hostile => "STR_HOSTILE",
+        _ => "STR_NEUTRAL",
+    });
 
     /// <summary>
     /// A string with a count (<c>tr(id, n)</c>, <c>Language::getString</c>): <c>id_zero</c> for 0, else the form <see cref="PluralSuffix"/> names, else <c>id_other</c>, else the id; <c>{N}</c> (or <c>{0}</c>) is the count.

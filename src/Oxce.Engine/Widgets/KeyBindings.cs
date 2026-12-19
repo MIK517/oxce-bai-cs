@@ -25,6 +25,10 @@ public sealed class KeyBindings
     /// <summary>The key options whose SDL 1.2 code the table lacks, in the catalog's order.</summary>
     public IReadOnlyList<(string Id, int Code)> Untranslated { get; }
 
+    /// <summary>What the app tells the player about one of <see cref="Untranslated"/> (ADR 0051: reported once).</summary>
+    public static string Warning((string Id, int Code) untranslated) =>
+        $"Key option {untranslated.Id}: SDL 1.2 key code {untranslated.Code} has no SDL3 key; the key is unbound.";
+
     public static KeyBindings FromOptions(UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

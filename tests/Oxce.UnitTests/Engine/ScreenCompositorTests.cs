@@ -464,17 +464,17 @@ public sealed class ScreenCompositorTests
     }
 
     [Fact]
-    public void TheDisplayIsTheContextsAndGivesTheHostItsDestinationBetweenTheBands()
+    public void TheDisplayIsTheContextsAndItsFrameIsPlacedBetweenTheBands()
     {
         var context = NewContext();
         var display = new Display(context, new DisplaySettings { DisplayWidth = 1001, DisplayHeight = 400 }) { BaseWidth = 320, BaseHeight = 200 };
         Assert.Same(display, context.Display);
         display.ResetDisplay();
-        Assert.Equal((180, 0, 640, 400), display.Destination);
+        Assert.Equal((180, 0, 640, 400), Display.Fit(display.Settings, display.FrameWidth, display.FrameHeight).Destination);
         display = new Display(context, new DisplaySettings { DisplayWidth = 640, DisplayHeight = 601 }) { BaseWidth = 320, BaseHeight = 200 };
         display.ResetDisplay();
         Assert.Same(display, context.Display);
-        Assert.Equal((0, 100, 640, 400), display.Destination);
+        Assert.Equal((0, 100, 640, 400), Display.Fit(display.Settings, display.FrameWidth, display.FrameHeight).Destination);
     }
 
     [Fact]

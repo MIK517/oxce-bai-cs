@@ -36,7 +36,7 @@ public class Window : Surface
         _dx = -x;
         _dy = -y;
         Popup = popup;
-        _timer = new WidgetTimer(10, state?.Context.Clock ?? (static () => Environment.TickCount64));
+        _timer = new WidgetTimer(10, state is null ? static () => Environment.TickCount64 : () => state.Context.Clock());
         if (popup == WindowPopup.None)
         {
             PopupStep = 1.0;

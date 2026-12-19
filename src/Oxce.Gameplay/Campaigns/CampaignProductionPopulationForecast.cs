@@ -29,8 +29,12 @@ public sealed partial class CampaignState
                 if (rule.TransferTimes.Count > 2 && rule.TransferTimes[2] > 0) continue;
                 var units = ProductionProgress.Requested(rule.Time, project.Spent, assignments[index], project.Amount, project.Infinite);
                 foreach (var material in rule.ProducedMaterials)
-                    if (material.Craft is not null) population += units * (long)material.Quantity;
-                if (population > ForecastLimits.Work) return reason;
+                {
+                    if (material.Craft is null) continue;
+                    // Each product reaches 2^62: compared one at a time, the sum cannot wrap.
+                    population += units * (long)material.Quantity;
+                    if (population > ForecastLimits.Work) return reason;
+                }
             }
         }
         return population > ForecastLimits.Work ? reason : null;

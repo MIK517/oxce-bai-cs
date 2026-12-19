@@ -557,8 +557,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
         {
             paused = false;
-            // Interceptions are shared with a shadow, which a five-second level could change: the mark stays a refusal.
-            if (campaign.SharesStateWithShadow) return Marks![0];
             var randomState = campaign._random.State;
             var budgeted = !ForecastLimits.Unbudgeted;
             var adopted = false;

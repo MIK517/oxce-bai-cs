@@ -115,7 +115,6 @@ internal sealed class CampaignCapabilityRegistry
     private readonly List<Func<string?>> _saveGates = [];
     private readonly List<CampaignStagePoint> _stagePoints = [];
     private readonly List<CampaignTransientCopy> _transients = [];
-    private readonly List<Func<bool>> _promotionGuards = [];
     private readonly List<Func<string?>> _adoptionGates = [];
     private readonly List<Action> _afterAdoption = [];
 
@@ -169,16 +168,6 @@ internal sealed class CampaignCapabilityRegistry
     {
         ArgumentNullException.ThrowIfNull(check);
         Add(_preflights, new Ordered<CampaignTimePreflight>(order, name, check, CampaignTimeProfile.PreflightPrefix + name, Promotable: true), "preflight");
-    }
-
-    /// <summary>
-    /// Reports state that a shadow shares with the real campaign and a tick could change (interceptions): while it is
-    /// in use, a promoted tick is not run and its marks stay refusals.
-    /// </summary>
-    public void PromotionGuard(Func<bool> inUse)
-    {
-        ArgumentNullException.ThrowIfNull(inUse);
-        _promotionGuards.Add(inUse);
     }
 
     /// <summary>
@@ -286,7 +275,6 @@ internal sealed class CampaignCapabilityRegistry
         [.. _saveGates],
         [.. _stagePoints],
         [.. _transients],
-        [.. _promotionGuards],
         [.. _adoptionGates],
         [.. _afterAdoption]);
 
@@ -333,7 +321,6 @@ internal sealed class CampaignHandlerTable(
     Func<string?>[] saveGates,
     CampaignStagePoint[] stagePoints,
     CampaignTransientCopy[] transients,
-    Func<bool>[] promotionGuards,
     Func<string?>[] adoptionGates,
     Action[] afterAdoption)
 {
@@ -349,15 +336,6 @@ internal sealed class CampaignHandlerTable(
         foreach (var gate in adoptionGates)
             if (gate() is { } reason) return reason;
         return null;
-    }
-
-
-    /// <summary>True when state shared with a shadow is in use, so a promoted tick cannot run.</summary>
-    public bool PromotionBlocked()
-    {
-        foreach (var guard in promotionGuards)
-            if (guard()) return true;
-        return false;
     }
 
     /// <summary>The stage points of the next tick as a bit per trigger level (ADR 0035).</summary>

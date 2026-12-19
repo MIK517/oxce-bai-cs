@@ -12,30 +12,30 @@ session rules.
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-13): the Phase 8 plan, ADRs 0048–0053, this record; audited, findings closed |
-| S1 forecast budgets as marks | Implemented (2026-12-13), awaiting audit |
-| S2 the session port | Implemented (2026-12-14), awaiting audit |
-| S3 the geoscape as a session client | Implemented (2026-12-14), awaiting audit |
-| S4 the presentation projection: interfaces and palettes | Implemented (2026-12-14), awaiting audit |
-| S5 the presentation projection: fonts, backgrounds, cursor | Implemented (2026-12-14), awaiting audit |
-| S6 the language service | Implemented (2026-12-14), awaiting audit |
+| S1 forecast budgets as marks | Implemented (2026-12-13), audited, findings closed |
+| S2 the session port | Implemented (2026-12-14), audited, findings closed |
+| S3 the geoscape as a session client | Implemented (2026-12-14), audited, findings closed |
+| S4 the presentation projection: interfaces and palettes | Implemented (2026-12-14), audited, findings closed |
+| S5 the presentation projection: fonts, backgrounds, cursor | Implemented (2026-12-14), audited, findings closed |
+| S6 the language service | Implemented (2026-12-14), audited, findings closed |
 | S7 the Engine's strings to keys | Implemented (2026-12-14), audited, findings closed |
-| S8 the surface tree and the screen base | Implemented (2026-12-14), awaiting audit |
-| S9 widgets 1 | Implemented (2026-12-14), awaiting audit |
-| S10 widgets 2 | Implemented (2026-12-14), awaiting audit |
-| S11a widgets 3a (`TextList` layout and drawing) | Implemented (2026-12-14), awaiting audit |
-| S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Implemented (2026-12-14), awaiting audit |
-| S12 widgets 4 (`TextEdit`, `ProgressBar`, `redrawText`) | Implemented (2026-12-14), awaiting audit |
-| S12b widgets 4b (`ComboBox`, `Slider`) | Implemented (2026-12-14), awaiting audit |
-| S13 the compositor and the display (`Display`, `SlowTickClock`, `ScreenCompositor`) | Implemented (2026-12-14), awaiting audit |
-| S13b the legacy transition, the live debug option and a state's route to the display | Implemented (2026-12-14), awaiting audit |
-| S13c the display in the host (the SDL window and texture, the app's composition) | Implemented (2026-12-14), awaiting audit |
-| S14 the input action map (`LegacyKeyCodes`, `KeyBindings`, Game::run's input, `Cursor`) | Implemented (2026-12-14), awaiting audit |
-| S15 the screen harness and the screen inventory | Implemented (2026-12-15), awaiting audit |
-| S16 the battle's small screens on the layer, part 1 (`InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`) | Implemented (2026-12-15), awaiting audit |
-| S16b `BriefingState` and `NextTurnState` on the layer | Implemented (2026-12-15), awaiting audit |
+| S8 the surface tree and the screen base | Implemented (2026-12-14), audited, findings closed |
+| S9 widgets 1 | Implemented (2026-12-14), audited, findings closed |
+| S10 widgets 2 | Implemented (2026-12-14), audited, findings closed |
+| S11a widgets 3a (`TextList` layout and drawing) | Implemented (2026-12-14), audited, findings closed |
+| S11b widgets 3b (`TextList` scrolling, arrows and selection, `ScrollBar`) | Implemented (2026-12-14), audited, findings closed |
+| S12 widgets 4 (`TextEdit`, `ProgressBar`, `redrawText`) | Implemented (2026-12-14), audited, findings closed |
+| S12b widgets 4b (`ComboBox`, `Slider`) | Implemented (2026-12-14), audited, findings closed |
+| S13 the compositor and the display (`Display`, `SlowTickClock`, `ScreenCompositor`) | Implemented (2026-12-14), audited, findings closed |
+| S13b the legacy transition, the live debug option and a state's route to the display | Implemented (2026-12-14), audited, findings closed |
+| S13c the display in the host (the SDL window and texture, the app's composition) | Implemented (2026-12-14), audited, findings closed |
+| S14 the input action map (`LegacyKeyCodes`, `KeyBindings`, Game::run's input, `Cursor`) | Implemented (2026-12-14), audited, findings closed |
+| S15 the screen harness and the screen inventory | Implemented (2026-12-15), audited, findings closed |
+| S16 the battle's small screens on the layer, part 1 (`InfoboxState`, `ConfirmEndMissionState`, `AbortMissionState`) | Implemented (2026-12-15), audited, findings closed |
+| S16b `BriefingState` and `NextTurnState` on the layer | Implemented (2026-12-15), audited, findings closed |
 | S16c the battle client opening the layer's screens, their `BattleScreenBase` drawing removed | Implemented (2026-12-16), audited, findings closed |
 | S16d the wave's briefing, the deaths' infoboxes and the next turn screen's battle values | Implemented and audited (2026-12-18), findings closed |
-| S17 branch audit | Not started |
+| S17 branch audit | Done (2026-12-19): audited in four parts (S0 to S7, widgets, display with input and battle screens, cross-cutting), findings closed |
 
 ## S0 — Planning (2026-12-13)
 
@@ -89,8 +89,8 @@ charge such as the craft population reaches 2^62; audit M3: the region proof, th
 branch enumeration do more work than the execution they prove). A stage recheck (`PreflightStages`) that meets a budget
 drops the stage shadow and leaves the mark, and the dispatcher promotes the tick from its start; an unproven mark found
 at a stage point, also before a budget mark there, stays a refusal (audit L3). The battle debriefing's research check and
-the grant it guards run with the lifted budgets (`ForecastLimits.RunUnbudgeted`): the battle never stops on a forecast
-budget (audit M2).
+the grant it guards run with the lifted budgets (`ForecastLimits.RunUnbudgeted`): past their ceiling, 1,000 times the bound,
+the debriefing refuses as a promoted tick does (audit M2).
 
 **Test switches.** `ForecastLimits.WorkBoundDivisor` is an `AsyncLocal`; `ForecastLimits.BudgetMarks` counts the
 preflights that stopped at a budget in the flow. `PrivateStrategicOneDayTests` now divides the budgets by 2, 5, 10 … until
@@ -148,8 +148,8 @@ for the same reason. The battle client's `BattleSessionFeed` is built over the p
 the one event stream; the feed attached as a session's `ISessionClient` stays for the tests that hand it events directly.
 The geoscape's own session over a bare campaign sets `Port` with `Handle`, so the two cannot disagree.
 
-**Layering.** `NamespaceLayeringTests` checks `Oxce.Engine` against `Oxce.Mods` by an allow-list of 34 types (the linked
-runtime rules, the mission zones, and the resolved resources the geoscape's images load from, which S5 replaces)
+**Layering.** `NamespaceLayeringTests` checks `Oxce.Engine` against `Oxce.Mods` by an allow-list (at S2 34 types: the linked
+runtime rules, the mission zones, and the resolved resources the geoscape's images loaded from until S5)
 and forbids `Oxce.Savegames`; a listed type no Engine type names fails `TheEngineModsListIsStillUsed`. The contracts' allowed
 campaign types gain `ICampaignQueryProvider` and `CampaignTime` (the port's). `SessionDataContractTests` walks every
 command and event type of `Oxce.Gameplay` through its records, value types and read-only lists and finds no delegate,
@@ -189,8 +189,7 @@ loses `Handle`, `Clock` and `ForSession`. The tests compose through `GeoscapeTes
 through the port as the app's do.
 
 **Layering.** `NamespaceLayeringTests` forbids `Oxce.Engine` the types `SessionHandle`, `SessionRun` and `SessionClock`.
-`HostPumpedLoopClient` (the app's host loop wrapper, in the Engine) still names `CampaignSession`, as does the geoscape's
-`DogfightClock` constant.
+S17 adds `CampaignSession`: `HostPumpedLoopClient` (the host loop wrapper) is the app's and the geoscape's `DogfightClock` constant is gone.
 
 Tests: `GeoscapeClientTests.AnotherPlayersCommandMovesTheRevisionAndTheGeoscapeRefreshesFromItsQueries` (fails without
 the revision poll), `TheHostsClockStepsDoNotMoveTheRevisionSoAStepSplitAcrossFramesIsNotDrawnHalfDone`,
@@ -248,8 +247,8 @@ Reference: `src/Engine/Font.cpp` (`load`, `init`, `getChar`, `getCharSize`), `Un
 surfaces and `TEXTURE.DAT`, `loadExtraSprite`, `modResources`, `getFont`, `getSurface`), `ExtraSprites.cpp`
 (`loadSurface`), `Surface.cpp` (`loadScr`, `loadSpk`, `loadBdy`, `loadImage`, `getPixel`, `setPixel`).
 
-Three more registrations in `PresentationFamilyLinks.Registered`; the fonts, the surfaces and the globe's sets load on
-first use (`Lazy`), since the font images are large and most content builds never draw.
+Three more registrations in `PresentationFamilyLinks.Registered`; the fonts, each surface and the globe's sets load on
+first use, since the font images are large and most content builds never draw.
 
 **Constants (ST5's presentation keys).** `PresentationSpecialRulesComposer` reads the `constants` section (a mapping or
 a sequence of mappings, as `Mod::loadFile` takes it) into `PresentationConstants`: the five cursor colours
@@ -274,28 +273,28 @@ leaves no fonts (rule-only builds have none) and `GetFont` then throws the file 
 font image throws that message while the fonts load, as the reference's `loadImage` does. A font with no images, a
 non-positive or too wide cell and a lookup with neither the character nor `?` (crashes in the reference) throw (ADR 0049).
 
-**Surfaces (window backgrounds).** `RuntimeSurfaces.LoadSurfaces` builds the geoscape's part of `Mod::_surfaces`:
+**Surfaces (window backgrounds).** `RuntimeSurfaceCatalog` (S17; one `Lazy` per name) finds the geoscape's part of `Mod::_surfaces`:
 `GEODATA/INTERWIN.DAT` (160x600), every `GEOGRAPH` SCR (raw, a short file leaving zeros), BDY and SPK at 320x200 under
 its upper-case name, every single-image `extraSprites` pack (its first file at the file's own size, packs in type
 order), then `modResources`: `ALTGEOBORD.SCR` mirrored ninefold from `GEOBORD.SCR` unless a mod supplies it,
 `ALTBACK07.SCR` from the game file `GEOGRAPH/BACK07.SCR` with its rows moved down, and `BACK06.SCR`'s stat rows redrawn
 for the `mana` setting (the projection takes `CampaignStart.Settings.Combat.ManaEnabled` at both construction sites).
-The reference throws while loading when `GEOBORD.SCR`, `BACK07.SCR`, `BACK06.SCR` or `INTERWIN.DAT` is missing; the
-port leaves that surface out and `GetSurface` throws the file map's message for it (`RuntimeSurfaces.GameFileOf`, ADR
-0049). A missing single-image file throws that message while the surfaces load; a single-image pack with no files
-(undefined behaviour in the reference) is refused. `GetSurface` otherwise throws the missing-rule message
-(`Sprite <name> not found`). The surfaces load together on first use where the reference loads each lazily
-(`lazyLoadSurface`), so one bad single-image file fails every `GetSurface`, not only its own.
+A missing game file throws the reference's message when its surface is asked for: `FileRecord::at(...)` for
+`INTERWIN.DAT` and `TAC00.SCR`, `Sprite <name> not found` for the three listed from the folder (ADR 0049). A surface is
+built when it is first asked for, as `lazyLoadSurface` does by default, so a single-image pack whose file is missing,
+undecodable or not named fails only that surface and no window decodes another mod's images. `GetSurface` otherwise
+throws the missing-rule message (`Sprite <name> not found`).
 
 **Globe sets and the geoscape.** `GetSurfaceSet` builds `TEXTURE.DAT` (32x32 frames of `GEOGRAPH/TEXTURE.DAT`) and
-`GlobeMarkers` with their resolved `extraSprites` frames (the projection now takes the resolved resource catalog).
+`GlobeMarkers` with their resolved `extraSprites` frames (the projection now takes the resolved resource catalog); a
+subdivided cell is drawn into a frame of the set's size, `TEXTURE.DAT`'s 32x32 or the first `GlobeMarkers` pack's (S17).
 A missing `GEOGRAPH/TEXTURE.DAT` throws the file map's message when the set is asked for.
 `GeoscapeAssets.Load(presentation, globe)` reads `PAL_GEOSCAPE`, the textures and the markers from the projection
 (`GetPalette` throws without `PALETTES.DAT`, where the old loader fell back to grey); `ReadDatFrames` and `Copy` moved to
 `RuntimeImage`. The layering test's `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries are gone; the Engine's
 allow-list gains `RuntimePresentationContent`, `RuntimePalette`, `RuntimeSurfaceSet` and `RuntimeImage`.
 
-Refusals: `GetSurface` for a surface `Mod::loadBattlescapeResources` owns (`TAC00.SCR`, `TAC01.SCR`, the seven
+Refusals: `GetSurface` for a surface `Mod::loadBattlescapeResources` owns (`TAC01.SCR`, and until S16 `TAC00.SCR`, the seven
 battle `.PCK` borders, any `UFOGRAPH` SPK's name and BDY's derived name) throws `NotSupportedException` naming branch
 3; `GetSurfaceSet` for any set but the globe's names branches 7 and 8 for the geoscape's and basescape's sets
 (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT`, the empty sets mods fill) and branch 3 for the rest. ADR 0049 and the
@@ -322,7 +321,8 @@ Reference: `src/Engine/Language.cpp` (the constructor's names, CJK and direction
 the code point checks `Text` uses, `ConvUtf8ToUtf32` decoding as the reference does without validation (`ToCodePoints`
 for a string), `Replace` (the search resuming after each replacement) and the number formats: thousands split by
 non-breaking spaces, a one-byte currency symbol leading and a longer one (in UTF-8 bytes) trailing, the minus first;
-`FormatFunding` takes the symbol, which S9's caller reads from `PresentationConstants.CurrencySymbol`.
+`FormatFunding` takes the symbol; the geoscape's windows call it with `PresentationConstants.CurrencySymbol`
+(`GeoscapeClientSetup.CurrencySymbol`, S17).
 `LanguagePlurality.GetSuffix` is the reference's table (English's rules for any other language). `LocalizedText.Arg`
 replaces `{0}`, then `{1}`, ..., moving on also when a marker is absent (the non-const `arg` every call site takes).
 
@@ -340,7 +340,7 @@ A `language` option the catalog cannot look up (a `:` or a `..` segment) is a mi
 files and `Strings`; the caller writes `Id` back to the `language` option, as the reference does.
 
 Left out: the reference's once-per-ID log warnings for a missing key and for a plural key read as singular (no
-behaviour; S7's key move may want them as diagnostics), `toHtml` (a debug export), `LocalizedText`'s const `arg`
+behaviour; branch 2's, with the log), `toHtml` (a debug export), `LocalizedText`'s const `arg`
 (no call site takes it), `Unicode::convUtf32ToUtf8` (S12's `TextEdit` keeps UTF-32 code points and converts with `char.ConvertFromUtf32`, so no helper was needed), and the reference's raw-byte strings:
 language files are decoded to UTF-16 first, so invalid UTF-8 becomes U+FFFD rather than the reference's
 `convUtf8ToUtf32` reading (as `RuntimeFonts` does). `FormatNumber(long.MinValue)`, undefined in the reference, prints
@@ -369,10 +369,10 @@ Strings the reference has stay on their `STR_` keys: the end-turn and abort butt
 here, and the refusal codes (`*Code` constants) stay diagnostics, not text. The logistics client's two default base
 names (`PORT_FIRST_BASE_NAME`, `PORT_NEW_BASE_NAME`) are keys too, so a base's saved name follows the language at
 creation; the reference's prefill from the mod's `baseNames*` lists is not followed by this interim client. The
-plan's count (52 literals in nine files) was low: the move touched 16 Engine files and the table has 173 entries. The
+plan's count (52 literals in nine files) was low: the move touched 16 Engine files and the table had 173 entries at S7. The
 logistics client's drawn dates, funds, build days and item sizes are formatted in the invariant culture.
 
-Left out: the reference's missing-key warnings (S6's open item) stay unreported. Tests: `PortStringsTests` (the
+Left out: the reference's missing-key warnings (S6's open item, branch 2's) stay unreported. Tests: `PortStringsTests` (the
 fallback order and arguments, the replay in a language, every `PORT_` key the Engine's sources use has English and every
 English entry is used), `GeoscapeNotificationsTests.ThePortsOwnWindowsTakeALanguagesPortKeysBeforeTheirEnglish`; 
 `BattleClientCombatTests.TheBattlescapeReplaysInItsLanguage` (the battlescape passes its localizer to the replay),
@@ -682,8 +682,7 @@ palette change reach it). Refused (ADR 0049): `Push` of a state already on the s
 Left out, for S13b: the legacy transition (a 640x400 legacy screen at the bottom of the drawn stack, logical screens
 doubled and centred over it, its indices remapped by a 256-entry nearest-colour table to the top's palette); the SDL
 host drawing a `Display` (the high-pixel-density window flag, the texture recreated on a frame size change, the frame
-drawn into the bands by `ScaleX`/`ScaleY` instead of SDL's letterbox, the mouse mapped by `ToLogical`, the first resize
-event skipped, window modes and the saved window position live from the options, Alt+Enter's fullscreen toggle); the
+drawn into the bands by `ScaleX`/`ScaleY` instead of SDL's letterbox, the mouse mapped by `ToLogical`, window modes and the saved window position live from the options, Alt+Enter's fullscreen toggle); the
 app's composition (`ScreenContext.Clock` from a `SlowTickClock` on SDL's ticks; `Text.DebugUi` from `debugUi` and
 Ctrl+U's toggle with `ScreenCompositor.RedrawText`: the plan leaves the design open, and the audit's advice is a shared
 live option read at draw time and handed down `InitText`, which every inner text already receives, not a copy at
@@ -697,40 +696,40 @@ counter's palette, colour and blit.
 
 ## S13b — The legacy transition, the live debug option and a state's route to the display (2026-12-14)
 
-Done: ADR 0049's transition. `LegacyScreenState` (a 640x400 screen with its own `LegacyPalette` and `DrawLegacy`, always
-a full screen, its `Init` pushing its legacy palette so a legacy top keeps its colours, and its `Blit` into a logical
-frame or given a widget (`ScreenState.Add`) refused with `InvalidOperationException`, as ADR 0049 now records from its
-rule that a legacy screen never draws a logical widget; its `Init` pushes only the legacy palette and the cursor colour). `ScreenCompositor.Draw`
-with a legacy screen as the first drawn state builds a 640x400 frame (`LegacyFrame`): the legacy indices remapped to
-`Palette` by `NearestColorTable` (the first index of least squared RGB distance; rebuilt when either palette changes),
-then the logical states above it drawn at the base resolution and doubled, centred at `LegacyOffset`, their index 0
-transparent; a logical full screen above it gives the base-resolution frame again. `Options::debugUi` as a live option:
-`UiOptions` (`DebugUi`, `Apply` from the user options' `debugUi`), one per `ScreenContext` (`ScreenContext.Ui`), handed down
-`Surface.InitText`'s new fourth parameter to every inner text (buttons, edits, lists' rows, combo boxes, sliders) and read
-by `Text.Draw`; `Text.Ui` (options of its own before `InitText`, which the three-argument `InitText` also gives);
-`ScreenCompositor.ToggleDebugUi` (Game::run's Ctrl+U: the option flipped, written back through `UiOptions.OptionWritten`
-so the options the app saves and a later `Apply` keep it, and the top's texts redrawn; branch 11 binds the key with the
-debug keys, only in debug mode, as the plan gives it the debug modes and their keys).
-A state's route to the display: `ScreenContext.Display`, which a `Display` sets at construction (Game::getScreen), and
-`Display.Destination`, the frame's rectangle between the bands that the host draws into (Screen::flip). Tests:
-`ScreenCompositorTests` (the legacy frame, the colour table and its rebuild on either palette, the clipping of a base past
-320x200, the refused blit and widget, the single palette at init, Ctrl+U and its write-back, every inner text's options,
-the route and destination), `WidgetsTests`' debug test through `Text.Ui`.
-Left out, for S13c (size): the SDL host drawing a `Display` (the high-pixel-density window flag, the texture recreated
-on a frame size change including the legacy frame's 640x400, the frame drawn at `Display.Destination` instead of SDL's
+Done: ADR 0049's transition. `LegacyScreenState` (a 640x400 screen with its own `LegacyPalette` and `DrawLegacy`,
+always a full screen, its `Init` pushing its legacy palette so a legacy top keeps its colours, and its `Blit` into a
+logical frame or given a widget (`ScreenState.Add`) refused with `InvalidOperationException`, as ADR 0049 now records
+from its rule that a legacy screen never draws a logical widget; its `Init` pushes only the legacy palette and the
+cursor colour). `ScreenCompositor.Draw` with a legacy screen as the first drawn state builds a 640x400 frame
+(`LegacyFrame`): the legacy indices remapped to `Palette` by `NearestColorTable` (the first index of least squared RGB
+distance; rebuilt when either palette changes), then the logical states above it drawn at the base resolution and
+doubled, centred at `LegacyOffset`, their index 0 transparent; a logical full screen above it gives the base-resolution
+frame again. `Options::debugUi` as a live option: `UiOptions` (`DebugUi`, `Apply` from the user options' `debugUi`),
+one per `ScreenContext` (`ScreenContext.Ui`), handed down `Surface.InitText`'s new fourth parameter to every inner text
+(buttons, edits, lists' rows, combo boxes, sliders) and read by `Text.Draw`; `Text.Ui` (options of its own before
+`InitText`); `ScreenCompositor.ToggleDebugUi` (Game::run's Ctrl+U: the option flipped, written back through
+`UiOptions.OptionWritten` so the options the app saves and a later `Apply` keep it, and the top's texts redrawn; S14
+binds the key, only in debug mode). A state's route to the display: `ScreenContext.Display`, which a `Display` sets at
+construction (Game::getScreen). The frame's rectangle between the bands (Screen::flip) is S13c's
+`DisplayFit.Destination`. Tests: `ScreenCompositorTests` (the legacy frame, the colour table and its rebuild on either
+palette, the clipping of a base past 320x200, the refused blit and widget, the single palette at init, Ctrl+U and its
+write-back, every inner text's options, the route and destination), `WidgetsTests`' debug test through `Text.Ui`. Left
+out, for S13c (size): the SDL host drawing a `Display` (the high-pixel-density window flag, the texture recreated on a
+frame size change including the legacy frame's 640x400, the frame drawn between the display's bands instead of SDL's
 letterbox (a legacy frame scaled by its own 16:10 bands, as ADR 0049's transition now says), the mouse mapped by
-`ToLogical` (with the legacy frame's bands, `LegacyOffset` and halving while `LegacyFrame` holds), the first resize event skipped, window modes and the saved window position from the options, Alt+Enter's
-fullscreen toggle) and the app's composition (`ScreenContext.Clock` from a `SlowTickClock` on SDL's ticks,
-`ScreenContext.Ui.Apply` at start and on an options change with `OptionWritten` writing into the saved options, the language loaded at start and on an options change).
-S14 turns the host's logical positions into actions.
+`ToLogical` (with the legacy frame's bands, `LegacyOffset` and halving while `LegacyFrame` holds), window modes and the
+saved window position from the options, Alt+Enter's fullscreen toggle) and the app's composition (`ScreenContext.Clock`
+from a `SlowTickClock` on SDL's ticks, `ScreenContext.Ui.Apply` at start and on an options change with `OptionWritten`
+writing into the saved options, the language loaded at start and on an options change). S14 turns the host's logical
+positions into actions.
 
 ## S13c — The display in the host and the app's composition (2026-12-14)
 
 Done: `ScreenApp` (Engine.Widgets), Game.cpp's constructor and run loop without SDL: the screen context with
 `ScreenContext.Clock` reading a `SlowTickClock` on the host's ticks (`SdlScreenHost.Ticks`, SDL_GetTicks), the
 `Display` from the user options and the `ScreenCompositor`; `ApplyOptions` at start and after an options change
-(OptionsBaseState's OK) applying `ScreenContext.Ui` and loading the language again (Game::loadLanguages, the detected id
-written back to `language`); `UiOptions.OptionWritten` writing into `ScreenApp.Options`, the options the app saves;
+(OptionsBaseState's OK) applying `ScreenContext.Ui` and loading the language again (Game::loadLanguages, the detected
+id written back to `language`); `UiOptions.OptionWritten` writing into `ScreenApp.Options`, the options the app saves;
 `WindowSized`, the window's actual size read by the host after opening it and after each mode change, becoming the
 display's (resetDisplay's `Options::displayWidth = getWidth()`), written back in a window only; `HandleInput` with
 Game::run's resize (ignored in a window without `allowResize` as in the reference; with it, a new size goes through
@@ -738,48 +737,50 @@ Game::run's resize (ignored in a window without `allowResize` as in the referenc
 taking the desktop size without saving it or resizing the states (ADR 0051's desktop fullscreen, a deviation from the
 reference's video mode switch), Screen::handle's Alt+Enter (not on a repeat; `fullscreen` toggled and written back, the
 windowed size coming back with the window, the display reset, `ScreenHostRequest.WindowModeChanged`), the focus and the
-pointer's logical position (`PointerPosition`); `FrameDue`, Game::run's frame limit by `FPS` and `FPSInactive`;
-`WindowMode` as Screen::makeVideoFlags (the saved `windowedModePositionX`/`Y` with `rootWindowedMode` outside
-fullscreen, else centred when borderless); `Placement`, the base frame at the display's bands or the 640x400 legacy frame
-by `Display.Fit` with its own 16:10 bands (ADR 0049), and `ToLogical` through the legacy bands, `LegacyOffset` and
-halving. `Display.Fit` and `DisplayFit` are resetDisplay's scale and bands for any frame size (`ResetDisplay` uses it).
-`SdlScreenHost` (Platform.Sdl): the window with the high-pixel-density flag, the mode's flags, a 320x200 minimum when
-resizable and the position (`CreationSteps`), its size synced into the app; the loop thinking on every pass with 1 ms
-between passes and drawing when `FrameDue`; events into the app and to `Input` with logical pointer positions; the
-streaming texture recreated on a frame size change (`NeedsTexture`), the frame drawn at `Placement` in the renderer's
-pixels (`ToPixels`) instead of SDL's letterbox; the window mode applied after Alt+Enter (`ModeSteps`) and its size synced.
-Tests: `ScreenAppTests`, `SdlScreenHostTests` (the native loop itself is not run by tests).
-Left out: for S14, Game::run's input parts: leaving the event loop once the stack changed so the new top is initialised
-first (the host hands no action to `ScreenCompositor.Handle` yet), `pauseMode`'s slowed and paused states when minimised
-or unfocused with the 100 ms delay and no think while paused, `backgroundMute` (with the sound volume), and
-`oxceThrottleMouseMoveEvent`'s merged motion. For the first app command (branch 2, whose main menu is the first state): opening a `ScreenApp` with its first state
-(`Program` keeps its existing commands), the window icon (`CrossPlatform::setWindowIcon`) and the reference's caption,
-and `Options::save` at exit. With the options screens: saving `ScreenApp.Options` and the display's reset after an
-options change.
+pointer's logical position (`PointerPosition`); `FrameDue`, Game::run's frame limit by `FPS` and `FPSInactive` (none
+with `FPS` at 0, whatever the focus; the rest of a frame's time truncated to whole milliseconds); `WindowMode` as
+Screen::makeVideoFlags (the saved `windowedModePositionX`/`Y` with `rootWindowedMode` outside fullscreen, else centred
+when borderless); `Placement`, the base frame at the display's bands or the 640x400 legacy frame by `Display.Fit` with
+its own 16:10 bands (ADR 0049), and `ToLogical` through the legacy bands, `LegacyOffset` and halving. `Display.Fit` and
+`DisplayFit` are resetDisplay's scale and bands for any frame size (`ResetDisplay` uses it). `SdlScreenHost`
+(Platform.Sdl): the window with the high-pixel-density flag, the mode's flags, a 320x200 minimum when resizable and the
+position (`CreationSteps`), its size synced into the app; the loop thinking on every pass with 1 ms between passes and
+drawing when `FrameDue`; events into the app and to `Input` with logical pointer positions; the streaming texture
+recreated on a frame size change (`NeedsTexture`), the frame drawn at `Placement` in the renderer's pixels (`ToPixels`)
+instead of SDL's letterbox; the window mode applied after Alt+Enter (`ModeSteps`) and its size synced. Tests:
+`ScreenAppTests`, `SdlScreenHostTests` (the native loop itself is not run by tests). Left out: for S14, Game::run's
+input parts: leaving the event loop once the stack changed so the new top is initialised first (the host hands no
+action to `ScreenCompositor.Handle` yet), `pauseMode`'s slowed and paused states when minimised or unfocused with the
+100 ms delay and no think while paused, `backgroundMute` (with the sound volume), and `oxceThrottleMouseMoveEvent`'s
+merged motion. For the first app command (branch 2, whose main menu is the first state): opening a `ScreenApp` with its
+first state (`Program` keeps its existing commands), the window icon (`CrossPlatform::setWindowIcon`) and the
+reference's caption, and `Options::save` at exit. With the options screens: saving `ScreenApp.Options` and the
+display's reset after an options change.
 
 ## S14 — Input: the action map, Game::run's input and the cursor (2026-12-14)
 
 Done (ADR 0051): `LegacyKeyCodes` (Engine.Input), the fixed table between the reference's SDL 1.2 key codes and SDL3's
-(0, Backspace, Tab, Return, Escape, printable ASCII and Delete shared; the keypad, arrows, Insert to Page Down, F1 to F15,
-the locks, the modifiers, Clear, Pause, Mode, Compose, Help, Print, SysReq, Menu, Power and Undo moved to SDL3's scancode
-codes; the world keys, Break and Euro have none; `ToLegacy` writes a GUI key back as LSUPER), and `KeyBindings`
-(Engine.Widgets), every key option of the catalog as its SDL3 code (`Keys["keyOk"]`, `Is(action, id)`), a code the table
-lacks unbound and listed in `Untranslated` while the option keeps it. `ScreenApp` takes Game::run's input:
-`ApplyOptions` sets `ScreenContext.Keys`, notes each untranslated key option once in `KeyWarnings` and sets
+(0, Backspace, Tab, Return, Escape, printable ASCII and Delete shared; the keypad, arrows, Insert to Page Down, F1 to
+F15, the locks, the modifiers, Clear, Pause, Mode, Compose, Help, Print, SysReq, Menu, Power and Undo moved to SDL3's
+scancode codes; the world keys, Break and Euro have none; `ToLegacy` writes a GUI key back as LSUPER), and
+`KeyBindings` (Engine.Widgets), every key option of the catalog as its SDL3 code (`Keys["keyOk"]`, `Is(action, id)`), a
+code the table lacks unbound and listed in `Untranslated` while the option keeps it. `ScreenApp` takes Game::run's
+input: `ApplyOptions` sets `ScreenContext.Keys`, notes each untranslated key option once in `KeyWarnings` and sets
 `ScreenContext.KeyboardOn` from `keyboardMode`; `BeginCycle` begins the compositor's and, after a new top was
 initialised, refreshes the mouse to it alone as a motion at the host's `SDL_GetMouseState` position, then hands out the
-events kept since the last stack change; `HandleInput` keeps every event after a stack change (the reference's break from
-its poll), and turns the rest into actions for `ScreenCompositor.Handle`: a key press held until the next event, SDL3's
-text event after it giving its `Unicode` (further code points, and a text without a key, as presses of `SDLK_UNKNOWN`),
-`FlushInput` at the end of the poll handing out a press with no text; a repeated press dropped with its text unless a
-focused text edit set `ScreenContext.KeyRepeat`; mouse events dropped while `ScreenCompositor.MouseActive` is off
-(Game::setMouseActive), setting the running state back, moving the `Cursor`, with SDL 1.2's button numbers (SDL3's X1 and
-X2 are 6 and 7; `LegacyButton`, `LegacyButtons`) and held mask (`ScreenContext.HeldButtons`, SDL_GetMouseState), each wheel
-notch a press and release of 4 or 5 (fractional steps added up); `oxceThrottleMouseMoveEvent`'s skipped motions with
-their delta added to the next (`InterfaceAction.DeltaX`/`DeltaY`); `pauseMode`'s `RunningState` (Game::run's
-`kbFocusRun` and `stateRun`) on focus and minimise events, `backgroundMute` through `BackgroundMute` for the audio
-branch; Ctrl+G toggling `captureMouse` (written back, `ScreenHostRequest.MouseCaptureChanged`, `MouseCaptured`), and in
-debug mode Alt+F8 (`SlowTickClock.CycleSlowSpeed`) and Ctrl+U (`ToggleDebugUi`), the keys still reaching the screens;
+events kept since the last stack change; `HandleInput` keeps every event after a stack change (the reference's break
+from its poll), and turns the rest into actions for `ScreenCompositor.Handle`: a key press held until the next event,
+SDL3's text event after it giving its `Unicode` (further code points, and a text without a key, as presses of
+`SDLK_UNKNOWN`), `FlushInput` at the end of the poll handing out a press with no text; a repeated press dropped with
+its text unless a focused text edit set `ScreenContext.KeyRepeat`; mouse events dropped while
+`ScreenCompositor.MouseActive` is off (Game::setMouseActive, a flag apart from the cursor's visibility), setting the
+running state back, moving the `Cursor`, with SDL 1.2's button numbers (SDL3's X1 and X2 are 6 and 7; `LegacyButton`,
+`LegacyButtons`) and held mask (`ScreenContext.HeldButtons`, SDL_GetMouseState), each wheel notch a press and release
+of 4 or 5 (fractional steps added up); `oxceThrottleMouseMoveEvent`'s skipped motions with their delta added to the
+next (`InterfaceAction.DeltaX`/`DeltaY`); `pauseMode`'s `RunningState` (Game::run's `kbFocusRun` and `stateRun`) on
+focus and minimise events, `backgroundMute` through `BackgroundMute` for the audio branch; Ctrl+G toggling
+`captureMouse` (written back, `ScreenHostRequest.MouseCaptureChanged`, `MouseCaptured`), and in debug mode Alt+F8
+(`SlowTickClock.CycleSlowSpeed`) and Ctrl+U (`ToggleDebugUi`), the keys still reaching the screens;
 `ScreenContext.Modifiers` (SDL_GetModState). `ScreenHostRequest` is a flags enum. `Cursor` (Cursor.cpp): the 9x13
 pointer in four shades and the tip pixel, moved by motions to the floor of the logical pointer; the compositor gives it
 the top's palette and cursor colour at its init (State::init), draws it over the frame (over the logical states of a
@@ -787,91 +788,92 @@ legacy frame before the doubling) and exposes it as `ScreenContext.CursorPositio
 (getCursorX/Y) reads it and `ScreenState.Add` hooks every text list's, a combo box's included. `UiOptions` takes
 `mousewheelSpeed`, `changeValueByMouseWheel`, the drag scroll's time and pixel tolerances and the geoscape's and
 battlescape's drag-scroll buttons; `TextList.MousewheelSpeed` and `ChangeValueByMouseWheel` read them live.
-`SdlScreenHost` starts SDL3's text input always, hides the system cursor, grabs the mouse by `captureMouse` at start, on
-Ctrl+G and after a mode change, runs `ScreenApp.BeginCycle` with the mouse position while the stack is uninitialised,
-calls `FlushInput` after the poll, skips think and draw while paused, and waits 100 ms while slowed or paused.
-Tests: `ScreenInputTests`, `ScreenAppTests`, `ScreenCompositorTests` (the cursor over a legacy frame),
-`SdlEventTranslatorTests` (SDL3's maximise as a restore).
-Refusals (ADR 0049): `keyboardMode` 2 (`KEYBOARD_VIRTUAL`) and a `pauseMode` outside 0 to 3 throw
-`NotSupportedException` when the options are applied; a screen's `CursorPosition` without a compositor's cursor
-`NotSupportedException` (the S11b text list refusal now comes from there).
-`State::setModPalette` is `ScreenContext.ModPalette`: a state's standard or custom palette goes to the cursor at once.
-Left out: the screenshot key (Screen::handle's `keyScreenshot`, a PNG in the user folder) for branch 11 with the
-screenshots; Ctrl+N's notes for branch 10 (`NotesState`) and Ctrl+T's test screen for branch 11 (`TestState`); the drag scrolling itself, which
-the geoscape and battlescape states do with `UiOptions` and `ScreenContext.HeldButtons` (branches 3 and 7); the Engine's
-existing raw key comparisons, which each screen drops when it is rebuilt on the layer; the FPS counter (branch 11); the
-key binding screen (branch 2, `LegacyKeyCodes.ToLegacy`).
+`SdlScreenHost` starts SDL3's text input always, hides the system cursor, grabs the mouse by `captureMouse` at start,
+on Ctrl+G and after a mode change, runs `ScreenApp.BeginCycle` with the mouse position while the stack is
+uninitialised, calls `FlushInput` after the poll, skips think and draw while paused, and waits 100 ms while slowed or
+paused. Tests: `ScreenInputTests`, `ScreenAppTests`, `ScreenCompositorTests` (the cursor over a legacy frame),
+`SdlEventTranslatorTests` (SDL3's maximise as a restore). Refusals (ADR 0049): `keyboardMode` 2 (`KEYBOARD_VIRTUAL`)
+and a `pauseMode` outside 0 to 3 throw `NotSupportedException` when the options are applied; a screen's
+`CursorPosition` without a compositor's cursor `NotSupportedException` (the S11b text list refusal now comes from
+there). `State::setModPalette` is `ScreenContext.ModPalette`: a state's standard or custom palette goes to the cursor
+at once. Left out: the screenshot key (Screen::handle's `keyScreenshot`, a PNG in the user folder) for branch 11 with
+the screenshots; Ctrl+N's notes for branch 10 (`NotesState`) and Ctrl+T's test screen for branch 11 (`TestState`); the
+drag scrolling itself, which the geoscape and battlescape states do with `UiOptions` and `ScreenContext.HeldButtons`
+(branches 3 and 7); the Engine's existing raw key comparisons, which each screen drops when it is rebuilt on the layer;
+the FPS counter (branch 11); the key binding screen (branch 2, `LegacyKeyCodes.ToLegacy`).
 
 ## S15 — The screen harness, its fixture and the screen inventory (2026-12-15)
 
-Done (ADR 0049's screen tests): `ScreenHarness` (`tests/Shared`, linked into both test projects) drives a `ScreenApp` as
-`SdlScreenHost` does, without a window: `Push` a screen built on the harness's `ScreenContext` (a cycle initialises it),
-`Cycle` (`FlushInput`, `BeginCycle` with the pointer, `Think` unless paused), `Advance` the SDL_GetTicks clock, `Move`,
-`Click`/`Press`/`Release` at logical coordinates or on a surface's middle (mapped to window coordinates through the
-display's scale and cursor band, and checked back through `ScreenApp.ToLogical`), `Key` by key option
+Done (ADR 0049's screen tests): `ScreenHarness` (`tests/Shared`, linked into both test projects) drives a `ScreenApp`
+as `SdlScreenHost` does, without a window: `Push` a screen built on the harness's `ScreenContext` (a cycle initialises
+it), `Cycle` (`FlushInput`, `BeginCycle` with the pointer, `Think` unless paused), `Advance` the SDL_GetTicks clock,
+`Move`, `Click`/`Press`/`Release` at logical coordinates or on a surface's middle (mapped to window coordinates through
+the display's scale and cursor band, and checked back through `ScreenApp.ToLogical`), `Key` by key option
 (`ScreenContext.Keys`), `KeyCode`, `Type` (SDL3's text input), `Frame`; `Dump`, the structural dump (the stack's state
 types, the screen palette's hash, the top's modal, and per surface of the top its index, interface id, type, rectangle,
-visibility and popup flag, `Color`/`SecondaryColor`/`BorderColor`/`TextColor`/`ArrowColor`/`InnerColor`, and the
-text of a `Text`, `TextButton`, `TextEdit`, `NumberText` or `TextList`); `MatchSnapshot`, an indexed PNG beside the test compared pixel by pixel with the palette's
-RGB and written under `OXCE_UPDATE_SNAPSHOTS=1`; `MatchSnapshotHash` for frames drawn from owned assets (a SHA-256 kept in
-the test, the PNG written under the ignored `fixtures/private/snapshots/`). The language is `en-US` from the strings the
-test gives. The public fixture mod `fixtures/public/mods/screen-harness` (`ScreenHarness.PublicContent`): `FONT_BIG` 8x9
-and `FONT_SMALL` 4x5 with block glyphs one to three columns wide (A-Z, 0-9, `.:-?|`), five synthetic palettes and
-`BACKPALS.DAT`, the 320x200 `BACK_HARNESS` and the interface category `harness`; its binary files were written by a
-one-off script (each glyph's first `1 + index % 3` columns of colour 1; palette p's colour c is `(c % 64, c / 64 * 16 + p,
-c * 7 % 64)`). Engine additions for the dump: `Surface.InterfaceId` (set by `ScreenState.Add` with an id; the reference
-keeps none) and `TextList.CellCount`. The screen inventory: `tools/update-reference-inventory.ps1` adds
-`screenStateFiles` to `docs/compatibility/reference-inventory.json` (the 186 `*State.cpp` and the 19 article variants,
-205 states), and `tools/generate-screen-inventory.py` writes `docs/screen-inventory.md` from it and its reviewed tables
-(`OWNERS` by branch from the plan's branch sections, `PORTED` with the screen class and its structural test class, and
-`NOT_PORTED` with the ADR: `BattleState` and the nine `*BState`, ADR 0050); `--check` fails on a state without an owner,
-an owner entry without a state, a ported state whose class (in `src`) or test class (in `tests`, naming the class) is
-missing, or a stale file. CI and `tools/verify-local.py` run it. A harness pass is the host's: `BeginCycle`, the
-pass's events, `FlushInput`, and the top's think unless paused, so a screen pushed by an event thinks once before its
-init. Engine getters for the dump: `TextButton.TextColor`, `TextList.ArrowColor`, `ComboBox.ArrowColor`,
-`Window.InnerColor`. Tests: `ScreenHarnessTests` (the dump of a screen of the `harness` category with the fixture's
-`color2` and `border`, clicks, a key by option and typed text through the app, a pushed screen's refreshed pointer and
-a pop, the pre-init think, the clock and a paused app, a 640x400 and a 1280x800 base with a refused position, the
-snapshot `Engine/Snapshots/ScreenHarness.png` and a changed pixel or colour failing it, a missing snapshot and a hash
-mismatch writing its PNG). No new refusals.
-Left out: the full-flow acceptance through the harness (branch 14); a session port in the harness (a screen takes its
-`ISessionPort` in its constructor, ADR 0053).
+visibility and popup flag, `Color`/`SecondaryColor`/`BorderColor`/`TextColor`/`ArrowColor`/`InnerColor`, and the text
+of a `Text`, `TextButton`, `TextEdit`, `NumberText` or `TextList`); `MatchSnapshot`, an indexed PNG beside the test
+compared pixel by pixel with the palette's RGB and written under `OXCE_UPDATE_SNAPSHOTS=1`; `MatchSnapshotHash` for
+frames drawn from owned assets (a SHA-256 kept in the test, the PNG written under the ignored
+`fixtures/private/snapshots/`). The language is `en-US` from the strings the test gives. The public fixture mod
+`fixtures/public/mods/screen-harness` (`ScreenHarness.PublicContent`): `FONT_BIG` 8x9 and `FONT_SMALL` 4x5 with block
+glyphs one to three columns wide (A-Z, 0-9, `.:-?|`), five synthetic palettes and `BACKPALS.DAT`, the 320x200
+`BACK_HARNESS` and the interface category `harness`; its binary files were written by a one-off script (each glyph's
+first `1 + index % 3` columns of colour 1; palette p's colour c is `(c % 64, c / 64 * 16 + p, c * 7 % 64)`). Engine
+additions for the dump: `Surface.InterfaceId` (set by `ScreenState.Add` with an id; the reference keeps none) and
+`TextList.CellCount`. The screen inventory: `tools/update-reference-inventory.ps1` adds `screenStateFiles` to
+`docs/compatibility/reference-inventory.json` (the 186 `*State.cpp` and the 19 article variants, 205 states), and
+`tools/generate-screen-inventory.py` writes `docs/screen-inventory.md` from it and its reviewed tables (`OWNERS` by
+branch from the plan's branch sections, `PORTED` with the screen class and its structural test class, and `NOT_PORTED`
+with the ADR: `BattleState` and the nine `*BState`, ADR 0050); `--check` fails on a state without an owner, an owner
+entry without a state, a ported state whose class (in `src`) or test class (in `tests`, naming the class) is missing,
+or a stale file. CI and `tools/verify-local.py` run it. A harness pass is the host's: `BeginCycle`, the pass's events,
+`FlushInput`, and the top's think unless paused, so a screen pushed by an event thinks once before its init. Engine
+getters for the dump: `TextButton.TextColor`, `TextList.ArrowColor`, `ComboBox.ArrowColor`, `Window.InnerColor`. Tests:
+`ScreenHarnessTests` (the dump of a screen of the `harness` category with the fixture's `color2` and `border`, clicks,
+a key by option and typed text through the app, a pushed screen's refreshed pointer and a pop, the pre-init think, the
+clock and a paused app, a 640x400 and a 1280x800 base with a refused position, the snapshot
+`Engine/Snapshots/ScreenHarness.png` and a changed pixel or colour failing it, a missing snapshot and a hash mismatch
+writing its PNG). No new refusals. Left out: the full-flow acceptance through the harness (branch 14); a session port
+in the harness (a screen takes its `ISessionPort` in its constructor, ADR 0053).
 
 ## S16 — The battle's small screens on the layer, part 1 (2026-12-15)
 
 The item is several parts' size (`NextTurnState.cpp` alone is 1,143 lines, and the battle client runs on the old
 `ScreenNavigator`, which has no route to a `ScreenState` yet), so it is split for size: S16 the three message windows,
-S16b `BriefingState` and `NextTurnState`, S16c the battle client opening them and the `BattleScreenBase` drawing removed.
+S16b `BriefingState` and `NextTurnState`, S16c the battle client opening them and the `BattleScreenBase` drawing
+removed.
 
 Done (reference: `InfoboxState.cpp`, `ConfirmEndMissionState.cpp`, `AbortMissionState.cpp`,
 `SavedBattleGame::setPaletteByDepth`, `Mod::loadBattlescapeResources`' `TAC00.SCR`): `InfoboxState` (the
 `infoBox`/`infoBoxText` frame and big centred word-wrapped text, high contrast, thickness 9, closed by a key or button
 press or after 2,000 ms, an empty message hidden and closed after 500 ms, the timer on the context's clock),
-`ConfirmEndMissionState` (title, the fatal wounds count by `tr(id, n)`, the question, OK by click or `keyOk` popping and
-then calling the battlescape's end of the turn, Cancel by click, `keyCancel` or `keyBattleAbort`) and
+`ConfirmEndMissionState` (title, the fatal wounds count by `tr(id, n)`, the question, OK by click or `keyOk` popping
+and then calling the battlescape's end of the turn, Cancel by click, `keyCancel` or `keyBattleAbort`) and
 `AbortMissionState` (the craft or entrance, exit and outside lines from the rules' `BattleAbortView`, the exit line
-hidden and the others at 26 and 54 without an exit, all hidden for a base defense; OK sends `AbortMission`, pops and hands
-the `BattleOutcomePending` to the battlescape, a refusal keeping the window with its code in `Refusal`), in
+hidden and the others at 26 and 54 without an exit, all hidden for a base defense; OK sends `AbortMission`, pops and
+hands the `BattleOutcomePending` to the battlescape, a refusal keeping the window with its code in `Refusal`), in
 `src/Oxce.Engine/Battlescape/BattleMessageStates.cs`, each a popup (`_screen = false`) with `PAL_BATTLESCAPE` or
-`PAL_BATTLESCAPE_<depth>` and the `battlescape` category's elements. `ScreenContext.Screens` (the compositor, set by its
-constructor) and `ScreenState.PopState` are the reference's `_game->popState()`. `TAC00.SCR` is no longer refused as a
-battle renderer resource: it is read raw from `UFOGRAPH/TAC00.SCR` with the screens' surfaces (an `extraSprites` single
-image replaces it) and its absence is the file map's message when asked for (ADR 0049 updated). The fixture
+`PAL_BATTLESCAPE_<depth>` and the `battlescape` category's elements. `ScreenContext.Screens` (the compositor, set by
+its constructor) and `ScreenState.PopState` are the reference's `_game->popState()`. `TAC00.SCR` is no longer refused
+as a battle renderer resource: it is read raw from `UFOGRAPH/TAC00.SCR` with the screens' surfaces (an `extraSprites`
+single image replaces it) and its absence is the file map's message when asked for (ADR 0049 updated). The fixture
 `screen-harness` gains the `battlescape` category and `TAC00.SCR`; its new add-on `restyle`
 (`ScreenHarness.RestyledContent`) recolours `messageWindows` and `messageWindowButtons`. Tests:
-`BattleMessageStateTests` (the three dumps, the infobox's delays and closing presses, OK and the three cancels, the abort's
-command, outcome and refusal, the line layouts, the restyle, the depth palette and a pop without a compositor),
-`RuntimePresentationResourcesTests` (`TAC00.SCR` loaded raw and its missing file). The screen inventory's `PORTED` lists
-the three.
+`BattleMessageStateTests` (the three dumps, the infobox's delays and closing presses, OK and the three cancels, the
+abort's command, outcome and refusal, the line layouts, the restyle, the depth palette and a pop without a compositor),
+`RuntimePresentationResourcesTests` (`TAC00.SCR` loaded raw and its missing file). The screen inventory's `PORTED`
+lists the three.
 
 Not as the plan's acceptance says: none of the five screens adds a surface with a parent, and `State::add` moves a
-surface by an element's `x` and `y` only with one, so no interface element moves them; the restyle add-on's `pos`
-is read and left unused, as in the reference, and its test checks that nothing moved. A mod can still move
-`BriefingState`'s craft and briefing lines, by its deployment's `briefing: textOffset` (BriefingState.cpp:114-115), which
-S16b uses for the acceptance's move. The craft deployment preview's variant of `AbortMissionState` (`isPreview`) belongs
-to the craft equipment screen, which opens no battle in the port: branch 8 builds it with the craft deployment preview.
-`BattleMessageStateTests` also snapshots the three windows (`tests/Oxce.UnitTests/Engine/Snapshots`) and centres them on a
-wider base. New refusal (ADR 0049): a state's `PopState` without a compositor throws `InvalidOperationException`.
+surface by an element's `x` and `y` only with one, so no interface element moves them; the restyle add-on's `pos` is
+read and left unused, as in the reference, and its test checks that nothing moved. A mod can still move
+`BriefingState`'s craft and briefing lines, by its deployment's `briefing: textOffset` (BriefingState.cpp:114-115),
+which S16b uses for the acceptance's move. The craft deployment preview's variant of `AbortMissionState` (`isPreview`)
+belongs to the craft equipment screen, which opens no battle in the port: branch 8 builds it with the craft deployment
+preview. `BattleMessageStateTests` also snapshots the three windows (`tests/Oxce.UnitTests/Engine/Snapshots`) and
+centres them on a wider base. New refusal (ADR 0049): a state's `PopState` without a compositor throws
+`InvalidOperationException`.
 
 ## S16b — The briefing and the next turn screen on the layer (2026-12-15)
 
@@ -924,34 +926,35 @@ halving, SDL3's buttons become SDL 1.2's with the wheel as presses of 4 and 5, k
 game cursor is off (the legacy host shows the system pointer), `Handled` lets the opener read the states after each
 input, and the client asks to exit once no layer state is left. `LayerScreenClient.CreateContext` is the app's
 composition of the context: the content, the language (`RuntimePresentationContent.LoadLanguage` for the system
-locale), the options' key map and interface options, and a display of the default settings at the original 320x200 base.
-`CampaignSdlCommand` builds it into `GeoscapeClientSetup.Layer` with `SkipNextTurnScreen`, which `GeoscapeClient` hands to
-`BattleUiContext.Layer` and `SkipNextTurnScreen`. The battle client then opens: the briefing as `BriefingState`
-(`BattleUiContext.CreateBriefing`, for a battle's briefing phase and a next stage), whose OK sends `ConfirmBriefing` and
-opens the pre-battle inventory or the crash window, a refusal (the reference has none) bringing the briefing back with
-the code in an `InfoboxState`; the first turn's `NextTurnState`, built from `ConfirmBriefing`'s events
-(`BattleUiContext.FirstTurnNotice`, the reinforcements' alert and briefing button, the environmental lines) and shown
-over the battlescape once the inventory closes (the reference pushes it under the inventory); each side change's
+locale), the options' key map and interface options, and a display of the default settings at the original 320x200
+base. `CampaignSdlCommand` builds it into `GeoscapeClientSetup.Layer` with `SkipNextTurnScreen`, which `GeoscapeClient`
+hands to `BattleUiContext.Layer` and `SkipNextTurnScreen`. The battle client then opens: the briefing as
+`BriefingState` (`BattleUiContext.CreateBriefing`, for a battle's briefing phase and a next stage), whose OK sends
+`ConfirmBriefing` and opens the pre-battle inventory or the crash window, a refusal (the reference has none) bringing
+the briefing back with the code in an `InfoboxState`; the first turn's `NextTurnState`, built from `ConfirmBriefing`'s
+events (`BattleUiContext.FirstTurnNotice`, the reinforcements' alert and briefing button, the environmental lines) and
+shown over the battlescape once the inventory closes (the reference pushes it under the inventory); each side change's
 `NextTurnState` (`BattlescapeClient.OpenNextTurn`) with the turn limit, `MessageY` for the layer's base height and the
-battlescape interface's `icons` element's height (`Map::_iconHeight`), and `skipNextTurnScreen`; `AbortMissionState`, whose refusal the battlescape below shows as its message
-while the window stays; `ConfirmEndMissionState` for the rules' `EndMissionConfirmationAsked` once the command's replay or the
-turn's run that asked for it (a death at X-COM's turn start under `battleAutoEnd`) has been shown, its OK ending the turn
-when the battlescape shows again (ADR 0049 records the timing); and the panic's `InfoboxState` (`BattleReplayFrame.Infobox`,
-its message with the language's line break in `InfoboxText`), which holds the replay and the turn's run until it closes;
-a press during a replay plays up to the next panic and opens its infobox, as `handlePanickingUnit` always pushes it. A
-next stage whose briefing another player already confirmed and whose first turn began opens in its current phase
-(`CreateBriefing` falls back to `CreateScreen`). `BattleBriefingScreen`, `BattleNextTurnScreen` and
-`BattleAbortScreen` are removed, with the port strings only the briefing used. The fixture `screen-harness` gains
-`BACK16.SCR`, the default briefing's background. Tests: `LayerScreenClientTests` (the doubled full screen and the
-pointer, the popup over the remapped legacy client, a wider base centred and cut, keys and repeats, the exit and the
-navigator's pop), `BattleClientTurnTests`, `BattleEndClientTests`, `BattleScreensTests`, `GeoscapeBattleHostTests` and
-`PrivateBattleGenerationTests` driven through the layer (the screens' texts and colours, the "tell me more" refusal, the
-abort window's buttons in the 640x400 frame, the briefing's refusal, the first turn's screen, the panic infobox),
-`BattleClientCombatTests` (the fatal wounds window, its OK sending `EndTurn` and its Cancel none). The fixture's
-`battlescape` category gains the `icons` element. After the audit: the fatal wounds window of a turn's run, the next
-stage already begun, the icons' height on a taller base, the first turn's notice from `ConfirmBriefing`'s events, the
-`skipNextTurnScreen` wiring, the refusal without a layer, the two-line panic infobox, a press during a replay with
-panics, and `LayerScreenClient`'s retry after a stack change and its blit of a legacy frame of another size.
+battlescape interface's `icons` element's height (`Map::_iconHeight`), and `skipNextTurnScreen`; `AbortMissionState`,
+whose refusal the battlescape below shows as its message while the window stays; `ConfirmEndMissionState` for the
+rules' `EndMissionConfirmationAsked` once the command's replay or the turn's run that asked for it (a death at X-COM's
+turn start under `battleAutoEnd`) has been shown, its OK ending the turn when the battlescape shows again (ADR 0049
+records the timing); and the panic's `InfoboxState` (`BattleReplayFrame.Infobox`, its message with the language's line
+break in `InfoboxText`), which holds the replay and the turn's run until it closes; a press during a replay plays up to
+the next panic and opens its infobox, as `handlePanickingUnit` always pushes it. A next stage whose briefing another
+player already confirmed and whose first turn began opens in its current phase (`CreateBriefing` falls back to
+`CreateScreen`). `BattleBriefingScreen`, `BattleNextTurnScreen` and `BattleAbortScreen` are removed, with the port
+strings only the briefing used. The fixture `screen-harness` gains `BACK16.SCR`, the default briefing's background.
+Tests: `LayerScreenClientTests` (the doubled full screen and the pointer, the popup over the remapped legacy client, a
+wider base centred and cut, keys and repeats, the exit and the navigator's pop), `BattleClientTurnTests`,
+`BattleEndClientTests`, `BattleScreensTests`, `GeoscapeBattleHostTests` and `PrivateBattleGenerationTests` driven
+through the layer (the screens' texts and colours, the "tell me more" refusal, the abort window's buttons in the
+640x400 frame, the briefing's refusal, the first turn's screen, the panic infobox), `BattleClientCombatTests` (the
+fatal wounds window, its OK sending `EndTurn` and its Cancel none). The fixture's `battlescape` category gains the
+`icons` element. After the audit: the fatal wounds window of a turn's run, the next stage already begun, the icons'
+height on a taller base, the first turn's notice from `ConfirmBriefing`'s events, the `skipNextTurnScreen` wiring, the
+refusal without a layer, the two-line panic infobox, a press during a replay with panics, and `LayerScreenClient`'s
+retry after a stack change and its blit of a legacy frame of another size.
 
 Left out, for S16d: the wave's custom briefing (the rules project only `HasBriefing`; "tell me more" opens the refusal
 `BattlescapeClient.ReinforcementBriefingCode` in an `InfoboxState`); the deaths' infoboxes of `UnitDieBState`
@@ -973,45 +976,139 @@ Done (reference: `NextTurnState`'s constructor, `checkReinforcements` and `btnBr
 `UnitDieBState::think`, `BattlescapeGame::convertInfected`, `BattlescapeGame::handlePanickingUnit`, `InfoboxOKState`,
 `SavedBattleGame::setRandomHiddenMovementBackground`): the wave's `briefing` is projected
 (`RuntimeReinforcementWave.Briefing`, null for an empty title) and `ReinforcementsArrived.Briefing` carries the last
-deployed wave's as the `BattleBriefing` that `QueryBriefing` builds too (`BattleState.BriefingOf`); "tell me more" opens it
-as a custom `BriefingState` for information only. `UnitCasualtyNoticed` (`BattleCasualtyNotice`) says that a unit of
-X-COM's died of a fatal wound, fell unconscious, or was killed, the last under the option `battleNotifyDeath`
-(`BattleOptions.NotifyDeath`, for geoscape soldiers and for infected units that turn); the replay shows the first two in
-the new `InfoboxOKState` (closed by its button, `keyOk` or `keyCancel`) and the last in `InfoboxState`, as the reference
-does, and waits under them. `BattleOverview` gives the depth, which every layer window of the battle takes its palette
-from, and the enviro effects' `mapBackgroundColor` (`RuntimeBattleRules.EnviroMapBackgroundColors`, else 15). The root key
-`hiddenMovementBackgrounds` is read (`RuntimePresentationContent.HiddenMovementBackgrounds`, compiled cache revision 78);
-the client draws one when the battle is first shown and again at X-COM's turns that are multiples of
-`oxceHiddenMovementBackgroundChangeFrequency`, from its own random source (`BattleUiContext.Seedless`). The title
-takes the active master's (not a parent master's) `versionDisplay` (`InstallationContentLoadResult.MasterVersionDisplay`). The panic of an unseen unit
-is decided as the reference shows it, and recorded in ADR 0042 ("The panic message"): X-COM's viewers get every panic,
-an unseen unit's without its ID and its flight, and `noAlienPanicMessages` is the client's. The camera centres where
-the unit was when it panicked, and a soldier is named by its campaign name. `CampaignSdlCommand` wires the two options
-and the version through `GeoscapeClientSetup`. The fixture `screen-harness` gains the `infoBoxOK` and
-`infoBoxOKButton` elements, two hidden movement backgrounds and `PAL_BATTLESCAPE_1` to `_3`.
+deployed wave's as the `BattleBriefing` that `QueryBriefing` builds too (`BattleState.BriefingOf`); "tell me more"
+opens it as a custom `BriefingState` for information only. `UnitCasualtyNoticed` (`BattleCasualtyNotice`) says that a
+unit of X-COM's died of a fatal wound, fell unconscious, or was killed, the last under the option `battleNotifyDeath`
+(`BattleOptions.NotifyDeath`, for geoscape soldiers and for infected units that turn); the replay shows the first two
+in the new `InfoboxOKState` (closed by its button, `keyOk` or `keyCancel`) and the last in `InfoboxState`, as the
+reference does, and waits under them. `BattleOverview` gives the depth, which every layer window of the battle takes
+its palette from, and the enviro effects' `mapBackgroundColor` (`RuntimeBattleRules.EnviroMapBackgroundColors`, else
+15). The root key `hiddenMovementBackgrounds` is read (`RuntimePresentationContent.HiddenMovementBackgrounds`, compiled
+cache revision 78); the client draws one when the battle is first shown and again at X-COM's turns that are multiples
+of `oxceHiddenMovementBackgroundChangeFrequency`, from its own random source (`BattleUiContext.Seedless`). The title
+takes the active master's (not a parent master's) `versionDisplay`
+(`InstallationContentLoadResult.MasterVersionDisplay`). The panic of an unseen unit is decided as the reference shows
+it, and recorded in ADR 0042 ("The panic message"): X-COM's viewers get every panic, an unseen unit's without its ID
+and its flight, and `noAlienPanicMessages` is the client's. The camera centres where the unit was when it panicked, and
+a soldier is named by its campaign name. `CampaignSdlCommand` wires the two options and the version through
+`GeoscapeClientSetup`. The fixture `screen-harness` gains the `infoBoxOK` and `infoBoxOKButton` elements, two hidden
+movement backgrounds and `PAL_BATTLESCAPE_1` to `_3`.
 
 Tests: `BattleMessageStateTests` (the OK infobox's layout, snapshot, keys and cursor; each window's palette by depth),
 `BattleReinforcementTests` (the briefing's fields and defaults, the last deployed wave's), `BattleCasualtyTests` (each
-notice by its conditions, the option off and on, infected units and their order), `BattlePanicTests` (the sound by unit,
-gender and kind; the name, the race's included, and place), `BattleEventFilterTests` (who gets a panic and a notice, and
-what is blanked), `BattleClientTurnTests` (the option, in a run and in a command's replay; the replay under the OK
-infobox, the briefing opened and closed, the background's changes and fallback, the map colour, the version, the depth
-of every window the battlescape opens), `BattleScreensTests` (the refusal's depth), `BattleEndTurnTests` (the overview's values),
-`GeoscapeBattleHostTests` (the setup's options), `PresentationRuleCatalogTests` and `InstallationContentLoaderTests`.
+notice by its conditions, the option off and on, infected units and their order), `BattlePanicTests` (the sound by
+unit, gender and kind; the name, the race's included, and place), `BattleEventFilterTests` (who gets a panic and a
+notice, and what is blanked), `BattleClientTurnTests` (the option, in a run and in a command's replay; the replay under
+the OK infobox, the briefing opened and closed, the background's changes and fallback, the map colour, the version, the
+depth of every window the battlescape opens), `BattleScreensTests` (the refusal's depth), `BattleEndTurnTests` (the
+overview's values), `GeoscapeBattleHostTests` (the setup's options), `PresentationRuleCatalogTests` and
+`InstallationContentLoaderTests`.
 
 Left out: the panic and berserk sounds (the audio branch; the rules keep only whether the lists are empty); the stat
-string in a soldier's name (no port of `calcStatString` yet); the player's own `battleNotifyDeath`, which like every battle
-option is the default with the mod's `fixedUserOptions` over it until the battle's set-options command (branch 2, BA4); the briefing's cutscene and music hooks, as S16c left
-them. No new refusals; `battle.reinforcement-briefing-unsupported` is retired.
+string in a soldier's name (no port of `calcStatString` yet); the player's own `battleNotifyDeath`, which like every
+battle option is the default with the mod's `fixedUserOptions` over it until the battle's set-options command (branch
+2, BA4); the briefing's cutscene and music hooks, as S16c left them. No new refusals;
+`battle.reinforcement-briefing-unsupported` is retired.
+
+## S17 — Branch audit (2026-12-18 and 2026-12-19)
+
+Four parts under `.agent-tmp/audit/`: `presentation-foundation-S17-A.md` (S0 to S7), `-B.md` (widgets), `-C.md`
+(display, input, battle screens) and `-X.md` (cross-cutting). All findings are closed: A (2 High, 5 Medium, 9 Low), B
+(12 Medium, 12 Low), C (2 High, 7 Medium, 5 Low) and X (1 High, 11 Medium, 7 Low).
+
+**One language (X-H1, X-M3, X-M4, A-H2).** `CampaignUiAssets` holds the one `RuntimeLanguage` of the options, read from
+the five folders with the mods' strings; its `Localize` flattens a string to one line for the 640x400 screens
+(`UnicodeText.Flatten`), and the layer, the infoboxes of the replay and the battle's counted strings
+(`BattleUiContext.Count`) take the language itself. The fixed `en-US` loader is gone, and the app writes the language's
+ID to the `language` option. A language file that is not UTF-8 is still reported (`OXCE` legacy encoding diagnostic).
+
+**Surfaces on demand (A-H1, A-M5, A-L9)**, as S5's section now says.
+
+**Money (A-M4).** The funds, base costs, funding and monthly report use `FormatFunding` with the rules' currency symbol.
+
+**The session (X-M1, X-M2, X-M10, X-L5).** The geoscape drops the player's kept event stream while there is no battle.
+`HostPumpedLoopClient` is the app's, `GeoscapeClient.DogfightClock` is gone and the layering test forbids the Engine
+`CampaignSession`. `CampaignComposition` composes the game and its smoke run alike, every query through the handle.
+`BattleSessionFeed` is built on a port only.
+
+**Smaller changes.** `LayerScreenClient` moves its revision only with the frame or the palette (X-L2, C-M2); one hook
+method for `ScreenState.Add`'s overloads (X-L4, B-L3, C-L3); the sidebar reads the clock view once (X-L1); one `{0}`
+formatter for the legacy screens (X-L3); sides are drawn by `STR_FRIENDLY`, `STR_HOSTILE` and `STR_NEUTRAL` (A-L4); the
+unused `PromotionGuard` is removed (A-L1, ADR 0035); the craft population sum is compared per material (A-L2); the
+`restyle` add-on recolours the briefing, whose lines the fixture's deployment moves, so one screen is moved and
+recoloured as the plan's acceptance asks (X-M9).
+
+**The frame limit and the mouse (C-H1, C-H2).** `ScreenApp.FrameDue` reads `FPS` first, so 0 is no limit without the
+focus too, and truncates the rest of a frame's time as the reference's `int` does (16 ms at 60 frames a second, not
+17). `ScreenCompositor.MouseActive` is a flag of its own: a cursor hidden alone still lets clicks through.
+
+**The stack and the cursor (C-M3, B-L1).** `ScreenCompositor.LegacyFrame` is read from the stack, so the first pointer
+position after a stack change is mapped by the new top's kind of frame. `ScreenState.Init` itself gives the cursor its
+palette and colour (`ScreenContext.InitCursor`), also when a screen calls its own `Init`.
+
+**Keys (C-M1, C-M7).** The game and its smoke run tell each key option whose key SDL3 lacks (`KeyBindings.Warning`), and
+`SdlScreenHost.EndsGame` ends the game on the system's quit shortcut (`DesktopQuitShortcut.CurrentPlatform`).
+
+**The widgets in detail (B-L5 to B-L10, C-L4).** `TextButton`'s bevel wraps as `Uint16`; the scroll bar over no rows
+has a full thumb; a selectable list under the cursor, or a list's arrows, without a font throw; the test-only setters
+of `TextList` and the three-argument `InitText` are gone; a window's timer reads the context's clock live; the layer
+client cuts the pointer to whole pixels. `SetPaletteByDepth` is one method of `ScreenState` (B-L4), and the unused
+`Display.Destination` is removed (C-L1). ADR 0049 lists the new refusals and choices. The right-to-left branches stay
+ported and untested, since nothing can reach them in the reference either (B-L11).
+
+Tests: `CampaignCompositionTests` (through `CampaignUiAssets.Load`: the folders, the line breaks, the plural-only key,
+the options' and the system's language in both kinds of screen, the language written back, the key warning, the
+infobox, the currency, the handle's queries), `RuntimePresentationResourcesTests` (a bad pack fails alone, no other
+image is read, the messages, the four font refusals of A-M1, the monospace blank's spacing of A-M3, the globe frames'
+size), `RuntimeLanguageTests` (the five folders' order, A-M2; the encoding report), `GeoscapeNotificationsTests` (a
+trailing currency), `LayerScreenClientTests` (a still window), `WidgetsTests` (`Window.SetDX` and `SetDY`, X-L6 and
+B-M12), `BattleTurnStateTests` (the moved and recoloured briefing), `GeoscapeBattleHostTests` (the stream),
+`BattleClientTurnTests` (the infobox's string from the layer) and `BattleEndClientTests` (Czech's few form). For B and
+C: `WidgetsTests` (every digit plain and bordered, B-M5; the colour flip after each custom-format token, B-M9; the odd
+remainder, `Bar.SetValue2` and the upgraded background, B-L12), `WidgetButtonsTests` (all eleven TFTD pairs, B-M6;
+another button in a group, B-M11; the 2-pixel-wide bevel, the two fonts), `WidgetComboBoxTests` (the slider's signs,
+B-M7), `ScreenStateTests` (each palette's cursor colour, B-M8; a state's own `Init`), `WidgetTextListTests` (the arrows
+kept by `ClearList`, B-M10; the cleared list's bar, the missing font), `ScreenAppTests` (C-H1, C-M3),
+`ScreenInputTests` (C-H2), `SdlScreenHostTests` (C-M7), `LayerScreenClientTests` (the cut pointer),
+`BattleClientTurnTests` (another player's fatal wounds question opens no window here, C-M4) and
+`StrategicMonthlyCycleTests` (the monthly report's currency through the client, A-M4). Each test for a High or Medium
+was checked to fail with its fix, or the code it pins, undone.
+
+The records (X-M5 to X-M8, X-M11, A-L3, A-L5 to A-L8, X-L7, B-M1 to B-M4, B-L2, C-M5, C-M6, C-L2, C-L5): the
+architecture's Engine row, the plan's status and hand-off rows (the missing-key warnings, `KeyWarnings`, the window's
+icon and caption, the language list, the briefing's and interfaces' sounds, the cutscene, the branch that retires
+`CampaignUiAssets`), ADR 0049's refusals and messages, ADR 0044's plural rule and this record's stale lines.
 
 ## Next
 
-1. **S17** The branch audit (the plan's table and the follow-ups named below).
+Branch 1 is complete: S0 to S17 are done and audited. The order of the later branches and what each takes over are in
+the [Phase 8 plan](phase-8-plan.md) (its hand-off table names the owner of everything this branch left out). What they
+build on:
+
+- **Every screen branch:** `ScreenState` and the widgets of `Oxce.Engine.Widgets`, `ScreenContext`, `ScreenCompositor`,
+  `KeyBindings`, `RuntimePresentationContent`, `ISessionPort`, `ScreenHarness` with the `screen-harness` fixture, and
+  `docs/screen-inventory.md` (a ported state goes to its ported table).
+- **Branch 2** (the main menu and the options): `ScreenApp` and `SdlScreenHost` with the first state, `KeyWarnings`,
+  `LegacyKeyCodes.ToLegacy`, `RuntimeLanguage.GetList`, `MasterVersionDisplay`.
+- **Branches 3, 7, 8 and 9** (the battlescape, the geoscape, the basescape and the economy screens):
+  `LegacyScreenState` and `LayerScreenClient` until their 640x400 screens are gone, and the surface sets that S5 refuses.
+- **Branch 5** (audio): `ButtonPressSound`, `WindowPopupSound`, `Window.Mute`, `ScreenApp.BackgroundMute`.
+- **Branch 6** (forecasts): `ForecastLimits`.
+
+By slice, newest first:
+
+Left to build on from S17: `ScreenContext.InitCursor`, `ScreenState.SetPaletteByDepth`, `KeyBindings.Warning`,
+`DesktopQuitShortcut.CurrentPlatform`, `CampaignComposition` (`AttachLocal`, `LoadAssets`,
+`CreateSetup`: what the game and the smoke run share; its tests in `tests/Oxce.UnitTests/App`),
+`RuntimeSurfaceCatalog`, `UnicodeText.Flatten`, `BattleUiContext.LayerText` and `FactionName`,
+`GeoscapeClientSetup.CurrencySymbol`, and `ScreenHarness.BattleLayer`'s `language`. Open refusal (ADR 0049): a
+selectable `TextList` under the cursor, or its arrows drawn, without a font throws `InvalidOperationException`.
 
 Left to build on from S16d: `InfoboxOKState`, `UnitCasualtyNoticed`, `BattleReplayFrame.CenterOn` and `NeedsOk`,
-`BattleTurnNotice.From`, `BattleOverview.Depth` and `MapBackgroundColor`, `BattleUiContext.HiddenMovementBackground` (branch 3's
-hidden movement message shows the same one), `HideUnseenPanics` and `VersionDisplay`, and
-`InstallationContentLoadResult.MasterVersionDisplay` (branch 2's main menu shows it too). Open refusals: none of its own.
+`BattleTurnNotice.From`, `BattleOverview.Depth` and `MapBackgroundColor`, `BattleUiContext.HiddenMovementBackground`
+(branch 3's hidden movement message shows the same one), `HideUnseenPanics` and `VersionDisplay`, and
+`InstallationContentLoadResult.MasterVersionDisplay` (branch 2's main menu shows it too). Open refusals: none of its
+own.
 
 Left to build on from S16c: `LayerScreenClient` (`CreateContext`, `Compositor`, `States`, `Handled`, `ToLogical`),
 `LegacyClientState`, `BattleUiContext` (`Layer`, `RequireLayer`, `SkipNextTurnScreen`, `FirstTurnNotice`, `MessageY`),
@@ -1037,21 +1134,22 @@ inventory's tables. No new refusals.
 
 Left to build on from S14: `LegacyKeyCodes` (`ToSdl3`, `ToLegacy` for branch 2's key binding screen), `KeyBindings`
 (`ScreenContext.Keys`, `this[id]`, `Is`, `Untranslated`), `ScreenApp` (`BeginCycle`, `HandleInput`, `FlushInput`,
-`RunningState`, `BackgroundMute` for the audio branch, `MouseCaptured`, `KeyWarnings` for branch 2's app command to log), `ScreenCompositor`
-(`Cursor`, `MouseActive` for Game::setMouseActive), `ScreenContext` (`CursorPosition`, `HeldButtons`, `Modifiers`),
-`ScreenState.CursorPosition`, `InterfaceAction.DeltaX`/`DeltaY`, and `UiOptions`' wheel and drag-scroll options for
-branches 3 and 7. Open refusals (ADR 0049): `keyboardMode` 2 and a `pauseMode` outside 0 to 3 throw
-`NotSupportedException` when applied; a screen's `CursorPosition` without a compositor, `NotSupportedException`.
+`RunningState`, `BackgroundMute` for the audio branch, `MouseCaptured`, `KeyWarnings` for branch 2's app command to
+log), `ScreenCompositor` (`Cursor`, `MouseActive` for Game::setMouseActive), `ScreenContext` (`CursorPosition`,
+`HeldButtons`, `Modifiers`), `ScreenState.CursorPosition`, `InterfaceAction.DeltaX`/`DeltaY`, and `UiOptions`' wheel
+and drag-scroll options for branches 3 and 7. Open refusals (ADR 0049): `keyboardMode` 2 and a `pauseMode` outside 0 to
+3 throw `NotSupportedException` when applied; a screen's `CursorPosition` without a compositor,
+`NotSupportedException`.
 
-Left to build on from S13c: `ScreenApp` (`Options`, `ApplyOptions`, `HandleInput`, `WindowSized`, `FrameDue`, `Focused`, `WindowMode`, `Placement`,
-`ToLogical`, `PointerPosition`), `SdlScreenHost` (`Input`, `ExitRequested`, `Ticks`) for branch 2's first app command, and
-`Display.Fit`. No new refusals.
+Left to build on from S13c: `ScreenApp` (`Options`, `ApplyOptions`, `HandleInput`, `WindowSized`, `FrameDue`,
+`Focused`, `WindowMode`, `Placement`, `ToLogical`, `PointerPosition`), `SdlScreenHost` (`Input`, `ExitRequested`,
+`Ticks`) for branch 2's first app command, and `Display.Fit`. No new refusals.
 
 Left to build on from S13b: `LegacyScreenState` for the battlescape's, geoscape's and logistics' 640x400 screens,
 `ScreenCompositor.LegacyFrame` and `LegacyOffset` (S13c's texture size, S14's mouse), `ScreenContext.Ui` with
-`UiOptions.Apply`, `OptionWritten` and `ScreenCompositor.ToggleDebugUi` (S13c's options, branch 11's Ctrl+U), `ScreenContext.Display` (S16's
-`BriefingState`) and `Display.Destination` (S13c's host). Open refusals (ADR 0049): a `LegacyScreenState` blitted into a
-logical frame or given a widget throws `InvalidOperationException`.
+`UiOptions.Apply`, `OptionWritten` and `ScreenCompositor.ToggleDebugUi` (S13c's options, S14's Ctrl+U),
+`ScreenContext.Display` (S16's `BriefingState`). Open refusals (ADR 0049): a `LegacyScreenState` blitted into a logical
+frame or given a widget throws `InvalidOperationException`.
 
 Left to build on from S13: `Display` (`Settings`, `BaseWidth`/`BaseHeight`, `UpdateScale`, `UpdateGeoscapeScale`,
 `UpdateBattlescapeScale`, `ResetDisplay`, which keeps `ScreenContext.BaseWidth` and `BaseHeight` equal to the base
@@ -1059,9 +1157,9 @@ resolution, the bands and scales, `ToLogical` for S14's mouse, `Resize`), `SlowT
 `ScreenContext.Clock`, `CycleSlowSpeed` for S14's Alt+F8 in debug mode) and `ScreenCompositor` (`Push`, `Pop`,
 `SetState`, `BeginCycle`, `Handle` with S14's actions and its `ScreenActionResult`, `Think`, `Draw`, `Palette`,
 `SetPalette`, `RedrawText`), and `ScreenContext.ScreenPalette` for a state that sets the screen's palette outside its
-init. S13b did the `Text.DebugUi` wiring and the route to the `Display`; S13c owns the clock and the language; S14 the cursor and the mouse refresh, branch 11 the FPS counter (the S13 section's "Left out").
-Open refusals (ADR 0049): `ScreenCompositor.Push` of a state already on the stack and `Pop` of an empty stack throw
-`InvalidOperationException`.
+init. S13b did the `Text.DebugUi` wiring and the route to the `Display`, S13c the clock and the language, S14 the
+cursor and the mouse refresh; branch 11 owns the FPS counter (the S13 section's "Left out"). Open refusals (ADR 0049):
+`ScreenCompositor.Push` of a state already on the stack and `Pop` of an empty stack throw `InvalidOperationException`.
 
 Left to build on from S12b: `ComboBox` (`SetOptions`, `SetSelected`, `Selected`, `HoveredListIndex`, `OnChange`, the
 list mouse handlers, `SetBackground`) and `Slider` (`SetRange`, `SetValue`, `Value`, `OnChange`) for the options and
@@ -1072,22 +1170,23 @@ no row height, and a slider drag on a track exactly as wide as its thumb, `NotSu
 
 Left to build on from S12: `TextEdit` (`SetFocus` with the modal, `OnChange`, `OnEnter`, `Constraint`, `Release` for a
 closing screen, which S13's state stack calls for every text edit of a screen it pops or deletes, as the reference's
-destructor runs with the state's surfaces; `Label`, `Caret`), `ProgressBar`, `ScreenState.RedrawText` (S13 calls it where `Game::run` does), and
-`ScreenContext.KeyboardOn`, `ScreenContext.KeyRepeat` and `InterfaceAction.Unicode` for S14's options, key repeat and
-text input. SDL3 sends the key and its text as two events where SDL 1.2 gave the character on the key-down: S14 sends
-one `KeyboardKey` per typed key with its `Unicode` (a text event of several code points as one action each, the key-down
-of a printable key not sent on its own), so `OnChange` runs once per character as in the reference; and since SDL3 always
-repeats keys, `KeyRepeat(false)` means dropping repeated key-downs. Open refusals (ADR 0049): a text edit measuring a
-character before `InitText` (drawing a caret after characters, a press on a focused edit with characters, typing)
-throws `InvalidOperationException`; a key action whose `Unicode` is a surrogate or past U+10FFFF throws
-`ArgumentOutOfRangeException`, and `TextEdit.SetText` of a string with a lone surrogate `ArgumentException`.
+destructor runs with the state's surfaces; `Label`, `Caret`), `ProgressBar`, `ScreenState.RedrawText` (S13 calls it
+where `Game::run` does), and `ScreenContext.KeyboardOn`, `ScreenContext.KeyRepeat` and `InterfaceAction.Unicode` for
+S14's options, key repeat and text input. SDL3 sends the key and its text as two events where SDL 1.2 gave the
+character on the key-down: S14 sends one `KeyboardKey` per typed key with its `Unicode` (a text event of several code
+points as one action each, the key-down of a printable key not sent on its own), so `OnChange` runs once per character
+as in the reference; and since SDL3 always repeats keys, `KeyRepeat(false)` means dropping repeated key-downs. Open
+refusals (ADR 0049): a text edit measuring a character before `InitText` (drawing a caret after characters, a press on
+a focused edit with characters, typing) throws `InvalidOperationException`; a key action whose `Unicode` is a surrogate
+or past U+10FFFF throws `ArgumentOutOfRangeException`, and `TextEdit.SetText` of a string with a lone surrogate
+`ArgumentException`.
 
-Left to build on from S11b: `TextList` (`ScrollUp`, `ScrollDown`, `ScrollTo`, `Scrolling`, `SetScrolling`, `Up`, `Down`,
-`ScrollBar`, `SetArrowColumn` with the `OnLeft`/`OnRightArrow` handlers, `LeftArrow`, `RightArrow`, `Selectable`,
-`SetBackground`, `SelectedRow`, `SetNoScrollArea`, Page Up and Down) and `ScrollBar`. Open refusals (ADR 0049): a
-selectable list without a background, a scroll bar without a list, and Page Up or Down on an overflowing list off a
-screen throw `InvalidOperationException`; with several scrollable lists on a screen without a compositor's cursor (S14), a scroll left
-past the rows, and a row added before the arrow column, `NotSupportedException`.
+Left to build on from S11b: `TextList` (`ScrollUp`, `ScrollDown`, `ScrollTo`, `Scrolling`, `SetScrolling`, `Up`,
+`Down`, `ScrollBar`, `SetArrowColumn` with the `OnLeft`/`OnRightArrow` handlers, `LeftArrow`, `RightArrow`,
+`Selectable`, `SetBackground`, `SelectedRow`, `SetNoScrollArea`, Page Up and Down) and `ScrollBar`. Open refusals (ADR
+0049): a selectable list without a background, a scroll bar without a list, and Page Up or Down on an overflowing list
+off a screen throw `InvalidOperationException`; with several scrollable lists on a screen without a compositor's cursor
+(S14), a scroll left past the rows, and a row added before the arrow column, `NotSupportedException`.
 
 Left to build on from S11a: `TextList` (`SetColumns`, `AddRow` with a cell per column, `SetAlign`, `WordWrap`, `Dot`,
 `DotFirstColumn`, `Condensed`, `Flooding`, `IgnoreSeparators`, `Margin`, the cell and row setters, `RemoveLastRow`,
@@ -1096,6 +1195,7 @@ Left to build on from S11a: `TextList` (`SetColumns`, `AddRow` with a cell per c
 `InitText`, and the visible rows counted with a positive height before `InitText` (as `ScreenState.Add` with a parent
 does) or after `SetBig` without a big font, throw `InvalidOperationException`, where the reference dereferences a null
 font.
+
 Left to build on from S10: `TextButton` (`SetText`, `SetBig`, `Label`, `SetGroup` with a `WidgetGroup<TextButton>`,
 `PressSound`), `ToggleTextButton`, `ImageButton`, `ArrowButton` (`SetTextList` with an `IArrowScrollList`, which S11's
 `TextList` implements with `ScrollUp` and `ScrollDown`; give it `ScreenContext.Clock`), `BattlescapeButton` (branch 3's
@@ -1107,56 +1207,54 @@ sound reaches a text button through `ScreenState.Add`, and the inner buttons of 
 Left to build on from S9: `Window` (`SetBackground`, `WindowPopup`, `Mute`, `PopupStep`), `Text` (`SetText`, `SetBig`,
 `SetWordWrap`, the alignments, `Color` and `SecondaryColor`, `GetTextWidth` and `GetTextHeight` for `TextButton`'s and
 `TextList`'s layout), `Frame`, `Bar`, `NumberText`, `WidgetTimer` on `ScreenContext.Clock` for the buttons' and lists'
-timers, `Surface.DrawRect` and `SetPixel`, and `ScreenState.SetWindowBackground` and `SetWindowBackgroundImage`. The audio
-branch sets `ScreenContext.WindowPopupSound` and mutes windows under an interface's sound; S13b (S13 built `SlowTickClock`) sets `Text.DebugUi` from
-the options and gives `ScreenContext.Clock` the reference's `slowTick` (elapsed time divided by `Timer::gameSlowSpeed`,
-which `Screen`'s key cycles through 1, 5 and 15); until then the clock is the plain tick count. `ScreenState.RedrawText` (S12) redraws `Text` among the text widgets.
+timers, `Surface.DrawRect` and `SetPixel`, and `ScreenState.SetWindowBackground` and `SetWindowBackgroundImage`. The
+audio branch sets `ScreenContext.WindowPopupSound` and mutes windows under an interface's sound. `Text.DebugUi` reads
+the live `UiOptions` that `InitText` handed down, and `ScreenApp` gives `ScreenContext.Clock` its `SlowTickClock`
+(elapsed time divided by `Timer::gameSlowSpeed`, which `Screen`'s key cycles through 1, 5 and 15).
+`ScreenState.RedrawText` (S12) redraws `Text` among the text widgets.
 
 Left to build on from S8: `Oxce.Engine.Widgets` — `Surface` (a widget overrides `Draw`, the colour setters, `InitText`
 for the fonts and language, and `ApplyBattlescapeTheme`: `Window` takes the background there, `TextList` and `ComboBox`
 the border as their arrow colour), `InteractiveSurface` (the hooks take delegates; `MousePress` and the others are
 virtual for the buttons), `InterfaceAction` (S14 builds it from the action map, in logical coordinates after S13's
-mapping) and `ScreenState` over `ScreenContext` (`Add` with an element, `SetInterface`, the palette calls, `CursorColor`
-and `Palette` for S13's compositor, `IsScreen` and `ToggleScreen` for S9's popup). Still to port with their owners:
-the rest of `State::init` (S13 for the palettes, the audio branch for the interface's sound and music, S9 for the
-windows' invalidation; S13's cursor reads and sets `ScreenContext.CursorColor`), `setWindowBackground` and
-`setWindowBackgroundImage` (S9; the caller passes `GetBackgroundImage` a predicate that answers false for a research the
-rules do not define), `hasOnlyOneScrollableTextList` (S11), `getCursorX`/`getCursorY` (S14),
-`setModPalette` (S14 with the cursor, see S13), `SurfaceCrop` (S9, S11) and the shade blits (S9,
-S10). Widget ports use `InterfaceAction`'s logical relative position without the reference's `getXScale()` division. The battlescape theme's default
-`TAC00.SCR` is a battlescape surface, refused until branch 3.
+mapping) and `ScreenState` over `ScreenContext` (`Add` with an element, `SetInterface`, the palette calls,
+`CursorColor` and `Palette` for S13's compositor, `IsScreen` and `ToggleScreen` for S9's popup). Still to port: the
+interface's sound and music in `State::init` (the audio branch). The caller of `SetWindowBackground` passes a predicate
+that answers false for a research the rules do not define. Widget ports use `InterfaceAction`'s logical relative
+position without the reference's `getXScale()` division. The battlescape theme's default `TAC00.SCR` is read since S16.
 
-Left to build on from S7: `PortStrings` (a new port-only line gets a `PORT_` key and its English there; `PortStringsTests`
-fails on a key without English or an unused entry) and `PortStrings.Get` with a screen's localizer. A screen rebuilt on
-the layer uses the reference's `STR_` keys and drops the port keys it no longer shows.
+Left to build on from S7: `PortStrings` (a new port-only line gets a `PORT_` key and its English there;
+`PortStringsTests` fails on a key without English or an unused entry) and `PortStrings.Get` with a screen's localizer.
+A screen rebuilt on the layer uses the reference's `STR_` keys and drops the port keys it no longer shows.
 
 Left to build on from S6: `RuntimePresentationContent.LoadLanguage` and `RuntimeLanguage` (`GetString` with its
 quantity and gender forms, `Wrapping`, `Direction`, `GetList`), `LocalizedText.Arg`, and `Oxce.Core.Text.UnicodeText`
-(the tokens and checks for S9's `Text`, `FormatFunding` with `PresentationConstants.CurrencySymbol`). No caller loads a
-language yet: the app's composition (S13) loads it at start and again when the options change. Open from S6: the
-reference's missing-key warnings are not reported.
+(the tokens and checks for S9's `Text`, `FormatFunding` with `PresentationConstants.CurrencySymbol`).
+`CampaignUiAssets.Load` loads it once at start for the layer and the legacy screens, and the app writes its `Id` to the
+`language` option; branch 2 loads it again when the options change. Open from S6: the reference's missing-key warnings
+are not reported (branch 2).
 
 Left to build on from S5: `RuntimePresentationContent.Constants` (`PresentationConstants`: the cursor colours for S14's
-cursor, `ButtonPress` and `WindowPopup` for S9 and S10, `CurrencySymbol` for S9's caller of S6's `FormatFunding`), `GetFont`
+cursor, `ButtonPress` and `WindowPopup` for S9 and S10, `CurrencySymbol` for S6's `FormatFunding`), `GetFont`
 (`RuntimeFont` with `GetChar` and `GetCharSize` for S9's `Text`), `GetSurface` (`RuntimeImage`, the window backgrounds
-S8 and S9 draw) and `GetSurfaceSet` for the globe's sets. A sound's `RuleIndexReference` still needs the mod offset where
-sounds play. Open refusals from S5: the battlescape surfaces and sets (branch 3), the geoscape's and basescape's sets
-(branches 7 and 8).
+S8 and S9 draw) and `GetSurfaceSet` for the globe's sets. A sound's `RuleIndexReference` still needs the mod offset
+where sounds play. Open refusals from S5: the battlescape surfaces and sets (branch 3), the geoscape's and basescape's
+sets (branches 7 and 8).
 
 Left to build on from S4: `RuntimePresentationContent.Interfaces` and `GetInterface` (`RuntimeInterface`,
-`RuntimeInterfaceElement`), `Palettes` and `GetPalette` (`RuntimePalette`, `RuntimePalettes` with the game palette names),
-and `PresentationFamilyLinks` for a new presentation family (a refusal goes through the link context's `Refuse`).
-S8's caller of `GetBackgroundImage` passes a predicate that answers false for a research the rules do not define.
+`RuntimeInterfaceElement`), `Palettes` and `GetPalette` (`RuntimePalette`, `RuntimePalettes` with the game palette
+names), and `PresentationFamilyLinks` for a new presentation family (a refusal goes through the link context's
+`Refuse`). S8's caller of `GetBackgroundImage` passes a predicate that answers false for a research the rules do not
+define.
 
-Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the mark
-class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes the
-forecasts. Left to build on from S2 and S3: `ISessionPort` (with `Revision`, `TakeHostNotices` and `PumpWithoutHostLoop`),
-`IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a query a screen needs is registered there),
-`BattleSessionFeed(ISessionPort)`, `CampaignSession.HostLocal` for composing a screen test's session, and the Engine's Mods
-allow-list in `NamespaceLayeringTests`. A port's event stream, once asked for, is kept until taken: a reader drains it every frame; a
-second reader polls `Revision` instead. Two Engine names of `CampaignSession` remain, a follow-up
-the branch audit (S17) checks, since no slice of the plan's table owns it: `HostPumpedLoopClient` (the app's host loop
-wrapper) and the geoscape's `DogfightClock`, read from `CampaignSession.DogfightClock`. Open refusals: the execution bounds in the
-inventory's bound class (`WaveWorkReason` among them) stay refusals by design; a promoted tick is still not profiled per
-handler (part 2); S4's refused custom palettes (`OXCE-MOD-0032`) stay refusals by design (ADR 0049), and the
-transparency tables wait for branch 3.
+Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the
+mark class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes
+the forecasts. Left to build on from S2 and S3: `ISessionPort` (with `Revision`, `TakeHostNotices` and
+`PumpWithoutHostLoop`), `IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a query a screen needs is
+registered there), `BattleSessionFeed(ISessionPort)` (the geoscape drains it while there is no battle),
+`CampaignSession.HostLocal` for composing a screen test's session, and the Engine's Mods allow-list in
+`NamespaceLayeringTests`. A port's event stream, once asked for, is kept until taken: a reader drains it every frame; a
+second reader polls `Revision` instead. Open refusals: the execution bounds in the inventory's bound class
+(`WaveWorkReason` among them) stay refusals by design; a promoted tick is still not profiled per handler (part 2); S4's
+refused custom palettes (`OXCE-MOD-0032`) stay refusals by design (ADR 0049), and the transparency tables wait for
+branch 3.

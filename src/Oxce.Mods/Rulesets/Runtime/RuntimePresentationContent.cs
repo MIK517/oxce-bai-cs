@@ -37,7 +37,7 @@ public sealed class RuntimePresentationContent
         Palettes = target.Palettes ?? FrozenDictionary<string, RuntimePalette>.Empty;
         Constants = target.Constants ?? PresentationConstants.Default;
         _fonts = target.Fonts ?? new(FrozenDictionary<string, RuntimeFont>.Empty);
-        _surfaces = target.Surfaces ?? new(FrozenDictionary<string, RuntimeImage>.Empty);
+        _surfaces = target.Surfaces ?? (static _ => null);
         _surfaceSets = target.SurfaceSets ?? (static name => new RuntimeSurfaceSet(name, FrozenDictionary<int, RuntimeImage>.Empty));
         _isBattlescapeSurface = name => RuntimeSurfaces.IsBattlescapeSurface(name, context.ListFiles);
         _files = files;
@@ -46,7 +46,7 @@ public sealed class RuntimePresentationContent
 
     private readonly VirtualFileCatalog? _files;
     private readonly Lazy<FrozenDictionary<string, RuntimeFont>> _fonts;
-    private readonly Lazy<FrozenDictionary<string, RuntimeImage>> _surfaces;
+    private readonly Func<string, RuntimeImage?> _surfaces;
     private readonly Func<string, RuntimeSurfaceSet> _surfaceSets;
     private readonly ConcurrentDictionary<string, Lazy<RuntimeSurfaceSet>> _loadedSets = new(StringComparer.Ordinal);
     private readonly Func<string, bool> _isBattlescapeSurface;
@@ -66,12 +66,14 @@ public sealed class RuntimePresentationContent
     /// Game::loadLanguages: the language of the <c>language</c> and <c>wordwrap</c> options from the virtual files and
     /// <see cref="Strings"/>; the caller writes <see cref="RuntimeLanguage.Id"/> back to the <c>language</c> option.
     /// </summary>
+    /// <param name="options">The user options.</param>
     /// <param name="systemLocale">The system's locale name, read when the <c>language</c> option is empty.</param>
-    public RuntimeLanguage LoadLanguage(UserOptions options, string systemLocale)
+    /// <param name="diagnostics">Told of a language file that is not UTF-8.</param>
+    public RuntimeLanguage LoadLanguage(UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         return RuntimeLanguage.Load(options.GetString("language"), options.GetInt("wordwrap"), systemLocale, ReadSlice,
-            LanguageFileExists, Strings);
+            LanguageFileExists, Strings, diagnostics);
     }
 
     // FileMap::fileExists: a path the catalog cannot look up (a ':' or a '..' segment from a hand-edited option) is
@@ -149,23 +151,16 @@ public sealed class RuntimePresentationContent
     }
 
     /// <summary>
-    /// The window backgrounds and other surfaces of <c>Mod::_surfaces</c> the geoscape's screens read
-    /// (<see cref="RuntimeSurfaces.LoadSurfaces"/>), loaded on first use.
-    /// </summary>
-    public FrozenDictionary<string, RuntimeImage> Surfaces => _surfaces.Value;
-
-    /// <summary>
-    /// Mod::getSurface with <c>error</c>: an unknown name is the reference's missing-rule exception, or the file map's for
-    /// a geoscape surface whose game file the installation lacks (<see cref="RuntimeSurfaces.GameFileOf"/>). A surface
-    /// <c>Mod::loadBattlescapeResources</c> owns is refused: the battle renderer's resources are branch 3's.
+    /// Mod::getSurface with <c>error</c>: a window background or another surface of <c>Mod::_surfaces</c> the geoscape's screens
+    /// read, built on first use (<see cref="RuntimeSurfaceCatalog"/>). An unknown name is the reference's missing-rule
+    /// exception, a surface whose game file the reference opens by name (<c>INTERWIN.DAT</c>, <c>TAC00.SCR</c>) the file map's
+    /// (ADR 0049). A surface <c>Mod::loadBattlescapeResources</c> owns is refused: the battle renderer's resources are branch 3's.
     /// </summary>
     public RuntimeImage GetSurface(string name)
     {
         if (_isBattlescapeSurface(name))
             throw new NotSupportedException($"Surface {name} requires the battlescape resources (Phase 8 branch 3).");
-        if (Surfaces.TryGetValue(name, out var surface)) return surface;
-        if (RuntimeSurfaces.GameFileOf(name) is { } file && !FileExists(file)) throw RuntimeSurfaces.FileNotFound(file);
-        throw new InvalidOperationException($"Sprite {name} not found");
+        return _surfaces(name) ?? throw RuntimeSurfaces.SpriteNotFound(name);
     }
 
     /// <summary>
@@ -247,7 +242,7 @@ internal sealed class PresentationLinkTarget
     public FrozenDictionary<string, RuntimePalette>? Palettes { get; set; }
     public PresentationConstants? Constants { get; set; }
     public Lazy<FrozenDictionary<string, RuntimeFont>>? Fonts { get; set; }
-    public Lazy<FrozenDictionary<string, RuntimeImage>>? Surfaces { get; set; }
+    public Func<string, RuntimeImage?>? Surfaces { get; set; }
     public Func<string, RuntimeSurfaceSet>? SurfaceSets { get; set; }
 }
 
@@ -288,9 +283,9 @@ internal static class PresentationFamilyLinks
 
         public void Link(PresentationLinkContext context, PresentationLinkTarget target)
         {
-            target.Surfaces = new(() => RuntimeSurfaces.LoadSurfaces(context.ReadFile, context.ListFiles,
-                context.Catalog.Special.Sprites, context.ManaEnabled));
-            target.SurfaceSets = name => RuntimeSurfaces.LoadGlobeSet(name, context.ReadFile, context.Resources);
+            var sprites = context.Catalog.Special.Sprites;
+            target.Surfaces = new RuntimeSurfaceCatalog(context.ReadFile, context.ListFiles, sprites, context.ManaEnabled).Find;
+            target.SurfaceSets = name => RuntimeSurfaces.LoadGlobeSet(name, context.ReadFile, context.Resources, sprites.GetValueOrDefault(name));
         }
     }
 

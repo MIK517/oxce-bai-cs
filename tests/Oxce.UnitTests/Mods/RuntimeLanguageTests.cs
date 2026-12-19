@@ -54,6 +54,30 @@ public sealed class RuntimeLanguageTests
     }
 
     [Fact]
+    public void TheFiveFoldersLoadInTheReferencesOrder()
+    {
+        // Game::loadLanguages: Language/, Android/, OXCE/, BOXCE/, Technical/. Key n is in the first n folders, so the last of them gives its value.
+        string[] folders = ["", "Android/", "OXCE/", "BOXCE/", "Technical/"];
+        var files = folders.Select((folder, index) => (Path: $"Language/{folder}en-US.yml",
+                Text: string.Concat(Enumerable.Range(index + 1, folders.Length - index).Select(key => $"K{key}: \"{index}\"\n"))))
+            .ToDictionary(static file => file.Path, static file => new string?[] { file.Text });
+        var language = Load("en-US", files);
+
+        Assert.Equal(["0", "1", "2", "3", "4"], Enumerable.Range(1, 5).Select(key => language.GetString("K" + key).Text));
+    }
+
+    [Fact]
+    public void AFileThatIsNotUtf8IsReadAndReported()
+    {
+        var diagnostics = new Oxce.Core.Diagnostics.DiagnosticCollector();
+        var language = RuntimeLanguage.Load("en-US", 0, "en-US",
+            static path => path == "Language/en-US.yml" ? [[(byte)'A', (byte)':', (byte)' ', 0xE9, (byte)'\n']] : [null], static _ => true, NoExtra, diagnostics);
+
+        Assert.Equal("\u00E9", language.GetString("A").Text);
+        Assert.Equal(Oxce.Formats.Yaml.YamlCompatibilityReader.LegacyEncodingCode, Assert.Single(diagnostics.Snapshot()).Code);
+    }
+
+    [Fact]
     public void TheLanguageFallsBackToEnglishOrTheSystemLocale()
     {
         var files = new Dictionary<string, string?[]> { ["Language/en-US.yml"] = ["A: a\n", null], ["Language/de.yml"] = ["A: de\n", null], ["Language/pt.yml"] = ["A: pt\n", null] };

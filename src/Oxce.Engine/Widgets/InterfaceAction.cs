@@ -15,7 +15,7 @@ public enum InterfaceActionKind
 
 /// <summary>
 /// The reference's <c>Action</c> (Action.cpp) in logical coordinates: one input event as the surfaces of a screen see
-/// it. The pointer is already in the screen's logical coordinates (the display's scaling is S13's and S14's), so the
+/// it. The pointer is already in the screen's logical coordinates (<see cref="ScreenApp.ToLogical"/>), so the
 /// absolute position is the event's and the relative one subtracts the handling surface's position.
 /// </summary>
 public sealed class InterfaceAction
@@ -51,7 +51,10 @@ public sealed class InterfaceAction
     /// <summary>Action::getSender: the last surface that handled the action.</summary>
     public InteractiveSurface? Sender { get; internal set; }
 
-    /// <summary>Action::isMouseAction: set when a surface took the pointer position.</summary>
+    /// <summary>
+    /// Action::isMouseAction: set when a surface took the pointer position. The reference asks whether the pointer's x is -1
+    /// instead, so it takes a mouse event one pixel left of the frame for none; the port goes by the action (ADR 0049).
+    /// </summary>
     public bool IsMouseAction { get; private set; }
 
     public double AbsoluteXMouse => IsMouseAction ? PointerX : -1;

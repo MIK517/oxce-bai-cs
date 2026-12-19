@@ -155,7 +155,7 @@ Refusals this branch adds:
 - The interim `battle.reinforcements-unsupported` in `EndTurn` and the briefing (S11 until S12) is retired by S12.
 - `battle.save-after-start-waves-unsupported` (S12): no save in the inventory phase once a turn-0 wave came to its odds (the reference cannot save before turn 1; a reload would run the wave again). It ends when the first turn starts. A permanent port decision with `battle.save-off-turn-unsupported` (S11: no save on a human-played hostile or neutral side's turn, which the reference's save has no field for; ADR 0042) and `battle.cancel-walk-unsupported`: no later branch lifts them.
 - `battle.auto-combat-unsupported` (the branch audit): a mod that fixes `autoCombat` on is refused at the briefing and every end turn, and a loaded save under such a mod takes no battle command (`BattleState.ScriptRefusal` checks it, with `battle.fixed-option-unsupported`, ahead of the scripts); Phase 8 owns the player's AI turn. A turn-only skill aim (`SkillUsed.TurnOnly`) is kept by the host by unit as the aim the rules left (`BattleUnit.SkillAim`, ADR 0042's S15 paragraph): its click is taken only for that unit, skill, kind and weapon, until that unit's next command that passes its checks or the end turn ends it, and a reload forgets it as the client does.
-- Left to Phase 8 with their owner now named in the plan's "Out of scope": `battle.reinforcement-briefing-unsupported` (S26), `battle.minimap-unsupported` and the client's other later buttons, and the inventory screen's layout, clear, auto equip, template and rename refusals.
+- Left to Phase 8 with their owner now named in the plan's "Out of scope": `battle.reinforcement-briefing-unsupported` (S26; retired by Phase 8 branch 1 S16d), `battle.minimap-unsupported` and the client's other later buttons, and the inventory screen's layout, clear, auto equip, template and rename refusals.
 - The interim `battle.unit-new-turn-unsupported` (S9) is retired by S10: the units' own turns are ported.
 
 ## S1 — Session queries and unit ownership (B1, B4)
@@ -269,7 +269,7 @@ Plan row: [S3](phase-7-plan.md#branch-6--battle-turns-and-ai).
   events filtered for the player's viewer, the fault; the command is `AdvanceInterceptions` or the clock's `AdvanceCampaignTime`). The first call asks for notices and
   returns none; a client that never asked keeps none. This is the pull side of the delivery the session already gives
   `ISessionClient.OnEvents` (the broadcast still reaches every attached client); S26's battle client may use either.
-- **Host loop.** `Oxce.App` wraps the geoscape client in `HostPumpedLoopClient` (`Oxce.Engine`), which pumps the current session once
+- **Host loop.** `Oxce.App` wraps the geoscape client in `HostPumpedLoopClient` (`Oxce.App` since Phase 8 branch 1 S17), which pumps the current session once
   per frame and then ticks the client. It sets `HostLoopRunning`; while that is true `SessionHandle.PumpWithoutHostLoop` (what
   `GeoscapeClient` calls from its tick) does nothing, so no client ticks the clock on top of the host. Without a host loop (tests, a client over
   a bare campaign) the client's tick is the frame, so the existing geoscape tests run unchanged; two clients ticking without a host loop pump twice.

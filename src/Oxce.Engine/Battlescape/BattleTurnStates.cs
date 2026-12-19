@@ -187,7 +187,7 @@ public sealed class NextTurnState : ScreenState
         // width, which covers the logical frame whenever the base is not taller than wide (the rest is clipped).
         Background = new Surface(Context.BaseWidth, Context.BaseWidth);
 
-        BattleStatePalette.SetByDepth(this, depth);
+        SetPaletteByDepth(depth);
 
         Add(Background);
         Add(Window);

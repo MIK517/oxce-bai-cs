@@ -26,6 +26,7 @@ public sealed class RuntimePresentationResourcesTests
           - id: FONT_MONO
             width: 4
             height: 2
+            spacing: 1
             monospace: true
             images:
               - file: A.bmp
@@ -69,7 +70,8 @@ public sealed class RuntimePresentationResourcesTests
         var mono = presentation.GetFont("FONT_MONO");
         Assert.Equal(new RuntimeFontGlyph(0, 4, 0, 4, 2), mono.GetChar('Y'));
         Assert.Equal(new RuntimeFontGlyph(0, 0, 2, 4, 2), mono.GetChar('Z'));
-        Assert.Equal((4, 2), mono.GetCharSize(' '));
+        // A monospace blank is a whole cell and the spacing.
+        Assert.Equal((5, 3), mono.GetCharSize(' '));
         Assert.Equal(0, presentation.GetFont("FONT_C").Spacing);
         Assert.Equal("Font NONE not found", Assert.Throws<InvalidOperationException>(() => presentation.GetFont("NONE")).Message);
     }
@@ -96,6 +98,33 @@ public sealed class RuntimePresentationResourcesTests
             Assert.Throws<InvalidOperationException>(() => Build(fixture).Fonts).Message);
     }
 
+    [Theory]
+    [InlineData("{id: F, width: 2, height: 2, images: []}", "Font F has no images.")]
+    [InlineData("{id: F, width: 0, height: 2, images: [{file: A.bmp, chars: A}]}", "A font image needs a positive cell size, not 0x2.")]
+    [InlineData("{id: F, width: 2, height: -1, images: [{file: A.bmp, chars: A}]}", "A font image needs a positive cell size, not 2x-1.")]
+    [InlineData("{id: F, width: 3, height: 2, images: [{file: A.bmp, chars: A}]}", "A font image of width 2 holds no 3-pixel cell.")]
+    public void AFontTheReferenceCrashesOnIsRefused(string font, string message)
+    {
+        using var fixture = new TemporaryModFixture("fontName: Fonts.dat\n");
+        Write(fixture, "Language/Fonts.dat", System.Text.Encoding.UTF8.GetBytes($"fonts: [{font}]\n"));
+        Write(fixture, "Language/A.bmp", Bmp(2, 2, [1, 1, 1, 1]));
+
+        Assert.Equal(message, Assert.Throws<InvalidDataException>(() => Build(fixture).GetFont("F")).Message);
+    }
+
+    [Fact]
+    public void ACharacterOfAFontThatMapsNeitherItNorAQuestionMarkIsRefused()
+    {
+        using var fixture = new TemporaryModFixture("fontName: Fonts.dat\n");
+        Write(fixture, "Language/Fonts.dat", "fonts: [{id: F, width: 2, height: 2, images: [{file: A.bmp, chars: A}]}]\n"u8.ToArray());
+        Write(fixture, "Language/A.bmp", Bmp(2, 2, [1, 1, 1, 1]));
+        var font = Build(fixture).GetFont("F");
+
+        Assert.Equal(0, font.GetChar('A').Image);
+        Assert.Equal("Font F maps neither U+0042 nor '?'.", Assert.Throws<InvalidOperationException>(() => font.GetChar('B')).Message);
+        Assert.Throws<InvalidOperationException>(() => font.GetCharSize('B'));
+    }
+
     [Fact]
     public void AnUnmappedPrintableCharacterIsSizedAsTheQuestionMarkWithItsImagesSpacing()
     {
@@ -109,17 +138,21 @@ public sealed class RuntimePresentationResourcesTests
     }
 
     [Fact]
-    public void AMissingGameFileIsTheFileMapsExceptionWhenItsResourceIsAskedFor()
+    public void AMissingGameFileIsTheReferencesExceptionWhenItsResourceIsAskedFor()
     {
         var presentation = Build("fontName: Font.dat\n");
 
-        foreach (var (name, file) in new[]
+        // The reference opens these two by name, and takes the other three from a folder listing and then misses the sprite
+        // (modResources' getSurface), also for the two surfaces it makes from them.
+        foreach (var (name, message) in new[]
                  {
-                     ("INTERWIN.DAT", "GEODATA/INTERWIN.DAT"), ("ALTGEOBORD.SCR", "GEOGRAPH/GEOBORD.SCR"),
-                     ("ALTBACK07.SCR", "GEOGRAPH/BACK07.SCR"), ("BACK06.SCR", "GEOGRAPH/BACK06.SCR"),
+                     ("INTERWIN.DAT", "FileRecord::at(GEODATA/INTERWIN.DAT): requested file not found."),
+                     ("TAC00.SCR", "FileRecord::at(UFOGRAPH/TAC00.SCR): requested file not found."),
+                     ("GEOBORD.SCR", "Sprite GEOBORD.SCR not found"), ("ALTGEOBORD.SCR", "Sprite GEOBORD.SCR not found"),
+                     ("BACK07.SCR", "Sprite BACK07.SCR not found"), ("ALTBACK07.SCR", "Sprite BACK07.SCR not found"),
+                     ("BACK06.SCR", "Sprite BACK06.SCR not found"),
                  })
-            Assert.Equal($"FileRecord::at({file}): requested file not found.",
-                Assert.Throws<InvalidOperationException>(() => presentation.GetSurface(name)).Message);
+            Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => presentation.GetSurface(name)).Message);
         Assert.Equal("FileRecord::at(Language/Font.dat): requested file not found.",
             Assert.Throws<InvalidOperationException>(() => presentation.GetFont("FONT_BIG")).Message);
         Assert.Equal("FileRecord::at(GEOGRAPH/TEXTURE.DAT): requested file not found.",
@@ -260,6 +293,23 @@ public sealed class RuntimePresentationResourcesTests
         }
     }
 
+    [Fact]
+    public void AltBack07NeedsTheGamesFileEvenWhenAModReplacesBack07()
+    {
+        using var fixture = new TemporaryModFixture("""
+            extraSprites:
+              - type: BACK07.SCR
+                singleImage: true
+                files: {0: Resources/b07.bmp}
+            """);
+        Write(fixture, "Resources/b07.bmp", Bmp(1, 1, [2]));
+        var presentation = Build(fixture);
+
+        Assert.Equal(2, presentation.GetSurface("BACK07.SCR").GetPixel(0, 0));
+        Assert.Equal("FileRecord::at(GEOGRAPH/BACK07.SCR): requested file not found.",
+            Assert.Throws<InvalidOperationException>(() => presentation.GetSurface("ALTBACK07.SCR")).Message);
+    }
+
     private static void AModsAltSurfacesAreKept(byte[] geobord, byte[] back07)
     {
         using var fixture = new TemporaryModFixture("""
@@ -312,7 +362,52 @@ public sealed class RuntimePresentationResourcesTests
             """);
 
         Assert.Equal("Single image BACK09.SCR lists no files.",
-            Assert.Throws<InvalidDataException>(() => Build(fixture).Surfaces).Message);
+            Assert.Throws<InvalidDataException>(() => Build(fixture).GetSurface("BACK09.SCR")).Message);
+    }
+
+    [Fact]
+    public void ASurfaceThatCannotBeBuiltFailsForItselfOnlyAndAnotherIsReadOnce()
+    {
+        // Mod::lazyLoadSurface: only the asked-for surface's packs are loaded, so a bad image of one mod stops no other window.
+        using var fixture = new TemporaryModFixture("""
+            extraSprites:
+              - type: BROKEN
+                singleImage: true
+                files: {0: Resources/broken.bmp}
+              - type: EMPTY
+                singleImage: true
+                files: {}
+              - type: GOOD
+                singleImage: true
+                files: {0: Resources/good.bmp}
+            """);
+        Write(fixture, "Resources/broken.bmp", [1, 2, 3]);
+        Write(fixture, "Resources/good.bmp", Bmp(1, 1, [4]));
+        Write(fixture, "UFOGRAPH/TAC00.SCR", [5]);
+        var presentation = Build(fixture);
+
+        Assert.Equal(5, presentation.GetSurface("TAC00.SCR").GetPixel(0, 0));
+        Assert.Equal(4, presentation.GetSurface("GOOD").GetPixel(0, 0));
+        Assert.Same(presentation.GetSurface("GOOD"), presentation.GetSurface("GOOD"));
+        Assert.ThrowsAny<Exception>(() => presentation.GetSurface("BROKEN"));
+        Assert.Throws<InvalidDataException>(() => presentation.GetSurface("EMPTY"));
+        // Still answered after the failures.
+        Assert.Equal(5, presentation.GetSurface("TAC00.SCR").GetPixel(0, 0));
+    }
+
+    [Fact]
+    public void ASurfaceDecodesNoOtherPacksImage()
+    {
+        // The images of a large mod are hundreds of megabytes: a window's background reads its own file and no other.
+        var read = new List<string>();
+        static ExtraSpriteDeclaration Pack(string type) => new(type, 1, 1, true, 0, 0, new Dictionary<int, string> { [0] = type + ".bmp" }, null!);
+        var catalog = new RuntimeSurfaceCatalog(path => { read.Add(path); return Bmp(1, 1, [4]); }, static _ => [],
+            new Dictionary<string, IReadOnlyList<ExtraSpriteDeclaration>> { ["A"] = [Pack("A")], ["B"] = [Pack("B")] }, manaEnabled: false);
+
+        Assert.Equal(4, catalog.Find("A")!.GetPixel(0, 0));
+        catalog.Find("A");
+        Assert.Null(catalog.Find("C"));
+        Assert.Equal(["A.bmp"], read);
     }
 
     [Fact]
@@ -362,6 +457,44 @@ public sealed class RuntimePresentationResourcesTests
             Assert.Throws<NotSupportedException>(() => presentation.GetSurfaceSet("BASEBITS.PCK")).Message);
         Assert.Equal("Surface set HANDOB.PCK requires the battlescape's surface sets (Phase 8 branch 3).",
             Assert.Throws<NotSupportedException>(() => presentation.GetSurfaceSet("HANDOB.PCK")).Message);
+    }
+
+    [Fact]
+    public void ASubdividedFrameTakesTheSizeOfTheFrameItReplacesOrOfItsSet()
+    {
+        // ExtraSprites::loadSurfaceSet draws each cell into the set's frame: TEXTURE.DAT's stay 32x32, and GlobeMarkers takes its first pack's size.
+        using var fixture = new TemporaryModFixture("""
+            extraSprites:
+              - type: TEXTURE.DAT
+                width: 4
+                height: 2
+                subX: 2
+                subY: 2
+                files: {0: Resources/cells.bmp}
+              - type: GlobeMarkers
+                width: 3
+                height: 2
+                files: {0: Resources/marker.bmp}
+              - type: GlobeMarkers
+                width: 4
+                height: 2
+                subX: 2
+                subY: 2
+                files: {1: Resources/cells.bmp}
+            """);
+        var textures = new byte[32 * 32];
+        textures[^1] = 7;
+        Write(fixture, "GEOGRAPH/TEXTURE.DAT", textures);
+        Write(fixture, "Resources/cells.bmp", Bmp(4, 2, [1, 2, 3, 4, 5, 6, 7, 8]));
+        Write(fixture, "Resources/marker.bmp", Bmp(3, 2, [9, 9, 9, 9, 9, 9]));
+        var presentation = Build(fixture);
+
+        var texture = presentation.GetSurfaceSet(RuntimeSurfaces.TextureSet).Frames[0];
+        // The image past the cell is drawn too, and the replaced frame's own pixels are cleared.
+        Assert.Equal((32, 32, 1, 3, 0), (texture.Width, texture.Height, texture.GetPixel(0, 0), texture.GetPixel(2, 0), texture.GetPixel(31, 31)));
+        var marker = presentation.GetSurfaceSet(RuntimeSurfaces.MarkerSet).Frames[2];
+        Assert.Equal([3, 4, 0, 7, 8, 0], marker.Pixels.ToArray());
+        Assert.Equal((3, 2), (marker.Width, marker.Height));
     }
 
     [Fact]

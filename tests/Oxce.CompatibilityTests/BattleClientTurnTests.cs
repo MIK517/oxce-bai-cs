@@ -42,14 +42,15 @@ public sealed class BattleClientTurnTests
     }
 
     /// <summary>The client of the local player through a session, with the feed it is attached with.</summary>
-    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeClient Screen) Attached(Arena arena, CampaignSession? existing = null, Func<string, string>? localize = null)
+    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeClient Screen) Attached(Arena arena, CampaignSession? existing = null, Func<string, string>? localize = null,
+        IReadOnlyDictionary<string, string>? strings = null)
     {
         var session = existing ?? new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
-        var feed = new BattleSessionFeed();
-        var handle = session.Attach(PlayerId.Local, feed);
+        var handle = session.Attach(PlayerId.Local);
+        var feed = new BattleSessionFeed(handle);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
-        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize) { Feed = feed, Layer = ScreenHarness.BattleLayer() };
+        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize) { Feed = feed, Layer = ScreenHarness.BattleLayer(strings) };
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
@@ -280,10 +281,10 @@ public sealed class BattleClientTurnTests
     {
         var strings = new Dictionary<string, string>
         {
-            ["STR_HAS_PANICKED_MALE"] = "{0}{NEWLINE}has Panicked",
-            ["STR_HAS_PANICKED_FEMALE"] = "{0}{NEWLINE}has Panicked (she)",
-            ["STR_HAS_GONE_BERSERK_MALE"] = "{0}{NEWLINE}has gone Berserk",
-            ["STR_HAS_GONE_BERSERK_FEMALE"] = "{0}{NEWLINE}has gone Berserk (she)",
+            ["STR_HAS_PANICKED_MALE"] = "{0}\nhas Panicked",
+            ["STR_HAS_PANICKED_FEMALE"] = "{0}\nhas Panicked (she)",
+            ["STR_HAS_GONE_BERSERK_MALE"] = "{0}\nhas gone Berserk",
+            ["STR_HAS_GONE_BERSERK_FEMALE"] = "{0}\nhas gone Berserk (she)",
             ["STR_SECTOID"] = "Sectoid",
         };
         string Localize(string key) => strings.GetValueOrDefault(key, key);
@@ -332,7 +333,7 @@ public sealed class BattleClientTurnTests
             new UnitCasualtyNoticed(1, BattleCasualtyNotice.FatalWound) { Name = "Ann", Gender = 1 },
             new UnitCasualtyNoticed(2, BattleCasualtyNotice.Unconscious) { UnitType = "STR_TANK" },
             new UnitCasualtyNoticed(3, BattleCasualtyNotice.Killed) { Name = "Bob" },
-        ], static key => key == "STR_HAS_DIED_FROM_A_FATAL_WOUND_FEMALE" ? "{0}{NEWLINE}died" : key);
+        ], static key => key == "STR_HAS_DIED_FROM_A_FATAL_WOUND_FEMALE" ? "{0}\ndied" : key);
         Assert.Equal([("Ann\ndied", true), ("STR_TANK STR_HAS_BECOME_UNCONSCIOUS_MALE", true), ("Bob STR_HAS_BEEN_KILLED_MALE", false)],
             frames.Select(static frame => (frame.InfoboxText, frame.NeedsOk)));
         Assert.All(frames, static frame => Assert.True(frame.Infobox && frame.CenterOn is null));
@@ -481,7 +482,9 @@ public sealed class BattleClientTurnTests
     public void ThePlayersCameraCentresOnAPanickingUnitWhenItsFramePlays()
     {
         var arena = Alive();
-        var (handle, context, screen) = Attached(arena, localize: static key => key == "STR_HAS_PANICKED_MALE" ? "{0}{NEWLINE}panics" : key);
+        var (handle, context, screen) = Attached(arena, localize: static key => key == "STR_HAS_PANICKED_MALE" ? "{0} flattened" : key,
+            strings: new Dictionary<string, string> { ["STR_HAS_PANICKED_MALE"] = "{0}{NEWLINE}panics" });
+        // The infobox is the layer's window and takes the layer's string, line break and all; the legacy screens' strings are flattened.
         using var _ = handle;
         screen.Model.Camera.CenterOn(new BattlePosition(25, 25, 0));
         Assert.Equal(new BattlePosition(25, 25, 0), screen.Model.Camera.Center with { Z = 0 });
@@ -516,6 +519,25 @@ public sealed class BattleClientTurnTests
         Tick(screen);
         Assert.False(screen.TurnPlaying);
         ScreenHarness.LayerTop<ConfirmEndMissionState>(context.Screens);
+    }
+
+    [Fact]
+    public void TheFatalWoundsWindowAnotherPlayersCommandAskedForDoesNotOpenHere()
+    {
+        var arena = Alive();
+        var (handle, context, screen) = Attached(arena);
+        using var _ = handle;
+        // Another player ended the turn and was asked: the batch opens no turn of this viewer's, so its OK must not end one.
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new UnitKneeled(arena.Alien.Id, true, 0), new EndMissionConfirmationAsked(2)]));
+        Tick(screen);
+        Assert.NotEmpty(screen.Replay);
+        for (var guard = 0; guard < 20; guard++)
+        {
+            Tick(screen);
+            Assert.Same(screen, context.Screens.Top);
+        }
+        Assert.False(screen.TurnPlaying);
+        Assert.False(screen.Replaying);
     }
 
     [Fact]
@@ -881,8 +903,8 @@ public sealed class BattleClientTurnTests
         var arena = Alive();
         var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
-        var feed = new BattleSessionFeed();
-        using var handle = session.Attach(PlayerId.Local, feed);
+        using var handle = session.Attach(PlayerId.Local);
+        var feed = new BattleSessionFeed(handle);
         // Another player's turn heard on the geoscape (or in an earlier battle), before any battle screen.
         feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player)]));
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);

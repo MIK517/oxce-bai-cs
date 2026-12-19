@@ -294,6 +294,39 @@ public sealed class ScreenStateTests
             Assert.Throws<InvalidOperationException>(() => state.SetStandardPalette("BACKPALS.DAT")).Message);
     }
 
+    [Theory]
+    [InlineData("PAL_GEOSCAPE", 11)]
+    [InlineData("PAL_BASESCAPE", 12)]
+    [InlineData("PAL_UFOPAEDIA", 13)]
+    [InlineData("PAL_GRAPHS", 14)]
+    [InlineData("PAL_BATTLESCAPE", 15)]
+    public void EachStandardPaletteTakesItsOwnCursorColour(string palette, int cursor)
+    {
+        // The defaults of the first four are all 252, so the rules give each its own.
+        var state = new TestState(Context("constants: {geoscapeCursor: 11, basescapeCursor: 12, ufopaediaCursor: 13, graphsCursor: 14, battlescapeCursor: 15}\n"));
+        state.SetStandardPalette(palette);
+        Assert.Equal(cursor, state.CursorColor);
+    }
+
+    [Fact]
+    public void AStatesOwnCallOfInitGivesTheCursorItsNewPaletteAndColour()
+    {
+        // State::init itself sets the cursor, and the reference's screens call their own init while on top (SoldierInfoState, InventoryState).
+        var context = Context();
+        var compositor = new ScreenCompositor(context);
+        var state = new TestState(context);
+        state.SetStandardPalette("PAL_GEOSCAPE");
+        compositor.Push(state);
+        compositor.BeginCycle();
+        Assert.Equal(252, compositor.Cursor.Color);
+        state.SetStandardPalette("PAL_BATTLESCAPE");
+        Assert.Equal(252, compositor.Cursor.Color);
+        state.Init();
+        Assert.Equal(144, compositor.Cursor.Color);
+        Assert.Equal(144, compositor.Cursor.Buffer!.GetPixel(0, 0));
+        Assert.Same(state.Palette, compositor.Cursor.Palette);
+    }
+
     [Fact]
     public void AnEmptyOrStrNullNameIsNoRuleAndAnInterfaceWithoutAParentKeepsTheLastParent()
     {
@@ -443,9 +476,9 @@ public sealed class ScreenStateTests
         Assert.Equal("Interface absent not found", Assert.Throws<InvalidOperationException>(() => state.ApplyBattlescapeTheme("absent")).Message);
     }
 
-    internal static ScreenContext Context()
+    internal static ScreenContext Context(string extraRules = "")
     {
-        using var fixture = new TemporaryModFixture(Rules);
+        using var fixture = new TemporaryModFixture(Rules + "\n" + extraRules);
         RuntimePresentationResourcesTests.Write(fixture, "GEODATA/PALETTES.DAT", RuntimePresentationContentTests.PalettesDat());
         var backpals = new byte[128 * 3];
         for (var index = 0; index < backpals.Length; index++) backpals[index] = (byte)(index / 3 % 64);

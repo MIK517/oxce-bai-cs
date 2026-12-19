@@ -62,9 +62,9 @@ public sealed partial class ScreenApp
     private void ApplyInputOptions(UserOptions options)
     {
         Context.Keys = KeyBindings.FromOptions(options);
-        foreach (var (id, code) in Context.Keys.Untranslated)
+        foreach (var untranslated in Context.Keys.Untranslated)
         {
-            if (_reportedKeys.Add((id, code))) _keyWarnings.Add($"Key option {id}: SDL 1.2 key code {code} has no SDL3 key; the key is unbound.");
+            if (_reportedKeys.Add(untranslated)) _keyWarnings.Add(KeyBindings.Warning(untranslated));
         }
         Context.KeyboardOn = options.GetInt("keyboardMode") switch
         {

@@ -14,7 +14,8 @@ creation, and its scaling is a non-integer letterbox.
 ## Decision
 
 **Actions.** Each key option is an input action. A fixed table translates the option's SDL 1.2 key code to the SDL3
-key code and back, so `options.cfg` stays the reference's file; codes the table lacks are kept and reported once.
+key code and back, so `options.cfg` stays the reference's file; codes the table lacks are kept and reported once
+(the game and its smoke run print them at start; branch 2 logs them).
 Screens ask whether an input event is an action (`keyOk`, `keyCancel`, `keyBattleEndTurn` …), never for a raw code.
 Modifier behaviour stays the reference's (Ctrl, Shift and Alt read where its states read them). Text entry uses
 SDL3 text input events, separate from actions.
@@ -37,6 +38,9 @@ the `touchEnabled`, `oxceBattleTouchButtonsEnabled` and `oxceBaseTouchButtons` o
 controller would be a port-only feature. `TouchState` is not ported, its options are kept unread, and
 `GameInputEventKind` gains no gamepad or touch kinds; Phase 9 decides them, and the action map is where they would
 attach. The platforms matrix says so.
+
+**Quitting.** The window's close and the system's quit shortcut (Alt+F4 on Windows, Cmd+Q on macOS) end the game before any
+screen sees the event, as `CrossPlatform::isQuitShortcut` does.
 
 ## Consequences
 

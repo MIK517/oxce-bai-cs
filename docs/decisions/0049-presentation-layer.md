@@ -38,7 +38,7 @@ are ported with it. The existing drawing idioms are removed as their screens mov
 touch buttons: their `touchComponentsAdd` elements are not read (ADR 0051).
 
 **Content.** `RuntimePresentationContent` projects what the screens read: interfaces, palettes (the game's, custom
-palettes, background palettes), fonts (big, small, the geoscape's, per language), window backgrounds, the cursor, and
+palettes, background palettes), fonts (big, small, the geoscape's; one `Font.dat` for every language, as in the reference), window backgrounds, the cursor, and
 the `Mod.cpp` presentation keys the loaders now defer. Families are linked by per-family registration, not by growing
 `RuntimeRuleLinker.Link` (ST8). A rule the reference cannot load as written is refused with an error diagnostic
 (`OXCE-MOD-0032`) and skipped whole, which keeps the content from linking: a custom palette colour outside its palette
@@ -46,11 +46,15 @@ the `Mod.cpp` presentation keys the loaders now defer. Families are linked by pe
 same) and a missing JASC file (the reference throws). A missing `GEODATA/PALETTES.DAT` or `BACKPALS.DAT`, which the
 reference refuses while loading, does not stop the build, since rule-only builds and fixture mods carry no game data:
 asking for one of those palettes throws the reference's file-map message instead. The same holds for the other game
-files the reference's load needs: `Language/<fontName>` (asking for a font), `GEODATA/INTERWIN.DAT`,
-`GEOGRAPH/GEOBORD.SCR`, `BACK07.SCR`, `BACK06.SCR` and `UFOGRAPH/TAC00.SCR` (asking for that surface or the `ALT`
-surface `modResources` derives from it) and `GEOGRAPH/TEXTURE.DAT` (asking for the globe's texture set) throw
-`FileRecord::at(<path>): requested file not found.` when asked for. A font image or a single-image `extraSprites` file
-that is missing throws the same message while the fonts or the surfaces load, as the reference does. Where the
+files the reference's load needs, each with the reference's own message when the resource is asked for:
+`FileRecord::at(<path>): requested file not found.` for those it opens by name (`Language/<fontName>`,
+`GEODATA/INTERWIN.DAT`, `UFOGRAPH/TAC00.SCR` and `GEOGRAPH/TEXTURE.DAT`), and `Sprite <name> not found` for
+`GEOBORD.SCR`, `BACK07.SCR` and `BACK06.SCR`, which it lists from the `GEOGRAPH` folder and then misses in `modResources`
+(also when `ALTGEOBORD.SCR` or `ALTBACK07.SCR`, made from them, is asked for; `ALTBACK07.SCR` with a mod's `BACK07.SCR`
+and no game file is opened by name again, so it gives the first message). A missing font image throws the file-map message
+while the fonts load. A surface is built when it is first asked for, as the reference does with `lazyLoadResources` at its
+default: a single-image `extraSprites` pack whose file is missing, cannot be decoded or is not named fails for that
+surface only. The option's other value, every surface loaded at start, changes no result and is not read. Where the
 reference crashes or reads undefined memory, the port throws instead: a font with no images (`getWidth` reads an empty
 image list), a font image whose cell width is not positive or wider than the image (`init` divides by zero), a glyph
 lookup with neither the character nor `?` mapped (`getChar` dereferences `end()`), a single-image `extraSprites`
@@ -62,7 +66,7 @@ battlescape button added without a parent (`State::add`'s `copy(parent)`) and an
 without a list (`_list->scrollUp`), and in the text list (S11a) a row with a cell past the columns where a column
 width is read (`_columns[i]`), a row added before the fonts, and the visible rows counted with a positive height before
 the fonts or with `setBig` and no big font (`_font->getHeight()` on a null font), and a selectable list without a
-background under the cursor (`_selector->copy(_bg)`), a scroll bar drawn or handed the wheel without a list
+background under the cursor (`_selector->copy(_bg)`) or before the fonts give it a selector, arrows drawn without a font, a scroll bar drawn or handed the wheel without a list
 (`_list->getRowsDoNotUse()`), Page Up or Down on an overflowing list not added to a screen
 (`state->hasOnlyOneScrollableTextList()`), a scroll left past the rows by `removeLastRow` (`_rows[_scroll]`), and a row
 added before `setArrowColumn` whose arrows are read (`_arrowLeft[i]`), and in the text edit (S12) a character measured
@@ -76,13 +80,20 @@ screen given a logical widget or blitted into a logical frame (the rule below, w
 the input (S14) a `pauseMode` outside 0 to 3 (read past `kbFocusRun` and `stateRun`), `keyboardMode`'s
 `KEYBOARD_VIRTUAL` (the reference's on-screen keyboard, not ported) and a screen's cursor read without a compositor's
 cursor, and among the battle's small screens (S16) a state popping itself without a compositor (`_game->popState()`) and (S16b) a briefing without the screen
-context's display (`_game->getScreen()->resetDisplay`);
+context's display (`_game->getScreen()->resetDisplay`), and in the screen base (S8) a standard palette of other than 256
+colours and a background block past `BACKPALS.DAT`'s (`setStandardPalette` reads past both), and in the battle client's
+route to the layer (S16c, port-only) a layer screen asked for without `BattleUiContext.Layer`, a battlescape interface
+without the `icons` height (`Map::getMessageY`) and a briefing phase in which the battle answers no briefing;
 the mouse refresh at a new top (Game::run's `SDL_MOUSEMOTION` built with `state`, `xrel` and `yrel` left
 uninitialised, undefined behaviour) carries the held buttons and zero deltas, and when that refresh itself changes the
 stack every event waits for the next cycle, where the reference hands one polled event to the new, uninitialised top
 before its `!_init` break; Alt+Enter, Ctrl+G and Alt+F8 act on a repeated key alike, as SDL 1.2 sends repeats only
 while a text edit enabled them; a combo box's hovered index with the list open and no row under the cursor is the selection,
-where the reference widens `getSelectedRow`'s unsigned -1 to a 64-bit `size_t` and returns 4294967295; a key action's character that is not a Unicode scalar
+where the reference widens `getSelectedRow`'s unsigned -1 to a 64-bit `size_t` and returns 4294967295; `FPSInactive` at 0
+with `FPS` above it is no limit without the focus, where the reference divides by it and converts infinity to an integer;
+the scroll bar of an overflowing list that was cleared (`clearList` leaves it visible) has a thumb as high as the bar,
+where the reference divides by the 0 rows and converts infinity and NaN; a mouse event one pixel left of the frame is still
+a mouse event, where `Action::isMouseAction` takes an x of -1 for none; a key action's character that is not a Unicode scalar
 value, or a text edit's text with a lone surrogate, is refused, where the reference's 16-bit SDL 1.2 `unicode` could
 carry a surrogate that `convUtf32ToUtf8` encodes. Until their branches port them, the surfaces
 `Mod::loadBattlescapeResources` owns (except `TAC00.SCR`, loaded with the screens' surfaces since S16) and every surface set but the globe's

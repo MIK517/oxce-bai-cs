@@ -44,7 +44,7 @@ public sealed class BattleAfterScreenTests
         var owner = BattleContainmentTests.Stock(arena, prison, alien, other);
         var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
-        var handle = session.Attach(PlayerId.Local, new BattleSessionFeed());
+        var handle = session.Attach(PlayerId.Local);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         List<CampaignSaveKind> saves = [];
         List<string?> refusals = [];

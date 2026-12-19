@@ -4,22 +4,16 @@ using Oxce.Gameplay.Contracts;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>
-/// The battle client's <see cref="ISessionClient"/>: it keeps the events the session delivers that no command of this client caused (another player's command, with the viewer's filter
-/// applied), so the battlescape can replay them as it replays its own. The events of this client's own commands come back in their results and are not kept twice.
+/// The player's event stream for the battle client (<see cref="ISessionPort.TakeEvents"/>, ADR 0053), read at each <see cref="Take"/> as a remote client will: it keeps the events
+/// that no command of this client caused (another player's command, with the viewer's filter applied), so the battlescape can replay them as it replays its own. The events of
+/// this client's own commands come back in their results and are not kept twice.
 /// </summary>
-/// <remarks>
-/// Built over a port (<see cref="BattleSessionFeed(ISessionPort)"/>), it reads the player's event stream (<see cref="ISessionPort.TakeEvents"/>, ADR 0053) at each
-/// <see cref="Take"/>, as a remote client will; attached to a session as its client, it is handed the events instead.
-/// </remarks>
-public sealed class BattleSessionFeed : ISessionClient
+/// <remarks>The port keeps the stream until it is taken, so the geoscape takes and drops it while there is no battle.</remarks>
+public sealed class BattleSessionFeed
 {
     private readonly object _gate = new();
     private readonly List<ICampaignEvent> _heard = [];
-    private readonly ISessionPort? _port;
-
-    public BattleSessionFeed()
-    {
-    }
+    private readonly ISessionPort _port;
 
     /// <summary>A feed that reads <paramref name="port"/>'s event stream, asked for here so that every event from now on is kept.</summary>
     public BattleSessionFeed(ISessionPort port)
@@ -29,6 +23,7 @@ public sealed class BattleSessionFeed : ISessionClient
         port.TakeEvents();
     }
 
+    /// <summary>Hears one batch of the stream.</summary>
     public void OnEvents(SessionEvents batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
@@ -40,9 +35,7 @@ public sealed class BattleSessionFeed : ISessionClient
     /// <summary>The events heard since the last call, in order.</summary>
     public IReadOnlyList<ICampaignEvent> Take()
     {
-        if (_port is not null)
-            foreach (var batch in _port.TakeEvents())
-                OnEvents(batch);
+        foreach (var batch in _port.TakeEvents()) OnEvents(batch);
         lock (_gate)
         {
             var taken = _heard.ToArray();

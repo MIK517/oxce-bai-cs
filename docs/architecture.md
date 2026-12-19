@@ -26,11 +26,11 @@ The current runtime boundary, findings, and ordered follow-up work are recorded 
 | `Oxce.Savegames` | External save schema, compatible read/write, migrations, unknown-field preservation, and adapters to gameplay-owned capture/restore contracts |
 | `Oxce.Gameplay` | Geoscape, bases, interception, battlescape, AI, mission generation, rule execution, mutable runtime state, invariants, and save-neutral capture/restore contracts |
 | `Oxce.Rendering` | Indexed surfaces, palettes, software primitives, text/layout models, render commands |
-| `Oxce.Engine` | Loop clients, input abstractions, the screen stack (`ScreenNavigator`), the geoscape, logistics and battlescape screens, audio orchestration. Clients reach the host through the session ([ADR 0037](decisions/0037-host-authoritative-session.md)); the clock is the session's. The stack does not compose translucent screens and there is no shared widget layer yet ([2026-12-13 audit](project-audit-2026-12-13.md), UI1 and UI3) |
+| `Oxce.Engine` | The presentation layer in the reference's logical coordinates ([ADR 0049](decisions/0049-presentation-layer.md)): `Oxce.Engine.Widgets` with the surface tree, the widgets, the screen base (`ScreenState`), the compositor that draws the visible stack (`ScreenCompositor`), the display and the input map ([ADR 0051](decisions/0051-input-actions-and-display.md)); the screens built on it, opened from the legacy clients through `LayerScreenClient`; until their branches rebuild them, the 640x400 geoscape, logistics and battlescape clients on `ScreenNavigator`; audio orchestration. A client reaches the host only through `ISessionPort` ([ADR 0053](decisions/0053-client-session-port.md)): it names none of the host types (`CampaignSession`, `SessionHandle`, `SessionRun`, `SessionClock`) and no `Oxce.Savegames` type, and from `Oxce.Mods` only an allow-list of runtime types; `NamespaceLayeringTests` checks all three |
 | `Oxce.Extensions.Abstractions` | Versioned, implementation-independent contracts for trusted managed extensions |
 | `Oxce.Extensions` | Manual extension discovery/loading, capability adapters, lifecycle, diagnostics, and failure containment |
 | `Oxce.Platform.Sdl` | SDL3 native interop, windows, input devices, audio, GPU presentation |
-| `Oxce.App` | Composition root, command line, configuration, startup and fatal diagnostics |
+| `Oxce.App` | Composition root (the session, the player's port and the clients' setup: `CampaignComposition`), the host loop that pumps the session (`HostPumpedLoopClient`), command line, configuration, startup and fatal diagnostics |
 
 Tests and tooling are deliberately separate from production code. `tools/Oxce.FixtureTool`
 inspects, normalizes, hashes, and compares reference artifacts.

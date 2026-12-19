@@ -179,7 +179,7 @@ public sealed class BattleMindProbeScreen : BattleScreenBase
         string[] armor = ["STR_FRONT_ARMOR", "STR_LEFT_ARMOR", "STR_RIGHT_ARMOR", "STR_REAR_ARMOR", "STR_UNDER_ARMOR"];
         var lines = new List<string>
         {
-            $"{Context.Localize(probe.UnitType)} ({probe.Faction}){(probe.SoldierId is { } soldier ? " " + Port("PORT_PROBE_SOLDIER", N(soldier)) : "")}",
+            $"{Context.Localize(probe.UnitType)} ({Context.FactionName(probe.Faction)}){(probe.SoldierId is { } soldier ? " " + Port("PORT_PROBE_SOLDIER", N(soldier)) : "")}",
             $"{Context.Localize("STR_TIME_UNITS")} {N(probe.TimeUnits)}/{N(probe.MaxTimeUnits)}   {Context.Localize("STR_ENERGY")} {N(probe.Energy)}/{N(probe.MaxEnergy)}",
             $"{Context.Localize("STR_HEALTH")} {N(probe.Health)}/{N(probe.MaxHealth)}   {Context.Localize("STR_STUN")} {N(probe.Stun)}   {Context.Localize("STR_MORALE")} {N(probe.Morale)}",
             $"{Context.Localize("STR_MANA")} {N(probe.Mana)}/{N(probe.MaxMana)}   {Context.Localize("STR_FATAL_WOUNDS")} {N(probe.FatalWounds)}",

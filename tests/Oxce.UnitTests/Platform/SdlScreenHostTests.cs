@@ -20,6 +20,18 @@ public sealed class SdlScreenHostTests
     }
 
     [Fact]
+    public void TheWindowsCloseAndThePlatformsQuitShortcutEndTheGame()
+    {
+        // CrossPlatform::isQuitShortcut turns the key into SDL_QUIT before any state sees it.
+        var altF4 = GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, DesktopQuitShortcut.F4Key, InputKeyModifiers.LeftAlt);
+        Assert.True(SdlScreenHost.EndsGame(GameInputEvent.Simple(GameInputEventKind.QuitRequested, 0, 1), DesktopPlatform.Other));
+        Assert.True(SdlScreenHost.EndsGame(altF4, DesktopPlatform.Windows));
+        Assert.False(SdlScreenHost.EndsGame(altF4, DesktopPlatform.MacOS));
+        Assert.False(SdlScreenHost.EndsGame(altF4 with { Modifiers = InputKeyModifiers.None }, DesktopPlatform.Windows));
+        Assert.True(SdlScreenHost.EndsGame(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, DesktopQuitShortcut.QKey, InputKeyModifiers.LeftGui), DesktopPlatform.MacOS));
+    }
+
+    [Fact]
     public void ANewWindowGetsItsMinimumSizeWhenResizableThenItsPosition()
     {
         Assert.Equal([SdlScreenHost.WindowStep.MinimumSize, SdlScreenHost.WindowStep.Position],

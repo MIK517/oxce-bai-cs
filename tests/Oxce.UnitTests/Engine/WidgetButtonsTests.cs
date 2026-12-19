@@ -132,6 +132,34 @@ public sealed class WidgetButtonsTests
     }
 
     [Fact]
+    public void TextButtonTakesTheBigOrTheSmallFont()
+    {
+        var language = RuntimeLanguage.Load(string.Empty, 0, "en-US", static _ => [null], static _ => false,
+            new Dictionary<string, IReadOnlyDictionary<string, string>>());
+        var button = new TextButton(10, 8);
+        button.InitText(WidgetsTests.Big, WidgetsTests.Small, language);
+        button.SetText("A");
+        button.Draw();
+        Assert.Same(WidgetsTests.Small, button.Font);
+        button.SetBig();
+        Assert.True(button.NeedsRedraw);
+        Assert.Same(WidgetsTests.Big, button.Font);
+        button.Draw();
+        button.SetSmall();
+        Assert.True(button.NeedsRedraw);
+        Assert.Same(WidgetsTests.Small, button.Font);
+    }
+
+    [Fact]
+    public void ATextButtonTwoPixelsWideWrapsItsBevelsWidthAsTheReferencesRectangleDoes()
+    {
+        // SDL_Rect's w goes from 0 to 65535, so the third step's corner pixel is off the button and not at its left edge.
+        var button = new TextButton(2, 6);
+        button.SetColor(10);
+        Assert.Equal("11 15", Row(button, 1));
+    }
+
+    [Fact]
     public void TextButtonResizesItsText()
     {
         var button = new TextButton(6, 6);
@@ -201,6 +229,12 @@ public sealed class WidgetButtonsTests
         third.Handle(InterfaceAction.MouseButton(true, 1, 0, 0));
         Assert.Same(third, group.Selected);
         Assert.Equal((5, 5, 61), (first.Buffer.GetPixel(0, 0), second.Buffer.GetPixel(0, 0), third.Buffer!.GetPixel(0, 0)));
+
+        // In a group another button neither selects nor falls through to the press of a button outside one.
+        first.OnMousePress(static _ => { });
+        first.Handle(InterfaceAction.MouseButton(true, 3, 0, 0));
+        Assert.Same(third, group.Selected);
+        Assert.Equal((5, 61), (first.Buffer.GetPixel(0, 0), third.Buffer.GetPixel(0, 0)));
 
         var empty = Image(10);
         empty.SetGroup(new WidgetGroup<ImageButton>());
@@ -345,6 +379,42 @@ public sealed class WidgetButtonsTests
         Assert.Equal((2, 50, 97, 0), (alt.Buffer!.GetPixel(0, 0), alt.Buffer.GetPixel(1, 0), alt.Buffer.GetPixel(2, 0), alt.Buffer.GetPixel(3, 0)));
 
         Assert.Throws<ArgumentException>(() => state.Add(new BattlescapeButton(1, 1), "button", "child"));
+    }
+
+    [Fact]
+    public void ATftdButtonsPressedCopyTakesEveryPairOfTheColourTable()
+    {
+        (byte From, byte To)[] pairs = [(1, 2), (2, 3), (3, 4), (4, 5), (7, 11), (8, 10), (31, 2), (47, 2), (153, 96), (156, 9), (159, 97)];
+        var button = new BattlescapeButton(256, 1) { TftdMode = true };
+        for (var x = 0; x < 256; x++) button.Buffer!.SetPixel(x, 0, (byte)x);
+        button.InitSurfaces();
+        for (var x = 0; x < 256; x++)
+        {
+            var expected = pairs.Where(pair => pair.From == x).Select(static pair => pair.To).DefaultIfEmpty((byte)x).Single();
+            Assert.True(expected == button.AltSurface!.Buffer!.GetPixel(x, 0), $"colour {x}");
+        }
+    }
+
+    [Fact]
+    public void AGroupedBattlescapeButtonIgnoresAnotherButtonThanTheLeft()
+    {
+        var group = new WidgetGroup<BattlescapeButton>();
+        var first = new BattlescapeButton(4, 4);
+        var second = new BattlescapeButton(4, 4);
+        group.Selected = first;
+        foreach (var button in new[] { first, second })
+        {
+            button.SetGroup(group);
+            // Outside a group this one would invert on any press.
+            button.AllowClickInversion();
+            button.OnMousePress(static _ => { });
+        }
+        second.Handle(InterfaceAction.MouseButton(true, 3, 1, 1));
+        Assert.Same(first, group.Selected);
+        Assert.Equal((true, false), (first.Inverted, second.Inverted));
+        second.Handle(InterfaceAction.MouseButton(true, 1, 1, 1));
+        Assert.Same(second, group.Selected);
+        Assert.Equal((false, true), (first.Inverted, second.Inverted));
     }
 
     [Fact]

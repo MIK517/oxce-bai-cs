@@ -60,6 +60,21 @@ public sealed class BattleTurnStateTests
     }
 
     [Fact]
+    public void AFixtureModMovesAndRecoloursTheBriefing()
+    {
+        // The branch's acceptance: the deployment's textOffset moves the lines and the restyle add-on's interface recolours them.
+        var harness = new ScreenHarness(ScreenHarness.RestyledContent, strings: Strings);
+        var state = harness.Push(static context => new BriefingState(context, Briefing()));
+        var plain = Harness().Push(static context => new BriefingState(context, Briefing(HarnessBriefing.Value with { TextOffset = 0 })));
+        var offset = HarnessBriefing.Value.TextOffset;
+        Assert.NotEqual(0, offset);
+        Assert.Equal((plain.Craft.Y + offset, plain.Description.Y + offset), (state.Craft.Y, state.Description.Y));
+        Assert.Equal(((byte)24, (byte)25, (byte)22), (plain.Craft.Color, plain.Craft.SecondaryColor, plain.Ok.Color));
+        Assert.Equal(((byte)38, (byte)39, (byte)36), (state.Craft.Color, state.Craft.SecondaryColor, state.Ok.Color));
+        Assert.Contains("color=38 secondaryColor=39", harness.Dump(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheDeploymentsTextOffsetMovesTheCraftAndBriefingLines()
     {
         var harness = Harness();

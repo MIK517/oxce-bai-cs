@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 using System.Globalization;
-using System.Text;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Text;
 using Oxce.Formats.Yaml;
 
@@ -119,9 +119,10 @@ public sealed class RuntimeLanguage
     /// <param name="readSlice">FileMap::getSlice: a file's bytes in each mod layer, in load order, null where absent.</param>
     /// <param name="fileExists">FileMap::fileExists.</param>
     /// <param name="extraStrings">The <c>extraStrings</c> rules by language.</param>
+    /// <param name="diagnostics">Told of a file that is not UTF-8.</param>
     public static RuntimeLanguage Load(string languageOption, int wordWrapOption, string systemLocale,
         Func<string, IReadOnlyList<byte[]?>> readSlice, Func<string, bool> fileExists,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> extraStrings)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> extraStrings, IDiagnosticSink? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(readSlice);
         ArgumentNullException.ThrowIfNull(extraStrings);
@@ -136,8 +137,8 @@ public sealed class RuntimeLanguage
         {
             for (var folder = 0; folder < Folders.Length; folder++)
             {
-                if (layer < defaults[folder].Count && defaults[folder][layer] is { } data) language.LoadFile(data, Folders[folder] + DefaultLanguage + ".yml");
-                if (twoLanguages && layer < chosen[folder].Count && chosen[folder][layer] is { } other) language.LoadFile(other, Folders[folder] + current + ".yml");
+                if (layer < defaults[folder].Count && defaults[folder][layer] is { } data) language.LoadFile(data, Folders[folder] + DefaultLanguage + ".yml", diagnostics);
+                if (twoLanguages && layer < chosen[folder].Count && chosen[folder][layer] is { } other) language.LoadFile(other, Folders[folder] + current + ".yml", diagnostics);
             }
         }
         language.LoadRule(extraStrings, DefaultLanguage);
@@ -176,9 +177,11 @@ public sealed class RuntimeLanguage
 
     // Language::loadFile: the first entry's map when it is one (a file under a language key), else the root; an
     // empty value is skipped, a map's entries are plural forms.
-    private void LoadFile(byte[] data, string path)
+    private void LoadFile(byte[] data, string path, IDiagnosticSink? diagnostics)
     {
-        var documents = YamlCompatibilityReader.Parse(Encoding.UTF8.GetString(data), path);
+        using var input = new MemoryStream(data, writable: false);
+        var documents = YamlCompatibilityReader.Parse(input, path);
+        YamlCompatibilityReader.ReportLegacyEncoding(documents, diagnostics);
         if (documents.Documents.Count == 0 || documents.Documents[0].Root is not YamlMappingNode root) return;
         var map = root.Entries.Count > 0 && root.Entries[0].Value is YamlMappingNode first ? first : root;
         foreach (var entry in map.Entries)

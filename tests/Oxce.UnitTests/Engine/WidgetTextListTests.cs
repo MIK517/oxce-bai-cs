@@ -394,10 +394,10 @@ public sealed class WidgetTextListTests
     [Fact]
     public void TheWheelScrollsByItsSpeedOutsideTheNoScrollAreaAndTheArrowsEdges()
     {
-        var list = NewList(8, 1);
+        var ui = new UiOptions { MousewheelSpeed = 2 };
+        var list = NewList(8, 1, ui: ui);
         list.SetColumns(8);
         for (var i = 0; i < 8; ++i) list.AddRow("A");
-        list.MousewheelSpeed = 2;
         Wheel(list, Text.WheelDown, 3);
         Assert.Equal(2, list.Scroll);
         Wheel(list, Text.WheelUp, 3);
@@ -405,9 +405,12 @@ public sealed class WidgetTextListTests
         list.SetNoScrollArea(2, 4);
         Wheel(list, Text.WheelDown, 3);
         Assert.Equal(0, list.Scroll);
+        // TextList::isInsideNoScrollArea takes an int: 4.9 is still the area's last pixel.
+        Assert.True(list.IsInsideNoScrollArea(4.9));
+        Assert.False(list.IsInsideNoScrollArea(1.9));
         Wheel(list, Text.WheelDown, 5);
         Assert.Equal(2, list.Scroll);
-        list.ChangeValueByMouseWheel = 1;
+        ui.ChangeValueByMouseWheel = 1;
         Wheel(list, Text.WheelDown, 0);
         Assert.Equal(2, list.Scroll);
         Wheel(list, Text.WheelDown, 1);
@@ -430,10 +433,9 @@ public sealed class WidgetTextListTests
     [Fact]
     public void HandlePassesTheActionToTheDownButton()
     {
-        var list = NewList(8, 30);
+        var list = NewList(8, 30, ui: new UiOptions { MousewheelSpeed = 2 });
         list.SetColumns(8);
         for (var i = 0; i < 40; ++i) list.AddRow("A");
-        list.MousewheelSpeed = 2;
         list.Handle(InterfaceAction.MouseButton(true, Text.WheelDown, 14, 20));
         Assert.Equal(2, list.Scroll);
     }
@@ -503,12 +505,10 @@ public sealed class WidgetTextListTests
     [Fact]
     public void TheWheelDoesNotScrollOverTheArrowColumnWhenItChangesValues()
     {
-        var list = NewList(8, 1, 0);
+        var list = NewList(8, 1, ui: new UiOptions { MousewheelSpeed = 1, ChangeValueByMouseWheel = 1 });
         list.SetColumns(8);
         list.SetArrowColumn(2, ArrowOrientation.Vertical);
         for (var i = 0; i < 8; ++i) list.AddRow("A");
-        list.MousewheelSpeed = 1;
-        list.ChangeValueByMouseWheel = 1;
         Wheel(list, Text.WheelDown, 0);
         Assert.Equal(1, list.Scroll);
         Wheel(list, Text.WheelDown, 3);
@@ -806,6 +806,51 @@ public sealed class WidgetTextListTests
     }
 
     [Fact]
+    public void ClearListKeepsTheArrowsOfTheOldRowsWhichTheNewRowsRead()
+    {
+        // TextList::clearList deletes the texts and the rows only: _arrowLeft and _arrowRight keep growing, read by row number from the oldest.
+        var list = NewList(20, 30);
+        list.SetColumns(20);
+        list.SetArrowColumn(30, ArrowOrientation.Vertical);
+        list.AddRow("A");
+        list.AddRow("A");
+        var (left, right) = (list.LeftArrow(0), list.RightArrow(0));
+        list.ClearList();
+        list.SetArrowColumn(40, ArrowOrientation.Horizontal);
+        list.AddRow("A");
+        Assert.Same(left, list.LeftArrow(0));
+        Assert.Same(right, list.RightArrow(0));
+        Assert.Equal((ArrowShape.SmallUp, 30), (list.LeftArrow(0).Shape, list.LeftArrow(0).X));
+        // The new row's own arrows come after the two old rows'.
+        Assert.Equal((ArrowShape.SmallLeft, 40), (list.LeftArrow(2).Shape, list.LeftArrow(2).X));
+    }
+
+    [Fact]
+    public void AClearedListsScrollBarIsDrawnWithAThumbAsHighAsTheBar()
+    {
+        var list = NewList(8, 40);
+        list.SetColumns(8);
+        for (var i = 0; i < 60; ++i) list.AddRow("A");
+        list.SetColor(10);
+        list.ScrollTo(20);
+        list.ClearList();
+        // No updateArrows in clearList: the bar stays, over no rows.
+        Assert.True(list.ScrollBar.Visible);
+        list.ScrollBar.Draw();
+        Assert.Equal((0, (int)ushort.MaxValue), (list.ScrollBar.ThumbY, list.ScrollBar.ThumbHeight));
+        var thumb = list.ScrollBar.Thumb.Buffer!;
+        Assert.Equal(list.ScrollBar.Color + 1, thumb.GetPixel(0, 0));
+        Assert.Equal(list.ScrollBar.Color + 2, thumb.GetPixel(0, thumb.Height - 1));
+    }
+
+    [Fact]
+    public void ASelectableListUnderTheCursorBeforeItsFontsIsRefused()
+    {
+        var list = new TextList(8, 0) { Selectable = true };
+        Assert.Throws<InvalidOperationException>(() => list.MouseOver(InterfaceAction.MouseMotion(1, 0)));
+    }
+
+    [Fact]
     public void ThinkRunsTheHeldButtonsScrollTimers()
     {
         long now = 1000;
@@ -1069,13 +1114,13 @@ public sealed class WidgetTextListTests
         return list;
     }
 
-    private static TextList NewList(int width, int height, int x = 0)
+    private static TextList NewList(int width, int height, int x = 0, UiOptions? ui = null)
     {
         var language = RuntimeLanguage.Load(string.Empty, (int)TextWrapping.Words, "en-US",
             path => [path == "Language/en-US.yml" ? Encoding.UTF8.GetBytes("en-US:\n  A: a\n") : null],
             static _ => false, new Dictionary<string, IReadOnlyDictionary<string, string>>());
         var list = new TextList(width, height, x);
-        list.InitText(WidgetsTests.Big, WidgetsTests.Small, language);
+        list.InitText(WidgetsTests.Big, WidgetsTests.Small, language, ui ?? new UiOptions());
         return list;
     }
 

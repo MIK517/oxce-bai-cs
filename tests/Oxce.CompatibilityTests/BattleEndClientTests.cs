@@ -47,8 +47,8 @@ public sealed class BattleEndClientTests
     {
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         session.UseCampaign(campaign);
-        var feed = new BattleSessionFeed();
-        var handle = session.Attach(PlayerId.Local, feed);
+        var handle = session.Attach(PlayerId.Local);
+        var feed = new BattleSessionFeed(handle);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         ICampaignCommandTarget commands = answer is null ? ui.Commands : new Intercepting(ui.Commands, answer);
         var context = new BattleUiContext(commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? Localize) { Feed = feed, Layer = ScreenHarness.BattleLayer(Language) };
@@ -545,8 +545,8 @@ public sealed class BattleEndClientTests
         var (handle, context) = Attach(Areas().Campaign, localize: id => strings.GetValueOrDefault(id, id));
         using var _ = handle;
         Assert.Equal(["none", "1 one", "2 many", "3 many"], Forms(context, "STR_N", 0, 1, 2, 3));
-        // A language with a few form (Czech's rules) chooses it by its own suffix; the string without a form for it falls to the other form.
-        context.PluralSuffix = static count => count == 1 ? "_one" : count is >= 2 and <= 4 ? "_few" : "_other";
+        // The layer's language gives the rules (LanguagePlurality): Czech has a few form; the string without a form for it falls to the other form.
+        context.Layer = ScreenHarness.BattleLayer(language: "cs");
         Assert.Equal(["none", "1 one", "2 few", "4 few", "5 many"], Forms(context, "STR_N", 0, 1, 2, 4, 5));
         Assert.Equal(["1 only", "0 only"], Forms(context, "STR_ONLY", 1, 0));
         Assert.Equal("STR_MISSING", context.Count("STR_MISSING", 2));

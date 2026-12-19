@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
@@ -59,6 +60,27 @@ public sealed class StrategicMonthlyCycleTests
         AdvanceUnblocked(campaign, 3);
         // The report is not saved; a reload has none.
         Assert.Null(Reload(content, campaign, 11, "after-month.sav").GetQuery<ICampaignMonthlyReportQuery>()!.QueryMonthlyReport());
+    }
+
+    [Fact]
+    public void TheClientShowsTheReportsMoneyWithTheRulesCurrency()
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], PsiLab);
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Currency") with { Time = MonthEnd }, content, new SplitMix64RandomSource(11));
+        var client = GeoscapeBattleHostTests.Client(campaign, [], out var host, out var local, adjust: static setup => setup with { CurrencySymbol = "\u20AC" });
+        using var session = local;
+        local.Execute(new SelectClockSpeed(CampaignTimeSpeed.OneMinute));
+        bool Shown() => client.Popups.Any(static popup => popup.Lines.Any(static line => line.StartsWith("STR_BALANCE>", StringComparison.Ordinal)));
+        for (var step = 0; step < 40 && !Shown(); step++)
+        {
+            host.Pump(SessionClock.GeoClock);
+            client.Tick(SessionClock.GeoClock);
+        }
+        var lines = client.Popups.SelectMany(static popup => popup.Lines).ToArray();
+        // Unicode::formatFunding: a symbol of more than one byte trails.
+        foreach (var label in new[] { "STR_MAINTENANCE>", "STR_BALANCE>" })
+            Assert.EndsWith("\u20AC", Assert.Single(lines, line => line.StartsWith(label, StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.DoesNotContain(lines, static line => line.Contains('$', StringComparison.Ordinal));
     }
 
     [Theory]

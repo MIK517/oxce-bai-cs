@@ -558,7 +558,8 @@ def render():
              '(a YAML node, a script statement). Whether content is refused, warned about or loaded is the',
              '[YAML rulesets](compatibility/yaml-rulesets.md) and [scripting](compatibility/scripting.md) matrices\' and the',
              'diagnostic tests\' business, and the content loader stops on an error diagnostic before a game starts; the classes',
-             'below are about what the running game and its saves refuse.', '']
+             'below are about what the running game and its saves refuse. `src/Oxce.Engine` is out of scope too:',
+             '[ADR 0049](decisions/0049-presentation-layer.md) lists what its presentation layer refuses.', '']
     for key, title, _ in CLASSES:
         lines += [f'## {title}', '']
         for text in groups[key]:

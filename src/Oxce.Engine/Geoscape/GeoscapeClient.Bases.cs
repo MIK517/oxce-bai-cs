@@ -1,4 +1,5 @@
 using System.Globalization;
+using Oxce.Core.Text;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
 
@@ -229,7 +230,8 @@ public sealed partial class GeoscapeClient
     private GeoscapePopup NamingPopup() => new(_setup.Localize("STR_BASE_NAME"), [_naming!.Text + "_"],
         string.IsNullOrWhiteSpace(_naming.Text) ? [] : [new(_setup.Localize("STR_OK"), OkKey: true, CancelKey: true)]);
 
-    private static string Funding(long value) => GeoscapeNotifications.Funding(value);
+    /// <summary>Unicode::formatFunding with the rules' currency symbol.</summary>
+    private string Funding(long value) => UnicodeText.FormatFunding(value, _setup.CurrencySymbol);
 
     private GeoscapePopup Message(string text) =>
         new(text, [], [new(_setup.Localize("STR_OK"), OkKey: true, CancelKey: true)]);

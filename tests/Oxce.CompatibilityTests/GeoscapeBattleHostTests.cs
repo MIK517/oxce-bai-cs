@@ -26,18 +26,18 @@ public sealed class GeoscapeBattleHostTests
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(80);
 
     internal static GeoscapeClient Client(CampaignState campaign, List<CampaignSaveKind> saves, out CampaignSession host, out SessionHandle local,
-        Func<string, string>? localize = null, BattleSessionFeed? feed = null, PlayerId? player = null, Func<CampaignSession, Action>? save = null,
+        Func<string, string>? localize = null, PlayerId? player = null, Func<CampaignSession, Action>? save = null,
         Func<CampaignSession, Func<CampaignUiSession>>? load = null, bool skipNextTurnScreen = false, ScreenContext? layer = null, Func<GeoscapeClientSetup, GeoscapeClientSetup>? adjust = null)
     {
         host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        local = host.Attach(player ?? PlayerId.Local, feed);
+        local = host.Attach(player ?? PlayerId.Local);
         host.UseCampaign(campaign);
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        var setup = new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local) with { BattleFeed = feed },
+        var setup = new GeoscapeClientSetup(CampaignUiSession.ForCampaign(local, local, local) with { BattleFeed = new BattleSessionFeed(local) },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
             SaveRequested = saves.Add,
@@ -248,12 +248,32 @@ public sealed class GeoscapeBattleHostTests
     }
 
     [Fact]
+    public void TheGeoscapeDropsTheEventStreamWhileThereIsNoBattle()
+    {
+        // The port keeps the player's stream until it is taken and only a battle replays it: a campaign played on the geoscape must not grow it.
+        var campaign = TestFixtures.CreateLogisticsCampaign(Requested(Rules, "UFO_CRAFTED", []).Campaign.Content, "Stream");
+        var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
+        campaign.Execute(new PlaceStartingBase(0, "Alpha", site.Longitude, site.Latitude));
+        var client = Client(campaign, [], out var host, out var local);
+        using var session = local;
+        local.Execute(new SelectClockSpeed(CampaignTimeSpeed.OneMinute));
+        var time = campaign.QueryOverview().Time;
+        for (var step = 0; step < 20; step++)
+        {
+            host.Pump(SessionClock.GeoClock);
+            client.Tick(SessionClock.GeoClock);
+        }
+        Assert.NotEqual(time, campaign.QueryOverview().Time);
+        // At most the last tick's own step, heard after its poll, is left.
+        Assert.InRange(local.TakeEvents().Count, 0, 1);
+    }
+
+    [Fact]
     public void TheHostPointsTheBattlesAutosaveRequestAndFeedAtTheSessionsOwn()
     {
         var saves = new List<CampaignSaveKind>();
         var campaign = Briefing();
-        var feed = new BattleSessionFeed();
-        var client = Client(campaign, saves, out _, out var local, feed: feed);
+        var client = Client(campaign, saves, out _, out var local);
         using var session = local;
         client.Tick(Step);
         Key(client, 13);
@@ -264,7 +284,7 @@ public sealed class GeoscapeBattleHostTests
         client.Tick(Step);
         Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
         // A turn another player ended reaches the screen through the feed the host attached: the next-turn screen of its side change opens.
-        feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new NextTurnScreenPushed(2, BattleFaction.Player)]));
+        client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new NextTurnScreenPushed(2, BattleFaction.Player)]));
         client.Tick(Step);
         ScreenHarness.LayerTop<NextTurnState>(client.Screens);
         Key(client, ' ');

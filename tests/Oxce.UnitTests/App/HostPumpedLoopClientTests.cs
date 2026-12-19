@@ -8,7 +8,7 @@ using Oxce.TestSupport;
 using Oxce.UnitTests.Gameplay;
 using Xunit;
 
-namespace Oxce.UnitTests.Engine;
+namespace Oxce.UnitTests.App;
 
 public sealed class HostPumpedLoopClientTests
 {

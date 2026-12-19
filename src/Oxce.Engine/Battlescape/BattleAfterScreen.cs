@@ -85,7 +85,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
 
     private string Alternative(string id, int alternative) => Context.Localize(alternative > 0 ? id + "_" + alternative.ToString(CultureInfo.InvariantCulture) : id);
 
-    private static string Format(string text, string argument) => text.Replace("{0}", argument, StringComparison.Ordinal);
+    private static string Format(string text, string argument) => PortStrings.Format(text, argument);
 
     private int Taken => _selected.Values.Sum();
 

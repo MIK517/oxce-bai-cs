@@ -141,7 +141,9 @@ public class TextButton : InteractiveSurface
         base.Draw();
         var mul = _contrast ? 2 : 1;
         var color = Color + (1 * mul);
-        int x = 0, y = 0, w = Width, h = Height;
+        // SDL_Rect's sizes are Uint16, whose decrement wraps.
+        int x = 0, y = 0;
+        ushort w = unchecked((ushort)Width), h = unchecked((ushort)Height);
         for (var i = 0; i < 5; ++i)
         {
             DrawRect(x, y, w, h, unchecked((byte)color));

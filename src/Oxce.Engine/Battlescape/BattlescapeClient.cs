@@ -228,7 +228,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         if (own && events.OfType<CampaignSaveRequested>().Any()) Context.AutosaveRequested?.Invoke();
         if (events.OfType<BattleOutcomePending>().LastOrDefault() is { } outcome) Outcome = outcome;
         if (events.OfType<BugHuntModeActive>().Any()) BugHuntMessage = Context.Localize("STR_BUG_HUNT_ACTIVATED");
-        foreach (var step in BattleTurnPlan.From(events, Context.Localize, Context.HideUnseenPanics)) _turnSteps.Enqueue(step);
+        foreach (var step in BattleTurnPlan.From(events, Context.Localize, Context.HideUnseenPanics, Context.LayerText)) _turnSteps.Enqueue(step);
         // X-COM's turn opens with a selection and the camera (and a command to select): for a run that ends in this viewer's turn, not for any batch another player's command made.
         _opensTurn = own || events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
         // A death at the turn's start (fire, smoke, bleeding) can end the battle under battleAutoEnd: requestEndTurn's fatal wounds window, for the
@@ -372,7 +372,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private void StartReplay()
     {
         if (Model.LastEvents.OfType<EndMissionConfirmationAsked>().LastOrDefault() is { } asked) _endConfirmation = asked;
-        _replay = BattleReplay.From(Model.LastEvents, Context.Localize, Context.HideUnseenPanics);
+        _replay = BattleReplay.From(Model.LastEvents, Context.Localize, Context.HideUnseenPanics, Context.LayerText);
         _replayAt = 0;
     }
 
@@ -826,7 +826,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         Text(Context.Localize("STR_HIDDEN_MOVEMENT"), 16, 92, BattleUiContext.Color.Orange);
         Text(Context.Localize("STR_THINKING"), 16, 106, BattleUiContext.Color.White);
         if (Model.RunProgress is { } progress)
-            Text(progress.HasCounts ? $"{progress.Side}: {progress.Done}/{progress.Total}" : progress.Side.ToString(), 16, 120, BattleUiContext.Color.White);
+            Text(progress.HasCounts ? $"{Context.FactionName(progress.Side)}: {progress.Done}/{progress.Total}" : Context.FactionName(progress.Side), 16, 120, BattleUiContext.Color.White);
     }
 
     private void DrawMap()

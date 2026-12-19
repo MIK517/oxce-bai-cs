@@ -222,6 +222,10 @@ public sealed class SdlScreenHost
         }
     }
 
+    /// <summary>Game::run's <c>SDL_QUIT</c>: the window closed, or the system's quit shortcut, which no screen is handed.</summary>
+    internal static bool EndsGame(in GameInputEvent input, DesktopPlatform platform) =>
+        input.Kind == GameInputEventKind.QuitRequested || DesktopQuitShortcut.IsMatch(input, platform);
+
     private bool PollEvents(SdlWindowHandle window)
     {
         var source = default(SdlEvent);
@@ -232,7 +236,7 @@ public sealed class SdlScreenHost
                 source = default;
                 continue;
             }
-            if (input.Kind == GameInputEventKind.QuitRequested) return true;
+            if (EndsGame(input, DesktopQuitShortcut.CurrentPlatform)) return true;
             Apply(window, _app.HandleInput(input));
             Input?.Invoke(ToLogical(_app, input));
             source = default;

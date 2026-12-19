@@ -241,6 +241,30 @@ public sealed class ScreenInputTests
     }
 
     [Fact]
+    public void AHiddenCursorStillGetsTheMouseAndAShownOneDoesNotSwitchItOn()
+    {
+        // Game::_mouseActive is apart from the cursor's visibility: a video or a walk hides the cursor alone, and a click still skips it.
+        var (app, state) = Running();
+        app.Compositor.Cursor.SetVisible(false);
+        Assert.True(app.Compositor.MouseActive);
+        app.HandleInput(GameInputEvent.PointerMotion(0, 1, 4, 6, 0, 0, 0));
+        app.HandleInput(Button(true, 1, 4, 6));
+        app.HandleInput(GameInputEvent.PointerWheel(0, 1, 4, 6, 0, 1));
+        Assert.Equal(["move (2, 3)", "press 1 (2, 3)", "press 4 (2, 3)", "release 4 (2, 3)"], state.Mice());
+
+        state.Actions.Clear();
+        app.Compositor.MouseActive = false;
+        app.Compositor.Cursor.SetVisible(true);
+        app.HandleInput(GameInputEvent.PointerMotion(0, 1, 4, 6, 0, 0, 0));
+        app.HandleInput(Button(false, 1, 4, 6));
+        app.HandleInput(GameInputEvent.PointerWheel(0, 1, 4, 6, 0, 1));
+        Assert.Empty(state.Actions);
+        app.Compositor.Cursor.SetVisible(false);
+        app.Compositor.MouseActive = true;
+        Assert.True(app.Compositor.Cursor.Visible);
+    }
+
+    [Fact]
     public void TheThrottleSkipsMotionsWithinItsTimeAndAddsTheirDeltaToTheNext()
     {
         uint ticks = 100;

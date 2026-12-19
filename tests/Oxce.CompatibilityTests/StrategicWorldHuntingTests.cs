@@ -5025,7 +5025,7 @@ public sealed partial class StrategicWorldHuntingTests
         // The dogfight timer steps the attack while game time waits.
         var time = campaign.Capture().Time;
         for (var step = 0; step < 20 && client.Popups.Count == 0 && client.Interceptions.Count != 0; step++)
-            client.Tick(GeoscapeClient.DogfightClock);
+            client.Tick(CampaignSession.DogfightClock);
         Assert.Equal(time, campaign.Capture().Time);
     }
 

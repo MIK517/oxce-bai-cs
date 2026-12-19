@@ -59,9 +59,9 @@ public sealed class NamespaceLayeringTests
         // Oxce.Engine: contracts and the session only. Exemption: the geoscape screens use the campaign's commands, events and views
         // (Oxce.Gameplay.Campaigns, in 17 files) and the world's (Oxce.Gameplay.Campaigns.World, in 10); those are the campaign's contracts and are
         // not moved yet. Phase 8's client work finishes the geoscape screens' contracts and removes both from this list (plan, branch 6 B5).
-        // The host types (ADR 0053): a screen reaches the host through ISessionPort only, and the app composes the session (HostPumpedLoopClient, the app's
-        // host loop, still names CampaignSession).
-        new("Oxce.Engine", [Battles], ["Oxce.Gameplay.Campaigns.CampaignState", "Oxce.Gameplay.Sessions.SessionHandle", "Oxce.Gameplay.Sessions.SessionRun",
+        // The host types (ADR 0053): a screen reaches the host through ISessionPort only, and the app composes the session and
+        // pumps it (its HostPumpedLoopClient).
+        new("Oxce.Engine", [Battles], ["Oxce.Gameplay.Campaigns.CampaignState", "Oxce.Gameplay.Sessions.CampaignSession", "Oxce.Gameplay.Sessions.SessionHandle", "Oxce.Gameplay.Sessions.SessionRun",
                 "Oxce.Gameplay.Sessions.SessionClock"],
             "the engine reads the battle through the contracts and the session port, holds no campaign and builds no host",
             Allowed: [Contracts, Sessions, Campaigns, CampaignWorld]),
@@ -71,7 +71,7 @@ public sealed class NamespaceLayeringTests
     public void ProductionNamespacesFollowTheLayering()
     {
         var gameplay = typeof(Oxce.Gameplay.AssemblyMarker).Assembly;
-        var engine = typeof(Oxce.Engine.HostPumpedLoopClient).Assembly;
+        var engine = typeof(Oxce.Engine.ScreenNavigator).Assembly;
 
         var violations = new List<string>();
         foreach (var rule in ProductionRules)
@@ -134,7 +134,7 @@ public sealed class NamespaceLayeringTests
     [Fact]
     public void TheEngineReadsOnlyTheModsProjectionsAndNoSave()
     {
-        var engine = typeof(Oxce.Engine.HostPumpedLoopClient).Assembly;
+        var engine = typeof(Oxce.Engine.ScreenNavigator).Assembly;
         var violations = Check(engine, new Rule("Oxce.Engine", [], [], "the screens read the runtime content projections only", Allowed: [], AllowedTypes: EngineModsTypes),
                 typeof(Oxce.Mods.AssemblyMarker).Assembly)
             .Concat(Check(engine, new Rule("Oxce.Engine", ["Oxce.Savegames"], [], "saves are the host's"), typeof(Oxce.Savegames.AssemblyMarker).Assembly))
@@ -145,7 +145,7 @@ public sealed class NamespaceLayeringTests
     [Fact]
     public void TheEngineModsListIsStillUsed()
     {
-        var engine = typeof(Oxce.Engine.HostPumpedLoopClient).Assembly;
+        var engine = typeof(Oxce.Engine.ScreenNavigator).Assembly;
         var named = Check(engine, new Rule("Oxce.Engine", [], [], "probe", Allowed: []), typeof(Oxce.Mods.AssemblyMarker).Assembly).ToArray();
         foreach (var type in EngineModsTypes)
             Assert.True(named.Any(line => line.Contains("-> " + type + " ", StringComparison.Ordinal)), $"{type} is listed but no Engine type names it.");
@@ -215,7 +215,7 @@ public sealed class NamespaceLayeringTests
     public void TheEngineExemptionsAreStillUsed()
     {
         // The two campaign namespaces are exempt for the geoscape screens; when a screen stops using one, the exemption goes (and the plan's B5 note with it).
-        var engine = typeof(Oxce.Engine.HostPumpedLoopClient).Assembly;
+        var engine = typeof(Oxce.Engine.ScreenNavigator).Assembly;
         var gameplay = typeof(Oxce.Gameplay.AssemblyMarker).Assembly;
         foreach (var exempt in new[] { Campaigns, CampaignWorld })
         {

@@ -38,6 +38,8 @@ public sealed record GeoscapeClientSetup(
     public int HiddenMovementBackgroundChangeFrequency { get; init; } = 1;
     /// <summary>The active master's version (ModInfo::getVersionDisplay), which the battle's next turn screen shows.</summary>
     public string VersionDisplay { get; init; } = "";
+    /// <summary>The rules' <c>extendedCurrencySymbol</c> (PresentationConstants), which Unicode::formatFunding writes the money with.</summary>
+    public string CurrencySymbol { get; init; } = "$";
 }
 
 /// <summary>
@@ -419,7 +421,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
                 break;
             case 'f' when _session.Funding is { } funding:
                 // GeoscapeState's Funding button (FundingState).
-                Enqueue(GeoscapeNotifications.Funding(funding.QueryFunding(), _setup.Localize));
+                Enqueue(GeoscapeNotifications.Funding(funding.QueryFunding(), _setup.Localize, _setup.CurrencySymbol));
                 break;
             case 'i':
                 OpenIntercept(new InterceptIntent(), NewGroup());
@@ -604,7 +606,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         {
             // MonthlyReportState and SavedGame's ironman: the host saves once every window is answered.
             if (notification is CampaignSaveRequested request) _pendingSave = _pendingSave is CampaignSaveKind.Ironman ? _pendingSave : request.Kind;
-            var popups = GeoscapeNotifications.DescribeAll(notification, _world, _setup.Localize, _setup.Rules, _setup.ShowEtaMode);
+            var popups = GeoscapeNotifications.DescribeAll(notification, _world, _setup.Localize, _setup.Rules, _setup.ShowEtaMode, _setup.CurrencySymbol);
             for (var index = popups.Count - 1; index >= 0; index--)
             {
                 if (pushed) Enqueue(popups[index], front: true);
@@ -786,9 +788,11 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     {
         var overview = _overview;
         var time = overview.Time;
+        // One value for the whole draw (ADR 0053): each read queries the host again.
+        var clock = Time;
         Text(string.Create(CultureInfo.InvariantCulture, $"{time.Hour:00}:{time.Minute:00}:{time.Second:00}"), SidebarLeft, 8);
         Text(string.Create(CultureInfo.InvariantCulture, $"{time.Day:00}.{time.Month:00}.{time.Year}"), SidebarLeft, 20);
-        Text(overview.Funds.ToString("N0", CultureInfo.InvariantCulture), SidebarLeft, 32);
+        Text(Funding(overview.Funds), SidebarLeft, 32);
         if (_selecting is not null)
         {
             DrawSelectionSidebar(SpeedTop + 2 * SpeedHeight);
@@ -802,13 +806,13 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         for (var index = 0; index < SpeedLabels.Length; index++)
         {
             var top = SpeedTop + index * SpeedHeight;
-            var current = (int)Time.Speed == index;
+            var current = (int)clock.Speed == index;
             _frame.FillRectangle(GlobeWidth + 2, top, Width - GlobeWidth - 4, SpeedHeight - 2, current ? HighlightColor : ButtonColor);
             Text(_setup.Localize(SpeedLabels[index]), SidebarLeft, top + 4, current ? (byte)0 : TextColor);
         }
         var y = SpeedTop + SpeedLabels.Length * SpeedHeight + 8;
         if (!_worldReady) Text(PortText(_entryBlocked is null ? "PORT_PLACE_A_BASE" : "PORT_WORLD_ENTRY_BLOCKED"), SidebarLeft, y);
-        else if (!Time.Running) Text(PortText("PORT_TIME_HALTED"), SidebarLeft, y);
+        else if (!clock.Running) Text(PortText("PORT_TIME_HALTED"), SidebarLeft, y);
         y += 14;
         Text("B " + _setup.Localize("STR_BASES"), SidebarLeft, y);
         // GeoscapeState's Intercept button (also the I key).
@@ -822,7 +826,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
             if (selected.Target is { Status.Length: > 0 } target) Text(target.Status, SidebarLeft, y + 12);
             if (selected.Craft is { } craft) Text(_setup.Localize(craft.Status), SidebarLeft, y + 12);
         }
-        var message = Time.HaltReason ?? _status;
+        var message = clock.HaltReason ?? _status;
         if (message.Length != 0) Wrap(message, SidebarLeft, Height - 60, Width - SidebarLeft - 2);
     }
 

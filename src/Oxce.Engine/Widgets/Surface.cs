@@ -121,10 +121,6 @@ public class Surface
     {
     }
 
-    /// <summary><see cref="InitText(RuntimeFont, RuntimeFont, RuntimeLanguage, UiOptions)"/> with options of its own.</summary>
-    public void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language) =>
-        InitText(big, small, language, new UiOptions());
-
     /// <summary>Surface::setColor: a widget's primary colour; nothing by default.</summary>
     public virtual void SetColor(byte color)
     {

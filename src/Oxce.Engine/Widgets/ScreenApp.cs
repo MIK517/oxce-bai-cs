@@ -131,7 +131,7 @@ public sealed partial class ScreenApp
     }
 
     /// <summary>
-    /// Where the host draws the last frame and how it scales it: the base frame between the display's bands, or
+    /// Where the host draws the frame and how it scales it: the base frame between the display's bands, or
     /// ADR 0049's 640x400 legacy frame by the same <c>keepAspectRatio</c> rule with the bands of its own 16:10 aspect.
     /// </summary>
     public DisplayFit Placement => Compositor.LegacyFrame
@@ -158,13 +158,19 @@ public sealed partial class ScreenApp
     public bool Focused { get; private set; } = true;
 
     /// <summary>
-    /// Game::run's frame limit: with <c>FPS</c> above 0 a frame is drawn once 1000 / fps milliseconds (<c>FPSInactive</c>
-    /// without the focus) have passed since the last one, else on every pass; a drawn frame notes its time.
+    /// Game::run's frame limit: with <c>FPS</c> above 0, whatever the focus, a frame is drawn once 1000 / fps milliseconds
+    /// (<c>FPSInactive</c> without the focus) have passed since the last one, the rest truncated to a whole millisecond (16 ms
+    /// at 60); else on every pass. A drawn frame notes its time. <c>FPSInactive</c> at 0, by which the reference divides, is
+    /// no limit (ADR 0049).
     /// </summary>
     public bool FrameDue(uint now)
     {
-        var fps = Options.GetInt(Focused ? "FPS" : "FPSInactive");
-        if (fps > 0 && 1000.0f / fps - unchecked(now - _timeOfLastFrame) > 0) return false;
+        if (Options.GetInt("FPS") > 0)
+        {
+            var fps = Options.GetInt(Focused ? "FPS" : "FPSInactive");
+            // _timeUntilNextFrame is an int: less than a millisecond left is none.
+            if (fps > 0 && 1000.0f / fps - unchecked(now - _timeOfLastFrame) >= 1) return false;
+        }
         _timeOfLastFrame = now;
         return true;
     }

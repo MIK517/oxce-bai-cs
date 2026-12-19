@@ -353,9 +353,8 @@ public class TextList : InteractiveSurface, IArrowScrollList
     /// <summary>TextList::setScrolling's flag.</summary>
     public bool Scrolling { get; set; } = true;
 
-    /// <summary>Options::mousewheelSpeed, read live from the options <see cref="InitText(RuntimeFont, RuntimeFont, RuntimeLanguage, UiOptions)"/> gave; set writes
-    /// them, which on a screen are the app-wide options (every list, without <c>OptionWritten</c>): for tests.</summary>
-    public int MousewheelSpeed { get => _ui.MousewheelSpeed; set => _ui.MousewheelSpeed = value; }
+    /// <summary>Options::mousewheelSpeed, read live from the options <see cref="InitText"/> gave.</summary>
+    public int MousewheelSpeed => _ui.MousewheelSpeed;
 
     /// <summary>TextList::scrollUp: one row (or <paramref name="howMany"/>, or the wheel's speed) up, or to the top.</summary>
     public void ScrollUp(bool toMax, bool scrollByWheel = false) => ScrollUp(toMax, scrollByWheel, 1);
@@ -428,9 +427,9 @@ public class TextList : InteractiveSurface, IArrowScrollList
     }
 
     /// <summary>
-    /// Options::changeValueByMouseWheel, read and written as <see cref="MousewheelSpeed"/> is: non-zero keeps the wheel off the arrow columns.
+    /// Options::changeValueByMouseWheel, read as <see cref="MousewheelSpeed"/> is: non-zero keeps the wheel off the arrow columns.
     /// </summary>
-    public int ChangeValueByMouseWheel { get => _ui.ChangeValueByMouseWheel; set => _ui.ChangeValueByMouseWheel = value; }
+    public int ChangeValueByMouseWheel => _ui.ChangeValueByMouseWheel;
 
     /// <summary>TextList::getArrowsLeftEdge and getArrowsRightEdge (0 until the arrow columns set them).</summary>
     public int ArrowsLeftEdge { get; private set; }
@@ -671,8 +670,11 @@ public class TextList : InteractiveSurface, IArrowScrollList
     public override void MouseOver(InterfaceAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (Selectable && _font is not null && _selector is not null)
+        if (Selectable)
         {
+            // The reference dereferences both unchecked.
+            if (_font is null || _selector is null)
+                throw new InvalidOperationException("TextList: a selectable list under the cursor before InitText (or after SetBig without a big font), where the reference dereferences a null font.");
             var rowHeight = _font.Height + _font.Spacing;
             _selRow = Math.Max(0, Scroll + (int)Math.Floor(action.RelativeYMouse / rowHeight));
             if (_selRow < _rows.Count)
@@ -767,8 +769,10 @@ public class TextList : InteractiveSurface, IArrowScrollList
         base.Blit(target);
         if (Visible && !Hidden)
         {
-            if (_arrowPos != -1 && _rows.Count != 0 && _font is not null)
+            if (_arrowPos != -1 && _rows.Count != 0)
             {
+                if (_font is null)
+                    throw new InvalidOperationException("TextList: arrows drawn without a font, which the reference dereferences unchecked.");
                 RequireScrollInRows();
                 var y = Y;
                 for (var row = Scroll; row > 0 && _rows[row] == _rows[row - 1]; --row) y -= _font.Height + _font.Spacing;

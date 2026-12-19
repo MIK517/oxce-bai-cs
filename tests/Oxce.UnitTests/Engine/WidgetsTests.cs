@@ -25,6 +25,9 @@ public sealed class WidgetsTests
                 color: 7
           - type: themed
             altBackgroundImage: BACK02.SCR
+          - type: upgraded
+            backgroundImage: BACK01.SCR
+            upgBackgroundImage: [[STR_A, BACK02.SCR]]
         extraSprites:
           - type: BACK01.SCR
             singleImage: true
@@ -139,6 +142,33 @@ public sealed class WidgetsTests
         text.SetColor(10);
         text.SetText("A B");
         Assert.Equal("11 11 0 12 0 0", Row(text));
+    }
+
+    [Fact]
+    public void AColourFlipAfterACustomFormatTokenStartsFromThatTokensColour()
+    {
+        // Text::draw's isAltColor: {ALT} after C or cP goes to the secondary colour, also when the text was in it before; after cS to the primary.
+        var text = NewText(6, 2, TextWrapping.Words);
+        text.SetColor(10);
+        text.SetSecondaryColor(20);
+        text.SetText("\u0001B\u001BC\u0005B\u0001B");
+        Assert.Equal("22 7 22 0 0 0", Row(text));
+        text.SetText("\u0001B\u001BcPB\u0001B");
+        Assert.Equal("22 12 22 0 0 0", Row(text));
+        text.SetText("B\u001BcSB\u0001B");
+        Assert.Equal("12 22 12 0 0 0", Row(text));
+    }
+
+    [Fact]
+    public void AnOddRemainderIsRoundedUpWhenTheTextIsCentredVertically()
+    {
+        var text = NewText(6, 5, TextWrapping.Words);
+        text.SetText("A");
+        text.SetColor(10);
+        text.SetVerticalAlign(TextVerticalAlign.Middle);
+        Assert.Equal("0 0 0 0 0 0", Row(text, 1));
+        Assert.Equal("11 11 0 0 0 0", Row(text, 2));
+        Assert.Equal("11 11 0 0 0 0", Row(text, 3));
     }
 
     [Fact]
@@ -346,6 +376,27 @@ public sealed class WidgetsTests
     }
 
     [Fact]
+    public void AWindowsBackgroundOffsetIsItsFirstPositionUntilItIsSet()
+    {
+        // Window::draw crops the background at the square less the offset; BuildNewBaseState and SelectDestinationState set it to 0.
+        var background = Enumerable.Range(0, 32 * 32).Select(static index => (byte)(index % 32 + index / 32 * 4)).ToArray();
+        byte At(Action<Window>? adjust)
+        {
+            var window = new Window(null, 16, 16, 3, 5);
+            window.SetColor(10);
+            window.SetBackground(RuntimeImageFrom(32, 32, background));
+            adjust?.Invoke(window);
+            window.Draw();
+            return window.Buffer!.GetPixel(8, 8);
+        }
+        static byte Pixel(int x, int y) => (byte)(x + y * 4);
+        Assert.Equal(Pixel(8 + 3, 8 + 5), At(null));
+        Assert.Equal(Pixel(8, 8 + 5), At(static window => window.SetDX(0)));
+        Assert.Equal(Pixel(8 + 3, 8), At(static window => window.SetDY(0)));
+        Assert.Equal(Pixel(8 + 3, 8 + 2), At(static window => window.SetDY(-2)));
+    }
+
+    [Fact]
     public void TheStateSetsWindowBackgroundsAndInvalidatesWindowsAtInit()
     {
         var state = new TestState(SharedContext.Value);
@@ -353,6 +404,12 @@ public sealed class WidgetsTests
         state.Add(window);
         state.SetWindowBackground(window, "windowed");
         Assert.Same(SharedContext.Value.Content.GetSurface("BACK01.SCR"), window.Background);
+        // A research the player has gives the category's upgraded background.
+        state.SetWindowBackground(window, "upgraded", static _ => false);
+        Assert.Same(SharedContext.Value.Content.GetSurface("BACK01.SCR"), window.Background);
+        state.SetWindowBackground(window, "upgraded", static research => research == "STR_A");
+        Assert.Same(SharedContext.Value.Content.GetSurface("BACK02.SCR"), window.Background);
+        state.SetWindowBackground(window, "windowed");
         state.SetWindowBackgroundImage(window, "BACK02.SCR");
         Assert.Same(SharedContext.Value.Content.GetSurface("BACK02.SCR"), window.Background);
         Assert.Equal("Sprite NONE.SCR not found",
@@ -405,6 +462,10 @@ public sealed class WidgetsTests
         bar.SetValue(-1);
         bar.Draw();
         Assert.Equal("30 30 0 0 0 0 0 0 0 0 40 0", Row(bar, 2, 12));
+
+        bar.SetValue2(-1);
+        Assert.Equal(0.0, bar.Value2);
+        Assert.Equal("0 0 0 0 0 0 0 0 0 0 40 0", Row(bar, 2, 12));
     }
 
     [Fact]
@@ -421,6 +482,43 @@ public sealed class WidgetsTests
         number.SetColor(0);
         number.Draw();
         Assert.Equal("12 9 1 9 9", Row(number, 1, 5));
+    }
+
+    [Theory]
+    [InlineData(0, "###", "#.#", "#.#", "#.#", "###")]
+    [InlineData(1, ".#.", "##.", ".#.", ".#.", "###")]
+    [InlineData(2, "###", "..#", "###", "#..", "###")]
+    [InlineData(3, "###", "..#", "###", "..#", "###")]
+    [InlineData(4, "#.#", "#.#", "###", "..#", "..#")]
+    [InlineData(5, "###", "#..", "###", "..#", "###")]
+    [InlineData(6, "###", "#..", "###", "#.#", "###")]
+    [InlineData(7, "###", "..#", "..#", "..#", "..#")]
+    [InlineData(8, "###", "#.#", "###", "#.#", "###")]
+    [InlineData(9, "###", "#.#", "###", "..#", "###")]
+    public void EveryDigitOfANumberTextHasTheReferencesPixelsPlainAndBordered(int digit, params string[] rows)
+    {
+        bool Set(int x, int y) => x is >= 0 and < 3 && y is >= 0 and < 5 && rows[y][x] == '#';
+        var number = new NumberText(5, 7);
+        number.SetValue((uint)digit);
+        number.Draw();
+        for (var y = 0; y < 7; y++)
+            for (var x = 0; x < 5; x++)
+                Assert.True((Set(x, y) ? 1 : 0) == number.Buffer!.GetPixel(x, y), $"digit {digit}, pixel ({x}, {y})");
+
+        // The bordered digit is moved by (1, 1): shade 8 beside it, shade 11 at its corners.
+        number.Bordered = true;
+        number.Draw();
+        for (var y = 0; y < 7; y++)
+        {
+            for (var x = 0; x < 5; x++)
+            {
+                var expected = Set(x - 1, y - 1) ? 1
+                    : Set(x - 2, y - 1) || Set(x, y - 1) || Set(x - 1, y - 2) || Set(x - 1, y) ? 9
+                    : Set(x - 2, y - 2) || Set(x, y - 2) || Set(x - 2, y) || Set(x, y) ? 12
+                    : 0;
+                Assert.True(expected == number.Buffer!.GetPixel(x, y), $"bordered {digit}, pixel ({x}, {y}): {number.Buffer.GetPixel(x, y)}");
+            }
+        }
     }
 
     private static Text NewText(int width, int height, TextWrapping wrapping)
@@ -476,4 +574,11 @@ public sealed class WidgetsTests
     }
 
     private sealed class TestState(ScreenContext context) : ScreenState(context);
+}
+
+/// <summary>The text resources with interface options of their own, for a widget on no screen.</summary>
+internal static class WidgetTextExtensions
+{
+    internal static void InitText(this Surface surface, RuntimeFont big, RuntimeFont small, RuntimeLanguage language) =>
+        surface.InitText(big, small, language, new UiOptions());
 }

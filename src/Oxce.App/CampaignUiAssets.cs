@@ -1,4 +1,6 @@
 using Oxce.Core.Diagnostics;
+using Oxce.Core.Options;
+using Oxce.Core.Text;
 using Oxce.Formats.Binary;
 using Oxce.Formats.Images;
 using Oxce.Formats.Yaml;
@@ -6,41 +8,28 @@ using Oxce.Mods.Files;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 
-internal sealed record CampaignUiAssets(IndexedSpriteFont Font, Func<string, string> Localize)
+/// <summary>
+/// What the 640x400 screens draw text with until their branches rebuild them on the layer (Phase 8 plan, "Hand-off"): the
+/// small font and the strings of the one <see cref="RuntimeLanguage"/> the layer's screens read too.
+/// </summary>
+internal sealed record CampaignUiAssets(IndexedSpriteFont Font, RuntimeLanguage Language)
 {
     /// <summary>
-    /// Loads UI strings and the small font through the layered virtual files, which already
-    /// map <c>common</c> below the game data and mods (FileMap::getSlice/getYAML).
+    /// The legacy screens' strings: Language::getString's, on one line and in one colour, as those screens know neither the line
+    /// breaks nor <c>{ALT}</c>. The layer's screens take the language itself.
     /// </summary>
-    public static CampaignUiAssets Load(VirtualFileCatalog files, RuntimePresentationContent special,
-        IDiagnosticSink? diagnostics = null, string language = "en-US")
-    {
-        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var locale in new[] { "en-US", language }.Distinct(StringComparer.Ordinal))
-        {
-            foreach (var file in files.GetSlice("Language/" + locale + ".yml").OfType<VirtualFileEntry>())
-            {
-                using var input = file.OpenRead();
-                ReadLanguage(input, file.SourcePath);
-            }
-            if (special.Strings.TryGetValue(locale, out var extra))
-                foreach (var pair in extra) labels[pair.Key] = pair.Value;
-        }
-        var font = LoadFont();
-        return new(font, value => labels.GetValueOrDefault(value, value));
+    public Func<string, string> Localize { get; } = key => UnicodeText.Flatten(Language.GetString(key).Text);
 
-        void ReadLanguage(Stream input, string name)
-        {
-            var root = ReadMap(input, name, diagnostics);
-            var map = root.Entries.Count > 0 && root.Entries[0].Value is YamlMappingNode wrapped ? wrapped : root;
-            foreach (var entry in map.Entries)
-            {
-                if (entry.ScalarKey is not { } key || entry.Value is not YamlScalarNode) continue;
-                var value = YamlValueReader.ReadString(entry.Value);
-                if (value.Length != 0) labels[key] = value.Replace("{NEWLINE}", " ", StringComparison.Ordinal)
-                    .Replace("{SMALLLINE}", " ", StringComparison.Ordinal).Replace("{ALT}", "", StringComparison.Ordinal);
-            }
-        }
+    /// <summary>
+    /// Loads the language of the options (Game::loadLanguages) and the small font through the layered virtual files, which
+    /// already map <c>common</c> below the game data and mods (FileMap::getSlice/getYAML).
+    /// </summary>
+    public static CampaignUiAssets Load(VirtualFileCatalog files, RuntimePresentationContent special, UserOptions options,
+        string systemLocale, IDiagnosticSink? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(special);
+        return new(LoadFont(), special.LoadLanguage(options, systemLocale, diagnostics));
 
         IndexedSpriteFont LoadFont()
         {
@@ -88,5 +77,4 @@ internal sealed record CampaignUiAssets(IndexedSpriteFont Font, Func<string, str
         return document.Documents.Count == 1 && document.Documents[0].Root is YamlMappingNode map
             ? map : throw new InvalidDataException($"'{name}' requires one YAML mapping.");
     }
-
 }

@@ -1,7 +1,8 @@
 # The acceptance of Phase 8 branch 1 S16: an add-on that recolours the battle's message windows. None of the five
 # screens adds a surface with a parent, so State::add moves none of them by an element's position; this pos is
 # read and left unused, as in the reference. The inventory's weight colour, which the base fixture leaves unset, is the
-# next turn screen's warning colour (S16b). The emptied hiddenMovementBackgrounds leaves the screen TAC00.SCR (S16d).
+# next turn screen's warning colour (S16b). The briefing is recoloured as well: its lines are the ones the base fixture's
+# deployment moves by textOffset, so one screen is moved and recoloured (S17). The emptied hiddenMovementBackgrounds leaves the screen TAC00.SCR (S16d).
 hiddenMovementBackgrounds: []
 interfaces:
   - type: battlescape
@@ -16,3 +17,11 @@ interfaces:
     elements:
       - id: weight
         color2: 27
+  - type: briefing
+    elements:
+      - id: button
+        color: 36
+        color2: 37
+      - id: text
+        color: 38
+        color2: 39

@@ -108,6 +108,9 @@ public sealed class LayerScreenClientTests
         client.HandleInput(Press(21, 41));
         Assert.Equal((10.5, 20.5), Assert.Single(state.Presses));
         Assert.Equal((10.5, 20.5), client.ToLogical(21, 41));
+        // SDL3's fractions of a pixel are cut, as SDL 1.2 has none.
+        client.HandleInput(Press(21.9f, 41.4f));
+        Assert.Equal((10.5, 20.5), state.Presses[^1]);
         Assert.False(client.ExitRequested);
         Assert.Equal([state], client.States);
     }
@@ -207,6 +210,33 @@ public sealed class LayerScreenClientTests
     }
 
     [Fact]
+    public void TheRevisionMovesOnlyWithTheFrameOrThePalette()
+    {
+        // The host uploads and presents a frame per revision: a window that stands still asks for none.
+        var context = ScreenHarness.BattleLayer();
+        var state = new BoxState(context, popup: true);
+        var below = new RedClient();
+        var client = new LayerScreenClient(context, state, below);
+        client.Tick(TimeSpan.Zero);
+        var still = client.PresentationRevision;
+        client.Tick(TimeSpan.Zero);
+        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, 'k', InputKeyModifiers.None));
+        Assert.Equal(still, client.PresentationRevision);
+
+        // The client below changes.
+        below.Frame.SetPixel(0, 0, 0);
+        client.Tick(TimeSpan.Zero);
+        Assert.Equal(still + 1, client.PresentationRevision);
+        Assert.NotEqual(client.Frame.GetPixel(0, 0), client.Frame.GetPixel(1, 0));
+
+        // Only the palette changes: the same indices are other colours.
+        state.SetStatePalette([new Rgba32(0, 0, 250)], 7);
+        context.ScreenPalette!(state.Palette);
+        client.Tick(TimeSpan.Zero);
+        Assert.Equal((still + 2, new Rgba32(0, 0, 250)), (client.PresentationRevision, client.Palette[7]));
+    }
+
+    [Fact]
     public void KeysReachTheTopWithoutTheirRepeatsAndTheClientExitsWhenNoLayerStateIsLeft()
     {
         var context = ScreenHarness.BattleLayer();
@@ -219,9 +249,6 @@ public sealed class LayerScreenClientTests
         client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyReleased, 0, 0, 0, 'k', InputKeyModifiers.None));
         Assert.Equal(['k'], state.Keys);
         Assert.Equal(3, handled);
-        var revision = client.PresentationRevision;
-        client.Tick(TimeSpan.Zero);
-        Assert.NotEqual(revision, client.PresentationRevision);
         // The state pops itself: only the legacy client is left, so the client asks to leave the stack.
         context.Screens!.Pop();
         Assert.True(client.ExitRequested);

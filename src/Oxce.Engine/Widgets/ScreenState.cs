@@ -7,7 +7,7 @@ namespace Oxce.Engine.Widgets;
 
 /// <summary>
 /// What every screen of the layer reads (the reference's <c>Game</c> as <c>State</c> uses it): the presentation
-/// projection, the language (absent until the app loads one) and the base resolution, which the display changes (S13).
+/// projection, the language (absent until the app loads one) and the base resolution, which the <see cref="Widgets.Display"/> changes.
 /// </summary>
 public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLanguage? language = null)
 {
@@ -64,14 +64,14 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
 
     /// <summary>
     /// <c>Options::keyboardMode</c>: <see langword="true"/> for <c>KEYBOARD_ON</c> (the default; a text edit types at its
-    /// caret), <see langword="false"/> for <c>KEYBOARD_OFF</c> (the arrow keys pick and add characters). S14 sets it from
-    /// the options.
+    /// caret), <see langword="false"/> for <c>KEYBOARD_OFF</c> (the arrow keys pick and add characters). <see cref="ScreenApp"/>
+    /// sets it from the options.
     /// </summary>
     public bool KeyboardOn { get; set; } = true;
 
     /// <summary>
     /// <c>SDL_EnableKeyRepeat</c> as a text edit calls it: <see langword="true"/> when it takes the focus (the default delay
-    /// and interval), <see langword="false"/> when it loses it. S14 sets it to the host's key repeat and text input.
+    /// and interval), <see langword="false"/> when it loses it. <see cref="ScreenApp"/> sets it, and drops the repeated presses otherwise.
     /// </summary>
     public Action<bool>? KeyRepeat { get; set; }
 
@@ -80,6 +80,12 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// created; nothing receives the palette without one.
     /// </summary>
     public Action<IndexedPalette>? ScreenPalette { get; set; }
+
+    /// <summary>
+    /// <c>State::init</c>'s cursor: it takes the state's palette and colour and is drawn. The <see cref="ScreenCompositor"/>
+    /// sets it; without one there is no cursor.
+    /// </summary>
+    public Action<IndexedPalette, byte>? InitCursor { get; set; }
 
     /// <summary>
     /// State::setModPalette: the cursor takes a state's palette and is drawn again whenever the state sets one (its
@@ -117,8 +123,8 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
 /// The reference's <c>State</c> (State.cpp) for the screens built on the layer: the surfaces in Z order, which the
 /// screen adds as <c>State::add</c> does (the state's palette, the text resources, and an interface element's position,
 /// size, colours and border), the palette chosen by <c>setInterface</c> and the state palette calls, centring, the
-/// battlescape theme, and the actions handed to the surfaces from the top. Drawing the stack and the cursor's palette
-/// are the compositor's (S13).
+/// battlescape theme, and the actions handed to the surfaces from the top. Drawing the stack is the
+/// <see cref="ScreenCompositor"/>'s.
 /// </summary>
 public abstract class ScreenState
 {
@@ -169,14 +175,15 @@ public abstract class ScreenState
 
     /// <summary>
     /// State::init: the screen takes the state's palette (<see cref="ScreenContext.ScreenPalette"/>, also when another
-    /// state calls this directly), the cursor takes the state's colour and every window is invalidated. The cursor's and
-    /// the fps counter's palettes are S14's and branch 11's; the interface's sound and music and the windows' muting under
+    /// state calls this directly), the cursor its palette and colour (<see cref="ScreenContext.InitCursor"/>) and every window
+    /// is invalidated. The fps counter's palette is branch 11's; the interface's sound and music and the windows' muting under
     /// it are the audio branch's.
     /// </summary>
     public virtual void Init()
     {
         Context.ScreenPalette?.Invoke(Palette);
         Context.CursorColor = CursorColor;
+        Context.InitCursor?.Invoke(Palette, unchecked((byte)CursorColor));
         foreach (var surface in _surfaces)
         {
             if (surface is Window window) window.Invalidate();
@@ -234,36 +241,48 @@ public abstract class ScreenState
         RefuseLegacy();
         surface.SetPalette(Palette);
         InitText(surface);
-        if (surface is TextButton textButton) textButton.PressSound = () => Context.ButtonPressSound?.Invoke();
-        if (surface is ArrowButton arrowButton) arrowButton.Clock = () => Context.Clock();
-        if (surface is TextList textList)
-        {
-            // The reference's slowTick is global; the list's own buttons, never added, take the screen's clock here.
-            textList.Up.Clock = () => Context.Clock();
-            textList.Down.Clock = () => Context.Clock();
-            textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
-            textList.CursorPosition = CursorPosition;
-        }
-        HookInnerWidgets(surface);
+        HookWidgets(surface);
         _surfaces.Add(surface);
     }
 
     /// <summary>
-    /// The reference's press sound and slowTick are global; a combo box's and a slider's own buttons, never added, take
-    /// the screen's here, and the combo box's list the screen's scrollable-list check, as the reference hands it the state.
-    /// The slider's thumb is never handed actions, so its sound is for parity only.
+    /// The reference's press sound and slowTick are global and a widget finds its state by itself; here an added widget takes the
+    /// screen's, with the buttons and lists inside it, which are never added. The slider's thumb is never handed actions, so
+    /// its sound is for parity only.
     /// </summary>
-    private void HookInnerWidgets(Surface surface)
+    private void HookWidgets(Surface surface)
     {
-        if (surface is ComboBox comboBox)
+        switch (surface)
         {
-            comboBox.Button.PressSound = () => Context.ButtonPressSound?.Invoke();
-            comboBox.List.Up.Clock = () => Context.Clock();
-            comboBox.List.Down.Clock = () => Context.Clock();
-            comboBox.List.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
-            comboBox.List.CursorPosition = CursorPosition;
+            case TextButton button:
+                button.PressSound = PlayButtonPress;
+                break;
+            case ArrowButton arrow:
+                arrow.Clock = ReadClock;
+                break;
+            case TextList list:
+                HookList(list);
+                break;
+            case ComboBox comboBox:
+                comboBox.Button.PressSound = PlayButtonPress;
+                HookList(comboBox.List);
+                break;
+            case Slider slider:
+                slider.Button.PressSound = PlayButtonPress;
+                break;
         }
-        if (surface is Slider slider) slider.Button.PressSound = () => Context.ButtonPressSound?.Invoke();
+
+        void HookList(TextList list)
+        {
+            list.Up.Clock = ReadClock;
+            list.Down.Clock = ReadClock;
+            list.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
+            list.CursorPosition = CursorPosition;
+        }
+
+        void PlayButtonPress() => Context.ButtonPressSound?.Invoke();
+
+        long ReadClock() => Context.Clock();
     }
 
     /// <summary>
@@ -301,17 +320,7 @@ public abstract class ScreenState
             button.InitSurfaces();
         }
         InitText(surface);
-        if (surface is TextButton textButton) textButton.PressSound = () => Context.ButtonPressSound?.Invoke();
-        if (surface is ArrowButton arrowButton) arrowButton.Clock = () => Context.Clock();
-        if (surface is TextList textList)
-        {
-            // The reference's slowTick is global; the list's own buttons, never added, take the screen's clock here.
-            textList.Up.Clock = () => Context.Clock();
-            textList.Down.Clock = () => Context.Clock();
-            textList.HasOnlyOneScrollableTextList = HasOnlyOneScrollableTextList;
-            textList.CursorPosition = CursorPosition;
-        }
-        HookInnerWidgets(surface);
+        HookWidgets(surface);
         _surfaces.Add(surface);
     }
 
@@ -339,10 +348,17 @@ public abstract class ScreenState
         }
 
         if (battleDepth is { } depth)
-            SetStandardPalette(depth == 0 ? RuntimePalettes.Battlescape : $"{RuntimePalettes.Battlescape}_{depth}");
+            SetPaletteByDepth(depth);
         else
             SetStandardPalette(palette.Length == 0 ? GeoscapePalette : palette, backgroundBlock);
     }
+
+    /// <summary>
+    /// <c>SavedBattleGame::setPaletteByDepth</c>: <c>PAL_BATTLESCAPE</c> at depth 0, <c>PAL_BATTLESCAPE_&lt;depth&gt;</c> below
+    /// the surface.
+    /// </summary>
+    public void SetPaletteByDepth(int depth) =>
+        SetStandardPalette(depth == 0 ? RuntimePalettes.Battlescape : $"{RuntimePalettes.Battlescape}_{depth}");
 
     /// <summary>State::setStatePalette: replaces <paramref name="colors"/>.Length colours from <paramref name="first"/>.</summary>
     public void SetStatePalette(ReadOnlySpan<Rgba32> colors, int first)

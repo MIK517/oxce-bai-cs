@@ -69,6 +69,13 @@ public static class UnicodeText
         return builder.ToString();
     }
 
+    /// <summary>A string for one line of one colour: each line break a space and each colour flip gone (the port's, for a status line and the screens without the layer's <c>Text</c>).</summary>
+    public static string Flatten(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Replace('\n', ' ').Replace(SmallLine, ' ').Replace(ColorFlip.ToString(), "", StringComparison.Ordinal);
+    }
+
     private static int IndexOf(StringBuilder builder, string find, int start) =>
         start > builder.Length ? -1 : builder.ToString().IndexOf(find, start, StringComparison.Ordinal);
 

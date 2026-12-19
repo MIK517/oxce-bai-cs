@@ -12,9 +12,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | Project | Files | References |
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
-| [Oxce.App](#oxceapp) | 4 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
+| [Oxce.App](#oxceapp) | 6 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 18 | - |
-| [Oxce.Engine](#oxceengine) | 83 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 82 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 141 | Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 142 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -61,11 +61,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.App
 
-`src/Oxce.App` - 4 files. No public API; top-level types:
+`src/Oxce.App` - 6 files. No public API; top-level types:
 
 - `AppUserFolder` (internal class) [AppUserFolder.cs](../src/Oxce.App/AppUserFolder.cs) - The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.
+- `LocalCampaignSession` (internal record) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - The local player's side of a hosted campaign: the host session, the player's handle and what the clients read and command through it.
+- `CampaignComposition` (internal class) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - What the game and its unattended smoke run compose alike, so the smoke run proves the game's own wiring.
 - `CampaignSdlCommand` (internal class) [CampaignSdlCommand.cs](../src/Oxce.App/CampaignSdlCommand.cs)
-- `CampaignUiAssets` (internal record) [CampaignUiAssets.cs](../src/Oxce.App/CampaignUiAssets.cs)
+- `CampaignUiAssets` (internal record) [CampaignUiAssets.cs](../src/Oxce.App/CampaignUiAssets.cs) - What the 640x400 screens draw text with until their branches rebuild them on the layer (Phase 8 plan, "Hand-off"): the small font and the...
+- `HostPumpedLoopClient` (internal class) [HostPumpedLoopClient.cs](../src/Oxce.App/HostPumpedLoopClient.cs) - The host loop of a session (ADR 0037 rule 5): pumps the session's clock and dogfight timer once per frame, then ticks the client.
 
 ## Oxce.Core
 
@@ -132,14 +135,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 83 files.
+`src/Oxce.Engine` - 82 files.
 
 ### `Oxce.Engine`
 
 - `CampaignUiSession` (record) [CampaignLogisticsClient.cs](../src/Oxce.Engine/CampaignLogisticsClient.cs) - The queries and command target a campaign client operates.
 - `CampaignLogisticsClient` (class) [CampaignLogisticsClient.cs](../src/Oxce.Engine/CampaignLogisticsClient.cs) - Keyboard-operated indexed logistics UI; persistence is supplied by App.
 - `CampaignLogisticsScreen` (class) [CampaignLogisticsScreen.cs](../src/Oxce.Engine/CampaignLogisticsScreen.cs) - Paused logistics interaction.
-- `HostPumpedLoopClient` (class) [HostPumpedLoopClient.cs](../src/Oxce.Engine/HostPumpedLoopClient.cs) - The host loop of a session (ADR 0037 rule 5): pumps the session's clock and dogfight timer once per frame, then ticks the client.
 - `IGameHost` (interface) [IGameHost.cs](../src/Oxce.Engine/IGameHost.cs) - Owns the application loop without exposing a specific windowing backend.
 - `IIndexedLoopClient` (interface) [IIndexedLoopClient.cs](../src/Oxce.Engine/IIndexedLoopClient.cs) - Platform-neutral indexed-frame client driven by a window host.
 - `PortStrings` (class) [PortStrings.cs](../src/Oxce.Engine/PortStrings.cs) - The port's own strings (ADR 0049, Phase 8 branch 1 S7): the lines the port's interim screens show that the reference has no string for (i...
@@ -180,7 +182,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleReplayFrame` (record struct) [BattleReplay.cs](../src/Oxce.Engine/Battlescape/BattleReplay.cs) - One beat of a replayed action: the unit it concerns, where a unit that moved now stands (a step or a fall; null for the others) and the l...
 - `BattleReplay` (class) [BattleReplay.cs](../src/Oxce.Engine/Battlescape/BattleReplay.cs) - Turns the events of a command into the frames the battlescape replays: the walk's steps and the shots, hits, blasts, deaths and reactions...
 - `BattleScreenBase` (class) [BattleScreenBase.cs](../src/Oxce.Engine/Battlescape/BattleScreenBase.cs) - Frame, palette, revision and message handling the battle screens share.
-- `BattleSessionFeed` (class) [BattleSessionFeed.cs](../src/Oxce.Engine/Battlescape/BattleSessionFeed.cs) - The battle client's `ISessionClient`: it keeps the events the session delivers that no command of this client caused (another player's co...
+- `BattleSessionFeed` (class) [BattleSessionFeed.cs](../src/Oxce.Engine/Battlescape/BattleSessionFeed.cs) - The player's event stream for the battle client (`ISessionPort.TakeEvents`, ADR 0053), read at each `Take` as a remote client will: it ke...
 - `BattleEnvironmentLine` (record struct) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One environmental line of the next-turn screen: the faction it hurt, the message key and its colour (`NextTurnState`'s `_txtMessage2` and...
 - `BattleTurnNotice` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - What the next-turn screen (`NextTurnState`) shows when a side's turn starts.
 - `BattleTurnStep` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One beat of a turn change: the next-turn screen (null for none) and then the frames of the events that followed it.
@@ -240,7 +242,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Engine.Input`
 
 - `DesktopPlatform` (enum) [DesktopQuitShortcut.cs](../src/Oxce.Engine/Input/DesktopQuitShortcut.cs)
-- `DesktopQuitShortcut` (class) [DesktopQuitShortcut.cs](../src/Oxce.Engine/Input/DesktopQuitShortcut.cs)
+- `DesktopQuitShortcut` (class) [DesktopQuitShortcut.cs](../src/Oxce.Engine/Input/DesktopQuitShortcut.cs) - CrossPlatform::isQuitShortcut: the system's quit shortcut, which the reference turns into `SDL_QUIT` before any state sees the key.
 - `GameInputEventKind` (enum) [GameInputEvent.cs](../src/Oxce.Engine/Input/GameInputEvent.cs)
 - `InputKeyModifiers` (enum) [GameInputEvent.cs](../src/Oxce.Engine/Input/GameInputEvent.cs)
 - `GameInputEvent` (record struct) [GameInputEvent.cs](../src/Oxce.Engine/Input/GameInputEvent.cs)
@@ -258,7 +260,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Engine.Widgets`
 
 - `ArrowShape` (enum) [ArrowButton.cs](../src/Oxce.Engine/Widgets/ArrowButton.cs) - ArrowShape (ArrowButton.h).
-- `IArrowScrollList` (interface) [ArrowButton.cs](../src/Oxce.Engine/Widgets/ArrowButton.cs) - The list an arrow button scrolls (TextList's `scrollUp` and `scrollDown`; S11's TextList).
+- `IArrowScrollList` (interface) [ArrowButton.cs](../src/Oxce.Engine/Widgets/ArrowButton.cs) - The list an arrow button scrolls (`TextList`'s `scrollUp` and `scrollDown`).
 - `ArrowButton` (class) [ArrowButton.cs](../src/Oxce.Engine/Widgets/ArrowButton.cs) - The reference's `ArrowButton` (ArrowButton.cpp): an `ImageButton` drawing a bevel and an arrow, which scrolls its list every 50 ms while...
 - `Bar` (class) [Bar.cs](../src/Oxce.Engine/Widgets/Bar.cs) - The reference's `Bar` (Bar.cpp): a bordered bar as long as the maximum times the scale, filled to the value and the second value in their...
 - `InversionType` (enum) [BattlescapeButton.cs](../src/Oxce.Engine/Widgets/BattlescapeButton.cs) - InversionType (BattlescapeButton.h): when a button outside a group shows its pressed image.
@@ -1386,7 +1388,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeEventScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs)
 - `RuntimeImage` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - An 8-bit indexed image of the presentation projection: a surface of `Mod::_surfaces` or a frame of a set.
 - `RuntimeSurfaceSet` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - A surface set of `Mod::_sets`: its frames by runtime index, the game's first, then the mods'.
-- `RuntimeSurfaces` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - The surfaces and surface sets the screens read so far, built as the reference builds them: `Mod::loadVanillaResources`' surfaces (`GEODAT...
+- `RuntimeSurfaceCatalog` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - `Mod::_surfaces` as the screens read it so far, each surface built when it is first asked for (Mod::getSurface with the reference's defau...
+- `RuntimeSurfaces` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - The battlescape's surface names, and the globe's surface sets, `TEXTURE.DAT` and `GlobeMarkers`, built as `Mod::loadVanillaResources` and...
 - `RuntimeUfoStats` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - Craft-shaped statistics of a UFO, including the race bonus applied when a mission assigns its race.
 - `RuntimeUfoRule` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The world-simulation projection of a UFO rule.
 - `RuntimeTrajectoryWaypoint` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - One trajectory waypoint.
@@ -2091,7 +2094,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 141 files.
+`tests/Oxce.UnitTests` - 142 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2111,8 +2114,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>140 test classes</summary>
+<details><summary>141 test classes</summary>
 
+- `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
+- `HostPumpedLoopClientTests` ([HostPumpedLoopClientTests.cs](../tests/Oxce.UnitTests/App/HostPumpedLoopClientTests.cs))
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
 - `SessionDataContractTests` ([SessionDataContractTests.cs](../tests/Oxce.UnitTests/Architecture/SessionDataContractTests.cs))
@@ -2129,7 +2134,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GeoscapeScreensTests` ([GeoscapeScreensTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeScreensTests.cs))
 - `GlobeRendererTests` ([GlobeRendererTests.cs](../tests/Oxce.UnitTests/Engine/GlobeRendererTests.cs))
 - `GlobeViewTests` ([GlobeViewTests.cs](../tests/Oxce.UnitTests/Engine/GlobeViewTests.cs))
-- `HostPumpedLoopClientTests` ([HostPumpedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/HostPumpedLoopClientTests.cs))
 - `InputAudioTests` ([InputAudioTests.cs](../tests/Oxce.UnitTests/Engine/InputAudioTests.cs))
 - `LayerScreenClientTests` ([LayerScreenClientTests.cs](../tests/Oxce.UnitTests/Engine/LayerScreenClientTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))

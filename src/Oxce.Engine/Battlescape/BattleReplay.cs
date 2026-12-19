@@ -1,3 +1,4 @@
+using Oxce.Core.Text;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
@@ -18,7 +19,7 @@ public readonly record struct BattleReplayFrame(int UnitId, BattlePosition? Posi
     /// <summary>The frame's line is an infobox (<c>handlePanickingUnit</c>'s and <c>UnitDieBState</c>'s <c>InfoboxState</c>; an empty message is a short pause), which the battlescape opens on the layer and waits for.</summary>
     public bool Infobox { get; init; }
 
-    /// <summary>The infobox's message with the language's line breaks (<c>{NEWLINE}</c>), which <see cref="Text"/> shows on one line; empty for a frame without an infobox.</summary>
+    /// <summary>The infobox's message with the language's line breaks (<c>Language</c>'s <c>{NEWLINE}</c>), which <see cref="Text"/> shows on one line; empty for a frame without an infobox.</summary>
     public string InfoboxText { get; init; } = "";
 }
 
@@ -31,11 +32,14 @@ public static class BattleReplay
     /// <summary>The frames of the events, in order; events that are not part of a movement are skipped.</summary>
     /// <param name="events">The events, as the viewer sees them.</param>
     /// <param name="localize">The client's localizer; null keeps the keys.</param>
+    /// <param name="infobox">The layer's strings for the infoboxes, with the language's line breaks; null takes <paramref name="localize"/>'s.</param>
     /// <param name="hideUnseenPanics">The option <c>noAlienPanicMessages</c>: the panic of a unit the viewer does not see is a pause when it has a sound, else nothing.</param>
-    public static IReadOnlyList<BattleReplayFrame> From(IReadOnlyList<ICampaignEvent> events, Func<string, string>? localize = null, bool hideUnseenPanics = false)
+    public static IReadOnlyList<BattleReplayFrame> From(IReadOnlyList<ICampaignEvent> events, Func<string, string>? localize = null, bool hideUnseenPanics = false,
+        Func<string, string>? infobox = null)
     {
         ArgumentNullException.ThrowIfNull(events);
         localize ??= static key => key;
+        infobox ??= localize;
         var frames = new List<BattleReplayFrame>();
         string P(string key, params object?[] arguments) => PortStrings.Get(localize, key, arguments);
         foreach (var raised in events)
@@ -109,7 +113,7 @@ public static class BattleReplay
                     break;
                 case UnitPanicked panicked:
                     if (panicked.Seen || !hideUnseenPanics)
-                        frames.Add(Infobox(panicked.UnitId, UnitText(panicked.Berserk ? "STR_HAS_GONE_BERSERK" : "STR_HAS_PANICKED", panicked.UnitId, panicked.UnitType, panicked.Name, panicked.Gender, localize)) with { CenterOn = panicked.Position });
+                        frames.Add(Infobox(panicked.UnitId, UnitText(panicked.Berserk ? "STR_HAS_GONE_BERSERK" : "STR_HAS_PANICKED", panicked.UnitId, panicked.UnitType, panicked.Name, panicked.Gender, infobox)) with { CenterOn = panicked.Position });
                     else if (panicked.SoundPlayed) frames.Add(Infobox(-1, ""));
                     break;
                 case UnitCasualtyNoticed noticed:
@@ -119,7 +123,7 @@ public static class BattleReplay
                         BattleCasualtyNotice.Unconscious => "STR_HAS_BECOME_UNCONSCIOUS",
                         _ => "STR_HAS_BEEN_KILLED",
                     };
-                    frames.Add(Infobox(noticed.UnitId, UnitText(notice, noticed.UnitId, noticed.UnitType, noticed.Name, noticed.Gender, localize)) with { NeedsOk = noticed.Notice != BattleCasualtyNotice.Killed });
+                    frames.Add(Infobox(noticed.UnitId, UnitText(notice, noticed.UnitId, noticed.UnitType, noticed.Name, noticed.Gender, infobox)) with { NeedsOk = noticed.Notice != BattleCasualtyNotice.Killed });
                     break;
                 case UnitWalkEnded ended:
                     frames.Add(new(ended.UnitId, null, P("PORT_REPLAY_WALK_ENDS", ended.Stop, ended.Steps, ended.TimeUnitsSpent, ended.EnergySpent)));
@@ -129,7 +133,7 @@ public static class BattleReplay
     }
 
     private static BattleReplayFrame Infobox(int unitId, string text) =>
-        new(unitId, null, text.Replace("{NEWLINE}", " ", StringComparison.Ordinal)) { Infobox = true, InfoboxText = text.Replace("{NEWLINE}", "\n", StringComparison.Ordinal) };
+        new(unitId, null, UnicodeText.Flatten(text)) { Infobox = true, InfoboxText = text };
 
     /// <summary>
     /// The infobox of a unit (<c>handlePanickingUnit</c>, <c>UnitDieBState::think</c>): the string's form for its gender with its name at the <c>{0}</c>. A unit that is no soldier

@@ -3,7 +3,7 @@ namespace Oxce.Engine.Widgets;
 /// <summary>ArrowShape (ArrowButton.h).</summary>
 public enum ArrowShape { None, BigUp, BigDown, SmallUp, SmallDown, SmallLeft, SmallRight }
 
-/// <summary>The list an arrow button scrolls (TextList's <c>scrollUp</c> and <c>scrollDown</c>; S11's TextList).</summary>
+/// <summary>The list an arrow button scrolls (<see cref="TextList"/>'s <c>scrollUp</c> and <c>scrollDown</c>).</summary>
 public interface IArrowScrollList
 {
     void ScrollUp(bool toMax, bool scrollByWheel = false);

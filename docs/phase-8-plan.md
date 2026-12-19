@@ -2,7 +2,8 @@
 
 Plan date: 2026-12-13. Baseline: `main` at `573f8594` (the audit's housekeeping and correctness branch, PR #86).
 Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
-Status: planned. Branch 1 is next: [presentation foundation status](presentation-foundation-status.md).
+Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
+Branches 2 to 14 are planned.
 
 ## Goal and scope
 
@@ -120,7 +121,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | Refusals: the newborn wave born crashed, with a negative shield or speed | 6 |
 | Client codes: options | 2 |
 | Client codes: wounded indicators | 3 |
-| Client codes: unit stats, minimap, briefing again, alien inventory, reinforcement briefing | 4 |
+| Client codes: unit stats, minimap, briefing again, alien inventory (the reinforcement briefing came with branch 1's S16d) | 4 |
 | Client codes: the debriefing's Sell and Transfer, global containment | 9 |
 | Client codes: Ufopaedia (battle middle click, an event's Ufopaedia follow-up) | 10 |
 | Client codes: an event's cutscene | 11 |
@@ -168,6 +169,12 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | TD3 shared battle scenario builders | 3 |
 | UI8 event delivery edge cases | 3 |
 | Accessibility (implementation plan deliverable) | 12 |
+| The log warnings for a missing language key and a plural key read as singular (`Language::getString`), left out by branch 1's S6 and S7 | 2 (the user folder's log) |
+| `ScreenApp.KeyWarnings` written to the log; the window's icon and caption and `Options::save` at exit | 2 |
+| The options screen's language list (`RuntimeLanguage.GetList`, which has no caller yet and expects the file map's lower-case names) | 2 |
+| `BriefingState`'s music (`playMusic`), the interfaces' sound and music (`State::init`), the panic and berserk sounds | 5 |
+| `BriefingState`'s cutscene (`playCutscene`) | 11 |
+| `CampaignUiAssets`, the legacy screens' font and one-line strings, removed with the last of them (after branches 3, 7, 8 and 9) | 9 |
 
 ## Branch 1 — Presentation foundation
 
@@ -186,7 +193,7 @@ branch 11's), `src/Mod/RuleInterface.cpp`, `Mod.cpp` (fonts, palettes, interface
 | S2 | ADR 0053, the port: `ISessionPort` (execute, submit with a pending result, clock view, one event stream), `GetQuery` as an allow-list, the battle and logistics clients on it (no downcast to `SessionHandle`); the layering test extended to `Oxce.Mods` and `Oxce.Savegames` |
 | S3 | ADR 0053, the geoscape: a session client polling the revision, reading the clock view, never building its own session; the app composes the session; the last downcast to `SessionHandle` (`CampaignUiSession.Handle`, which S2 left for the geoscape's notices, pump and clock) removed, the notices and the pump moved to the port or the app's composition |
 | S4 | The presentation projection, part 1: interfaces (elements with position, size, colours, border) and palettes (game, custom, background), with per-family link registration (ST8) |
-| S5 | The presentation projection, part 2: fonts (big, small, the geoscape's, per language), window backgrounds, the cursor; the presentation keys of `Mod.cpp` read instead of deferred (ST5); `GeoscapeAssets` reading `PAL_GEOSCAPE` and its images from the projection, the layering test's `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries dropped |
+| S5 | The presentation projection, part 2: fonts (big, small, the geoscape's), window backgrounds, the cursor; the presentation keys of `Mod.cpp` read instead of deferred (ST5); `GeoscapeAssets` reading `PAL_GEOSCAPE` and its images from the projection, the layering test's `Oxce.Mods.Files` and `Oxce.Mods.Resources` entries dropped |
 | S6 | The language service: string lookup with the reference's fallback, the `{NEWLINE}`, `{SMALLLINE}` and `{ALT}` tokens, arguments, plurality per language (`LanguagePlurality`), the Unicode helpers `Text` needs; the language option |
 | S7 | The Engine's literal English strings (52 in nine files, `BattleReplay`'s 24 lines) moved to keys, port-only ones to a port-owned English table |
 | S8 | The surface tree in logical coordinates (`Surface`, `InteractiveSurface`: what the widgets use) and the screen base: `add` applying interface rules, centring, the battlescape theme, the state palettes |
@@ -201,7 +208,7 @@ branch 11's), `src/Mod/RuleInterface.cpp`, `Mod.cpp` (fonts, palettes, interface
 | S17 | Branch audit |
 
 Acceptance: the five screens open from a battle in the SDL app over the legacy battlescape with the mod's interface
-rules (a public fixture mod moves and recolours one of them, and the structural test sees it); every Engine screen
+rules (a public fixture mod moves and recolours one of them, the briefing, and the structural test sees it); every Engine screen
 reaches the host through `ISessionPort`; a day whose forecast passes its budget, also at a month's stage recheck, is
 played by promotion; the screen inventory's `--check` and the routine suite pass.
 
@@ -239,7 +246,7 @@ Reference: `InventoryState` and `Inventory`, `InventoryLoadState`, `InventorySav
 `CommendationState`, `CommendationLateState`, `NoExperienceState`, `ExperienceOverviewState`, `TurnDiaryState`,
 `SoldierArmorState` (`SA_BATTLESCAPE`). Gameplay: the inventory's five flows and global layouts, the open and close
 commands (BA5), the armor change with `initUnit`, `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`,
-`autoCombat`, `battleConfirmFireMode`, the reinforcement briefing; the hand-off rows owned by 4.
+`autoCombat`, `battleConfirmFireMode`; the hand-off rows owned by 4.
 
 ### Branch 5 — Game audio
 

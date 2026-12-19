@@ -335,7 +335,7 @@ finals is a Phase 8 deliverable (below).
 
 The [Phase 8 delivery plan](phase-8-plan.md) splits the phase into fourteen branches, sets its exit gate and records
 the audit's decisions as ADRs 0048–0053 (forecast budgets and promotion, the presentation layer, battle presentation,
-input and display, audio, the client session port). Branch 1 (presentation foundation) is next:
+input and display, audio, the client session port). Branch 1 (presentation foundation) is in its closing audit:
 [presentation foundation status](presentation-foundation-status.md).
 
 Deliverables:

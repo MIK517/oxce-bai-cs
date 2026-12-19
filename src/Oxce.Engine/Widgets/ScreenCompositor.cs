@@ -22,6 +22,7 @@ public sealed class ScreenCompositor
     private IndexedPalette? _remapFrom;
     private IndexedPalette? _remapTo;
     private bool _init;
+    private bool _mouseActive = true;
 
     /// <summary>The compositor becomes the context's screen, whose palette <see cref="ScreenState.Init"/> sets.</summary>
     public ScreenCompositor(ScreenContext context)
@@ -30,6 +31,12 @@ public sealed class ScreenCompositor
         _context.ScreenPalette = SetPalette;
         _context.Screens = this;
         _context.CursorPosition = () => (Cursor.X, Cursor.Y);
+        _context.InitCursor = (palette, color) =>
+        {
+            Cursor.SetPalette(palette);
+            Cursor.SetColor(color);
+            Cursor.Draw();
+        };
         _context.ModPalette = palette =>
         {
             Cursor.SetPalette(palette);
@@ -37,14 +44,24 @@ public sealed class ScreenCompositor
         };
     }
 
-    /// <summary>Game::getCursor: the game cursor, drawn over every frame unless the mouse is off.</summary>
+    /// <summary>
+    /// Game::getCursor: the game cursor, drawn over every frame while visible. A state that hides it alone
+    /// (<c>getCursor()->setVisible(false)</c>) still gets the mouse's events.
+    /// </summary>
     public Cursor Cursor { get; } = new();
 
-    /// <summary>Game::setMouseActive: without the mouse, its events are dropped (the app's) and the cursor hidden.</summary>
+    /// <summary>
+    /// Game::setMouseActive (<c>_mouseActive</c>, a flag apart from the cursor's visibility): without the mouse, its events are
+    /// dropped (by <see cref="ScreenApp"/>) and the cursor hidden; with it again, the cursor shows.
+    /// </summary>
     public bool MouseActive
     {
-        get => Cursor.Visible;
-        set => Cursor.SetVisible(value);
+        get => _mouseActive;
+        set
+        {
+            _mouseActive = value;
+            Cursor.SetVisible(value);
+        }
     }
 
     /// <summary>The states, bottom first.</summary>
@@ -95,7 +112,7 @@ public sealed class ScreenCompositor
     /// <summary>
     /// The start of Game::run's cycle: the popped states are deleted, newest first, each text edit released as its
     /// destructor does; then, after a change of the stack, the top state is initialised (its <see cref="ScreenState.Init"/>
-    /// makes its palette the screen's, and the cursor takes its palette and cursor colour) and its buttons unpressed. The
+    /// makes its palette the screen's and the cursor's, with its cursor colour) and its buttons unpressed. The
     /// mouse position the reference refreshes after that is the app's (<see cref="ScreenApp.BeginCycle"/>).
     /// </summary>
     public void BeginCycle()
@@ -114,10 +131,6 @@ public sealed class ScreenCompositor
         _init = true;
         var top = _states[^1];
         top.Init();
-        // State::init: the cursor takes the state's palette and cursor colour and is drawn.
-        Cursor.SetPalette(top.Palette);
-        Cursor.SetColor(unchecked((byte)_context.CursorColor));
-        Cursor.Draw();
         top.ResetAll();
     }
 
@@ -141,8 +154,8 @@ public sealed class ScreenCompositor
 
     /// <summary>
     /// Game::run's "ctrl-u": <c>Options::debugUi</c> (the context's <see cref="ScreenContext.Ui"/>, which every text reads
-    /// at draw time) flipped and written back to the options, and the top state's texts drawn again. The key, only in
-    /// debug mode (<c>Options::debug</c>), is bound with the debug keys by branch 11.
+    /// at draw time) flipped and written back to the options, and the top state's texts drawn again. <see cref="ScreenApp"/>
+    /// binds the key, only in debug mode (<c>Options::debug</c>).
     /// </summary>
     public void ToggleDebugUi()
     {
@@ -183,16 +196,13 @@ public sealed class ScreenCompositor
             _frame = new IndexedSurface(_context.BaseWidth, _context.BaseHeight);
             return _frame;
         }
-        var first = _states.Count - 1;
-        while (first > 0 && !IsFullScreen(_states[first])) first--;
-        first = Math.Max(first, 0);
+        var first = FirstDrawn();
         if (_states.Count != 0 && _states[first] is LegacyScreenState legacy)
         {
             _frame = DrawLegacyFrame(legacy, first);
         }
         else
         {
-            LegacyFrame = false;
             _frame = Reuse(_frame, _context.BaseWidth, _context.BaseHeight);
             for (var index = first; index < _states.Count; index++) _states[index].Blit(_frame);
             Cursor.Blit(_frame);
@@ -201,12 +211,24 @@ public sealed class ScreenCompositor
         return _frame;
     }
 
-    /// <summary>Whether the last <see cref="Draw"/> built a 640x400 legacy frame.</summary>
-    public bool LegacyFrame { get; private set; }
+    /// <summary>
+    /// Whether the stack's frame is the 640x400 legacy one, which the pointer is mapped through. It is read from the stack
+    /// rather than the last <see cref="Draw"/>: after a stack change the new top is handed the mouse's position and the kept
+    /// events before any frame is drawn.
+    /// </summary>
+    public bool LegacyFrame => _states.Count != 0 && _states[FirstDrawn()] is LegacyScreenState;
+
+    // Game::run's blit loop: the topmost full screen, or the bottom state when none is.
+    private int FirstDrawn()
+    {
+        var first = Math.Max(_states.Count - 1, 0);
+        while (first > 0 && !IsFullScreen(_states[first])) first--;
+        return first;
+    }
 
     /// <summary>
     /// Where the doubled logical states sit in a legacy frame: ((640 - 2 x base width) / 2, (400 - 2 x base height) / 2),
-    /// which S14's mouse subtracts before halving.
+    /// which the pointer's mapping (<see cref="ScreenApp.ToLogical"/>) subtracts before halving.
     /// </summary>
     public (int X, int Y) LegacyOffset => (
         (LegacyScreenState.FrameWidth - 2 * _context.BaseWidth) / 2,
@@ -255,7 +277,6 @@ public sealed class ScreenCompositor
 
     private IndexedSurface DrawLegacyFrame(LegacyScreenState legacy, int first)
     {
-        LegacyFrame = true;
         const int width = LegacyScreenState.FrameWidth;
         const int height = LegacyScreenState.FrameHeight;
         _legacy = Reuse(_legacy, width, height);
