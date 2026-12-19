@@ -287,7 +287,7 @@ public sealed class GameSessionTests : IDisposable
         var app = _content.CreateApp(() => _now, new DiagnosticCollector());
         app.HandleInput(Key('g', InputKeyModifiers.LeftControl));
         app.WindowSized(800, 500);
-        GameContent.SaveOptions(app, store, _log);
+        GameContent.SaveOptions(app.Options, store, _log);
         var saved = store.Read();
         Assert.Equal((true, "en-US"), (saved.Options.GetBool("captureMouse"), saved.Options.GetString("language")));
         Assert.Equal(app.Options.GetInt("displayWidth"), saved.Options.GetInt("displayWidth"));
@@ -297,7 +297,7 @@ public sealed class GameSessionTests : IDisposable
         _log.Open(Path.Combine(_root, GameLog.FileName), GameLog.MinimumLevel(false));
         var blocked = Path.Combine(_root, "blocked.cfg");
         Directory.CreateDirectory(blocked);
-        GameContent.SaveOptions(app, new FileUserOptionsStore(blocked), _log);
+        GameContent.SaveOptions(app.Options, new FileUserOptionsStore(blocked), _log);
         _log.Dispose();
         Assert.Contains("Failed to save the options", File.ReadAllText(Path.Combine(_root, GameLog.FileName)), StringComparison.Ordinal);
     }

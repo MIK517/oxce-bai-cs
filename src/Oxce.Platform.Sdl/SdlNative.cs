@@ -14,6 +14,10 @@ internal static partial class SdlNative
     internal const ulong WindowHighPixelDensity = 0x0000000000002000;
     internal const int WindowPositionCentered = 0x2FFF0000;
     internal const int WindowPositionUndefined = 0x1FFF0000;
+
+    /// <summary>SDL_FLASH_BRIEFLY.</summary>
+    internal const int FlashBriefly = 1;
+
     internal const uint PixelFormatRgba32LittleEndian = 0x16762004;
     internal const uint PixelFormatRgba32BigEndian = 0x16462004;
     internal const uint EventQuit = 0x100;
@@ -137,6 +141,10 @@ internal static partial class SdlNative
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_HideCursor();
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_FlashWindow(IntPtr window, int operation);
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]

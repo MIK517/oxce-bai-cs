@@ -42,6 +42,9 @@ public sealed class SdlScreenHost : IGameHost
     /// <summary>Whether the game asked to quit (Game::quit), read at the start of each cycle.</summary>
     public Func<bool>? ExitRequested { get; init; }
 
+    /// <summary>Called once the window is open and its size is the display's, before the first cycle: a state that takes a base resolution is opened here.</summary>
+    public Action? WindowOpened { get; init; }
+
     /// <summary>What the last <see cref="Run"/> did; null before one ended by itself.</summary>
     public SdlRunDiagnostics? LastRunDiagnostics { get; private set; }
 
@@ -62,6 +65,8 @@ public sealed class SdlScreenHost : IGameHost
             SetIcon(window);
             // SDL knows the window's size before it queues the event of a change, so an event of another size is an old one.
             _app.WindowSize = () => WindowSize(window);
+            // CrossPlatform::flashWindow does nothing outside Windows; a system that cannot flash is no fault.
+            _app.Context.FlashWindow = OperatingSystem.IsWindows() ? () => SdlNative.SDL_FlashWindow(handle, SdlNative.FlashBriefly) : null;
             Apply(window, CreationSteps(mode), mode);
             SyncWindowSize(window);
             Require(SdlNative.SDL_StartTextInput(handle), "SDL_StartTextInput");
@@ -76,6 +81,7 @@ public sealed class SdlScreenHost : IGameHost
             var texture = new FrameTexture();
             try
             {
+                WindowOpened?.Invoke();
                 RunLoop(window, renderer, texture, cancellationToken);
                 LastRunDiagnostics = new SdlRunDiagnostics(SdlRuntimeInfo.Version, driver, rendererName, _app.Steps - steps, _presented, _undrawn,
                     _presentation, _longestPresentation, _upload, _longestUpload);
@@ -90,6 +96,7 @@ public sealed class SdlScreenHost : IGameHost
         finally
         {
             _app.WindowSize = null;
+            _app.Context.FlashWindow = null;
             SdlNative.SDL_QuitSubSystem(SdlNative.InitVideo);
         }
     }

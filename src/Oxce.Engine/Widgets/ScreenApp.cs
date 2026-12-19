@@ -50,7 +50,8 @@ public sealed partial class ScreenApp
     /// <summary>SDLK_RETURN, the same in SDL 1.2 and SDL3.</summary>
     public const uint ReturnKey = 0x0000000d;
 
-    private readonly Func<UserOptions, RuntimeLanguage> _loadLanguage;
+    // Absent until the content is loaded.
+    private Func<UserOptions, RuntimeLanguage>? _loadLanguage;
     private readonly IDiagnosticSink _diagnostics;
 
     // The windowed size (displayWidth and displayHeight), kept while the window is fullscreen: ADR 0051's desktop
@@ -79,10 +80,24 @@ public sealed partial class ScreenApp
     /// <param name="loadLanguage">Game::loadLanguages for the given options.</param>
     /// <param name="diagnostics">Told of each key option without an SDL3 key once.</param>
     public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, Func<UserOptions, RuntimeLanguage> loadLanguage, IDiagnosticSink? diagnostics = null)
+        : this(options, ticks, diagnostics, content, loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage)))
+    {
+    }
+
+    /// <summary>The application before its content is loaded (ADR 0054): without rules and without a language, until <see cref="SetContent"/>.</summary>
+    /// <param name="options">The user options.</param>
+    /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
+    /// <param name="diagnostics">Told of each key option without an SDL3 key once.</param>
+    public ScreenApp(UserOptions options, Func<uint> ticks, IDiagnosticSink? diagnostics = null)
+        : this(options, ticks, diagnostics, RuntimePresentationContent.Empty, loadLanguage: null)
+    {
+    }
+
+    private ScreenApp(UserOptions options, Func<uint> ticks, IDiagnosticSink? diagnostics, RuntimePresentationContent content, Func<UserOptions, RuntimeLanguage>? loadLanguage)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(options);
-        _loadLanguage = loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage));
+        _loadLanguage = loadLanguage;
         _diagnostics = diagnostics ?? NullDiagnosticSink.Instance;
         _ticks = ticks ?? throw new ArgumentNullException(nameof(ticks));
         Clock = new SlowTickClock(ticks);
@@ -122,9 +137,24 @@ public sealed partial class ScreenApp
         Options = options;
         Context.Ui.Apply(options);
         ApplyInputOptions(options);
-        var language = _loadLanguage(options);
-        Context.Language = language;
-        Options = Options.With("language", language.Id);
+        Context.Language = _loadLanguage?.Invoke(options);
+        if (Context.Language is { } language) Options = Options.With("language", language.Id);
+    }
+
+    /// <summary>The loaded content, its options and its language become the application's, on the loop's thread (ADR 0054); <see cref="ApplyOptions"/> has the refusals.</summary>
+    public void SetContent(RuntimePresentationContent content, UserOptions options, Func<UserOptions, RuntimeLanguage> loadLanguage)
+    {
+        Context.Content = content ?? throw new ArgumentNullException(nameof(content));
+        _loadLanguage = loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage));
+        ApplyOptions(options);
+    }
+
+    /// <summary>Before a restart: the rules and the language are gone until the next <see cref="SetContent"/>.</summary>
+    public void DropContent()
+    {
+        Context.Content = RuntimePresentationContent.Empty;
+        Context.Language = null;
+        _loadLanguage = null;
     }
 
     /// <summary>

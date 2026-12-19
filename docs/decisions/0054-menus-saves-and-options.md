@@ -44,7 +44,8 @@ by the geoscape. `--campaign-sdl` and its smoke run stay as developer commands o
 - *`Options::save` at the exit* follows a normal end only, not a crash. It writes the loaded options with the changes made in the
   game, the mods' recommended and fixed values among them, as in the reference.
 - *The window.* The icon is the layered files' `openxcom.png` on every system, where the reference uses its executable's own icon
-  on Windows; the port's executable has none. Without the file the system's icon stays. The caption is the port's name and
+  on Windows; the port's executable has none. The game's own launch opens the window before the content is loaded, so it takes
+  the data folder's `common/openxcom.png` and no mod's. Without the file the system's icon stays. The caption is the port's name and
   version.
 
 **The start screen needs no content.** `StartState` draws with a font and a palette of its own, loads the content on a
@@ -56,6 +57,25 @@ lines follow (`StartState::think`): `ERROR:` with the message, the log's path an
 installation. The reference's text (a DOS imitation) is ported with its terminal font (`Font::loadTerminal`,
 `DosFont.h`): it is part of the reference's GPL source, not a game asset, so the port embeds it and names it in
 `NOTICE.md`.
+
+**The start screen and the main menu** (settled by S4).
+
+- *As the reference.* The lines, their order and their times (a tick of 150 ms), `oxceStartUpTextMode`, the terminal at the
+  window's size, the failure's text, the flash of the window (on Windows only), the main menu's check of the data folders with
+  its hardcoded colour, `-load` and `-continue` once. A content that fails to load leaves the player with the message and a key
+  that quits, with exit code 0. The resources the main menu draws with are read on the worker, as the reference loads all of
+  them there, so a missing one is a failure of the load and not of the menu.
+- *The loader's stage.* Below "Loading ..." one line names what the worker does and is replaced by the next. The reference
+  shows nothing there. `oxceStartUpTextMode` 2 hides it with the rest.
+- *The message of a rules error* is the first error's own with its file and line; the log has all of them.
+- *The program's name* is the port's, on the terminal and in the title. "SoundBlaster" is printed whatever the sound does until
+  the audio branch can tell that no device opened (`Options::mute`).
+- *The data folders' check* covers a `dont-touch.me` that is no YAML too, with the message of a missing one; nothing in the
+  reference's menu catches the parser's own exception.
+- *A window closed during the load* ends the game at once: the worker is cancelled and waited for, where the reference kills
+  its thread. The options are saved as at any other exit.
+- *The intro* after a change of master is logged as not supported and not shown as a message, since the menu is what follows
+  it.
 
 **Menu screens ask services, not files.** The Engine defines the interfaces the menu screens use and the records they
 show; the app implements them: the saves (list, load, save, rename, delete), the new campaign, the options, the mods,

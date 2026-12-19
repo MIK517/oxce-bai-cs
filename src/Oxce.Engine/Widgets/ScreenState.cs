@@ -15,7 +15,8 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     public const int OriginalWidth = 320;
     public const int OriginalHeight = 200;
 
-    public RuntimePresentationContent Content { get; } = content ?? throw new ArgumentNullException(nameof(content));
+    /// <summary>The loaded content. <see cref="ScreenApp.SetContent"/> sets it once the start screen's load is done; before, it is empty.</summary>
+    public RuntimePresentationContent Content { get; internal set; } = content ?? throw new ArgumentNullException(nameof(content));
 
     public RuntimeLanguage? Language { get; set; } = language;
 
@@ -61,6 +62,9 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// sets it.
     /// </summary>
     public Action? ButtonPressSound { get; set; }
+
+    /// <summary>CrossPlatform::flashWindow: asks for the player's attention when the load is over. The host sets it.</summary>
+    public Action? FlashWindow { get; set; }
 
     /// <summary>
     /// <c>Options::keyboardMode</c>: <see langword="true"/> for <c>KEYBOARD_ON</c> (the default; a text edit types at its
@@ -391,16 +395,27 @@ public abstract class ScreenState
             "PAL_GRAPHS" => constants.GraphsCursor,
             _ => constants.BattlescapeCursor,
         };
-        if (backgroundBlock != -1)
-        {
-            var offset = unchecked((byte)(unchecked((byte)backgroundBlock) * 16));
-            var colors = Context.Content.GetPalette(RuntimePalettes.BackgroundPalettes).Colors;
-            if (offset + BackgroundPaletteColors > colors.Length)
-                throw new InvalidOperationException(
-                    $"Background palette block {backgroundBlock} is outside '{RuntimePalettes.BackgroundPalettes}' of {colors.Length} colours.");
-            SetStatePalette(colors.AsSpan(offset, BackgroundPaletteColors), BackgroundPalettePosition);
-        }
+        if (backgroundBlock != -1) SetBackgroundPalette(backgroundBlock);
         Context.ModPalette?.Invoke(Palette);
+    }
+
+    /// <summary>State::setStatePalette with a whole palette: another state's, as a message takes it from the state below.</summary>
+    public void SetStatePalette(IndexedPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        for (var index = 0; index < IndexedPalette.ColorCount; index++) _palette[index] = palette[(byte)index];
+        _paletteView = null;
+    }
+
+    /// <summary>A block of <c>BACKPALS.DAT</c> over colours 224 to 239, as <see cref="SetStandardPalette"/> describes it.</summary>
+    protected void SetBackgroundPalette(int block)
+    {
+        var offset = unchecked((byte)(unchecked((byte)block) * 16));
+        var colors = Context.Content.GetPalette(RuntimePalettes.BackgroundPalettes).Colors;
+        if (offset + BackgroundPaletteColors > colors.Length)
+            throw new InvalidOperationException(
+                $"Background palette block {block} is outside '{RuntimePalettes.BackgroundPalettes}' of {colors.Length} colours.");
+        SetStatePalette(colors.AsSpan(offset, BackgroundPaletteColors), BackgroundPalettePosition);
     }
 
     /// <summary>State::setCustomPalette: all 256 colours and the cursor colour.</summary>

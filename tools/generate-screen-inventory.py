@@ -85,9 +85,12 @@ PORTED = {
     'AbortMissionState': ('AbortMissionState', 'BattleMessageStateTests'),
     'BriefingState': ('BriefingState', 'BattleTurnStateTests'),
     'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),
+    'ErrorMessageState': ('ErrorMessageState', 'ErrorMessageStateTests'),
     'InfoboxOKState': ('InfoboxOKState', 'BattleMessageStateTests'),
     'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
+    'MainMenuState': ('MainMenuState', 'MainMenuStateTests'),
     'NextTurnState': ('NextTurnState', 'BattleTurnStateTests'),
+    'StartState': ('StartState', 'StartStateTests'),
 }
 
 # States that are not screens of their own: the ADR that decides it and the reason.

@@ -77,6 +77,19 @@ callback lifecycle check:
     -SdlDirectory <path-to-SDL3-x64-directory>
 ```
 
+## The game
+
+Without a command the app starts the game itself and opens its main menu; its buttons say which screens are still missing
+([status](docs/menus-saves-options-status.md)). `-data` names the folder with `standard` and `common` (and the original
+games' `UFO` and `TFTD`), `-master` the game at the first start:
+
+```powershell
+dotnet run --project src\Oxce.App --configuration Release -- -data artifacts\private-install -master xcom1
+```
+
+`-help` lists the other options. `--sdl-menu-smoke` before them runs the same start unattended and ends once the main menu is
+open. A failed start shows its reason on the screen and in `openxcom.log` in the user folder.
+
 ## Campaign view
 
 The campaign runs through the indexed SDL client (geoscape, bases, logistics, interception and the
@@ -90,8 +103,7 @@ dotnet run --project src\Oxce.App --configuration Release -- `
 Replace `xcom1` and `-` with a master and add-on ID for a modded campaign. The last argument is the save
 path (`-` runs without saving); append `--load` to load that save at the start. Put `--user-folder=<path>`
 before `--campaign-sdl` to choose the user folder that holds `options.cfg`
-([ADR 0046](docs/decisions/0046-user-options.md)); each launch starts `openxcom.log` anew there. `-help`
-lists the options of the game itself, which opens once its start screen is ported. Malformed mod input is rejected by default; put
+([ADR 0046](docs/decisions/0046-user-options.md)); each launch starts `openxcom.log` anew there. Malformed mod input is rejected by default; put
 `--input-mode=compatibility` before `--campaign-sdl` to accept it the way OXCE does
 ([ADR 0026](docs/decisions/0026-input-validation-modes.md)). Warnings, for example about legacy-encoded
 (non-UTF-8) mod files, are printed to stderr. The screens' controls and current boundaries are in the

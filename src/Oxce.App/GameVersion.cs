@@ -8,6 +8,9 @@ internal static class GameVersion
     /// <summary><c>OPENXCOM_VERSION_ENGINE</c> and <c>OPENXCOM_VERSION_NUMBER</c>, which a mod's required engine is compared with.</summary>
     public static ModEngineIdentity Engine { get; } = new("Extended", "8.6.1.0");
 
+    /// <summary><c>MIN_REQUIRED_RULESET_VERSION_NUMBER</c>: the oldest <c>standard</c> and <c>common</c> folders the main menu accepts.</summary>
+    public const string RequiredData = "8.6.0.0";
+
     private static readonly string Build = typeof(GameVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
 
     public static string Display { get; } = $"OXCE .NET {Build} (OpenXcom Extended 8.6.1.0)";

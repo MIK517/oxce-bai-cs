@@ -12,9 +12,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | Project | Files | References |
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
-| [Oxce.App](#oxceapp) | 11 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
+| [Oxce.App](#oxceapp) | 12 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 19 | - |
-| [Oxce.Engine](#oxceengine) | 82 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 86 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 148 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 152 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -61,13 +61,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.App
 
-`src/Oxce.App` - 11 files. No public API; top-level types:
+`src/Oxce.App` - 12 files. No public API; top-level types:
 
 - `AppUserFolder` (internal class) [AppUserFolder.cs](../src/Oxce.App/AppUserFolder.cs) - The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.
 - `LocalCampaignSession` (internal record) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - The local player's side of a hosted campaign: the host session, the player's handle and what the clients read and command through it.
 - `CampaignComposition` (internal class) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - What the game and its unattended smoke run compose alike, so the smoke run proves the game's own wiring.
 - `CampaignSdlCommand` (internal class) [CampaignSdlCommand.cs](../src/Oxce.App/CampaignSdlCommand.cs)
 - `CampaignUiAssets` (internal record) [CampaignUiAssets.cs](../src/Oxce.App/CampaignUiAssets.cs) - What the 640x400 screens draw text with until their branches rebuild them on the layer (Phase 8 plan, "Hand-off"): the small font and the...
+- `GameApplication` (internal class) [GameApplication.cs](../src/Oxce.App/GameApplication.cs) - The running game (ADR 0054): one application stack for the whole process, opened with the start screen over no content, its content loade...
+- `GameCommand` (internal class) [GameApplication.cs](../src/Oxce.App/GameApplication.cs) - The launch of the game itself, without a developer command.
 - `GameArguments` (internal record) [GameCommandLine.cs](../src/Oxce.App/GameCommandLine.cs) - What the game's command line asks for (`Options::loadArgs`); an argument given twice counts at its last place.
 - `GameCommandLine` (internal class) [GameCommandLine.cs](../src/Oxce.App/GameCommandLine.cs) - The reference's command line (`Options.cpp:711-854`); the port's own commands are `Program`'s.
 - `GameContent` (internal record) [GameContent.cs](../src/Oxce.App/GameContent.cs) - The loaded game without a campaign: what stays while campaigns are opened and closed, until a restart loads other mods.
@@ -144,7 +146,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 82 files.
+`src/Oxce.Engine` - 86 files.
 
 ### `Oxce.Engine`
 
@@ -258,6 +260,18 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MappedPointerPosition` (record struct) [InputCoordinateMapper.cs](../src/Oxce.Engine/Input/InputCoordinateMapper.cs)
 - `InputCoordinateMapper` (class) [InputCoordinateMapper.cs](../src/Oxce.Engine/Input/InputCoordinateMapper.cs)
 - `LegacyKeyCodes` (class) [LegacyKeyCodes.cs](../src/Oxce.Engine/Input/LegacyKeyCodes.cs) - ADR 0051's fixed table between the reference's SDL 1.2 key codes (`SDLKey`, as `options.cfg` stores the key options) and SDL3's key codes...
+
+### `Oxce.Engine.Menus`
+
+- `ErrorMessageState` (class) [ErrorMessageState.cs](../src/Oxce.Engine/Menus/ErrorMessageState.cs) - `ErrorMessageState`: a message over the screen that opened it, in that screen's palette, closed by OK.
+- `MainMenuView` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - What the main menu shows of the loaded game.
+- `IGameApplication` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The application itself as the menu screens ask it (ADR 0054); the app implements it.
+- `GameLoadPhase` (enum) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - StartState's `LoadingPhase`.
+- `IGameLoad` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The load of the game's content on a worker, as the start screen follows it.
+- `GoToMainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `GoToMainMenuState`: takes the geoscape's base resolution and opens the main menu in its place.
+- `MainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `MainMenuState`.
+- `StartScreenText` (record) [StartState.cs](../src/Oxce.Engine/Menus/StartState.cs) - What the start screen prints, which the app knows.
+- `StartState` (class) [StartState.cs](../src/Oxce.Engine/Menus/StartState.cs) - `StartState`: the terminal shown while a worker loads the content, with a font and two colours of its own, since nothing is loaded yet (A...
 
 ### `Oxce.Engine.Timing`
 
@@ -2107,7 +2121,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 148 files.
+`tests/Oxce.UnitTests` - 152 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2127,10 +2141,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>147 test classes</summary>
+<details><summary>151 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
+- `GameApplicationTests` ([GameApplicationTests.cs](../tests/Oxce.UnitTests/App/GameApplicationTests.cs))
 - `GameLogTests` ([GameLogTests.cs](../tests/Oxce.UnitTests/App/GameLogTests.cs))
 - `GameSessionTests` ([GameSessionTests.cs](../tests/Oxce.UnitTests/App/GameSessionTests.cs))
 - `GameStartTests` ([GameStartTests.cs](../tests/Oxce.UnitTests/App/GameStartTests.cs))
@@ -2144,6 +2159,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleMessageStateTests` ([BattleMessageStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleMessageStateTests.cs))
 - `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))
 - `CampaignLogisticsClientTests` ([CampaignLogisticsClientTests.cs](../tests/Oxce.UnitTests/Engine/CampaignLogisticsClientTests.cs))
+- `ErrorMessageStateTests` ([ErrorMessageStateTests.cs](../tests/Oxce.UnitTests/Engine/ErrorMessageStateTests.cs))
 - `FixedStepSchedulerTests` ([FixedStepSchedulerTests.cs](../tests/Oxce.UnitTests/Engine/FixedStepSchedulerTests.cs))
 - `GeoscapeAssetsTests` ([GeoscapeAssetsTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeAssetsTests.cs))
 - `GeoscapeClientTests` ([GeoscapeClientTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeClientTests.cs))
@@ -2154,6 +2170,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InputAudioTests` ([InputAudioTests.cs](../tests/Oxce.UnitTests/Engine/InputAudioTests.cs))
 - `LayerScreenClientTests` ([LayerScreenClientTests.cs](../tests/Oxce.UnitTests/Engine/LayerScreenClientTests.cs))
 - `LegacyLoopStateTests` ([LegacyLoopStateTests.cs](../tests/Oxce.UnitTests/Engine/LegacyLoopStateTests.cs))
+- `MainMenuStateTests` ([MainMenuStateTests.cs](../tests/Oxce.UnitTests/Engine/MainMenuStateTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
 - `PortStringsTests` ([PortStringsTests.cs](../tests/Oxce.UnitTests/Engine/PortStringsTests.cs))
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
@@ -2164,6 +2181,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScreenNavigatorTests` ([ScreenNavigatorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenNavigatorTests.cs))
 - `ScreenStateTests` ([ScreenStateTests.cs](../tests/Oxce.UnitTests/Engine/ScreenStateTests.cs))
 - `ScriptedLoopClientTests` ([ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs))
+- `StartStateTests` ([StartStateTests.cs](../tests/Oxce.UnitTests/Engine/StartStateTests.cs))
 - `WidgetButtonsTests` ([WidgetButtonsTests.cs](../tests/Oxce.UnitTests/Engine/WidgetButtonsTests.cs))
 - `WidgetComboBoxTests` ([WidgetComboBoxTests.cs](../tests/Oxce.UnitTests/Engine/WidgetComboBoxTests.cs))
 - `WidgetTextEditTests` ([WidgetTextEditTests.cs](../tests/Oxce.UnitTests/Engine/WidgetTextEditTests.cs))
@@ -2488,6 +2506,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `UserFolderResolverTests.FakeFileSystem` (private class) [UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs)
 - `LegacyLoopStateTests.Recorder` (private class) [LegacyLoopStateTests.cs](../tests/Oxce.UnitTests/Engine/LegacyLoopStateTests.cs)
 - `ScriptedLoopClientTests.Recorder` (private class) [ScriptedLoopClientTests.cs](../tests/Oxce.UnitTests/Engine/ScriptedLoopClientTests.cs)
+- `StartStateTests.FakeLoad` (private class) [StartStateTests.cs](../tests/Oxce.UnitTests/Engine/StartStateTests.cs)
 - `CampaignSessionRunTests.Recorder` (private class) [CampaignSessionRunTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionRunTests.cs)
 - `CampaignSessionTests.Recorder` (private class) [CampaignSessionTests.cs](../tests/Oxce.UnitTests/Gameplay/CampaignSessionTests.cs)
 - `ContentSnapshotTests.TemporaryArchiveMod` (private class) [ContentSnapshotTests.cs](../tests/Oxce.UnitTests/Mods/ContentSnapshotTests.cs)

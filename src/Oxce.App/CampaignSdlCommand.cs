@@ -18,17 +18,6 @@ using Oxce.Platform.Sdl;
 
 internal static class CampaignSdlCommand
 {
-    /// <summary>
-    /// Mod::loadAll's pass over the user's options (Game::run, Game.cpp:508): the loaded mods' recommended options once, then their fixed ones, each saved to the options file in the
-    /// user folder. What it returns is what a new campaign and every battle read (ADR 0046).
-    /// </summary>
-    private static UserOptions ApplyUserOptions(Oxce.Mods.Rulesets.Content.RuntimeContent content, UserFolderChoice userFolder)
-    {
-        var path = userFolder.OptionsFilePath;
-        var campaign = content.RuntimeRules.Campaign;
-        return ModUserOptions.Apply(new FileUserOptionsStore(path), campaign.RecommendedUserOptions, campaign.FixedUserOptions);
-    }
-
     /// <summary>The log of a developer command: the game's file and lines, with the levels of the saved options; the command prints its warnings itself.</summary>
     private static GameLog OpenLog(UserFolderChoice userFolder, string installationRoot)
     {
@@ -68,18 +57,9 @@ internal static class CampaignSdlCommand
 
         var diagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
-        var (content, files) = (loaded.Content!, loaded.VirtualFiles!);
-        var warnings = CampaignComposition.CreateLanguageWarnings(log.Diagnostics);
-        var (assets, options) = CampaignComposition.LoadAssets(files, content.Presentation, ApplyUserOptions(content, userFolder),
-            CultureInfo.CurrentCulture.Name, diagnostics, warnings);
+        var content = GameContent.Create(loaded, request, new FileUserOptionsStore(userFolder.OptionsFilePath), diagnostics, log);
         PrintWarnings(diagnostics, log);
-        return new GameContent(content, assets, options, request.MasterId, request.ActiveMods)
-        {
-            VersionDisplay = loaded.MasterVersionDisplay,
-            BattleFiles = new VirtualBattleTerrainFiles(files),
-            LanguageWarnings = warnings,
-            Icon = GameContent.ReadIcon(files),
-        };
+        return content;
     }
 
     /// <summary>The application over the content; a key this port cannot bind is logged by it and printed here. Null when the options ask for what is not ported.</summary>
@@ -101,10 +81,11 @@ internal static class CampaignSdlCommand
 
     internal static SdlWindowOptions WindowOptions(GameContent content) => new(GameVersion.Title) { Icon = content.Icon };
 
-    /// <summary>The game's window over the application until it quits or its stack is empty.</summary>
-    private static SdlScreenHost CreateHost(ScreenApp app, GameContent content, TimeSpan? maximumRunTime = null) =>
+    /// <summary>The game's window over the application until it quits or its stack is empty; the geoscape is shown once the window's size is known.</summary>
+    private static SdlScreenHost CreateHost(ScreenApp app, GameContent content, Action opened, TimeSpan? maximumRunTime = null) =>
         new(app, WindowOptions(content) with { MaximumRunTime = maximumRunTime })
         {
+            WindowOpened = opened,
             ExitRequested = () => app.Compositor.States.Count == 0,
         };
 
@@ -154,7 +135,6 @@ internal static class CampaignSdlCommand
         }
 
         using var open = session;
-        session.Show(app);
         Console.WriteLine("Geoscape: 1-6 speed, arrows rotate, +/- zoom, wheel zoom, right click centre, middle drag scroll,");
         Console.WriteLine("Tab detail, R radar, ./, select target, Enter target info, B bases, I intercept, F funding, N new base, F5/F9 save/load, Esc quit");
         Console.WriteLine("(while the starting base's site is chosen, close the window to quit).");
@@ -163,7 +143,7 @@ internal static class CampaignSdlCommand
         Console.WriteLine("Bases: a new game starts by clicking the starting base's site; N (or N in the base screens) builds");
         Console.WriteLine("a new base: click a site, confirm the cost, type a name and press Enter.");
         Console.WriteLine("Bases: I stores; B/S/T buy/sell/transfer; arrows and +/- quantities; Enter then Y confirm; Esc back.");
-        var result = Play(app, session, userFolder, log, () => CreateHost(app, content).Run());
+        var result = Play(app, session, userFolder, log, () => CreateHost(app, content, () => session.Show(app)).Run());
         PrintWarnings(extensionDiagnostics, log);
         return result;
     }
@@ -186,7 +166,7 @@ internal static class CampaignSdlCommand
             return ReportCrash(log, userFolder, error);
         }
 
-        GameContent.SaveOptions(app, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
+        GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
         // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
         if (session.Host.Busy) Console.WriteLine("Waiting for the AI's turn to finish before saving...");
         if (session.SaveAndClose() is { } failure) Console.Error.WriteLine(failure);
@@ -228,10 +208,10 @@ internal static class CampaignSdlCommand
         ];
         // The script goes through the application, as the window's events do.
         ScriptedLoopClient scripted = null!;
-        session.Show(app, inner => scripted = new ScriptedLoopClient(inner, script, TimeSpan.FromSeconds(8)) { Send = input => app.HandleInput(input) });
-        var host = CreateHost(app, content, TimeSpan.FromSeconds(20));
+        var host = CreateHost(app, content, () => session.Show(app, inner =>
+            scripted = new ScriptedLoopClient(inner, script, TimeSpan.FromSeconds(8)) { Send = input => app.HandleInput(input) }), TimeSpan.FromSeconds(20));
         var result = host.Run();
-        GameContent.SaveOptions(app, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
+        GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
         PrintWarnings(extensionDiagnostics, log);
         var run = host.LastRunDiagnostics;
         Console.WriteLine($"SDL video driver: {run?.VideoDriver}; renderer: {run?.Renderer}");

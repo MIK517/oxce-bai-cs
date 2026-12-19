@@ -13,6 +13,9 @@ public static class PortStrings
     /// <summary>The English of every port key; <c>{0}</c>, <c>{1}</c>, ... are the arguments.</summary>
     public static IReadOnlyDictionary<string, string> English { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        // The main menu.
+        ["PORT_MENU_UNSUPPORTED"] = "Not available yet: {0}",
+
         // The battle screens.
         ["PORT_CUTSCENE"] = "Cutscene: {0}",
         ["PORT_FOLLOW_UP_CUTSCENE"] = "cutscene {0}",

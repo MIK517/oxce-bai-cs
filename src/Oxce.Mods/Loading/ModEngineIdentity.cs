@@ -19,6 +19,14 @@ public sealed class ModEngineIdentity
 
     public string Version { get; }
 
+    /// <summary>CrossPlatform::isLowerThanRequiredVersion: whether the version's four numbers are below the required ones; a part that is no number is 0.</summary>
+    public static bool IsLower(string version, string required)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        ArgumentNullException.ThrowIfNull(required);
+        return !IsAtLeast(ParseVersion(version), ParseVersion(required));
+    }
+
     public bool Supports(ModMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);

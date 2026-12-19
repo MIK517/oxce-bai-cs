@@ -41,6 +41,11 @@ public sealed class RuntimeFont
         Glyphs = glyphs;
     }
 
+    private static readonly Lazy<RuntimeFont> LoadedTerminal = new(RuntimeFonts.LoadTerminal);
+
+    /// <summary>Font::loadTerminal: the start screen's monospace font of 9x16 cells in colour 1, embedded, as it is drawn before any content is loaded.</summary>
+    public static RuntimeFont Terminal => LoadedTerminal.Value;
+
     public string Id { get; }
     public bool Monospace { get; }
     public ImmutableArray<RuntimeFontImage> Images { get; }
@@ -83,6 +88,29 @@ public sealed class RuntimeFont
 /// </summary>
 public static class RuntimeFonts
 {
+    private const string TerminalChars =
+        " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+
+    internal static RuntimeFont LoadTerminal()
+    {
+        const int width = 288, height = 48, stride = width / 8, headerSize = 62;
+        using var stream = typeof(RuntimeFonts).Assembly.GetManifestResourceStream("DosFont.bmp")
+            ?? throw new InvalidOperationException("The terminal font is not embedded.");
+        var data = new byte[headerSize + stride * height];
+        stream.ReadExactly(data);
+        // A bottom-up 1-bit BMP of black and white, which SDL maps to TerminalColors' two.
+        var pixels = new byte[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            var row = data.AsSpan(headerSize + (height - 1 - y) * stride, stride);
+            for (var x = 0; x < width; x++) pixels[y * width + x] = (byte)(row[x / 8] >> (7 - x % 8) & 1);
+        }
+        var image = new RuntimeFontImage(9, 16, 0, new RuntimeImage(width, height, pixels));
+        var glyphs = new Dictionary<int, RuntimeFontGlyph>();
+        Init(0, image, TerminalChars, monospace: true, glyphs);
+        return new RuntimeFont("terminal", monospace: true, [image], glyphs.ToFrozenDictionary());
+    }
+
     /// <param name="readFile">The bytes of a file in the virtual file system, or <see langword="null"/> when absent.</param>
     /// <returns>
     /// The fonts by ID; none when the font file is absent, as rule-only builds and fixture mods have none

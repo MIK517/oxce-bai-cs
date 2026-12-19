@@ -15,6 +15,10 @@ OpenXcom and OpenXcom Extended are separate community projects. This port does n
 include or grant rights to UFO: Enemy Unknown, X-COM: Terror from the Deep, or any
 other copyrighted game assets. Users must supply legally obtained game data.
 
+The start screen's terminal font (`src/Oxce.Mods/Rulesets/Runtime/DosFont.bmp`) is the
+image embedded in the GPL source of OpenXcom (`src/Engine/DosFont.h`), copyright the
+OpenXcom Developers, unchanged. It is not one of the original games' assets.
+
 The managed YAML parsing layer uses YamlDotNet, copyright Antoine Aubry and
 contributors, under the MIT License. YamlDotNet is used through its low-level event API;
 OXCE-compatible data semantics are implemented by this project.

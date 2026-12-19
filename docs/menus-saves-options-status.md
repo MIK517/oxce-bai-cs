@@ -12,10 +12,10 @@ rules.
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-19): the slices, ADR 0054, this record |
-| S1 the mod list and the user folder's `mods` | Ported (2026-12-19), headless; S4 starts the game with it |
-| S2 the log and the command line | Ported (2026-12-19), headless; S4 opens the game with it |
-| S3 the game on `ScreenApp` | Ported (2026-12-19): `--campaign-sdl` and its smoke run are on it; S4 opens it without a command |
-| S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Not started |
+| S1 the mod list and the user folder's `mods` | Ported (2026-12-19) |
+| S2 the log and the command line | Ported (2026-12-19) |
+| S3 the game on `ScreenApp` | Ported (2026-12-19): `--campaign-sdl` and its smoke run are on it |
+| S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Ported (2026-12-19): the launch without a command reaches the main menu |
 | S5 the new campaign (`NewGameState`, `AbandonGameState`) | Not started |
 | S6 the save catalogue, headless | Not started |
 | S7 loading (`ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState`) | Not started |
@@ -60,8 +60,6 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
   revision counts only the players' commands (S13).
 - `CampaignUiAssets.Localize` and the layer's `ScreenContext` hold a language of their own, so neither follows
   `ScreenApp` (S13).
-- `ScreenApp` takes its `RuntimePresentationContent` in the constructor and `ScreenContext.Content` cannot be set
-  (S4).
 - The geoscape's and the battle's clients compare their own key codes until branches 3 and 7 rebuild them, so a
   rebound key works on the layer's screens and for the save, load and options keys (S8), not for the rest.
 - The daily autosave of `GeoscapeState::time1Day` is not in the port; the one after the monthly report
@@ -70,15 +68,15 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
   `CampaignMonthly`, `BattleFinish`); S8 moves all of them to its path without losing one.
 - `CampaignBattles.SetBattle` overlays the campaign's `AllowPsiStrengthImprovement` on the battle's options and
   `BattleStatePersistence` does not (BA4, S13).
-- The `screen-harness` fixture has none of the menus' interface categories (S4 adds them from `interfaces.rul`'s
-  names, with the port's own colours and images).
+- The `screen-harness` fixture has the menus' `mainMenu` and `errorMessages` categories only; each screen's slice adds its
+  own from `interfaces.rul`'s names, with the port's own colours and images.
 
 **Not settled here**, for the slice to decide from measurement: whether the old content is released after a restart in
 the same process (S15 measures it; a leak is fixed there).
 
 ## S1 — The mod list and the user folder's `mods` (2026-12-19)
 
-Headless: the game's start (S4) calls it, nothing in the app does yet. The decisions are in [ADR
+The game's start (S4) calls it. The decisions are in [ADR
 0054](decisions/0054-menus-saves-and-options.md), "The mod list is in `options.cfg`".
 
 | Reference | Port |
@@ -106,7 +104,7 @@ Tests: `InstalledModsTests`, `ModActivationReconcilerTests`, the mod list's test
 
 ## S2 — The log and the command line (2026-12-19)
 
-Headless: `GameStart` does what `Options::init` does and S4 opens the first screen with it. The decisions are in [ADR
+`GameStart` does what `Options::init` does and S4 opens the first screen with it. The decisions are in [ADR
 0054](decisions/0054-menus-saves-and-options.md), "The log" and "The command line".
 
 | Reference | Port |
@@ -122,8 +120,7 @@ Headless: `GameStart` does what `Options::init` does and S4 opens the first scre
 | `Options::load`'s warning | `UserOptionsFileContent.Problem` |
 
 - A command line that does not begin with `--campaign-sdl` or `--sdl-` is the game's. A malformed one of those prints the
-  usage, and so does an empty command line until S4 opens the game with it. Until S4, `Oxce.App` runs the start up to the
-  mod list and then says that the start screen is missing (exit code 1).
+  usage.
 - `--campaign-sdl` and its smoke run write the same log, with their warnings (an unreadable `options.cfg` too), a failed load
   and a crash; they still print them. `CampaignSdlCommand.LoadContent` is the load both share.
 - `ModActivationReconciler` reports at the reference's levels: a missing mod only with `verboseLogging`, a misplaced master
@@ -166,62 +163,98 @@ Tests: `LegacyLoopStateTests`, `GameSessionTests`, and tests in `CampaignSdlComm
 `SdlScreenHostTests`, `GeoscapeClientTests` and `ScriptedLoopClientTests`. Only the smoke runs reach `SdlScreenHost.Run` and
 `CampaignSdlCommand.Run` past the load; no test sees the icon on a real window.
 
+## S4 — The start and the main menu (2026-12-19)
+
+`Oxce.App` without a developer command opens the terminal, loads the content behind it and shows the main menu. The
+decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The start screen and the main menu".
+
+| Reference | Port |
+|---|---|
+| `StartState` (the constructor, `init`, `think`, `handle`, `animate`, `addLine`) | `StartState` over `IGameLoad` (`Oxce.Engine/Menus`) |
+| `StartState::load` | `GameApplication.ContentLoad` (`Oxce.App`): `RefreshMods`, `InstallationContentLoader.Load`, `GameContent.Create` |
+| `Font::loadTerminal`, `DosFont.h` | `RuntimeFont.Terminal`, the embedded `DosFont.bmp` |
+| `GoToMainMenuState`, `MainMenuState` | the same names; the title and the data folders' check through `IGameApplication.OpenMainMenu` |
+| `getXcomRulesetInfo`, `dont-touch.me`, `isLowerThanRequiredVersion` | `GameApplication.FindDataProblem`, `ModEngineIdentity.IsLower`, `GameVersion.RequiredData` |
+| `ErrorMessageState` | the same name; `ForMenu` takes the `errorMessages` category's geoscape colours |
+| `CrossPlatform::getDosPath`, `flashWindow` | `GameApplication.DosPath`; `ScreenContext.FlashWindow`, set by `SdlScreenHost` |
+| `Options::getLoadLastSave`, `expendLoadLastSave` | `IGameApplication.TakeLoadRequest` |
+| `Options::reload` with a new `StartState` | `GameApplication.Restart` |
+
+- The application exists before its content: `ScreenApp(options, ticks)` has no rules and no language, `SetContent` gives
+  it both on the loop's thread, `DropContent` takes them back for a restart.
+- `SdlScreenHost.WindowOpened` runs once the window has its size and before the first cycle. The start screen and the
+  geoscape of `--campaign-sdl` open there, so both take their base from the real size (audit S3 L3).
+- What the player does to the window during the load (size, Alt+Enter, Ctrl+G) stays over what the load saved in the
+  options.
+- The loader's diagnostics go to `openxcom.log`, also after a failed load. On the terminal a rules error is named with its
+  file and line.
+- `--sdl-menu-smoke [game options]` runs the same launch unattended: it ends a second after the main menu opened (exit
+  code 0), or with 1 after a failed load or 150 seconds.
+- Refusals: `menu.new-game-unsupported` (S5), `menu.new-battle-unsupported` (branch 11), `menu.load-unsupported` (S7; also
+  for `-load`, and for `-continue` when the master has a save), `menu.options-unsupported` (S10),
+  `menu.mods-unsupported` (S14), each shown in `ErrorMessageState`; `menu.intro-unsupported` (branch 11) is only logged, as
+  the menu behind the intro is there.
+
+Checked with the owned installation (`--sdl-menu-smoke`, the dummy video driver): xcom1, xcom2 and 40k with Rosigma reach the
+main menu. No test sees the flash on a real window.
+
+Tests: `StartStateTests`, `MainMenuStateTests`, `ErrorMessageStateTests`, `GameApplicationTests`.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
 
-- **Host and stack (S4, S9, S10):** `ScreenApp` (`Options`, `ApplyOptions`, `WindowMode`, `WindowSized`, `KeyWarnings`,
-  `HostStep`), `SdlScreenHost` (`ExitRequested`: the stack is empty), `ScreenHostRequest`, `ScreenCompositor` (`SetState`,
+- **Host and stack (S9, S10):** `ScreenApp` (`Options`, `ApplyOptions`, `WindowMode`, `WindowSized`, `KeyWarnings`,
+  `HostStep`), `SdlScreenHost` (`ExitRequested`, `WindowOpened`), `ScreenHostRequest`, `ScreenCompositor` (`SetState`,
   `Push`, `Pop`), `Display` (`UpdateScale`, `ResetDisplay`, `Resize`), `CampaignComposition` (`AttachLocal`, `LoadAssets`,
   `CreateSetup`).
-- **The game, from S3 (S4 to S8, S13):** `GameContent`, what a restart drops; `CampaignSdlCommand.LoadContent` builds it.
+- **The application, from S4 (S5 to S14):** `GameApplication` (`App`, `Content`, `QuitRequested`, `Close`) implements
+  `IGameApplication`, which the menus ask; the other services of ADR 0054 go beside it. It opens no campaign yet: `Restart` and
+  `Close` know of no `GameSession`, and the extension host (`ManagedExtensionHost.LoadFromDirectory`) is loaded only by the
+  developer commands (S5). `Restart` saves the application's options, so a screen stores its mod list and gives its options to
+  `ScreenApp.ApplyOptions` first (S9, S14); it has no caller but a test. `ErrorMessageState.ForMenu` is the message of every
+  menu outside a battle; in one, the callers pass `battlescapeColor`, `TAC00.SCR` and `battlescapePalette` (S7, S8).
+  `TakeLoadRequest` looks only for a file with a save's extension until S6's catalogue; `GameArguments.LoadThisSave` is the
+  file S7 loads.
+- **The game, from S3 (S5 to S8, S13):** `GameContent`, what a restart drops; `GameContent.Create` builds it.
   `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one save path, which S6 to S8
-  replace. The geoscape still ends its state at Esc, so the app quits: S8 opens `PauseState` there.
-  `GameContent.SaveOptions` runs at a normal exit only, not after a crash. `RuntimePresentationContent.Empty` is a content for
-  the time before the load (S4).
+  replace. The geoscape still ends its state at Esc, so `--campaign-sdl`'s stack is empty and it quits: S8 opens `PauseState`
+  there. `GameContent.SaveOptions` runs at a normal exit only, not after a crash.
 - **The geoscape under a menu, from S3 (S8, S13):** `LegacyLoopState` (`Covered`, `Client`), one state of the stack.
   `GameSession` reports its cover (`GeoscapeClient.Cover`) before each pump; `Revealed` runs when the menu is gone.
-- **Screens (S4 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`,
-  `InstallationContentLoadResult.MasterVersionDisplay` (the main menu's title), `ScreenContext.KeyRepeat`.
+- **Screens (S5 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`, `ScreenContext.KeyRepeat`;
+  `MainMenuState`'s buttons, each with its refusal until the screen's slice replaces it.
 - **Options (S9 to S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`,
   `LegacyKeyCodes.ToLegacy`, `KeyBindings`, `RuntimeLanguage.GetList`, `BattleOptions.FromUserOptions` and
   `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
-- **Mods (S4, S14), from S1:** `InstalledMods.Refresh` (throws `InvalidDataException` with the text the start screen shows;
-  `-master` only at the first start, null after a restart), `CreateLoadRequest` for `InstallationContentLoader.Load`,
-  `Catalog` and `Activation` for the mod list screen, `IUserOptionsStore.Save(options, mods)` for its OK. A master's ID
-  comes from a mod's file: `InstalledMods` refuses one that is no plain folder name, and `UserFolderChoice.MasterFolder`
-  does not (S6).
-- **The start, from S2 (S4, S7):** `GameStart.Begin` (null with an exit code after the help or a refusal), `RefreshMods`
-  for the start and each restart, `GameStart.Options` as the store of every later save of the options, `GameLog.Path` for the
-  failure's text. `RefreshMods` has logged what it throws; S4 does not log it again. The loader's diagnostics are not written
-  to the log by themselves: S4 reports `InstallationContentLoadResult.Diagnostics` and the loader's failure to
-  `GameLog.Diagnostics`, also after a failed load, or the active mods are missing there. `GameArguments.LoadLastSave` and `LoadThisSave` are for the main menu (S7), once
-  (`expendLoadLastSave`).
+- **Mods (S14), from S1:** `InstalledMods` (`Catalog` and `Activation` for the mod list screen; `GameApplication` keeps the
+  last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
+  options. A master's ID comes from a mod's file: `InstalledMods` refuses one that is no plain folder name, and
+  `UserFolderChoice.MasterFolder` does not (S6).
 - **Saves (S6 to S8):** `OxceSaveAdapter`, `BattleSavePolicy`, `CampaignSaveRequested`, `HostSaveGuard`.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture, the ported table of `tools/generate-screen-inventory.py`.
 
 ## Next
 
-**S4, the start and the main menu** (the plan's S4 row has the scope and the reference functions).
+**S5, the new campaign** (the plan's S5 row has the scope and the reference functions).
 
-- `StartState`: the content loaded on a worker thread with its stages shown, a failure's text (`ERROR:`, the message, the log's
-  path, the advice) and a key that quits; its terminal font embedded (`Font::loadTerminal`, `DosFont.h`) and named in
-  `NOTICE.md`. The launch without a command opens it through `GameStart.Begin`.
-- The context's content, rules and language set once on the loop's thread after the load: `ScreenApp` takes its
-  `RuntimePresentationContent` in the constructor today and `ScreenContext.Content` cannot be set. Start with
-  `RuntimePresentationContent.Empty`, or make the content settable; the slice decides.
-- The window is open before any state takes a base resolution. `GameSession.Show` computes the geoscape's base from the display's
-  size, and `--campaign-sdl` calls it before the window exists, so with `fullscreen` and a `geoscapeScale` that divides the
-  screen the base comes from `displayWidth`, not the desktop (audit S3 L3; not visible while the frame is 640x400).
-  `GoToMainMenuState::init` and `Show` run after `ScreenApp.WindowSized`.
-- A restart drops the session and the `GameContent` and opens `StartState` again, in the same process.
-- `GoToMainMenuState`, `MainMenuState` (title, `resize`, the age check of `standard` and `common`, Quit, a named refusal for
-  each button whose screen comes later) and `ErrorMessageState`.
-- The menus' interface categories and images in the `screen-harness` fixture, which has none of them.
+- `NewGameState` in the main menu's New Game button (`menu.new-game-unsupported` goes): the difficulties,
+  `startingDifficulty`, `btnOkClick`, `btnCancelClick`; the ironman button refused until S8.
+- The service that creates and opens a campaign, beside `IGameApplication`: `GameSession.CreateCampaign` and `Open` with the
+  extension host, which `GameApplication` has to load and dispose; `Show` on `GameApplication.App`. A failure is a message for
+  `ErrorMessageState`.
+- The first base: `RuntimeStartingBaseTemplate` and `CampaignFactory` drop the rules' `lon`, `lat` and `name`; `IsPlaced` is
+  "has a name", so a base with a location and no name would be placed again. `btnOkClick`'s cases are in the plan's row.
+- `AbandonGameState` and the return to the main menu: the session closed, the content kept. Esc in the geoscape opens it until
+  S8's pause, where the geoscape's client now ends its state. `GameApplication.Close` and `Restart` close an open session;
+  an AI turn still running finishes first (`GameSession.Dispose`).
+- Without a save path the campaign cannot be saved; leaving a loaded ironman campaign is refused until S8.
+- The categories `newGameMenu` and `geoscape` (`AbandonGameState`'s) in the `screen-harness` fixture.
 
-Open decisions: none known; ADR 0054's "The start screen needs no content" and "Menu screens ask services" have them.
+Open decisions: the seed of a new campaign (the developer command's is a constant) and its name, which the reference leaves
+empty until the first save.
 
-Refusals touched: new ones for the main menu's buttons. Uses from "Left to build on": "Host and stack", "The game", "Screens",
-"Mods", "The start".
+Refusals touched: `menu.new-game-unsupported` goes; a new one for the ironman button. Uses from "Left to build on": "The
+application", "The game", "Screens".
 
-After it: S5, the new campaign.
+After it: S6, the save catalogue.

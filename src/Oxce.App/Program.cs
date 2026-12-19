@@ -124,26 +124,14 @@ if (args.Length == 1 && string.Equals(args[0], "--sdl-smoke", StringComparison.O
 }
 
 // Everything else is the game's own command line; a developer command that does not match gets the usage.
-if (args.Length != 0 && !args[0].StartsWith("--campaign-sdl", StringComparison.Ordinal) && !args[0].StartsWith("--sdl-", StringComparison.Ordinal))
+var menuSmoke = args is ["--sdl-menu-smoke", ..];
+if (menuSmoke) args = args[1..];
+if (menuSmoke || args.Length == 0 || !args[0].StartsWith("--campaign-sdl", StringComparison.Ordinal) && !args[0].StartsWith("--sdl-", StringComparison.Ordinal))
 {
     using var log = new GameLog(Console.Error);
-    if (GameStart.Begin(args, log, Console.Out, Console.Error, out var startExitCode, userFolderArgument: userFolderArgument) is not { } start)
-    {
-        Environment.ExitCode = startExitCode;
-        return;
-    }
-
-    Environment.ExitCode = 1;
-    try
-    {
-        Console.WriteLine($"Active mods: {string.Join(", ", start.RefreshMods().ActiveMods)}");
-        Console.Error.WriteLine("The game cannot be opened yet: it requires the start screen (Phase 8 branch 2 S4). Use --campaign-sdl to run the campaign view.");
-    }
-    catch (InvalidDataException error)
-    {
-        Console.Error.WriteLine($"ERROR: {error.Message}");
-    }
-
+    Environment.ExitCode = GameStart.Begin(args, log, Console.Out, Console.Error, out var startExitCode, userFolderArgument: userFolderArgument) is { } start
+        ? GameCommand.Run(start, menuSmoke)
+        : startExitCode;
     return;
 }
 
@@ -153,7 +141,8 @@ Console.WriteLine("Use --sdl-audio-smoke to run the SDL3 managed-mixer playback 
 Console.WriteLine("Use --campaign-sdl <installation> <master> <add-on|-> <save|-> [--load] to run the campaign view;");
 Console.WriteLine("--load starts from the save instead of a new campaign.");
 Console.WriteLine("Use --campaign-sdl-smoke <installation> <master> <add-on|-> for an unattended geoscape window run.");
-Console.WriteLine("Use -help for the options of the game itself.");
+Console.WriteLine("Use --sdl-menu-smoke [game options] for an unattended run of the game up to its main menu.");
+Console.WriteLine("Without one of these commands the game itself starts; use -help for its options.");
 Console.WriteLine("Prefix --user-folder=<path> to force the folder of options.cfg and the saves; otherwise it is the first usable of the application folder's user subfolder,");
 Console.WriteLine("the per-user data folder's oxce-bai-cs subfolder and ~/.oxce-bai-cs, preferring one that already exists.");
 Console.WriteLine("Prefix --input-mode=compatibility to accept malformed mod input like the reference engine;");

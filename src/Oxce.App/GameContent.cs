@@ -5,6 +5,7 @@ using Oxce.Core.Options;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Files;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
@@ -23,6 +24,9 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
     public string VersionDisplay { get; init; } = "";
 
     public VirtualBattleTerrainFiles? BattleFiles { get; init; }
+
+    /// <summary>The layered files, for what is read of them after the load.</summary>
+    public VirtualFileCatalog? Files { get; init; }
 
     /// <summary>One for the process, so a missing string is logged once whichever screen asks for it.</summary>
     public required LanguageWarnings LanguageWarnings { get; init; }
@@ -44,12 +48,45 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
     public ScreenApp CreateApp(Func<uint> ticks, IDiagnosticSink log)
     {
         ArgumentNullException.ThrowIfNull(log);
-        return new ScreenApp(Content.Presentation, Options, ticks, Language, log);
+        return new ScreenApp(Content.Presentation, Options, ticks, options => LoadLanguage(options, log), log);
+    }
 
-        RuntimeLanguage Language(UserOptions options) =>
-            options.GetString("language") == Options.GetString("language") && options.GetInt("wordwrap") == Options.GetInt("wordwrap")
-                ? Assets.Language
-                : Content.Presentation.LoadLanguage(options, CultureInfo.CurrentCulture.Name, log, LanguageWarnings);
+    /// <summary>Game::loadLanguages for the application: the language that is loaded already, unless the options ask for another.</summary>
+    public RuntimeLanguage LoadLanguage(UserOptions options, IDiagnosticSink log)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.GetString("language") == Options.GetString("language") && options.GetInt("wordwrap") == Options.GetInt("wordwrap")
+            ? Assets.Language
+            : Content.Presentation.LoadLanguage(options, CultureInfo.CurrentCulture.Name, log, LanguageWarnings);
+    }
+
+    /// <summary>
+    /// The game of a successful load: the mods' values in the options, each change saved to the store (Mod::loadAll's pass over the
+    /// user's options, ADR 0046), then the language, the 640x400 screens' assets and the icon.
+    /// </summary>
+    /// <param name="loaded">The loader's result.</param>
+    /// <param name="request">What was loaded.</param>
+    /// <param name="store">The user's options.</param>
+    /// <param name="diagnostics">Told what is wrong with the language's files.</param>
+    /// <param name="log">The game's log, which a missing string is reported to.</param>
+    public static GameContent Create(InstallationContentLoadResult loaded, InstallationLoadRequest request, IUserOptionsStore store, IDiagnosticSink diagnostics, GameLog log)
+    {
+        ArgumentNullException.ThrowIfNull(loaded);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(log);
+        var (content, files) = (loaded.Content!, loaded.VirtualFiles!);
+        var campaign = content.RuntimeRules.Campaign;
+        var warnings = CampaignComposition.CreateLanguageWarnings(log.Diagnostics);
+        var (assets, options) = CampaignComposition.LoadAssets(files, content.Presentation,
+            ModUserOptions.Apply(store, campaign.RecommendedUserOptions, campaign.FixedUserOptions), CultureInfo.CurrentCulture.Name, diagnostics, warnings);
+        return new GameContent(content, assets, options, request.MasterId, request.ActiveMods)
+        {
+            VersionDisplay = loaded.MasterVersionDisplay,
+            BattleFiles = new VirtualBattleTerrainFiles(files),
+            Files = files,
+            LanguageWarnings = warnings,
+            Icon = ReadIcon(files),
+        };
     }
 
     /// <summary>
@@ -70,14 +107,13 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
     /// <c>Options::save</c> at the end of Game::run: the options with the changes made from inside the game (the window's size,
     /// fullscreen, the mouse capture, the language). A file that cannot be written is logged, as there.
     /// </summary>
-    public static void SaveOptions(ScreenApp app, IUserOptionsStore store, GameLog log)
+    public static void SaveOptions(UserOptions options, IUserOptionsStore store, GameLog log)
     {
-        ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(log);
         try
         {
-            store.Save(app.Options);
+            store.Save(options);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
