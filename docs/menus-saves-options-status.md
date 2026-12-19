@@ -18,7 +18,7 @@ rules.
 | S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Ported (2026-12-19): the launch without a command reaches the main menu |
 | S5 the new campaign (`NewGameState`, `AbandonGameState`) | Ported (2026-12-19): a campaign is opened from the main menu and left for it |
 | S6 the save catalogue, headless | Ported (2026-12-19): the menus' list, the files' names, write, rename and delete |
-| S7 loading (`ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState`) | Not started |
+| S7 loading (`ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState`) | Ported (2026-12-19): a save is loaded from the main menu, by `-continue` and by `-load` |
 | S8 saving (`ListSaveState`, `SaveGameState`, `PauseState`) and its callers | Not started |
 | S9 the options' frame (`OptionsBaseState`, `OptionsDefaultsState`, `OptionsConfirmState`) | Not started |
 | S10 `OptionsVideoState`, `SetWindowedRootState` | Not started |
@@ -188,8 +188,7 @@ decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The sta
   file and line.
 - `--sdl-menu-smoke [game options]` runs the same launch unattended (S5 goes on into a new campaign): exit code 0, or 1 after a
   failed load or 150 seconds.
-- Refusals: `menu.new-battle-unsupported` (branch 11), `menu.load-unsupported` (S7; also
-  for `-load`, and for `-continue` when the master has a save), `menu.options-unsupported` (S10),
+- Refusals: `menu.new-battle-unsupported` (branch 11), `menu.options-unsupported` (S10),
   `menu.mods-unsupported` (S14), each shown in `ErrorMessageState`; `menu.intro-unsupported` (branch 11) is only logged, as
   the menu behind the intro is there.
 
@@ -256,6 +255,35 @@ Tests: `SaveCatalogueTests`, `OxceSaveHeaderTests`, `OxceSaveFilesTests`, `SaveL
 of them write to temporary folders. A save whose name is taken by a folder tests the kept `.bak` on every system; that a file another
 program holds survives is tested on Windows only.
 
+## S7 — Loading (2026-12-19)
+
+The main menu's Load opens the list of saves; a left click loads one, a right click asks whether to delete it. The decisions are in
+[ADR 0054](decisions/0054-menus-saves-and-options.md), "Loading".
+
+| Reference | Port |
+|---|---|
+| `ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState` | the same names (`Oxce.Engine/Menus`) |
+| `Options::saveOrder` | `UiOptions.SaveOrder`, `SetSaveOrder`, written back to the application's options |
+| `Options::mods` in `ListLoadState::loadSave` | `IGameApplication.IsModActive` |
+| `LoadGameState::think`, `error` | `IGameApplication.LoadCampaign` (`GameApplication`) over `GameSession.Read` and `Open`; `LoadFailure` |
+| `ListLoadState::init`'s `getLoadLastSave`, `getLoadThisSave` | `LoadRequest`, taken by the main menu and given to the list; the path stays in `GameApplication` |
+| `SavedGame::load`'s `rng` with `newSeedOnLoad` | `OxceSaveAdapter`, from `OxceSaveLoadOptions.UserOptions` |
+| the load functions' "Failed to load ..." and what they make fit a changed rule (`Craft::load`, `Soldier::load`, `isOverlappingOrOverflowing`) | `OxceSaveMissingRules.cs`, warnings `OXCE-SAVE-RULE`; `CampaignState` accepts staff beyond the capacity, overlapping facilities and a mission past its last wave |
+| the emptied event queue | `ScreenContext.DiscardInput` (`ScreenApp`) |
+
+- Refusals: `menu.original-saves-unsupported` (branch 13), `campaign.load-ended-unsupported` (branch 10).
+- Not here: the touch layout (ADR 0051), the battle's ambient sound that stops with the load (branch 5), `resetTouchButtonFlags`.
+- A loaded campaign has no `SaveSlot`, like a new one, so F5, F9 and the autosaves wait for S8 and nothing writes to a save yet.
+- `--sdl-menu-smoke` goes on after the new campaign: when the master has a save it loads the first one of the list. With `-load` or
+  `-continue` it checks that save alone. Checked with the owned installation for xcom1: a geoscape save from the list, and a battle's
+  save by `-load` from outside the folder. It exits with 1 when a save it was to load was not loaded in time. It does not reach the deletion, the sorting or a failure; the unit tests do.
+  A UFO save with an inactive mod and a country, facility, craft weapon, soldier, armor and item that the rules do not have loads through
+  the question with a warning for each.
+
+Tests: `ListLoadStateTests`, `ConfirmLoadStateTests`, `DeleteGameStateTests`, `LoadGameStateTests`, `SaveMissingRulesTests`
+and `BattleCampaignSaveTests` (compatibility), and tests in `MainMenuStateTests`, `GameApplicationTests`, `GameSessionTests`, `SaveCatalogueTests` and
+`OxceSaveAdapterTests`.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -267,11 +295,11 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 - **The application, from S4 (S5 to S14):** `GameApplication` (`App`, `Content`, `QuitRequested`, `Close`) implements
   `IGameApplication`, which the menus ask; the other services of ADR 0054 go beside it. `Restart` saves the application's
   options, so a screen stores its mod list and gives its options to `ScreenApp.ApplyOptions` first (S9, S14); it has no caller
-  but a test. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; in one, the callers pass `battlescapeColor`, `TAC00.SCR` and `battlescapePalette` (S7, S8).
-  `GameArguments.LoadThisSave` is the file S7 loads.
+  but a test. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; in one, the callers pass `battlescapeColor`, `TAC00.SCR` and `battlescapePalette` (S8): `ForMenu` and
+  `ForUnsupported` take the origin.
 - **The game, from S3 (S5 to S8, S13):** `GameContent`, what a restart drops; `GameContent.Create` builds it.
-  `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one `SaveSlot`, which S7 and S8
-  replace. Under `--campaign-sdl` the geoscape still ends its state at Esc, so the stack is empty and it quits.
+  `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one `SaveSlot`, which S8
+  replaces. Under `--campaign-sdl` the geoscape still ends its state at Esc, so the stack is empty and it quits.
   `GameContent.SaveOptions` runs at a normal exit only, not after a crash.
 - **The campaign from the menus, from S5 (S7, S8, S13):** `GameApplication.StartCampaign`, `Session`, `CloseCampaign` (also by
   `Restart`, `Close`, `Dispose`). It opens the session without a `SaveSlot`, so F5, F9, the autosave and the save after a battle
@@ -289,7 +317,11 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
   options. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can name a
   folder.
-- **Saves, from S6 (S7, S8):** `ISaveCatalogue` (`List`, `Delete`, `TakeFile`), `SaveList`, `SaveCatalogue.Write` and `Load`,
+- **Loading, from S7 (S8):** `ListGamesState` is the base of `ListSaveState` (`firstValidRow`, `UpdateList`, `PressRow`, `SaveAt`,
+  `DisableSort`). `ListLoadState` takes the origin and the battle's depth for the pause menu. `LoadGameState` with
+  `ISaveCatalogue.QuickSave` is the quick load of F9. `GameApplication.LoadCampaign` opens the campaign without a slot; `-load`'s file,
+  which may be outside the folder, must never become one.
+- **Saves, from S6 (S8):** `ISaveCatalogue` (`List`, `Delete`, `TakeFile`), `SaveList`, `SaveCatalogue.Write` and `Load`,
   `OxceSaveFiles` (`ForInstant`, `ForGeoscape` with the days passed for the daily autosave and `ForName` for an ironman campaign have no
   caller yet), `CampaignSaveRequested`, `HostSaveGuard`. The campaign's name changes with each save (`SaveGameState::think`,
   `ListSaveState::saveGame`), which the host cannot do yet (S8). `TakeFile` renames before the write, as the reference does.
@@ -297,21 +329,21 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S7, loading** (the plan's S7 row has the states and the reference functions): `ListGamesState`, `ListLoadState`,
-`ConfirmLoadState`, `DeleteGameState`, `LoadGameState`.
+**S8, saving** (the plan's S8 row has the states and the reference functions): `ListSaveState`, `SaveGameState`, `PauseState` and their
+callers.
 
-- The lists ask `ISaveCatalogue`, which `GameApplication.Saves` implements and `IGameApplication` does not offer yet. A change of
-  the order sorts the same list again (`SaveList.Sort`) and changes the `saveOrder` option.
-- `-continue`: `TakeLoadRequest` says only that there is a save. The list opens hidden and loads `SaveList.Newest` of its sorted
-  list, with the question for missing mods; `-load`'s file is loaded without it. The reference joins that name to the master's folder
-  as it is, so a path in it works there; `SaveCatalogue` takes a file's name alone.
-- `ConfirmLoadState` asks when one of `SaveEntry.ModIds` is not active in the whole mod list (`Options::mods`), but
-  `OxceSaveAdapter.Load` refuses a save whose mods are not active: after the player's yes it must load (a mod's missing rules then
-  follow the adapter's rules).
-- The catalogue's `Load` throws; the screen shows the message and keeps the campaign that was open. `newSeedOnLoad` and the
-  quick load without a file, which does nothing, are `SavedGame::load`'s and `LoadGameState::init`'s.
+- A campaign from the menus, new or loaded, gets its saves: the player's own, the quick save and quick load (F5, F9), the instant save,
+  the autosaves with the daily one of `GeoscapeState::time1Day`, and the ironman saves that the rules ask for, all through
+  `SaveCatalogue.Write`. The campaign opened by `-load` writes to the master's folder under a name of its own, never to the file it was
+  read from when that is elsewhere.
+- The campaign's name changes with each save (`SaveGameState::think`, `ListSaveState::saveGame`), which the host cannot do yet.
+- A save is refused while the AI's turn runs and while a window with effects is open (`HostSaveGuard`, `CaptureForSave`); the screen
+  shows the reason.
+- `PauseState` replaces `AbandonGameState` behind `GeoscapeClientSetup.Leave`, and opens the load list with its origin and the battle's
+  depth.
+- The ironman button and leaving an ironman campaign become possible (`NewGameState.IronmanCode`, `AbandonGameState.IronmanCode`).
 
-Uses from "Left to build on": "Saves", "The application", "The game", "The campaign from the menus", "Screens". Refusals touched:
-`menu.load-unsupported` goes; new ones for the original saves (branch 13) and a campaign that has ended (branch 10).
+Uses from "Left to build on": "Saves", "Loading", "The application", "The campaign from the menus", "The geoscape under a menu",
+"Screens".
 
-After it: S8, saving.
+After it: S9, the options' frame.

@@ -65,19 +65,22 @@ public sealed class ErrorMessageState : ScreenState
 
     public Text Message { get; }
 
-    /// <summary>The message as the menus open it outside a battle (<c>LoadGameState::error</c>): the <c>errorMessages</c> category's geoscape colours.</summary>
-    public static ErrorMessageState ForMenu(ScreenContext context, string message, IndexedPalette palette)
+    /// <summary>The message as the menus open it (<c>LoadGameState::error</c>): the <c>errorMessages</c> category's geoscape colours, or its battlescape ones in a battle.</summary>
+    public static ErrorMessageState ForMenu(ScreenContext context, string message, IndexedPalette palette, OptionsOrigin origin = OptionsOrigin.Menu)
     {
         ArgumentNullException.ThrowIfNull(context);
         var rule = context.Content.GetInterface("errorMessages");
-        return new ErrorMessageState(context, message, palette, rule.GetElement("geoscapeColor").Color ?? int.MaxValue, "BACK01.SCR",
-            rule.GetElement("geoscapePalette").Color ?? int.MaxValue);
+        return origin == OptionsOrigin.Battlescape
+            ? new ErrorMessageState(context, message, palette, rule.GetElement("battlescapeColor").Color ?? int.MaxValue, "TAC00.SCR",
+                rule.GetElement("battlescapePalette").Color ?? int.MaxValue)
+            : new ErrorMessageState(context, message, palette, rule.GetElement("geoscapeColor").Color ?? int.MaxValue, "BACK01.SCR",
+                rule.GetElement("geoscapePalette").Color ?? int.MaxValue);
     }
 
     /// <summary>The message of a button whose screen a later slice or branch ports, over <paramref name="opener"/>.</summary>
-    internal static ErrorMessageState ForUnsupported(ScreenState opener, string code)
+    internal static ErrorMessageState ForUnsupported(ScreenState opener, string code, OptionsOrigin origin = OptionsOrigin.Menu)
     {
         ArgumentNullException.ThrowIfNull(opener);
-        return ForMenu(opener.Context, PortStrings.Get(key => opener.Tr(key).Text, "PORT_MENU_UNSUPPORTED", code), opener.Palette);
+        return ForMenu(opener.Context, PortStrings.Get(key => opener.Tr(key).Text, "PORT_MENU_UNSUPPORTED", code), opener.Palette, origin);
     }
 }

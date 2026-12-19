@@ -250,16 +250,35 @@ internal sealed class MenuApplication : IGameApplication
 {
     public MainMenuView View { get; set; } = new(" 1.0", "OXCE .NET 1.0.0", null);
 
-    public bool LoadRequested { get; set; }
+    public LoadRequest Request { get; set; }
+
+    public MenuSaves Saves { get; } = new();
+
+    ISaveCatalogue IGameApplication.Saves => Saves;
+
+    public HashSet<string> ActiveMods { get; } = ["xcom1"];
+
+    /// <summary>The files asked to be loaded; null is the command line's.</summary>
+    public List<string?> Loaded { get; } = [];
+
+    public LoadFailure? LoadFailure { get; set; }
+
+    public bool IsModActive(string modId) => ActiveMods.Contains(modId);
+
+    public LoadFailure? LoadCampaign(string? fileName)
+    {
+        Loaded.Add(fileName);
+        return LoadFailure;
+    }
 
     public int Quits { get; private set; }
 
     public MainMenuView OpenMainMenu() => View;
 
-    public bool TakeLoadRequest()
+    public LoadRequest TakeLoadRequest()
     {
-        var requested = LoadRequested;
-        LoadRequested = false;
+        var requested = Request;
+        Request = LoadRequest.None;
         return requested;
     }
 
@@ -284,4 +303,34 @@ internal sealed class MenuApplication : IGameApplication
     public void Quit() => Quits++;
 
     public void Restart() => throw new InvalidOperationException("No menu of this slice restarts.");
+}
+
+/// <summary>The saves the menu tests list and delete, in memory.</summary>
+internal sealed class MenuSaves : ISaveCatalogue
+{
+    public List<SaveEntry> Entries { get; } = [];
+
+    public List<string> Deleted { get; } = [];
+
+    public bool DeleteFails { get; set; }
+
+    public List<bool> Lists { get; } = [];
+
+    public string QuickSave => "quick";
+
+    public IReadOnlyList<SaveEntry> List(bool automatic)
+    {
+        Lists.Add(automatic);
+        return [.. Entries];
+    }
+
+    public bool Exists(string fileName) => Entries.Any(entry => entry.FileName == fileName);
+
+    public bool Delete(string fileName)
+    {
+        Deleted.Add(fileName);
+        return !DeleteFails && Entries.RemoveAll(entry => entry.FileName == fileName) != 0;
+    }
+
+    public string TakeFile(string name, string? replaced) => throw new InvalidOperationException("No menu of this slice saves.");
 }

@@ -8,8 +8,11 @@ using Oxce.Engine.Widgets;
 using Oxce.Extensions;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Savegames.Oxce;
 using Oxce.TestExtension;
 using Oxce.TestSupport;
 using Oxce.UnitTests.Extensions;
@@ -273,6 +276,251 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     [Fact]
+    public void ASaveIsLoadedFromTheMenusListAndItsFileStaysAsItIs()
+    {
+        InstallCampaign();
+        var game = Open();
+        var menu = RunToMenu();
+        var saved = WriteSave(game, "a.sav", "Alpha");
+        var bytes = File.ReadAllBytes(saved);
+        Settle();
+        Click(menu.Load);
+        Settle();
+        var list = Assert.IsType<ListLoadState>(game.App.Compositor.Top);
+        Assert.Equal("Alpha", list.List.GetCellText(0, 0));
+        ClickAt(60, list.List.GetRowY(0) + 2);
+        Settle();
+        Assert.Same(game.Session!.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+        var campaign = game.Session.Campaign;
+        Assert.Equal(("Alpha", "First"), (campaign.Identity.Name, campaign.QueryOverview().Bases[0].Name));
+        Assert.Equal((1.25, 0.5), (Math.Round(game.Session.Client.CurrentView.Longitude, 6), Math.Round(game.Session.Client.CurrentView.Latitude, 6)));
+        var time = campaign.QueryOverview().Time;
+        Settle();
+        Assert.NotEqual(time, campaign.QueryOverview().Time);
+        // Esc leaves it as it does a new campaign.
+        Cycle(Key(27));
+        Assert.IsType<AbandonGameState>(game.App.Compositor.Top);
+        game.Close();
+        Assert.Equal([saved], Directory.GetFiles(Path.GetDirectoryName(saved)!));
+        Assert.Equal(bytes, File.ReadAllBytes(saved));
+    }
+
+    [Theory]
+    [InlineData("broken.sav", "name: x\n---\ncountries: [\n")]
+    [InlineData("missing.sav", null)]
+    [InlineData("other.sav", "name: x\nmods: [xcom2]\ntime: {}\n---\n{}\n")]
+    public void ALoadThatFailsKeepsTheOpenCampaignAndTheFile(string file, string? text)
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Cycle();
+        var (session, content, states) = (game.Session!, game.Content, game.App.Compositor.States.ToArray());
+        var path = Path.Combine(User, "xcom1", file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (text is not null) File.WriteAllText(path, text);
+        var failure = game.LoadCampaign(file);
+        Assert.False(failure!.Unsupported);
+        Assert.NotEqual("", failure.Message);
+        AssertUntouched(game, session, content, states);
+        if (text is not null) Assert.Equal(text, File.ReadAllText(path));
+        Assert.Equal(text is null ? [] : [path], Directory.GetFiles(Path.GetDirectoryName(path)!));
+        Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save could not be loaded: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnEndedCampaignIsRefusedByNameAndTheOpenOneGoesOn()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "won.sav", "Won", static snapshot => snapshot with { Ending = 1 });
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Cycle();
+        var (session, content, states) = (game.Session!, game.Content, game.App.Compositor.States.ToArray());
+        Assert.Equal(new LoadFailure(GameApplication.EndedCode, Unsupported: true), game.LoadCampaign("won.sav"));
+        AssertUntouched(game, session, content, states);
+    }
+
+    [Fact]
+    public void ALoadReplacesTheOpenCampaignUnlessItsAiIsRunning()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Cycle();
+        var (session, content, states) = (game.Session!, game.Content, game.App.Compositor.States.ToArray());
+        using (var release = new ManualResetEventSlim(false))
+        {
+            session.Host.Scheduler = new HeldScheduler(release);
+            using var other = session.Host.Attach(new PlayerId(2));
+            other.Submit(new Background());
+            Assert.Contains(SessionReasons.CommandRunning, game.LoadCampaign("a.sav")!.Message, StringComparison.Ordinal);
+            release.Set();
+            session.Host.WaitForRun();
+        }
+        AssertUntouched(game, session, content, states);
+        Assert.Null(game.LoadCampaign("a.sav"));
+        AssertClosed(session);
+        Assert.Equal("Alpha", game.Session!.Campaign.Identity.Name);
+        Assert.NotNull(game.App.HostStep);
+    }
+
+    [Fact]
+    public void ASaveWhoseModsAreNotActiveIsLoadedAfterTheQuestionWithTheActiveOnes()
+    {
+        InstallCampaign();
+        var game = Open();
+        var menu = RunToMenu();
+        var path = WriteSave(game, "a.sav", "Alpha", static snapshot => snapshot with
+        {
+            Identity = snapshot.Identity with { ActiveMods = ["xcom1", "gone"] },
+            // What the mod left in the campaign goes with it.
+            Bases = [snapshot.Bases[0] with { Items = new Dictionary<string, int>(snapshot.Bases[0].Items) { ["GONE_ITEM"] = 3 } }],
+        });
+        Settle();
+        Click(menu.Load);
+        Settle();
+        var list = Assert.IsType<ListLoadState>(game.App.Compositor.Top);
+        ClickAt(60, list.List.GetRowY(0) + 2);
+        Settle();
+        Assert.IsType<ConfirmLoadState>(game.App.Compositor.Top);
+        Assert.Null(game.Session);
+        Cycle(Key(13));
+        Settle();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal(["xcom1"], game.Session!.Campaign.Identity.ActiveMods);
+        Assert.DoesNotContain("GONE_ITEM", game.Session.Campaign.Capture().Bases[0].Items.Keys);
+        Assert.Contains(Log, static line => line.Contains(OxceSaveAdapter.MissingRuleCode, StringComparison.Ordinal) && line.Contains("item GONE_ITEM", StringComparison.Ordinal));
+        Assert.Contains(Log, static line => line.Contains(OxceSaveAdapter.InactiveModsCode, StringComparison.Ordinal) && line.Contains("gone", StringComparison.Ordinal));
+        Assert.Contains("gone", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALoadedCampaignPlaysWithTheOptionsAsTheyAreNow()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        var strafe = !game.App.Options.GetBool("strafe");
+        game.App.ApplyOptions(game.App.Options.With("strafe", strafe ? "true" : "false"));
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Assert.Equal((strafe, strafe), (game.Content!.Options.GetBool("strafe"), game.Session!.Campaign.UserOptions!.GetBool("strafe")));
+    }
+
+    [Theory]
+    [InlineData(0, false, true, false, false, 0)]
+    [InlineData(0, false, true, true, true, 0)]
+    [InlineData(0, false, false, false, true, 0)]
+    [InlineData(0, false, true, true, false, 1)]
+    [InlineData(0, false, false, false, false, 1)]
+    [InlineData(0, true, true, true, true, 1)]
+    [InlineData(2, false, true, false, false, 2)]
+    public void AnUnattendedRunFailsWhenTheCampaignOrTheSaveWasNotReached(int host, bool failed, bool campaign, bool loading, bool loaded, int expected) =>
+        Assert.Equal(expected, GameCommand.SmokeResult(host, failed, campaign, loading, loaded));
+
+    [Fact]
+    public void AModIsActiveWhenItIsSwitchedOnInTheWholeList()
+    {
+        Install();
+        Install(master: "xcom2", game: "TFTD");
+        foreach (var (id, master) in new[] { ("foreign", "xcom2"), ("off", "xcom1") })
+        {
+            Directory.CreateDirectory(Path.Combine(User, "mods", id));
+            File.WriteAllText(Path.Combine(User, "mods", id, "metadata.yml"), $"id: {id}\nname: {id}\nmaster: {master}\n");
+            // A folder with its metadata alone is no mod.
+            File.WriteAllText(Path.Combine(User, "mods", id, "readme.txt"), "text");
+        }
+        Saved.Save(UserOptions.Defaults, [new UserModEntry("xcom1", true), new UserModEntry("foreign", true), new UserModEntry("off", false)]);
+        var game = Open();
+        RunToMenu();
+        Assert.Equal(["xcom1"], game.Content!.ActiveMods);
+        Assert.True(game.IsModActive("xcom1"));
+        Assert.True(game.IsModActive("foreign"));
+        Assert.False(game.IsModActive("off"));
+        Assert.False(game.IsModActive("gone"));
+        Assert.False(game.IsModActive("XCOM1"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCommandLinesFileIsReadOutsideTheSavesFolderAndNothingIsWrittenThere(bool whole)
+    {
+        InstallCampaign();
+        var first = Open();
+        RunToMenu();
+        var written = WriteSave(first, "a.sav", "Alpha");
+        first.Close();
+        var outside = Path.Combine(_root, "outside");
+        Directory.CreateDirectory(outside);
+        var file = Path.Combine(outside, "given.sav");
+        File.Move(written, file);
+        var bytes = File.ReadAllBytes(file);
+
+        // The master's folder is <root>/user/xcom1.
+        var game = Open("-load", whole ? file : "../../outside/given.sav");
+        RunUntil(static top => top is LegacyLoopState);
+        Assert.Equal("Alpha", game.Session!.Campaign.Identity.Name);
+        Settle();
+        // Nothing has a path but the load: no save and no delete follows it.
+        Cycle(Key(0x4000003E)); // F5
+        Assert.ThrowsAny<ArgumentException>(() => game.Saves!.Delete("../../outside/given.sav"));
+        Assert.ThrowsAny<ArgumentException>(() => game.Saves!.Exists("../../outside/given.sav"));
+        game.Close();
+        Assert.Equal([file], Directory.GetFileSystemEntries(outside));
+        Assert.Equal(bytes, File.ReadAllBytes(file));
+        Assert.Empty(Directory.GetFiles(Path.Combine(User, "xcom1")));
+    }
+
+    [Fact]
+    public void ContinueOpensTheLatestSave()
+    {
+        InstallCampaign();
+        var first = Open();
+        RunToMenu();
+        File.SetLastWriteTimeUtc(WriteSave(first, "new.sav", "New"), new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(WriteSave(first, "old.sav", "Old"), new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        first.Close();
+        var game = Open("-continue");
+        RunUntil(static top => top is LegacyLoopState);
+        Assert.Equal("New", game.Session!.Campaign.Identity.Name);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public void ALoadTakesTheSavesRandomStateUnlessTheOptionAsksForANewOneOutsideIronman(bool option, bool ironman, bool fresh)
+    {
+        InstallCampaign();
+        var game = Open(static () => 77, "-newSeedOnLoad", option ? "true" : "false");
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha", snapshot => snapshot with { RandomState = 5, Identity = snapshot.Identity with { Ironman = ironman } });
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Assert.Equal(fresh ? 77UL : 5UL, game.Session!.Campaign.Capture().RandomState);
+    }
+
+    [Fact]
+    public void ASaveWithoutARandomStateTakesANewSeed()
+    {
+        InstallCampaign();
+        var game = Open(static () => 77);
+        RunToMenu();
+        var path = WriteSave(game, "a.sav", "Alpha");
+        var lines = File.ReadAllLines(path);
+        var kept = lines.Where(static line => !line.StartsWith("rng:", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(lines.Length - 1, kept.Length);
+        File.WriteAllLines(path, kept);
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Assert.Equal(77UL, game.Session!.Campaign.Capture().RandomState);
+    }
+
+    [Fact]
     public void ARestartClosesTheCampaign()
     {
         InstallCampaign();
@@ -364,10 +612,11 @@ public sealed class GameApplicationTests : IDisposable
         }
         Open(arguments.Split(' '));
         RunToMenu(covered: line is not null);
-        Assert.Equal(line is null ? 1 : 2, _game!.App.Compositor.States.Count);
+        // The menu, the list and the failure of a file that is no save.
+        Assert.Equal(line is null ? 1 : 3, _game!.App.Compositor.States.Count);
         Assert.Equal(line is null ? 0 : 1, Log.Count(text => text.StartsWith("[INFO]\tLoading ", StringComparison.Ordinal) && text.Contains("save", StringComparison.Ordinal)));
         if (line is not null) Assert.Contains("[INFO]\t" + line, Log);
-        Assert.False(_game.TakeLoadRequest());
+        Assert.Equal(LoadRequest.None, _game.TakeLoadRequest());
     }
 
     [Fact]
@@ -516,6 +765,39 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal("Alpha", campaign.QueryOverview().Bases[0].Name);
     }
 
+    /// <summary>A save of a campaign with its first base, in the master's folder; the campaign is closed.</summary>
+    private string WriteSave(GameApplication game, string file, string name, Func<CampaignSnapshot, CampaignSnapshot>? change = null)
+    {
+        var campaign = GameSession.CreateCampaign(game.Content!, name, 3);
+        var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
+        Assert.DoesNotContain(campaign.Execute(new PlaceStartingBase(0, "First", site.Longitude, site.Latitude)).Events, static e => e is CampaignActionBlocked);
+        var snapshot = campaign.Capture();
+        game.Saves!.Write(file, change?.Invoke(snapshot) ?? snapshot, null, new OxceSaveWriteOptions { GlobeView = new(1.25, 0.5, 1) });
+        return Path.Combine(User, "xcom1", file);
+    }
+
+    private void AssertUntouched(GameApplication game, GameSession session, GameContent? content, ScreenState[] states)
+    {
+        Assert.Same(session, game.Session);
+        Assert.Same(content, game.Content);
+        Assert.Equal(states, game.App.Compositor.States);
+        Assert.NotNull(game.App.HostStep);
+        // The session still runs.
+        Settle();
+        Assert.Same(session.Client, ((LegacyLoopState)game.App.Compositor.Top!).Client);
+    }
+
+    private sealed record Background : IBackgroundCommand;
+
+    private sealed class HeldScheduler(ManualResetEventSlim release) : ISessionCommandScheduler
+    {
+        public void Start(Action work) => new ThreadSessionScheduler().Start(() =>
+        {
+            release.Wait(TimeSpan.FromSeconds(60));
+            work();
+        });
+    }
+
     private void AssertClosed(GameSession session) => Assert.Throws<ObjectDisposedException>(() => session.Show(_game!.App));
 
     private static GameInputEvent Key(uint key) => GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, key, InputKeyModifiers.None, false);
@@ -533,14 +815,19 @@ public sealed class GameApplicationTests : IDisposable
     // The window is twice the base resolution.
     private void Click(Surface button)
     {
-        var (x, y) = (2 * (button.X + 5), 2 * (button.Y + 5));
+        ClickAt(button.X + 5, button.Y + 5);
+    }
+
+    private void ClickAt(int logicalX, int logicalY)
+    {
+        var (x, y) = (2 * logicalX, 2 * logicalY);
         Cycle(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 1, x, y, 1, 1));
         Cycle(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 1, x, y, 1, 1));
     }
 
     private MainMenuState RunToMenu(bool covered = false)
     {
-        RunUntil(top => top is MainMenuState || covered && top is ErrorMessageState);
+        RunUntil(top => covered ? top is ErrorMessageState : top is MainMenuState);
         Cycle();
         return _game!.App.Compositor.States.OfType<MainMenuState>().Single();
     }

@@ -63,6 +63,10 @@ internal sealed class SaveCatalogue(string? folder, string masterId, GameLog log
         }
     }
 
+    public string QuickSave => OxceSaveFiles.Quick;
+
+    public bool Exists(string fileName) => folder is not null && File.Exists(PathOf(fileName));
+
     public bool Delete(string fileName)
     {
         try
@@ -117,12 +121,21 @@ internal sealed class SaveCatalogue(string? folder, string masterId, GameLog log
     public LoadedOxceCampaign Load(string fileName, RuntimeContent content, IStatefulRandomSource random, OxceSaveLoadOptions options) =>
         OxceSaveAdapter.LoadFile(PathOf(fileName), content, random, options);
 
+    /// <summary>
+    /// The file of <c>-load</c>, which the player names: joined to the master's folder with the folders in it, or a whole path. It is
+    /// only read; nothing else of the catalogue takes a path (ADR 0054).
+    /// </summary>
+    public LoadedOxceCampaign LoadNamed(string path, RuntimeContent content, IStatefulRandomSource random, OxceSaveLoadOptions options) =>
+        OxceSaveAdapter.LoadFile(Path.Combine(Folder, path), content, random, options);
+
     private string PathOf(string fileName)
     {
         if (fileName is null or "" or "." or ".." || Path.GetFileName(fileName) != fileName)
             throw new ArgumentException($"'{fileName}' is no file name.", nameof(fileName));
-        return Path.Combine(folder ?? throw new IOException($"'{masterId}' cannot name a folder in the user folder."), fileName);
+        return Path.Combine(Folder, fileName);
     }
+
+    private string Folder => folder ?? throw new IOException($"'{masterId}' cannot name a folder in the user folder.");
 
     // SavedGame::getSaveInfo after the header is read.
     private SaveEntry Describe(string file, OxceSaveHeader header, DateTime written)

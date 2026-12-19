@@ -23,7 +23,6 @@ public sealed class GoToMainMenuState(ScreenContext context, IGameApplication ap
 public sealed class MainMenuState : ScreenState
 {
     public const string NewBattleCode = "menu.new-battle-unsupported (Phase 8 branch 11, NewBattleState)";
-    public const string LoadCode = "menu.load-unsupported (Phase 8 branch 2 S7, ListLoadState)";
     public const string OptionsCode = "menu.options-unsupported (Phase 8 branch 2 S10, OptionsVideoState)";
     public const string ModsCode = "menu.mods-unsupported (Phase 8 branch 2 S14, ModListState)";
 
@@ -73,7 +72,7 @@ public sealed class MainMenuState : ScreenState
         NewBattle.OnMouseClick(_ => Refuse(NewBattleCode));
 
         Load.SetText(Tr("STR_LOAD_SAVED_GAME").Text);
-        Load.OnMouseClick(_ => Refuse(LoadCode));
+        Load.OnMouseClick(_ => OpenSaves(LoadRequest.None));
 
         Options.SetText(Tr("STR_OPTIONS").Text);
         Options.OnMouseClick(_ => Refuse(OptionsCode));
@@ -129,7 +128,7 @@ public sealed class MainMenuState : ScreenState
     public override void Init()
     {
         base.Init();
-        if (_application.TakeLoadRequest()) Refuse(LoadCode);
+        if (_application.TakeLoadRequest() is var request and not LoadRequest.None) OpenSaves(request);
     }
 
     /// <summary>The window's new size gives the geoscape's base a new one, which the menu follows.</summary>
@@ -141,6 +140,9 @@ public sealed class MainMenuState : ScreenState
         (deltaX, deltaY) = (display.BaseWidth - deltaX, display.BaseHeight - deltaY);
         base.Resize(ref deltaX, ref deltaY);
     }
+
+    private void OpenSaves(LoadRequest request) =>
+        Context.Screens!.Push(new ListLoadState(Context, _application, OptionsOrigin.Menu, request: request));
 
     private void Refuse(string code) => Context.Screens!.Push(ErrorMessageState.ForUnsupported(this, code));
 }

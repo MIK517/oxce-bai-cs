@@ -21,7 +21,7 @@ public static partial class OxceSaveAdapter
     /// <summary>The marker name legacy craft destinations used for a terror site. Reference: Craft::load.</summary>
     private const string LegacyTerrorMarker = "STR_TERROR_SITE";
 
-    private static WorldSnapshot ReadWorld(YamlMappingNode body, RuntimeContent content)
+    private static WorldSnapshot ReadWorld(YamlMappingNode body, RuntimeContent content, MissingRules missing)
     {
         // SavedGame::load imports the legacy terrorSites node as ordinary mission sites, before missionSites.
         var sites = Maps(body, "terrorSites")
@@ -32,7 +32,7 @@ public static partial class OxceSaveAdapter
         return new WorldSnapshot
         {
             Missions = Array.AsReadOnly(Maps(body, "alienMissions").Select(map => ReadAlienMission(map, markers)).ToArray()),
-            Ufos = Array.AsReadOnly(Maps(body, "ufos").Select(map => ReadUfo(map, content, markers)).ToArray()),
+            Ufos = Array.AsReadOnly(Maps(body, "ufos").Select(map => ReadUfo(map, content, markers, missing)).ToArray()),
             Waypoints = Array.AsReadOnly(Maps(body, "waypoints").Select(static map => new WaypointSnapshot(
                 map.ReadInt32("id", 0), map.ReadDouble("lon", 0), map.ReadDouble("lat", 0))
             { Name = map.ReadString("name", string.Empty) }).ToArray()),
@@ -119,13 +119,14 @@ public static partial class OxceSaveAdapter
         return target ?? new WorldTargetReference(WorldTargetKind.AlienBase, type, id, 0, 0);
     }
 
-    private static UfoSnapshot ReadUfo(YamlMappingNode map, RuntimeContent content, WorldMarkerIndex markers)
+    private static UfoSnapshot ReadUfo(YamlMappingNode map, RuntimeContent content, WorldMarkerIndex markers, MissingRules missing)
     {
         var longitude = map.ReadDouble("lon", 0);
         var latitude = map.ReadDouble("lat", 0);
+        var type = RequiredString(map, "type");
         return new UfoSnapshot(
             map.ReadInt32("uniqueId", 0),
-            RequiredString(map, "type"),
+            type,
             map.ReadInt32("mission", 0),
             map.ReadString("trajectory", string.Empty),
             map.ReadInt32("trajectoryPoint", 0),
@@ -166,7 +167,7 @@ public static partial class OxceSaveAdapter
             OriginalWaypoint = map.TryGet("origWaypoint", out var origin) && origin is YamlMappingNode waypoint
                 ? new WorldPosition(waypoint.ReadDouble("lon", 0), waypoint.ReadDouble("lat", 0))
                 : null,
-            ScriptValues = ReadScriptValues(map, content, "Ufo"),
+            ScriptValues = ReadScriptValues(map, content, "Ufo", missing, content.RuntimeRules.Ufos.TryGet(type, out _)),
         };
     }
 

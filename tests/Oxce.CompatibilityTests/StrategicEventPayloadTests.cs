@@ -30,10 +30,12 @@ public sealed class StrategicEventPayloadTests
               - [[-77, -77, 38.9, 38.9, 0, Washington], [-75.7, -75.7, 45.4, 45.4, 0, Ottawa]]
         items:
           - type: STR_RIFLE
+            ignoreInCraftEquip: false
           - type: STR_RIFLE_CLIP
           - type: STR_GRENADE
           - type: STR_MEDI_KIT
           - type: STR_ELERIUM_115
+            ignoreInCraftEquip: false
           - type: BULK
             size: 1000
         crafts:

@@ -30,6 +30,12 @@ public interface ISaveCatalogue
     /// <param name="automatic">With the quick save and the autosaves.</param>
     IReadOnlyList<SaveEntry> List(bool automatic);
 
+    /// <summary><c>SavedGame::QUICKSAVE</c>: the file of the quick save, whether there is one or not.</summary>
+    string QuickSave { get; }
+
+    /// <summary>Whether the file is there.</summary>
+    bool Exists(string fileName);
+
     /// <summary><c>DeleteGameState::btnYesClick</c>: whether the file was deleted; the log has the reason of a failure.</summary>
     bool Delete(string fileName);
 

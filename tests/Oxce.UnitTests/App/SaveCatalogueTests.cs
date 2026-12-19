@@ -82,6 +82,18 @@ public sealed class SaveCatalogueTests : IDisposable
         Assert.Equal(["A.SAV", "b.sav", "empty.sav", "no.name.sav"], Open().List(automatic: false).Select(static save => save.FileName));
     }
 
+    [Fact]
+    public void TheQuickSaveIsLookedForInTheMastersFolder()
+    {
+        var saves = Open();
+        Assert.Equal("_quick_.asav", saves.QuickSave);
+        Assert.False(saves.Exists(saves.QuickSave));
+        Put("_quick_.asav", "name: x\n---\n");
+        Assert.True(saves.Exists(saves.QuickSave));
+        Assert.False(saves.Exists("a.sav"));
+        Assert.False(new SaveCatalogue(null, "a/b", _log, () => _language).Exists(saves.QuickSave));
+    }
+
     [Theory]
     [InlineData("_autogeo_.asav", "time: {day: 12}", "Auto geo")]
     [InlineData("_3_autogeo_.asav", "time: {day: 23, month: 12}", "Auto geo 23rd")]

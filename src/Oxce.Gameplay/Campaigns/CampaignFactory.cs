@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Oxce.Core.Random;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
@@ -79,8 +80,14 @@ public static class CampaignFactory
             var type = rules.Crafts.GetExternalId(craft.Rule);
             var allocated = NextId(ids, type);
             return new CampaignState.CraftState(craft.Rule, craft.Id > 0 ? craft.Id : allocated)
-            { Logistics = CraftLogistics.LoadStarting(rules.Crafts[craft.Rule].Value, craft.Template) };
+            { Logistics = WithCraftItems(CraftLogistics.LoadStarting(rules.Crafts[craft.Rule].Value, craft.Template)) };
         }).ToArray();
+        // Mod::newSave loads the base with Craft::load, which removes the items that a craft's inventory does not take.
+        CraftLogisticsState WithCraftItems(CraftLogisticsState state) => state with
+        {
+            Items = new ReadOnlyDictionary<string, int>(state.Items.Where(item => !rules.Items.GetRequiredValue(item.Key).Battle.IgnoreInCraftEquip)
+                .ToDictionary(StringComparer.Ordinal)),
+        };
         var soldiers = new List<CampaignState.SoldierState>();
         foreach (var soldier in template.Soldiers)
         {

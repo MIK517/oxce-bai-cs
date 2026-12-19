@@ -66,6 +66,9 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// <summary>CrossPlatform::flashWindow: asks for the player's attention when the load is over. The host sets it.</summary>
     public Action? FlashWindow { get; set; }
 
+    /// <summary>LoadGameState::think's emptied event queue: what the player pressed during a long step is dropped. The app sets it.</summary>
+    public Action? DiscardInput { get; set; }
+
     /// <summary>
     /// <c>Options::keyboardMode</c>: <see langword="true"/> for <c>KEYBOARD_ON</c> (the default; a text edit types at its
     /// caret), <see langword="false"/> for <c>KEYBOARD_OFF</c> (the arrow keys pick and add characters). <see cref="ScreenApp"/>

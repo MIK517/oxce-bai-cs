@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Random;
 using Oxce.Engine;
@@ -62,14 +63,39 @@ internal sealed class GameSession : IDisposable
         return campaign;
     }
 
-    /// <summary>Opens a campaign that has no file yet.</summary>
+    /// <summary>A seed for the campaign's random source.</summary>
+    public static ulong RandomSeed() => BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(sizeof(ulong)));
+
+    /// <summary><c>SavedGame::load</c> over the content, with its warnings printed and logged; no session changes.</summary>
+    /// <param name="content">The loaded game, whose options the campaign plays with.</param>
+    /// <param name="log">Told of the save's warnings.</param>
+    /// <param name="seed">The random source's, for a save without its state and for <c>newSeedOnLoad</c>.</param>
+    /// <param name="anyMods">Loads a save whose mods are not all active; the campaign has the active ones from then on.</param>
+    /// <param name="load">Reads the file.</param>
+    public static LoadedOxceCampaign Read(GameContent content, GameLog log, ulong seed, bool anyMods, Func<IStatefulRandomSource, OxceSaveLoadOptions, LoadedOxceCampaign> load)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(load);
+        var diagnostics = new DiagnosticCollector();
+        var loaded = load(new SplitMix64RandomSource(seed), new(content.MasterId, content.ActiveMods.ToHashSet(StringComparer.Ordinal), Diagnostics: diagnostics)
+        {
+            BattleTerrainFiles = content.BattleFiles,
+            UserOptions = content.Options,
+            CampaignMods = anyMods ? content.ActiveMods : null,
+        });
+        CampaignSdlCommand.PrintWarnings(diagnostics, log);
+        return loaded;
+    }
+
+    /// <summary>Opens a campaign: a new one, or one that was read.</summary>
     /// <param name="save">The campaign's file, with the autosaves beside it; null for a campaign that cannot be saved.</param>
     /// <param name="leave">What the geoscape's cancel key opens; null ends the geoscape's state.</param>
-    public static GameSession Open(GameContent content, ManagedExtensionHost extensions, GameLog log, CampaignState campaign, SaveSlot? save, Action? leave = null)
+    /// <param name="source">The document of a loaded campaign, whose view the globe takes and whose unknown values its saves keep; null for a new one.</param>
+    public static GameSession Open(GameContent content, ManagedExtensionHost extensions, GameLog log, CampaignState campaign, SaveSlot? save, Action? leave = null, OxceSaveDocument? source = null)
     {
         ArgumentNullException.ThrowIfNull(campaign);
         var session = new GameSession(content, extensions, log, save, leave);
-        return session.Start(() => session.Attach(campaign, null) with { GlobeView = StartView(campaign) });
+        return session.Start(() => source is null ? session.Attach(campaign, null) with { GlobeView = StartView(campaign) } : session.AttachLoaded(campaign, source));
     }
 
     /// <summary>
@@ -192,16 +218,15 @@ internal sealed class GameSession : IDisposable
 
     private CampaignUiSession LoadNow()
     {
-        var diagnostics = new DiagnosticCollector();
-        var restored = _save!.Saves.Load(_save.FileName, _content.Content, new SplitMix64RandomSource(0),
-            new(_content.MasterId, _content.ActiveMods.ToHashSet(StringComparer.Ordinal), Diagnostics: diagnostics)
-            {
-                BattleTerrainFiles = _content.BattleFiles,
-                UserOptions = _content.Options,
-            });
-        CampaignSdlCommand.PrintWarnings(diagnostics, _log);
-        var view = restored.Source.GlobeView;
-        return Attach(restored.Campaign, restored.Source) with { GlobeView = new GlobeViewState(view.Longitude, view.Latitude, view.Zoom) };
+        var restored = Read(_content, _log, RandomSeed(), anyMods: false,
+            (random, options) => _save!.Saves.Load(_save.FileName, _content.Content, random, options));
+        return AttachLoaded(restored.Campaign, restored.Source);
+    }
+
+    private CampaignUiSession AttachLoaded(CampaignState campaign, OxceSaveDocument source)
+    {
+        var view = source.GlobeView;
+        return Attach(campaign, source) with { GlobeView = new GlobeViewState(view.Longitude, view.Latitude, view.Zoom) };
     }
 
     // The local player's handle: every command and query of the clients goes through the host session.

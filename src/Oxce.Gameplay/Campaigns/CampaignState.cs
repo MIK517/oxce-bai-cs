@@ -902,7 +902,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             rules.Crafts.GetRequired(craft.RuleId), PositiveId(craft.Id, "craft"))
         {
             PreservationKey = craft.PreservationKey,
-            Logistics = RestoreCraftLogistics(craft.Logistics, rules),
+            Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
             ScriptValues = RestoreScriptValues(content, "Craft", craft.ScriptValues)
         }).ToArray();
         var soldiers = source.Soldiers.Select(soldier => new SoldierState(
@@ -934,7 +934,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 Soldier = transfer.Soldier is { } soldier ? soldier with { Personal = RestorePersonal(soldier.Personal, rules) } : null,
                 Craft = transfer.Craft is { } craft ? craft with
                 {
-                    Logistics = RestoreCraftLogistics(craft.Logistics, rules),
+                    Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
                     ScriptValues = RestoreScriptValues(content, "Craft", craft.ScriptValues)?.Capture() ?? [],
                 } : null,
             });
@@ -1016,27 +1016,18 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         }
         if (state.Research.DistinctBy(project => project.Rule).Count() != state.Research.Count)
             throw new InvalidDataException("A base cannot contain duplicate research projects.");
-        if (UsedLaboratories(state) > AvailableLaboratories(state, rules))
-            throw new InvalidDataException("Assigned scientists exceed laboratory capacity.");
-        if (UsedWorkshopSpace(state, rules) > AvailableWorkshops(state, rules))
-            throw new InvalidDataException("Assigned production exceeds workshop capacity.");
+        // Staff beyond the laboratories or workshops is no error: Base::load keeps it when a mod's facility is gone, and no more can be assigned.
         if (!double.IsFinite(state.Longitude) || state.Longitude < 0 || state.Longitude >= 2 * Math.PI)
             throw new InvalidDataException("Base longitude must be in [0, 2π).");
         if (!double.IsFinite(state.Latitude) || state.Latitude < -Math.PI / 2 || state.Latitude > Math.PI / 2)
             throw new InvalidDataException("Base latitude must be in [-π/2, π/2].");
-        var occupied = new bool[BaseGridSize, BaseGridSize];
+        // Facilities that overlap (a mod changed a size) stay, as Base::load only logs them. Outside the grid the reference's base screen writes past its array.
         foreach (var facility in state.Facilities)
         {
             var definition = rules.Facilities[facility.Rule].Value;
             if (facility.X < 0 || facility.Y < 0 || facility.X + definition.SizeX > BaseGridSize ||
                 facility.Y + definition.SizeY > BaseGridSize)
                 throw new InvalidDataException("A base facility is outside the 6x6 base grid.");
-            for (var x = facility.X; x < facility.X + definition.SizeX; x++)
-                for (var y = facility.Y; y < facility.Y + definition.SizeY; y++)
-                {
-                    if (occupied[x, y]) throw new InvalidDataException("Base facilities overlap.");
-                    occupied[x, y] = true;
-                }
         }
     }
 

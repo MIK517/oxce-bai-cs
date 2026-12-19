@@ -3,6 +3,7 @@ using System.Text;
 using Oxce.Core.Random;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Mods.Rulesets.Content;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Oxce.UnitTests.Gameplay;
@@ -230,12 +231,12 @@ public sealed class OxceSaveAdapterTests
     [Fact]
     public void RepeatedDiscoveredTopicsAreAcceptedOnce()
     {
-        var content = CampaignFoundationTests.LoadFixture();
-        var campaign = CampaignFoundationTests.Create(content);
+        var content = LoadLogistics("research: [{name: TOPIC_A}, {name: TOPIC_B}]");
+        var campaign = CampaignLogisticsTests.CreateUnplaced(content);
         var yaml = OxceSaveAdapter.EmitNewCampaign(campaign.Capture())
             .Replace("difficulty: 0", "discovered: [TOPIC_B, TOPIC_A, TOPIC_B]\ndifficulty: 0", StringComparison.Ordinal);
 
-        var loaded = OxceSaveAdapter.Load(yaml, "repeated.sav", content, new SplitMix64RandomSource(0), Options());
+        var loaded = OxceSaveAdapter.Load(yaml, "repeated.sav", content, new SplitMix64RandomSource(0), TestFixtures.LogisticsSaveOptions());
 
         Assert.Equal(["TOPIC_A", "TOPIC_B"], loaded.Campaign.Capture().CompletedResearch);
     }
@@ -503,7 +504,10 @@ public sealed class OxceSaveAdapterTests
     [Fact]
     public void VehicleOpaqueFieldsFollowStableIdentityAfterRemoval()
     {
-        var content = CampaignLogisticsTests.LoadFixture();
+        var content = LoadLogistics("""
+            items: [{type: TANK, fixedWeapon: true}]
+            units: [{type: TANK, armor: ARMOR}]
+            """);
         var campaign = CampaignLogisticsTests.CreateUnplaced(content);
         var snapshot = campaign.Capture();
         var baseState = Assert.Single(snapshot.Bases);
@@ -511,7 +515,7 @@ public sealed class OxceSaveAdapterTests
         {
             PreservationKey = "review-craft",
             Logistics = new(100, 0, "STR_READY", [], new Dictionary<string, int>(),
-                [new("SUPPLY", 11), new("SUPPLY", 22)]),
+                [new("TANK", 11), new("TANK", 22)]),
         };
         snapshot = snapshot with { Bases = [baseState with { Crafts = [craft], Soldiers = [] }] };
         var yaml = OxceSaveAdapter.EmitNewCampaign(snapshot)
@@ -530,6 +534,22 @@ public sealed class OxceSaveAdapterTests
         Assert.Contains("ammo: 22", rewritten, StringComparison.Ordinal);
         Assert.Contains("futureVehicleField: second", rewritten, StringComparison.Ordinal);
         Assert.DoesNotContain("futureVehicleField: first", rewritten, StringComparison.Ordinal);
+    }
+
+    // The logistics fixture with more rules.
+    private static RuntimeContent LoadLogistics(string rules)
+    {
+        var root = Directory.CreateTempSubdirectory("oxce-save-rules-").FullName;
+        try
+        {
+            TestFixtures.CopyDirectory(TestFixtures.PublicModsPath("strategic-logistics"), root);
+            File.WriteAllText(Path.Combine(root, "logistics", "Ruleset", "more.rul"), rules);
+            return ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(root, TestFixtures.LogisticsModId)).Content;
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     // Matches a YAML collection key together with its more-indented body lines.

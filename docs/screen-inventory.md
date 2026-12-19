@@ -8,12 +8,12 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 11, not ported 10, not started 184.
+States: 205; ported 16, not ported 10, not started 179.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
-| 2 `claude/menus-saves-options` | 27 | 5 | 0 | 22 |
+| 2 `claude/menus-saves-options` | 27 | 10 | 0 | 17 |
 | 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
@@ -29,15 +29,15 @@ States: 205; ported 11, not ported 10, not started 184.
 | State | Branch | State of the port |
 |---|---|---|
 | `AbandonGameState` | 2 | ported: `AbandonGameState`, tested by `AbandonGameStateTests` |
-| `ConfirmLoadState` | 2 | not started |
+| `ConfirmLoadState` | 2 | ported: `ConfirmLoadState`, tested by `ConfirmLoadStateTests` |
 | `CutsceneState` | 11 | not started |
-| `DeleteGameState` | 2 | not started |
+| `DeleteGameState` | 2 | ported: `DeleteGameState`, tested by `DeleteGameStateTests` |
 | `ErrorMessageState` | 2 | ported: `ErrorMessageState`, tested by `ErrorMessageStateTests` |
-| `ListGamesState` | 2 | not started |
+| `ListGamesState` | 2 | ported: `ListGamesState`, tested by `ListLoadStateTests` |
 | `ListLoadOriginalState` | 13 | not started |
-| `ListLoadState` | 2 | not started |
+| `ListLoadState` | 2 | ported: `ListLoadState`, tested by `ListLoadStateTests` |
 | `ListSaveState` | 2 | not started |
-| `LoadGameState` | 2 | not started |
+| `LoadGameState` | 2 | ported: `LoadGameState`, tested by `LoadGameStateTests` |
 | `MainMenuState` | 2 | ported: `MainMenuState`, tested by `MainMenuStateTests` |
 | `ModConfirmExtendedState` | 2 | not started |
 | `ModListState` | 2 | not started |

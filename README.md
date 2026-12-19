@@ -88,7 +88,7 @@ dotnet run --project src\Oxce.App --configuration Release -- -data artifacts\pri
 ```
 
 `-help` lists the other options. `--sdl-menu-smoke` before them runs the same start unattended, opens a new campaign from the
-main menu and ends on the geoscape. A failed start shows its reason on the screen and in `openxcom.log` in the user folder.
+main menu, loads the first save of the list when there is one, and ends on the geoscape. A failed start shows its reason on the screen and in `openxcom.log` in the user folder.
 
 ## Campaign view
 

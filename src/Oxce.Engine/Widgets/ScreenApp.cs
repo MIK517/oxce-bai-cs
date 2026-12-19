@@ -108,6 +108,7 @@ public sealed partial class ScreenApp
         Display = new Display(Context, DisplaySettings.FromOptions(options));
         Compositor = new ScreenCompositor(Context);
         Context.KeyRepeat = on => _keyRepeat = on;
+        Context.DiscardInput = () => _discardInput = true;
         (_windowedWidth, _windowedHeight) = (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
         ApplyOptions(options);
     }

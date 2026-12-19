@@ -63,8 +63,8 @@ collections fail intentionally during linking. Hiring and personnel actions rema
 The public campaign fixture pins country funding adjustment, area-filtered world
 creation, starting-base content, external IDs, calendar trigger precedence, commands,
 and events against OXCE commit `4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`.
-Malformed state tests cover missing mods and rules, duplicate identities, overlapping
-facilities, invalid histories, invalid tags, and interrupted writes.
+Malformed state tests cover missing mods, duplicate identities, facilities outside the
+base's grid, invalid histories, invalid tags, and interrupted writes.
 
 The private test loads and round-trips every supplied vanilla UFO, vanilla TFTD, and
 40k/Rosigma save, including active-battle saves. It compares the implemented snapshot

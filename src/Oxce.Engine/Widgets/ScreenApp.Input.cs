@@ -39,6 +39,7 @@ public sealed partial class ScreenApp
     private ScreenState? _legacyKeyTop;
     private bool _dropText;
     private bool _keyRepeat;
+    private bool _discardInput;
     private bool _stopped;
     private bool _minimized;
     private uint _lastMouseMove;
@@ -141,6 +142,10 @@ public sealed partial class ScreenApp
     /// </summary>
     public ScreenHostRequest HandleInput(in GameInputEvent input)
     {
+        // The poll after a state emptied the queue (ScreenContext.DiscardInput). The reference drops every event; here releases,
+        // motions and the window's events stay, so no button stays held and no size or quit is lost (ADR 0054).
+        if (_discardInput && input.Kind is GameInputEventKind.KeyPressed or GameInputEventKind.TextInput or GameInputEventKind.PointerPressed or GameInputEventKind.PointerWheel)
+            return ScreenHostRequest.None;
         if (_stopped)
         {
             _queued.AddLast(new Pending(input, null));
@@ -154,6 +159,7 @@ public sealed partial class ScreenApp
     /// <summary>The end of the host's poll: a key press still waiting for its text is handed out without a character.</summary>
     public void FlushInput()
     {
+        _discardInput = false;
         _dropText = false;
         if (_stopped || _heldKey is not { } key) return;
         _heldKey = null;

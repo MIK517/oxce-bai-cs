@@ -57,7 +57,7 @@ public sealed class MainMenuStateTests
         var state = Open(harness);
         foreach (var (button, code) in new[]
                  {
-                     (state.NewBattle, MainMenuState.NewBattleCode), (state.Load, MainMenuState.LoadCode),
+                     (state.NewBattle, MainMenuState.NewBattleCode),
                      (state.Options, MainMenuState.OptionsCode), (state.Mods, MainMenuState.ModsCode),
                  })
         {
@@ -103,17 +103,34 @@ public sealed class MainMenuStateTests
     }
 
     [Fact]
-    public void ASaveOfTheCommandLineOpensTheLoadButtonsScreenOnce()
+    public void LoadOpensTheListOfSaves()
     {
-        _application.LoadRequested = true;
+        var harness = new ScreenHarness(strings: Strings);
+        harness.Click(Open(harness).Load);
+        ErrorMessageStateTests.OpenWindow(harness);
+        Assert.False(Assert.IsType<ListLoadState>(harness.Top).List.Hidden);
+        Assert.Empty(_application.Loaded);
+    }
+
+    [Theory]
+    [InlineData(LoadRequest.Newest, "a.sav")]
+    [InlineData(LoadRequest.CommandLineFile, null)]
+    public void ASaveOfTheCommandLineIsLoadedOnceThroughTheList(LoadRequest request, string? file)
+    {
+        _application.Request = request;
+        _application.LoadFailure = new LoadFailure("BROKEN");
+        _application.Saves.Entries.Add(ListLoadStateTests.Save("a.sav", "ALPHA", 1));
         var harness = new ScreenHarness(strings: Strings);
         harness.Push(context => new MainMenuState(context, _application));
         ErrorMessageStateTests.OpenWindow(harness);
-        Assert.Equal(2, harness.Compositor.States.Count);
-        Assert.Contains("menu.load-unsupported", Assert.IsType<ErrorMessageState>(harness.Top).Message.Content, StringComparison.Ordinal);
+        Assert.Equal([file], _application.Loaded);
+        Assert.IsType<ErrorMessageState>(harness.Top);
         harness.Key("keyOk");
-        harness.Advance(10, 2);
+        ErrorMessageStateTests.OpenWindow(harness);
+        harness.Key("keyCancel");
+        ErrorMessageStateTests.OpenWindow(harness);
         Assert.IsType<MainMenuState>(harness.Top);
+        Assert.Single(_application.Loaded);
     }
 
     [Fact]

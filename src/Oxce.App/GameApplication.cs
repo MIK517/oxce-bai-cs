@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
@@ -9,6 +8,7 @@ using Oxce.Engine.Widgets;
 using Oxce.Extensions;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Files;
 using Oxce.Mods.Loading;
@@ -20,6 +20,7 @@ using Oxce.Platform.Sdl;
 /// </summary>
 internal sealed class GameApplication : IGameApplication, IDisposable
 {
+    public const string EndedCode = "campaign.load-ended-unsupported (Phase 8 branch 10, StatisticsState)";
     public const string IntroCode = "menu.intro-unsupported (Phase 8 branch 11, CutsceneState)";
 
     /// <summary><c>MUSIC_MIDI</c> (<c>Options.h</c>).</summary>
@@ -37,13 +38,13 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     /// <param name="start">The start up to the first screen.</param>
     /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
     /// <param name="workingFolder">The last place for the game's own files; null for the process's working directory.</param>
-    /// <param name="seed">The seed of each new campaign; null for a random one.</param>
+    /// <param name="seed">The seed of each new or loaded campaign; null for a random one.</param>
     /// <exception cref="NotSupportedException">The options ask for what is not ported.</exception>
     public GameApplication(GameStart start, Func<uint> ticks, string? workingFolder = null, Func<ulong>? seed = null)
     {
         _start = start ?? throw new ArgumentNullException(nameof(start));
         _workingFolder = workingFolder;
-        _seed = seed ?? (static () => BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(sizeof(ulong))));
+        _seed = seed ?? GameSession.RandomSeed;
         _loadRequested = start.Arguments.LoadLastSave;
         App = new ScreenApp(start.Options.Load(), ticks, start.Log.Diagnostics);
         _baseline = App.Options;
@@ -59,6 +60,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     /// <summary>The saves of the active master; null before the first load is done and while a restart loads.</summary>
     public SaveCatalogue? Saves { get; private set; }
+
+    ISaveCatalogue IGameApplication.Saves => Saves ?? throw new InvalidOperationException("The saves need the loaded content.");
 
     /// <summary>Game::quit, which the host reads at the start of each cycle.</summary>
     public bool QuitRequested { get; private set; }
@@ -112,8 +115,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         try
         {
             var campaign = GameSession.CreateCampaign(Content, "", _seed(), difficulty);
-            Session = GameSession.Open(Content, _extensions!, _start.Log, campaign, save: null,
-                leave: () => App.Compositor.Push(new AbandonGameState(App.Context, this, OptionsOrigin.Geoscape)));
+            Session = GameSession.Open(Content, _extensions!, _start.Log, campaign, save: null, Leave);
             Session.Show(App);
             return null;
         }
@@ -126,6 +128,46 @@ internal sealed class GameApplication : IGameApplication, IDisposable
             return error.Message;
         }
     }
+
+    public bool IsModActive(string modId) =>
+        _load!.Mods!.Activation.Activations.Any(activation => activation.Enabled && activation.Id == modId);
+
+    public LoadFailure? LoadCampaign(string? fileName)
+    {
+        // The campaign plays with the options as they are now.
+        var content = Loaded with { Options = App.Options };
+        GameSession session;
+        try
+        {
+            // Refused while the AI's turn runs (ADR 0043), as the quick load is.
+            var loaded = HostSaveGuard.Load(Session?.Host, () => GameSession.Read(content, _start.Log, _seed(), anyMods: true, (random, options) =>
+                fileName is null
+                    ? Saves!.LoadNamed(_start.Arguments.LoadThisSave, content.Content, random, options)
+                    : Saves!.Load(fileName, content.Content, random, options)));
+            if (loaded.Campaign.Ending != 0)
+            {
+                _start.Log.Write(LogLevel.Error, $"The save could not be loaded: {EndedCode}");
+                return new LoadFailure(EndedCode, Unsupported: true);
+            }
+
+            // Without a slot until S8: the file that was read is never written, whatever folder it is in.
+            session = GameSession.Open(content, _extensions!, _start.Log, loaded.Campaign, save: null, Leave, loaded.Source);
+        }
+#pragma warning disable CA1031 // A save is the player's file: whatever is wrong with it is told, and the campaign that was open goes on.
+        catch (Exception error) when (error is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            _start.Log.Write(LogLevel.Error, $"The save could not be loaded: {error}");
+            return new LoadFailure(error.Message);
+        }
+
+        CloseCampaign();
+        (Content, Session) = (content, session);
+        session.Show(App);
+        return null;
+    }
+
+    private void Leave() => App.Compositor.Push(new AbandonGameState(App.Context, this, OptionsOrigin.Geoscape));
 
     public void CloseCampaign()
     {
@@ -142,19 +184,19 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     }
 
     /// <summary><c>MainMenuState::init</c>: <c>-load</c>'s file, else <c>-continue</c> when the list of saves is not empty.</summary>
-    public bool TakeLoadRequest()
+    public LoadRequest TakeLoadRequest()
     {
-        if (!_loadRequested) return false;
+        if (!_loadRequested) return LoadRequest.None;
         _loadRequested = false;
         if (_start.Arguments.LoadThisSave.Length != 0)
         {
             _start.Log.Write(LogLevel.Information, "Loading saved game passed as parameter");
-            return true;
+            return LoadRequest.CommandLineFile;
         }
 
-        if (Saves!.List(automatic: true).Count == 0) return false;
+        if (Saves!.List(automatic: true).Count == 0) return LoadRequest.None;
         _start.Log.Write(LogLevel.Information, "Loading last saved game");
-        return true;
+        return LoadRequest.Newest;
     }
 
     /// <summary>
@@ -357,7 +399,7 @@ internal static class GameCommand
 {
     /// <summary>The game's window over the start screen until the player quits; the exit code.</summary>
     /// <param name="start">The start up to the first screen.</param>
-    /// <param name="smoke">An unattended run: it opens a new campaign from the main menu by the mouse and ends one second after the geoscape opened; it fails when the load or the campaign did or it took too long.</param>
+    /// <param name="smoke">An unattended run: it opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
     public static int Run(GameStart start, bool smoke = false)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -375,7 +417,7 @@ internal static class GameCommand
 
         using var open = game;
         uint? since = null;
-        bool menu = false, geoscape = false, failed = false;
+        bool menu = false, geoscape = false, load = false, loaded = false, failed = false;
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
         {
             Icon = ReadIcon(start.DataFolder),
@@ -398,15 +440,15 @@ internal static class GameCommand
         game.Close();
         if (!smoke) return result;
         var run = host.LastRunDiagnostics;
-        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; new campaign reached: {geoscape}");
-        if (failed) Console.Error.WriteLine("The load or the new campaign failed; openxcom.log has the reason.");
-        return result == 0 && !geoscape ? 1 : result;
+        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; new campaign reached: {geoscape}; save loaded: {loaded}");
+        if (failed) Console.Error.WriteLine("The load, the new campaign or the save failed; openxcom.log has the reason.");
+        return SmokeResult(result, failed, geoscape, load, loaded);
 
         bool SmokeEnded()
         {
             if (game.App.Compositor is not { Initialized: true, Top: { } top }) return false;
             if (top is StartState { Failed: true } or ErrorMessageState) return failed = true;
-            if (top is StartState or GoToMainMenuState) return false;
+            if (top is StartState or GoToMainMenuState or LoadGameState) return false;
             // A second in each screen, which its window needs to open.
             var now = SdlScreenHost.Ticks();
             since ??= now;
@@ -416,27 +458,47 @@ internal static class GameCommand
             {
                 case MainMenuState main:
                     menu = true;
-                    Click(main.NewGame);
+                    Click(load ? main.Load : main.NewGame);
                     return false;
                 case NewGameState choice:
                     Click(choice.Ok);
                     return false;
+                case ListLoadState list:
+                    // The middle of the first row.
+                    ClickAt(list.List.X + 50, list.List.GetRowY(0) + 2);
+                    return false;
+                case ConfirmLoadState confirm:
+                    Click(confirm.Yes);
+                    return false;
+                case LegacyLoopState:
+                    // A campaign no click of this run opened is the command line's save.
+                    if (load || !menu) return loaded = true;
+                    geoscape = true;
+                    if (game.Saves!.List(automatic: true).Count == 0) return true;
+                    load = true;
+                    game.App.Compositor.SetState(new GoToMainMenuState(game.App.Context, game));
+                    game.CloseCampaign();
+                    return false;
                 default:
-                    geoscape = top is LegacyLoopState;
-                    failed = !geoscape;
-                    return true;
+                    return failed = true;
             }
         }
 
-        void Click(Surface button)
+        void Click(Surface button) => ClickAt(button.X + button.Width / 2, button.Y + button.Height / 2);
+
+        void ClickAt(int logicalX, int logicalY)
         {
             var display = game.App.Display;
-            var x = (float)Math.Ceiling((button.X + button.Width / 2) * display.ScaleX) + display.CursorLeftBlackBand;
-            var y = (float)Math.Ceiling((button.Y + button.Height / 2) * display.ScaleY) + display.CursorTopBlackBand;
+            var x = (float)Math.Ceiling(logicalX * display.ScaleX) + display.CursorLeftBlackBand;
+            var y = (float)Math.Ceiling(logicalY * display.ScaleY) + display.CursorTopBlackBand;
             game.App.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1));
             game.App.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, x, y, 1, 1));
         }
     }
+
+    /// <summary>An unattended run's exit code: 1 when something failed, and when the time ran out before the campaign or, once its load was asked for, the save was there.</summary>
+    internal static int SmokeResult(int result, bool failed, bool geoscape, bool load, bool loaded) =>
+        result == 0 && (failed || !loaded && (load || !geoscape)) ? 1 : result;
 
     // The content is not loaded yet, so the icon is the data folder's own; the reference's is the executable's on Windows (ADR 0054).
     private static ReadOnlyMemory<byte> ReadIcon(string? dataFolder)

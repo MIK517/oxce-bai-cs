@@ -378,7 +378,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
                         Fuel = 960,
                         MissionComplete = false,
                         LowFuel = false,
-                        Weapons = [],
+                        Weapons = [null, null],
                         IsAutoPatrolling = true,
                         AutoPatrolLongitude = 1,
                         AutoPatrolLatitude = 0.6,

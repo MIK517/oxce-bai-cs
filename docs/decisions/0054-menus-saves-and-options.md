@@ -139,6 +139,46 @@ reference asks.
   `.save` by its short name. A failed rename is logged; the reference says nothing.
 - *A master whose ID names no folder* (a separator, a colon, only dots) has no saves, and writing one is refused with the reason.
 
+**Loading** (settled by S7).
+
+- *As the reference.* The list is read again whenever it is the top screen; a click on a header's arrow sorts it and keeps
+  `saveOrder`. A save is asked about when one of its mods is not switched on in the whole mod list, also one that the active master
+  does not allow. `-continue` loads the latest save with that question, `-load` its file without it; both hide the list, which shows
+  itself after a failure or a No. A quick load without a quick save does nothing.
+- *The file of `-load`* is joined to the master's folder as it is, so folders in it work as in the reference; a whole path works too,
+  where the reference's does not. The file is only read. The screens know it as "the command line's file" and never get its path, every
+  other service of the catalogue takes a file name alone, and the campaign opened from it has no file of its own, so nothing is
+  written or deleted outside the saves' folder because of it.
+- *A failure changes nothing.* The save is read and its session opened before the open campaign is closed. After any error the message
+  is shown, the log has the details, and the campaign, the stack and the file are as they were. A load while the AI's turn runs is
+  refused the same way (ADR 0043). A campaign that has ended is refused by name until branch 10 and replaces nothing.
+- *Mods that are not active.* From the menus such a save is loaded with a warning in the log, and the campaign has the active mods from
+  then on, as the reference writes them at the next save. The developer commands still refuse the save.
+- *Rules that are gone.* What a save names and the active mods do not have is left out, and the rest is the campaign, as in the
+  reference's load functions: countries, regions, facilities, crafts, vehicles, soldiers, items, transfers, projects (their staff
+  returns), discovered research, missions, UFOs, events, sites, alien bases, a region's missions in the alien strategy, equipment layout entries
+  and script tags. A craft weapon leaves its slot empty, and a soldier's armor becomes the first soldier type's. A mission whose region or
+  race is gone stays, interrupted, with the first one. Each is a warning in the log (`OXCE-SAVE-RULE`), also when the save's mods are all
+  active, and the next save no longer has it. The links to what is left out are dropped in silence, as are commendations and research
+  diary entries, which the reference does not log either.
+- *Rules that changed.* What the rules still have but no longer allow follows the reference too: a craft has the weapon slots of its rule
+  (more weapons are left out, missing ones are empty slots), items that a craft's inventory does not take are left out with a warning
+  (a new campaign's starting crafts never have them, as `Mod::newSave` loads that base the same way, but without a line in the log),
+  and a soldier without mana whose type has some gets it at random. Facilities that overlap stay, with a warning; staff assigned beyond
+  the laboratories and workshops that are left stays assigned, and no more can be; a mission past its rule's last wave sends nothing more
+  (its UFO without a saved wave number stops the time at its next waypoint, where the reference reads past the waves).
+- *What is still refused.* What the reference does not survive stays an error that loads nothing: a UFO without its mission or trajectory
+  or past its trajectory's last point, a mission without its alien base, a running battle whose soldier is gone, and a facility outside
+  the base's grid, where the reference's base screen writes past its array. A craft whose rule has more than 4 weapon slots, or fewer
+  than none, is refused too, as at a purchase and for a new campaign.
+- *A crew in transit* keeps the craft that travels with it, where the reference forgets it at the load. A soldier whose craft is not in
+  the base, or not in the same transport, has none, as in the reference.
+- *The random source* takes the save's state, except with `newSeedOnLoad` outside ironman or when the save has none: then it has a new
+  seed, where the reference's one source runs on.
+- *Differences.* `-load` of another master's save is refused with a message; the reference loads it over the wrong rules. `-load` of a
+  quick save that is not there is told. What the player pressed during the load is dropped, but releases, motions and the window's
+  events are kept, where the reference empties the whole queue, a request to quit included.
+
 **Options are edited as a draft.** An options screen changes a draft `UserOptions` held by the app. OK asks the host
 first, when a campaign is open: after its refusal nothing is stored or applied, and the screen stays with the reason.
 After its yes the draft is stored, then applied. The reference saves first, but it has no refusal; stored first, a

@@ -16,6 +16,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
+using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Oxce.UnitTests.Engine;
 using Oxce.UnitTests.Gameplay;
@@ -404,6 +405,14 @@ public sealed class GameSessionTests : IDisposable
         Assert.True(GameContent.ReadIcon(TestFixtures.CreatePlan(fixture.Root).VirtualFiles).IsEmpty);
         RuntimePresentationResourcesTests.Write(fixture, "openxcom.png", Encoding.ASCII.GetBytes("icon"));
         Assert.Equal("icon"u8.ToArray(), GameContent.ReadIcon(TestFixtures.CreatePlan(fixture.Root).VirtualFiles).ToArray());
+    }
+
+    [Fact]
+    public void TheDeveloperCommandsRefuseASaveWithAModThatIsNotActive()
+    {
+        var snapshot = Placed().Capture();
+        Save.Saves.Write(Save.FileName, snapshot with { Identity = snapshot.Identity with { ActiveMods = [TestFixtures.LogisticsModId, "gone"] } }, null, new OxceSaveWriteOptions());
+        Assert.Contains("gone", Assert.Throws<InvalidDataException>(() => GameSession.Load(_content, _extensions, _log, Save)).Message, StringComparison.Ordinal);
     }
 
     private void Pass(ScreenApp app, uint milliseconds)

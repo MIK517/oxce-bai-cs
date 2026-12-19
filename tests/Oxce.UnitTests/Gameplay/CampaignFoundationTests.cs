@@ -89,7 +89,7 @@ public sealed class CampaignFoundationTests
         var facility = Assert.Single(Assert.Single(snapshot.Bases).Facilities);
         var invalidBase = Assert.Single(snapshot.Bases) with
         {
-            Facilities = Array.AsReadOnly(new[] { facility, facility }),
+            Facilities = Array.AsReadOnly(new[] { facility with { X = 6 } }),
         };
         var invalid = snapshot with { Bases = Array.AsReadOnly(new[] { invalidBase }) };
 

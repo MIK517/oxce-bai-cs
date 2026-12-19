@@ -750,17 +750,21 @@ public sealed class BattleDebriefingTests
             Logistics = craft.Logistics! with { Weapons = [new CraftWeaponSnapshot("SPEED_EXCESS", 0), new CraftWeaponSnapshot("SPEED_EXCESS", 0)], Destination = destination(snapshot) ?? craft.Logistics.Destination },
         });
 
+    /// <summary>The interceptor of the fixture has no weapon slots; here it has the two that its weapons need.</summary>
+    private static string WithInterceptorSlots(string rules) =>
+        Replaced(rules, "crafts:\n", "crafts:\n  - type: INTERCEPTOR\n    weapons: 2\n");
+
     [Fact]
     public void ACraftWhoseSpeedCannotBeWorkedOutRefusesOnlyWhenTheDebriefingSendsItHome()
     {
         // The craft in the battle (the ship), and one bound for the battle's UFO, are sent home: their speed matters.
         Assert.Contains("speed", RefusedBy(Landed(adjust: WithExcessWeapon("SHIP", static _ => null)))!, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("speed", RefusedBy(Landed(adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => UfoTarget(snapshot.World.Ufos[0]))))!,
+        Assert.Contains("speed", RefusedBy(Landed(rules: WithInterceptorSlots, adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => UfoTarget(snapshot.World.Ufos[0]))))!,
             StringComparison.OrdinalIgnoreCase);
         // A craft bound for another craft that is not in the battle, or one that is docked, is left alone.
-        Assert.Null(RefusedBy(Landed(adjust: WithExcessWeapon("INTERCEPTOR", static snapshot =>
+        Assert.Null(RefusedBy(Landed(rules: WithInterceptorSlots, adjust: WithExcessWeapon("INTERCEPTOR", static snapshot =>
             new WorldTargetReference(WorldTargetKind.Craft, "CARRIER", 1, snapshot.World.Ufos[0].Longitude, snapshot.World.Ufos[0].Latitude)))));
-        Assert.Null(RefusedBy(Landed(adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => WorldTargetReference.ForWaypoint(0, new WorldPosition(1.0, 0.5))))));
+        Assert.Null(RefusedBy(Landed(rules: WithInterceptorSlots, adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => WorldTargetReference.ForWaypoint(0, new WorldPosition(1.0, 0.5))))));
     }
 
     [Theory]
@@ -771,9 +775,9 @@ public sealed class BattleDebriefingTests
     {
         var arena = target switch
         {
-            "craft" => Landed(adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, snapshot.World.Ufos[0].Longitude, snapshot.World.Ufos[0].Latitude))),
-            "site" => Landed("DEBRIEF_ROWS", Objectives, adjust: static snapshot => WithExcessWeapon("INTERCEPTOR", SiteTarget)(WaitingSite(snapshot))),
-            _ => AtAlienBase("DEBRIEF_ROWS", more: static snapshot => WithExcessWeapon("INTERCEPTOR", static placed =>
+            "craft" => Landed(rules: WithInterceptorSlots, adjust: WithExcessWeapon("INTERCEPTOR", static snapshot => new WorldTargetReference(WorldTargetKind.Craft, "SHIP", 1, snapshot.World.Ufos[0].Longitude, snapshot.World.Ufos[0].Latitude))),
+            "site" => Landed("DEBRIEF_ROWS", Objectives, WithInterceptorSlots, static snapshot => WithExcessWeapon("INTERCEPTOR", SiteTarget)(WaitingSite(snapshot))),
+            _ => AtAlienBase("DEBRIEF_ROWS", WithInterceptorSlots, static snapshot => WithExcessWeapon("INTERCEPTOR", static placed =>
                 new WorldTargetReference(WorldTargetKind.AlienBase, "STR_ALIEN_BASE", 5, placed.World.AlienBases[0].Longitude, placed.World.AlienBases[0].Latitude))(snapshot)),
         };
         Assert.Contains("speed", RefusedBy(arena)!, StringComparison.OrdinalIgnoreCase);

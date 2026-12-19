@@ -8,14 +8,44 @@ namespace Oxce.Engine.Menus;
 /// <param name="DataProblem">Why the <c>standard</c> or <c>common</c> folder does not fit this version; null when both do.</param>
 public sealed record MainMenuView(string MasterVersion, string Program, string? DataProblem);
 
+/// <summary>What the command line asks the main menu to load.</summary>
+public enum LoadRequest
+{
+    None,
+
+    /// <summary><c>-continue</c>: the latest save of the list.</summary>
+    Newest,
+
+    /// <summary><c>-load</c>: the file it names, which only the application knows.</summary>
+    CommandLineFile,
+}
+
+/// <summary>Why a save was not loaded.</summary>
+/// <param name="Message">The reason, or the refusal's code when <paramref name="Unsupported"/>.</param>
+/// <param name="Unsupported">Whether what comes after the load is of a later branch.</param>
+public sealed record LoadFailure(string Message, bool Unsupported = false);
+
 /// <summary>The application itself as the menu screens ask it (ADR 0054); the app implements it.</summary>
 public interface IGameApplication
 {
     /// <summary>The main menu's texts, with the check of the data folders, which logs what it finds.</summary>
     MainMenuView OpenMainMenu();
 
-    /// <summary>Whether the command line asked for a save (<c>Options::getLoadLastSave</c>); true once (<c>expendLoadLastSave</c>).</summary>
-    bool TakeLoadRequest();
+    /// <summary>The save the command line asked for (<c>Options::getLoadLastSave</c>), once (<c>expendLoadLastSave</c>); none for <c>-continue</c> without a save.</summary>
+    LoadRequest TakeLoadRequest();
+
+    /// <summary>The saves of the active master.</summary>
+    ISaveCatalogue Saves { get; }
+
+    /// <summary>Whether the mod is switched on in the player's whole list (<c>Options::mods</c>), also one the active master does not allow.</summary>
+    bool IsModActive(string modId);
+
+    /// <summary>
+    /// <c>SavedGame::load</c> and the geoscape over it, with its battle when it has one, which becomes the application's only state.
+    /// Null when the campaign is open; after a failure the campaign that was open, the stack and the file are as they were.
+    /// </summary>
+    /// <param name="fileName">The save (<see cref="SaveEntry.FileName"/>); null for the file of <c>-load</c>.</param>
+    LoadFailure? LoadCampaign(string? fileName);
 
     /// <summary>The rules' <c>startingDifficulty</c>, as written: any number.</summary>
     int StartingDifficulty { get; }
