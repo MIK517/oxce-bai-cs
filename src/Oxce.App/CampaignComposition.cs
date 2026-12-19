@@ -37,12 +37,15 @@ internal static class CampaignComposition
     /// written back to <c>language</c>.
     /// </summary>
     public static (CampaignUiAssets Assets, UserOptions Options) LoadAssets(VirtualFileCatalog files, RuntimePresentationContent presentation,
-        UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null)
+        UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null, LanguageWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var assets = CampaignUiAssets.Load(files, presentation, options, systemLocale, diagnostics);
+        var assets = CampaignUiAssets.Load(files, presentation, options, systemLocale, diagnostics, warnings);
         return (assets, options.With("language", assets.Language.Id));
     }
+
+    /// <summary>The language's warnings for the log; the port's own keys have their English in <see cref="PortStrings"/> and are no fault of a language.</summary>
+    public static LanguageWarnings CreateLanguageWarnings(IDiagnosticSink log) => new(log, PortStrings.English.ContainsKey);
 
     /// <summary>The geoscape client's setup from the loaded content, its UI assets and the user options; persistence is the caller's.</summary>
     /// <param name="warn">Told once of each key option whose key this port cannot bind (ADR 0051).</param>

@@ -69,13 +69,12 @@ public sealed class InstalledModsTests : IDisposable
     }
 
     [Fact]
-    public void AFirstStartCreatesTheModsFolderAndSavesTheList()
+    public void AFirstStartSavesTheListAndThePlanCreatesTheMastersFolders()
     {
         Game("data/UFO", 9);
         Game("data/TFTD", 9);
         var mods = Refresh();
 
-        Assert.True(Directory.Exists(Path.Combine(User, "mods")));
         Assert.Equal("xcom1", mods.Activation.ActiveMasterId);
         Assert.Equal(["xcom1"], mods.ActiveMods);
         Assert.Equal([new UserModEntry("xcom1", true), new UserModEntry("xcom2", false)], Store.LoadMods());
@@ -84,6 +83,21 @@ public sealed class InstalledModsTests : IDisposable
         Assert.True(Plan(mods).IsSuccess);
         Assert.True(Directory.Exists(Path.Combine(User, "xcom1")));
         Assert.True(Directory.Exists(Path.Combine(User, "xcom2")));
+    }
+
+    [Fact]
+    public void TheActiveModsAreLoggedWithTheirVersionsOnceTheChecksPass()
+    {
+        Game("data/UFO", 9);
+        Mod("user/mods/addon", "id: addon\nmaster: xcom1\nversion: 2.5 beta\n");
+        Mod("user/mods/off", "id: off\nmaster: xcom1\n");
+        Store.Save(UserOptions.Defaults, [new("xcom1", true), new("addon", true), new("off", false)]);
+        string[] Lines() => Plan(Refresh()).Diagnostics.Where(static item => item.Code == ModDiagnosticCodes.ActiveMods).Select(static item => item.Message).ToArray();
+        Assert.Equal(["Active mods:", "- xcom1 v1.0", "- addon v2.5 beta"], Lines());
+
+        // An add-on for a newer engine stops the start before them.
+        Mod("user/mods/addon", "id: addon\nmaster: xcom1\nrequiredExtendedVersion: 99.0\n");
+        Assert.Empty(Lines());
     }
 
     [Fact]
@@ -321,6 +335,7 @@ public sealed class InstalledModsTests : IDisposable
         Game("data/UFO", 9);
         Write("user/mods", "a file in the folder's place");
         Directory.CreateDirectory(Path.Combine(User, "options.cfg"));
+        InstalledMods.CreateModsFolder(User, _diagnostics);
         Assert.Equal(["xcom1"], Refresh().ActiveMods);
         var warnings = _diagnostics.Snapshot().Where(static item => item.Code == ModDiagnosticCodes.UserFolderNotWritten).ToArray();
         Assert.Equal(2, warnings.Length);

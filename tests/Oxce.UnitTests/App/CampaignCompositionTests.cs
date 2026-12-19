@@ -1,4 +1,5 @@
 using System.Text;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
@@ -24,7 +25,7 @@ namespace Oxce.UnitTests.App;
 /// </summary>
 public sealed class CampaignCompositionTests
 {
-    private static (CampaignUiAssets Assets, RuntimeContent Content, UserOptions Options) Load(string option, string systemLocale = "en-US")
+    private static (CampaignUiAssets Assets, RuntimeContent Content, UserOptions Options) Load(string option, string systemLocale = "en-US", LanguageWarnings? warnings = null)
     {
         using var fixture = new TemporaryModFixture("""
             constants:
@@ -39,7 +40,7 @@ public sealed class CampaignCompositionTests
         Write("Language/OXCE/en-US.yml", "en-US:\n  STR_SHIELD: \"SHIELD>{0}\"\n");
         var plan = TestFixtures.CreatePlan(fixture.Root);
         var content = ContentSnapshotBuilder.Build(plan).Content;
-        var (assets, options) = CampaignComposition.LoadAssets(plan.VirtualFiles, content.Presentation, UserOptions.Defaults.With("language", option), systemLocale);
+        var (assets, options) = CampaignComposition.LoadAssets(plan.VirtualFiles, content.Presentation, UserOptions.Defaults.With("language", option), systemLocale, warnings: warnings);
         return (assets, content, options);
     }
 
@@ -107,6 +108,16 @@ public sealed class CampaignCompositionTests
         object?[] queries = [ui.Readiness, ui.ResearchProduction, ui.World, ui.Landings, ui.BaseDefense, ui.Interceptions, ui.Funding, ui.Containment, ui.EventWindows];
         // The port hands out its own busy-refusing view of each allowed query, never the campaign (ADR 0053).
         Assert.All(queries, query => { Assert.NotNull(query); Assert.NotSame(campaign, query); });
+    }
+
+    [Fact]
+    public void AMissingStringOfTheLegacyScreensReachesTheLogAndThePortsOwnDoesNot()
+    {
+        var log = new DiagnosticCollector();
+        var (assets, _, _) = Load("de", warnings: CampaignComposition.CreateLanguageWarnings(log));
+        Assert.Equal("No battle", PortStrings.Get(assets.Localize, "PORT_NO_BATTLE"));
+        Assert.Equal("STR_NONE", assets.Localize("STR_NONE"));
+        Assert.Equal("STR_NONE not found in de", Assert.Single(log.Snapshot()).Message);
     }
 
     [Fact]

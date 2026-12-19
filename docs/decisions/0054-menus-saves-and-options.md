@@ -128,6 +128,32 @@ the levels of `verboseLogging`. It receives the structured diagnostics through A
 provider of the app's own (no package), the language's missing keys once each, and the keys with no SDL3 equivalent.
 The wording of a line is not a contract.
 
+- *As the reference.* Lines before the file has its name wait (the last 1,025) and are then filtered by the level. A debug
+  build also writes debug lines. Before the file is named, in a debug build and with `verboseLogging`, the lines go to the
+  console's error stream too. A line that cannot be written waits for the next that can, and nothing stops. The level is read
+  once, at the start.
+- *Differences.* The failure to write is logged once for a run of failures, not at every try, so the waiting lines stay
+  bounded. A diagnostic of a file names the file and the line. The config folder and the search list are not listed, as the
+  port has neither. `FileMap`'s verbose lines (each folder and ZIP it looks at, each file it maps) are not written; a mod that
+  is left out is. The keys of `PortStrings` are no missing strings.
+
+**The command line.** Options start with `-`, `--` or `/`, in any case, and take the next argument as their value, whatever it
+looks like (`-continue`, `-help`, `-?` and `-version` take none); `--` ends them. An option without a value is logged and
+ignored, an argument that belongs to no option ends the program with exit code 0, and a `-KEY` that is no option does nothing:
+all as in the reference. The port's own commands are recognised first, and its prefixes `--user-folder=` and `--input-mode=` only
+before every other argument; the game's start takes the first as `-user` and has no use for the second, as it always runs in
+compatibility mode.
+
+- *A value is read as the reference's stream reads it*, not as `options.cfg` is: only `true` is true (`1` and `True` are
+  false), a number ends at the first other character, and an unreadable one is 0. An empty value, which leaves the reference's
+  variable unset, is false or 0.
+- *A first start saves the defaults* before the command line's values are applied; the refresh of the mod list saves them
+  with the values. The running game keeps its options in memory, so a file that cannot be written changes nothing in the game.
+- *Differences.* `-cfg` is refused, since ignoring it would write the options to a folder the player did not name.
+  `-data` is the data folder as given, with no search of other folders behind it, and a relative or one-letter path works (the
+  reference appends no separator to one character). An `options.cfg` that cannot be opened ends the start with a message,
+  where the reference ends with an unhandled exception.
+
 **The data folder.** Until branch 12 finds the data folder by itself, it is `-data <folder>`, else the application
 folder when it holds `standard` and `common`. Without one the start screen fails with the reference's message for a
 start without any master, `No X-COM installations found` (`Options::refreshMods`).

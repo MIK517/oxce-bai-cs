@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
@@ -30,6 +31,61 @@ internal static class CampaignSdlCommand
         return ModUserOptions.Apply(new FileUserOptionsStore(path), campaign.RecommendedUserOptions, campaign.FixedUserOptions);
     }
 
+    /// <summary>The log of a developer command: the game's file and lines, with the levels of the saved options; the command prints its warnings itself.</summary>
+    private static GameLog OpenLog(UserFolderChoice userFolder, string installationRoot)
+    {
+        var log = new GameLog();
+        var saved = new FileUserOptionsStore(userFolder.OptionsFilePath).Read();
+        if (saved.Problem is { } problem) Warn(log, problem);
+        GameStart.OpenLog(log, userFolder, Path.GetFullPath(installationRoot), saved.Options);
+        return log;
+    }
+
+    private static void Warn(GameLog log, string message)
+    {
+        Console.Error.WriteLine(message);
+        log.Write(LogLevel.Warning, message);
+    }
+
+    private static void PrintWarnings(DiagnosticCollector diagnostics, GameLog log)
+    {
+        foreach (var diagnostic in diagnostics.Snapshot())
+        {
+            log.Diagnostics.Report(diagnostic);
+            if (diagnostic.Severity >= DiagnosticSeverity.Warning) Console.Error.WriteLine($"{diagnostic.Code}: {diagnostic.Message}");
+        }
+    }
+
+    /// <summary>The content, the options with the mods' values and the assets of both commands; the warnings are printed and logged, a failed load is logged and thrown.</summary>
+    internal static (InstallationContentLoadResult Loaded, UserOptions Options, CampaignUiAssets Assets) LoadContent(
+        InstallationLoadRequest request, UserFolderChoice userFolder, GameLog log)
+    {
+        var loaded = InstallationContentLoader.Load(request);
+        if (!loaded.IsSuccess)
+        {
+            var failure = loaded.DescribeFailure();
+            log.Write(LogLevel.Error, failure);
+            throw new InvalidDataException(failure);
+        }
+
+        var diagnostics = new DiagnosticCollector();
+        foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
+        var (assets, options) = CampaignComposition.LoadAssets(loaded.VirtualFiles!, loaded.Content!.Presentation, ApplyUserOptions(loaded.Content, userFolder),
+            CultureInfo.CurrentCulture.Name, diagnostics, CampaignComposition.CreateLanguageWarnings(log.Diagnostics));
+        PrintWarnings(diagnostics, log);
+        return (loaded, options, assets);
+    }
+
+    /// <summary>Logs, reports and prints an exception the frame loop let through (audit UI7); the command's exit code.</summary>
+    internal static int ReportCrash(GameLog log, UserFolderChoice userFolder, Exception error)
+    {
+        log.Write(LogLevel.Critical, error.ToString());
+        var report = HostCrashReport.Write(userFolder.Folder, error, DateTimeOffset.UtcNow);
+        Console.Error.WriteLine($"The game stopped after an internal error and wrote no save: {error.GetType().Name}: {error.Message}");
+        Console.Error.WriteLine(report is null ? error.ToString() : $"Crash report: {report}");
+        return 3;
+    }
+
     public static int Run(
         string installationRoot, string masterId, string addOnId, string destination, InputValidationMode validationMode,
         bool loadAtStart = false, string? userFolderArgument = null)
@@ -40,17 +96,12 @@ internal static class CampaignSdlCommand
             return 2;
         }
         if (AppUserFolder.Resolve(userFolderArgument) is not { } userFolder) return 2;
+        using var log = OpenLog(userFolder, installationRoot);
         var request = InstallationLoadRequest.ForMasterAndAddOn(
-            installationRoot, masterId, addOnId, new ModEngineIdentity("Extended", "8.6.1.0"), validationMode);
-        var loaded = InstallationContentLoader.Load(request);
-        if (!loaded.IsSuccess) throw new InvalidDataException(loaded.DescribeFailure());
+            installationRoot, masterId, addOnId, GameVersion.Engine, validationMode);
+        var (loaded, userOptions, assets) = LoadContent(request, userFolder, log);
         var content = loaded.Content!;
-        var userOptions = ApplyUserOptions(content, userFolder);
-        var startupDiagnostics = new DiagnosticCollector();
-        foreach (var diagnostic in loaded.Diagnostics) startupDiagnostics.Report(diagnostic);
-        (var assets, userOptions) = CampaignComposition.LoadAssets(loaded.VirtualFiles!, content.Presentation, userOptions, CultureInfo.CurrentCulture.Name, startupDiagnostics);
         var geoscapeAssets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
-        PrintWarnings(startupDiagnostics);
         var battleFiles = new VirtualBattleTerrainFiles(loaded.VirtualFiles!);
         var versionDisplay = loaded.MasterVersionDisplay;
         loaded = null!;
@@ -87,7 +138,7 @@ internal static class CampaignSdlCommand
             return 1;
         }
         GeoscapeClient? client = null;
-        client = new GeoscapeClient(CampaignComposition.CreateSetup(session, content, geoscapeAssets, assets, userOptions, versionDisplay, Console.Error.WriteLine) with
+        client = new GeoscapeClient(CampaignComposition.CreateSetup(session, content, geoscapeAssets, assets, userOptions, versionDisplay, message => Warn(log, message)) with
         {
             Save = savePath is null ? null : () => Save(savePath),
             // MonthlyReportState's SaveGameState: the ironman save replaces the campaign's save; the autosave writes
@@ -122,10 +173,7 @@ internal static class CampaignSdlCommand
             {
                 // Audit UI7: an exception the frame loop let through (a session run's, rethrown by a client's tick) ends the
                 // window with a crash report, and no save follows: the campaign may hold a half-applied step.
-                var report = HostCrashReport.Write(userFolder.Folder, error, DateTimeOffset.UtcNow);
-                Console.Error.WriteLine($"The game stopped after an internal error and wrote no save: {error.GetType().Name}: {error.Message}");
-                Console.Error.WriteLine(report is null ? error.ToString() : $"Crash report: {report}");
-                return 3;
+                return ReportCrash(log, userFolder, error);
             }
             // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
             if (hostLoop?.Busy == true) Console.WriteLine("Waiting for the AI's turn to finish before saving...");
@@ -137,7 +185,7 @@ internal static class CampaignSdlCommand
             hostLoop?.WaitForRun();
             extensionSession.Dispose();
         }
-        PrintWarnings(extensionDiagnostics);
+        PrintWarnings(extensionDiagnostics, log);
         return result;
 
         // BattlescapeState::init on turn 1: the ironman save, else the battle autosave when the option is on.
@@ -162,13 +210,6 @@ internal static class CampaignSdlCommand
             else OxceSaveAdapter.RewriteLoadedCampaignAtomic(path, snapshot, source, options);
         });
 
-        static void PrintWarnings(DiagnosticCollector diagnostics)
-        {
-            foreach (var diagnostic in diagnostics.Snapshot()
-                         .Where(static diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning))
-                Console.Error.WriteLine($"{diagnostic.Code}: {diagnostic.Message}");
-        }
-
         // The local player's handle: every command and query of the clients goes through the host session.
         CampaignUiSession Attach()
         {
@@ -191,7 +232,7 @@ internal static class CampaignSdlCommand
             var saveDiagnostics = new DiagnosticCollector();
             var restored = OxceSaveAdapter.LoadFile(savePath!, content, new SplitMix64RandomSource(0),
                 new(masterId, activeMods.ToHashSet(StringComparer.Ordinal), Diagnostics: saveDiagnostics) { BattleTerrainFiles = battleFiles, UserOptions = userOptions });
-            PrintWarnings(saveDiagnostics);
+            PrintWarnings(saveDiagnostics, log);
             // Attach before swapping so a failure leaves the running campaign and its session intact.
             var attached = extensions.AttachCampaign(restored.Campaign, restored.Campaign);
             extensionSession.Dispose();
@@ -213,15 +254,11 @@ internal static class CampaignSdlCommand
     public static int RunSmoke(string installationRoot, string masterId, string addOnId, InputValidationMode validationMode, string? userFolderArgument = null)
     {
         if (AppUserFolder.Resolve(userFolderArgument) is not { } userFolder) return 2;
+        using var log = OpenLog(userFolder, installationRoot);
         var request = InstallationLoadRequest.ForMasterAndAddOn(
-            installationRoot, masterId, addOnId, new ModEngineIdentity("Extended", "8.6.1.0"), validationMode);
-        var loaded = InstallationContentLoader.Load(request);
-        if (!loaded.IsSuccess) throw new InvalidDataException(loaded.DescribeFailure());
+            installationRoot, masterId, addOnId, GameVersion.Engine, validationMode);
+        var (loaded, userOptions, assets) = LoadContent(request, userFolder, log);
         var content = loaded.Content!;
-        var userOptions = ApplyUserOptions(content, userFolder);
-        var diagnostics = new DiagnosticCollector();
-        foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
-        (var assets, userOptions) = CampaignComposition.LoadAssets(loaded.VirtualFiles!, content.Presentation, userOptions, CultureInfo.CurrentCulture.Name, diagnostics);
         var geoscapeAssets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
         var campaign = CampaignFactory.Create(content,
             new NewCampaignRequest(new CampaignId(Guid.NewGuid()), "SDL smoke", masterId, request.ActiveMods,
@@ -237,7 +274,7 @@ internal static class CampaignSdlCommand
         var start = campaign.QueryOverview().Time;
         var local = CampaignComposition.AttachLocal(new CampaignSession(campaign, campaign), campaign);
         using var smokeLocal = local.Handle;
-        var client = new GeoscapeClient(CampaignComposition.CreateSetup(local.Ui, content, geoscapeAssets, assets, userOptions, loaded.MasterVersionDisplay, Console.Error.WriteLine));
+        var client = new GeoscapeClient(CampaignComposition.CreateSetup(local.Ui, content, geoscapeAssets, assets, userOptions, loaded.MasterVersionDisplay, message => Warn(log, message)));
         static ScriptedInput Key(double seconds, uint key) => new(TimeSpan.FromSeconds(seconds),
             GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
         // Five-second speed keeps alerts away while the screens are opened and closed by key: the
@@ -268,8 +305,6 @@ internal static class CampaignSdlCommand
             $"maximum us: {scripted.TickDurationPercentile(100).TotalMicroseconds.ToString("F3", CultureInfo.InvariantCulture)}");
         Console.WriteLine($"Scripted inputs replayed: {scripted.Replayed}; campaign time {start} -> {campaign.QueryOverview().Time}; " +
             $"popups open: {client.Popups.Count}; status: {client.Time.HaltReason ?? client.Status}");
-        foreach (var diagnostic in diagnostics.Snapshot().Where(static diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning))
-            Console.Error.WriteLine($"{diagnostic.Code}: {diagnostic.Message}");
         // A window closed early, a run cut by the time limit or a popup left open is a failed smoke.
         if (result == 0 && (scripted.Replayed < script.Length || client.Popups.Count != 0 || client.ExitRequested))
         {

@@ -90,7 +90,8 @@ dotnet run --project src\Oxce.App --configuration Release -- `
 Replace `xcom1` and `-` with a master and add-on ID for a modded campaign. The last argument is the save
 path (`-` runs without saving); append `--load` to load that save at the start. Put `--user-folder=<path>`
 before `--campaign-sdl` to choose the user folder that holds `options.cfg`
-([ADR 0046](docs/decisions/0046-user-options.md)). Malformed mod input is rejected by default; put
+([ADR 0046](docs/decisions/0046-user-options.md)); each launch starts `openxcom.log` anew there. `-help`
+lists the options of the game itself, which opens once its start screen is ported. Malformed mod input is rejected by default; put
 `--input-mode=compatibility` before `--campaign-sdl` to accept it the way OXCE does
 ([ADR 0026](docs/decisions/0026-input-validation-modes.md)). Warnings, for example about legacy-encoded
 (non-UTF-8) mod files, are printed to stderr. The screens' controls and current boundaries are in the

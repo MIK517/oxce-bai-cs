@@ -37,8 +37,16 @@ public sealed class InstalledMods
         .Select(static activation => activation.Id)
         .ToArray();
 
+    /// <summary>The player's folder for mods (<c>setFolders</c>), created once at the start, before the options are read and any mod is looked for.</summary>
+    public static void CreateModsFolder(string userFolder, IDiagnosticSink diagnostics)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userFolder);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        CreateFolder(userFolder, "mods", diagnostics);
+    }
+
     /// <summary>
-    /// Creates the user folder's <c>mods</c>, scans both folders, repairs the saved list (the installed games' masters when there is none) and saves it with the options.
+    /// Scans both folders, repairs the saved list (the installed games' masters when there is none) and saves it with the options.
     /// </summary>
     /// <param name="dataFolder">The folder with <c>standard</c> and <c>common</c>.</param>
     /// <param name="userFolder">The player's folder, searched before the data folder for the game's own files.</param>
@@ -64,7 +72,6 @@ public sealed class InstalledMods
         dataFolder = Path.GetFullPath(dataFolder);
         userFolder = Path.GetFullPath(userFolder);
         workingFolder = Path.GetFullPath(workingFolder ?? Environment.CurrentDirectory);
-        CreateFolder(userFolder, "mods", diagnostics);
 
         var errors = new FirstErrorSink(diagnostics);
         var discovery = ModDiscovery.Scan(
@@ -120,6 +127,17 @@ public sealed class InstalledMods
         foreach (var mod in Catalog.Mods.Values.Where(static mod => mod.Metadata.IsMaster).OrderBy(static mod => mod.Metadata.Id, StringComparer.Ordinal))
         {
             CreateFolder(UserFolder, mod.Metadata.Id, diagnostics);
+        }
+    }
+
+    /// <summary>The end of <c>updateMods</c>: the active mods and their versions, for the log, once the checks have passed.</summary>
+    internal void ReportActiveMods(IDiagnosticSink diagnostics)
+    {
+        diagnostics.Report(new DiagnosticEvent(ModDiagnosticCodes.ActiveMods, DiagnosticSeverity.Information, "Active mods:"));
+        foreach (var id in ActiveMods)
+        {
+            diagnostics.Report(new DiagnosticEvent(
+                ModDiagnosticCodes.ActiveMods, DiagnosticSeverity.Information, $"- {id} v{Catalog.Mods[id].Metadata.VersionDisplay}", context: new DiagnosticContext(ModId: id)));
         }
     }
 

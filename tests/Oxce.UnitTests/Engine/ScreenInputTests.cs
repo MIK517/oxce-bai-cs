@@ -1,7 +1,9 @@
 using Oxce.Core.Graphics;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
+using Oxce.Mods;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using Xunit;
@@ -119,6 +121,22 @@ public sealed class ScreenInputTests
         Assert.False(keys.Is(InterfaceAction.KeyboardKey(true, 0), "keyCancel"));
         Assert.False(keys.Is(InterfaceAction.MouseButton(true, 1, 0, 0), "keyOk"));
         Assert.Empty(KeyBindings.Defaults.Untranslated);
+    }
+
+    [Fact]
+    public void TheAppReportsAnUntranslatedKeyAndAMissingStringToTheLogOnce()
+    {
+        var diagnostics = new DiagnosticCollector();
+        var options = UserOptions.Defaults.With("keyOk", "160");
+        var content = WidgetsTests.SharedContext.Value.Content;
+        var warnings = new LanguageWarnings(diagnostics);
+        var app = new ScreenApp(content, options, static () => 0, o => content.LoadLanguage(o, "en-US", diagnostics, warnings), diagnostics);
+        app.ApplyOptions(options);
+        app.Context.Language!.GetString("STR_NO_SUCH_STRING");
+        app.ApplyOptions(options);
+        app.Context.Language!.GetString("STR_NO_SUCH_STRING");
+        Assert.Equal([KeyBindings.UntranslatedCode, ModDiagnosticCodes.MissingString], diagnostics.Snapshot().Select(static item => item.Code));
+        Assert.Equal(app.KeyWarnings[0], diagnostics.Snapshot()[0].Message);
     }
 
     [Fact]

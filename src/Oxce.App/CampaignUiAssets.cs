@@ -25,11 +25,11 @@ internal sealed record CampaignUiAssets(IndexedSpriteFont Font, RuntimeLanguage 
     /// already map <c>common</c> below the game data and mods (FileMap::getSlice/getYAML).
     /// </summary>
     public static CampaignUiAssets Load(VirtualFileCatalog files, RuntimePresentationContent special, UserOptions options,
-        string systemLocale, IDiagnosticSink? diagnostics = null)
+        string systemLocale, IDiagnosticSink? diagnostics = null, LanguageWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(special);
-        return new(LoadFont(), special.LoadLanguage(options, systemLocale, diagnostics));
+        return new(LoadFont(), special.LoadLanguage(options, systemLocale, diagnostics, warnings));
 
         IndexedSpriteFont LoadFont()
         {

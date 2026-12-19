@@ -1,3 +1,4 @@
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine.Input;
 
@@ -64,7 +65,10 @@ public sealed partial class ScreenApp
         Context.Keys = KeyBindings.FromOptions(options);
         foreach (var untranslated in Context.Keys.Untranslated)
         {
-            if (_reportedKeys.Add(untranslated)) _keyWarnings.Add(KeyBindings.Warning(untranslated));
+            if (!_reportedKeys.Add(untranslated)) continue;
+            var warning = KeyBindings.Warning(untranslated);
+            _keyWarnings.Add(warning);
+            _diagnostics.Report(new DiagnosticEvent(KeyBindings.UntranslatedCode, DiagnosticSeverity.Warning, warning));
         }
         Context.KeyboardOn = options.GetInt("keyboardMode") switch
         {

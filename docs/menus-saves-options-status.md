@@ -13,7 +13,7 @@ rules.
 |---|---|
 | S0 planning | Done (2026-12-19): the slices, ADR 0054, this record |
 | S1 the mod list and the user folder's `mods` | Ported (2026-12-19), headless; S4 starts the game with it |
-| S2 the log and the command line | Not started |
+| S2 the log and the command line | Ported (2026-12-19), headless; S4 opens the game with it |
 | S3 the game on `ScreenApp` | Not started |
 | S4 `StartState`, `MainMenuState`, `ErrorMessageState` | Not started |
 | S5 the new campaign (`NewGameState`, `AbandonGameState`) | Not started |
@@ -87,7 +87,7 @@ Headless: the game's start (S4) calls it, nothing in the app does yet. The decis
 |---|---|
 | `Options::load`, `save` (the `mods` sequence) | `UserOptionsFile.Read`, `Emit`; `IUserOptionsStore.LoadMods`, `Save(options, mods)`; `Save(options)` keeps the list |
 | `_gameIsInstalled`, `_setDefaultMods`, `searchDataFolder`'s minimum sizes | `GameFolders` |
-| `refreshMods`, `getActiveMods`, the `mods` folder of `setFolders` | `InstalledMods.Refresh`, `ActiveMods`; the list's repair in `ModActivationReconciler` |
+| `refreshMods`, `getActiveMods`, the `mods` folder of `setFolders` | `InstalledMods.Refresh`, `ActiveMods`, `CreateModsFolder` (called by `GameStart.Begin`); the list's repair in `ModActivationReconciler` |
 | `scanModDir`, `checkModsDependencies`, `mapExtResources` | `ModDiscovery.Scan` over `ModScanLocation`s; `ModDiscoveryOptions.ExternalResourceRoots` and `DataFolder` |
 | `updateMods`' checks, `isModNotValid`, `userSplitMasters` | `ModLoadPlanner` in compatibility mode; `InstallationPlanBuilder` creates the folders after the checks |
 
@@ -105,6 +105,37 @@ The audit's 13 findings are closed: ZIPs of one mod, empty IDs, linked folders, 
 a master, the working directory, a `metadata.yml` of several documents, the missing tests and the documents.
 
 Tests: `InstalledModsTests`, `ModActivationReconcilerTests`, the mod list's tests in `UserOptionsTests`.
+
+## S2 — The log and the command line (2026-12-19)
+
+Headless: `GameStart` does what `Options::init` does and S4 opens the first screen with it. The decisions are in [ADR
+0054](decisions/0054-menus-saves-and-options.md), "The log" and "The command line".
+
+| Reference | Port |
+|---|---|
+| `Logger.h`, `CrossPlatform::log`, `setLogFileName`, `logToFile` | `GameLog` (`Oxce.App`): `Write`, `Open`, `Diagnostics`, `MinimumLevel` |
+| `Options::init` (the level, the start-up lines) | `GameStart.Begin`, `OpenLog` |
+| `showHelp`, `loadArgs` | `GameCommandLine.ShowHelp`, `Parse` (`GameArguments`) |
+| `updateOptions`, `OptionInfo::load` of a map | `GameStart.Begin`; `UserOptionArguments.Apply` |
+| `Options`' values and `mods` in memory | `SessionUserOptionsStore` |
+| `refreshMods`' `_masterMod` and `reload` | `GameStart.RefreshMods` |
+| the end of `updateMods` ("Active mods:") | `InstalledMods.ReportActiveMods`, called by `InstallationPlanBuilder` after the checks |
+| `Language::getString`'s warnings | `LanguageWarnings`, given to `RuntimeLanguage.Load` |
+| `Options::load`'s warning | `UserOptionsFileContent.Problem` |
+
+- A command line that does not begin with `--campaign-sdl` or `--sdl-` is the game's. A malformed one of those prints the
+  usage, and so does an empty command line until S4 opens the game with it. Until S4, `Oxce.App` runs the start up to the
+  mod list and then says that the start screen is missing (exit code 1).
+- `--campaign-sdl` and its smoke run write the same log, with their warnings (an unreadable `options.cfg` too), a failed load
+  and a crash; they still print them. `CampaignSdlCommand.LoadContent` is the load both share.
+- `ModActivationReconciler` reports at the reference's levels: a missing mod only with `verboseLogging`, a misplaced master
+  as an error, the master it switches on, no master at all as an error.
+
+The audit's 12 findings are closed: the unreadable `options.cfg` of the developer commands, the `mods` folder without a data
+folder, the missing tests, the level of "No X-COM installations found", the buffer's limit, the scan lines and the documents.
+
+Tests: `GameLogTests`, `GameStartTests`, `CampaignSdlCommandTests`, `UserOptionArgumentsTests`, and tests in `RuntimeLanguageTests`, `ScreenInputTests`,
+`CampaignCompositionTests`, `InstalledModsTests`, `ModActivationReconcilerTests` and `UserOptionsTests`.
 
 ## Left to build on
 
@@ -124,30 +155,31 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `Catalog` and `Activation` for the mod list screen, `IUserOptionsStore.Save(options, mods)` for its OK. A master's ID
   comes from a mod's file: `InstalledMods` refuses one that is no plain folder name, and `UserFolderChoice.MasterFolder`
   does not (S6).
+- **The start, from S2 (S3, S4, S7):** `GameStart.Begin` (null with an exit code after the help or a refusal), `RefreshMods`
+  for the start and each restart, `GameStart.Options` as the store of every later save of the options, `GameLog.Path` for the
+  failure's text. `RefreshMods` has logged what it throws; S4 does not log it again. The loader's diagnostics are not written
+  to the log by themselves: S4 reports `InstallationContentLoadResult.Diagnostics` and the loader's failure to
+  `GameLog.Diagnostics`, also after a failed load, or the active mods are missing there. `GameArguments.LoadLastSave` and `LoadThisSave` are for the main menu (S7), once
+  (`expendLoadLastSave`).
 - **Saves (S6 to S8):** `OxceSaveAdapter`, `BattleSavePolicy`, `CampaignSaveRequested`, `HostSaveGuard`.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture, the ported table of `tools/generate-screen-inventory.py`.
 
 ## Next
 
-**S2, the log and the command line** (headless; the plan's S2 row has the reference functions).
+**S3, the game on `ScreenApp`** (the plan's S3 row has the scope and the reference functions).
 
-- `openxcom.log` in the user folder, started anew at each launch: a provider of the app's own for
-  `LoggingDiagnosticSink` (ADR 0009, no package), with the levels of `verboseLogging` (`Options::init`, `Logger.h`,
-  `CrossPlatform::log`). A log that cannot be written does not stop the game.
-- The start-up lines: the version, the platform, the folders, and after `InstalledMods.Refresh` the active mods with
-  their versions (the end of `Options::updateMods`). `Refresh` reports what it leaves out or repairs to the sink it is
-  given.
-- `Language::getString`'s warnings, once for each key: a missing key, and a plural key read as singular.
-  `ScreenApp.KeyWarnings` go to the log too.
-- The command line: `Options::loadArgs`, `updateOptions` and `showHelp` (`-data`, `-user`, `-master`, `-continue`,
-  `-load`, `-KEY VALUE`) beside the port's own commands. A `-KEY VALUE` goes over the loaded options, and
-  `InstalledMods.Refresh` saves what its store's `Load` returns: give it a store that holds the values from the
-  command line, so that they are written as in the reference.
+- The active form of `LegacyScreenState`: the geoscape's client on the application's stack gets the frame's events, ticks on
+  the fixed step while it is on top, reports its cover to the host clock and leaves the stack when the client exits. Today's
+  `LegacyClientState` (the battle's bridge) takes no input and stays apart.
+- The campaign's composition out of `CampaignSdlCommand` into a session the app can open and close; the host session pumped
+  by the loop. `--campaign-sdl` and its smoke run on `SdlScreenHost`; `SdlIndexedWindowHost` removed if nothing uses it.
+- The window's icon and caption, `Options::save` at exit (the end of `Game::run`), the late resize after fullscreen tested
+  and fixed if it is real.
+- The app's `ScreenApp` takes the log: `GameLog.Diagnostics`, and a language loader with
+  `CampaignComposition.CreateLanguageWarnings` (one object for the process, so a key is warned about once).
 
-Open decisions: none known; ADR 0054 has the log's name, place and levels, the `-data` folder and the command line's
-values.
+Open decisions: none known; ADR 0054's "One application, one stack" has them.
 
-Refusals touched: none. Uses from "Left to build on": `ScreenApp.KeyWarnings`, `FileUserOptionsStore`,
-`InstalledMods`.
+Refusals touched: none. Uses from "Left to build on": "Host and stack", "The start, from S2".
 
-After it: S3, the game on `ScreenApp`.
+After it: S4, the start screen and the main menu.

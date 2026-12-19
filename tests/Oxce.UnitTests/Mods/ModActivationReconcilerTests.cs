@@ -56,8 +56,18 @@ public sealed class ModActivationReconcilerTests
             diagnostics: diagnostics);
         Assert.Equal([ModDiagnosticCodes.MissingActivation, ModDiagnosticCodes.MultipleActiveMasters], diagnostics.Snapshot().Select(static item => item.Code));
 
+        // The levels are the reference's: a missing mod only with verboseLogging, a misplaced master an error, the choice of a master a plain line.
+        Assert.Equal(DiagnosticSeverity.Trace, diagnostics.Snapshot()[0].Severity);
+        var repairs = new DiagnosticCollector();
+        ModActivationReconciler.Reconcile(
+            ModCatalog.Create([Candidate("xcom1", isMaster: true), Candidate("addon")], []), [new("addon", true), new("xcom1", false)], diagnostics: repairs);
+        Assert.Equal(
+            [(ModDiagnosticCodes.MisplacedMaster, DiagnosticSeverity.Error), (ModDiagnosticCodes.MasterActivated, DiagnosticSeverity.Information)],
+            repairs.Snapshot().Select(static item => (item.Code, item.Severity)));
+
         var error = Assert.Throws<InvalidDataException>(() => ModActivationReconciler.Reconcile(ModCatalog.Create([Candidate("addon")], []), [], diagnostics: diagnostics));
         Assert.Equal("No X-COM installations found", error.Message);
+        Assert.Equal((ModDiagnosticCodes.NoAvailableMaster, DiagnosticSeverity.Error), (diagnostics.Snapshot()[^1].Code, diagnostics.Snapshot()[^1].Severity));
     }
 
     [Theory]

@@ -1,7 +1,9 @@
 using System.Text;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Text;
 using Oxce.FixtureSupport;
+using Oxce.Mods;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
@@ -202,6 +204,34 @@ public sealed class RuntimeLanguageTests
         Assert.Equal([0x1FFFFF], UnicodeText.ConvUtf8ToUtf32([0xF7, 0xBF, 0xBF, 0xBF]));
         Assert.Equal("x", default(LocalizedText).Arg("x").Text + "x");
         Assert.True(UnicodeText.IsLinebreak(UnicodeText.SmallLine) && UnicodeText.IsSpace(0xA0) && !UnicodeText.IsPrintable(0xA0));
+    }
+
+    [Fact]
+    public void AKeyThatIsMissingOrReadAsSingularIsWarnedAboutOnceOverEveryLanguageLoaded()
+    {
+        var diagnostics = new DiagnosticCollector();
+        var warnings = new LanguageWarnings(diagnostics, static key => key.StartsWith("PORT_", StringComparison.Ordinal));
+        RuntimeLanguage Language(string id) => RuntimeLanguage.Load(id, 0, "en-US",
+            path => path is "Language/en-US.yml" ? [Encoding.UTF8.GetBytes("en-US:\n  A: a\n  P:\n    one: \"{N} p\"\n    other: \"{N} ps\"\n")] : [null],
+            static _ => true, NoExtra, warnings: warnings);
+
+        var english = Language("en-US");
+        // Found, empty, the port's own, and a number in its form: no warning.
+        _ = (english.GetString("A"), english.GetString(""), english.GetString("PORT_X"), english.GetString("P", 2), english.GetString("P", 0));
+        Assert.Empty(diagnostics.Snapshot());
+
+        _ = (english.GetString("MISSING"), english.GetString("MISSING"), english.GetString("P"), english.GetString("P"), english.GetString("NAME", female: true));
+        var german = Language("de");
+        _ = (german.GetString("MISSING", 3), german.GetString("P"), german.GetString("OTHER", 1));
+        Assert.Equal(
+            [
+                (ModDiagnosticCodes.MissingString, "MISSING not found in en-US"),
+                (ModDiagnosticCodes.PluralString, "P has plural format in ``en-US``. Code assumes singular format."),
+                (ModDiagnosticCodes.MissingString, "NAME_FEMALE not found in en-US"),
+                (ModDiagnosticCodes.MissingString, "OTHER not found in de"),
+            ],
+            diagnostics.Snapshot().Select(static item => (item.Code, item.Message)));
+        Assert.All(diagnostics.Snapshot(), static item => Assert.Equal(DiagnosticSeverity.Warning, item.Severity));
     }
 
     [Fact]

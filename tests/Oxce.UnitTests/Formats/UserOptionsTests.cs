@@ -278,6 +278,22 @@ public sealed class UserOptionsTests : IDisposable
         Assert.Equal(expected, mods is null ? null : string.Join(',', mods.Select(static mod => (mod.Active ? "" : "-") + mod.Id)));
     }
 
+    [Theory]
+    [InlineData("options:\n  strafe: true\nmods:\n  - id: a\n    active: true\n", null)]
+    [InlineData("", null)]
+    // Options::load ignores an old file without a word.
+    [InlineData("options:\n  NewBattleMission: 1\n", null)]
+    [InlineData("options: [", "")]
+    [InlineData("options:\n  displayWidth: wide\n", "displayWidth")]
+    [InlineData("mods:\n  - id: a\n  - active: true\n", "entry 2 ")]
+    [InlineData("options:\n  strafe: true\nmods:\n  - active: true\n", "entry 1 ")]
+    public void WhatStopsTheLoadIsTold(string text, string? problem)
+    {
+        var content = UserOptionsFile.Read(text);
+        if (problem is null) Assert.Null(content.Problem);
+        else Assert.Contains(problem, content.Problem!, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void SavingTheOptionsAloneKeepsTheModList()
     {

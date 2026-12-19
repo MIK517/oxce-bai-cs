@@ -348,8 +348,8 @@ Deliverables:
 - Original UFO and TFTD save import and a Native AOT evaluation (maintainer, 2026-12-13).
 - Packaging, data discovery, portable mode, crash reporting, localization, updater
   strategy, and migration documentation.
-- The user folder's log file, which the reference creates beside `options.cfg` (`Options.cpp:905`); its `mods` folder
-  is scanned since Phase 8 branch 2 S1 (ADR 0054).
+- The user folder's `mods` folder and log file (`Options.cpp:905`, `:1264-1268`): ported by Phase 8 branch 2 S1 and S2
+  (ADR 0054); its S4 opens the game with them.
 - The acceptance play of the alien base and final deployments: a staged acceptance class per UFO and TFTD
   alien base and final (`PrivateBattleDeploymentSaveTests.StageStrategic`), played for ten turns with a
   reload after each like the other deployments' classes. Phase 7 generates, reloads and compares them with
@@ -437,7 +437,7 @@ Phase 7 is closed and merged (PR #85; [Phase 7 status](phase-7-status.md)). The
    saves stand only 5–10 times below a forecast bound, and retained content memory grew eightfold since September, from per-cell sprite descriptors, now compacted).
 3. The Phase 8 planning slice: done, the [Phase 8 plan](phase-8-plan.md) with ADRs 0048–0053.
 4. Phase 8 branch 1, `claude/presentation-foundation` ([status](presentation-foundation-status.md)): done. Branch 2,
-   `claude/menus-saves-options` ([status](menus-saves-options-status.md)), from its S1.
+   `claude/menus-saves-options` ([status](menus-saves-options-status.md)): in progress.
 5. Continue adding focused executable C++ probes, compatibility matrix entries, and controlled benchmarks with every
    compatibility-sensitive slice.
 

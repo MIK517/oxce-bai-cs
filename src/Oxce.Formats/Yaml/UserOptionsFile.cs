@@ -5,7 +5,11 @@ using Oxce.Core.Options;
 namespace Oxce.Formats.Yaml;
 
 /// <summary>What an options file holds: the options and the mod list, which is null when the file gives none (<see cref="IUserOptionsStore.LoadMods"/>).</summary>
-public sealed record UserOptionsFileContent(UserOptions Options, IReadOnlyList<UserModEntry>? Mods);
+public sealed record UserOptionsFileContent(UserOptions Options, IReadOnlyList<UserModEntry>? Mods)
+{
+    /// <summary>What stopped the load, which <c>Options::load</c> logs as a warning; null when nothing did (an old file is ignored in silence).</summary>
+    public string? Problem { get; init; }
+}
 
 /// <summary>
 /// The saved form of <see cref="UserOptions"/> and the mod list: a YAML file with a <c>mods</c> sequence and an <c>options</c> map, as the
@@ -42,15 +46,15 @@ public static class UserOptionsFile
         {
             documents = YamlCompatibilityReader.Parse(yaml, sourceName);
         }
-        catch (YamlFormatException)
+        catch (YamlFormatException exception)
         {
-            return none;
+            return none with { Problem = exception.Message };
         }
 
         if (documents.Documents.Count == 0 || documents.Documents[0].Root is not YamlMappingNode root)
             return none;
         if (!root.TryGet(OptionsKey, out var node) || node is not YamlMappingNode options)
-            return new UserOptionsFileContent(UserOptions.Defaults, ReadMods(root));
+            return ReadMods(root, UserOptions.Defaults, sourceName);
         if (options.TryGet(OldFileMarker, out _))
             return none;
 
@@ -69,16 +73,16 @@ public static class UserOptionsFile
             // An entry that is no value of its option's type stops the reference's load (Yaml.h:474-485 throws, Options::load catches):
             // this option and every later one keep their defaults.
             if (ScalarText(entryNode!) is not { } text || !UserOptionCatalog.TryNormalize(info.Type, text, out var value))
-                return new UserOptionsFileContent(result, null);
+                return new UserOptionsFileContent(result, null) { Problem = $"{sourceName}: the value of '{info.Id}' cannot be read; it and the options after it keep their defaults." };
             if (info.Type == UserOptionType.KeyBinding && ModifierKeys.Contains(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture)))
                 value = "0";
             result = result.With(info.Id, value);
         }
 
-        return new UserOptionsFileContent(result, ReadMods(root));
+        return ReadMods(root, result, sourceName);
     }
 
-    private static List<UserModEntry>? ReadMods(YamlMappingNode root)
+    private static UserOptionsFileContent ReadMods(YamlMappingNode root, UserOptions options, string sourceName)
     {
         IEnumerable<YamlNode> children = !root.TryGet(ModsKey, out var node) ? [] : node switch
         {
@@ -88,9 +92,11 @@ public static class UserOptionsFile
         };
         var mods = new List<UserModEntry>();
         var any = false;
+        string? problem = null;
         foreach (var child in children)
         {
             any = true;
+            problem = $"{sourceName}: entry {mods.Count + 1} of the mod list cannot be read; the list ends before it.";
             if (child is not YamlMappingNode mod || !mod.TryGet("id", out var idNode) || ScalarText(idNode!) is not { } id)
                 break;
             var active = "false";
@@ -98,9 +104,10 @@ public static class UserOptionsFile
                 (ScalarText(activeNode!) is not { } text || !UserOptionCatalog.TryNormalize(UserOptionType.Boolean, text, out active)))
                 break;
             mods.Add(new UserModEntry(id, active == "true"));
+            problem = null;
         }
 
-        return any ? mods : null;
+        return new UserOptionsFileContent(options, any ? mods : null) { Problem = problem };
     }
 
     /// <summary>
@@ -171,7 +178,8 @@ public sealed class FileUserOptionsStore : IUserOptionsStore
         Write(options, mods);
     }
 
-    private UserOptionsFileContent Read() =>
+    /// <summary>The file's options and mod list from one read; the defaults and no list when there is no file.</summary>
+    public UserOptionsFileContent Read() =>
         File.Exists(_path) ? UserOptionsFile.Read(File.ReadAllText(_path, Encoding.UTF8), _path) : new UserOptionsFileContent(UserOptions.Defaults, null);
 
     private void Write(UserOptions options, IReadOnlyList<UserModEntry>? mods)

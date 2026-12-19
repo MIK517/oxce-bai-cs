@@ -11,6 +11,9 @@ namespace Oxce.Engine.Widgets;
 /// </summary>
 public sealed class KeyBindings
 {
+    /// <summary>The diagnostic code of <see cref="Warning"/>.</summary>
+    public const string UntranslatedCode = "OXCE-UI-0001";
+
     private readonly Dictionary<string, int> _keys;
 
     private KeyBindings(Dictionary<string, int> keys, IReadOnlyList<(string Id, int Code)> untranslated)

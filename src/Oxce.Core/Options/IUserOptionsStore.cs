@@ -25,6 +25,41 @@ public interface IUserOptionsStore
     void Save(UserOptions options, IReadOnlyList<UserModEntry> mods);
 }
 
+/// <summary>
+/// The options and the mod list of the running game over the store they are saved to, as the reference's <c>Options</c> holds them: read once at the start, with the
+/// command line's values in them, and what a later save gives is what they are, also when the file cannot be written.
+/// </summary>
+public sealed class SessionUserOptionsStore(IUserOptionsStore saved, UserOptions options, IReadOnlyList<UserModEntry>? mods) : IUserOptionsStore
+{
+    private readonly IUserOptionsStore _saved = saved ?? throw new ArgumentNullException(nameof(saved));
+    private UserOptions _options = options ?? throw new ArgumentNullException(nameof(options));
+    private IReadOnlyList<UserModEntry>? _mods = mods;
+
+    /// <inheritdoc />
+    public UserOptions Load() => _options;
+
+    /// <inheritdoc />
+    public IReadOnlyList<UserModEntry>? LoadMods() => _mods;
+
+    /// <inheritdoc />
+    public void Save(UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _options = options;
+        if (_mods is null) _saved.Save(options);
+        else _saved.Save(options, _mods);
+    }
+
+    /// <inheritdoc />
+    public void Save(UserOptions options, IReadOnlyList<UserModEntry> mods)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(mods);
+        (_options, _mods) = (options, [.. mods]);
+        _saved.Save(options, _mods);
+    }
+}
+
 /// <summary>A store that keeps its options in memory and counts its saves.</summary>
 public sealed class InMemoryUserOptionsStore : IUserOptionsStore
 {

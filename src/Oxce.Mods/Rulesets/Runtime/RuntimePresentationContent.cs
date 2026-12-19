@@ -69,11 +69,12 @@ public sealed class RuntimePresentationContent
     /// <param name="options">The user options.</param>
     /// <param name="systemLocale">The system's locale name, read when the <c>language</c> option is empty.</param>
     /// <param name="diagnostics">Told of a language file that is not UTF-8.</param>
-    public RuntimeLanguage LoadLanguage(UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null)
+    /// <param name="warnings">Told of the keys the language does not have.</param>
+    public RuntimeLanguage LoadLanguage(UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null, LanguageWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         return RuntimeLanguage.Load(options.GetString("language"), options.GetInt("wordwrap"), systemLocale, ReadSlice,
-            LanguageFileExists, Strings, diagnostics);
+            LanguageFileExists, Strings, diagnostics, warnings);
     }
 
     // FileMap::fileExists: a path the catalog cannot look up (a ':' or a '..' segment from a hand-edited option) is

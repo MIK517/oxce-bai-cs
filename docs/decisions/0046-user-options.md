@@ -144,8 +144,8 @@ command-line folder used as given (`-user`). Where the list decides otherwise:
 - an existing candidate that cannot be written is skipped (the reference would fail at the save), and a forced folder that cannot be written is refused
   where the reference would use it.
 
-Left to Phase 8 (recorded in `docs/implementation-plan.md`, Phase 8): the `mods` folder the reference creates and scans in the user folder
-(`Options.cpp:1264-1268`, `:956-957`) and the `openxcom.log` it writes there (`:905`).
+The `mods` folder the reference creates and scans in the user folder (`Options.cpp:1264-1268`, `:956-957`), the `openxcom.log` it writes there
+(`:905`) and `-user` itself came with Phase 8 branch 2 ([ADR 0054](0054-menus-saves-and-options.md)).
 
 ## S18b
 

@@ -12,8 +12,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | Project | Files | References |
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
-| [Oxce.App](#oxceapp) | 6 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
-| [Oxce.Core](#oxcecore) | 18 | - |
+| [Oxce.App](#oxceapp) | 10 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
+| [Oxce.Core](#oxcecore) | 19 | - |
 | [Oxce.Engine](#oxceengine) | 82 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 453 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 143 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 147 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -61,18 +61,23 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.App
 
-`src/Oxce.App` - 6 files. No public API; top-level types:
+`src/Oxce.App` - 10 files. No public API; top-level types:
 
 - `AppUserFolder` (internal class) [AppUserFolder.cs](../src/Oxce.App/AppUserFolder.cs) - The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.
 - `LocalCampaignSession` (internal record) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - The local player's side of a hosted campaign: the host session, the player's handle and what the clients read and command through it.
 - `CampaignComposition` (internal class) [CampaignComposition.cs](../src/Oxce.App/CampaignComposition.cs) - What the game and its unattended smoke run compose alike, so the smoke run proves the game's own wiring.
 - `CampaignSdlCommand` (internal class) [CampaignSdlCommand.cs](../src/Oxce.App/CampaignSdlCommand.cs)
 - `CampaignUiAssets` (internal record) [CampaignUiAssets.cs](../src/Oxce.App/CampaignUiAssets.cs) - What the 640x400 screens draw text with until their branches rebuild them on the layer (Phase 8 plan, "Hand-off"): the small font and the...
+- `GameArguments` (internal record) [GameCommandLine.cs](../src/Oxce.App/GameCommandLine.cs) - What the game's command line asks for (`Options::loadArgs`); an argument given twice counts at its last place.
+- `GameCommandLine` (internal class) [GameCommandLine.cs](../src/Oxce.App/GameCommandLine.cs) - The reference's command line (`Options.cpp:711-854`); the port's own commands are `Program`'s.
+- `GameLog` (internal class) [GameLog.cs](../src/Oxce.App/GameLog.cs) - `openxcom.log` (`Logger.h`, `CrossPlatform::log`): the logging provider of the app (ADR 0009, ADR 0054).
+- `GameStart` (internal class) [GameStart.cs](../src/Oxce.App/GameStart.cs) - The game's start up to its first screen (`Options::init`, `Options.cpp:883-933`): the folders, the options with the command line's values...
+- `GameVersion` (internal class) [GameVersion.cs](../src/Oxce.App/GameVersion.cs) - The port's version and the reference engine's whose mods it loads (`version.h`).
 - `HostPumpedLoopClient` (internal class) [HostPumpedLoopClient.cs](../src/Oxce.App/HostPumpedLoopClient.cs) - The host loop of a session (ADR 0037 rule 5): pumps the session's clock and dogfight timer once per frame, then ticks the client.
 
 ## Oxce.Core
 
-`src/Oxce.Core` - 18 files.
+`src/Oxce.Core` - 19 files.
 
 ### `Oxce.Core`
 
@@ -106,6 +111,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `UserModEntry` (record struct) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - An entry of the options file's `mods` sequence (`Options::mods`): a mod's ID and whether the player has it switched on.
 - `IUserOptionsStore` (interface) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - Where the user's options persist.
+- `SessionUserOptionsStore` (class) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - The options and the mod list of the running game over the store they are saved to, as the reference's `Options` holds them: read once at...
 - `InMemoryUserOptionsStore` (class) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - A store that keeps its options in memory and counts its saves.
 - `ModUserOptions` (class) [ModUserOptions.cs](../src/Oxce.Core/Options/ModUserOptions.cs) - What the loaded mods do to the user's options once the content has loaded (`Mod::loadAll`, `Mod.cpp:2443-2479`): the recommended options...
 - `IUserFolderFileSystem` (interface) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The file system questions the user folder's resolution asks, so that a test can answer them without touching a real folder (ADR 0046).
@@ -115,6 +121,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UserFolderChoice` (record) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - The resolved user folder, which holds `options.cfg` and the saves, and why it was chosen.
 - `UserFolderUnavailableException` (class) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - No candidate folder could be created and written, or the one a launch argument forced could not.
 - `UserFolderResolver` (class) [UserFolderResolver.cs](../src/Oxce.Core/Options/UserFolderResolver.cs) - Where `options.cfg` and the other dynamic user files live, chosen at launch (maintainer decision, 2026-12-08; ADR 0046).
+- `UserOptionArguments` (class) [UserOptionArguments.cs](../src/Oxce.Core/Options/UserOptionArguments.cs) - The `-KEY VALUE` arguments over loaded options (`OptionInfo::load` of a map, `OptionInfo.cpp:131-169`).
 - `UserOptionCatalog` (class) [UserOptionCatalog.Entries.cs](../src/Oxce.Core/Options/UserOptionCatalog.Entries.cs)
 - `UserOptionCatalog` (class) [UserOptionCatalog.cs](../src/Oxce.Core/Options/UserOptionCatalog.cs) - The catalog of user options the port holds: every option the reference registers (the table of `UserOptionCatalog.Entries.cs`, checked ag...
 - `UserOptionType` (enum) [UserOptionInfo.cs](../src/Oxce.Core/Options/UserOptionInfo.cs) - The value type of a user option (`OptionType`, `OptionInfo.h:28`).
@@ -1324,6 +1331,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeDamageConversions` (record) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs)
 - `TextDirection` (enum) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language.h's TextDirection.
 - `TextWrapping` (enum) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language.h's TextWrapping, the `wordwrap` option's values.
+- `LanguageWarnings` (class) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language::getString's warnings, each key once for as long as the game runs (the static `notFoundIds`): one object outlives the languages...
 - `RuntimeLanguage` (class) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language and Game::loadLanguages: the strings of the chosen language over en-US's, from each mod's `Language/`, `Language/Android/`, `Lan...
 - `RuntimeBlockPosition` (record) [RuntimeMapBlockItems.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeMapBlockItems.cs) - A map block position (Position: three Sint16 values).
 - `RuntimeMapBlockItem` (record) [RuntimeMapBlockItems.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeMapBlockItems.cs) - MapBlock `items`: an item type and the positions it lies on.
@@ -2100,7 +2108,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 143 files.
+`tests/Oxce.UnitTests` - 147 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2120,9 +2128,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>142 test classes</summary>
+<details><summary>146 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
+- `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
+- `GameLogTests` ([GameLogTests.cs](../tests/Oxce.UnitTests/App/GameLogTests.cs))
+- `GameStartTests` ([GameStartTests.cs](../tests/Oxce.UnitTests/App/GameStartTests.cs))
 - `HostPumpedLoopClientTests` ([HostPumpedLoopClientTests.cs](../tests/Oxce.UnitTests/App/HostPumpedLoopClientTests.cs))
 - `NamespaceLayeringTests` ([NamespaceLayeringTests.cs](../tests/Oxce.UnitTests/Architecture/NamespaceLayeringTests.cs))
 - `ProjectDependencyTests` ([ProjectDependencyTests.cs](../tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs))
@@ -2130,6 +2141,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `DiagnosticTests` ([DiagnosticTests.cs](../tests/Oxce.UnitTests/Core/DiagnosticTests.cs))
 - `Position3Tests` ([Position3Tests.cs](../tests/Oxce.UnitTests/Core/Position3Tests.cs))
 - `UserFolderResolverTests` ([UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs))
+- `UserOptionArgumentsTests` ([UserOptionArgumentsTests.cs](../tests/Oxce.UnitTests/Core/UserOptionArgumentsTests.cs))
 - `BattleMessageStateTests` ([BattleMessageStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleMessageStateTests.cs))
 - `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))
 - `CampaignLogisticsClientTests` ([CampaignLogisticsClientTests.cs](../tests/Oxce.UnitTests/Engine/CampaignLogisticsClientTests.cs))

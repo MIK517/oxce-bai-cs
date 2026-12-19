@@ -205,6 +205,7 @@ public static class InstallationPlanBuilder
                         ? "Incompatible mods are active. Please upgrade OpenXcom."
                         : "The selected mod set did not produce a valid load plan.");
             request.Mods?.CreateMasterFolders(sink);
+            request.Mods?.ReportActiveMods(sink);
             return new InstallationPlanResult(
                 plan, collector.Snapshot(), collector.ReportedCount, collector.DroppedCount, null);
         }

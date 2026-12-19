@@ -1,4 +1,5 @@
 using System.Globalization;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine.Input;
 using Oxce.Mods.Rulesets.Runtime;
@@ -46,6 +47,7 @@ public sealed partial class ScreenApp
     public const uint ReturnKey = 0x0000000d;
 
     private readonly Func<UserOptions, RuntimeLanguage> _loadLanguage;
+    private readonly IDiagnosticSink _diagnostics;
 
     // The windowed size (displayWidth and displayHeight), kept while the window is fullscreen: ADR 0051's desktop
     // fullscreen takes the desktop's size for the display without writing it into the options.
@@ -56,19 +58,26 @@ public sealed partial class ScreenApp
     /// <summary>
     /// The app's composition with the language read from the content's files for the system's locale
     /// (CrossPlatform::getLocale; an empty name, the invariant culture's, falls back to <c>en-US</c> as an unknown one does).
+    /// The game gives its own loader, which also logs the strings a language does not have.
     /// </summary>
-    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks)
-        : this(content, options, ticks, o => content.LoadLanguage(o, CultureInfo.CurrentCulture.Name))
+    /// <param name="content">The presentation content.</param>
+    /// <param name="options">The user options.</param>
+    /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
+    /// <param name="diagnostics">Told of each key option without an SDL3 key once, and of a language file that is not UTF-8.</param>
+    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, IDiagnosticSink? diagnostics = null)
+        : this(content, options, ticks, o => content.LoadLanguage(o, CultureInfo.CurrentCulture.Name, diagnostics), diagnostics)
     {
     }
 
     /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
     /// <param name="loadLanguage">Game::loadLanguages for the given options.</param>
-    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, Func<UserOptions, RuntimeLanguage> loadLanguage)
+    /// <param name="diagnostics">Told of each key option without an SDL3 key once.</param>
+    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, Func<UserOptions, RuntimeLanguage> loadLanguage, IDiagnosticSink? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(options);
         _loadLanguage = loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage));
+        _diagnostics = diagnostics ?? NullDiagnosticSink.Instance;
         _ticks = ticks ?? throw new ArgumentNullException(nameof(ticks));
         Clock = new SlowTickClock(ticks);
         Context = new ScreenContext(content);

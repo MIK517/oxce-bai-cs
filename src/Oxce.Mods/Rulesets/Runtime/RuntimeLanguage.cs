@@ -16,6 +16,33 @@ public enum TextDirection { LeftToRight, RightToLeft }
 public enum TextWrapping { Auto = 0, Words = 1, Letters = 2 }
 
 /// <summary>
+/// Language::getString's warnings, each key once for as long as the game runs (the static <c>notFoundIds</c>): one object outlives the languages loaded one after another.
+/// </summary>
+/// <param name="diagnostics">Where the warnings go.</param>
+/// <param name="expected">The keys whose absence is no fault: the port's own, which have their English in the code.</param>
+public sealed class LanguageWarnings(IDiagnosticSink diagnostics, Func<string, bool>? expected = null)
+{
+    private readonly IDiagnosticSink _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
+    private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
+
+    internal void ReportMissing(string id, string language) =>
+        Report(id, ModDiagnosticCodes.MissingString, $"{id} not found in {language}");
+
+    internal void ReportPlural(string id, string language) =>
+        Report(id, ModDiagnosticCodes.PluralString, $"{id} has plural format in ``{language}``. Code assumes singular format.");
+
+    private void Report(string id, string code, string message)
+    {
+        if (expected?.Invoke(id) == true) return;
+        lock (_reported)
+        {
+            if (!_reported.Add(id)) return;
+        }
+        _diagnostics.Report(new DiagnosticEvent(code, DiagnosticSeverity.Warning, message));
+    }
+}
+
+/// <summary>
 /// Language and Game::loadLanguages: the strings of the chosen language over en-US's, from each mod's
 /// <c>Language/</c>, <c>Language/Android/</c>, <c>Language/OXCE/</c>, <c>Language/BOXCE/</c> and
 /// <c>Language/Technical/</c> files, then the <c>extraStrings</c> rules.
@@ -74,9 +101,12 @@ public sealed class RuntimeLanguage
 
     private readonly Dictionary<string, string> _strings = new(StringComparer.Ordinal);
 
-    private RuntimeLanguage(string id, int wordWrapOption)
+    private readonly LanguageWarnings? _warnings;
+
+    private RuntimeLanguage(string id, int wordWrapOption, LanguageWarnings? warnings)
     {
         Id = id;
+        _warnings = warnings;
         // Language::_rtl is empty in the reference.
         Direction = TextDirection.LeftToRight;
         Wrapping = wordWrapOption switch
@@ -120,14 +150,16 @@ public sealed class RuntimeLanguage
     /// <param name="fileExists">FileMap::fileExists.</param>
     /// <param name="extraStrings">The <c>extraStrings</c> rules by language.</param>
     /// <param name="diagnostics">Told of a file that is not UTF-8.</param>
+    /// <param name="warnings">Told of the keys <see cref="GetString(string)"/> does not find.</param>
     public static RuntimeLanguage Load(string languageOption, int wordWrapOption, string systemLocale,
         Func<string, IReadOnlyList<byte[]?>> readSlice, Func<string, bool> fileExists,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> extraStrings, IDiagnosticSink? diagnostics = null)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> extraStrings, IDiagnosticSink? diagnostics = null,
+        LanguageWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(readSlice);
         ArgumentNullException.ThrowIfNull(extraStrings);
         var current = Resolve(languageOption, systemLocale, fileExists);
-        var language = new RuntimeLanguage(current, wordWrapOption);
+        var language = new RuntimeLanguage(current, wordWrapOption, warnings);
         var twoLanguages = current != DefaultLanguage;
         var defaults = Folders.Select(folder => readSlice(folder + DefaultLanguage + ".yml")).ToArray();
         var chosen = Folders.Select(folder => twoLanguages ? readSlice(folder + current + ".yml") : []).ToArray();
@@ -238,9 +270,17 @@ public sealed class RuntimeLanguage
         if (n == 0) _strings.TryGetValue(id + "_zero", out text);
         if (text is null) _strings.TryGetValue(id + LanguagePlurality.GetSuffix(Id, n), out text);
         if (text is null) _strings.TryGetValue(id + "_other", out text);
-        if (text is null) return new LocalizedText(id);
-        return n == uint.MaxValue ? new LocalizedText(text)
-            : new LocalizedText(UnicodeText.Replace(text, "{N}", n.ToString(CultureInfo.InvariantCulture)));
+        if (text is null)
+        {
+            _warnings?.ReportMissing(id, Id);
+            return new LocalizedText(id);
+        }
+        if (n == uint.MaxValue)
+        {
+            _warnings?.ReportPlural(id, Id);
+            return new LocalizedText(text);
+        }
+        return new LocalizedText(UnicodeText.Replace(text, "{N}", n.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Language::getString for a soldier's gender: the <c>_MALE</c> or <c>_FEMALE</c> key.</summary>

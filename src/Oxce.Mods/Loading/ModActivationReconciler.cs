@@ -43,7 +43,7 @@ public static class ModActivationReconciler
         {
             if (!catalog.Mods.TryGetValue(activation.Id, out var candidate))
             {
-                Report(ModDiagnosticCodes.MissingActivation, DiagnosticSeverity.Information, $"Removed persisted activation for unavailable mod '{activation.Id}'.", activation.Id);
+                Report(ModDiagnosticCodes.MissingActivation, DiagnosticSeverity.Trace, $"Removed persisted activation for unavailable mod '{activation.Id}'.", activation.Id);
                 continue;
             }
 
@@ -53,7 +53,13 @@ public static class ModActivationReconciler
             }
 
             addOnFound |= !candidate.Metadata.IsMaster;
-            (candidate.Metadata.IsMaster && addOnFound ? misplacedMasters : mods).Add(activation);
+            var misplaced = candidate.Metadata.IsMaster && addOnFound;
+            if (misplaced)
+            {
+                Report(ModDiagnosticCodes.MisplacedMaster, DiagnosticSeverity.Error, $"Master mod '{activation.Id}' stood after an add-on in the list; it was moved to the front.", activation.Id);
+            }
+
+            (misplaced ? misplacedMasters : mods).Add(activation);
         }
 
         // Each is inserted at the beginning, in ID order, so the last ID ends up first.
@@ -112,11 +118,12 @@ public static class ModActivationReconciler
             if (inactiveMasterId is null)
             {
                 const string message = "No X-COM installations found";
-                diagnostics.Report(new DiagnosticEvent(ModDiagnosticCodes.NoAvailableMaster, DiagnosticSeverity.Critical, message));
+                diagnostics.Report(new DiagnosticEvent(ModDiagnosticCodes.NoAvailableMaster, DiagnosticSeverity.Error, message));
                 throw new InvalidDataException(message);
             }
 
             activeMasterId = inactiveMasterId;
+            Report(ModDiagnosticCodes.MasterActivated, DiagnosticSeverity.Information, $"No master was active; '{activeMasterId}' was switched on.", activeMasterId);
             mods[mods.FindIndex(activation => string.Equals(activation.Id, activeMasterId, StringComparison.Ordinal))] = new ModActivation(activeMasterId, true);
         }
 
