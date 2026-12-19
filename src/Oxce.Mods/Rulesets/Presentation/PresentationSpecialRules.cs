@@ -22,6 +22,12 @@ public sealed class PresentationSpecialRules
 {
     public string FontName { get; init; } = "Font.dat";
 
+    /// <summary>The presentation keys of the <c>constants</c> section (Mod::loadConstants).</summary>
+    public PresentationConstants Constants { get; init; } = PresentationConstants.Default;
+
+    /// <summary>Mod::getHiddenMovementBackgrounds: the surfaces the battle's hidden movement and next turn screens pick from (<c>hiddenMovementBackgrounds</c>); none for <c>TAC00.SCR</c>.</summary>
+    public IReadOnlyList<string> HiddenMovementBackgrounds { get; init; } = Array.AsReadOnly(Array.Empty<string>());
+
     internal PresentationSpecialRules(
         IDictionary<string, SortedDictionary<string, string>> strings,
         IDictionary<string, List<ExtraSpriteDeclaration>> sprites,
@@ -58,4 +64,32 @@ public sealed class PresentationSpecialRules
     public IReadOnlyDictionary<string, IReadOnlyList<ExtraSpriteDeclaration>> Sprites { get; }
 
     public IReadOnlyList<ExtraSoundDeclaration> Sounds { get; }
+}
+
+/// <summary>
+/// The presentation keys of <c>Mod::loadConstants</c> the screen layer reads (the <c>constants</c> section), with the
+/// reference's <c>Mod::resetGlobalStatics</c> defaults. A sound left <see langword="null"/> keeps the reference's default
+/// <c>GEO.CAT</c> index (<see cref="DefaultButtonPress"/>, <see cref="DefaultWindowPopup"/>); a set one is the rule's index
+/// before <c>Mod::loadSoundOffset</c> applies its mod's offset.
+/// </summary>
+public sealed record PresentationConstants
+{
+    public const int DefaultButtonPress = 0;
+
+    public static IReadOnlyList<int> DefaultWindowPopup { get; } = [1, 2, 3];
+
+    public static PresentationConstants Default { get; } = new();
+
+    public int GeoscapeCursor { get; init; } = 252;
+    public int BasescapeCursor { get; init; } = 252;
+    public int BattlescapeCursor { get; init; } = 144;
+    public int UfopaediaCursor { get; init; } = 252;
+    public int GraphsCursor { get; init; } = 252;
+    public RuleIndexReference? ButtonPress { get; init; }
+
+    /// <summary>The three window popup sounds; an entry the rules did not set is <see langword="null"/>.</summary>
+    public IReadOnlyList<RuleIndexReference?> WindowPopup { get; init; } = Array.AsReadOnly(new RuleIndexReference?[3]);
+
+    /// <summary><c>extendedCurrencySymbol</c>: Unicode::formatFunding's symbol.</summary>
+    public string CurrencySymbol { get; init; } = "$";
 }

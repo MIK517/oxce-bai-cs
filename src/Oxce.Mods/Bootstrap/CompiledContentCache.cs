@@ -75,7 +75,7 @@ internal sealed record CompiledContentCacheReadResult(
 internal static class CompiledContentCache
 {
     internal const int FormatVersion = 5;
-    internal const int CompilerRevision = 77;
+    internal const int CompilerRevision = 78;
     private const string FileName = "content-v1.json.gz";
     private const int CacheKeyLength = 64;
     private static ReadOnlySpan<byte> HeaderMagic => "OXCECC1\n"u8;
@@ -695,7 +695,8 @@ internal sealed record CachedRuntimeContent(
                 InitialValues,
                 resources,
                 runtimeRules.Catalog,
-                new RuntimePresentationContent(Catalog.Presentation.Special)),
+                new RuntimePresentationContent(Catalog.Presentation, files, null, resources,
+                    Catalog.CampaignStart.Settings.Combat.ManaEnabled)),
             new ContentCompatibilityData(Catalog, runtimeRules.Compatibility));
     }
 }

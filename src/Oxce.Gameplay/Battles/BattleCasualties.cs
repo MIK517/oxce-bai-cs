@@ -614,18 +614,30 @@ internal sealed partial class BattleState
         {
             if (unit.Status == BattleUnitStatus.Dead)
             {
-                if (death.Type.ResistType == RuntimeItemDamageRule.DamageNone && !HasSpawnUnit(unit) && unit.NotificationShown < 2)
+                var wound = death.Type.ResistType == RuntimeItemDamageRule.DamageNone && !HasSpawnUnit(unit);
+                if ((wound || Options.NotifyDeath && unit.SoldierId is not null) && unit.NotificationShown < 2)
+                {
                     unit.NotificationShown = 2;
+                    Notice(unit, wound ? BattleCasualtyNotice.FatalWound : BattleCasualtyNotice.Killed);
+                }
             }
             else if (!unit.DisableIndicators && unit.NotificationShown < 1)
             {
                 unit.NotificationShown = 1;
+                Notice(unit, BattleCasualtyNotice.Unconscious);
             }
         }
         MarkChanged();
         // The state's last frame: a unit that went out on X-COM's turn may end the mission (battleAutoEnd). A death state pops first (its caller calls this after the pop).
         if (endsMission) AutoEndAfterDeath();
         return new(unit.Id, unit.Status, convertedTo);
+    }
+
+    /// <summary>Raises the infobox of an X-COM unit that went out (<c>InfoboxOKState</c>, or <c>InfoboxState</c> for a killed one).</summary>
+    private void Notice(BattleUnit unit, BattleCasualtyNotice notice)
+    {
+        var (type, name) = NameOf(unit);
+        Events.Add(new UnitCasualtyNoticed(unit.Id, notice) { UnitType = type, Name = name, Gender = unit.Gender });
     }
 
     // ---- corpses and the dead unit's things ----
@@ -890,6 +902,9 @@ internal sealed partial class BattleState
             unit.Respawn = false;
             infected.Add(unit);
         }
+        // Each infobox is pushed on the ones before it, so the last unit's shows first.
+        if (Options.NotifyDeath)
+            foreach (var unit in infected.Where(static unit => unit.Faction == BattleFaction.Player).Reverse()) Notice(unit, BattleCasualtyNotice.Killed);
         foreach (var unit in infected)
             if (HasSpawnUnit(unit)) ConvertUnit(unit);
         if (infected.Count != 0) MarkChanged();

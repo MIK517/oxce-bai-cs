@@ -46,86 +46,9 @@ internal static class BattleEnding
         {
             // The next stage is another battle: nothing the client held of the last one is its.
             context.Model.Forget();
-            return new BattleBriefingScreen(context);
+            return context.CreateBriefing();
         }
         return events.OfType<CampaignEnded>().FirstOrDefault() is { } ended ? new BattleEndingScreen(context, ended) : null;
-    }
-}
-
-/// <summary>
-/// <c>AbortMissionState</c>: the units in the craft or the entrance, in the exit and outside (<see cref="BattleAbortView"/>), and the question. OK (Enter, or the button) sends <see cref="AbortMission"/>
-/// and the battlescape finishes the battle; Cancel (Esc, the abort key or the button) closes the window. A refusal of the rules stays on the window as its code.
-/// </summary>
-public sealed class BattleAbortScreen : BattleScreenBase
-{
-    private const int WindowX = 160, WindowY = 128, ButtonY = 110, ButtonWidth = 120, ButtonHeight = 16, OkX = 16, CancelX = 184;
-
-    private readonly BattlescapeClient _client;
-    private readonly int _unitId;
-
-    public BattleAbortScreen(BattleUiContext context, BattlescapeClient client, BattleAbortView view, int unitId) : base(context)
-    {
-        (_client, _unitId) = (client ?? throw new ArgumentNullException(nameof(client)), unitId);
-        View = view ?? throw new ArgumentNullException(nameof(view));
-        Changed();
-    }
-
-    public BattleAbortView View { get; }
-
-    /// <summary>The lines the window shows, in order: the entrance line (the craft's or the entrance's), the exit line when it shows, and the outside line; none for a base defense.</summary>
-    public IReadOnlyList<string> Lines
-    {
-        get
-        {
-            if (!View.LinesShown) return [];
-            var entrance = Context.Count(View.InCraft ? "STR_UNITS_IN_CRAFT" : "STR_UNITS_IN_ENTRANCE", View.InEntrance);
-            var outside = Context.Count("STR_UNITS_OUTSIDE", View.Outside);
-            return View.ExitShown ? [entrance, Context.Count("STR_UNITS_IN_EXIT", View.InExit), outside] : [entrance, outside];
-        }
-    }
-
-    protected override bool Handle(in GameInputEvent input)
-    {
-        if (input.Kind == GameInputEventKind.PointerPressed)
-        {
-            if (input.PointerButton != 1) return false;
-            if (OnButton(input, OkX)) Confirm();
-            else if (OnButton(input, CancelX)) ExitRequested = true;
-            else return false;
-            return true;
-        }
-        if (input.Kind != GameInputEventKind.KeyPressed || input.IsRepeat) return false;
-        if (input.KeyCode == KeyEnter) Confirm();
-        else if (input.KeyCode == KeyEscape || input.KeyCode == BattlescapeClient.AbortKey) ExitRequested = true;
-        else return false;
-        return true;
-    }
-
-    private static bool OnButton(in GameInputEvent input, int x) => Inside(input, WindowX + x, WindowY + ButtonY, ButtonWidth, ButtonHeight);
-
-    /// <summary><c>AbortMissionState::btnOkClick</c>: the abort is sent, and the battlescape below finishes the battle when the window closes.</summary>
-    private void Confirm()
-    {
-        var result = Context.Commands.Execute(new AbortMission(_unitId));
-        Message = Code(result);
-        if (Message.Length != 0) return;
-        if (result.Events.OfType<BattleOutcomePending>().LastOrDefault() is { } outcome) _client.Aborted(outcome);
-        ExitRequested = true;
-    }
-
-    protected override void Draw()
-    {
-        Frame.FillRectangle(WindowX, WindowY, 320, 144, BattleUiContext.Color.Panel);
-        var lines = Lines;
-        for (var index = 0; index < lines.Count; index++)
-        {
-            // Without the exit line the entrance and outside lines sit at 26 and 54.
-            Text(lines[index], WindowX + 16, WindowY + (View.ExitShown ? 20 + 20 * index : index == 0 ? 26 : 54), BattleUiContext.Color.Green);
-        }
-        Text(Context.Localize("STR_ABORT_MISSION_QUESTION"), WindowX + 16, WindowY + 80, BattleUiContext.Color.White);
-        DrawButton(WindowX + OkX, WindowY + ButtonY, ButtonWidth, ButtonHeight, Context.Localize("STR_OK"), 4);
-        DrawButton(WindowX + CancelX, WindowY + ButtonY, ButtonWidth, ButtonHeight, Context.Localize("STR_CANCEL_UC"), 4);
-        if (Message.Length != 0) Text(Message, WindowX + 16, WindowY + 130, BattleUiContext.Color.Orange);
     }
 }
 
@@ -180,8 +103,8 @@ public sealed class BattleEndingScreen : BattleScreenBase
 
     protected override void Draw()
     {
-        Text(Ended.Ending == 2 ? "The campaign is lost" : "The campaign is won", 16, 16, BattleUiContext.Color.Green);
-        if (Ended.Cutscene is { Length: > 0 } video) Text("Cutscene: " + video, 16, 40);
-        Text("Any key: OK", 16, 372);
+        Text(Port(Ended.Ending == 2 ? "PORT_CAMPAIGN_LOST" : "PORT_CAMPAIGN_WON"), 16, 16, BattleUiContext.Color.Green);
+        if (Ended.Cutscene is { Length: > 0 } video) Text(Port("PORT_CUTSCENE", video), 16, 40);
+        Text(Port("PORT_ANY_KEY_OK"), 16, 372);
     }
 }

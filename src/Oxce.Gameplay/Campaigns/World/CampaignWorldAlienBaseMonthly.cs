@@ -17,7 +17,7 @@ internal readonly record struct MonthlyBaseBirthChoice(string DeploymentId, stri
 internal sealed partial class CampaignWorld : ICampaignWorldAlienBaseMonthly
 {
     private const string BaseEvolutionLoopReason = "Alien race evolution reaches the reference 100-transition limit.";
-    private const string BaseMonthlyWorkReason = "Alien base monthly processing exceeds the supported work limit.";
+    private const string BaseMonthlyWorkReason = ForecastLimits.AlienBaseMonthlyProcessingWork;
     private const string BaseUpgradeIdentityReason = "Alien base upgrades can collide with another world target's marker identity.";
 
     private void RegisterAlienBaseMonthly(CampaignCapabilityRegistry registry)
@@ -82,7 +82,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldAlienBaseMonthly
         IReadOnlyDictionary<string, long>? prospectiveMarkers = null, int additionalMissions = 0,
         IReadOnlyCollection<MonthlyBaseBirthChoice>? prospectiveBases = null)
     {
-        if (_alienBases.Count > 100_000 || _sites.Count > 100_000) return BaseMonthlyWorkReason;
+        if (_alienBases.Count > 100_000 || _sites.Count > 100_000) return "Alien bases or mission sites exceed the supported population limit.";
         var identities = new Dictionary<(string Marker, int Id), int>();
         long work = _alienBases.Count + _sites.Count;
         long craftReferences = 0;

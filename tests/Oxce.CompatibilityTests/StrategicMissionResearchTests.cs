@@ -201,8 +201,9 @@ public sealed class StrategicMissionResearchTests
         if (blocked)
         {
             Assert.Equal("Mission research exceeds the supported discovery work limit.", reason);
-            Assert.Throws<InvalidOperationException>(() => campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
+            // The grant itself checks with the budgets lifted (ADR 0048, audit S1-M2): the budget never stops it.
+            Assert.True(campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
+            Assert.True(campaign.ArcResearch.IsResearched("CORE"));
         }
         else
         {

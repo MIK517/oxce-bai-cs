@@ -1,4 +1,5 @@
 using System.Globalization;
+using Oxce.Core.Text;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
 
@@ -39,7 +40,7 @@ public sealed partial class GeoscapeClient
     {
         if (_session.Readiness is null)
         {
-            _status = "Base placement is unavailable for this session.";
+            _status = PortText("PORT_BASE_PLACEMENT_UNAVAILABLE");
             return;
         }
         // Only the starting base is ever unplaced (GeoscapeState::init checks the first base).
@@ -125,7 +126,7 @@ public sealed partial class GeoscapeClient
                 .Where(lift => lift.UnavailableReason is null).ToArray();
             if (lifts.Length == 0)
             {
-                Push(Message("No access lift is available for this base type."));
+                Push(Message(PortText("PORT_NO_ACCESS_LIFT")));
                 return;
             }
             BeginNaming(name => ChooseLift(name, site, lifts));
@@ -229,7 +230,8 @@ public sealed partial class GeoscapeClient
     private GeoscapePopup NamingPopup() => new(_setup.Localize("STR_BASE_NAME"), [_naming!.Text + "_"],
         string.IsNullOrWhiteSpace(_naming.Text) ? [] : [new(_setup.Localize("STR_OK"), OkKey: true, CancelKey: true)]);
 
-    private static string Funding(long value) => GeoscapeNotifications.Funding(value);
+    /// <summary>Unicode::formatFunding with the rules' currency symbol.</summary>
+    private string Funding(long value) => UnicodeText.FormatFunding(value, _setup.CurrencySymbol);
 
     private GeoscapePopup Message(string text) =>
         new(text, [], [new(_setup.Localize("STR_OK"), OkKey: true, CancelKey: true)]);

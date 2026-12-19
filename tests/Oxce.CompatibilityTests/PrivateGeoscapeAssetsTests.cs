@@ -23,7 +23,7 @@ public sealed class PrivateGeoscapeAssetsTests
         var content = loaded.Content!;
         var globe = content.RuntimeRules.Campaign.Globe;
 
-        var assets = GeoscapeAssets.Load(loaded.VirtualFiles!, content.Resources, globe);
+        var assets = GeoscapeAssets.Load(content.Presentation, globe);
 
         // GEOGRAPH/TEXTURE.DAT holds 13 textures at three zoom detail levels.
         Assert.True(assets.Textures.Count >= 39, $"Only {assets.Textures.Count} globe texture frames.");

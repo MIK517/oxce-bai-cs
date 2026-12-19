@@ -1,0 +1,197 @@
+using System.Globalization;
+using Oxce.Core.Options;
+using Oxce.Engine.Input;
+using Oxce.Mods.Rulesets.Runtime;
+
+namespace Oxce.Engine.Widgets;
+
+/// <summary>What the host does after <see cref="ScreenApp.HandleInput"/>.</summary>
+[Flags]
+public enum ScreenHostRequest
+{
+    None = 0,
+
+    /// <summary>The window mode changed (Alt+Enter): the host applies <see cref="ScreenApp.WindowMode"/>.</summary>
+    WindowModeChanged = 1,
+
+    /// <summary>Ctrl+G toggled <c>captureMouse</c>: the host grabs the mouse by <see cref="ScreenApp.MouseCaptured"/>.</summary>
+    MouseCaptureChanged = 2,
+}
+
+/// <summary>
+/// The window the host opens or changes to (Screen::makeVideoFlags): fullscreen, borderless, resizable by
+/// <c>allowResize</c>, the display's size, and the position: the saved <c>windowedModePositionX</c> and
+/// <c>windowedModePositionY</c> in a window with <c>rootWindowedMode</c>, else centred when borderless, else the system's.
+/// </summary>
+public readonly record struct ScreenWindowMode(
+    bool Fullscreen,
+    bool Borderless,
+    bool Resizable,
+    int Width,
+    int Height,
+    (int X, int Y)? Position,
+    bool Centered);
+
+/// <summary>
+/// The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with
+/// its clock (Timer.cpp's <c>slowTick</c> on the host's ticks), the live interface options and the language, the
+/// <see cref="Display"/> from the user options and the <see cref="ScreenCompositor"/>. The host polls its events into
+/// <see cref="HandleInput"/> (and <see cref="FlushInput"/> after the poll) between the app's <see cref="BeginCycle"/> and
+/// the compositor's <c>Think</c>, which it skips while <see cref="RunningState"/> is paused, draws the compositor's frame
+/// at <see cref="Placement"/> and maps the mouse by <see cref="ToLogical"/>.
+/// </summary>
+public sealed partial class ScreenApp
+{
+    /// <summary>SDLK_RETURN, the same in SDL 1.2 and SDL3.</summary>
+    public const uint ReturnKey = 0x0000000d;
+
+    private readonly Func<UserOptions, RuntimeLanguage> _loadLanguage;
+
+    // The windowed size (displayWidth and displayHeight), kept while the window is fullscreen: ADR 0051's desktop
+    // fullscreen takes the desktop's size for the display without writing it into the options.
+    private int _windowedWidth;
+    private int _windowedHeight;
+    private uint _timeOfLastFrame;
+
+    /// <summary>
+    /// The app's composition with the language read from the content's files for the system's locale
+    /// (CrossPlatform::getLocale; an empty name, the invariant culture's, falls back to <c>en-US</c> as an unknown one does).
+    /// </summary>
+    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks)
+        : this(content, options, ticks, o => content.LoadLanguage(o, CultureInfo.CurrentCulture.Name))
+    {
+    }
+
+    /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
+    /// <param name="loadLanguage">Game::loadLanguages for the given options.</param>
+    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, Func<UserOptions, RuntimeLanguage> loadLanguage)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(options);
+        _loadLanguage = loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage));
+        _ticks = ticks ?? throw new ArgumentNullException(nameof(ticks));
+        Clock = new SlowTickClock(ticks);
+        Context = new ScreenContext(content);
+        Context.Clock = () => Clock.Now();
+        Options = options;
+        Context.Ui.OptionWritten = (id, text) => Options = Options.With(id, text);
+        Display = new Display(Context, DisplaySettings.FromOptions(options));
+        Compositor = new ScreenCompositor(Context);
+        Context.KeyRepeat = on => _keyRepeat = on;
+        (_windowedWidth, _windowedHeight) = (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
+        ApplyOptions(options);
+    }
+
+    /// <summary>The options the app saves, with the changes made from inside the game written back.</summary>
+    public UserOptions Options { get; private set; }
+
+    public ScreenContext Context { get; }
+
+    /// <summary>Timer.cpp's slow tick that <see cref="ScreenContext.Clock"/> reads.</summary>
+    public SlowTickClock Clock { get; }
+
+    public Display Display { get; }
+
+    public ScreenCompositor Compositor { get; }
+
+    /// <summary>
+    /// The options taken at start and after an options change (OptionsBaseState's OK): the interface options, the action
+    /// map of the key options (a code the table lacks noted once in <see cref="KeyWarnings"/>), the keyboard mode, and the
+    /// language loaded again with its id written back to the <c>language</c> option, as Game::loadLanguages does.
+    /// <c>keyboardMode</c>'s <c>KEYBOARD_VIRTUAL</c> (2, the reference's on-screen keyboard) is refused
+    /// (<see cref="NotSupportedException"/>), as is a <c>pauseMode</c> past the reference's tables' 3.
+    /// </summary>
+    public void ApplyOptions(UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Options = options;
+        Context.Ui.Apply(options);
+        ApplyInputOptions(options);
+        var language = _loadLanguage(options);
+        Context.Language = language;
+        Options = Options.With("language", language.Id);
+    }
+
+    /// <summary>The window the host opens, or changes to after <see cref="ScreenHostRequest.WindowModeChanged"/>.</summary>
+    public ScreenWindowMode WindowMode
+    {
+        get
+        {
+            var settings = Display.Settings;
+            var root = !settings.Fullscreen && Options.GetBool("rootWindowedMode");
+            return new ScreenWindowMode(
+                settings.Fullscreen,
+                settings.Borderless,
+                settings.AllowResize,
+                _windowedWidth,
+                _windowedHeight,
+                root ? (Options.GetInt("windowedModePositionX"), Options.GetInt("windowedModePositionY")) : null,
+                !root && settings.Borderless);
+        }
+    }
+
+    /// <summary>
+    /// Where the host draws the frame and how it scales it: the base frame between the display's bands, or
+    /// ADR 0049's 640x400 legacy frame by the same <c>keepAspectRatio</c> rule with the bands of its own 16:10 aspect.
+    /// </summary>
+    public DisplayFit Placement => Compositor.LegacyFrame
+        ? Display.Fit(Display.Settings, LegacyScreenState.FrameWidth, LegacyScreenState.FrameHeight)
+        : Display.Fit(Display.Settings, Display.FrameWidth, Display.FrameHeight);
+
+    /// <summary>
+    /// A window position in the logical coordinates of the screens (Action's mouse position): through the display's
+    /// cursor band and scale, or for a legacy frame through its bands and scale, less <see cref="ScreenCompositor.LegacyOffset"/>,
+    /// halved.
+    /// </summary>
+    public (double X, double Y) ToLogical(int windowX, int windowY)
+    {
+        if (!Compositor.LegacyFrame) return Display.ToLogical(windowX, windowY);
+        var (x, y) = Placement.ToFrame(windowX, windowY);
+        var (offsetX, offsetY) = Compositor.LegacyOffset;
+        return ((x - offsetX) / 2, (y - offsetY) / 2);
+    }
+
+    /// <summary>The last pointer position in logical coordinates, the actions' and the cursor's.</summary>
+    public (double X, double Y) PointerPosition { get; private set; }
+
+    /// <summary>Whether the window has the input focus (SDL_APPINPUTFOCUS), which picks <c>FPS</c> or <c>FPSInactive</c>.</summary>
+    public bool Focused { get; private set; } = true;
+
+    /// <summary>
+    /// Game::run's frame limit: with <c>FPS</c> above 0, whatever the focus, a frame is drawn once 1000 / fps milliseconds
+    /// (<c>FPSInactive</c> without the focus) have passed since the last one, the rest truncated to a whole millisecond (16 ms
+    /// at 60); else on every pass. A drawn frame notes its time. <c>FPSInactive</c> at 0, by which the reference divides, is
+    /// no limit (ADR 0049).
+    /// </summary>
+    public bool FrameDue(uint now)
+    {
+        if (Options.GetInt("FPS") > 0)
+        {
+            var fps = Options.GetInt(Focused ? "FPS" : "FPSInactive");
+            // _timeUntilNextFrame is an int: less than a millisecond left is none.
+            if (fps > 0 && 1000.0f / fps - unchecked(now - _timeOfLastFrame) >= 1) return false;
+        }
+        _timeOfLastFrame = now;
+        return true;
+    }
+
+    /// <summary>
+    /// The window's actual size, which the host reads after opening the window and after each mode change, becomes the
+    /// display's (resetDisplay's <c>Options::displayWidth = getWidth()</c>); the states are not resized. A windowed size
+    /// is written back to <c>displayWidth</c>/<c>displayHeight</c>; a fullscreen one is not (ADR 0051's desktop fullscreen).
+    /// </summary>
+    public void WindowSized(int width, int height)
+    {
+        Display.Settings = Display.Settings with { DisplayWidth = width, DisplayHeight = height };
+        Display.ResetDisplay();
+        if (!Display.Settings.Fullscreen) KeepWindowedSize();
+    }
+
+    private void KeepWindowedSize()
+    {
+        (_windowedWidth, _windowedHeight) = (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
+        Options = Options
+            .With("displayWidth", _windowedWidth.ToString(CultureInfo.InvariantCulture))
+            .With("displayHeight", _windowedHeight.ToString(CultureInfo.InvariantCulture));
+    }
+}

@@ -578,7 +578,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                     if (!production.Sell) continue;
                     foreach (var material in manufacture.ProducedMaterials)
                     {
-                        if (++work > ForecastLimits.Work) return "Production accounting exceeds the supported work limit.";
+                        if (++work > ForecastLimits.Work) return ForecastLimits.ProductionAccountingWork;
                         if (material.Item is not { } item) continue;
                         var rule = _content.RuntimeRules.Items[item].Value;
                         // A price script is not forecast: the tick is marked and runs on a shadow (S13).

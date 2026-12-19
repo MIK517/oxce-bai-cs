@@ -135,7 +135,7 @@ public sealed class BattleDebriefingScreen : BattleScreenBase
         {
             // The rating sits on the buttons' line (the sell and transfer buttons are hidden on this page); a cutscene the deployment names plays before the screen in the reference.
             Left(Context.Localize("STR_RATING").Replace("{0}", Context.Localize(Report.Rating), StringComparison.Ordinal), 64, ButtonsY);
-            if (Report.Cutscene.Length != 0) Left("Cutscene: " + Report.Cutscene, ItemColumn, 172);
+            if (Report.Cutscene.Length != 0) Left(Port("PORT_CUTSCENE", Report.Cutscene), ItemColumn, 172);
         }
         if (Message.Length != 0) Left(Message, ItemColumn, 164, BattleUiContext.Color.Orange);
     }

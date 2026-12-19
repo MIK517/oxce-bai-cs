@@ -1,6 +1,10 @@
 using Oxce.Core.Graphics;
+using Oxce.Core.Random;
+using Oxce.Core.Text;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;
@@ -41,10 +45,21 @@ public sealed class BattleUiContext
     public Func<string, string> Localize { get; }
 
     /// <summary>
-    /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>). It is <c>OneSingular</c>'s (<c>_one</c> for 1, else <c>_other</c>) until the host sets the language's own rules,
-    /// which the port's language loading has not built yet (ADR 0044).
+    /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>): the rules of the <see cref="Layer"/>'s
+    /// language, the one the host loaded; English's for a context without a layer.
     /// </summary>
-    public Func<int, string> PluralSuffix { get; set; } = static count => count == 1 ? "_one" : "_other";
+    private string PluralSuffix(int count) => LanguagePlurality.GetSuffix(Layer?.Language?.Id ?? RuntimeLanguage.DefaultLanguage, unchecked((uint)count));
+
+    /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a layer.</summary>
+    public Func<string, string>? LayerText => Layer?.Language is { } language ? key => language.GetString(key).Text : null;
+
+    /// <summary>A faction's name, by the keys the reference's rules name the factions with.</summary>
+    internal string FactionName(BattleFaction faction) => Localize(faction switch
+    {
+        BattleFaction.Player => "STR_FRIENDLY",
+        BattleFaction.Hostile => "STR_HOSTILE",
+        _ => "STR_NEUTRAL",
+    });
 
     /// <summary>
     /// A string with a count (<c>tr(id, n)</c>, <c>Language::getString</c>): <c>id_zero</c> for 0, else the form <see cref="PluralSuffix"/> names, else <c>id_other</c>, else the id; <c>{N}</c> (or <c>{0}</c>) is the count.
@@ -102,10 +117,126 @@ public sealed class BattleUiContext
         if (overview is null) return null;
         return overview.Phase switch
         {
-            BattlePhase.Briefing => new BattleBriefingScreen(this, targetName, craftOrBaseName),
+            BattlePhase.Briefing => CreateBriefing(targetName, craftOrBaseName),
             BattlePhase.Inventory => new BattleInventoryScreen(this, preBattle: true),
             _ => new BattlescapeClient(this),
         };
+    }
+
+    /// <summary>
+    /// The context of the presentation layer's screens (ADR 0049) the battle opens over its 640x400 screens through a
+    /// <see cref="LayerScreenClient"/>: the briefing, the next turn screen, the abort and end of mission windows and the
+    /// infobox. The host's composition builds it with its language and display; a screen of the layer opened without it
+    /// throws <see cref="InvalidOperationException"/> (<see cref="RequireLayer"/>).
+    /// </summary>
+    public ScreenContext? Layer { get; set; }
+
+    /// <summary>The option <c>skipNextTurnScreen</c>, which the host sets from the user options.</summary>
+    public bool SkipNextTurnScreen { get; set; }
+
+    /// <summary>The option <c>noAlienPanicMessages</c>: the panic of a unit the player does not see has no infobox.</summary>
+    public bool HideUnseenPanics { get; set; }
+
+    /// <summary>The active master's version (<c>ModInfo::getVersionDisplay</c>), in the next turn screen's title.</summary>
+    public string VersionDisplay { get; set; } = "";
+
+    /// <summary>The option <c>oxceHiddenMovementBackgroundChangeFrequency</c>: the hidden movement background changes at X-COM's turns that are multiples of it; 0 or less keeps the battle's first.</summary>
+    public int HiddenMovementBackgroundChangeFrequency { get; set; } = 1;
+
+    /// <summary>The client's own draws, of the backgrounds (<c>RNG::seedless</c>: no host stream and no save, ADR 0050).</summary>
+    public IRandomSource Seedless { get; set; } = new SplitMix64RandomSource((ulong)System.Diagnostics.Stopwatch.GetTimestamp());
+
+    private string? _hiddenMovementBackground;
+
+    /// <summary><c>SavedBattleGame::getHiddenMovementBackground</c>: drawn when the battle is first shown, and by <see cref="ChangeHiddenMovementBackground"/>.</summary>
+    public string HiddenMovementBackground => _hiddenMovementBackground ??= RandomHiddenMovementBackground();
+
+    /// <summary><c>NextTurnState</c>'s change of the background at the start of X-COM's turn.</summary>
+    internal void ChangeHiddenMovementBackground(BattleTurnNotice notice)
+    {
+        if (notice.Side == BattleFaction.Player && HiddenMovementBackgroundChangeFrequency > 0 && notice.Turn % HiddenMovementBackgroundChangeFrequency == 0)
+            _hiddenMovementBackground = RandomHiddenMovementBackground();
+    }
+
+    /// <summary><c>SavedBattleGame::setRandomHiddenMovementBackground</c>.</summary>
+    private string RandomHiddenMovementBackground() =>
+        RequireLayer().Content.HiddenMovementBackgrounds is { Count: > 0 } backgrounds ? backgrounds[Seedless.NextExclusive(backgrounds.Count)] : "TAC00.SCR";
+
+    /// <summary>The layer's context, or the refusal of a layer screen opened by a host that built none.</summary>
+    public ScreenContext RequireLayer() => Layer ?? throw new InvalidOperationException(
+        "The battle's briefing, next turn and message windows are the presentation layer's (ADR 0049): the host sets BattleUiContext.Layer.");
+
+    /// <summary>
+    /// The first turn's screen (<c>BriefingState::btnOkClick</c> pushes <c>NextTurnState</c> under the inventory): built from
+    /// <see cref="ConfirmBriefing"/>'s events and shown by the battlescape the inventory opens; null once shown or without a briefing.
+    /// </summary>
+    public BattleTurnNotice? FirstTurnNotice { get; set; }
+
+    /// <summary>
+    /// Map::getMessageY for the layer's base height: the hidden movement message, at most 200 high, centred in the map above
+    /// the icons, whose height is the battlescape interface's <c>icons</c> element's (<c>Map::_iconHeight</c>).
+    /// </summary>
+    public static int MessageY(ScreenContext layer)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        var icons = layer.Content.GetInterface("battlescape").GetElement("icons").Height
+            ?? throw new InvalidOperationException("The battlescape interface's icons element has no height (Map::_iconHeight).");
+        return MessageY(layer.BaseHeight, icons);
+    }
+
+    /// <summary>Map::getMessageY for a base height and the icons' height.</summary>
+    public static int MessageY(int baseHeight, int iconHeight)
+    {
+        var visible = baseHeight - iconHeight;
+        return (visible - Math.Min(visible, 200)) / 2;
+    }
+
+    /// <summary>
+    /// <c>BriefingState</c> on the layer: <see cref="BeginBriefing"/> with the client's lines, then the rules' briefing; OK
+    /// sends <see cref="ConfirmBriefing"/> (<see cref="Confirmed"/>).
+    /// </summary>
+    internal IIndexedLoopClient? CreateBriefing(string targetName = "", string craftOrBaseName = "")
+    {
+        var layer = RequireLayer();
+        // The names are the client's composed lines; a second open of the briefing is refused by the rules and ignored.
+        Commands.Execute(new BeginBriefing(targetName, craftOrBaseName));
+        if (Queries.QueryBriefing() is not { } briefing)
+        {
+            // Another player confirmed the next stage's briefing before this client heard of the stage: the battle's current phase opens instead.
+            if (Queries.QueryBattle()?.Phase == BattlePhase.Briefing) throw new InvalidOperationException("The battle in its briefing phase answers no briefing.");
+            return CreateScreen();
+        }
+        return new LayerScreenClient(layer, NewBriefing(layer, briefing));
+    }
+
+    private BriefingState NewBriefing(ScreenContext layer, BattleBriefing briefing) =>
+        new(layer, briefing, confirmed: () => Confirmed(layer, briefing));
+
+    /// <summary>
+    /// <c>BriefingState::btnOkClick</c> after the pop: <see cref="ConfirmBriefing"/>, then the pre-battle inventory, or the
+    /// aliens' crash window when no live alien is left after the spawns. A refusal of the rules (the reference has none)
+    /// brings the briefing back with the code in an <see cref="InfoboxState"/>.
+    /// </summary>
+    private void Confirmed(ScreenContext layer, BattleBriefing briefing)
+    {
+        var result = Commands.Execute(new ConfirmBriefing());
+        if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
+        {
+            var screens = layer.Screens!;
+            screens.Push(NewBriefing(layer, briefing));
+            screens.Push(new InfoboxState(layer, blocked.Code, Queries.QueryBattle()?.Depth ?? 0));
+            return;
+        }
+        if (result.Events.OfType<BattleOutcomePending>().Any())
+        {
+            Screens.Replace(new BattleCrashScreen(this));
+            return;
+        }
+        FirstTurnNotice = BattleTurnNotice.From(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player, result.Events);
+        var inventory = new BattleInventoryScreen(this, preBattle: true);
+        Screens.Replace(inventory);
+        // InventoryState::init: when no unit has an inventory (a mission with just vehicles) the inventory closes at once.
+        if (inventory.Inventory is null) inventory.CloseWhenNoUnitHasInventory();
     }
 
     /// <summary>Pushes the screen of the battle's phase on the stack; false while there is no battle.</summary>

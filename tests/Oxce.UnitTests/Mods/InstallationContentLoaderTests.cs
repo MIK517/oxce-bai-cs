@@ -66,6 +66,63 @@ public sealed class InstallationContentLoaderTests
     }
 
     [Fact]
+    public void PresentationInterfacesAndPalettesSurviveCompiledCache()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        File.AppendAllText(installation.FirstRuleset,
+            "\ninterfaces: [{type: IFACE, palette: PAL_BASESCAPE, elements: [{id: window, pos: [3, 4]}]}]\n" +
+            "customPalettes: [{type: CUSTOM, target: PAL_NEW, palette: {1: [10, 20, 30]}}]\n" +
+            "constants: {geoscapeCursor: 7, windowPopup: [5]}\nmana: {enabled: true}\n" +
+            "hiddenMovementBackgrounds: [A.SCR, B.SCR]\n");
+        var modRoot = Path.GetDirectoryName(installation.FirstRuleset)!;
+        while (!File.Exists(Path.Combine(modRoot, "metadata.yml"))) modRoot = Path.GetDirectoryName(modRoot)!;
+        File.AppendAllText(Path.Combine(modRoot, "metadata.yml"), "\nversionDisplay: 7.5 beta\n");
+        Directory.CreateDirectory(Path.Combine(modRoot, "GEODATA"));
+        File.WriteAllBytes(Path.Combine(modRoot, "GEODATA", "PALETTES.DAT"), RuntimePresentationContentTests.PalettesDat());
+        // The mana setting reaches the restored projection: BACK06.SCR's row 99 is a redrawn stat row only with mana.
+        Directory.CreateDirectory(Path.Combine(modRoot, "GEOGRAPH"));
+        var back06 = new byte[320 * 200];
+        back06[199 * 320] = 6;
+        File.WriteAllBytes(Path.Combine(modRoot, "GEOGRAPH", "BACK06.SCR"), back06);
+        File.WriteAllBytes(Path.Combine(modRoot, "GEOGRAPH", "TEXTURE.DAT"), new byte[32 * 32]);
+        var request = installation.Request("logistics", "-");
+        var first = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        var cached = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(first.IsSuccess, first.DescribeFailure());
+        Assert.True(cached.IsSuccess, cached.DescribeFailure());
+        Assert.Equal(CompiledContentCacheStatus.Hit, cached.CacheStatus);
+        Assert.Equal(("7.5 beta", "7.5 beta"), (first.MasterVersionDisplay, cached.MasterVersionDisplay));
+        foreach (var presentation in new[] { first.Content!.Presentation, cached.Content!.Presentation })
+        {
+            Assert.Equal(["A.SCR", "B.SCR"], presentation.HiddenMovementBackgrounds);
+            Assert.Equal(3, presentation.GetInterface("IFACE").GetElement("window").X);
+            Assert.Equal(new Oxce.Core.Graphics.Rgba32(4, 8, 12), presentation.GetPalette("PAL_BASESCAPE").Colors[1]);
+            Assert.Equal(new Oxce.Core.Graphics.Rgba32(10, 20, 30), presentation.GetPalette("BACKUP_PAL_NEW").Colors[1]);
+            Assert.Equal(7, presentation.Constants.GeoscapeCursor);
+            Assert.Equal(5, presentation.Constants.WindowPopup[0]!.Index);
+            Assert.Equal(6, presentation.GetSurface("BACK06.SCR").GetPixel(0, 99));
+            Assert.Equal([0], presentation.GetSurfaceSet("TEXTURE.DAT").Frames.Keys);
+        }
+    }
+
+    [Fact]
+    public void TheMastersVersionIsTheActiveMastersAndNotItsParents()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        var child = Path.Combine(installation.Root, "user", "mods", "child");
+        Directory.CreateDirectory(child);
+        File.WriteAllText(Path.Combine(child, "metadata.yml"), "id: child\nname: Child\nversion: 9.9\nisMaster: true\nmaster: logistics\n");
+        // Options::getActiveMasterInfo, on a fresh build and from the cache; the parent loads first.
+        foreach (var status in new[] { CompiledContentCacheStatus.Miss, CompiledContentCacheStatus.Hit })
+        {
+            var loaded = InstallationContentLoader.Load(installation.Request("child", "-"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+            Assert.Equal((status, "9.9"), (loaded.CacheStatus, loaded.MasterVersionDisplay));
+        }
+        Assert.Equal("1.0", InstallationContentLoader.Load(installation.Request("logistics", "-"), cancellationToken: TestContext.Current.CancellationToken).MasterVersionDisplay);
+    }
+
+    [Fact]
     public void SubdividedSpriteCellsAndModOffsetsSurviveCompiledCache()
     {
         using var installation = new TemporaryInstallation("strategic-logistics");

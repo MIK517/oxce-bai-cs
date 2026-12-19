@@ -5,6 +5,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattleContainmentTests;
@@ -43,13 +44,14 @@ public sealed class BattleAfterScreenTests
         var owner = BattleContainmentTests.Stock(arena, prison, alien, other);
         var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
-        var handle = session.Attach(PlayerId.Local, new BattleSessionFeed());
-        var ui = CampaignUiSession.ForSession(handle);
+        var handle = session.Attach(PlayerId.Local);
+        var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         List<CampaignSaveKind> saves = [];
         List<string?> refusals = [];
         List<int> opened = [];
         var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? (static id => id))
         {
+            Layer = ScreenHarness.BattleLayer(),
             SaveRequested = kind =>
             {
                 saves.Add(kind);

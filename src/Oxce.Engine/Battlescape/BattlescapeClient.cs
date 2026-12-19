@@ -1,4 +1,5 @@
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
@@ -36,7 +37,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     private const uint KeyBackspace = 8, KeyDelete = 0x7f;
 
-    /// <summary>The abort button (<c>btnAbortClick</c>, <c>keyBattleAbort</c>; the port's key), which opens <see cref="BattleAbortScreen"/>.</summary>
+    /// <summary>The abort button (<c>btnAbortClick</c>, <c>keyBattleAbort</c>; the port's key), which opens <see cref="AbortMissionState"/>.</summary>
     public const char AbortKey = 'a';
 
     /// <summary>The abort window shows on X-COM's turn only (<see cref="IBattlePlayerQueries.QueryAbort"/> answers nothing otherwise).</summary>
@@ -82,6 +83,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private readonly Queue<BattleTurnStep> _turnSteps = new();
     private IReadOnlyList<BattleReplayFrame> _afterScreen = [];
     private bool _turnRunning, _opensTurn, _screenOpensTurn, _opened;
+    private EndMissionConfirmationAsked? _endConfirmation;
+    private bool _endTurnConfirmed;
     private BattleMedikitScreen? _medikit;
 
     public BattlescapeClient(BattleUiContext context) : base(context)
@@ -134,6 +137,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         }
         // The abort window closed with its outcome recorded: the battle is finished now that this screen shows again.
         FinishIfOver();
+        // ConfirmEndMissionState's OK: the turn ends now that the window has closed.
+        if (_endTurnConfirmed)
+        {
+            _endTurnConfirmed = false;
+            Ended();
+        }
         Changed();
     }
 
@@ -163,7 +172,46 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             Message = AbortUnavailableCode;
             return;
         }
-        Context.Screens.Push(new BattleAbortScreen(Context, this, view, id));
+        var layer = Context.RequireLayer();
+        var state = new AbortMissionState(layer, view, Context.Commands, id, Aborted, Depth);
+        // The reference has no refusal of the abort: the window stays and the battlescape below shows the code as its message.
+        Context.Screens.Push(new LayerScreenClient(layer, state, this)
+        {
+            Handled = () =>
+            {
+                if (state.Refusal.Length == 0 || state.Refusal == Message) return;
+                Message = state.Refusal;
+                Changed();
+            },
+        });
+    }
+
+    /// <summary>
+    /// <c>NextTurnState</c> over the battlescape (a side change's, and the first turn's that the briefing left under the inventory, <see cref="BattleUiContext.FirstTurnNotice"/>), at the map's message y, with <c>skipNextTurnScreen</c>; its close is
+    /// <see cref="Revealed"/>'s. A wave's "tell me more" opens its <see cref="BriefingState"/>, information only and custom.
+    /// </summary>
+    public void OpenNextTurn(BattleTurnNotice notice)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        var layer = Context.RequireLayer();
+        Context.ChangeHiddenMovementBackground(notice);
+        var state = new NextTurnState(layer, notice, static () => { }, Model.Overview?.TurnLimit ?? 0, BattleUiContext.MessageY(layer),
+            Context.HiddenMovementBackground, Model.Overview?.MapBackgroundColor ?? BattleOverview.DefaultMapBackgroundColor, Context.VersionDisplay,
+            Context.SkipNextTurnScreen, () => layer.Screens?.Push(new BriefingState(layer, notice.ReinforcementBriefing!, infoOnly: true, customBriefing: true)), Depth);
+        Context.Screens.Push(new LayerScreenClient(layer, state, this));
+    }
+
+    /// <summary><c>SavedBattleGame::getDepth</c>, the palette of the layer's battle windows.</summary>
+    private int Depth => Model.Overview?.Depth ?? 0;
+
+    /// <summary>
+    /// <c>ConfirmEndMissionState</c> for the rules' <see cref="EndMissionConfirmationAsked"/>: OK ends the turn once the
+    /// window has closed (<see cref="Revealed"/>), so the turn's screens open above the battlescape.
+    /// </summary>
+    private void OpenEndMissionConfirmation(EndMissionConfirmationAsked asked)
+    {
+        var layer = Context.RequireLayer();
+        Context.Screens.Push(new LayerScreenClient(layer, new ConfirmEndMissionState(layer, asked.Soldiers, () => _endTurnConfirmed = true, Depth), this));
     }
 
     /// <summary>True while a run of side changes is being played back: its frames and next-turn screens are not all shown yet.</summary>
@@ -171,7 +219,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     /// <summary>
     /// Plays back the events of an end turn run, or of turns another player ended (the session's feed): the end of the side's own turn, then for each side change the
-    /// next-turn screen (<see cref="BattleNextTurnScreen"/>) and what happened in that turn. The autosave the run asked for is the host's to make.
+    /// next-turn screen (<see cref="NextTurnState"/>) and what happened in that turn. The autosave the run asked for is the host's to make.
     /// </summary>
     private void StartTurn(IReadOnlyList<ICampaignEvent> events, bool own)
     {
@@ -180,9 +228,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         if (own && events.OfType<CampaignSaveRequested>().Any()) Context.AutosaveRequested?.Invoke();
         if (events.OfType<BattleOutcomePending>().LastOrDefault() is { } outcome) Outcome = outcome;
         if (events.OfType<BugHuntModeActive>().Any()) BugHuntMessage = Context.Localize("STR_BUG_HUNT_ACTIVATED");
-        foreach (var step in BattleTurnPlan.From(events, Context.Localize)) _turnSteps.Enqueue(step);
+        foreach (var step in BattleTurnPlan.From(events, Context.Localize, Context.HideUnseenPanics, Context.LayerText)) _turnSteps.Enqueue(step);
         // X-COM's turn opens with a selection and the camera (and a command to select): for a run that ends in this viewer's turn, not for any batch another player's command made.
         _opensTurn = own || events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
+        // A death at the turn's start (fire, smoke, bleeding) can end the battle under battleAutoEnd: requestEndTurn's fatal wounds window, for the
+        // player whose turn the run opens, once the run has been shown.
+        if (_opensTurn && events.OfType<EndMissionConfirmationAsked>().LastOrDefault() is { } asked) _endConfirmation = asked;
         _turnRunning = true;
         NextStep();
     }
@@ -199,7 +250,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             {
                 _afterScreen = step.Frames;
                 _screenOpensTurn = _opensTurn && notice.Side == Model.Viewer.Faction;
-                Context.Screens.Push(new BattleNextTurnScreen(Context, notice));
+                OpenNextTurn(notice);
                 return;
             }
             if (step.Frames.Count == 0) continue;
@@ -266,7 +317,14 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         // The battle already holds the result of the command: the replay only shows how it came about, one event a tick.
         if (!Replaying)
         {
-            if (_turnRunning && _afterScreen.Count == 0 && Context.Screens.Top is not BattleNextTurnScreen)
+            // The fatal wounds window opens once what the command did has been shown.
+            if (_endConfirmation is { } asked && !_turnRunning && ReferenceEquals(Context.Screens.Top, this))
+            {
+                _endConfirmation = null;
+                OpenEndMissionConfirmation(asked);
+                return;
+            }
+            if (_turnRunning && _afterScreen.Count == 0 && Context.Screens.Top is not LayerScreenClient)
             {
                 NextStep();
                 Changed();
@@ -289,18 +347,32 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             base.Tick(fixedInterval);
             return;
         }
+        PlayFrame();
+    }
+
+    /// <summary>Plays the replay's next frame; a panic's or a casualty's frame opens its infobox, which the replay waits under.</summary>
+    private void PlayFrame()
+    {
         Model.Refresh();
         var frame = _replay[_replayAt];
         Message = frame.Text;
         // handlePanickingUnit centres the camera on the unit before the infobox.
-        if (frame.Center) Model.CenterOnUnit(frame.UnitId);
+        if (frame.CenterOn is { } at) Model.CenterOnTile(at);
         _replayAt++;
         Changed();
+        // The infoboxes of handlePanickingUnit and UnitDieBState: the replay waits under it until it closes (a press, or its delay).
+        if (frame.Infobox)
+        {
+            var layer = Context.RequireLayer();
+            Context.Screens.Push(new LayerScreenClient(layer,
+                frame.NeedsOk ? new InfoboxOKState(layer, frame.InfoboxText, Depth) : new InfoboxState(layer, frame.InfoboxText, Depth), this));
+        }
     }
 
     private void StartReplay()
     {
-        _replay = BattleReplay.From(Model.LastEvents);
+        if (Model.LastEvents.OfType<EndMissionConfirmationAsked>().LastOrDefault() is { } asked) _endConfirmation = asked;
+        _replay = BattleReplay.From(Model.LastEvents, Context.Localize, Context.HideUnseenPanics, Context.LayerText);
         _replayAt = 0;
     }
 
@@ -313,6 +385,15 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     /// <summary>Plays out what has not been replayed yet at once: the last frame's line stays as the message.</summary>
     private void FinishReplay()
     {
+        // The reference always pushes its infoboxes: the press plays up to the next one and opens it, the frames after it wait.
+        var next = _replayAt;
+        while (next < _replay.Count && !_replay[next].Infobox) next++;
+        if (next < _replay.Count)
+        {
+            _replayAt = next;
+            PlayFrame();
+            return;
+        }
         if (_replay.Count != 0) Message = _replay[^1].Text;
         EndReplay();
     }
@@ -745,14 +826,14 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         Text(Context.Localize("STR_HIDDEN_MOVEMENT"), 16, 92, BattleUiContext.Color.Orange);
         Text(Context.Localize("STR_THINKING"), 16, 106, BattleUiContext.Color.White);
         if (Model.RunProgress is { } progress)
-            Text(progress.HasCounts ? $"{progress.Side}: {progress.Done}/{progress.Total}" : progress.Side.ToString(), 16, 120, BattleUiContext.Color.White);
+            Text(progress.HasCounts ? $"{Context.FactionName(progress.Side)}: {progress.Done}/{progress.Total}" : Context.FactionName(progress.Side), 16, 120, BattleUiContext.Color.White);
     }
 
     private void DrawMap()
     {
         if (Model.Overview is not { } overview || Model.Level is not { } level)
         {
-            Text("No battle", 16, 16, BattleUiContext.Color.Orange);
+            Text(Port("PORT_NO_BATTLE"), 16, 16, BattleUiContext.Color.Orange);
             return;
         }
         var size = TileSize;
@@ -862,17 +943,17 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         Frame.FillRectangle(MapWidth, 0, 640 - MapWidth, 400, BattleUiContext.Color.Panel);
         if (Model.Overview is not { } overview) return;
         var y = 6;
-        Text($"Turn {overview.Turn}  {overview.Side}", x, y, BattleUiContext.Color.Green);
+        Text(Port("PORT_BATTLE_TURN", overview.Turn, overview.Side), x, y, BattleUiContext.Color.Green);
         y += 12;
-        Text($"Level {Model.Camera.ViewLevel + 1}/{overview.Height}{(Model.Camera.ShowAllLayers ? " all" : "")}", x, y);
+        Text(Port(Model.Camera.ShowAllLayers ? "PORT_BATTLE_LEVEL_ALL" : "PORT_BATTLE_LEVEL", Model.Camera.ViewLevel + 1, overview.Height), x, y);
         y += 16;
         if (Model.SelectedUnit is { } unit)
         {
-            Text($"Unit {unit.UnitId} {unit.UnitType}", x, y, BattleUiContext.Color.Green);
+            Text(Port("PORT_BATTLE_UNIT", unit.UnitId, unit.UnitType), x, y, BattleUiContext.Color.Green);
             y += 12;
-            Text($"TU {unit.TimeUnits}/{unit.MaxTimeUnits}  En {unit.Energy}/{unit.MaxEnergy}", x, y);
+            Text(Port("PORT_BATTLE_TIME_UNITS", unit.TimeUnits, unit.MaxTimeUnits, unit.Energy, unit.MaxEnergy), x, y);
             y += 12;
-            Text($"HP {unit.Health}/{unit.MaxHealth} W {unit.FatalWounds} Mo {unit.Morale} St {unit.Stun}", x, y,
+            Text(Port("PORT_BATTLE_HEALTH", unit.Health, unit.MaxHealth, unit.FatalWounds, unit.Morale, unit.Stun), x, y,
                 unit.FatalWounds > 0 ? BattleUiContext.Color.Orange : BattleUiContext.Color.White);
             y += 12;
             var (rightLine, leftLine) = HandLines(unit);
@@ -880,12 +961,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             y += 12;
             Text(leftLine, x, y);
             y += 12;
-            Text($"Seen {unit.VisibleUnitIds.Count}  Hurt {unit.WoundedUnitIds.Count}", x, y);
+            Text(Port("PORT_BATTLE_SEEN", unit.VisibleUnitIds.Count, unit.WoundedUnitIds.Count), x, y);
             y += 16;
         }
         else
         {
-            Text("No unit selected", x, y);
+            Text(Port("PORT_NO_UNIT_SELECTED"), x, y);
             y += 16;
         }
         if (Model.Menu is { } menu) DrawMenu(menu, x);
@@ -899,23 +980,23 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         DrawAim(x);
         DrawReserve(x);
         Frame.FillRectangle(EndTurnX, TurnButtonsY, EndTurnWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
-        Text("End turn", EndTurnX + 4, TurnButtonsY + 2);
+        Text(Context.Localize("STR_END_TURN"), EndTurnX + 4, TurnButtonsY + 2);
         Frame.FillRectangle(ZeroTimeUnitsX, TurnButtonsY, ZeroTimeUnitsWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
-        Text("Zero TUs (R)", ZeroTimeUnitsX + 4, TurnButtonsY + 2);
+        Text(Port("PORT_ZERO_TUS"), ZeroTimeUnitsX + 4, TurnButtonsY + 2);
         Frame.FillRectangle(AbortX, TurnButtonsY, AbortWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
-        Text("Abort", AbortX + 4, TurnButtonsY + 2);
+        Text(Context.Localize("STR_ABORT_MISSION"), AbortX + 4, TurnButtonsY + 2);
         if (Model.Path is { } path)
         {
-            Text(path.Steps.Count == 0 ? path.NoPathReason : $"Path {path.Steps.Count} steps  {path.TimeUnitsCost} TU {path.EnergyCost} En", x, 300,
+            Text(path.Steps.Count == 0 ? path.NoPathReason : Port("PORT_BATTLE_PATH", path.Steps.Count, path.TimeUnitsCost, path.EnergyCost), x, 300,
                 path.Steps.Count == 0 ? BattleUiContext.Color.Orange : BattleUiContext.Color.Green);
         }
         DrawVisibleButtons(x);
         if (Model.SelectedUnit is { } indicated && (indicated.WoundedUnitIds.Count > 0 || indicated.BurningUnitIds.Count > 0)) Text(IndicatorButtonsCode, x, 336, BattleUiContext.Color.Orange);
         // The debug text field of the top left corner (_txtDebug).
         if (BugHuntMessage.Length != 0) Text(BugHuntMessage, 4, 4, BattleUiContext.Color.Orange);
-        Text("Later: " + string.Join(" ", LaterButtons.Select(static later => later.Key)), x, 348, BattleUiContext.Color.Orange);
-        Text("Tab next  K skip  R undo  C center", x, 360);
-        Text("X kneel  U/D up/down  G reach  PgUp/PgDn  I inv", x, 372);
+        Text(Port("PORT_BATTLE_LATER", string.Join(" ", LaterButtons.Select(static later => later.Key))), x, 348, BattleUiContext.Color.Orange);
+        Text(Port("PORT_BATTLE_KEYS"), x, 360);
+        Text(Port("PORT_BATTLE_KEYS_2"), x, 372);
         if (Message.Length != 0) Text(Message, x, 388, BattleUiContext.Color.Orange);
     }
 
@@ -925,7 +1006,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         for (var index = 0; index < menu.Items.Count; index++)
         {
             var item = menu.Items[index];
-            var detail = item.Kind is BattleAimKind.Prime or BattleAimKind.Unprime ? $" {item.TimeUnits} TU, fuse {Model.PrimeTurns} (+/-)" : $" {item.Accuracy}% {item.TimeUnits} TU";
+            var detail = " " + (item.Kind is BattleAimKind.Prime or BattleAimKind.Unprime ? Port("PORT_MENU_PRIME", item.TimeUnits, Model.PrimeTurns) : Port("PORT_MENU_AIM", item.Accuracy, item.TimeUnits));
             Text($"{index + 1} {item.Name}{detail}", x, MenuY + index * MenuLineHeight, menu.Usable ? BattleUiContext.Color.Green : BattleUiContext.Color.Orange);
         }
         if (!menu.Usable) Text(menu.Reason, x, MenuY + menu.Items.Count * MenuLineHeight, BattleUiContext.Color.Orange);
@@ -937,16 +1018,16 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         if (Model.Aiming is not { } aiming) return;
         if (aiming.Kind == BattleAimKind.Launch)
         {
-            Text($"Launch: {Model.Waypoints.Count} waypoints, N fires", x, AimY, BattleUiContext.Color.Green);
+            Text(Port("PORT_BATTLE_LAUNCH", Model.Waypoints.Count), x, AimY, BattleUiContext.Color.Green);
             return;
         }
         if (Model.Aim is not { } aim)
         {
-            Text($"{aiming.Kind}: pick a tile", x, AimY, BattleUiContext.Color.Green);
+            Text(Port("PORT_BATTLE_PICK_TILE", aiming.Kind), x, AimY, BattleUiContext.Color.Green);
             return;
         }
         var reason = aim.Reason.Length != 0 ? aim.Reason : aim.ShortfallReason.Length != 0 ? aim.ShortfallReason : !aim.InRange ? "STR_OUT_OF_RANGE" : !aim.HasLineOfFire ? "STR_NO_LINE_OF_FIRE" : "";
-        Text(reason.Length == 0 ? $"Acc {aim.Accuracy}% Hit {aim.HitChance}% {aim.TimeUnits} TU" : $"{reason} ({aim.TimeUnits} TU)", x, AimY,
+        Text(reason.Length == 0 ? Port("PORT_BATTLE_AIM", aim.Accuracy, aim.HitChance, aim.TimeUnits) : Port("PORT_BATTLE_AIM_REFUSED", reason, aim.TimeUnits), x, AimY,
             reason.Length == 0 ? BattleUiContext.Color.Green : BattleUiContext.Color.Orange);
     }
 
@@ -992,7 +1073,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         {
             var item = menu.Items[index];
             var accuracy = item.HasAccuracy ? $" {item.Accuracy}%" : "";
-            var cost = item.TimeUnits > 0 ? $" {item.TimeUnits} TU" : item.Mana > 0 ? $" {item.Mana} Mana" : "";
+            var cost = item.TimeUnits > 0 ? " " + Port("PORT_COST_TU", item.TimeUnits) : item.Mana > 0 ? " " + Port("PORT_COST_MANA", item.Mana) : "";
             Text($"{index + 1} {Context.Localize(item.SkillId)}{accuracy}{cost}", x, MenuY + index * MenuLineHeight, BattleUiContext.Color.Green);
         }
     }

@@ -9,7 +9,7 @@ internal sealed partial class CampaignWorld
     // forecasts' own work and the worst case they admit. Geometry terms grow with the globe: one base
     // objective on Rosigma's 3,253-point globe is charged about 650,000 (branch 6 S3), so the fixture-calibrated
     // 1,000,000 stopped real campaigns.
-    private static long MaximumWorldWork => ForecastLimits.Scaled(FixtureWorkBounds ? 1_000_000 : 100_000_000);
+    private static long MaximumWorldWork => ForecastLimits.Budget(FixtureWorkBounds ? 1_000_000 : 100_000_000);
 
     private static readonly AsyncLocal<bool?> ProductionWorkBoundsOnThisFlow = new();
 
@@ -27,7 +27,7 @@ internal sealed partial class CampaignWorld
     }
 
     private static bool FixtureWorkBounds => FixtureWorkBoundsEverywhere && !ProductionWorkBounds;
-    private const string AlienBaseWorkReason = "Alien base activity and sight checks exceed the supported work limit.";
+    private const string AlienBaseWorkReason = ForecastLimits.AlienBaseActivityAndSightChecksWork;
 
     private void RegisterAlienBaseOperations(CampaignCapabilityRegistry registry)
     {
@@ -108,7 +108,7 @@ internal sealed partial class CampaignWorld
             }
             retargetWork += escortActors * possibleMissions;
             if (retargetWork > MaximumWorldWork)
-                return "UFO retargeting with generated missions exceeds the supported work limit.";
+                return ForecastLimits.UfoRetargetingWithGeneratedMissionsWork;
         }
         foreach (var owner in campaign.BaseStates)
         {

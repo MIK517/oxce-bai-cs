@@ -38,8 +38,8 @@ public sealed class BattlePanicTests
         return gun;
     }
 
-    /// <summary>The panic event of the arena's soldier: a soldier's name is the campaign's (no unit type in the event), its gender the soldier's.</summary>
-    internal static UnitPanicked Panicked(Arena arena, bool berserk, bool flees) => new(arena.Soldier.Id, berserk, flees) { Gender = arena.Soldier.Gender };
+    /// <summary>The panic event of the arena's soldier: its name from the campaign (no unit type in the event), its gender the soldier's.</summary>
+    internal static UnitPanicked Panicked(Arena arena, bool berserk, bool flees) => new(arena.Soldier.Id, berserk, flees) { Name = "Alex Example", Gender = arena.Soldier.Gender, Position = At(10, 10) };
 
     /// <summary>Handles the unit's panic with the given draws (the first is the flight's percentage roll) and returns what it raised.</summary>
     internal static List<ICampaignEvent> Panic(Arena arena, BattleUnit unit, BattleUnitStatus status, params int[] draws)
@@ -49,6 +49,50 @@ public sealed class BattlePanicTests
         arena.Battle.Events.Drain();
         Assert.True(arena.Battle.HandlePanickingUnit(unit));
         return [.. arena.Battle.Events.Drain()];
+    }
+
+    // ---- the message ----
+
+    [Fact]
+    public void ThePanicSaysWhoseNameWhereAndWhetherItsRulesHaveASound()
+    {
+        var arena = Duel(unitExtra: "    panicSound: 5\n", more: static rules => rules + "\nsoldiers:\n  - type: RECRUIT\n    berserkFemale: [3]\n");
+        UnitPanicked Raised(BattleUnit unit, BattleUnitStatus status) => Assert.Single(Panic(arena, unit, status, 99, 99, 99, 99, 99, 99).OfType<UnitPanicked>());
+        var panic = Raised(arena.Alien, BattleUnitStatus.Panicking);
+        Assert.Equal((true, At(15, 10), true, ""), (panic.SoundPlayed, panic.Position, panic.Seen, panic.Name));
+        Assert.False(Raised(arena.Alien, BattleUnitStatus.Berserk).SoundPlayed);
+
+        foreach (var (gender, status, sound) in new[] { (1, BattleUnitStatus.Berserk, true), (0, BattleUnitStatus.Berserk, false), (1, BattleUnitStatus.Panicking, false) })
+        {
+            var soldier = new BattleUnit(960 + gender + (int)status * 10, BattleFaction.Player, BattleController.Human(0))
+            {
+                Stats = arena.Alien.Stats,
+                ArmorId = arena.Alien.ArmorId,
+                UnitType = "RECRUIT",
+                Health = 100,
+                SoldierId = arena.Soldier.SoldierId,
+                Gender = gender,
+            };
+            arena.Battle.AddUnit(soldier);
+            arena.Battle.SetTile(soldier, At(5, 5));
+            var raised = Raised(soldier, status);
+            Assert.Equal(("", "Alex Example", gender, sound), (raised.UnitType, raised.Name, raised.Gender, raised.SoundPlayed));
+            arena.Battle.SetTile(soldier, At(gender, (int)status));
+        }
+    }
+
+    [Fact]
+    public void AUnitWhoseTypeHasNoStrIsNamedByItsRace()
+    {
+        // BattleUnit::getName: the type's string, or the race's for a type without "STR_"; the type again when the rule has no race (the reference's name is then empty).
+        static string Named(string type, string race)
+        {
+            var arena = Duel(unitExtra: race.Length == 0 ? "" : $"    race: {race}\n", more: rules => rules.Replace("ALIEN", type, StringComparison.Ordinal));
+            return Assert.Single(Panic(arena, arena.Alien, BattleUnitStatus.Panicking, 99).OfType<UnitPanicked>()).UnitType;
+        }
+        Assert.Equal("STR_SECTOID", Named("ALIEN", "STR_SECTOID"));
+        Assert.Equal("ALIEN", Named("ALIEN", ""));
+        Assert.Equal("STR_ALIEN", Named("STR_ALIEN", "STR_SECTOID"));
     }
 
     // ---- the freeze and the flight ----

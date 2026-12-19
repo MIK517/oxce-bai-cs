@@ -1,6 +1,7 @@
 # 0032: Geoscape UI intentional differences
 
-Status: accepted for Phase 6 branch 4d.
+Status: accepted for Phase 6 branch 4d. "One 640×400 frame with popups" is superseded by
+[ADR 0049](0049-presentation-layer.md) when Phase 8 branch 7 rebuilds the geoscape, which reviews the rest.
 
 ## Problem
 

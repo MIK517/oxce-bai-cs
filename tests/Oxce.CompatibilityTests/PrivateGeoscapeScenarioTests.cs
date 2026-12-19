@@ -37,7 +37,7 @@ public sealed class PrivateGeoscapeScenarioTests
         var loaded = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
         var content = loaded.Content!;
-        var assets = GeoscapeAssets.Load(loaded.VirtualFiles!, content.Resources, content.RuntimeRules.Campaign.Globe);
+        var assets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
         var options = new OxceSaveLoadOptions(request.MasterId, request.ActiveMods.ToHashSet(StringComparer.Ordinal),
             new Oxce.Formats.Yaml.YamlReadOptions { MaxBytes = 32 * 1024 * 1024, MaxNodes = 2_000_000 });
         var directory = TestFixtures.RepositoryPath("fixtures", "private", "saves", family, "early");
@@ -53,7 +53,6 @@ public sealed class PrivateGeoscapeScenarioTests
             client = new GeoscapeClient(new GeoscapeClientSetup(Session(campaign, source.Source.GlobeView),
                 content.RuntimeRules, assets, Oxce.Rendering.IndexedInterfaceFont.Create(), static text => text)
             {
-                Stopwatch = static () => TimeSpan.Zero,
                 Save = () =>
                 {
                     var view = client!.CurrentView;
@@ -103,10 +102,10 @@ public sealed class PrivateGeoscapeScenarioTests
     }
 
     private static CampaignUiSession Session(CampaignState campaign, OxceGlobeView view) =>
-        CampaignUiSession.ForCampaign(campaign, campaign, campaign) with
+        GeoscapeTestSessions.Hosted(CampaignUiSession.ForCampaign(campaign, campaign, campaign) with
         {
             GlobeView = new GlobeViewState(view.Longitude, view.Latitude, view.Zoom),
-        };
+        });
 
     private static void Key(GeoscapeClient client, uint key) =>
         client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));

@@ -333,12 +333,18 @@ finals is a Phase 8 deliverable (below).
 
 ## Phase 8 — Feature breadth and user experience
 
+The [Phase 8 delivery plan](phase-8-plan.md) splits the phase into fourteen branches, sets its exit gate and records
+the audit's decisions as ADRs 0048–0053 (forecast budgets and promotion, the presentation layer, battle presentation,
+input and display, audio, the client session port). Branch 1 (presentation foundation) is in its closing audit:
+[presentation foundation status](presentation-foundation-status.md).
+
 Deliverables:
 
 - Ufopaedia, statistics, diaries, graphs, mod manager, options, key binding, notes,
   debug/test facilities, screenshots, and remaining UI flows.
-- Audio/music, AdLib/MIDI strategy, FLC/video playback, shaders/scalers as selected,
-  touch/controller support if retained, accessibility and high-DPI behavior.
+- Audio/music, AdLib/MIDI strategy, FLC/video playback, shaders/scalers, accessibility and high-DPI behavior
+  (touch and controller support moved to Phase 9, below).
+- Original UFO and TFTD save import and a Native AOT evaluation (maintainer, 2026-12-13).
 - Packaging, data discovery, portable mode, crash reporting, localization, updater
   strategy, and migration documentation.
 - The user folder's `mods` folder (scanned for mods) and log file, which the reference creates beside `options.cfg`
@@ -348,7 +354,7 @@ Deliverables:
   reload after each like the other deployments' classes. Phase 7 generates, reloads and compares them with
   the reference oracle only (`docs/battle-scripts-corpus-status.md`, "S19f2"; maintainer's decision
   2026-12-12).
-- Close every remaining rule, script, asset, save, and gameplay matrix entry.
+- Close every remaining rule, script, asset, save, and gameplay matrix entry that names Phase 8 (the plan's exit gate).
 
 ## Phase 9 — Compatibility hardening and release
 
@@ -360,6 +366,8 @@ Deliverables:
 - Documented intentional differences, known issues, minimum hardware, packaging, and
   upgrade/rollback procedures.
 - Community beta with save backups and clear compatibility reporting.
+- Whether to support controller and touch input, on the input action map
+  ([ADR 0051](decisions/0051-input-actions-and-display.md)); moved from Phase 8 on 2026-12-13.
 
 Release gate:
 
@@ -426,9 +434,9 @@ Phase 7 is closed and merged (PR #85; [Phase 7 status](phase-7-status.md)). The
 2. The measurements the audit asks for before deciding the forecasts' future (Rosigma's one-day speed with promotion,
    startup and memory, the forecasts' peak work; done, see the audit's progress: promotion is cheap, two Rosigma
    saves stand only 5–10 times below a forecast bound, and retained content memory grew eightfold since September, from per-cell sprite descriptors, now compacted).
-3. The Phase 8 planning slice (`docs/phase-8-plan.md`) with the audit's decisions as ADRs: the forecasts, the
-   presentation layer and its screen tests, battle presentation, input and key bindings, audio, and the client port.
-4. Continue adding focused executable C++ probes, compatibility matrix entries, and controlled benchmarks with every
+3. The Phase 8 planning slice: done, the [Phase 8 plan](phase-8-plan.md) with ADRs 0048–0053.
+4. Phase 8 branch 1, `claude/presentation-foundation` ([status](presentation-foundation-status.md)), from its S1.
+5. Continue adding focused executable C++ probes, compatibility matrix entries, and controlled benchmarks with every
    compatibility-sensitive slice.
 
 The Phase 6 branch 4c checkpoints that were kept here are in the

@@ -119,3 +119,99 @@ public static class SessionReasons
     public static CampaignReason ClockFromHost() =>
         new(ClockCommandFromHost, "A clock request comes from a player; the host runs its own clock.");
 }
+
+/// <summary>
+/// A long command in flight that a screen polls (ADR 0053): open until the host completes it, then its result is taken once. The exception that escaped the
+/// command is rethrown by <see cref="TryTake"/>, once.
+/// </summary>
+public interface IPendingCommand
+{
+    /// <summary>True until the host has completed the command.</summary>
+    bool IsOpen { get; }
+
+    /// <summary>The sender's result once the command is complete: false before, and false after it was taken.</summary>
+    bool TryTake(out CampaignCommandResult result);
+}
+
+/// <summary>A pending command that was answered at once: a refusal, or a command run without a worker.</summary>
+public static class PendingCommands
+{
+    public static IPendingCommand Answered(CampaignCommandResult result) => new AnsweredCommand(result ?? throw new ArgumentNullException(nameof(result)));
+
+    private sealed class AnsweredCommand(CampaignCommandResult result) : IPendingCommand
+    {
+        private bool _taken;
+
+        public bool IsOpen => false;
+
+        public bool TryTake(out CampaignCommandResult taken)
+        {
+            taken = _taken ? default! : result;
+            if (_taken) return false;
+            _taken = true;
+            return true;
+        }
+    }
+}
+
+/// <summary>
+/// The host clock as a client sees it in one frame (ADR 0053): an immutable value, read again each frame. <see cref="Time"/> is null while a command
+/// runs (the client keeps its last view).
+/// </summary>
+public readonly record struct SessionClockView(CampaignTime? Time, CampaignTimeSpeed Speed, bool Running, string? HaltReason, bool TimeCanRun, bool Busy)
+{
+    /// <summary>
+    /// True when time does not advance now: the clock was halted or the host does not let it run. A client's aggregate, not GeoscapeState's
+    /// <c>_pause</c> (timeAdvance's interrupt for a dogfight or a zoom), which the host handles within the frame.
+    /// </summary>
+    public bool Paused => !Running || !TimeCanRun;
+}
+
+/// <summary>
+/// The only way a screen reaches the host (ADR 0053): commands as one player, a long command with a pending result, the clock as a value, the
+/// player's event stream and the typed queries registered for clients (any other query type is null). Single-player screens use it as a remote one will.
+/// </summary>
+public interface ISessionPort : ICampaignCommandTarget, ICampaignQueryProvider
+{
+    /// <summary>The player the port acts as.</summary>
+    PlayerId Player { get; }
+
+    /// <summary>True while a long command runs: queries are refused, and the client keeps its last view.</summary>
+    bool Busy { get; }
+
+    /// <summary>The clock as of now.</summary>
+    SessionClockView ClockView { get; }
+
+    /// <summary>This player's battle queries, the viewer fixed by the host; null when the host publishes no battle.</summary>
+    IBattlePlayerQueries? Battle { get; }
+
+    /// <summary>
+    /// Sends a command that may run on a worker (<see cref="IBackgroundCommand"/>); the result is polled. Any other command, and a refusal, comes back
+    /// already answered.
+    /// </summary>
+    IPendingCommand Submit(ICampaignCommand command);
+
+    /// <summary>
+    /// The events the player's view heard since the last call, in commit order (as <see cref="ISessionClient"/> hears them): the first call asks for them and
+    /// returns none, so a port nobody reads keeps nothing.
+    /// After that call the stream is kept until it is taken, every host step included, so a reader drains it every frame.
+    /// </summary>
+    IReadOnlyList<SessionEvents> TakeEvents();
+
+    /// <summary>
+    /// Counts the players' commands the host has committed, any player's (a refusal or a clock request without events is not counted, nor the host's own
+    /// commands: clock chunks, dogfight steps and extension commands reach a client as <see cref="TakeHostNotices"/> once a step ends). A client polls it and
+    /// refreshes from its queries when it moves, so another player's command is seen without reading the event stream, which one reader drains. It moves
+    /// even when the player's view keeps nothing of the batch.
+    /// </summary>
+    long Revision { get; }
+
+    /// <summary>The host's clock and dogfight steps since the last call, in order: the first call asks for them and returns none.</summary>
+    IReadOnlyList<HostNotice> TakeHostNotices();
+
+    /// <summary>
+    /// A client's frame for a host no host loop pumps (a test or the app's smoke run): the host runs one frame. While a host loop runs it
+    /// does nothing, so no client ticks the clock on top of the host.
+    /// </summary>
+    void PumpWithoutHostLoop(TimeSpan elapsed);
+}

@@ -208,6 +208,18 @@
           "xunit.v3.runner.common": "[3.2.2]"
         }
       },
+      "oxce.app": {
+        "type": "Project",
+        "dependencies": {
+          "Oxce.Engine": "[1.0.0, )",
+          "Oxce.Extensions": "[1.0.0, )",
+          "Oxce.Formats": "[1.0.0, )",
+          "Oxce.Mods": "[1.0.0, )",
+          "Oxce.Platform.Sdl": "[1.0.0, )",
+          "Oxce.Rendering": "[1.0.0, )",
+          "Oxce.Savegames": "[1.0.0, )"
+        }
+      },
       "oxce.core": {
         "type": "Project"
       },

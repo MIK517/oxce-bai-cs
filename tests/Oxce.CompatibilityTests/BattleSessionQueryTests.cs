@@ -110,7 +110,7 @@ public sealed class BattleSessionQueryTests
     {
         var (_, _, session) = Playing();
         using var local = session.Attach(PlayerId.Local);
-        Assert.Same(local.Battle, Oxce.Engine.CampaignUiSession.ForSession(local).Battle);
+        Assert.Same(local.Battle, Oxce.Engine.CampaignUiSession.ForCampaign(local, local, local).Battle);
         Assert.Equal(BattlePhase.InProgress, local.Battle!.QueryBattle()!.Phase);
         Assert.NotNull(local.GetQuery<ICampaignWorldQuery>());
         Assert.NotNull(local.GetQuery<ICampaignReadinessQuery>());

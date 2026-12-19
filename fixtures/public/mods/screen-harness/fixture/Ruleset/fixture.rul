@@ -1,0 +1,101 @@
+# The screen harness's synthetic fixture (Phase 8 branch 1 S15): two fonts of block glyphs, five synthetic palettes,
+# a background and one interface category for the harness's own tests; the battlescape category and TAC00.SCR for the
+# battle's small screens (S16); the briefing and inventory categories and a deployment whose briefing moves the
+# craft and briefing lines by its textOffset (S16b's acceptance); BACK16.SCR, the default briefing's background, for
+# the battle client's briefing on the layer and the icons' height of the hidden movement message's y (S16c);
+# BACK01.SCR and BACK05.SCR, the briefing backgrounds the standard UFO and TFTD rules name (base defenses, T'leth),
+# for the private battles whose briefings open on the layer (S16c).
+fontName: Fonts.dat
+interfaces:
+  - type: harness
+    palette: PAL_BASESCAPE
+    backgroundImage: BACK_HARNESS
+    elements:
+      - id: palette
+        color: 2
+      - id: window
+        color: 5
+      - id: button
+        color: 6
+        color2: 7
+      - id: title
+        color: 8
+      - id: list
+        border: 11
+  - type: battlescape
+    elements:
+      - id: icons
+        size: [320, 56]
+      - id: messageWindowBorder
+        color: 12
+      - id: messageWindows
+        color: 13
+        color2: 14
+      - id: messageWindowButtons
+        color: 15
+        color2: 16
+      - id: infoBox
+        color: 17
+        color2: 18
+      - id: infoBoxText
+        color: 19
+        color2: 20
+      - id: infoBoxOK
+        color: 25
+        color2: 26
+      - id: infoBoxOKButton
+        color: 27
+        color2: 28
+  - type: briefing
+    elements:
+      - id: window
+        color: 21
+      - id: button
+        color: 22
+        color2: 23
+      - id: text
+        color: 24
+        color2: 25
+  - type: inventory
+    elements:
+      - id: weight
+        color: 26
+# The next turn screen's backgrounds; a battle draws one of them.
+hiddenMovementBackgrounds:
+  - TAC00.SCR
+  - BACK_HARNESS
+# TFTD's palettes by depth, which the screens of a battle below the surface take.
+customPalettes:
+  - type: PAL_HARNESS_DEPTH_1
+    target: PAL_BATTLESCAPE_1
+    palette: {1: [4, 8, 12], 15: [8, 16, 24]}
+  - type: PAL_HARNESS_DEPTH_2
+    target: PAL_BATTLESCAPE_2
+    palette: {1: [8, 12, 16], 15: [16, 24, 32]}
+  - type: PAL_HARNESS_DEPTH_3
+    target: PAL_BATTLESCAPE_3
+    palette: {1: [12, 16, 20], 15: [24, 32, 40]}
+extraSprites:
+  - type: BACK_HARNESS
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: TAC00.SCR
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: BACK01.SCR
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: BACK05.SCR
+    singleImage: true
+    files: {0: Resources/back.bmp}
+  - type: BACK16.SCR
+    singleImage: true
+    files: {0: Resources/back.bmp}
+alienDeployments:
+  - type: STR_HARNESS_MISSION
+    briefing:
+      palette: 1
+      textOffset: 20
+      background: BACK_HARNESS
+      music: GMHARNESS
+      showTarget: false

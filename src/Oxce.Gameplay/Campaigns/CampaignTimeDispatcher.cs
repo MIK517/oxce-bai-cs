@@ -63,6 +63,10 @@ public static class CampaignTimeDispatcher
             var next = current.Advance(out var highest);
             blocked = effects.Preflight(next, highest);
             if (blocked is not null) break;
+            // A stage point after the five-second level would have nothing left to check. A stage recheck that finds an
+            // exhausted forecast budget leaves a mark, and the tick is promoted (ADR 0048, part 1).
+            var stages = effects.HasPromotion ? 0 : effects.StagePoints(next, highest) & ((2 << (int)highest) - 2);
+            if (stages != 0 && (blocked = effects.PreflightStages(next, highest, stages)) is not null) break;
             if (effects.HasPromotion)
             {
                 if ((blocked = effects.Promote(next, highest, out var promotedPause)) is not null) break;
@@ -72,9 +76,6 @@ public static class CampaignTimeDispatcher
                 completed++;
                 continue;
             }
-            // A stage point after the five-second level would have nothing left to check.
-            var stages = effects.StagePoints(next, highest) & ((2 << (int)highest) - 2);
-            if (stages != 0 && (blocked = effects.PreflightStages(next, highest, stages)) is not null) break;
             current = next;
             // A popup pause is observed by the outer loop, never between handlers.
             for (var trigger = (int)highest; trigger >= 0; trigger--)

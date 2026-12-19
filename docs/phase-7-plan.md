@@ -1049,8 +1049,8 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     probe shows its query in a plain panel); `autoCombat` (the player's AI-controlled units: the option, the per-soldier
     flag, its toggles and the turn `RunEndTurn` would run for them after the panics, ending when none is left to
     select) and debug play; the battlescape client's later buttons and codes (`LaterButtons`: abort is branch 7's, the
-    stats, options and minimap are Phase 8's), the wave briefing's button (`battle.reinforcement-briefing-unsupported`,
-    `BriefingState`) and the inventory screen's layout, clear, auto equip, template and rename flows;
+    stats, options and minimap are Phase 8's), the wave briefing's button (done in Phase 8 branch 1 S16d, which retired
+    `battle.reinforcement-briefing-unsupported`) and the inventory screen's layout, clear, auto equip, template and rename flows;
   - Phase 8: the battle options the rules model only off (`battleRealisticAccuracy`, `oxceEnableOffCentreShooting`,
     `battleAutoEnd` (read since S19j), `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`: `battle.fixed-option-unsupported`)
     and the player's Ctrl and Alt walks (run, strafe, sneak, the turret's strafe) under a mod that fixes `strafe` on;

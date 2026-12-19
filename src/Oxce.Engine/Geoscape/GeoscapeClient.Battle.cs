@@ -34,12 +34,19 @@ public sealed partial class GeoscapeClient
     private void PollBattle()
     {
         // A busy session is not "no battle": the battle's client keeps its last view until the run is completed.
-        if (!CanHostBattle || SessionBusy) return;
+        if (SessionBusy) return;
+        if (!CanHostBattle)
+        {
+            _session.BattleFeed?.Take();
+            return;
+        }
         var overview = _session.Battle!.QueryBattle();
         if (overview is null)
         {
             _battleShown = false;
             _battle = null;
+            // The port keeps the player's event stream until it is read, and only a battle replays it: what the geoscape hears is dropped.
+            _session.BattleFeed?.Take();
             // A battle exists but this player controls none of its units (no slot): the session's refusal is the status, as no screen opens.
             if (_session.Battle!.Refusal is { } refusal) _status = refusal.Code;
             return;
@@ -52,7 +59,14 @@ public sealed partial class GeoscapeClient
     /// <summary>Pushes the screen of the battle's phase. The briefing names are the client's; this client has none yet.</summary>
     private void OpenBattle()
     {
-        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _screens, _setup.Font, _setup.Localize);
+        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _screens, _setup.Font, _setup.Localize)
+        {
+            Layer = _setup.Layer,
+            SkipNextTurnScreen = _setup.SkipNextTurnScreen,
+            HideUnseenPanics = _setup.HideUnseenPanics,
+            HiddenMovementBackgroundChangeFrequency = _setup.HiddenMovementBackgroundChangeFrequency,
+            VersionDisplay = _setup.VersionDisplay,
+        };
         _battle.FirstTurnStarted = RequestTurnOneSave;
         // The end turn command's autosave request (every autosaveFrequency turns) is made the same way, and other players' turns are replayed from the feed.
         _battle.AutosaveRequested = RequestTurnOneSave;

@@ -461,7 +461,7 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void UnknownResearchCounterWorkRefusesRepeatedlyWithoutMutation()
+    public void UnknownResearchCounterWorkMarksTheTickAtTheDiaryBudget()
     {
         var counters = string.Join(", ", Enumerable.Repeat("WORK_COUNTER", 1001));
         var content = Load($"research: [{{name: COUNTER_WORK_TOPIC, cost: 1, getOneFree: [COUNTER_WORK_A, COUNTER_WORK_B], increaseCounter: [{counters}]}}, {{name: COUNTER_WORK_A, cost: 1, repeatable: true}}, {{name: COUNTER_WORK_B, cost: 1, repeatable: true}}]\nfacilities: [{{type: COUNTER_WORK_LAB, mapName: LOGISTICS, labs: 1}}]\n");
@@ -475,9 +475,8 @@ public sealed partial class StrategicWorldHuntingTests
         };
         initial = initial with { Bases = Enumerable.Range(0, 1001).Select(index => owner with { Id = index }).ToArray() };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
-        for (var attempt = 0; attempt < 2; attempt++)
-            // The bounded reward search now runs in the earlier diary forecast.
-            AssertTimeBlocked(campaign, "Research diary forecasts exceed the supported work limit.");
+        // The bounded reward search runs in the earlier diary forecast; its exhausted budget promotes the tick (ADR 0048).
+        AssertTimeBlocked(campaign, "Research diary forecasts exceed the supported work limit.");
     }
 
     [Theory]
@@ -5026,7 +5025,7 @@ public sealed partial class StrategicWorldHuntingTests
         // The dogfight timer steps the attack while game time waits.
         var time = campaign.Capture().Time;
         for (var step = 0; step < 20 && client.Popups.Count == 0 && client.Interceptions.Count != 0; step++)
-            client.Tick(GeoscapeClient.DogfightClock);
+            client.Tick(CampaignSession.DogfightClock);
         Assert.Equal(time, campaign.Capture().Time);
     }
 

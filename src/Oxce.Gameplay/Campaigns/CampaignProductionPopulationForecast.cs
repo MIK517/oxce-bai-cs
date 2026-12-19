@@ -8,7 +8,7 @@ public sealed partial class CampaignState
         ref long work, out long population)
     {
         population = 0;
-        const string reason = "New UFO retargeting exceeds the supported work limit.";
+        const string reason = ForecastLimits.NewUfoRetargetingWork;
         foreach (var owner in _bases)
         {
             population += owner.Crafts.Count;
@@ -29,10 +29,14 @@ public sealed partial class CampaignState
                 if (rule.TransferTimes.Count > 2 && rule.TransferTimes[2] > 0) continue;
                 var units = ProductionProgress.Requested(rule.Time, project.Spent, assignments[index], project.Amount, project.Infinite);
                 foreach (var material in rule.ProducedMaterials)
-                    if (material.Craft is not null) population += units * (long)material.Quantity;
-                if (population > 1_000_000) return reason;
+                {
+                    if (material.Craft is null) continue;
+                    // Each product reaches 2^62: compared one at a time, the sum cannot wrap.
+                    population += units * (long)material.Quantity;
+                    if (population > ForecastLimits.Work) return reason;
+                }
             }
         }
-        return population > 1_000_000 ? reason : null;
+        return population > ForecastLimits.Work ? reason : null;
     }
 }

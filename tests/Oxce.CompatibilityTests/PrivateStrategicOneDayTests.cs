@@ -13,9 +13,11 @@ namespace Oxce.CompatibilityTests;
 /// answering every window:
 /// <list type="bullet">
 /// <item>ST2: three game days, each timed with its allocation, ticks, promoted ticks (ADR 0035, "Promotion") and staged ticks.</item>
-/// <item>ST1: the forecasts' headroom: one day played again with every forecast work bound divided by 2, 5, 10, 20 and so
-/// on up to 10,000 (<see cref="ForecastLimits.WorkBoundDivisor"/>); the largest divisor the day still plays with is how far below
-/// its bounds the campaign's peak charge stays.</item>
+/// <item>ST1 as a regression check (ADR 0048, part 1): one day played again with every forecast work budget divided by 2, 5,
+/// 10, 20 and so on (<see cref="ForecastLimits.WorkBoundDivisor"/>) until a tick preflight meets a budget, which every save
+/// does by 10,000. Each divided day must stop where the undivided day stops: a tick past a budget is promoted, never refused.
+/// The largest divisor at which no preflight met a budget is the save's headroom, and the campaign budget's peak charge is
+/// at most the budget divided by it.</item>
 /// </list>
 /// The measurements go to artifacts/private-one-day-measurements.json; nothing is asserted about their size.
 /// </summary>
@@ -74,24 +76,32 @@ public sealed class PrivateStrategicOneDayTests
                         stop = reason;
                     }
 
-                    // The same first day with the bounds divided: the largest divisor that plays it is the headroom.
+                    // The same first day with the budgets divided: it stops where the undivided day stops, by promotion past
+                    // a budget, in the same state (audit S1-L4); the largest divisor at which no preflight met a budget is the
+                    // headroom.
                     long headroom = 1;
-                    string? limitedBy = null;
+                    long budgetMarksPastPeak = 0;
+                    var undividedCampaign = Load();
+                    var undivided = PlayDay(undividedCampaign).Stop;
+                    var undividedState = undividedCampaign.Capture();
                     foreach (var divisor in Divisors)
                     {
+                        var marks = ForecastLimits.BudgetMarks;
                         ForecastLimits.WorkBoundDivisor = divisor;
                         try
                         {
-                            var (_, reason) = PlayDay(Load());
-                            if (reason is not null && reason.Contains("work limit", StringComparison.Ordinal))
-                            {
-                                limitedBy = reason;
-                                break;
-                            }
-                            headroom = divisor;
+                            var divided = Load();
+                            var (_, reason) = PlayDay(divided);
+                            Assert.True(reason == undivided, $"{label} with the budgets divided by {divisor} stopped at '{reason}', not '{undivided}'.");
+                            Assert.Equivalent(undividedState, divided.Capture(), strict: true);
                         }
                         finally { ForecastLimits.WorkBoundDivisor = 0; }
+                        marks = ForecastLimits.BudgetMarks - marks;
+                        budgetMarksPastPeak = marks;
+                        if (marks != 0) break;
+                        headroom = divisor;
                     }
+                    Assert.True(budgetMarksPastPeak > 0, $"{label} met no budget with the budgets divided by {Divisors[^1]}.");
 
                     measurements.Add(new
                     {
@@ -104,7 +114,8 @@ public sealed class PrivateStrategicOneDayTests
                         SteadyDayAllocatedMegabytes = Math.Round((days.Count > 1 ? days.Skip(1).Average(static d => d.AllocatedBytes) : days[0].AllocatedBytes) / 1048576.0, 1),
                         PromotedTicksPerDay = Math.Round(days.Average(static d => (double)d.PromotedTicks), 1),
                         ForecastHeadroomAtLeast = headroom,
-                        ForecastHeadroomLimitedBy = limitedBy,
+                        PeakCampaignBudgetChargeAtMost = 1_000_000 / headroom,
+                        BudgetMarksPastPeak = budgetMarksPastPeak,
                     });
                 }
             }

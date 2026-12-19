@@ -90,7 +90,7 @@ public sealed class StrategicWorldGeoscapeScenarioTests
         client.Choose(0);
         Assert.Equal(WorldTargetKind.Base, Ship(client).Destination!.Kind);
         // The client's next dogfight step ends the window of a craft that no longer targets its UFO.
-        client.Tick(GeoscapeClient.DogfightClock);
+        client.Tick(CampaignSession.DogfightClock);
         Assert.Empty(client.Interceptions);
         Key(client, '2');
         Assert.True(client.TimeCanRun);
@@ -193,12 +193,11 @@ public sealed class StrategicWorldGeoscapeScenarioTests
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(session, content.RuntimeRules, assets,
+        return new GeoscapeClient(new GeoscapeClientSetup(GeoscapeTestSessions.Hosted(session), content.RuntimeRules, assets,
             IndexedInterfaceFont.Create(), static text => text)
         {
-            Stopwatch = static () => TimeSpan.Zero,
             Save = save,
-            Load = load,
+            Load = () => GeoscapeTestSessions.Hosted(load()),
             SaveRequested = saveRequested,
         });
     }

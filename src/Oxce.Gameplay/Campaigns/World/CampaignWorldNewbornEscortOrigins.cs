@@ -4,7 +4,7 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private const string NewbornEscortOriginWorkReason = "New UFO escort origin forecasts exceed the supported work limit.";
+    private const string NewbornEscortOriginWorkReason = ForecastLimits.NewUfoEscortOriginForecastsWork;
 
     private string? NewbornEscortOriginsReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule missionRule,
         IReadOnlyList<SpawnArea> nominal, ref long work, out IReadOnlyList<SpawnArea> positions,

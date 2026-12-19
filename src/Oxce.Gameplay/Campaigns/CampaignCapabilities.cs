@@ -115,7 +115,6 @@ internal sealed class CampaignCapabilityRegistry
     private readonly List<Func<string?>> _saveGates = [];
     private readonly List<CampaignStagePoint> _stagePoints = [];
     private readonly List<CampaignTransientCopy> _transients = [];
-    private readonly List<Func<bool>> _promotionGuards = [];
     private readonly List<Func<string?>> _adoptionGates = [];
     private readonly List<Action> _afterAdoption = [];
 
@@ -169,16 +168,6 @@ internal sealed class CampaignCapabilityRegistry
     {
         ArgumentNullException.ThrowIfNull(check);
         Add(_preflights, new Ordered<CampaignTimePreflight>(order, name, check, CampaignTimeProfile.PreflightPrefix + name, Promotable: true), "preflight");
-    }
-
-    /// <summary>
-    /// Reports state that a shadow shares with the real campaign and a tick could change (interceptions): while it is
-    /// in use, a promoted tick is not run and its marks stay refusals.
-    /// </summary>
-    public void PromotionGuard(Func<bool> inUse)
-    {
-        ArgumentNullException.ThrowIfNull(inUse);
-        _promotionGuards.Add(inUse);
     }
 
     /// <summary>
@@ -286,7 +275,6 @@ internal sealed class CampaignCapabilityRegistry
         [.. _saveGates],
         [.. _stagePoints],
         [.. _transients],
-        [.. _promotionGuards],
         [.. _adoptionGates],
         [.. _afterAdoption]);
 
@@ -333,7 +321,6 @@ internal sealed class CampaignHandlerTable(
     Func<string?>[] saveGates,
     CampaignStagePoint[] stagePoints,
     CampaignTransientCopy[] transients,
-    Func<bool>[] promotionGuards,
     Func<string?>[] adoptionGates,
     Action[] afterAdoption)
 {
@@ -349,15 +336,6 @@ internal sealed class CampaignHandlerTable(
         foreach (var gate in adoptionGates)
             if (gate() is { } reason) return reason;
         return null;
-    }
-
-
-    /// <summary>True when state shared with a shadow is in use, so a promoted tick cannot run.</summary>
-    public bool PromotionBlocked()
-    {
-        foreach (var guard in promotionGuards)
-            if (guard()) return true;
-        return false;
     }
 
     /// <summary>The stage points of the next tick as a bit per trigger level (ADR 0035).</summary>
@@ -422,11 +400,8 @@ internal sealed class CampaignHandlerTable(
     {
         if (profile is not null) return ProfiledPreflight(next, highest, selectedSpeed, profile, ref marks);
         foreach (var check in preflights)
-            if (check.Handler(next, highest, selectedSpeed) is { } reason)
-            {
-                if (!check.Promotable) return reason;
-                (marks ??= []).Add(reason);
-            }
+            if (check.Handler(next, highest, selectedSpeed) is { } reason && Refuses(check.Promotable, reason, ref marks) is { } refusal)
+                return refusal == string.Empty ? null : refusal;
         return null;
     }
 
@@ -449,9 +424,27 @@ internal sealed class CampaignHandlerTable(
             var reason = check.Handler(next, highest, selectedSpeed);
             profile.Record(check.ProfileName, started);
             if (reason is null) continue;
-            if (!check.Promotable) return reason;
-            (marks ??= []).Add(reason);
+            if (Refuses(check.Promotable, reason, ref marks) is { } refusal) return refusal == string.Empty ? null : refusal;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// Sorts a check's reason: a refusal is returned; a mark is added to <paramref name="marks"/> and null returned, so the
+    /// checks go on. An exhausted forecast budget (ADR 0048, part 1) is a mark of any check, and the preflight stops there
+    /// (the empty string): the checks after it would read a pass the exhausted forecast left incomplete, and the promoted
+    /// shadow repeats them all without budgets.
+    /// </summary>
+    private static string? Refuses(bool promotable, string reason, ref List<string>? marks)
+    {
+        if (ForecastLimits.IsBudgetMark(reason))
+        {
+            (marks ??= []).Add(reason);
+            ForecastLimits.CountBudgetMark(reason);
+            return string.Empty;
+        }
+        if (!promotable) return reason;
+        (marks ??= []).Add(reason);
         return null;
     }
 

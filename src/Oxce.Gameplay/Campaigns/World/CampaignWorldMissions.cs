@@ -103,7 +103,7 @@ internal sealed partial class CampaignWorld
                 if (step.AlienBase is not null)
                 {
                     sourceBaseWork += _alienBases.Count;
-                    if (sourceBaseWork > MaximumWorldWork) return "Alien mission source base lookups exceed the supported work limit.";
+                    if (sourceBaseWork > MaximumWorldWork) return ForecastLimits.AlienMissionSourceBaseLookupsWork;
                 }
                 if (CompletesInfiltration(step, rule, rule.Waves[step.NextWave]))
                 {
@@ -261,7 +261,7 @@ internal sealed partial class CampaignWorld
         if (_pass.HuntingForecastWork + escortWork + newbornFollowerWork > MaximumWorldWork)
             return ForecastLimits.NewUfoEscortSelectionWork;
         if (2L * (savedMovingEscorts + newEscorts) * finalUfoCount > MaximumWorldWork)
-            return "New UFO escort movement exceeds the supported work limit.";
+            return ForecastLimits.NewUfoEscortMovementWork;
         _pass.EscortMissionLookupActors = savedMovingEscorts + newEscorts != 0 ? finalUfoCount : 0;
         _pass.NewFlyingHunterBirths = newFlyingHunters;
         _pass.HuntingRetargetWorkBound = _pass.HuntingForecastWork + escortWork + newbornFollowerWork;
@@ -272,7 +272,7 @@ internal sealed partial class CampaignWorld
                 if (UfoDestroyedAfterTimers(ufo, highest)) terminal++;
             if ((_missions.Count + (long)(_pass.GeneratedWaveMissions?.Count ?? 0)) * finalUfoCount > MaximumWorldWork ||
                 (long)terminal * finalUfoCount > MaximumWorldWork)
-                return "Destroyed UFO cleanup with new waves exceeds the supported work limit.";
+                return ForecastLimits.DestroyedUfoCleanupWithNewWavesWork;
         }
         if (newFlyingHunters != 0)
         {
@@ -281,7 +281,7 @@ internal sealed partial class CampaignWorld
                 return populationReason;
             _pass.HuntingRetargetWorkBound = retargetWork + (possibleCrafts + campaign.BaseStates.Count + (long)_missions.Count) * newFlyingHunters;
             if (_pass.HuntingRetargetWorkBound > MaximumWorldWork)
-                return "New UFO retargeting exceeds the supported work limit.";
+                return ForecastLimits.NewUfoRetargetingWork;
         }
         if ((long)_ufos.Count + ufoSpawns > 100_000) return "World UFO population exceeds the supported limit.";
         return CanAllocateUfoIds(ufoSpawns) ? null : "UFO unique IDs are exhausted or collide with a saved UFO.";
@@ -292,7 +292,7 @@ internal sealed partial class CampaignWorld
         // Check both existing completion and completion forecast within this tick.
         // Saved live counts alone cannot prove that deleting the mission is safe.
         work += _ufos.Count + (long)campaign.BaseStates.Count;
-        if (work > MaximumWorldWork) return "Retaliation mission cleanup exceeds the supported work limit.";
+        if (work > MaximumWorldWork) return ForecastLimits.RetaliationMissionCleanupWork;
         foreach (var ufo in _ufos)
             if (ufo.MissionId == mission.Id) return "Alien mission cannot expire while UFOs still reference it.";
         return rule.Objective != RuntimeMissionObjective.Retaliation &&
@@ -832,7 +832,7 @@ internal sealed partial class CampaignWorld
     // globes need far more than the fixture globes did: on Rosigma's 3,253-point globe each newborn replacement is
     // charged about 5,560,000; one month tick of Early.sav about 183,000,000 (branch 6 S3) and of Begining.sav about
     // 2,550,000,000 (branch 6 S5).
-    private static long MaximumSpawnLandWork => ForecastLimits.Scaled(FixtureWorkBounds ? 10_000_000 : 10_000_000_000);
+    private static long MaximumSpawnLandWork => ForecastLimits.Budget(FixtureWorkBounds ? 10_000_000 : 10_000_000_000);
 
     private long SpawnOriginLandWork(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule,
         RuntimeUfoTrajectoryRule trajectory, RuntimeRegionRule region)

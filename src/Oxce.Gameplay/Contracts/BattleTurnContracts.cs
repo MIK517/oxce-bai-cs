@@ -12,14 +12,57 @@ public sealed record EndTurn(int UnitId) : IBattleCommand, IUnitCommand, IBackgr
 
 /// <summary>
 /// A unit's panic or berserk was handled (<c>BattlescapeGame::handlePanickingUnit</c>): the unit panicked (<see cref="Berserk"/> false) or went berserk, and a
-/// panicking unit that does not freeze flees (<see cref="Flees"/>: it dropped what it held in its hands and tried to run).
+/// panicking unit that does not freeze flees (<see cref="Flees"/>: it dropped what it held in its hands and tried to run). X-COM's viewers get it for every unit, as the
+/// reference shows its infobox for every unit (ADR 0042, "The panic message"): for one they do not see, <see cref="Seen"/> is false, the flight is left out and the unit is named
+/// by its type alone (<see cref="UnitId"/> -1, but for X-COM's own soldier).
 /// </summary>
 public sealed record UnitPanicked(int UnitId, bool Berserk, bool Flees) : ICampaignEvent
 {
-    /// <summary>The unit rule's type key for a non-soldier (the infobox names an alien by its localized type), empty for a soldier, whose name the campaign holds and the battle has no copy of.</summary>
+    /// <summary>The key that names a non-soldier (<c>BattleUnit::getName</c>: its type, or its race for a type without <c>STR_</c>), empty for a soldier.</summary>
     public string UnitType { get; init; } = "";
 
+    /// <summary>The soldier's name, empty for any other unit.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>Where the unit was when its panic was handled: the camera centres there before the infobox. Null only for an event made without it.</summary>
+    public BattlePosition? Position { get; init; }
+
+    /// <summary>The unit's rule, or its soldier's, has a panic (or berserk) sound: with <c>noAlienPanicMessages</c> an unseen unit's panic is then a short pause.</summary>
+    public bool SoundPlayed { get; init; }
+
+    /// <summary>The viewer sees the unit (<c>BattleUnit::getVisible</c>), which <c>noAlienPanicMessages</c> asks; the host's filter clears it.</summary>
+    public bool Seen { get; init; } = true;
+
     /// <summary><c>BattleUnit::getGender</c> (0 male, 1 female): the infobox's message has a form for each.</summary>
+    public int Gender { get; init; }
+}
+
+/// <summary>What a death's or a collapse's infobox says (<see cref="UnitCasualtyNoticed"/>).</summary>
+public enum BattleCasualtyNotice
+{
+    /// <summary>STR_HAS_DIED_FROM_A_FATAL_WOUND.</summary>
+    FatalWound,
+
+    /// <summary>STR_HAS_BECOME_UNCONSCIOUS.</summary>
+    Unconscious,
+
+    /// <summary>STR_HAS_BEEN_KILLED, under the option <c>battleNotifyDeath</c>.</summary>
+    Killed,
+}
+
+/// <summary>
+/// The notice of a unit of X-COM's that went out (<c>UnitDieBState::think</c>'s last frame, and <c>convertInfected</c> under <c>battleNotifyDeath</c>): it died of a fatal wound, fell
+/// unconscious, or was killed. It is shown on X-COM's screen whoever controls the unit, so X-COM's viewers alone get it.
+/// </summary>
+public sealed record UnitCasualtyNoticed(int UnitId, BattleCasualtyNotice Notice) : ICampaignEvent
+{
+    /// <summary>As <see cref="UnitPanicked.UnitType"/>.</summary>
+    public string UnitType { get; init; } = "";
+
+    /// <summary>The soldier's name, empty for any other unit.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary><c>BattleUnit::getGender</c> (0 male, 1 female).</summary>
     public int Gender { get; init; }
 }
 

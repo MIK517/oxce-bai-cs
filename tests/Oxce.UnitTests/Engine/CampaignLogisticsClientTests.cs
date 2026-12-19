@@ -203,6 +203,47 @@ public sealed class CampaignLogisticsClientTests
     }
 
     [Fact]
+    public void TheClientsMessagesAndBaseNameAreLookedUpInItsLanguage()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        // The screen's messages are keys: a language without them draws the port's English, as one that spells the English out does.
+        Dictionary<string, string> english = new(StringComparer.Ordinal)
+        {
+            ["PORT_SELECT_QUANTITY"] = "Select a quantity first.",
+            ["PORT_ORDER_COMPLETED"] = "Order completed.",
+        };
+        Dictionary<string, string> french = new(StringComparer.Ordinal) { ["PORT_FIRST_BASE_NAME"] = "Premiere base" };
+        var (none, noneCampaign) = Client(static key => key);
+        var (spelled, _) = Client(key => english.GetValueOrDefault(key, key));
+        var (translated, translatedCampaign) = Client(key => french.GetValueOrDefault(key, key));
+        Assert.Equal("First Base", noneCampaign.QueryOverview().Bases[0].Name);
+        Assert.Equal("Premiere base", translatedCampaign.QueryOverview().Bases[0].Name);
+        foreach (var client in new[] { none, spelled }) Press(client, 13);
+        Assert.Equal("PORT_SELECT_QUANTITY", none.Screen!.Message);
+        Assert.Equal(spelled.Frame.Pixels.ToArray(), none.Frame.Pixels.ToArray());
+        foreach (var client in new[] { none, spelled })
+        {
+            Press(client, '+');
+            Press(client, 13);
+            Press(client, 'y');
+        }
+        Assert.Equal("PORT_ORDER_COMPLETED", none.Screen.Message);
+        Assert.Equal(spelled.Frame.Pixels.ToArray(), none.Frame.Pixels.ToArray());
+
+        (CampaignLogisticsClient, CampaignState) Client(Func<string, string> localize)
+        {
+            var campaign = TestFixtures.CreateLogisticsCampaign(content, "UI");
+            var client = new CampaignLogisticsClient(new(campaign, campaign), localize: localize);
+            Press(client, 'p');
+            Press(client, 'b');
+            return (client, campaign);
+        }
+
+        static void Press(CampaignLogisticsClient client, uint code) =>
+            client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, code, InputKeyModifiers.None));
+    }
+
+    [Fact]
     public void StartingBasePlacementAndLoadEnterTheCampaignWorldOnce()
     {
         var content = CampaignLogisticsTests.LoadFixture();

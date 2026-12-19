@@ -677,7 +677,7 @@ public sealed class StrategicInterceptionTests
 
         // GeoscapeState::think: the dogfight timer steps the open window; game time waits.
         var time = campaign.Capture().Time;
-        for (var step = 0; step < 10; step++) client.Tick(GeoscapeClient.DogfightClock);
+        for (var step = 0; step < 10; step++) client.Tick(CampaignSession.DogfightClock);
         Assert.Equal(620, Assert.Single(client.Interceptions).Distance);
         Assert.Equal(time, campaign.Capture().Time);
 
@@ -733,7 +733,7 @@ public sealed class StrategicInterceptionTests
         for (var frame = 0; frame < 20_000 && client.Interceptions.Count != 0; frame++)
         {
             Assert.Null(Settle());
-            client.Tick(GeoscapeClient.DogfightClock);
+            client.Tick(CampaignSession.DogfightClock);
         }
         Assert.Empty(client.Interceptions);
         Assert.Equal(UfoStatus.Crashed, Assert.Single(campaign.Capture().World.Ufos).Status);

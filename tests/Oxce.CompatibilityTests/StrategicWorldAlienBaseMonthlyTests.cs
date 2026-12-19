@@ -253,7 +253,7 @@ public sealed class StrategicWorldAlienBaseMonthlyTests
                 "MONTHLY_noWeights", "RACE_A", 0.2, 0.1)).ToArray()
             }
         };
-        AssertBlocked(content, snapshot, "Alien base monthly processing exceeds the supported work limit.");
+        AssertBlocked(content, snapshot, "Alien bases or mission sites exceed the supported population limit.");
     }
 
     [Fact]

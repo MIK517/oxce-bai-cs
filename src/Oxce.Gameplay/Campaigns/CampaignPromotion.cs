@@ -67,7 +67,4 @@ public sealed partial class CampaignState
         target.Clear();
         target.AddRange(source);
     }
-
-    /// <summary>True when a shadow shares state with this campaign that a promoted tick could change (ADR 0035).</summary>
-    internal bool SharesStateWithShadow => _handlers.PromotionBlocked();
 }

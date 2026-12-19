@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
@@ -10,7 +9,7 @@ using Oxce.Rendering;
 
 namespace Oxce.Engine.Geoscape;
 
-/// <summary>What a geoscape client needs; persistence and the clock are supplied by the host.</summary>
+/// <summary>What a geoscape client needs: the session port (<see cref="CampaignUiSession.Port"/>), which the app composes, and persistence.</summary>
 public sealed record GeoscapeClientSetup(
     CampaignUiSession Session,
     RuntimeRuleCatalog Rules,
@@ -22,7 +21,6 @@ public sealed record GeoscapeClientSetup(
     /// <summary>Makes a save the campaign requested: an ironman save, or the autosave (SaveGameState).</summary>
     public Action<CampaignSaveKind>? SaveRequested { get; init; }
     public Func<CampaignUiSession>? Load { get; init; }
-    public Func<TimeSpan>? Stopwatch { get; init; }
     public GlobeRenderOptions Options { get; init; } = new();
     /// <summary>Options::oxceShowETAMode: 0 (default) no ETA, 1 not for moving targets, 2 always.</summary>
     public int ShowEtaMode { get; init; }
@@ -30,6 +28,18 @@ public sealed record GeoscapeClientSetup(
     public bool AllRadarsOnBaseBuild { get; init; } = true;
     /// <summary>Opens the base screens; defaults to the indexed logistics client.</summary>
     public Func<CampaignUiSession, IIndexedLoopClient>? OpenBases { get; init; }
+    /// <summary>The presentation layer's context the battle's layer screens open in (<see cref="Battlescape.BattleUiContext.Layer"/>); the app's composition builds it.</summary>
+    public Widgets.ScreenContext? Layer { get; init; }
+    /// <summary>Options::skipNextTurnScreen.</summary>
+    public bool SkipNextTurnScreen { get; init; }
+    /// <summary>Options::noAlienPanicMessages.</summary>
+    public bool HideUnseenPanics { get; init; }
+    /// <summary>Options::oxceHiddenMovementBackgroundChangeFrequency.</summary>
+    public int HiddenMovementBackgroundChangeFrequency { get; init; } = 1;
+    /// <summary>The active master's version (ModInfo::getVersionDisplay), which the battle's next turn screen shows.</summary>
+    public string VersionDisplay { get; init; } = "";
+    /// <summary>The rules' <c>extendedCurrencySymbol</c> (PresentationConstants), which Unicode::formatFunding writes the money with.</summary>
+    public string CurrencySymbol { get; init; } = "$";
 }
 
 /// <summary>
@@ -74,6 +84,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     private string _status = "";
     private string? _entryBlocked;
     private long _revision;
+    /// <summary>The host's <see cref="ISessionPort.Revision"/> the last refresh read.</summary>
+    private long _hostRevision;
     private TimeSpan _blinkElapsed;
     private TimeSpan _rotationElapsed;
     private bool _blinkOn;
@@ -93,7 +105,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         _options = setup.Options;
         View = new GlobeView(GlobeWidth, Height, PixelScale);
         _renderer = new GlobeRenderer(View, setup.Assets, setup.Rules.Campaign.Globe, setup.Font);
-        _session.Handle!.TakeHostNotices();
+        Port.TakeHostNotices();
         _world = _session.World.QueryWorld();
         _overview = _session.Queries.QueryOverview();
         ApplyView(_session.GlobeView);
@@ -123,33 +135,22 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     public bool ExitRequested { get; private set; }
 
     public GlobeView View { get; }
-    /// <summary>The host's clock, read only: the client asks it by command (<see cref="IClockCommand"/>) and reports its cover.</summary>
-    public SessionClock Time => _session.Clock!;
+    /// <summary>The host's clock as of now, read only: the client asks it by command (<see cref="IClockCommand"/>) and reports its cover.</summary>
+    public SessionClockView Time => Port.ClockView;
+
+    private ISessionPort Port => _session.Port!;
 
     /// <summary>
-    /// A session behind a host takes the host's clock. A bare campaign has no host, so this client runs a session of its own for the
-    /// clock and the dogfight timer; its other commands still go straight to the campaign.
+    /// The geoscape is a session client (ADR 0053): the app composes the session and hands its port over; a campaign with no session is refused, as no
+    /// client builds a host of its own.
     /// </summary>
-    private CampaignUiSession Hosted(CampaignUiSession session)
-    {
-        if (session.Handle is not null) return session;
-        var host = new CampaignSession(new IgnoreActor(session.Commands), session.Queries, _setup.Stopwatch ?? CreateStopwatch());
-        if (session.Queries is ICampaignQueryProvider provider) host.UseQueries(provider);
-        var handle = host.Attach(session.Player);
-        return session with { Handle = handle };
-    }
+    private static CampaignUiSession Hosted(CampaignUiSession session) =>
+        session.Port is null ? throw new ArgumentException("The geoscape needs a session port; compose a session for the campaign.", nameof(session)) : session;
 
-    private sealed class IgnoreActor(ICampaignCommandTarget target) : IActorCommandTarget
-    {
-        public CampaignCommandResult Execute(ICampaignCommand command) => target.Execute(command);
-
-        public CampaignCommandResult Execute(PlayerId actor, ICampaignCommand command) => target.Execute(command);
-    }
-
-    private void Send(IClockCommand command) => _session.Handle!.Execute(command);
+    private void Send(IClockCommand command) => Port.Execute(command);
 
     /// <summary>True while a background command (the AI's turn) runs: nothing reads the campaign and no clock request is sent (ADR 0043); the cover stays as it was.</summary>
-    private bool SessionBusy => _session.Handle?.Busy == true;
+    private bool SessionBusy => Port.Busy;
 
     private void ReportCover(bool covered)
     {
@@ -178,7 +179,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         get
         {
             ReportCover(Covered || _entryBlocked is not null);
-            return _session.Handle!.TimeCanRun;
+            return Port.ClockView.TimeCanRun;
         }
     }
 
@@ -272,8 +273,15 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         }
         // The client reports its cover; the host decides what that pauses and runs the clock and the dogfight timer.
         ReportCover(Covered || _entryBlocked is not null);
-        _session.Handle!.PumpWithoutHostLoop(fixedInterval);
+        Port.PumpWithoutHostLoop(fixedInterval);
         redraw |= ApplyHostNotices();
+        // A player's command moved the host (another player's, or its own the client did not refresh for): refresh from the queries. The host's own steps
+        // do not move the revision; they arrive as notices once a step ends.
+        if (Port.Revision != _hostRevision)
+        {
+            Refresh();
+            redraw = true;
+        }
         if (redraw) Redraw();
     }
 
@@ -413,7 +421,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
                 break;
             case 'f' when _session.Funding is { } funding:
                 // GeoscapeState's Funding button (FundingState).
-                Enqueue(GeoscapeNotifications.Funding(funding.QueryFunding(), _setup.Localize));
+                Enqueue(GeoscapeNotifications.Funding(funding.QueryFunding(), _setup.Localize, _setup.CurrencySymbol));
                 break;
             case 'i':
                 OpenIntercept(new InterceptIntent(), NewGroup());
@@ -431,17 +439,17 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
                 _globeDirty = true;
                 break;
             case 0x4000003E: // F5: GeoscapeState quick save
-                if (_setup.Save is null) _status = "Save is unavailable for this session.";
+                if (_setup.Save is null) _status = PortText("PORT_SAVE_UNAVAILABLE");
                 else Guard(() =>
                 {
                     // A step spread over frames keeps running after the save; the save holds the ticks done so far.
                     _setup.Save();
-                    _status = "Campaign saved.";
+                    _status = PortText("PORT_CAMPAIGN_SAVED");
                 });
                 break;
             case 0x40000042: // F9: quick load after confirmation
-                if (_setup.Load is null) _status = "Load is unavailable for this session.";
-                else Enqueue(new GeoscapePopup("Load saved campaign?", ["Unsaved progress will be lost."],
+                if (_setup.Load is null) _status = PortText("PORT_LOAD_UNAVAILABLE");
+                else Enqueue(new GeoscapePopup(PortText("PORT_LOAD_CAMPAIGN"), [PortText("PORT_UNSAVED_PROGRESS_LOST")],
                     [new(_setup.Localize("STR_OK"), OkKey: true), new(_setup.Localize("STR_CANCEL_UC"), CancelKey: true)]),
                     choice =>
                     {
@@ -598,7 +606,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         {
             // MonthlyReportState and SavedGame's ironman: the host saves once every window is answered.
             if (notification is CampaignSaveRequested request) _pendingSave = _pendingSave is CampaignSaveKind.Ironman ? _pendingSave : request.Kind;
-            var popups = GeoscapeNotifications.DescribeAll(notification, _world, _setup.Localize, _setup.Rules, _setup.ShowEtaMode);
+            var popups = GeoscapeNotifications.DescribeAll(notification, _world, _setup.Localize, _setup.Rules, _setup.ShowEtaMode, _setup.CurrencySymbol);
             for (var index = popups.Count - 1; index >= 0; index--)
             {
                 if (pushed) Enqueue(popups[index], front: true);
@@ -664,18 +672,23 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         Redraw();
     }
 
+    /// <summary>A port string (<see cref="PortStrings.Get"/>) in the geoscape's language.</summary>
+    private string PortText(string key, params object?[] arguments) => PortStrings.Get(_setup.Localize, key, arguments);
+
     private void LoadCampaign()
     {
         Replace(_setup.Load!());
-        _status = "Campaign loaded.";
+        _status = PortText("PORT_CAMPAIGN_LOADED");
     }
 
     private void Replace(CampaignUiSession session)
     {
         if (session.World is null) throw new InvalidOperationException("The loaded session has no world query.");
+        // A session without a port is refused before the running one is touched: its cover and clock stay as they were.
+        session = Hosted(session);
         ReportCover(false);
-        _session = Hosted(session);
-        _session.Handle!.TakeHostNotices();
+        _session = session;
+        Port.TakeHostNotices();
         // Nothing owed by the old campaign's clock may run on the loaded one, nor a save it requested.
         Send(new InterruptClock());
         _pendingSave = null;
@@ -704,7 +717,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     {
         var result = _session.Commands.Execute(new EnterCampaignWorld());
         _entryBlocked = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
-        if (_entryBlocked is not null) _status = "World entry is blocked: " + _entryBlocked;
+        if (_entryBlocked is not null) _status = PortText("PORT_WORLD_ENTRY_BLOCKED_REASON", _entryBlocked);
         _world = _session.World!.QueryWorld();
         _overview = _session.Queries.QueryOverview();
         _worldReady = _overview.Bases.Count != 0 && _overview.Bases[0].IsPlaced && _entryBlocked is null;
@@ -739,6 +752,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     /// <summary>Re-reads the world and repairs a selection whose target is gone.</summary>
     private void Refresh()
     {
+        _hostRevision = Port.Revision;
         _world = _session.World!.QueryWorld();
         _overview = _session.Queries.QueryOverview();
         // The globe shades seasons as the campaign's globeSeasons option says, like the landing shades.
@@ -774,9 +788,11 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
     {
         var overview = _overview;
         var time = overview.Time;
+        // One value for the whole draw (ADR 0053): each read queries the host again.
+        var clock = Time;
         Text(string.Create(CultureInfo.InvariantCulture, $"{time.Hour:00}:{time.Minute:00}:{time.Second:00}"), SidebarLeft, 8);
         Text(string.Create(CultureInfo.InvariantCulture, $"{time.Day:00}.{time.Month:00}.{time.Year}"), SidebarLeft, 20);
-        Text(overview.Funds.ToString("N0", CultureInfo.InvariantCulture), SidebarLeft, 32);
+        Text(Funding(overview.Funds), SidebarLeft, 32);
         if (_selecting is not null)
         {
             DrawSelectionSidebar(SpeedTop + 2 * SpeedHeight);
@@ -790,13 +806,13 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         for (var index = 0; index < SpeedLabels.Length; index++)
         {
             var top = SpeedTop + index * SpeedHeight;
-            var current = (int)Time.Speed == index;
+            var current = (int)clock.Speed == index;
             _frame.FillRectangle(GlobeWidth + 2, top, Width - GlobeWidth - 4, SpeedHeight - 2, current ? HighlightColor : ButtonColor);
             Text(_setup.Localize(SpeedLabels[index]), SidebarLeft, top + 4, current ? (byte)0 : TextColor);
         }
         var y = SpeedTop + SpeedLabels.Length * SpeedHeight + 8;
-        if (!_worldReady) Text(_entryBlocked is null ? "Place a base (B)" : "World entry blocked", SidebarLeft, y);
-        else if (!Time.Running) Text("Time halted", SidebarLeft, y);
+        if (!_worldReady) Text(PortText(_entryBlocked is null ? "PORT_PLACE_A_BASE" : "PORT_WORLD_ENTRY_BLOCKED"), SidebarLeft, y);
+        else if (!clock.Running) Text(PortText("PORT_TIME_HALTED"), SidebarLeft, y);
         y += 14;
         Text("B " + _setup.Localize("STR_BASES"), SidebarLeft, y);
         // GeoscapeState's Intercept button (also the I key).
@@ -810,7 +826,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
             if (selected.Target is { Status.Length: > 0 } target) Text(target.Status, SidebarLeft, y + 12);
             if (selected.Craft is { } craft) Text(_setup.Localize(craft.Status), SidebarLeft, y + 12);
         }
-        var message = Time.HaltReason ?? _status;
+        var message = clock.HaltReason ?? _status;
         if (message.Length != 0) Wrap(message, SidebarLeft, Height - 60, Width - SidebarLeft - 2);
     }
 
@@ -850,11 +866,5 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient
         {
             _status = error.Message;
         }
-    }
-
-    private static Func<TimeSpan> CreateStopwatch()
-    {
-        var stopwatch = Stopwatch.StartNew();
-        return () => stopwatch.Elapsed;
     }
 }

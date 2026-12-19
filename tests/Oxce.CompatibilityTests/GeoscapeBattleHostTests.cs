@@ -3,6 +3,7 @@ using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
@@ -25,24 +26,27 @@ public sealed class GeoscapeBattleHostTests
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(80);
 
     internal static GeoscapeClient Client(CampaignState campaign, List<CampaignSaveKind> saves, out CampaignSession host, out SessionHandle local,
-        Func<string, string>? localize = null, BattleSessionFeed? feed = null, PlayerId? player = null, Func<CampaignSession, Action>? save = null,
-        Func<CampaignSession, Func<CampaignUiSession>>? load = null)
+        Func<string, string>? localize = null, PlayerId? player = null, Func<CampaignSession, Action>? save = null,
+        Func<CampaignSession, Func<CampaignUiSession>>? load = null, bool skipNextTurnScreen = false, ScreenContext? layer = null, Func<GeoscapeClientSetup, GeoscapeClientSetup>? adjust = null)
     {
         host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
-        local = host.Attach(player ?? PlayerId.Local, feed);
+        local = host.Attach(player ?? PlayerId.Local);
         host.UseCampaign(campaign);
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, local, local) with { BattleFeed = feed },
+        var setup = new GeoscapeClientSetup(CampaignUiSession.ForCampaign(local, local, local) with { BattleFeed = new BattleSessionFeed(local) },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
             SaveRequested = saves.Add,
+            Layer = layer ?? ScreenHarness.BattleLayer(),
+            SkipNextTurnScreen = skipNextTurnScreen,
             Save = save?.Invoke(host),
             Load = load?.Invoke(host),
-        });
+        };
+        return new GeoscapeClient(adjust is null ? setup : adjust(setup));
     }
 
     private static CampaignState Briefing()
@@ -64,7 +68,7 @@ public sealed class GeoscapeBattleHostTests
         using var session = local;
         Assert.Equal(0, client.Screens.Count);
         client.Tick(Step);
-        Assert.IsType<BattleBriefingScreen>(client.Screens.Top);
+        ScreenHarness.LayerTop<BriefingState>(client.Screens);
         Assert.True(host.Clock.Covered);
         var time = campaign.QueryOverview().Time;
         for (var tick = 0; tick < 3; tick++) client.Tick(Step);
@@ -72,6 +76,44 @@ public sealed class GeoscapeBattleHostTests
         // The same screen is not pushed again while it stays open.
         Assert.Equal(1, client.Screens.Count);
         Assert.Empty(saves);
+    }
+
+    [Fact]
+    public void TheSkipNextTurnScreenOptionReachesTheFirstTurnsScreenWhichClosesItselfAfterItsDelay()
+    {
+        foreach (var skip in new[] { true, false })
+        {
+            var now = 0L;
+            var campaign = Briefing();
+            var client = Client(campaign, [], out _, out var local, skipNextTurnScreen: skip, layer: ScreenHarness.BattleLayer(clock: () => now));
+            using var session = local;
+            client.Tick(Step);
+            Key(client, 13);
+            client.Tick(Step);
+            Key(client, 27);
+            ScreenHarness.LayerTop<NextTurnState>(client.Screens);
+            // skipNextTurnScreen: a screen without a message or an alert closes after its 500 ms; without the option it waits for a press.
+            now = NextTurnState.Delay + 1;
+            client.Tick(Step);
+            client.Tick(Step);
+            Assert.Equal(skip, client.Screens.Top is BattlescapeClient);
+        }
+    }
+
+    [Fact]
+    public void TheHostGivesTheBattleThePanicOptionTheBackgroundsFrequencyAndTheMastersVersion()
+    {
+        var client = Client(Briefing(), [], out _, out var local,
+            layer: ScreenHarness.BattleLayer(new Dictionary<string, string> { ["STR_OPENXCOM"] = "OXCE {0}" }),
+            adjust: static setup => setup with { HideUnseenPanics = true, HiddenMovementBackgroundChangeFrequency = 3, VersionDisplay = "7.5" });
+        using var session = local;
+        client.Tick(Step);
+        var battle = client.BattleContext!;
+        Assert.Equal((true, 3, "7.5"), (battle.HideUnseenPanics, battle.HiddenMovementBackgroundChangeFrequency, battle.VersionDisplay));
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        Assert.Equal("OXCE 7.5", ScreenHarness.LayerTop<NextTurnState>(client.Screens).Title.Content);
     }
 
     [Fact]
@@ -87,6 +129,9 @@ public sealed class GeoscapeBattleHostTests
         Assert.IsType<BattleInventoryScreen>(client.Screens.Top);
         Assert.Empty(saves);
         Key(client, 27);
+        // The first turn's screen, which the briefing left under the inventory, shows over the battlescape.
+        ScreenHarness.LayerTop<NextTurnState>(client.Screens);
+        Key(client, ' ');
         Assert.IsType<BattlescapeClient>(client.Screens.Top);
         client.Tick(Step);
         client.Tick(Step);
@@ -132,6 +177,7 @@ public sealed class GeoscapeBattleHostTests
         Key(client, 13);
         client.Tick(Step);
         Key(client, 27);
+        Key(client, ' ');
         client.Tick(Step);
         client.Tick(Step);
         var screen = Assert.IsType<BattlescapeClient>(client.Screens.Top);
@@ -202,24 +248,45 @@ public sealed class GeoscapeBattleHostTests
     }
 
     [Fact]
+    public void TheGeoscapeDropsTheEventStreamWhileThereIsNoBattle()
+    {
+        // The port keeps the player's stream until it is taken and only a battle replays it: a campaign played on the geoscape must not grow it.
+        var campaign = TestFixtures.CreateLogisticsCampaign(Requested(Rules, "UFO_CRAFTED", []).Campaign.Content, "Stream");
+        var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
+        campaign.Execute(new PlaceStartingBase(0, "Alpha", site.Longitude, site.Latitude));
+        var client = Client(campaign, [], out var host, out var local);
+        using var session = local;
+        local.Execute(new SelectClockSpeed(CampaignTimeSpeed.OneMinute));
+        var time = campaign.QueryOverview().Time;
+        for (var step = 0; step < 20; step++)
+        {
+            host.Pump(SessionClock.GeoClock);
+            client.Tick(SessionClock.GeoClock);
+        }
+        Assert.NotEqual(time, campaign.QueryOverview().Time);
+        // At most the last tick's own step, heard after its poll, is left.
+        Assert.InRange(local.TakeEvents().Count, 0, 1);
+    }
+
+    [Fact]
     public void TheHostPointsTheBattlesAutosaveRequestAndFeedAtTheSessionsOwn()
     {
         var saves = new List<CampaignSaveKind>();
         var campaign = Briefing();
-        var feed = new BattleSessionFeed();
-        var client = Client(campaign, saves, out _, out var local, feed: feed);
+        var client = Client(campaign, saves, out _, out var local);
         using var session = local;
         client.Tick(Step);
         Key(client, 13);
         client.Tick(Step);
         Key(client, 27);
+        Key(client, ' ');
         client.Tick(Step);
         client.Tick(Step);
         Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
         // A turn another player ended reaches the screen through the feed the host attached: the next-turn screen of its side change opens.
-        feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new NextTurnScreenPushed(2, BattleFaction.Player)]));
+        client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new NextTurnScreenPushed(2, BattleFaction.Player)]));
         client.Tick(Step);
-        Assert.IsType<BattleNextTurnScreen>(client.Screens.Top);
+        ScreenHarness.LayerTop<NextTurnState>(client.Screens);
         Key(client, ' ');
         client.Tick(Step);
         Assert.IsType<BattlescapeClient>(client.Screens.Top);
@@ -334,7 +401,7 @@ public sealed class GeoscapeBattleHostTests
         using var session = local;
         Key(client, 13);
         client.Tick(Step);
-        Assert.IsType<BattleBriefingScreen>(client.Screens.Top);
+        ScreenHarness.LayerTop<BriefingState>(client.Screens);
         var named = campaign.GetQuery<IBattleBriefingQuery>()!.QueryBriefing()!;
         // BriefingState: tr("STR_CRAFT_").arg(craft name).
         Assert.StartsWith("Craft: ", named.CraftOrBaseName, StringComparison.Ordinal);
@@ -343,7 +410,7 @@ public sealed class GeoscapeBattleHostTests
         var reloaded = Client(restored, [], out _, out var again, Localize);
         using var secondSession = again;
         reloaded.Tick(Step);
-        Assert.IsType<BattleBriefingScreen>(reloaded.Screens.Top);
+        ScreenHarness.LayerTop<BriefingState>(reloaded.Screens);
         var kept = restored.GetQuery<IBattleBriefingQuery>()!.QueryBriefing()!;
         Assert.Equal((named.TargetName, named.CraftOrBaseName), (kept.TargetName, kept.CraftOrBaseName));
     }
@@ -391,7 +458,7 @@ public sealed class GeoscapeBattleHostTests
         Assert.Empty(client.Popups);
         Assert.NotNull(campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer));
         client.Tick(Step);
-        Assert.IsType<BattleBriefingScreen>(client.Screens.Top);
+        ScreenHarness.LayerTop<BriefingState>(client.Screens);
         var briefing = campaign.GetQuery<IBattleBriefingQuery>()!.QueryBriefing()!;
         // BriefingState names the craft that landed, or the base; the request carried one of them.
         Assert.NotEqual("", briefing.CraftOrBaseName);

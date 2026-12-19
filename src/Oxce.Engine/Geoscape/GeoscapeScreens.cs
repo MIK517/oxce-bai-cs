@@ -187,7 +187,7 @@ public static class GeoscapeScreens
         var lines = new List<string>();
         if (target is not null) lines.Add(Format(tr("STR_TARGET"), TargetName(world, target, tr)));
         if (crafts.Count == 0) lines.Add(tr("STR_NO_CRAFT"));
-        else if (wing.Count != 0) lines.Add("Shift+click adds or removes wing members; click the leader to launch.");
+        else if (wing.Count != 0) lines.Add(PortStrings.Get(tr, "PORT_WING_HELP"));
         var actions = new List<GeoscapePopupAction>();
         foreach (var craft in crafts.Skip(page * InterceptPageSize).Take(InterceptPageSize))
         {
@@ -202,7 +202,7 @@ public static class GeoscapeScreens
             });
         }
         if (pages > 1)
-            actions.Add(new(string.Create(CultureInfo.InvariantCulture, $"More... ({page + 1}/{pages})"))
+            actions.Add(new(PortStrings.Get(tr, "PORT_MORE_PAGES", page + 1, pages))
             {
                 Intent = new InterceptPageIntent((page + 1) % pages),
             });

@@ -28,7 +28,7 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public ICampaignFundingQuery? Funding { get; init; } = Queries as ICampaignFundingQuery;
     /// <summary>The player's battle queries (the session fixes the viewer); the geoscape opens a battle only when they are present.</summary>
     public IBattlePlayerQueries? Battle { get; init; }
-    /// <summary>The session client the battle screens replay other players' turns from, attached with the handle (<see cref="Handle"/>); null when the host attached none.</summary>
+    /// <summary>The session client the battle screens replay other players' turns from, attached with the port (<see cref="Port"/>); null when the host attached none.</summary>
     public Battlescape.BattleSessionFeed? BattleFeed { get; init; }
     /// <summary>The pending containment decisions, which the windows after a debriefing show (null when the host publishes none).</summary>
     public IContainmentQuery? Containment { get; init; } = Queries as IContainmentQuery;
@@ -40,24 +40,22 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public Geoscape.GlobeViewState? GlobeView { get; init; }
     /// <summary>The player this client acts as; it reports its geoscape cover to the host clock under this identity.</summary>
     public PlayerId Player { get; init; } = PlayerId.Local;
-    /// <summary>The host's clock when the commands go through a session; a bare campaign has none.</summary>
-    public SessionClock? Clock => Handle?.Clock;
-    /// <summary>The player's session handle when the commands go through a session: clock requests and the host's notices go through it.</summary>
-    public SessionHandle? Handle { get; init; }
+    /// <summary>The player's session port when the commands go through a session (ADR 0053); a bare campaign has none.</summary>
+    public ISessionPort? Port { get; init; }
 
     /// <summary>
-    /// Reads every typed query from <paramref name="host"/> (the campaign, or a session handle) while commands use <paramref name="commands"/>.
+    /// Reads every typed query from <paramref name="host"/> (the campaign, or a session port) while commands use <paramref name="commands"/>.
     /// The battle queries are the handle's own (the viewer comes from its controller slots); a host with no session answers for the local player.
     /// </summary>
     public static CampaignUiSession ForCampaign(ICampaignQueryProvider host, ICampaignQuery queries, ICampaignCommandTarget commands)
     {
         ArgumentNullException.ThrowIfNull(host);
-        var handle = commands as SessionHandle;
+        var port = commands as ISessionPort;
         var battleHost = host.GetQuery<IBattleHostQueries>();
         return new(queries, commands)
         {
-            Player = handle?.Player ?? PlayerId.Local,
-            Handle = handle,
+            Player = port?.Player ?? PlayerId.Local,
+            Port = port,
             Readiness = host.GetQuery<ICampaignReadinessQuery>(),
             ResearchProduction = host.GetQuery<ICampaignResearchProductionQuery>(),
             World = host.GetQuery<ICampaignWorldQuery>(),
@@ -68,12 +66,9 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
             Containment = host.GetQuery<IContainmentQuery>(),
             EventWindows = host.GetQuery<ICampaignEventWindowQuery>(),
             // A session's player gets the session's queries (null while it is unwired); only a host with no session reads the battle itself.
-            Battle = handle is not null ? handle.Battle : battleHost is null ? null : BattlePlayerQueries.ForViewer(battleHost, BattleViewer.LocalPlayer),
+            Battle = port is not null ? port.Battle : battleHost is null ? null : BattlePlayerQueries.ForViewer(battleHost, BattleViewer.LocalPlayer),
         };
     }
-
-    /// <summary>A client built from a player's session handle alone: no campaign is held (ADR 0037).</summary>
-    public static CampaignUiSession ForSession(SessionHandle handle) => ForCampaign(handle, handle, handle);
 }
 
 /// <summary>Keyboard-operated indexed logistics UI; persistence is supplied by App.</summary>
@@ -157,11 +152,11 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                     _screen = null;
                     _view = CampaignView.None;
                     _chooseDestination = false;
-                    _message = "Campaign loaded.";
+                    _message = T("PORT_CAMPAIGN_LOADED");
                     _loadConfirmation = false;
                     EnterWorld();
                 }
-                else if (key == 27) { _loadConfirmation = false; _message = "Load cancelled."; }
+                else if (key == 27) { _loadConfirmation = false; _message = T("PORT_LOAD_CANCELLED"); }
             }
             else if (key == 27)
             {
@@ -173,15 +168,15 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             }
             else if (key == 0x4000003e && _screen?.Quote is null) // F5
             {
-                if (_save is null) _message = "Save is unavailable for this session.";
-                else { _save(); _message = "Campaign saved."; }
+                if (_save is null) _message = T("PORT_SAVE_UNAVAILABLE");
+                else { _save(); _message = T("PORT_CAMPAIGN_SAVED"); }
             }
             else if (key == 0x40000042 && _screen?.Quote is null) // F9
             {
-                if (_load is null) _message = "Load is unavailable for this session.";
-                else { _loadConfirmation = true; _message = "Load saved campaign and discard unsaved changes? Y: Load  Esc: Cancel"; }
+                if (_load is null) _message = T("PORT_LOAD_UNAVAILABLE");
+                else { _loadConfirmation = true; _message = T("PORT_LOAD_CONFIRM"); }
             }
-            else if (overview.Bases.Count == 0) _message = "No base is available.";
+            else if (overview.Bases.Count == 0) _message = T("PORT_NO_BASE");
             else if (key == 9 && _screen?.Quote is null)
             {
                 _baseIndex = (_baseIndex + 1) % overview.Bases.Count;
@@ -233,14 +228,14 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 _screen = null; _row = 0; _projectRow = 0;
             }
             // Global campaign keys run before view handlers so every view can advance time and open logistics.
-            else if (key == ' ' && !_advanceTime) _message = "Return to the geoscape to advance time.";
+            else if (key == ' ' && !_advanceTime) _message = T("PORT_RETURN_TO_GEOSCAPE");
             else if (key == ' ')
             {
                 _screen = null;
                 var ticks = (input.Modifiers & InputKeyModifiers.Shift) != 0 ? 720 : 12;
                 // On a hosted session the host clock's pause policy and halt apply to a manual advance too.
-                Feedback(_session.Handle is { } handle
-                    ? handle.Execute(new AdvanceClock(ticks))
+                Feedback(_session.Port is { } port
+                    ? port.Execute(new AdvanceClock(ticks))
                     : _session.Commands.Execute(new AdvanceCampaignTime(ticks)));
             }
             else if (key is (uint)'i' or (uint)'b' or (uint)'t' || key == 's' && _view != CampaignView.Management)
@@ -260,10 +255,10 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             else if (key == 'p' && !overview.Bases[_baseIndex].IsPlaced && _session.Readiness is { } placement)
             {
                 var sites = placement.QueryBaseSites(true);
-                if (sites.Count == 0) _message = "No legal starting-base site is available.";
+                if (sites.Count == 0) _message = T("PORT_NO_STARTING_SITE");
                 else
                 {
-                    Feedback(_session.Commands.Execute(new PlaceStartingBase(_baseIndex, "First Base", sites[0].Longitude, sites[0].Latitude)));
+                    Feedback(_session.Commands.Execute(new PlaceStartingBase(_baseIndex, T("PORT_FIRST_BASE_NAME"), sites[0].Longitude, sites[0].Latitude)));
                     EnterWorld();
                 }
             }
@@ -279,8 +274,8 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 var site = sites.Count == 0 ? null : sites[0];
                 var lift = site is null ? null : newBase.QueryAccessLifts(site.FakeUnderwater)
                     .FirstOrDefault(f => f.UnavailableReason is null);
-                if (sites.Count == 0 || lift is null) _message = "No legal site or access lift is available.";
-                else Feedback(_session.Commands.Execute(new CreateCampaignBase($"Base {overview.Bases.Count + 1}",
+                if (sites.Count == 0 || lift is null) _message = T("PORT_NO_SITE_OR_LIFT");
+                else Feedback(_session.Commands.Execute(new CreateCampaignBase(T("PORT_NEW_BASE_NAME", overview.Bases.Count + 1),
                     site!.Longitude, site.Latitude, lift.RuleId, 2, 2)));
             }
             else if (_view is CampaignView.Research or CampaignView.Production &&
@@ -383,7 +378,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             {
                 var readiness = equipment.QueryReadiness(overview.Bases[_baseIndex].Id);
                 var choices = equipment.QueryBaseManagement(overview.Bases[_baseIndex].Id).CraftWeapons;
-                if (readiness.Crafts.Count == 0 || readiness.Crafts[0].Weapons.Count == 0) _message = "No editable craft weapon slot is available.";
+                if (readiness.Crafts.Count == 0 || readiness.Crafts[0].Weapons.Count == 0) _message = T("PORT_NO_CRAFT_WEAPON_SLOT");
                 else
                 {
                     var slot = readiness.Crafts[0].Weapons.Count - 1;
@@ -398,7 +393,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             {
                 var readiness = vehicleEquipment.QueryReadiness(overview.Bases[_baseIndex].Id);
                 var choices = vehicleEquipment.QueryBaseManagement(overview.Bases[_baseIndex].Id).Vehicles;
-                if (readiness.Crafts.Count == 0 || choices.Count == 0) _message = "No craft or vehicle type is available.";
+                if (readiness.Crafts.Count == 0 || choices.Count == 0) _message = T("PORT_NO_CRAFT_OR_VEHICLE");
                 else
                 {
                     var craft = readiness.Crafts[0];
@@ -435,26 +430,29 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
         else if (message.Length != 0) _message = message + " / " + _message;
     }
 
+    /// <summary>A port string (<see cref="PortStrings.Get"/>) in the client's language.</summary>
+    private string T(string key, params object?[] arguments) => PortStrings.Get(_text, key, arguments);
+
     private void Feedback(CampaignCommandResult result)
     {
         _message = string.Join(" / ", result.Events.Select(e => e switch
         {
             CampaignActionBlocked blocked => blocked.Reason,
-            SuppliesArrived arrived => $"Supplies arrived at base {arrived.BaseId}.",
+            SuppliesArrived arrived => T("PORT_SUPPLIES_ARRIVED", arrived.BaseId),
             CraftArrivalServiceMessage service => service.Message,
             FacilityServiceMessage service => service.Message,
-            StartingBasePlaced => "Base placed.",
-            CampaignBaseCreated created => $"Base {created.Name} created.",
-            CampaignFacilityChanged facility => $"Facility {facility.RuleId} changed.",
-            CampaignConstructionCompleted facility => $"Facility {facility.RuleId} completed.",
-            CampaignTrainingCompleted training => $"Soldier {training.SoldierId} completed training.",
-            CampaignPersonnelChanged personnel => $"Soldier {personnel.SoldierId} updated.",
-            CampaignSoldierTransformed transformed => $"Soldier {transformed.SoldierId} transformed.",
-            CampaignResearchChanged research => $"Research {research.RuleId} updated.",
-            CampaignResearchCompleted research => $"Research {research.RuleId} completed.",
-            CampaignProductionChanged production => $"Production {production.RuleId} updated.",
+            StartingBasePlaced => T("PORT_BASE_PLACED"),
+            CampaignBaseCreated created => T("PORT_BASE_CREATED", created.Name),
+            CampaignFacilityChanged facility => T("PORT_FACILITY_CHANGED", facility.RuleId),
+            CampaignConstructionCompleted facility => T("PORT_FACILITY_COMPLETED", facility.RuleId),
+            CampaignTrainingCompleted training => T("PORT_TRAINING_COMPLETED", training.SoldierId),
+            CampaignPersonnelChanged personnel => T("PORT_SOLDIER_UPDATED", personnel.SoldierId),
+            CampaignSoldierTransformed transformed => T("PORT_SOLDIER_TRANSFORMED", transformed.SoldierId),
+            CampaignResearchChanged research => T("PORT_RESEARCH_UPDATED", research.RuleId),
+            CampaignResearchCompleted research => T("PORT_RESEARCH_COMPLETED", research.RuleId),
+            CampaignProductionChanged production => T("PORT_PRODUCTION_UPDATED", production.RuleId),
             CampaignProductionProgress production => production.StopReason ??
-                $"Produced {production.Produced} {production.RuleId}.",
+                T("PORT_PRODUCED", production.Produced, production.RuleId),
             _ => "",
         }).Where(s => s.Length > 0));
     }
@@ -467,11 +465,11 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
         Frame.Clear(1);
         var overview = _session.Queries.QueryOverview();
         var selectedBase = overview.Bases.Count == 0 ? null : overview.Bases[_baseIndex];
-        Text($"{overview.Time.Year}-{overview.Time.Month:D2}-{overview.Time.Day:D2}  {overview.Time.Hour:D2}:{overview.Time.Minute:D2}    {overview.Funds}", 12, 10, 2);
-        Text(selectedBase?.Name is { Length: > 0 } name ? name : "Starting base", 12, 28);
-        Text("I: Stores B: Buy T: Transfer R: Ready A: Base U: Staff H: Research M: Make", 12, 48);
-        Text("Space: Minute  Shift+Space: Hour  F5: Save  F9: Load  Esc: Back/quit", 12, 64);
-        if (_screen is null && selectedBase is { IsPlaced: false }) Text("P: Place starting base at 0,0", 12, 86, 3);
+        Text(string.Create(CultureInfo.InvariantCulture, $"{overview.Time.Year}-{overview.Time.Month:D2}-{overview.Time.Day:D2}  {overview.Time.Hour:D2}:{overview.Time.Minute:D2}    {overview.Funds}"), 12, 10, 2);
+        Text(selectedBase?.Name is { Length: > 0 } name ? name : T("PORT_STARTING_BASE"), 12, 28);
+        Text(T("PORT_LOGISTICS_KEYS"), 12, 48);
+        Text(T("PORT_LOGISTICS_TIME_KEYS"), 12, 64);
+        if (_screen is null && selectedBase is { IsPlaced: false }) Text(T("PORT_PLACE_STARTING_BASE"), 12, 86, 3);
         if (_view is CampaignView.Research or CampaignView.Production && selectedBase is not null &&
             _session.ResearchProduction is { } economy)
         {
@@ -480,11 +478,11 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 ? snapshot.State
                 : economy.QueryResearchProduction(selectedBase.Id);
             Text(production
-                ? $"Production  Engineers {state.EngineersAvailable}  Workshops {state.WorkshopsAvailable}"
-                : $"Research  Scientists {state.ScientistsAvailable}  Laboratories {state.LaboratoriesAvailable}", 12, 88);
+                ? T("PORT_PRODUCTION_HEADER", state.EngineersAvailable, state.WorkshopsAvailable)
+                : T("PORT_RESEARCH_HEADER", state.ScientistsAvailable, state.LaboratoriesAvailable), 12, 88);
             Text(production
-                ? "Up/Down: choose  Enter: start  Left/Right: select project  X: cancel selected  H/M: switch"
-                : "Up/Down: choose  Enter: start  X: cancel first active  H/M: switch", 12, 106);
+                ? T("PORT_PRODUCTION_KEYS")
+                : T("PORT_RESEARCH_KEYS"), 12, 106);
             var rows = production
                 ? state.ProductionChoices.Select(choice =>
                     $"{_text(choice.RuleId)}  {choice.Time}h  {choice.Cost}  {choice.UnavailableReason}").ToArray()
@@ -501,39 +499,39 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             var active = production
                 ? state.Productions.Select((project, place) =>
                     (place == Math.Min(_projectRow, state.Productions.Count - 1) ? ">" : "") +
-                    $"{_text(project.RuleId)} {project.Produced}/{(project.Infinite ? "∞" : project.Amount)} {project.Assigned} eng")
+                    $"{_text(project.RuleId)} {project.Produced}/{(project.Infinite ? "∞" : project.Amount)} {T("PORT_ENGINEERS_ASSIGNED", project.Assigned)}")
                 : state.Research.Select(project =>
-                    $"{_text(project.RuleId)} {project.Spent}/{project.Cost} {project.Assigned} sci {_text(project.Progress)}");
-            Text("Active: " + string.Join("; ", active), 12, 315, 2);
+                    $"{_text(project.RuleId)} {project.Spent}/{project.Cost} {T("PORT_SCIENTISTS_ASSIGNED", project.Assigned)} {_text(project.Progress)}");
+            Text(T("PORT_ACTIVE", string.Join("; ", active)), 12, 315, 2);
         }
         else if (_view == CampaignView.Management && selectedBase is not null &&
             _session.Readiness is { } management)
         {
             var state = management.QueryBaseManagement(selectedBase.Id);
-            Text($"Base layout cursor ({_gridX},{_gridY})  WASD: Move  Enter: Build  X: Dismantle", 12, 88);
-            Text($"Monthly maintenance {state.Maintenance.Total} (fac {state.Maintenance.Facilities}, craft {state.Maintenance.Craft}, staff {state.Maintenance.Personnel}, items {state.Maintenance.Inventory})", 12, 148);
+            Text(T("PORT_BASE_LAYOUT_KEYS", _gridX, _gridY), 12, 88);
+            Text(T("PORT_MAINTENANCE", state.Maintenance.Total, state.Maintenance.Facilities, state.Maintenance.Craft, state.Maintenance.Personnel, state.Maintenance.Inventory), 12, 148);
             if (state.Facilities.Count > 0)
             {
                 _choice = Math.Min(_choice, state.Facilities.Count - 1);
                 var choice = state.Facilities[_choice];
-                Text($"Up/Down: {_text(choice.RuleId)} {choice.SizeX}x{choice.SizeY} cost {choice.Cost} time {choice.BuildTime}d", 12, 108,
+                Text(T("PORT_FACILITY_CHOICE", _text(choice.RuleId), choice.SizeX, choice.SizeY, choice.Cost, choice.BuildTime), 12, 108,
                     choice.UnavailableReason is null ? 1 : 3);
                 Text(choice.UnavailableReason ?? "", 12, 128, 3);
             }
             foreach (var facility in selectedBase.Facilities)
-                Text($"{facility.X},{facility.Y} {facility.SizeX}x{facility.SizeY} {facility.BuildTime}d", 30 + facility.X * 95, 180 + facility.Y * 28);
+                Text(string.Create(CultureInfo.InvariantCulture, $"{facility.X},{facility.Y} {facility.SizeX}x{facility.SizeY} {facility.BuildTime}d"), 30 + facility.X * 95, 180 + facility.Y * 28);
         }
         else if (_view == CampaignView.Personnel && selectedBase is not null &&
             _session.Readiness is { } personnel)
         {
             var state = personnel.QueryBaseManagement(selectedBase.Id);
             _row = Math.Min(_row, Math.Max(0, state.Soldiers.Count - 1));
-            Text("Up/Down: Soldier  G: Gym  Q: Psi  C: Assign craft  O: Armor", 12, 88);
+            Text(T("PORT_PERSONNEL_KEYS"), 12, 88);
             for (var i = 0; i < state.Soldiers.Count && i < 14; i++)
             {
                 var soldier = state.Soldiers[i];
                 if (i == _row) Frame.FillRectangle(8, 108 + i * 17, 624, 16, 2);
-                Text($"{soldier.Name}  {soldier.Armor}  {(soldier.Wounded ? "wounded" : "fit")}  {(soldier.Training ? "gym" : "")} {(soldier.PsiTraining ? "psi" : "")} {soldier.CraftRuleId}#{soldier.CraftId}",
+                Text($"{soldier.Name}  {soldier.Armor}  {(soldier.Wounded ? _text("STR_WOUNDED") : T("PORT_FIT"))}  {(soldier.Training ? T("PORT_GYM") : "")} {(soldier.PsiTraining ? T("PORT_PSI") : "")} {soldier.CraftRuleId}#{soldier.CraftId}",
                     12, 111 + i * 17);
             }
         }
@@ -545,27 +543,27 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 var lines = readiness.Crafts.SelectMany(c => new[]
                 {
                     $"{(c.Name.Length == 0 ? _text(c.RuleId) : c.Name)} #{c.Id}: {_text(c.Status)}",
-                    $"  Fuel {c.Fuel}/{c.FuelMaximum}  Damage {c.Damage}  Shield {c.Shield}/{c.ShieldMaximum}",
-                }.Concat(c.Weapons.Select((w, i) => w is null ? $"  Slot {i + 1}: empty" :
-                    $"  Slot {i + 1}: {_text(w.RuleId)} {w.Ammo}/{w.MaximumAmmo} {(w.Disabled ? "disabled" : w.Rearming ? "rearming" : "")}")))
+                    "  " + T("PORT_CRAFT_SERVICE", c.Fuel, c.FuelMaximum, c.Damage, c.Shield, c.ShieldMaximum),
+                }.Concat(c.Weapons.Select((w, i) => w is null ? "  " + T("PORT_SLOT_EMPTY", i + 1) :
+                    $"  {T("PORT_SLOT", i + 1)}: {_text(w.RuleId)} {w.Ammo}/{w.MaximumAmmo} {(w.Disabled ? T("PORT_DISABLED") : w.Rearming ? T("PORT_REARMING") : "")}")))
                     .Concat(readiness.Defenses.Where(f => f.AmmoMaximum > 0).Select(f =>
-                        $"{_text(f.RuleId)} ({f.X},{f.Y}): {f.Ammo}/{f.AmmoMaximum}  Build {f.BuildTime}d")).ToArray();
+                        $"{_text(f.RuleId)} ({f.X},{f.Y}): {f.Ammo}/{f.AmmoMaximum}  {T("PORT_BUILD_DAYS", f.BuildTime)}")).ToArray();
                 _row = Math.Min(_row, Math.Max(0, lines.Length - 1));
-                Text("Hourly service. E: cycle slot 1 weapon  V: toggle first vehicle  Up/Down: scroll", 12, 88);
+                Text(T("PORT_READINESS_KEYS"), 12, 88);
                 for (var i = _row; i < Math.Min(_row + 13, lines.Length); i++) Text(lines[i], 12, 110 + (i - _row) * 16);
-                Text(readiness.ServiceLimitation ?? "Space advances time; shortages pause after the current tick.", 12, 335, 3);
+                Text(readiness.ServiceLimitation ?? T("PORT_SHORTAGE_PAUSE"), 12, 335, 3);
             }
-            else Text("Readiness queries are unavailable for this session.", 12, 110, 3);
+            else Text(T("PORT_READINESS_UNAVAILABLE"), 12, 110, 3);
         }
         else if (_chooseDestination)
         {
-            Text("Choose destination: Up/Down, Enter", 12, 106);
+            Text(T("PORT_CHOOSE_DESTINATION"), 12, 106);
             Text(overview.Bases[_destinationIndex].Name, 12, 128, 2);
         }
         else if (_screen?.Quote is { } quote)
         {
-            Text($"{quote.Operation}  Funds {quote.Funds}  Stores {quote.UsedStores:F1}/{quote.AvailableStores}  Quarters {quote.UsedQuarters}/{quote.AvailableQuarters}", 12, 88);
-            Text("Item / person / craft                       Owned     Cost    Hours   Order/max", 12, 108);
+            Text(T("PORT_QUOTE_HEADER", quote.Operation, quote.Funds, quote.UsedStores.ToString("F1", CultureInfo.InvariantCulture), quote.AvailableStores, quote.UsedQuarters, quote.AvailableQuarters), 12, 88);
+            Text(T("PORT_QUOTE_COLUMNS"), 12, 108);
             var start = _row / 10 * 10;
             for (var i = start; i < Math.Min(start + 10, quote.Rows.Count); i++)
             {
@@ -576,19 +574,19 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             }
             string total;
             try { total = _screen.Total.ToString(CultureInfo.InvariantCulture); }
-            catch (OverflowException) { total = "Order exceeds transaction range"; }
-            Text($"Total: {total}   Up/Down: Row  +/-: Quantity  Shift: 10", 12, 295, 2);
-            Text(_screen.ConfirmationPending ? "Y: Confirm this order   Esc: Keep editing" : "Enter: Review confirmation", 12, 314, 2);
-            var reason = quote.Rows.Count > 0 ? quote.Rows[_row].UnavailableReason : "No rows available.";
+            catch (OverflowException) { total = T("PORT_ORDER_OUT_OF_RANGE"); }
+            Text(T("PORT_QUOTE_TOTAL", total), 12, 295, 2);
+            Text(_screen.ConfirmationPending ? T("PORT_CONFIRM_ORDER") : T("PORT_REVIEW_ORDER"), 12, 314, 2);
+            var reason = quote.Rows.Count > 0 ? quote.Rows[_row].UnavailableReason : T("PORT_NO_ROWS");
             Text(_screen.Message.Length == 0 ? reason ?? "" : _screen.Message, 12, 335, 3);
         }
         else if (_screen is not null)
         {
             var stores = _screen.Stores;
-            Text($"Stores {stores.UsedStores:F1}/{stores.AvailableStores}  Quarters {stores.UsedQuarters}/{stores.AvailableQuarters}", 12, 88);
-            Text("Item                                       Stored   Incoming   Size / Hours", 12, 108);
-            var lines = stores.Items.Select(i => $"{_text(i.Label),-40} {i.Stored,8} {i.Incoming,8} {i.Size,8:F2}")
-                .Concat(stores.Transfers.Select(t => $"{_text(t.Label),-40} {t.Quantity,8}   {_text("in transit")} {t.Hours,5}h")).ToArray();
+            Text(T("PORT_STORES_HEADER", stores.UsedStores.ToString("F1", CultureInfo.InvariantCulture), stores.AvailableStores, stores.UsedQuarters, stores.AvailableQuarters), 12, 88);
+            Text(T("PORT_STORES_COLUMNS"), 12, 108);
+            var lines = stores.Items.Select(i => string.Create(CultureInfo.InvariantCulture, $"{_text(i.Label),-40} {i.Stored,8} {i.Incoming,8} {i.Size,8:F2}"))
+                .Concat(stores.Transfers.Select(t => $"{_text(t.Label),-40} {t.Quantity,8}   {T("PORT_IN_TRANSIT")} {t.Hours,5}h")).ToArray();
             var start = _row / 12 * 12;
             for (var i = start; i < Math.Min(start + 12, lines.Length); i++) Text(lines[i], 12, 128 + (i - start) * 16);
             Text(_screen.Message, 12, 335, 2);
@@ -599,7 +597,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
 
     private void Text(string text, int x, int y, int group = 1, int maximumWidth = 615)
     {
-        var translated = _text(text);
+        var translated = PortStrings.Get(_text, text);
         var builder = new System.Text.StringBuilder();
         var width = 0;
         foreach (var rune in translated.EnumerateRunes())

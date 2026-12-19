@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../tools/Oxce.FixtureSupport/Oxce.FixtureSupport.csproj" />
+    <ProjectReference Include="../../src/Oxce.App/Oxce.App.csproj" />
     <ProjectReference Include="../../src/Oxce.Core/Oxce.Core.csproj" />
     <ProjectReference Include="../../src/Oxce.Engine/Oxce.Engine.csproj" />
     <ProjectReference Include="../../src/Oxce.Extensions/Oxce.Extensions.csproj" />

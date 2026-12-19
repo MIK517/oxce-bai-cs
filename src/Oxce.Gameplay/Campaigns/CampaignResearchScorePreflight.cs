@@ -53,7 +53,7 @@ public sealed partial class CampaignState
     private string? ReserveExactDailyResearchScores(ref ResearchScoreCapacity capacity, ref long work, bool advanceGuaranteed)
     {
         const string rangeReason = "Research and production scores exceed the supported range.";
-        const string workReason = "Research score forecasts exceed the supported work limit.";
+        const string workReason = ForecastLimits.ResearchScoreForecastsWork;
         if (!ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var forecast))
             return work > ForecastLimits.Work ? workReason : rangeReason;
         var prefix = capacity;

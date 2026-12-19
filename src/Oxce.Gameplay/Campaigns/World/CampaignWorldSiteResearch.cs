@@ -349,7 +349,7 @@ internal sealed partial class CampaignWorld
     {
         if (_pass.SiteResearchForecast is null) return null;
         if ((long)_ufos.Count * (_missions.Count + (highest >= CampaignTimeTrigger.OneDay ? (long)_alienBases.Count : 0)) > MaximumWorldWork)
-            return "Mission site research UFO link checks exceed the supported work limit.";
+            return ForecastLimits.MissionSiteResearchUfoLinkChecksWork;
         // Continuing arrivals use the ordinary waypoint, conversion and landing-
         // base owners' proofs. Selected interruption destroys before those effects
         // and ends the flight pass; retain the shared mission/base link work bound.

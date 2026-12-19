@@ -28,7 +28,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldArcScripts
         var context = campaign.WorldScriptContext(score, funds, _strategy.MissionRuns);
         var eligible = campaign.Content.RuntimeRules.ArcScripts.Rules.Where(entry =>
             WorldScriptEligibility.Matches(entry.Value.Criteria, context)).ToArray();
-        if (eligible.Length > 4096) return Blocked(ForecastLimits.ArcScriptsWork);
+        if (eligible.Length > ForecastLimits.ScriptCountBudget) return Blocked(ForecastLimits.ArcScriptsWork);
         var research = campaign.ArcResearch;
         if (ArcScriptReason(eligible, research) is { } reason) return Blocked(reason);
 

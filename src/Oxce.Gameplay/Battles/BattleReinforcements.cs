@@ -164,13 +164,16 @@ internal sealed partial class BattleState
     internal void RunReinforcements(int difficulty)
     {
         if (!(Side == BattleFaction.Hostile && Turn > 0 || Side == BattleFaction.Player && Turn == 0)) return;
-        if (DetermineReinforcements(difficulty, out var hasBriefing) && Turn > 0) Events.Add(new ReinforcementsArrived(Turn, hasBriefing));
+        if (!DetermineReinforcements(difficulty, out var briefing)) return;
+        // NextTurnState gates only the alert by the turn: a first-turn wave with a briefing still shows its "tell me more" button.
+        if (Turn > 0) Events.Add(new ReinforcementsArrived(Turn, briefing));
+        else if (briefing is not null) Events.Add(new ReinforcementsArrived(Turn, briefing, Alert: false));
     }
 
-    /// <summary>NextTurnState::determineReinforcements: whether any wave deployed a unit, and whether one of those has a custom briefing (<c>_showBriefing</c>).</summary>
-    private bool DetermineReinforcements(int difficulty, out bool hasBriefing)
+    /// <summary>NextTurnState::determineReinforcements: whether any wave deployed a unit, and the custom briefing of the last of those that has one (<c>_customBriefing</c>; null leaves <c>_showBriefing</c> off).</summary>
+    private bool DetermineReinforcements(int difficulty, out BattleBriefing? briefing)
     {
-        hasBriefing = false;
+        briefing = null;
         var waves = ReinforcementWaves();
         if (waves.Count == 0) return false;
         var showAlert = false;
@@ -194,7 +197,7 @@ internal sealed partial class BattleState
             if (!deployer.Deploy(wave)) continue;
             _reinforcementsMemory[wave.Type] = RunsOf(wave.Type) + 1;
             showAlert = true;
-            if (wave.HasBriefing) hasBriefing = true;
+            if (wave.Briefing is { } custom) briefing = BriefingOf(custom);
         }
         return showAlert;
     }

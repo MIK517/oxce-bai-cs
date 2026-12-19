@@ -26,7 +26,7 @@ public sealed class BattleCasualtyTests
         bool terrain = false) => arena.Battle.CheckForCasualties(type, attack ?? default, hidden, terrain);
 
     /// <summary>A unit of the alien rule on the arena, of any faction, standing at the tile.</summary>
-    private static BattleUnit Extra(Arena arena, int id, BattleFaction faction, int x, int y, string armor = "", int size = 1)
+    private static BattleUnit Extra(Arena arena, int id, BattleFaction faction, int x, int y, string armor = "", int size = 1, int? soldierId = null)
     {
         var unit = new BattleUnit(id, faction, faction == BattleFaction.Player ? BattleController.Human(0) : BattleController.Ai)
         {
@@ -36,6 +36,7 @@ public sealed class BattleCasualtyTests
             UnitType = arena.Alien.UnitType,
             Health = 100,
             MovementType = 0,
+            SoldierId = soldierId,
         };
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
@@ -264,6 +265,105 @@ public sealed class BattleCasualtyTests
         Assert.Equal([-1, -1, -1], soldier.TileLastSpottedBy);
         Assert.Empty(soldier.VisibleUnits);
         Assert.Equal(2, soldier.NotificationShown);
+        // A wound's type (DT_NONE) is what the notice names; its name is the unit's.
+        Assert.Equal(Noticed(arena, BattleCasualtyNotice.FatalWound), Assert.Single(arena.Battle.Events.Of<UnitCasualtyNoticed>()));
+    }
+
+    private static UnitCasualtyNoticed Noticed(Arena arena, BattleCasualtyNotice notice) =>
+        new(arena.Soldier.Id, notice) { UnitType = arena.Soldier.SoldierId is null ? arena.Soldier.UnitType : "", Name = "Alex Example", Gender = arena.Soldier.Gender };
+
+    [Fact]
+    public void ADeathIsNoticedForAWoundAndUnderTheOptionForAnySoldierAndAnAliensNever()
+    {
+        var explosive = RuntimeItemDamageRule.Predefined(RuntimeItemDamageRule.DamageHighExplosive);
+        foreach (var (notify, soldierId, expected) in new (bool, int?, BattleCasualtyNotice?)[] { (false, 1, null), (true, null, null), (true, 1, BattleCasualtyNotice.Killed) })
+        {
+            var arena = Duel();
+            arena.Battle.Options = arena.Battle.Options with { NotifyDeath = notify };
+            var unit = Extra(arena, 950, BattleFaction.Player, 12, 12, soldierId: soldierId);
+            unit.Health = 0;
+            Check(arena, type: explosive);
+            Assert.Equal(expected, arena.Battle.Events.Of<UnitCasualtyNoticed>().SingleOrDefault()?.Notice);
+            Assert.Equal(expected is null ? 0 : 2, unit.NotificationShown);
+        }
+        // An unconscious unit is noticed only once.
+        var again = Duel();
+        again.Soldier.NotificationShown = 1;
+        again.Soldier.StunLevel = again.Soldier.Health;
+        Check(again);
+        Assert.Empty(again.Battle.Events.Of<UnitCasualtyNoticed>());
+        var alien = Duel();
+        alien.Battle.Options = alien.Battle.Options with { NotifyDeath = true };
+        alien.Alien.Health = 0;
+        Check(alien);
+        Assert.Empty(alien.Battle.Events.Of<UnitCasualtyNoticed>());
+        Assert.True(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleNotifyDeath"] = "true" }).NotifyDeath);
+        Assert.False(BattleOptions.Default.NotifyDeath);
+    }
+
+    [Fact]
+    public void ANoticeGoesByWhatWasShownTheSpawnUnitTheIndicatorsAndTheOriginalSide()
+    {
+        // UnitDieBState::think's last frame, for the arena's soldier dead of a wound, or fallen unconscious.
+        BattleCasualtyNotice? Shown(bool dead, Action<BattleUnit> edit, bool notify = false)
+        {
+            var arena = Duel();
+            arena.Battle.Options = arena.Battle.Options with { NotifyDeath = notify };
+            edit(arena.Soldier);
+            if (dead) arena.Soldier.Health = 0;
+            else arena.Soldier.StunLevel = arena.Soldier.Health;
+            Check(arena);
+            return arena.Battle.Events.Of<UnitCasualtyNoticed>().SingleOrDefault()?.Notice;
+        }
+        // A death after the unconscious notice is noticed again, one after a death's notice is not.
+        Assert.Equal(BattleCasualtyNotice.FatalWound, Shown(true, static unit => unit.NotificationShown = 1));
+        Assert.Null(Shown(true, static unit => unit.NotificationShown = 2));
+        // A unit with a spawn unit dies of no wound: it is killed, which the option shows.
+        Assert.Null(Shown(true, static unit => unit.SpawnUnit = "ALIEN"));
+        Assert.Equal(BattleCasualtyNotice.Killed, Shown(true, static unit => unit.SpawnUnit = "ALIEN", notify: true));
+        // indicatorsAreEnabled is the unconscious notice's alone.
+        Assert.Null(Shown(false, static unit => unit.DisableIndicators = true));
+        Assert.Equal(BattleCasualtyNotice.FatalWound, Shown(true, static unit => unit.DisableIndicators = true));
+        // A soldier under mind control is still X-COM's; an alien X-COM controls is not.
+        Assert.Equal(BattleCasualtyNotice.FatalWound, Shown(true, static unit => unit.Faction = BattleFaction.Hostile));
+        var controlled = Duel();
+        controlled.Alien.Faction = BattleFaction.Player;
+        controlled.Alien.Health = 0;
+        Check(controlled);
+        Assert.Equal(BattleUnitStatus.Dead, controlled.Alien.Status);
+        Assert.Empty(controlled.Battle.Events.Of<UnitCasualtyNoticed>());
+    }
+
+    [Fact]
+    public void InfectedUnitsAreNoticedByTheirSideOfTheMomentTheLastUnitFirst()
+    {
+        var arena = Duel();
+        arena.Battle.Options = arena.Battle.Options with { NotifyDeath = true };
+        var third = Extra(arena, 950, BattleFaction.Player, 12, 12);
+        foreach (var unit in new[] { arena.Soldier, arena.Alien, third }) (unit.SpawnUnit, unit.Respawn) = ("ALIEN", true);
+        // convertInfected asks getFaction, where the death's notice asks getOriginalFaction: the controlled alien is noticed, the controlled soldier not.
+        arena.Soldier.Faction = BattleFaction.Hostile;
+        arena.Alien.Faction = BattleFaction.Player;
+        arena.Battle.Events.Drain();
+        Assert.True(arena.Battle.ConvertInfected());
+        // Each InfoboxState is pushed over the one before it.
+        Assert.Equal([third.Id, arena.Alien.Id], arena.Battle.Events.Of<UnitCasualtyNoticed>().Select(static notice => notice.UnitId));
+    }
+
+    [Fact]
+    public void AnInfectedUnitOfXcomsThatTurnsIsNoticedAsKilledUnderTheOption()
+    {
+        foreach (var (notify, faction) in new[] { (true, BattleFaction.Player), (true, BattleFaction.Hostile), (false, BattleFaction.Player) })
+        {
+            var arena = Duel();
+            arena.Battle.Options = arena.Battle.Options with { NotifyDeath = notify };
+            var unit = faction == BattleFaction.Player ? arena.Soldier : arena.Alien;
+            unit.SpawnUnit = "ALIEN";
+            unit.Respawn = true;
+            arena.Battle.Events.Drain();
+            Assert.True(arena.Battle.ConvertInfected());
+            Assert.Equal(notify && faction == BattleFaction.Player ? [BattleCasualtyNotice.Killed] : [], arena.Battle.Events.Of<UnitCasualtyNoticed>().Select(static notice => notice.Notice));
+        }
     }
 
     [Fact]
@@ -280,6 +380,7 @@ public sealed class BattleCasualtyTests
         arena.Soldier.StunLevel = arena.Soldier.Health;
         Check(arena);
         Assert.Equal((BattleUnitStatus.Unconscious, 1, 0), (arena.Soldier.Status, arena.Soldier.NotificationShown, arena.Soldier.TurnsSinceStunned));
+        Assert.Equal(Noticed(arena, BattleCasualtyNotice.Unconscious), Assert.Single(arena.Battle.Events.Of<UnitCasualtyNoticed>()));
     }
 
     [Fact]

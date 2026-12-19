@@ -1,37 +1,49 @@
 using Oxce.Engine.Geoscape;
-using Oxce.Rendering;
+using Oxce.FixtureSupport;
+using Oxce.Mods.Rulesets.Content;
+using Oxce.TestSupport;
+using Oxce.UnitTests.Mods;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;
 
+/// <summary><see cref="GeoscapeAssets.Load"/> from the presentation projection (Phase 8 branch 1 S5).</summary>
 public sealed class GeoscapeAssetsTests
 {
     [Fact]
-    public void DatFramesAreWholeRowMajorFramesAndIgnoreATrailingPartialFrame()
+    public void LoadReadsThePaletteZeroTexturesAndMarkersFromThePresentation()
     {
-        var data = new byte[2 * 4 + 3];
-        for (var index = 0; index < data.Length; index++) data[index] = (byte)(index + 1);
-        var frames = new Dictionary<int, IndexedSurface>();
+        using var fixture = new TemporaryModFixture("""
+            extraSprites:
+              - type: GlobeMarkers
+                width: 3
+                height: 3
+                files: {1: Resources/marker.bmp}
+            """);
+        RuntimePresentationResourcesTests.Write(fixture, "GEODATA/PALETTES.DAT", RuntimePresentationContentTests.PalettesDat());
+        var textures = new byte[32 * 32];
+        textures[5] = 9;
+        RuntimePresentationResourcesTests.Write(fixture, "GEOGRAPH/TEXTURE.DAT", textures);
+        RuntimePresentationResourcesTests.Write(fixture, "Resources/marker.bmp", RuntimePresentationResourcesTests.Bmp(3, 3, [0, 0, 0, 0, 4, 0, 0, 0, 0]));
+        var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
 
-        GeoscapeAssets.ReadDatFrames(data, 2, 2, frames);
+        var assets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
 
-        Assert.Equal([0, 1], frames.Keys.Order());
-        Assert.Equal([1, 2, 3, 4], frames[0].Pixels.ToArray());
-        Assert.Equal([5, 6, 7, 8], frames[1].Pixels.ToArray());
+        Assert.Equal(content.Presentation.GetPalette("PAL_GEOSCAPE").Colors[1], assets.Palette[1]);
+        Assert.NotEqual(content.Presentation.GetPalette("PAL_BASESCAPE").Colors[1], assets.Palette[1]);
+        Assert.Equal([0], assets.Textures.Keys);
+        Assert.Equal(9, assets.Textures[0].Pixels[5]);
+        Assert.Equal((3, 3, 4), (assets.Markers[1].Width, assets.Markers[1].Height, assets.Markers[1].Pixels[4]));
     }
 
     [Fact]
-    public void CellsCopyFromTheImageAndPadPixelsOutsideIt()
+    public void LoadWithoutTheGamePalettesIsTheFileMapsException()
     {
-        // A 4x2 image declared as 6x2 with 3x2 cells: the second cell has one real column.
-        byte[] image = [1, 2, 3, 4, 5, 6, 7, 8];
+        using var fixture = new TemporaryModFixture("fontName: Font.dat\n");
+        RuntimePresentationResourcesTests.Write(fixture, "GEOGRAPH/TEXTURE.DAT", new byte[32 * 32]);
+        var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
 
-        var first = GeoscapeAssets.Copy(image, 4, 2, 0, 0, 3, 2);
-        var second = GeoscapeAssets.Copy(image, 4, 2, 3, 0, 3, 2);
-        var whole = GeoscapeAssets.Copy(image, 4, 2, 0, 0, 4, 2);
-
-        Assert.Equal([1, 2, 3, 5, 6, 7], first.Pixels.ToArray());
-        Assert.Equal([4, 0, 0, 8, 0, 0], second.Pixels.ToArray());
-        Assert.Equal(image, whole.Pixels.ToArray());
+        Assert.Equal("FileRecord::at(GEODATA/PALETTES.DAT): requested file not found.",
+            Assert.Throws<InvalidOperationException>(() => GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe)).Message);
     }
 }

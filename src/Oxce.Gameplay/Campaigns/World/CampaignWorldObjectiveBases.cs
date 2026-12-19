@@ -279,7 +279,7 @@ internal sealed partial class CampaignWorld
         long possibleCrafts = 0;
         foreach (var owner in campaign.BaseStates) possibleCrafts += owner.Crafts.Count + (long)owner.Transfers.Count;
         return possibleCrafts * (_alienBases.Count + (long)_pass.ObjectiveBasesBeforeHunting) > MaximumWorldWork
-            ? "Base objective patrol discovery exceeds the supported work limit." : null;
+            ? ForecastLimits.BaseObjectivePatrolDiscoveryWork : null;
     }
 
     private bool CreatesLandingBase(UfoSnapshot ufo, AlienMissionSnapshot mission, RuntimeUfoTrajectoryRule trajectory)

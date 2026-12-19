@@ -3,6 +3,9 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Oxce.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Oxce.Engine/Oxce.Engine.csproj" />
     <ProjectReference Include="../Oxce.Extensions/Oxce.Extensions.csproj" />
     <ProjectReference Include="../Oxce.Formats/Oxce.Formats.csproj" />

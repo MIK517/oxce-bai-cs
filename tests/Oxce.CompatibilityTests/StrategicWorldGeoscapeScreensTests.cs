@@ -171,11 +171,8 @@ public sealed class StrategicWorldGeoscapeScreensTests
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        var client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, campaign, campaign),
-            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text)
-        {
-            Stopwatch = static () => TimeSpan.Zero,
-        });
+        var client = new GeoscapeClient(new GeoscapeClientSetup(GeoscapeTestSessions.Hosted(CampaignUiSession.ForCampaign(campaign, campaign, campaign)),
+            content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text));
         Assert.True(client.TimeCanRun);
         return (campaign, client);
     }

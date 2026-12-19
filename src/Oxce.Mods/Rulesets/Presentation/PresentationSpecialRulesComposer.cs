@@ -16,11 +16,19 @@ internal static class PresentationSpecialRulesComposer
         var sounds = new List<ExtraSoundDeclaration>();
         var operations = 0;
         var fontName = "Font.dat";
+        var constants = PresentationConstants.Default;
+        var backgrounds = new List<string>();
 
         foreach (var document in documents.Documents)
         {
             var root = document.Root;
             if (root.TryGet("fontName", out var font)) fontName = YamlValueReader.ReadString(font!);
+            if (root.TryGet("hiddenMovementBackgrounds", out var hidden))
+                CampaignStart.CampaignStartYaml.ApplyEditableNames(backgrounds, hidden!, unique: false);
+            // Mod::loadFile: the constants section, a mapping or (the backward compatible form) a sequence of mappings.
+            if (root.TryGet("constants", out var constantsNode))
+                foreach (var node in constantsNode is YamlSequenceNode list ? list.Items : [constantsNode!])
+                    if (node is YamlMappingNode mapping) constants = ReadConstants(mapping, constants, document.Mod.Metadata.Id);
             ReadSequence(root, "extraStrings", item =>
             {
                 Count(item);
@@ -40,7 +48,12 @@ internal static class PresentationSpecialRulesComposer
             });
         }
 
-        return new PresentationSpecialRules(strings, sprites, sounds) { FontName = fontName };
+        return new PresentationSpecialRules(strings, sprites, sounds)
+        {
+            FontName = fontName,
+            Constants = constants,
+            HiddenMovementBackgrounds = Array.AsReadOnly(backgrounds.ToArray()),
+        };
 
         void Count(YamlMappingNode item)
         {
@@ -51,6 +64,28 @@ internal static class PresentationSpecialRulesComposer
                     $"Ruleset input exceeds the {options.MaximumRuleOperations}-operation limit.", item.Span);
             }
         }
+    }
+
+    // Mod::loadConstants: the cursor colours, the GEO.CAT interface sounds and the currency symbol.
+    private static PresentationConstants ReadConstants(YamlMappingNode node, PresentationConstants current, string modId)
+    {
+        var popup = current.WindowPopup.ToArray();
+        // Only a sequence's first three entries are read; a shorter one leaves the rest as they were.
+        if (node.TryGet("windowPopup", out var popupNode) && popupNode is YamlSequenceNode popups)
+            for (var index = 0; index < Math.Min(popup.Length, popups.Items.Count); index++)
+                popup[index] = PresentationYaml.ReadIndexReference(popups.Items[index], modId);
+        return current with
+        {
+            GeoscapeCursor = YamlValueReader.ReadInt32(node, "geoscapeCursor", current.GeoscapeCursor),
+            BasescapeCursor = YamlValueReader.ReadInt32(node, "basescapeCursor", current.BasescapeCursor),
+            BattlescapeCursor = YamlValueReader.ReadInt32(node, "battlescapeCursor", current.BattlescapeCursor),
+            UfopaediaCursor = YamlValueReader.ReadInt32(node, "ufopaediaCursor", current.UfopaediaCursor),
+            GraphsCursor = YamlValueReader.ReadInt32(node, "graphsCursor", current.GraphsCursor),
+            ButtonPress = node.TryGet("buttonPress", out var press) ? PresentationYaml.ReadIndexReference(press!, modId) : current.ButtonPress,
+            // A read-only collection, as the cache restores it, so a restored content compares equal.
+            WindowPopup = Array.AsReadOnly(popup),
+            CurrencySymbol = YamlValueReader.ReadString(node, "extendedCurrencySymbol", current.CurrencySymbol),
+        };
     }
 
     private static void ReadSequence(YamlMappingNode root, string key, Action<YamlMappingNode> read)

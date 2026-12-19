@@ -86,19 +86,49 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
-    public void APanicIsShownToTheViewersThatSeeTheUnit()
+    public void APanicIsShownToXcomForEveryUnitAndToAnotherSideForTheUnitsItSees()
     {
         var (campaign, battle, _, alien) = Playing();
-        var panic = new UnitPanicked(alien.Id, false, true);
+        var panic = new UnitPanicked(alien.Id, false, true) { UnitType = "STR_ALIEN", Gender = 1, Position = alien.Position, SoundPlayed = true };
         battle.Events.Add(panic);
-        // The hostile viewer owns the alien; the player has not seen it, so the message (and the flight) is not shown to it (ADR 0042).
+        // The hostile viewer owns the alien; the player has not seen it: its screen says which kind of unit panicked and where, as the reference's, but not which one, nor that it flees (ADR 0042).
         var (player, hostile) = Shown(campaign, panic);
-        Assert.Empty(player);
+        Assert.Equal(panic with { UnitId = -1, Flees = false, Seen = false }, Assert.Single(player));
         Assert.Same(panic, Assert.Single(hostile));
         battle.SetSpotted(alien, BattleFaction.Player, true);
         var seen = new UnitPanicked(alien.Id, true, false);
         battle.Events.Add(seen);
         Assert.Same(seen, Assert.Single(Shown(campaign, seen).Player));
+    }
+
+    [Fact]
+    public void XcomsOwnSoldierKeepsItsIdInAPanicItsSideDoesNotSee()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        // A soldier (an event with no unit type) the aliens control and X-COM does not see: the name names it, so its ID tells nothing more.
+        var panic = new UnitPanicked(alien.Id, true, true) { Name = "Ann" };
+        battle.Events.Add(panic);
+        Assert.Equal(panic with { Flees = false, Seen = false }, Assert.Single(Shown(campaign, panic).Player));
+    }
+
+    [Fact]
+    public void TheHostileViewerGetsNeitherAnUnseenPanicNorAnyCasualtyNotice()
+    {
+        var (campaign, battle, _, _) = Playing();
+        var vehicle = Vehicle(battle);
+        battle.SetSpotted(vehicle, BattleFaction.Hostile, false);
+        var panic = new UnitPanicked(vehicle.Id, false, false);
+        battle.Events.Add(panic);
+        var unseen = Shown(campaign, panic);
+        Assert.Same(panic, Assert.Single(unseen.Player));
+        Assert.Empty(unseen.Hostile);
+        // The notice is X-COM's screen's, whoever sees or controls the unit.
+        battle.SetSpotted(vehicle, BattleFaction.Hostile, true);
+        var notice = new UnitCasualtyNoticed(vehicle.Id, BattleCasualtyNotice.Unconscious);
+        battle.Events.Add(notice);
+        var shown = Shown(campaign, notice);
+        Assert.Same(notice, Assert.Single(shown.Player));
+        Assert.Empty(shown.Hostile);
     }
 
     [Fact]

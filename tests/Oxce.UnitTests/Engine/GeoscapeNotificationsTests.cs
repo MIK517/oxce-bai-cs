@@ -54,6 +54,21 @@ public sealed class GeoscapeNotificationsTests
         GeoscapeNotifications.Describe(notification, World, Tr);
 
     [Fact]
+    public void ThePortsOwnWindowsTakeALanguagesPortKeysBeforeTheirEnglish()
+    {
+        // S7: the port's own lines are PORT_ keys; a language that defines one is shown, one that does not shows the port's English.
+        Dictionary<string, string> french = new(StringComparer.Ordinal)
+        {
+            ["PORT_CAMPAIGN_LOST"] = "La campagne est perdue",
+            ["PORT_CUTSCENE"] = "Cinematique : {0}",
+        };
+        var lost = GeoscapeNotifications.Describe(new CampaignEnded(2) { Cutscene = "loseGame" }, World, key => french.GetValueOrDefault(key, key))!;
+        Assert.Equal(("La campagne est perdue", "Cinematique : loseGame"), (lost.Title, Assert.Single(lost.Lines)));
+        var unavailable = GeoscapeNotifications.Describe(new CampaignCutscenePlayed("intro"), World, key => french.GetValueOrDefault(key, key))!;
+        Assert.Equal(("Cutscene unavailable", "The cutscene intro cannot be played yet."), (unavailable.Title, Assert.Single(unavailable.Lines)));
+    }
+
+    [Fact]
     public void TheMonthlyReportShowsItsLedgerAndCouncilAndItsOkAcknowledges()
     {
         // Branch 6 S7: MonthlyReportState's lines; OK sends the acknowledgement that applies the report's effects.
@@ -65,10 +80,12 @@ public sealed class GeoscapeNotificationsTests
         // With a bonus, the bonus comes before maintenance (MonthlyReportState moves the lines down).
         Assert.Equal(
         [
-            "Month> January 1999", "Rating> 450 STR_RATING_GOOD", "STR_INCOME> $700,000 (+$25,000)", "STR_PERFORMANCE_BONUS> $4,500",
-            "STR_MAINTENANCE> $300,000", "STR_BALANCE> $1,204,500", "STR_COUNCIL_IS_GENERALLY_SATISFIED", "STR_COUNCIL_REDUCE_DEBTS",
+            "Month> January 1999", "Rating> 450 STR_RATING_GOOD", "STR_INCOME> $700\u00A0000 (+$25\u00A0000)", "STR_PERFORMANCE_BONUS> $4\u00A0500",
+            "STR_MAINTENANCE> $300\u00A0000", "STR_BALANCE> $1\u00A0204\u00A0500", "STR_COUNCIL_IS_GENERALLY_SATISFIED", "STR_COUNCIL_REDUCE_DEBTS",
             "STR_USA is pleased", "STR_RUSSIA, STR_CHINA and STR_INDIA signed pacts",
         ], popup.Lines);
+        Assert.Contains("STR_BALANCE> 1\u00A0204\u00A0500\u20AC",
+            GeoscapeNotifications.DescribeAll(new MonthlyReportReady(report), World, Tr, currency: "\u20AC")[0].Lines);
         Assert.Equal([new AcknowledgeMonthlyReport()], popup.Actions.Select(static action => action.Command));
         // GeoscapeState::time1Month resets the speed before the report.
         Assert.True(popup.ResetsSpeedWhenShown);
@@ -109,8 +126,11 @@ public sealed class GeoscapeNotificationsTests
         var popup = GeoscapeNotifications.Funding([new("STR_USA", 600_000, 50_000), new("STR_RUSSIA", 400_000, -20_000)], Tr);
         Assert.Equal("STR_INTERNATIONAL_RELATIONS", popup.Title);
         // The total row has no change column (FundingState).
-        Assert.Equal(["STR_COUNTRY | STR_FUNDING | STR_CHANGE", "STR_USA | $600,000 | +$50,000", "STR_RUSSIA | $400,000 | -$20,000",
-            "STR_TOTAL_UC | $1,000,000"], popup.Lines);
+        Assert.Equal(["STR_COUNTRY | STR_FUNDING | STR_CHANGE", "STR_USA | $600\u00A0000 | +$50\u00A0000", "STR_RUSSIA | $400\u00A0000 | -$20\u00A0000",
+            "STR_TOTAL_UC | $1\u00A0000\u00A0000"], popup.Lines);
+        // Unicode::formatFunding: a currency symbol of more than one byte trails (extendedCurrencySymbol).
+        Assert.Equal("STR_USA | 600\u00A0000\u20AC | +50\u00A0000\u20AC",
+            GeoscapeNotifications.Funding([new("STR_USA", 600_000, 50_000)], Tr, "\u20AC").Lines[1]);
     }
 
     [Fact]

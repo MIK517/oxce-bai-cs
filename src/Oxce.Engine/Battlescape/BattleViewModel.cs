@@ -1,6 +1,5 @@
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
-using Oxce.Gameplay.Sessions;
 
 namespace Oxce.Engine.Battlescape;
 
@@ -497,7 +496,7 @@ public sealed class BattleViewModel
         return TryFinishEndTurn(out var ran) && ran;
     }
 
-    private SessionRun? _endRun;
+    private IPendingCommand? _endRun;
 
     /// <summary>True from <see cref="BeginEndTurn"/> until <see cref="TryFinishEndTurn"/> takes the result: the client keeps its last view meanwhile.</summary>
     public bool EndTurnOpen => _endRun is not null;
@@ -506,7 +505,7 @@ public sealed class BattleViewModel
     public BattleAiProgress? RunProgress => _endRun is null ? null : _queries.QueryRunProgress();
 
     /// <summary>
-    /// The first half of <see cref="EndTurn"/>: the refresh, the end of an aim and the send. Through a session handle the command is submitted (it may run on a worker, the session busy
+    /// The first half of <see cref="EndTurn"/>: the refresh, the end of an aim and the send. Through a session port (ADR 0053) the command is submitted (it may run on a worker, the session busy
     /// until its run is completed); any other target runs it now.
     /// </summary>
     public void BeginEndTurn()
@@ -517,7 +516,7 @@ public sealed class BattleViewModel
         Message = "";
         LastEvents = [];
         var command = new EndTurn(_selected ?? SlotUnit());
-        _endRun = _commands is SessionHandle handle ? handle.Submit(command) : SessionRun.Answered(_commands.Execute(command), command);
+        _endRun = _commands is ISessionPort port ? port.Submit(command) : PendingCommands.Answered(_commands.Execute(command));
     }
 
     /// <summary>
@@ -680,6 +679,13 @@ public sealed class BattleViewModel
         Camera.CenterOn(position);
         Refresh();
         return true;
+    }
+
+    /// <summary><c>Camera::centerOnPosition</c>: the camera shows a tile.</summary>
+    public void CenterOnTile(BattlePosition position)
+    {
+        Camera.CenterOn(position);
+        Refresh();
     }
 
     /// <summary>A visible-unit button's right click: the rules select the unit of the side that sees it with the most time units left, and the camera centers on it.</summary>

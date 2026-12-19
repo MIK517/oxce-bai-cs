@@ -592,4 +592,7 @@ speed and replays the first with the forecast work bounds divided (a test-only `
   unchanged (7.5 s): the cache and the resolver still handle every cell, so storing runs in the cache is warm-start
   work for the Phase 8 plan.
 
-Left for later steps: steps 4 to 6.
+**Step 4, the Phase 8 planning slice (2026-12-13):** done: the [Phase 8 plan](phase-8-plan.md) and its
+[decisions](phase-8-plan.md#design-decisions) (ADRs 0048–0053). Steps 5 and 6 have owner branches in its
+[hand-off table](phase-8-plan.md#hand-off-from-phase-7-and-the-audit). One correction to ST3: automatic sale is not a
+tick rule (the reference reads `autoSales` only in `SellState` opened from the debriefing), so it is not written twice.

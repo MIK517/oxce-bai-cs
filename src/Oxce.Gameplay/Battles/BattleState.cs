@@ -362,8 +362,17 @@ internal sealed partial class BattleState
         {
             Phase = Phase,
             RestoreNotes = RestoreNotes,
+            Depth = Depth,
+            MapBackgroundColor = EnviroEffectsId.Length != 0 && Rules?.Battle.EnviroMapBackgroundColors.TryGetValue(EnviroEffectsId, out var color) == true
+                ? color : BattleOverview.DefaultMapBackgroundColor,
         };
     }
+
+    /// <summary>What <c>BriefingState</c> shows of a deployment's or a wave's briefing: the title and description default to the mission type's, the lines are the ones the briefing set.</summary>
+    internal BattleBriefing BriefingOf(Oxce.Mods.Rulesets.Runtime.RuntimeBriefing data) =>
+        new(data.Title.Length != 0 ? data.Title : MissionType, data.Description.Length != 0 ? data.Description : MissionType + "_BRIEFING",
+            data.Music, data.Background, data.Cutscene, data.Palette, data.TextOffset, data.ShowTarget, data.ShowCraft,
+            RequiredRules.Campaign.OperationNamesFirst.Count != 0, TargetName, CraftOrBaseName, Phase);
 
     /// <summary>
     /// Checks the invariants every generated battle keeps (Phase 7 branch 1 acceptance; branch 2 adds restored ones): every unit on the map

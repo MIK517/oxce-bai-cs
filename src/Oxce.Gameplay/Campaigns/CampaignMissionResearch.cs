@@ -80,7 +80,8 @@ public sealed partial class CampaignState : ICampaignMissionResearch
     bool ICampaignMissionResearch.Grant(string id, string deploymentId)
     {
         if (_bases.Count == 0 || !_content.RuntimeRules.Research.TryGet(id, out _)) return false;
-        if (MissionResearch.GrantReason(id) is { } reason) throw new InvalidOperationException(reason);
+        // The grant's own check runs with the budgets lifted, as the debriefing's refusal did (ADR 0048, S1-M2).
+        if (ForecastLimits.RunUnbudgeted(() => MissionResearch.GrantReason(id)) is { } reason) throw new InvalidOperationException(reason);
         var discoveries = new List<string>();
         var topics = MissionResearchSequence.Apply(_content.RuntimeRules, id, (topic, source) =>
             RecordResearchDiary(topic, source, source == ResearchDiscoverySource.Mission ? deploymentId : id, considerDebug: false),

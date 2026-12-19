@@ -20,7 +20,7 @@ internal sealed partial class CampaignWorld
         var region = rules.Regions.GetRequiredValue(mission.RegionId);
         // Reserve repeated classification in counter, geometry, score and executor forecasts.
         work += 32L * campaign.BaseStates.Count * (region.Areas.Count + 1L);
-        if (work > MaximumWorldWork) return "Retaliation target selection exceeds the supported work limit.";
+        if (work > MaximumWorldWork) return ForecastLimits.RetaliationTargetSelectionWork;
         if (HasRetaliationTarget(mission, rule))
         {
             var original = rule.Waves[mission.NextWave];

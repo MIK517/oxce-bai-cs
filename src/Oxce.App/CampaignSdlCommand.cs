@@ -48,10 +48,11 @@ internal static class CampaignSdlCommand
         var userOptions = ApplyUserOptions(content, userFolder);
         var startupDiagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) startupDiagnostics.Report(diagnostic);
-        var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, startupDiagnostics);
-        var geoscapeAssets = GeoscapeAssets.Load(loaded.VirtualFiles!, content.Resources, content.RuntimeRules.Campaign.Globe);
+        (var assets, userOptions) = CampaignComposition.LoadAssets(loaded.VirtualFiles!, content.Presentation, userOptions, CultureInfo.CurrentCulture.Name, startupDiagnostics);
+        var geoscapeAssets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
         PrintWarnings(startupDiagnostics);
         var battleFiles = new VirtualBattleTerrainFiles(loaded.VirtualFiles!);
+        var versionDisplay = loaded.MasterVersionDisplay;
         loaded = null!;
         var activeMods = request.ActiveMods;
 
@@ -86,8 +87,7 @@ internal static class CampaignSdlCommand
             return 1;
         }
         GeoscapeClient? client = null;
-        client = new GeoscapeClient(new GeoscapeClientSetup(session, content.RuntimeRules,
-            geoscapeAssets, assets.Font, assets.Localize)
+        client = new GeoscapeClient(CampaignComposition.CreateSetup(session, content, geoscapeAssets, assets, userOptions, versionDisplay, Console.Error.WriteLine) with
         {
             Save = savePath is null ? null : () => Save(savePath),
             // MonthlyReportState's SaveGameState: the ironman save replaces the campaign's save; the autosave writes
@@ -175,16 +175,12 @@ internal static class CampaignSdlCommand
             hostSession?.Dispose();
             // The AI's turn runs on a worker thread, so the window keeps drawing (ADR 0043).
             var host = new CampaignSession(extensionSession, extensionSession) { Scheduler = new ThreadSessionScheduler() };
-            // The battle screens replay the turns other players end from what the session delivers to this client.
-            var feed = new Oxce.Engine.Battlescape.BattleSessionFeed();
-            var local = host.Attach(PlayerId.Local, feed);
-            // Every battle unit is the local player's to command until a second player attaches.
-            host.UseCampaign(campaign);
+            var local = CampaignComposition.AttachLocal(host, campaign);
             // The window's frame loop is the only thread that pumps the session and submits commands (audit UI7).
             host.BindFrameThread();
-            hostSession = local;
+            hostSession = local.Handle;
             hostLoop = host;
-            return CampaignUiSession.ForSession(local) with { BattleFeed = feed };
+            return local.Ui;
         }
 
         // Refused while the AI's turn runs (ADR 0043), as the save is.
@@ -225,8 +221,8 @@ internal static class CampaignSdlCommand
         var userOptions = ApplyUserOptions(content, userFolder);
         var diagnostics = new DiagnosticCollector();
         foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
-        var assets = CampaignUiAssets.Load(loaded.VirtualFiles!, content.Presentation, diagnostics);
-        var geoscapeAssets = GeoscapeAssets.Load(loaded.VirtualFiles!, content.Resources, content.RuntimeRules.Campaign.Globe);
+        (var assets, userOptions) = CampaignComposition.LoadAssets(loaded.VirtualFiles!, content.Presentation, userOptions, CultureInfo.CurrentCulture.Name, diagnostics);
+        var geoscapeAssets = GeoscapeAssets.Load(content.Presentation, content.RuntimeRules.Campaign.Globe);
         var campaign = CampaignFactory.Create(content,
             new NewCampaignRequest(new CampaignId(Guid.NewGuid()), "SDL smoke", masterId, request.ActiveMods,
                 CampaignDifficulty.Beginner)
@@ -239,9 +235,9 @@ internal static class CampaignSdlCommand
                 .OfType<CampaignActionBlocked>().FirstOrDefault() is { } refused)
             throw new InvalidDataException("The starting base could not be placed: " + refused.Reason);
         var start = campaign.QueryOverview().Time;
-        using var smokeLocal = new CampaignSession(campaign, campaign).Attach(PlayerId.Local);
-        var client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(campaign, smokeLocal, smokeLocal),
-            content.RuntimeRules, geoscapeAssets, assets.Font, assets.Localize));
+        var local = CampaignComposition.AttachLocal(new CampaignSession(campaign, campaign), campaign);
+        using var smokeLocal = local.Handle;
+        var client = new GeoscapeClient(CampaignComposition.CreateSetup(local.Ui, content, geoscapeAssets, assets, userOptions, loaded.MasterVersionDisplay, Console.Error.WriteLine));
         static ScriptedInput Key(double seconds, uint key) => new(TimeSpan.FromSeconds(seconds),
             GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
         // Five-second speed keeps alerts away while the screens are opened and closed by key: the
