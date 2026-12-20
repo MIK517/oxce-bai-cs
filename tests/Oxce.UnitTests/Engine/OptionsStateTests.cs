@@ -106,10 +106,12 @@ public sealed class OptionsStateTests
         var battle = _harness.Context.Content.GetPalette("PAL_BATTLESCAPE_1").Colors;
         // applyBattlescapeTheme's colour, on the page's own surfaces too.
         Assert.Equal(((byte)44, (byte)44, (byte)44, battle[1]), (page.Window.Color, page.Ok.Color, page.First.Color, page.Palette[1]));
-        _harness.Click(page.Controls);
+        Options.Set("strafe", "true");
+        _harness.Click(page.Ok);
         Assert.Equal(35, Assert.IsType<ErrorMessageState>(_harness.Top).Window.Color);
         _harness.Compositor.Pop();
         _harness.Cycle();
+        Options.Set("strafe", "false");
         _harness.Click(page.Defaults);
         var defaults = Assert.IsType<OptionsDefaultsState>(_harness.Top);
         Assert.Equal(((byte)44, battle[1]), (defaults.Window.Color, defaults.Palette[1]));
@@ -122,28 +124,17 @@ public sealed class OptionsStateTests
     }
 
     [Fact]
-    public void APageThatIsNotPortedIsRefusedByNameAndTheOpenOneStays()
+    public void ThePressOfAPagesButtonOpensItAndOnlyTheLeftOne()
     {
         var page = Open();
-        _harness.Move(300, 100);
-        var pressed = ScreenHarness.FrameHash(_harness.Frame(), _harness.Compositor.Palette);
-        (TextButton Button, string Code)[] pages =
-        [
-            (page.Controls, OptionsBaseState.ControlsCode), (page.Advanced, OptionsBaseState.AdvancedCode),
-        ];
-        foreach (var (button, code) in pages)
-        {
-            // The press opens it, not the click, and only the left button's.
-            _harness.Click(button, 3);
-            Assert.Same(page, _harness.Top);
-            _harness.Press(button.X + 5, button.Y + 5);
-            Assert.Equal("Not available yet: " + code, Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
-            _harness.Release(button.X + 5, button.Y + 5);
-            _harness.Compositor.Pop();
-            _harness.Move(300, 100);
-            // The open page's button is the pressed one again.
-            Assert.Equal(pressed, ScreenHarness.FrameHash(_harness.Frame(), _harness.Compositor.Palette));
-        }
+        _harness.Click(page.Controls, 3);
+        Assert.Same(page, _harness.Top);
+        _harness.Press(page.Controls.X + 5, page.Controls.Y + 5);
+        var controls = Assert.IsType<OptionsControlsState>(_harness.Top);
+        Assert.Equal(2, _harness.Compositor.States.Count);
+        _harness.Release(controls.Controls.X + 5, controls.Controls.Y + 5);
+        _harness.Click(controls.Advanced);
+        Assert.IsType<OptionsAdvancedState>(_harness.Top);
     }
 
     [Fact]
@@ -272,7 +263,7 @@ public sealed class OptionsStateTests
             Assert.DoesNotContain(info.Id, keys);
             Assert.NotEqual(UserOptionType.KeyBinding, info.Type);
             // The battle plays the same whatever its value.
-            foreach (var text in new[] { "0", "1", "7" })
+            foreach (var text in new[] { "0", "1", "7", "true", "false" })
                 Assert.Equal(BattleOptions.Default, BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { [info.Id] = text }));
         }
         foreach (var id in new[]
@@ -280,6 +271,8 @@ public sealed class OptionsStateTests
                      "battleNotifyDeath", "language", "wordwrap", "autosave", "autosaveSlots", "oxceGeoAutosaveFrequency", "skipNextTurnScreen",
                      "noAlienPanicMessages", "oxceHiddenMovementBackgroundChangeFrequency", "mousewheelSpeed", "changeValueByMouseWheel",
                      "dragScrollTimeTolerance", "dragScrollPixelTolerance", "keyCancel", "instantPrime", "autoCombat",
+                     // What a load reads, and what the rules or a client model at one value.
+                     "newSeedOnLoad", "autoCombatControlPerUnit", "autoCombatDefaultHWP", "oxceSmartCtrlEquip", "oxceShowETAMode",
                  })
             Assert.False(ApplicationOptions.Contains(id), id);
         // The campaign's client has its own copy of the interface options (LayerScreenClient.CreateContext). Nothing in it reads these three.

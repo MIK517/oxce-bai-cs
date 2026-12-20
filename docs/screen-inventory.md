@@ -8,12 +8,12 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 29, not ported 10, not started 166.
+States: 205; ported 31, not ported 10, not started 164.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
-| 2 `claude/menus-saves-options` | 27 | 23 | 0 | 4 |
+| 2 `claude/menus-saves-options` | 27 | 25 | 0 | 2 |
 | 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
@@ -44,12 +44,12 @@ States: 205; ported 29, not ported 10, not started 166.
 | `NewBattleState` | 11 | not started |
 | `NewGameState` | 2 | ported: `NewGameState`, tested by `NewGameStateTests` |
 | `NotesState` | 10 | not started |
-| `OptionsAdvancedState` | 2 | not started |
+| `OptionsAdvancedState` | 2 | ported: `OptionsAdvancedState`, tested by `OptionsListStateTests` |
 | `OptionsAudioState` | 2 | ported: `OptionsAudioState`, tested by `OptionsPageTests` |
 | `OptionsBaseState` | 2 | ported: `OptionsBaseState`, tested by `OptionsStateTests` |
 | `OptionsBattlescapeState` | 2 | ported: `OptionsBattlescapeState`, tested by `OptionsPageTests` |
 | `OptionsConfirmState` | 2 | ported: `OptionsConfirmState`, tested by `OptionsStateTests` |
-| `OptionsControlsState` | 2 | not started |
+| `OptionsControlsState` | 2 | ported: `OptionsControlsState`, tested by `OptionsListStateTests` |
 | `OptionsDefaultsState` | 2 | ported: `OptionsDefaultsState`, tested by `OptionsStateTests` |
 | `OptionsFoldersState` | 2 | ported: `OptionsFoldersState`, tested by `OptionsPageTests` |
 | `OptionsGeoscapeState` | 2 | ported: `OptionsGeoscapeState`, tested by `OptionsPageTests` |

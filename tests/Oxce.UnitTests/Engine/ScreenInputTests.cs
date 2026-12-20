@@ -107,6 +107,25 @@ public sealed class ScreenInputTests
     }
 
     [Fact]
+    public void AKeyHasSdl12sName()
+    {
+        string[] special =
+        [
+            "[0]", "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[.]", "[/]", "[*]", "[-]", "[+]", "enter", "equals",
+            "up", "down", "right", "left", "insert", "home", "end", "page up", "page down",
+            "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", "unknown key", "unknown key", "unknown key",
+            "numlock", "caps lock", "scroll lock", "right shift", "left shift", "right ctrl", "left ctrl", "right alt", "left alt", "right meta", "left meta",
+            "left super", "right super", "alt gr", "compose", "help", "print screen", "sys req", "break", "menu", "power", "euro", "undo", "unknown key",
+        ];
+        Assert.Equal(special, Enumerable.Range(256, special.Length).Select(LegacyKeyCodes.GetName));
+        int[] codes = [8, 9, 12, 13, 19, 27, 32, 33, 36, 38, 57, 64, 91, 96, 97, 122, 127, 160, 255];
+        int[] unnamed = [-1, 0, 1, 37, 65, 90, 123, 128, 159, 100000];
+        Assert.Equal(["backspace", "tab", "clear", "return", "pause", "escape", "space", "!", "$", "&", "9", "@", "[", "`", "a", "z", "delete", "world 0", "world 95"],
+            codes.Select(LegacyKeyCodes.GetName));
+        Assert.All(unnamed, static code => Assert.Equal("unknown key", LegacyKeyCodes.GetName(code)));
+    }
+
+    [Fact]
     public void TheActionMapTranslatesEveryKeyOptionAndUnbindsACodeTheTableLacks()
     {
         var keys = KeyBindings.FromOptions(UserOptions.Defaults.With("keyCancel", "160"));

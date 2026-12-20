@@ -79,13 +79,16 @@ public sealed class GameApplicationTests : IDisposable
     [Fact]
     public void AModsOptionsCountAndWhatThePlayerDidToTheWindowMeanwhileStays()
     {
-        Install("recommendedUserOptions:\n  FPS: 30\nfixedUserOptions:\n  strafe: true\n");
+        Install("recommendedUserOptions:\n  FPS: 30\nfixedUserOptions:\n  strafe: true\n  oxceLinks: true\n");
         var game = Open("-playIntro", "false", "-allowResize", "true", "-geoscapeScale", "1");
         game.App.HandleInput(GameInputEvent.Resize(0, 1, 1280, 800));
         game.App.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, 'g', InputKeyModifiers.Control, false));
         var captured = game.App.Options.GetBool("captureMouse");
         RunToMenu();
         var options = game.App.Options;
+        // A mod cannot fix oxceLinks.
+        Assert.Equal(["strafe"], game.FixedOptions);
+        Assert.False(options.GetBool("oxceLinks"));
         Assert.Equal((1280, 800, 30, true), (options.GetInt("displayWidth"), options.GetInt("displayHeight"), options.GetInt("FPS"), options.GetBool("strafe")));
         Assert.True(captured);
         Assert.True(options.GetBool("captureMouse"));

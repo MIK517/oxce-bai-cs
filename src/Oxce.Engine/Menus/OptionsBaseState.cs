@@ -4,18 +4,13 @@ using Oxce.Engine.Widgets;
 namespace Oxce.Engine.Menus;
 
 /// <summary>
-/// <c>OptionsBaseState</c>: the frame of every options page, with the pages' buttons, the tooltip, OK, Cancel and the defaults. A page
-/// that is not ported yet is refused by name over the open one.
+/// <c>OptionsBaseState</c>: the frame of every options page, with the pages' buttons, the tooltip, OK, Cancel and the defaults.
 /// </summary>
 public abstract class OptionsBaseState : ScreenState
 {
-    public const string ControlsCode = "menu.options-controls-unsupported (Phase 8 branch 2 S12, OptionsControlsState)";
-    public const string AdvancedCode = "menu.options-advanced-unsupported (Phase 8 branch 2 S12, OptionsAdvancedState)";
-
     internal const string Category = "optionsMenu";
 
     private readonly WidgetGroup<TextButton> _group = new();
-    private TextButton? _page;
     private string _tooltip = "";
 
     /// <param name="context">The screen context.</param>
@@ -56,10 +51,10 @@ public abstract class OptionsBaseState : ScreenState
         SetPage(Audio, "STR_AUDIO", () => Application.Mute
             ? new OptionsNoAudioState(Context, Application, Origin, BattleDepth)
             : new OptionsAudioState(Context, Application, Origin, BattleDepth));
-        SetPage(Controls, "STR_CONTROLS", ControlsCode);
+        SetPage(Controls, "STR_CONTROLS", () => new OptionsControlsState(Context, Application, Origin, BattleDepth));
         SetPage(Geoscape, "STR_GEOSCAPE_UC", () => new OptionsGeoscapeState(Context, Application, Origin, BattleDepth));
         SetPage(Battlescape, "STR_BATTLESCAPE_UC", () => new OptionsBattlescapeState(Context, Application, Origin, BattleDepth));
-        SetPage(Advanced, "STR_ADVANCED", AdvancedCode);
+        SetPage(Advanced, "STR_ADVANCED", () => new OptionsAdvancedState(Context, Application, Origin, BattleDepth));
         SetPage(Folders, "STR_FOLDERS", () => new OptionsFoldersState(Context, Application, Origin, BattleDepth));
 
         Ok.SetText(Tr("STR_OK").Text);
@@ -161,7 +156,7 @@ public abstract class OptionsBaseState : ScreenState
     /// <summary><c>setCategory</c>: the open page's button stays pressed.</summary>
     protected void SetCategory(TextButton page)
     {
-        _group.Selected = _page = page;
+        _group.Selected = page;
         foreach (var button in Pages) button.SetGroup(_group);
     }
 
@@ -235,19 +230,6 @@ public abstract class OptionsBaseState : ScreenState
         {
             PopState();
             Context.Screens!.Push(open());
-        }, 1);
-    }
-
-    // A page whose slice is still to come.
-    private void SetPage(TextButton button, string text, string code)
-    {
-        button.SetText(Tr(text).Text);
-        button.OnMousePress(_ =>
-        {
-            _group.Selected = _page;
-            button.Draw();
-            _page?.Draw();
-            Context.Screens!.Push(ErrorMessageState.ForUnsupported(this, code, Origin));
         }, 1);
     }
 

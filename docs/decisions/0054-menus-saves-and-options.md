@@ -304,6 +304,28 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
   unattended runs get no opener and log the folder.
 - *The pause menu* opens the geoscape's or the battlescape's page by the section it was opened from.
 
+**The lists** (settled by S12).
+
+- *A key waited for is not taken from anyone*, as in the reference, where the application reacts to a key first, then the list, then the
+  page's buttons. So Enter is bound and presses OK, which saves it; Escape is bound and presses Cancel, which drops it; Page Up and Page
+  Down are bound and scroll the list. With Shift, Alt or Ctrl held the buttons do not react, so Alt+Enter is bound as Enter and changes
+  the window's mode, and Ctrl+G is bound as G and changes the mouse capture. A modifier pressed after the click ends the choice unbound,
+  so it has to be held before.
+- *OK and Cancel keep the keys in force until an OK*, also in a page opened after they were changed. This differs: the reference writes
+  a key to `Options` at once and each page reads it when it is made, so there the open page keeps the old key and the next one has the
+  new one before any OK. The port's draft is not in force, and Cancel drops it.
+- *A key SDL 1.2 has no code for* ends the choice unbound, as its `SDLK_UNKNOWN` does there. The list shows SDL 1.2's English names
+  (`LegacyKeyCodes.GetName`), with each word's first letter raised.
+- *Another list ends the choice*, and so does the page shown again after a question. The reference keeps the old row's number, and the next
+  key then goes to the old option and is written into the new list's row, or past its end.
+- *The fixed options* come from `IGameApplication.FixedOptions`, without the six a mod cannot fix. They are greyed and a click does nothing.
+- *Over a campaign* the advanced page changes `playIntro`, `FPS` and `FPSInactive`, which the application reads, and the options no code
+  reads yet, also where the game plays one value (`customInitialBase`, `battleConfirmFireMode`). `ApplicationOptions` leaves out what the
+  campaign, a battle or a load reads (`newSeedOnLoad`, the slots of the automatic saves) and, though no code reads them either,
+  `oxceShowETAMode`, `oxceSmartCtrlEquip`, `autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`,
+  `autoCombatDefaultHWP`, `autoCombatDefaultMindControl` and `autoCombatDefaultRemain`, until S13 decides on them. Every key is refused,
+  since the campaign's clients have a copy of them.
+
 **One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
 mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign
 its new `UserOptions` and a running battle its new `BattleOptions`, between commands. It refuses before any change

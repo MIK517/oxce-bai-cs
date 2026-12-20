@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 22 | - |
-| [Oxce.Engine](#oxceengine) | 107 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 110 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 454 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 168 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 169 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -152,7 +152,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 107 files.
+`src/Oxce.Engine` - 110 files.
 
 ### `Oxce.Engine`
 
@@ -295,13 +295,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GoToMainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `GoToMainMenuState`: takes the geoscape's base resolution and opens the main menu in its place.
 - `MainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `MainMenuState`.
 - `NewGameState` (class) [NewGameState.cs](../src/Oxce.Engine/Menus/NewGameState.cs) - `NewGameState`: the difficulty of a new campaign.
+- `OptionsAdvancedState` (class) [OptionsAdvancedState.cs](../src/Oxce.Engine/Menus/OptionsAdvancedState.cs) - `OptionsAdvancedState`: the flags and the numbers without a page of their own.
 - `OptionsAudioState` (class) [OptionsAudioState.cs](../src/Oxce.Engine/Menus/OptionsAudioState.cs) - `OptionsAudioState`: the volumes, the preferred formats and the mute in the background.
 - `OptionsBaseState` (class) [OptionsBaseState.cs](../src/Oxce.Engine/Menus/OptionsBaseState.cs) - `OptionsBaseState`: the frame of every options page, with the pages' buttons, the tooltip, OK, Cancel and the defaults.
 - `OptionsBattlescapeState` (class) [OptionsBattlescapeState.cs](../src/Oxce.Engine/Menus/OptionsBattlescapeState.cs) - `OptionsBattlescapeState`: the map's scrolling, the speeds, the path preview and the messages; stored until the battlescape is ported (Ph...
 - `OptionsConfirmState` (class) [OptionsConfirmState.cs](../src/Oxce.Engine/Menus/OptionsConfirmState.cs) - `OptionsConfirmState`: asks whether the new display stays, and brings the old one back after fifteen seconds.
+- `OptionsControlsState` (class) [OptionsControlsState.cs](../src/Oxce.Engine/Menus/OptionsControlsState.cs) - `OptionsControlsState`: the keys.
 - `OptionsDefaultsState` (class) [OptionsDefaultsState.cs](../src/Oxce.Engine/Menus/OptionsDefaultsState.cs) - `OptionsDefaultsState`: asks before every option goes back to its default, which is applied as the page's OK does.
 - `OptionsFoldersState` (class) [OptionsFoldersState.cs](../src/Oxce.Engine/Menus/OptionsFoldersState.cs) - `OptionsFoldersState`: the folders the game uses, each opened in the system's file manager by a click.
 - `OptionsGeoscapeState` (class) [OptionsGeoscapeState.cs](../src/Oxce.Engine/Menus/OptionsGeoscapeState.cs) - `OptionsGeoscapeState`: the globe's scrolling, the speeds and what it shows; stored until the geoscape is ported (Phase 8 branch 7).
+- `OptionsListState` (class) [OptionsListState.cs](../src/Oxce.Engine/Menus/OptionsListState.cs) - What `OptionsControlsState` and `OptionsAdvancedState` have in common: a list of options in groups by their category, and the three butto...
 - `OptionsNoAudioState` (class) [OptionsNoAudioState.cs](../src/Oxce.Engine/Menus/OptionsNoAudioState.cs) - `OptionsNoAudioState`: the audio page without a sound device.
 - `OptionsVideoState` (class) [OptionsVideoState.cs](../src/Oxce.Engine/Menus/OptionsVideoState.cs) - `OptionsVideoState`: the display's size and mode, the language, the filter, the two scales and the mouse capture.
 - `CampaignMenu` (enum) [PauseState.cs](../src/Oxce.Engine/Menus/PauseState.cs) - What a key of the geoscape or the battlescape asks the application's menus for.
@@ -2167,7 +2170,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 168 files.
+`tests/Oxce.UnitTests` - 169 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2187,7 +2190,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>167 test classes</summary>
+<details><summary>168 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2226,6 +2229,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MainMenuStateTests` ([MainMenuStateTests.cs](../tests/Oxce.UnitTests/Engine/MainMenuStateTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
 - `NewGameStateTests` ([NewGameStateTests.cs](../tests/Oxce.UnitTests/Engine/NewGameStateTests.cs))
+- `OptionsListStateTests` ([OptionsListStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsListStateTests.cs))
 - `OptionsPageTests` ([OptionsPageTests.cs](../tests/Oxce.UnitTests/Engine/OptionsPageTests.cs))
 - `OptionsStateTests` ([OptionsStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsStateTests.cs))
 - `OptionsVideoStateTests` ([OptionsVideoStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsVideoStateTests.cs))

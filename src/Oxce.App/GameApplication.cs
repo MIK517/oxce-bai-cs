@@ -195,6 +195,9 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     public bool IsModActive(string modId) =>
         _load!.Mods!.Activation.Activations.Any(activation => activation.Enabled && activation.Id == modId);
 
+    public IReadOnlySet<string> FixedOptions =>
+        Loaded.Content.RuntimeRules.Campaign.FixedUserOptions.Keys.Except(ModUserOptions.RemovedFixed, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+
     public LoadFailure? LoadCampaign(string? fileName)
     {
         var content = CampaignContent();
@@ -516,7 +519,7 @@ internal static class GameCommand
 
     /// <summary>The game's window over the start screen until the player quits; the exit code.</summary>
     /// <param name="start">The start up to the first screen.</param>
-    /// <param name="smoke">An unattended run: it opens each page of the options that is ported, gives the window another width on the options' video page and answers the question after the OK with No, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
+    /// <param name="smoke">An unattended run: it opens each page of the options, gives the window another width on the options' video page and answers the question after the OK with No, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
     public static int Run(GameStart start, bool smoke = false)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -589,13 +592,19 @@ internal static class GameCommand
                     Click(video.Audio);
                     return false;
                 case OptionsAudioState audio:
-                    Click(audio.Geoscape);
+                    Click(audio.Controls);
+                    return false;
+                case OptionsControlsState controls:
+                    Click(controls.Geoscape);
                     return false;
                 case OptionsGeoscapeState geoscapePage:
                     Click(geoscapePage.Battlescape);
                     return false;
                 case OptionsBattlescapeState battlescapePage:
-                    Click(battlescapePage.Folders);
+                    Click(battlescapePage.Advanced);
+                    return false;
+                case OptionsAdvancedState advanced:
+                    Click(advanced.Folders);
                     return false;
                 case OptionsFoldersState folders:
                     pages = true;

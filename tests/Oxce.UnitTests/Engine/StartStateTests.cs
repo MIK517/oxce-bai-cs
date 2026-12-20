@@ -258,6 +258,10 @@ internal sealed class MenuApplication : IGameApplication
 
     public HashSet<string> ActiveMods { get; } = ["xcom1"];
 
+    public HashSet<string> FixedOptions { get; } = [];
+
+    IReadOnlySet<string> IGameApplication.FixedOptions => FixedOptions;
+
     /// <summary>The files asked to be loaded; null is the command line's.</summary>
     public List<string?> Loaded { get; } = [];
 

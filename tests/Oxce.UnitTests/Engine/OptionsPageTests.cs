@@ -165,6 +165,8 @@ public sealed class OptionsPageTests
         OptionsBaseState page = Open(Geoscape);
         page = Next<OptionsBattlescapeState>(page.Battlescape);
         page = Next<OptionsFoldersState>(page.Folders);
+        page = Next<OptionsControlsState>(page.Controls);
+        page = Next<OptionsAdvancedState>(page.Advanced);
         page = Next<OptionsAudioState>(page.Audio);
         page = Next<OptionsGeoscapeState>(page.Geoscape);
         Next<OptionsVideoState>(page.Video);

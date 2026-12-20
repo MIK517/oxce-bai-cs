@@ -23,7 +23,7 @@ rules.
 | S9 the options' frame (`OptionsBaseState`, `OptionsDefaultsState`, `OptionsConfirmState`) | Ported (2026-12-20): the draft, its OK, Cancel and defaults |
 | S10 `OptionsVideoState`, `SetWindowedRootState` | Ported (2026-12-20): the main menu opens the options |
 | S11 the audio, geoscape, battlescape and folder pages | Ported (2026-12-20): the pause menu opens the options over a campaign |
-| S12 `OptionsControlsState`, `OptionsAdvancedState` | Not started |
+| S12 `OptionsControlsState`, `OptionsAdvancedState` | Ported (2026-12-20): every button of the options' frame opens its page |
 | S13 options in the running game (BA4, the set-options action) | Not started |
 | S14 `ModListState`, `ModConfirmExtendedState` | Not started |
 | S15 the full flow | Not started |
@@ -323,7 +323,6 @@ The decisions and differences are in
 - A state can ask the host for a new window mode or the mouse capture from a click, a key or its `Think`: `ScreenApp.BeginCycle`,
   `HandleInput`, `FlushInput` and `Think` each return what their step asked for, and `SdlScreenHost` applies it at once. An input from outside the host's poll goes through `ScreenApp.SendInput`, whose request the
   next step returns; the smoke runs use it.
-- Refusals: one for each page's button whose slice is to come (`OptionsBaseState.AudioCode` and the others), shown over the open page, which stays.
 - Not here: `setVolume` (branch 5), `resetTouchButtonFlags` and `toggleTouchButtons` (ADR 0051). `ShowCampaign` keeps the geoscape's
   client, so it has its old options and language until S13.
 
@@ -375,6 +374,23 @@ The main menu and the pause menu reach them. The decisions, with what an OK over
 Tests: `OptionsPageTests`, and tests in `OptionsStateTests`, `PauseStateTests` and `GameApplicationTests` (an OK, a refused OK, a Cancel
 and a No over a running geoscape and a running battle).
 
+## S12 — The lists (2026-12-20)
+
+The decisions, with what a key waited for does besides, are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The lists".
+
+| Reference | Port |
+|---|---|
+| `OptionsControlsState`, `OptionsAdvancedState` | the same names (`Oxce.Engine/Menus`) over `OptionsListState`, the list and the owners' buttons |
+| `lstOptionsClick`'s steps and ranges | `OptionsAdvancedState.Step` |
+| `Mod::getFixedUserOptions` | `IGameApplication.FixedOptions` |
+| `SDL_GetKeyName` | `LegacyKeyCodes.GetName` |
+
+- Retired: `OptionsBaseState.ControlsCode` and `AdvancedCode`, the frame's last refusals.
+- `ApplicationOptions` has the advanced options that nothing in a campaign reads.
+- `--sdl-menu-smoke` opens both pages. It changes nothing in them.
+
+Tests: `OptionsListStateTests`, and tests in `OptionsStateTests`, `ScreenInputTests` and `GameApplicationTests`.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -399,15 +415,13 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `GameSession` reports its cover (`GeoscapeClient.Cover`) before each pump; `Revealed` runs when the menu is gone.
 - **Screens (S5 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`, `ScreenContext.KeyRepeat`;
   `MainMenuState`'s buttons, each with its refusal until the screen's slice replaces it.
-- **The options' frame, from S9 to S11 (S12 to S14):** a page derives from `OptionsBaseState`, calls `SetCategory` with its button, adds its
-  surfaces, then `CenterAllSurfaces`, and `AddTooltip` for each; it reads `Application.Options.Draft` and writes with `Set`. Its slice
-  gives `SetPage` the page instead of the refusal's code; `SetPage` puts it in the open page's place. The frame has
+- **The options' frame, from S9 to S12 (S14):** a page derives from `OptionsBaseState`, calls `SetCategory` with its button, adds its
+  surfaces, then `CenterAllSurfaces`, and `AddTooltip` for each; it reads `Application.Options.Draft` and writes with `Set`. `SetPage` puts a page in the open one's place. The frame has
   `SetToggle`, `SetList` and `SetSlider` for an option's control; `OptionsGeoscapeState` is the simplest model. The opener
-  calls `GameOptions.Begin` first. `GameOptions.RestartNeeded` is for the audio page, `lazyLoadResources` and the mod list.
+  calls `GameOptions.Begin` first. `GameOptions.RestartNeeded` is for the mod list too.
 - **Options over a campaign, from S11 (S13):** `ApplicationOptions.CampaignChanges` in `GameOptions.Apply` (`OptionsOutcome.Refused`,
   `Refused`) and `Cancel`, which S13 replaces with the host's answer.
-- **Options (S12, S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply` and `ReadInteger` (an edit's
-  text), `LegacyKeyCodes.ToLegacy`, `KeyBindings`, `BattleOptions.FromUserOptions` and
+- **Options (S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`, `KeyBindings`, `BattleOptions.FromUserOptions` and
   `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
 - **Mods (S14), from S1:** `InstalledMods` (`Catalog` and `Activation` for the mod list screen; `GameApplication` keeps the
   last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
@@ -420,22 +434,25 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S12, the lists** (the plan's S12 row has the reference functions): `OptionsControlsState` and `OptionsAdvancedState` on S9's frame.
+**S13, options in the running game** (the plan's S13 row, and ADR 0054, "One options factory and the set-options action"). It is
+probably two parts: first the host's side, then the clients'.
 
-- The controls page lists the key bindings by category under the three owner buttons (OXC, OXCE, other). A click on a row waits for a key,
-  which `LegacyKeyCodes.ToLegacy` turns into the option's value; a right click unbinds it.
-- The advanced page lists the flags and numbers under the same three buttons: a left and a right click change a value within the
-  reference's range for that option. An option the active mods fix is greyed and cannot be changed. `lazyLoadResources` turned off sets
-  `GameOptions.RestartNeeded`.
-- The two pages end `OptionsBaseState.ControlsCode` and `AdvancedCode`, the last refusals of the frame's buttons.
-- Over a campaign nearly every option of both pages is refused at the OK until S13, by the same message; nothing is to be added for it.
-  Check each option of the advanced page against `ApplicationOptions`: an option that nothing reads yet may be added, one a campaign,
-  battle or client reads may not.
-- The fixture needs the categories `controlsMenu` and `advancedMenu`.
+- One `BattleOptions` factory (BA4) for `CampaignBattles.SetBattle`, `BattleStatePersistence` and `BattleGenerator`, from the user options,
+  the mods' fixed options and the campaign's psi strength option.
+- The host's set-options action: the campaign's `CampaignState.Options` (init-only today) and `UserOptions`, and a running battle's
+  `BattleOptions`, between commands. It refuses before any change, and before `options.cfg` is written, and moves the session's and the
+  battle's revisions. Each is tested.
+- The geoscape's and the battle client's options, keys and language given anew after it: their strings (`CampaignUiAssets`) and their own
+  `ScreenContext` (`LayerScreenClient.CreateContext`), with a test that changes the language from the pause menu in each.
+- It replaces `ApplicationOptions` in `GameOptions.Apply` and `Cancel`, and ends `GameOptions.CampaignCode`
+  (`menu.campaign-options-unsupported`). Values the battle's rules model at one setting only stay refused, by the reason the battle has.
 
 Open:
 
-- Whether a key pressed for a binding may be one the frame or the window reacts to (Esc, Enter, Alt+Enter, Ctrl+G): follow the reference,
-  and test each.
+- What becomes of the eight options `ApplicationOptions` leaves out though nothing reads them (`oxceShowETAMode`, `oxceSmartCtrlEquip`,
+  `autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`, `autoCombatDefaultHWP`, `autoCombatDefaultMindControl`,
+  `autoCombatDefaultRemain`): stored, as `customInitialBase` and `battleConfirmFireMode` are, or refused by name.
+- Whether the draft from before the defaults still has to come back once the host takes the language and the keys.
 
-Uses from "Left to build on": "The options' frame", "Options", "Options over a campaign", "Screens", "Tests".
+Uses from "Left to build on": "Host and stack", "The game", "The campaign from the menus", "The geoscape under a menu", "Options over a
+campaign", "Options", "The host's own change", "Tests".
