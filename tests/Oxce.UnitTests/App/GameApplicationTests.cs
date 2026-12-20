@@ -236,6 +236,28 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(changed, campaign.UserOptions!.GetBool("canTransferCraftsWhileAirborne"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACampaignIsInTheLanguageChosenBeforeIt(bool load)
+    {
+        InstallCampaign();
+        Write("common/Language/en-US.yml", "en-US:\n  STR_SAMPLE: \"English\"\n");
+        Write("common/Language/de.yml", "de:\n  STR_SAMPLE: \"Deutsch\"\n");
+        var game = Open();
+        RunToMenu();
+        if (load) WriteSave(game, "a.sav", "Alpha");
+        Assert.Equal("English", game.Content!.Assets.Localize("STR_SAMPLE"));
+        game.Options.Begin();
+        game.Options.Set("language", "de");
+        Assert.Equal(OptionsOutcome.Applied, game.Options.Apply(OptionsOrigin.Menu));
+        Assert.Equal("de", Saved.Load().GetString("language"));
+        if (load) Assert.Null(game.LoadCampaign("a.sav"));
+        else Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        var setup = Setup(game.Session!);
+        Assert.Equal(("Deutsch", "Deutsch"), (setup.Localize("STR_SAMPLE"), setup.Layer!.Language!.GetString("STR_SAMPLE").Text));
+    }
+
     [Fact]
     public void AnIronmanCampaignIsNamedByItsFirstSaveAndLeftWithItsLast()
     {
@@ -957,6 +979,29 @@ public sealed class GameApplicationTests : IDisposable
         game.Options.Set("strafe", "false");
         game.Options.Cancel();
         Assert.Equal((true, true), (Saved.Load().GetBool("strafe"), game.App.Options.GetBool("strafe")));
+    }
+
+    [Fact]
+    public void TheDisplayModesAreTheHostsAndNoneIsLogged()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        Assert.Empty(game.GetDisplayModes());
+        Assert.Contains("[WARN]\tCouldn't get display resolutions", Log);
+        game.App.DisplayModes = static () => [(800, 600)];
+        Assert.Equal((800, 600), Assert.Single(game.GetDisplayModes()));
+    }
+
+    [Theory]
+    [InlineData(null, "", false)]
+    [InlineData("", "-master xcom1", false)]
+    [InlineData("folder", "", true)]
+    [InlineData(null, "-master xcom1 -user folder", true)]
+    public void AnUnattendedRunNeedsAUserFolderOfItsOwn(string? userFolder, string arguments, bool runs)
+    {
+        Assert.Equal(runs, GameCommand.HasSmokeFolder(arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries), userFolder, _console));
+        Assert.Equal(runs, _console.ToString().Length == 0);
     }
 
     [Fact]

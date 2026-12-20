@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
@@ -62,6 +63,13 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     /// <summary>Game::_save: the open campaign; null in the menus.</summary>
     public GameSession? Session { get; private set; }
 
+    public IReadOnlyList<(int Width, int Height)> GetDisplayModes()
+    {
+        var modes = App.DisplayModes?.Invoke() ?? [];
+        if (modes.Count == 0) _start.Log.Write(LogLevel.Warning, "Couldn't get display resolutions");
+        return modes;
+    }
+
     public string Program => GameVersion.Title;
 
     /// <summary>The saves of the active master; null before the first load is done and while a restart loads.</summary>
@@ -114,11 +122,14 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     private GameContent Loaded => Content ?? throw new InvalidOperationException("A campaign needs the loaded content.");
 
+    // A campaign plays with the options and in the language as they are when it is opened.
+    private GameContent CampaignContent() =>
+        Loaded with { Options = App.Options, Assets = new CampaignUiAssets(Loaded.Assets.Font, App.Context.Language!) };
+
     public string? StartCampaign(CampaignDifficulty difficulty, bool ironman)
     {
         CloseCampaign();
-        // The campaign plays with the options as they are now.
-        Content = Loaded with { Options = App.Options };
+        Content = CampaignContent();
         try
         {
             var campaign = GameSession.CreateCampaign(Content, "", _seed(), difficulty, ironman);
@@ -141,8 +152,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     public LoadFailure? LoadCampaign(string? fileName)
     {
-        // The campaign plays with the options as they are now.
-        var content = Loaded with { Options = App.Options };
+        var content = CampaignContent();
         GameSession session;
         try
         {
@@ -456,7 +466,7 @@ internal static class GameCommand
 {
     /// <summary>The game's window over the start screen until the player quits; the exit code.</summary>
     /// <param name="start">The start up to the first screen.</param>
-    /// <param name="smoke">An unattended run: it opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
+    /// <param name="smoke">An unattended run: it gives the window another width on the options' video page and answers the question after the OK with No, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
     public static int Run(GameStart start, bool smoke = false)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -474,7 +484,8 @@ internal static class GameCommand
 
         using var open = game;
         uint? since = null;
-        bool menu = false, geoscape = false, load = false, loaded = false, failed = false;
+        bool menu = false, sized = false, reverted = false, geoscape = false, load = false, loaded = false, failed = false;
+        int width = 0, chosenWidth = 0;
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
         {
             Icon = ReadIcon(start.DataFolder),
@@ -497,8 +508,8 @@ internal static class GameCommand
         game.Close();
         if (!smoke) return result;
         var run = host.LastRunDiagnostics;
-        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; new campaign reached: {geoscape}; save loaded: {loaded}");
-        if (failed) Console.Error.WriteLine("The load, the new campaign or the save failed; openxcom.log has the reason.");
+        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; new campaign reached: {geoscape}; save loaded: {loaded}");
+        if (failed) Console.Error.WriteLine("The load, the options, the new campaign or the save failed; openxcom.log has the reason.");
         return SmokeResult(result, failed, geoscape, load, loaded);
 
         bool SmokeEnded()
@@ -515,7 +526,31 @@ internal static class GameCommand
             {
                 case MainMenuState main:
                     menu = true;
+                    if (!sized)
+                    {
+                        Click(main.Options);
+                        return false;
+                    }
+                    if (!reverted && !HasWidth(width)) return failed = true;
+                    reverted = true;
                     Click(load ? main.Load : main.NewGame);
+                    return false;
+                case OptionsVideoState video when !sized:
+                    sized = true;
+                    width = game.App.WindowMode.Width;
+                    chosenWidth = width == 800 ? 640 : 800;
+                    Click(video.DisplayWidth);
+                    // Esc empties the edit, and Enter leaves it.
+                    PressKey(27);
+                    game.App.SendInput(GameInputEvent.TextEntry(0, 0, chosenWidth.ToString(CultureInfo.InvariantCulture)));
+                    PressKey(ScreenApp.ReturnKey);
+                    return false;
+                case OptionsVideoState video:
+                    Click(video.Ok);
+                    return false;
+                case OptionsConfirmState question:
+                    if (!HasWidth(chosenWidth)) return failed = true;
+                    Click(question.No);
                     return false;
                 case NewGameState choice:
                     Click(choice.Ok);
@@ -541,6 +576,16 @@ internal static class GameCommand
             }
         }
 
+        // The options and the window itself, unless it is fullscreen.
+        bool HasWidth(int expected) =>
+            game.App.Options.GetInt("displayWidth") == expected && (game.App.WindowMode.Fullscreen || game.App.WindowSize!().Width == expected);
+
+        void PressKey(uint key)
+        {
+            game.App.SendInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
+            game.App.SendInput(GameInputEvent.Key(GameInputEventKind.KeyReleased, 0, 0, 0, key, InputKeyModifiers.None));
+        }
+
         void Click(Surface button) => ClickAt(button.X + button.Width / 2, button.Y + button.Height / 2);
 
         void ClickAt(int logicalX, int logicalY)
@@ -551,6 +596,15 @@ internal static class GameCommand
             game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1));
             game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, x, y, 1, 1));
         }
+    }
+
+    /// <summary>Whether an unattended run was given a user folder: it changes and saves options, which must not be the player's own.</summary>
+    internal static bool HasSmokeFolder(IReadOnlyList<string> arguments, string? userFolderArgument, TextWriter error)
+    {
+        using var log = new GameLog();
+        if (!string.IsNullOrEmpty(userFolderArgument) || GameCommandLine.Parse(arguments, log).UserFolder.Length != 0) return true;
+        error.WriteLine("An unattended run saves options, so it needs a user folder of its own: --user-folder=<path>.");
+        return false;
     }
 
     /// <summary>An unattended run's exit code: 1 when something failed, and when the time ran out before the campaign or, once its load was asked for, the save was there.</summary>

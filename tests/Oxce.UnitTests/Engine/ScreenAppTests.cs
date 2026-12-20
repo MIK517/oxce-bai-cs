@@ -280,6 +280,124 @@ public sealed class ScreenAppTests
         Assert.Equal((800, 500, resized + 1), (app.Options.GetInt("displayWidth"), app.Options.GetInt("displayHeight"), state.Resized));
     }
 
+    [Fact]
+    public void TheEventsOfASizeTheHostAskedForAreNotThePlayers()
+    {
+        var app = NewApp(UserOptions.Defaults.With("allowResize", "true"));
+        var state = new CountingState(app.Context);
+        app.Compositor.Push(state);
+        app.BeginCycle();
+        app.ChangeOptions(app.Options.With("displayWidth", "800").With("displayHeight", "500"), battle: false);
+        app.WindowSized(640, 400, settled: false);
+        // The frame fits the window as it is; the options have the size asked for.
+        Assert.Equal((640, 800, 800), (app.Display.Settings.DisplayWidth, app.WindowMode.Width, app.Options.GetInt("displayWidth")));
+        // On its way to the size, then there.
+        app.HandleInput(GameInputEvent.Resize(0, 1, 700, 450));
+        Assert.Equal((700, 800, 0), (app.Display.Settings.DisplayWidth, app.Options.GetInt("displayWidth"), state.Resized));
+        app.HandleInput(GameInputEvent.Resize(0, 1, 800, 500));
+        Assert.Equal((800, 800, 0), (app.Display.Settings.DisplayWidth, app.Options.GetInt("displayWidth"), state.Resized));
+        // The next one is the player's.
+        app.HandleInput(GameInputEvent.Resize(0, 1, 900, 560));
+        Assert.Equal((900, 900, 1), (app.Display.Settings.DisplayWidth, app.Options.GetInt("displayWidth"), state.Resized));
+    }
+
+    [Theory]
+    [InlineData(true, 640, 400)]
+    [InlineData(false, 640, 400)]
+    // The system gave the window a size of its own at once.
+    [InlineData(true, 780, 480)]
+    [InlineData(false, 780, 480)]
+    public void ARefusedSizeEndsWithTheWindowsOwnWithoutAnEvent(bool resizable, int width, int height)
+    {
+        var (app, state, pass) = WaitForASize(resizable, (width, height));
+        pass(2000, null);
+        Assert.Equal((width, 800), (app.Display.Settings.DisplayWidth, app.Options.GetInt("displayWidth")));
+        // An OK meanwhile that asks for no other window goes on drawing by the window's size.
+        app.ChangeOptions(app.Options.With("keepAspectRatio", "false"), battle: false);
+        Assert.Equal((width, height, 800), (app.Display.Settings.DisplayWidth, app.Display.Settings.DisplayHeight, app.WindowMode.Width));
+        pass(1, null);
+        AssertSize(app, width, height);
+        Assert.Equal(0, state.Resized);
+        app.ChangeOptions(app.Options.With("keepAspectRatio", "true"), battle: false);
+        AssertSize(app, width, height);
+    }
+
+    [Fact]
+    public void ADragDuringTheWaitCountsWhenItEnds()
+    {
+        var (app, state, pass) = WaitForASize(resizable: true, (640, 400));
+        pass(1500, (900, 560));
+        Assert.Equal((900, 800, 0), (app.Display.Settings.DisplayWidth, app.Options.GetInt("displayWidth"), state.Resized));
+        pass(501, null);
+        AssertSize(app, 900, 560);
+        Assert.Equal(1, state.Resized);
+        app.ChangeOptions(app.Options.With("keepAspectRatio", "false"), battle: false);
+        AssertSize(app, 900, 560);
+    }
+
+    [Fact]
+    public void TheSizeAskedForIsTakenAfterTheWaitToo()
+    {
+        // The event waited in the queue while the loop stood still.
+        var (app, state, pass) = WaitForASize(resizable: true, (640, 400));
+        pass(60000, (800, 500));
+        AssertSize(app, 800, 500);
+        Assert.Equal(0, state.Resized);
+
+        // The player cannot resize this window, so it is the system that does, however late.
+        (app, state, pass) = WaitForASize(resizable: false, (640, 400));
+        pass(2001, null);
+        AssertSize(app, 640, 400);
+        pass(60000, (800, 500));
+        AssertSize(app, 800, 500);
+        Assert.Equal(0, state.Resized);
+    }
+
+    // An application whose host asked for 800x500 and read another size, and a pass of the host's loop after some time with the window resized.
+    private static (ScreenApp App, CountingState State, Action<uint, (int Width, int Height)?> Pass) WaitForASize(bool resizable, (int Width, int Height) window)
+    {
+        var now = 1000u;
+        var app = NewApp(UserOptions.Defaults.With("allowResize", resizable ? "true" : "false"), () => now);
+        app.WindowSize = () => window;
+        var state = new CountingState(app.Context);
+        app.Compositor.Push(state);
+        app.BeginCycle();
+        app.ChangeOptions(app.Options.With("displayWidth", "800").With("displayHeight", "500"), battle: false);
+        app.WindowSized(window.Width, window.Height, settled: false);
+        return (app, state, (passed, size) =>
+        {
+            now += passed;
+            app.BeginCycle();
+            if (size is { } taken)
+            {
+                window = taken;
+                app.HandleInput(GameInputEvent.Resize(0, 1, taken.Width, taken.Height));
+            }
+            app.FlushInput();
+        }
+        );
+    }
+
+    // The frame, the window the host is asked for and the options are of one size.
+    private static void AssertSize(ScreenApp app, int width, int height) => Assert.Equal(
+        ((width, height), (width, height), (width, height)),
+        ((app.Display.Settings.DisplayWidth, app.Display.Settings.DisplayHeight), (app.WindowMode.Width, app.WindowMode.Height),
+            (app.Options.GetInt("displayWidth"), app.Options.GetInt("displayHeight"))));
+
+    [Fact]
+    public void ALateWindowAfterFullscreenKeepsItsSavedSize()
+    {
+        var app = NewApp(UserOptions.Defaults);
+        app.HandleInput(Key(ScreenApp.ReturnKey, InputKeyModifiers.LeftAlt));
+        app.WindowSized(1920, 1080);
+        app.HandleInput(Key(ScreenApp.ReturnKey, InputKeyModifiers.LeftAlt));
+        // Still the desktop's.
+        app.WindowSized(1920, 1080, settled: false);
+        Assert.Equal((640, 400), (app.Options.GetInt("displayWidth"), app.Options.GetInt("displayHeight")));
+        app.HandleInput(GameInputEvent.Resize(0, 1, 640, 400));
+        Assert.Equal((640, 400), (app.Display.Settings.DisplayWidth, app.Display.Settings.DisplayHeight));
+    }
+
     private static GameInputEvent Key(uint key, InputKeyModifiers modifiers, bool released = false, bool repeat = false) =>
         GameInputEvent.Key(released ? GameInputEventKind.KeyReleased : GameInputEventKind.KeyPressed, 0, 1, 0, key, modifiers, repeat);
 

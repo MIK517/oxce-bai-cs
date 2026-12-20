@@ -250,6 +250,33 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 - *The window* is given a new mode only when its mode changed; the reference sets the video mode at every OK. A window that stays
   fullscreen keeps the desktop's size (ADR 0051), and the size chosen is the one it has when it leaves fullscreen.
 
+**The video page** (settled by S10).
+
+- *The display modes* are a service of the application, `IGameApplication.GetDisplayModes`. `SdlScreenHost` gives `ScreenApp` the modes of
+  the display the window is on, as it gives the window's size, so the Engine knows no SDL and the tests give their own. The page asks
+  each time it opens. The list has each size once, the largest first, as `SDL_ListModes` has it. Without modes the arrows are hidden and
+  the log says so, as in the reference; the two edits still work.
+- *An OK that switches to fullscreen* takes the base resolution from the desktop's size at once. The reference's window has the size chosen,
+  so there a scale that divides the screen divides the window's real size; here the window gets the desktop's (ADR 0051), and the next OK
+  or start would divide that. With the size chosen, the same options would give two pictures. `ScreenApp.DesktopSize`, which the host
+  sets, tells the size before the window changes, so the open screens are centred once. The size chosen stays the window's for later.
+  Alt+Enter still leaves the base as it is, as in the reference.
+- *A window that gets its size late.* Where the system changes windows in its own time, `SDL_SyncWindow` can give up first. The host tells
+  the application so (`ScreenApp.WindowSized`). The options keep the size asked for, and the resize events until that size has come are
+  the change's and not the player's. So No brings the old size back, the desktop's size is not saved after fullscreen, and a window that
+  cannot be resized is drawn at its real size. The system may also refuse the size or give another one, and need not send an event, so the
+  wait ends after two seconds: the window's real size is then written to the options, as `resetDisplay` does. A size that changed during the
+  wait in a window the player can resize counts as a drag: the screens are resized then, and No keeps it. So does the size asked for when it
+  comes after the wait, which cannot be told from a drag; a window the player cannot resize takes it as the change's.
+- *The page shows the draft.* Opened again from another page, it shows what was chosen, where the reference shows the display in use while
+  its OK applies the choice.
+- *An empty or zero size* is the window's present one, as in SDL 1.2, and is saved as that.
+- *The filters* are listed and stored only, with the shaders of every layer. The option's default shader matches no entry of the list, as in
+  the reference, where the files' names are in lower case.
+- *A campaign opened after the language changed* is in the new language on the 640x400 screens too. A running one follows in S13.
+- *The unattended runs* (`--sdl-menu-smoke`, `--campaign-sdl-smoke`) save options, so they refuse to start without a user folder of their
+  own on the command line.
+
 **One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
 mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign
 its new `UserOptions` and a running battle its new `BattleOptions`, between commands. It refuses before any change

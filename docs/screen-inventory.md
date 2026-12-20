@@ -8,12 +8,12 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 22, not ported 10, not started 173.
+States: 205; ported 24, not ported 10, not started 171.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
-| 2 `claude/menus-saves-options` | 27 | 16 | 0 | 11 |
+| 2 `claude/menus-saves-options` | 27 | 18 | 0 | 9 |
 | 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
@@ -54,10 +54,10 @@ States: 205; ported 22, not ported 10, not started 173.
 | `OptionsFoldersState` | 2 | not started |
 | `OptionsGeoscapeState` | 2 | not started |
 | `OptionsNoAudioState` | 2 | not started |
-| `OptionsVideoState` | 2 | not started |
+| `OptionsVideoState` | 2 | ported: `OptionsVideoState`, tested by `OptionsVideoStateTests` |
 | `PauseState` | 2 | ported: `PauseState`, tested by `PauseStateTests` |
 | `SaveGameState` | 2 | ported: `SaveGameState`, tested by `SaveGameStateTests` |
-| `SetWindowedRootState` | 2 | not started |
+| `SetWindowedRootState` | 2 | ported: `SetWindowedRootState`, tested by `OptionsVideoStateTests` |
 | `SlideshowState` | 11 | not started |
 | `StartState` | 2 | ported: `StartState`, tested by `StartStateTests` |
 | `StatisticsState` | 10 | not started |

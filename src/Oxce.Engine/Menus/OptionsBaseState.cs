@@ -8,7 +8,6 @@ namespace Oxce.Engine.Menus;
 /// </summary>
 public abstract class OptionsBaseState : ScreenState
 {
-    public const string VideoCode = "menu.options-video-unsupported (Phase 8 branch 2 S10, OptionsVideoState)";
     public const string AudioCode = "menu.options-audio-unsupported (Phase 8 branch 2 S11, OptionsAudioState)";
     public const string ControlsCode = "menu.options-controls-unsupported (Phase 8 branch 2 S12, OptionsControlsState)";
     public const string GeoscapeCode = "menu.options-geoscape-unsupported (Phase 8 branch 2 S11, OptionsGeoscapeState)";
@@ -56,7 +55,7 @@ public abstract class OptionsBaseState : ScreenState
 
         SetWindowBackground(Window, Category);
 
-        SetPage(Video, "STR_VIDEO", VideoCode);
+        SetPage(Video, "STR_VIDEO", () => new OptionsVideoState(Context, Application, Origin, BattleDepth));
         SetPage(Audio, "STR_AUDIO", AudioCode);
         SetPage(Controls, "STR_CONTROLS", ControlsCode);
         SetPage(Geoscape, "STR_GEOSCAPE_UC", GeoscapeCode);
@@ -176,7 +175,18 @@ public abstract class OptionsBaseState : ScreenState
         });
     }
 
-    // btnGroupPress, which opens the page in this one's place; each page's slice does that instead of the refusal.
+    // btnGroupPress: the page opens in this one's place, also the one that is open.
+    private void SetPage(TextButton button, string text, Func<OptionsBaseState> open)
+    {
+        button.SetText(Tr(text).Text);
+        button.OnMousePress(_ =>
+        {
+            PopState();
+            Context.Screens!.Push(open());
+        }, 1);
+    }
+
+    // A page whose slice is still to come.
     private void SetPage(TextButton button, string text, string code)
     {
         button.SetText(Tr(text).Text);

@@ -116,6 +116,20 @@ internal static partial class SdlNative
     internal static partial bool SDL_GetWindowSize(IntPtr window, out int width, out int height);
 
     [LibraryImport(LibraryName)]
+    internal static partial uint SDL_GetDisplayForWindow(IntPtr window);
+
+    /// <summary>A <see cref="SdlDisplayMode"/> that SDL owns, or null.</summary>
+    [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_GetDesktopDisplayMode(uint display);
+
+    /// <summary>An array of pointers to <see cref="SdlDisplayMode"/>, freed by <see cref="SDL_free"/>, or null.</summary>
+    [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_GetFullscreenDisplayModes(uint display, out int count);
+
+    [LibraryImport(LibraryName)]
+    internal static partial void SDL_free(IntPtr memory);
+
+    [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_GetRenderOutputSize(IntPtr renderer, out int width, out int height);
 
@@ -210,6 +224,21 @@ internal static partial class SdlNative
 
     internal static string GetError() =>
         Marshal.PtrToStringUTF8(SDL_GetError()) ?? "SDL did not provide an error message";
+}
+
+/// <summary>SDL_DisplayMode.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct SdlDisplayMode
+{
+    internal uint Display;
+    internal uint Format;
+    internal int W;
+    internal int H;
+    internal float PixelDensity;
+    internal float RefreshRate;
+    internal int RefreshRateNumerator;
+    internal int RefreshRateDenominator;
+    internal IntPtr Internal;
 }
 
 /// <summary>SDL_FRect.</summary>

@@ -101,8 +101,10 @@ PORTED = {
     'OptionsBaseState': ('OptionsBaseState', 'OptionsStateTests'),
     'OptionsConfirmState': ('OptionsConfirmState', 'OptionsStateTests'),
     'OptionsDefaultsState': ('OptionsDefaultsState', 'OptionsStateTests'),
+    'OptionsVideoState': ('OptionsVideoState', 'OptionsVideoStateTests'),
     'PauseState': ('PauseState', 'PauseStateTests'),
     'SaveGameState': ('SaveGameState', 'SaveGameStateTests'),
+    'SetWindowedRootState': ('SetWindowedRootState', 'OptionsVideoStateTests'),
     'StartState': ('StartState', 'StartStateTests'),
 }
 

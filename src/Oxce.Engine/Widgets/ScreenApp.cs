@@ -58,6 +58,17 @@ public sealed partial class ScreenApp
     // fullscreen takes the desktop's size for the display without writing it into the options.
     private int _windowedWidth;
     private int _windowedHeight;
+
+    // How long a window may take to get the size asked for, in milliseconds.
+    private const uint SizeWait = 2000;
+
+    // When the host asked for a size the window did not have yet, and the size it had then: the events that bring the new one are not
+    // the player's.
+    private uint? _sizeAsked;
+    private (int Width, int Height) _sizeFound;
+
+    // The wait ended without the size asked for in a window the player cannot resize: a resize can only be that size, later still.
+    private bool _sizeOverdue;
     private uint _timeOfLastFrame;
     private readonly FixedStepScheduler _scheduler = new(FixedStep, maximumCatchUpSteps: 8);
     private uint? _timeOfLastThink;
@@ -152,16 +163,19 @@ public sealed partial class ScreenApp
     public void ChangeOptions(UserOptions options, bool battle)
     {
         var mode = WindowMode;
+        var (width, height) = (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
         ApplyOptions(options);
         var settings = DisplaySettings.FromOptions(options);
         (_windowedWidth, _windowedHeight) = (settings.DisplayWidth, settings.DisplayHeight);
-        // A fullscreen window that stays one keeps the desktop's size.
-        if (settings.Fullscreen && Display.Settings.Fullscreen)
-            settings = settings with { DisplayWidth = Display.Settings.DisplayWidth, DisplayHeight = Display.Settings.DisplayHeight };
+        // A fullscreen window has the desktop's size, so the scales that divide the screen divide that one at once (ADR 0054).
+        (int Width, int Height)? desktop = Display.Settings.Fullscreen ? (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight) : DesktopSize?.Invoke();
+        if (settings.Fullscreen && desktop is { } size) settings = settings with { DisplayWidth = size.Width, DisplayHeight = size.Height };
         Display.Settings = settings;
         Display.UpdateBattlescapeScale(change: battle);
         Display.UpdateGeoscapeScale(change: !battle);
         Display.ResetDisplay();
+        // The window still does not have the size asked for before: the frame goes on fitting the one it has.
+        if (_sizeAsked is not null && !settings.Fullscreen) TakeSize(width, height);
         if (WindowMode != mode) _request |= ScreenHostRequest.WindowModeChanged;
         _request |= ScreenHostRequest.MouseCaptureChanged;
     }
@@ -221,6 +235,12 @@ public sealed partial class ScreenApp
 
     /// <summary>The window's size now, which the host sets: a resize event of another size is late (<see cref="HandleInput"/>).</summary>
     public Func<(int Width, int Height)>? WindowSize { get; set; }
+
+    /// <summary>The size a fullscreen window gets on the display the window is on, which the host sets; null when the system does not tell.</summary>
+    public Func<(int Width, int Height)?>? DesktopSize { get; set; }
+
+    /// <summary>The sizes of the fullscreen modes of the display the window is on, the largest first, which the host sets.</summary>
+    public Func<IReadOnlyList<(int Width, int Height)>>? DisplayModes { get; set; }
 
     /// <summary>The window the host opens, or changes to after <see cref="ScreenHostRequest.WindowModeChanged"/>.</summary>
     public ScreenWindowMode WindowMode
@@ -290,11 +310,55 @@ public sealed partial class ScreenApp
     /// display's (resetDisplay's <c>Options::displayWidth = getWidth()</c>); the states are not resized. A windowed size
     /// is written back to <c>displayWidth</c>/<c>displayHeight</c>; a fullscreen one is not (ADR 0051's desktop fullscreen).
     /// </summary>
-    public void WindowSized(int width, int height)
+    /// <param name="width">The window's width.</param>
+    /// <param name="height">The window's height.</param>
+    /// <param name="settled">
+    /// Whether the system has finished the change the host asked for. If not, the window's size may still be the old one: the frame is drawn
+    /// by it, but the size asked for stays in the options, and the resize events that follow are the change's and not the player's. After two
+    /// seconds the window's size counts, whatever it is (<see cref="FlushInput"/>).
+    /// </param>
+    public void WindowSized(int width, int height, bool settled = true)
+    {
+        TakeSize(width, height);
+        (_sizeAsked, _sizeOverdue) = (null, false);
+        if (Display.Settings.Fullscreen) return;
+        if (settled || (width, height) == (_windowedWidth, _windowedHeight)) KeepWindowedSize();
+        else (_sizeAsked, _sizeFound) = (_ticks(), (width, height));
+    }
+
+    private void TakeSize(int width, int height)
     {
         Display.Settings = Display.Settings with { DisplayWidth = width, DisplayHeight = height };
         Display.ResetDisplay();
-        if (!Display.Settings.Fullscreen) KeepWindowedSize();
+    }
+
+    // A resize event while the size the host asked for is still to come, or overdue. The wait ends with that size or with EndSizeWait.
+    private bool TakeAskedSize(int width, int height)
+    {
+        if (_sizeAsked is null && !_sizeOverdue) return false;
+        TakeSize(width, height);
+        if (_sizeOverdue) KeepWindowedSize();
+        else if ((width, height) == (_windowedWidth, _windowedHeight)) _sizeAsked = null;
+        return true;
+    }
+
+    // After the poll, so that an event which was already waiting counts first. The system may refuse a size or give another one, without an
+    // event: then the window's size is kept, as resetDisplay does. One that changed during the wait to a size nobody asked for is the
+    // player's, where the player can resize the window.
+    private void EndSizeWait()
+    {
+        if (_sizeAsked is not { } asked || unchecked(_ticks() - asked) <= SizeWait) return;
+        var size = WindowSize?.Invoke() ?? (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
+        var wanted = (_windowedWidth, _windowedHeight);
+        if (Display.Settings.AllowResize && size != wanted && size != _sizeFound)
+        {
+            _sizeAsked = null;
+            Display.Resize(size.Width, size.Height, Compositor.States);
+            KeepWindowedSize();
+            return;
+        }
+        WindowSized(size.Width, size.Height);
+        _sizeOverdue = !Display.Settings.AllowResize && size != wanted;
     }
 
     private void KeepWindowedSize()

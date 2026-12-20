@@ -123,7 +123,8 @@ public sealed partial class ScreenApp
     /// ignored without <c>allowResize</c>, and with it (unless it is the display's size already: SDL3 sends no startup
     /// resize, so no first event is skipped) resizes the display and the states and is written back. An event whose size is
     /// no longer the window's (<see cref="WindowSize"/>) is late and dropped: the desktop's, handled after leaving fullscreen,
-    /// would be saved as the window's.</item>
+    /// would be saved as the window's. One that brings the size the host asked for late (<see cref="WindowSized"/>) is the
+    /// display's only.</item>
     /// <item>Focus and minimise events keep <see cref="Focused"/> and <see cref="RunningState"/> by <c>pauseMode</c>, and
     /// call <see cref="BackgroundMute"/> under <c>backgroundMute</c>.</item>
     /// <item>Mouse events (dropped while <see cref="ScreenCompositor.MouseActive"/> is off) set the running state back,
@@ -171,7 +172,10 @@ public sealed partial class ScreenApp
         return request;
     }
 
-    /// <summary>The end of the host's poll: a key press still waiting for its text is handed out without a character.</summary>
+    /// <summary>
+    /// The end of the host's poll: a key press still waiting for its text is handed out without a character, and a window that did not get
+    /// the size asked for in time keeps the one it has (<see cref="WindowSized"/>).
+    /// </summary>
     public ScreenHostRequest FlushInput()
     {
         _discardInput = false;
@@ -182,6 +186,7 @@ public sealed partial class ScreenApp
             Send(KeyAction(key, 0));
             Requeue();
         }
+        if (!_stopped) EndSizeWait();
         return TakeRequest(ScreenHostRequest.None);
     }
 
@@ -211,7 +216,7 @@ public sealed partial class ScreenApp
             case GameInputEventKind.WindowResized:
                 if (WindowSize?.Invoke() is { } actual && actual != (input.Width, input.Height)) return ScreenHostRequest.None;
                 if (Display.Settings.Fullscreen) WindowSized(input.Width, input.Height);
-                else if (Display.Settings.AllowResize &&
+                else if (!TakeAskedSize(input.Width, input.Height) && Display.Settings.AllowResize &&
                          (input.Width, input.Height) != (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight))
                 {
                     Display.Resize(input.Width, input.Height, Compositor.States);

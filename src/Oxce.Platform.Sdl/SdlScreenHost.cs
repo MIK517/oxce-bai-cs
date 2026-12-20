@@ -65,6 +65,8 @@ public sealed class SdlScreenHost : IGameHost
             SetIcon(window);
             // SDL knows the window's size before it queues the event of a change, so an event of another size is an old one.
             _app.WindowSize = () => WindowSize(window);
+            _app.DesktopSize = () => DesktopSize(window);
+            _app.DisplayModes = () => DisplayModes(window);
             // CrossPlatform::flashWindow does nothing outside Windows; a system that cannot flash is no fault.
             _app.Context.FlashWindow = OperatingSystem.IsWindows() ? () => SdlNative.SDL_FlashWindow(handle, SdlNative.FlashBriefly) : null;
             Apply(window, CreationSteps(mode), mode);
@@ -96,6 +98,8 @@ public sealed class SdlScreenHost : IGameHost
         finally
         {
             _app.WindowSize = null;
+            _app.DesktopSize = null;
+            _app.DisplayModes = null;
             _app.Context.FlashWindow = null;
             SdlNative.SDL_QuitSubSystem(SdlNative.InitVideo);
         }
@@ -121,6 +125,30 @@ public sealed class SdlScreenHost : IGameHost
         Require(SdlNative.SDL_GetWindowSize(window.DangerousGetHandle(), out var width, out var height), "SDL_GetWindowSize");
         return (width, height);
     }
+
+    // The desktop's mode of the window's display; null when SDL does not know it.
+    private static unsafe (int Width, int Height)? DesktopSize(SdlWindowHandle window)
+    {
+        var mode = (SdlDisplayMode*)SdlNative.SDL_GetDesktopDisplayMode(SdlNative.SDL_GetDisplayForWindow(window.DangerousGetHandle()));
+        return mode is null ? null : (mode->W, mode->H);
+    }
+
+    private static unsafe List<(int Width, int Height)> DisplayModes(SdlWindowHandle window)
+    {
+        var sizes = new List<(int Width, int Height)>();
+        var list = SdlNative.SDL_GetFullscreenDisplayModes(SdlNative.SDL_GetDisplayForWindow(window.DangerousGetHandle()), out var count);
+        if (list == IntPtr.Zero) return sizes;
+        for (var index = 0; index < count; index++)
+        {
+            var mode = ((SdlDisplayMode**)list)[index];
+            sizes.Add((mode->W, mode->H));
+        }
+        SdlNative.SDL_free(list);
+        return EachSizeOnce(sizes);
+    }
+
+    /// <summary>SDL_ListModes' sizes: SDL3 has the modes from the largest too, but once for each pixel format and refresh rate.</summary>
+    internal static List<(int Width, int Height)> EachSizeOnce(IEnumerable<(int Width, int Height)> modes) => [.. modes.Distinct()];
 
     /// <summary>Screen::makeVideoFlags in SDL3: high pixel density always, fullscreen, borderless and resizable by the mode.</summary>
     internal static ulong WindowFlags(ScreenWindowMode mode) =>
@@ -227,9 +255,9 @@ public sealed class SdlScreenHost : IGameHost
     private void SyncWindowSize(SdlWindowHandle window)
     {
         // A timeout (false) is tolerated: the size read is then the latest known, and a later resize event corrects it.
-        SdlNative.SDL_SyncWindow(window.DangerousGetHandle());
+        var settled = SdlNative.SDL_SyncWindow(window.DangerousGetHandle());
         var (width, height) = WindowSize(window);
-        _app.WindowSized(width, height);
+        _app.WindowSized(width, height, settled);
     }
 
     private void RunLoop(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, CancellationToken cancellationToken)

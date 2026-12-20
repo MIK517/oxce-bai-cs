@@ -104,7 +104,7 @@ public sealed class OptionsStateTests
         var battle = _harness.Context.Content.GetPalette("PAL_BATTLESCAPE_1").Colors;
         // applyBattlescapeTheme's colour, on the page's own surfaces too.
         Assert.Equal(((byte)44, (byte)44, (byte)44, battle[1]), (page.Window.Color, page.Ok.Color, page.First.Color, page.Palette[1]));
-        _harness.Click(page.Video);
+        _harness.Click(page.Audio);
         Assert.Equal(35, Assert.IsType<ErrorMessageState>(_harness.Top).Window.Color);
         _harness.Compositor.Pop();
         _harness.Cycle();
@@ -127,7 +127,7 @@ public sealed class OptionsStateTests
         var pressed = ScreenHarness.FrameHash(_harness.Frame(), _harness.Compositor.Palette);
         (TextButton Button, string Code)[] pages =
         [
-            (page.Video, OptionsBaseState.VideoCode), (page.Audio, OptionsBaseState.AudioCode), (page.Controls, OptionsBaseState.ControlsCode),
+            (page.Audio, OptionsBaseState.AudioCode), (page.Controls, OptionsBaseState.ControlsCode),
             (page.Geoscape, OptionsBaseState.GeoscapeCode), (page.Battlescape, OptionsBaseState.BattlescapeCode),
             (page.Advanced, OptionsBaseState.AdvancedCode), (page.Folders, OptionsBaseState.FoldersCode),
         ];
@@ -388,6 +388,22 @@ public sealed class OptionsStateTests
         Assert.Equal((960, 600, false), (Applied.GetInt("displayWidth"), Applied.GetInt("displayHeight"), Applied.GetBool("useScaleFilter")));
         Assert.Equal((960, 600, false), (_saved[^1].GetInt("displayWidth"), _saved[^1].GetInt("displayHeight"), _saved[^1].GetBool("useScaleFilter")));
         Assert.Equal((960, 600), (_harness.App.WindowMode.Width, _harness.App.WindowMode.Height));
+    }
+
+    [Fact]
+    public void ASizeTheWindowTakesLateIsNotThePlayersAndNoBringsTheOldOneBack()
+    {
+        var page = Open(options: UserOptions.Defaults.With("allowResize", "true"));
+        Options.Set("displayWidth", "800");
+        _harness.Click(page.Ok);
+        // SDL_SyncWindow gave up before the window had its size, which comes as an event.
+        _harness.App.WindowSized(640, 400, settled: false);
+        Assert.Equal((800, 800), (Applied.GetInt("displayWidth"), _harness.App.WindowMode.Width));
+        _harness.Cycle(GameInputEvent.Resize(0, 1, 800, 400));
+        Assert.Equal((800, 800), (Applied.GetInt("displayWidth"), _harness.App.Display.Settings.DisplayWidth));
+        ErrorMessageStateTests.OpenWindow(_harness);
+        _harness.Click(Assert.IsType<OptionsConfirmState>(_harness.Top).No);
+        Assert.Equal((640, 640), (Applied.GetInt("displayWidth"), _harness.App.WindowMode.Width));
     }
 
     [Theory]

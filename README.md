@@ -87,8 +87,9 @@ games' `UFO` and `TFTD`), `-master` the game at the first start:
 dotnet run --project src\Oxce.App --configuration Release -- -data artifacts\private-install -master xcom1
 ```
 
-`-help` lists the other options. `--sdl-menu-smoke` before them runs the same start unattended, opens a new campaign from the
-main menu, loads the first save of the list when there is one, and ends on the geoscape. A failed start shows its reason on the screen and in `openxcom.log` in the user folder.
+`-help` lists the other options. `--sdl-menu-smoke` before them runs the same start unattended, changes the
+display in the options and brings it back, opens a new campaign from the main menu, loads the first save of the list when there is one, and
+ends on the geoscape. It saves options, so it needs a user folder of its own (`-user <folder>`). A failed start shows its reason on the screen and in `openxcom.log` in the user folder.
 
 ## Campaign view
 

@@ -126,6 +126,11 @@ public sealed class GameOptions
     {
         var previous = Edited();
         var applied = Draft;
+        // A video mode without a width or a height keeps the window's own (SDL_SetVideoMode).
+        foreach (var id in new[] { "displayWidth", "displayHeight" })
+        {
+            if (applied.GetInt(id) <= 0) applied = applied.With(id, previous.Get(id));
+        }
         Change(applied, origin);
         (_previous, _edited) = (previous, null);
         if (RestartNeeded && origin == OptionsOrigin.Menu) return OptionsOutcome.Restart;

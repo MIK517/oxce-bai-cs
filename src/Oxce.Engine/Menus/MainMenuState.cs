@@ -23,7 +23,6 @@ public sealed class GoToMainMenuState(ScreenContext context, IGameApplication ap
 public sealed class MainMenuState : ScreenState
 {
     public const string NewBattleCode = "menu.new-battle-unsupported (Phase 8 branch 11, NewBattleState)";
-    public const string OptionsCode = "menu.options-unsupported (Phase 8 branch 2 S10, OptionsVideoState)";
     public const string ModsCode = "menu.mods-unsupported (Phase 8 branch 2 S14, ModListState)";
 
     private const string Category = "mainMenu";
@@ -75,7 +74,11 @@ public sealed class MainMenuState : ScreenState
         Load.OnMouseClick(_ => OpenSaves(LoadRequest.None));
 
         Options.SetText(Tr("STR_OPTIONS").Text);
-        Options.OnMouseClick(_ => Refuse(OptionsCode));
+        Options.OnMouseClick(_ =>
+        {
+            _application.Options.Begin();
+            Context.Screens!.Push(new OptionsVideoState(Context, _application, OptionsOrigin.Menu));
+        });
 
         Mods.SetText(Tr("STR_MODS").Text);
         Mods.OnMouseClick(_ => Refuse(ModsCode));

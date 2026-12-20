@@ -57,8 +57,7 @@ public sealed class MainMenuStateTests
         var state = Open(harness);
         foreach (var (button, code) in new[]
                  {
-                     (state.NewBattle, MainMenuState.NewBattleCode),
-                     (state.Options, MainMenuState.OptionsCode), (state.Mods, MainMenuState.ModsCode),
+                     (state.NewBattle, MainMenuState.NewBattleCode), (state.Mods, MainMenuState.ModsCode),
                  })
         {
             harness.Click(button);
@@ -69,6 +68,21 @@ public sealed class MainMenuStateTests
             Assert.Same(state, harness.Top);
         }
         Assert.Equal(0, _application.Quits);
+    }
+
+    [Fact]
+    public void OptionsOpensTheVideoPageOverANewDraft()
+    {
+        var harness = new ScreenHarness(strings: Strings);
+        _application.Options = new GameOptions(harness.App, static () => UserOptions.Defaults, static _ => { });
+        var state = Open(harness);
+        Assert.Throws<InvalidOperationException>(() => _application.Options.Draft);
+        harness.Click(state.Options);
+        var page = Assert.IsType<OptionsVideoState>(harness.Top);
+        Assert.Equal(2, harness.Compositor.States.Count);
+        Assert.Equal(640, _application.Options.Draft.GetInt("displayWidth"));
+        harness.Click(page.Cancel);
+        Assert.Same(state, harness.Top);
     }
 
     [Fact]

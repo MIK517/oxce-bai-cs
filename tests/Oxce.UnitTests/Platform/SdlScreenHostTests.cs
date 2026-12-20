@@ -58,6 +58,12 @@ public sealed class SdlScreenHostTests
     }
 
     [Fact]
+    public void TheDisplayModesHaveEachSizeOnceInTheirOrder() =>
+        // SDL has 1920x1080 at two refresh rates, and 640x480 in two pixel formats.
+        Assert.Equal([(1920, 1080), (1920, 800), (640, 480)],
+            SdlScreenHost.EachSizeOnce([(1920, 1080), (1920, 1080), (1920, 800), (640, 480), (640, 480)]));
+
+    [Fact]
     public void TheTextureIsRecreatedOnlyWhenTheFramesSizeChanges()
     {
         Assert.True(SdlScreenHost.NeedsTexture(false, 0, 0, 320, 200));

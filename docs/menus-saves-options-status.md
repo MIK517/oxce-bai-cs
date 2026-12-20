@@ -20,8 +20,8 @@ rules.
 | S6 the save catalogue, headless | Ported (2026-12-19): the menus' list, the files' names, write, rename and delete |
 | S7 loading (`ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState`) | Ported (2026-12-19): a save is loaded from the main menu, by `-continue` and by `-load` |
 | S8 saving (`ListSaveState`, `SaveGameState`, `PauseState`) and its callers | Ported (2026-12-19): a campaign from the menus is saved by the player, the keys and the rules |
-| S9 the options' frame (`OptionsBaseState`, `OptionsDefaultsState`, `OptionsConfirmState`) | Ported (2026-12-20): the draft, its OK, Cancel and defaults; no menu opens it yet |
-| S10 `OptionsVideoState`, `SetWindowedRootState` | Not started |
+| S9 the options' frame (`OptionsBaseState`, `OptionsDefaultsState`, `OptionsConfirmState`) | Ported (2026-12-20): the draft, its OK, Cancel and defaults |
+| S10 `OptionsVideoState`, `SetWindowedRootState` | Ported (2026-12-20): the main menu opens the options |
 | S11 the audio, geoscape, battlescape and folder pages | Not started |
 | S12 `OptionsControlsState`, `OptionsAdvancedState` | Not started |
 | S13 options in the running game (BA4, the set-options action) | Not started |
@@ -307,7 +307,7 @@ Tests: `SaveGameStateTests`, `ListSaveStateTests`, `PauseStateTests`, and tests 
 
 ## S9 — The options' frame (2026-12-20)
 
-No menu opens it yet; the tests do, with a page of their own. The decisions and differences are in
+The decisions and differences are in
 [ADR 0054](decisions/0054-menus-saves-and-options.md), "The options' frame".
 
 | Reference | Port |
@@ -323,20 +323,42 @@ No menu opens it yet; the tests do, with a page of their own. The decisions and 
 - A state can ask the host for a new window mode or the mouse capture from a click, a key or its `Think`: `ScreenApp.BeginCycle`,
   `HandleInput`, `FlushInput` and `Think` each return what their step asked for, and `SdlScreenHost` applies it at once. An input from outside the host's poll goes through `ScreenApp.SendInput`, whose request the
   next step returns; the smoke runs use it.
-- Refusals: one for each page's button (`OptionsBaseState.VideoCode` and the others), shown over the open page, which stays.
+- Refusals: one for each page's button whose slice is to come (`OptionsBaseState.AudioCode` and the others), shown over the open page, which stays.
 - Not here: `setVolume` (branch 5), `resetTouchButtonFlags` and `toggleTouchButtons` (ADR 0051). `ShowCampaign` keeps the geoscape's
   client, so it has its old options and language until S13.
-- No test or smoke run changes a real window by an OK: the smoke runs do not open the options. The requests are tested, and the window
-  calls are Alt+Enter's.
 
 Tests: `OptionsStateTests`, and tests in `GameApplicationTests`.
+
+## S10 — The video page (2026-12-20)
+
+The main menu's Options button opens it. The decisions and differences are in
+[ADR 0054](decisions/0054-menus-saves-and-options.md), "The video page".
+
+| Reference | Port |
+|---|---|
+| `OptionsVideoState`, `SetWindowedRootState` | the same names (`Oxce.Engine/Menus`) |
+| `SDL_ListModes` | `SdlScreenHost` through `ScreenApp.DisplayModes` and `IGameApplication.GetDisplayModes` |
+| `Language::getList`, the list of `Shaders/` | `RuntimePresentationContent.ListLanguages`, `ListFiles` |
+| `MainMenuState::btnOptionsClick` | `GameOptions.Begin`, then the page |
+| `OptionsBaseState::btnGroupPress` | `OptionsBaseState.SetPage` with the page to open |
+
+- Retired: `MainMenuState.OptionsCode`, `OptionsBaseState.VideoCode`.
+- Fixed on the way: a late resize event after an OK passed for the player's, so No kept the new size (and after fullscreen the desktop's
+  size could be saved); a campaign opened after a change of the language was in the old one.
+- `--sdl-menu-smoke` opens the options first: it types another width, presses OK, checks the window and the options, answers No and checks
+  them again. Both smoke runs need a user folder on the command line.
+- Not seen by a run: the arrows over real modes, since the dummy driver has none (SDL's list was read once on Windows with the same structure:
+  14 sizes, largest first), real fullscreen, and a window system that changes its windows late or not at all. The last two are tested without
+  a window.
+
+Tests: `OptionsVideoStateTests`, and tests in `OptionsStateTests`, `MainMenuStateTests`, `ScreenAppTests` and `GameApplicationTests`.
 
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
 
-- **Host and stack (S10):** `ScreenApp` (`Options`, `ChangeOptions`, `WindowMode`, `WindowSized`, `KeyWarnings`,
-  `HostStep`), `SdlScreenHost` (`ExitRequested`, `WindowOpened`), `ScreenHostRequest`, `ScreenCompositor` (`SetState`,
+- **Host and stack (S13, S15):** `ScreenApp` (`Options`, `ChangeOptions`, `WindowMode`, `WindowSized`, `DesktopSize`, `DisplayModes`,
+  `KeyWarnings`, `HostStep`), `SdlScreenHost` (`ExitRequested`, `WindowOpened`), `ScreenHostRequest`, `ScreenCompositor` (`SetState`,
   `Push`, `Pop`), `Display` (`UpdateScale`, `ResetDisplay`, `Resize`), `CampaignComposition` (`AttachLocal`, `LoadAssets`,
   `CreateSetup`).
 - **The application, from S4 (S5 to S14):** `GameApplication` (`App`, `Content`, `QuitRequested`, `Close`) implements
@@ -355,12 +377,13 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `GameSession` reports its cover (`GeoscapeClient.Cover`) before each pump; `Revealed` runs when the menu is gone.
 - **Screens (S5 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`, `ScreenContext.KeyRepeat`;
   `MainMenuState`'s buttons, each with its refusal until the screen's slice replaces it.
-- **The options' frame, from S9 (S10 to S14):** a page derives from `OptionsBaseState`, calls `SetCategory` with its button, adds its
+- **The options' frame, from S9 and S10 (S11 to S14):** a page derives from `OptionsBaseState`, calls `SetCategory` with its button, adds its
   surfaces, then `CenterAllSurfaces`, and `AddTooltip` for each; it reads `Application.Options.Draft` and writes with `Set`. Its slice
-  replaces the button's refusal in `SetPage` by the page, which takes the open page's place (`btnGroupPress` pops first). The opener
+  gives `SetPage` the page instead of the refusal's code; `SetPage` puts it in the open page's place. `OptionsVideoState` is the model, with
+  its local functions for a toggle and a list. The opener
   calls `GameOptions.Begin` first. `GameOptions.RestartNeeded` is for the audio page, `lazyLoadResources` and the mod list.
-- **Options (S10 to S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`,
-  `LegacyKeyCodes.ToLegacy`, `KeyBindings`, `RuntimeLanguage.GetList`, `BattleOptions.FromUserOptions` and
+- **Options (S11 to S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply` and `ReadInteger` (an edit's
+  text), `LegacyKeyCodes.ToLegacy`, `KeyBindings`, `BattleOptions.FromUserOptions` and
   `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
 - **Mods (S14), from S1:** `InstalledMods` (`Catalog` and `Activation` for the mod list screen; `GameApplication` keeps the
   last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
@@ -373,21 +396,23 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S10, the video page** (the plan's S10 row has the reference functions): `OptionsVideoState` and `SetWindowedRootState` on S9's frame.
+**S11, the short pages** (the plan's S11 row has the reference functions): `OptionsAudioState`, `OptionsNoAudioState`,
+`OptionsGeoscapeState`, `OptionsBattlescapeState` and `OptionsFoldersState` on S9's frame, as S10's page is.
 
-- The resolutions (the arrows over the display modes from SDL, `SDL_ListModes`' counterpart in `Oxce.Platform.Sdl`, and the two edits),
-  the window modes, the language list (`RuntimeLanguage.GetList`, its first caller), the filters (stored only), the geoscape's and the
-  battlescape's scales, the letterbox mode, the mouse capture (`GameOptions.Set` acts at the click), the root position.
-- The main menu's Options button calls `GameOptions.Begin` and opens the page, which ends `menu.options-unsupported`
-  (`MainMenuState.OptionsCode`) and `OptionsBaseState.VideoCode`. The other pages' buttons keep their refusals. `menu.pause-options-unsupported` stays
-  until S11.
-- `--sdl-menu-smoke` can then open the options and press OK, which is the first run of S9's OK over a real `SdlScreenHost`.
+- The audio page stores its options and tells the application the volumes while a slider moves; they are heard from branch 5. Cancel puts the
+  stored ones back. `OptionsNoAudioState` opens when no sound device did (`Options::mute`, which is branch 5's, so never yet). The music and
+  sound formats set `GameOptions.RestartNeeded` where the reference sets `reload`.
+- The folders page opens the port's folders in the system's file manager (`CrossPlatform::openExplorer`): a service of the application, with
+  its native call in `Oxce.App` or `Oxce.Platform.Sdl`. The smoke runs and tests must not open one.
+- The pages end `OptionsBaseState.AudioCode`, `GeoscapeCode`, `BattlescapeCode` and `FoldersCode`; `ControlsCode` and `AdvancedCode` stay until S12.
+- The pause menu's options button opens the geoscape's or the battle's page by its origin after `GameOptions.Begin`, which ends
+  `PauseState.OptionsCode`. From there the player reaches the video page over a campaign for the first time: an OK reopens the campaign by
+  `IGameApplication.ShowCampaign` with the geoscape client's old options and language, until S13.
+- The fixture needs the categories `audioMenu`, `geoscapeMenu`, `battlescapeMenu` and `foldersMenu`.
 
 Open:
 
-- How the pages get the display modes: a service of the application (`IGameApplication`, filled by the host) is the pattern so far.
-- An OK that switches to fullscreen takes the base from the size chosen, as the reference does. The window then has the desktop's size
-  (ADR 0051), and a later OK or start takes the base from that. Decide for the scales that divide the screen whether the first one
-  should too.
+- What an OK over a campaign does before S13: whether the options the campaign plays with change at once or only with S13's set-options
+  action. ADR 0054 has the host asked first, so until then nothing may reach a running campaign or battle by halves.
 
-Uses from "Left to build on": "Host and stack", "The application", "The options' frame", "Screens", "Options", "Tests".
+Uses from "Left to build on": "The application", "The campaign from the menus", "The options' frame", "Screens", "Options", "Tests".

@@ -73,6 +73,12 @@ public interface IGameApplication
     /// <summary>The options as the options screens edit them.</summary>
     GameOptions Options { get; }
 
+    /// <summary>
+    /// <c>SDL_ListModes</c>: the sizes of the fullscreen modes of the window's display, the largest first; empty, which is logged, when the
+    /// system names none.
+    /// </summary>
+    IReadOnlyList<(int Width, int Height)> GetDisplayModes();
+
     /// <summary>Whether the mod is switched on in the player's whole list (<c>Options::mods</c>), also one the active master does not allow.</summary>
     bool IsModActive(string modId);
 

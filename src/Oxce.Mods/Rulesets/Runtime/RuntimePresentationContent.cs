@@ -80,6 +80,13 @@ public sealed class RuntimePresentationContent
             LanguageFileExists, Strings, diagnostics, warnings);
     }
 
+    /// <summary><c>Language::getList</c>: the IDs and names of the languages, which are the files of the first layer, <c>common</c>.</summary>
+    public IReadOnlyList<(string Id, string Name)> ListLanguages() =>
+        RuntimeLanguage.GetList(_files is { Layers.Count: > 0 } ? _files.List("Language", 0) : []);
+
+    /// <summary><c>FileMap::getVFolderContents</c>: the names of a folder's files over all layers, in lower case.</summary>
+    public IReadOnlyList<string> ListFiles(string folder) => _files?.List(folder) ?? [];
+
     // FileMap::fileExists: a path the catalog cannot look up (a ':' or a '..' segment from a hand-edited option) is
     // a miss, as the reference's lower-casing lookup finds no such file.
     private bool LanguageFileExists(string path)

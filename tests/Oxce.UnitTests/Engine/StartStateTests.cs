@@ -266,6 +266,10 @@ internal sealed class MenuApplication : IGameApplication
     /// <summary>The options' editing over a harness's application, which a test of the options gives.</summary>
     public GameOptions Options { get; set; } = null!;
 
+    public IReadOnlyList<(int Width, int Height)> DisplayModes { get; set; } = [];
+
+    public IReadOnlyList<(int Width, int Height)> GetDisplayModes() => DisplayModes;
+
     public int Shows { get; private set; }
 
     public void ShowCampaign() => Shows++;
