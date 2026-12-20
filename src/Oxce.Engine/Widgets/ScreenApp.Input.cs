@@ -41,6 +41,7 @@ public sealed partial class ScreenApp
     private bool _keyRepeat;
     private bool _discardInput;
     private bool _stopped;
+    private ScreenHostRequest _request;
     private bool _minimized;
     private uint _lastMouseMove;
     private double _throttledX;
@@ -111,7 +112,7 @@ public sealed partial class ScreenApp
             else request |= Dispatch(first.Value.Event);
             Requeue();
         }
-        return request;
+        return TakeRequest(request);
     }
 
     /// <summary>
@@ -153,18 +154,35 @@ public sealed partial class ScreenApp
         }
         var request = Dispatch(input);
         Requeue();
+        return TakeRequest(request);
+    }
+
+    /// <summary>
+    /// <see cref="HandleInput"/> for an input that is not of the host's poll (a smoke run's script): what it asks of the host is returned by
+    /// the next step the host runs, or by the one it is sent in.
+    /// </summary>
+    public void SendInput(in GameInputEvent input) => _request |= HandleInput(input);
+
+    // A state asks the host for something from a handler or its think: the step that ran it returns it.
+    private ScreenHostRequest TakeRequest(ScreenHostRequest request)
+    {
+        request |= _request;
+        _request = ScreenHostRequest.None;
         return request;
     }
 
     /// <summary>The end of the host's poll: a key press still waiting for its text is handed out without a character.</summary>
-    public void FlushInput()
+    public ScreenHostRequest FlushInput()
     {
         _discardInput = false;
         _dropText = false;
-        if (_stopped || _heldKey is not { } key) return;
-        _heldKey = null;
-        Send(KeyAction(key, 0));
-        Requeue();
+        if (!_stopped && _heldKey is { } key)
+        {
+            _heldKey = null;
+            Send(KeyAction(key, 0));
+            Requeue();
+        }
+        return TakeRequest(ScreenHostRequest.None);
     }
 
     private ScreenHostRequest Dispatch(in GameInputEvent input)

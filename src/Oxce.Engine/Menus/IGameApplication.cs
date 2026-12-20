@@ -70,6 +70,9 @@ public interface IGameApplication
     /// <summary>The saves of the active master.</summary>
     ISaveCatalogue Saves { get; }
 
+    /// <summary>The options as the options screens edit them.</summary>
+    GameOptions Options { get; }
+
     /// <summary>Whether the mod is switched on in the player's whole list (<c>Options::mods</c>), also one the active master does not allow.</summary>
     bool IsModActive(string modId);
 
@@ -99,6 +102,12 @@ public interface IGameApplication
 
     /// <summary><c>SavedGame::isIronman</c> of the open campaign; false without one.</summary>
     bool Ironman { get; }
+
+    /// <summary>
+    /// <c>Game::setState</c> with the geoscape of the open campaign, and its battle when one is running: what the options reopen after
+    /// they changed.
+    /// </summary>
+    void ShowCampaign();
 
     /// <summary><c>Game::setSavedGame(0)</c>: the open campaign is closed without a save. Its state is the caller's to replace.</summary>
     void CloseCampaign();

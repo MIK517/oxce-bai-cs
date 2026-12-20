@@ -186,9 +186,9 @@ internal sealed class ScreenHarness
     {
         ArgumentNullException.ThrowIfNull(events);
         var request = App.BeginCycle(Compositor.Initialized ? null : ToWindow(Pointer.X, Pointer.Y));
-        foreach (var input in events) App.HandleInput(input);
-        App.FlushInput();
-        if (App.RunningState != ScreenRunningState.Paused) App.Think();
+        foreach (var input in events) request |= App.HandleInput(input);
+        request |= App.FlushInput();
+        if (App.RunningState != ScreenRunningState.Paused) request |= App.Think();
         return request;
     }
 

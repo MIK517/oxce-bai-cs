@@ -941,6 +941,95 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     [Fact]
+    public void TheOptionsAreSavedToTheFileAndCancelTakesTheSavedOnes()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        game.Options.Begin();
+        game.Options.Set("strafe", "true");
+        game.Options.Set("geoscapeScale", "1");
+        Assert.False(Saved.Load().GetBool("strafe"));
+        Assert.Equal(OptionsOutcome.Applied, game.Options.Apply(OptionsOrigin.Menu));
+        Assert.Equal((true, true, 480), (Saved.Load().GetBool("strafe"), game.App.Options.GetBool("strafe"), game.App.Context.BaseWidth));
+
+        game.Options.Begin();
+        game.Options.Set("strafe", "false");
+        game.Options.Cancel();
+        Assert.Equal((true, true), (Saved.Load().GetBool("strafe"), game.App.Options.GetBool("strafe")));
+    }
+
+    [Fact]
+    public void ARestartForAnOptionKeepsItAndForgetsTheRequest()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        game.Options.Begin();
+        game.Options.Set("strafe", "true");
+        game.Options.RestartNeeded = true;
+        Assert.Equal(OptionsOutcome.Restart, game.Options.Apply(OptionsOrigin.Menu));
+        game.Restart();
+        Assert.False(game.Options.RestartNeeded);
+        RunToMenu();
+        Assert.True(game.App.Options.GetBool("strafe"));
+    }
+
+    [Fact]
+    public void ClosingTheWindowWithTheOptionsOpenDropsTheDraftAndKeepsTheMouseCapture()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        game.Options.Begin();
+        game.Options.Set("strafe", "true");
+        game.Options.Set("displayWidth", "800");
+        game.Options.Set("captureMouse", "true");
+        game.Close();
+        var saved = Saved.Load();
+        Assert.Equal((false, 640, true), (saved.GetBool("strafe"), saved.GetInt("displayWidth"), saved.GetBool("captureMouse")));
+    }
+
+    [Fact]
+    public void ClosingTheWindowOnTheDisplaysQuestionLeavesTheNewDisplayInTheFile()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        game.Options.Begin();
+        game.Options.Set("displayWidth", "800");
+        Assert.Equal(OptionsOutcome.ConfirmDisplay, game.Options.Apply(OptionsOrigin.Menu));
+        // Saved by the OK, before the question, so a crash leaves it too.
+        Assert.Equal(800, Saved.Load().GetInt("displayWidth"));
+        game.Close();
+        Assert.Equal(800, Saved.Load().GetInt("displayWidth"));
+    }
+
+    [Fact]
+    public void TheOptionsReopenTheSameCampaign()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.Throws<InvalidOperationException>(game.ShowCampaign);
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        var (session, content, shown) = (game.Session!, game.Content, game.App.Compositor.Top);
+        game.App.Compositor.Push(new PauseState(game.App.Context, game));
+        Cycle();
+        game.Options.Begin();
+        // The battlescape's base, which the geoscape opened again replaces by its own.
+        game.Options.Set("battlescapeScale", "2");
+        game.Options.Apply(OptionsOrigin.Battlescape);
+        Assert.Equal(640, game.App.Context.BaseWidth);
+        game.ShowCampaign();
+        Cycle();
+        Assert.Equal(320, game.App.Context.BaseWidth);
+        Assert.NotSame(shown, Assert.Single(game.App.Compositor.States));
+        AssertUntouched(game, session, content, [.. game.App.Compositor.States]);
+    }
+
+    [Fact]
     public void RulesThatCannotStartACampaignAreNamedOverTheDifficultiesAndLogged()
     {
         Install();

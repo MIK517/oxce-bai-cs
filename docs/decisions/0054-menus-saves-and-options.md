@@ -225,6 +225,31 @@ page, as in the reference. The other pages need no such rule: a mod fixes only o
 A value given on the command line (`-KEY VALUE`) replaces the option's loaded value, so the next save of the options
 writes it to `options.cfg`, as in the reference, whose start saves them (`refreshMods`).
 
+**The options' frame** (settled by S9).
+
+- *The service.* The options screens ask `IGameApplication.Options`, one class of the Engine (`GameOptions`) and not a second interface:
+  it needs only `ScreenApp` and two functions that read and save the options, so the pages' tests run the class the game runs. The app
+  gives it the store. `IGameApplication` has what is the application's own: `Restart`, and `ShowCampaign`, which opens the geoscape
+  (and its battle) again. The pages (S10 to S12) read `Draft` and write with `Set`; the menu that opens them calls `Begin`
+  (`backupDisplay`). S13 asks the host in `Apply`, before anything is saved, and adds the refusal to its outcome; the mod list
+  (S14) sets `RestartNeeded` (`Options::reload`) as the pages do.
+- *The draft has the reference's two sets.* A display option is set in the second one; OK swaps them, and the first is what No or fifteen
+  seconds bring back. What a key or the window changes meanwhile (Ctrl+G, Ctrl+U, Alt+Enter, a resize) is in the draft too, since both are
+  one variable there. So OK after Alt+Enter gives the window the mode the options show, as in the reference.
+- *The question* comes after a change of the size, OpenGL, its shader, the scale filter or the HQX filter only. The size compared is the
+  one chosen. Restoring the defaults sets both sets, so a changed size is not asked about. A window the player resizes while it is
+  asked keeps that size also after No, which brings back the other display options only, as in the reference.
+- *Restore defaults* also resets what the active mods recommend or fix, and drops the entries of another fork from `options.cfg`; the
+  mods' values come back at the next load, as in the reference. With Ctrl held it sets the reference developer's own values.
+- *`RestartNeeded`* acts at the OK in the main menu only. Set over a campaign it stays until then, or until a Cancel.
+- *Cancel* takes the saved options, so a mouse capture, a list's order or a `debugUi` changed since the last save goes back too, as there.
+  The display options stay as the window has them, where the reference reads the saved ones and leaves the window.
+- *A window closed while the options are open* drops the draft, except a mouse capture already in force; the reference saves what the
+  pages changed so far. Closed on the display's question, it leaves the new display in `options.cfg`, as does a crash: OK saved it before
+  the question, as in the reference, and only No or the fifteen seconds save the old one again.
+- *The window* is given a new mode only when its mode changed; the reference sets the video mode at every OK. A window that stays
+  fullscreen keeps the desktop's size (ADR 0051), and the size chosen is the one it has when it leaves fullscreen.
+
 **One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
 mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign
 its new `UserOptions` and a running battle its new `BattleOptions`, between commands. It refuses before any change

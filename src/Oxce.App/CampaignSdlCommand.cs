@@ -214,7 +214,7 @@ internal static class CampaignSdlCommand
         // The script goes through the application, as the window's events do.
         ScriptedLoopClient scripted = null!;
         var host = CreateHost(app, content, () => session.Show(app, inner =>
-            scripted = new ScriptedLoopClient(inner, script, TimeSpan.FromSeconds(8)) { Send = input => app.HandleInput(input) }), TimeSpan.FromSeconds(20));
+            scripted = new ScriptedLoopClient(inner, script, TimeSpan.FromSeconds(8)) { Send = input => app.SendInput(input) }), TimeSpan.FromSeconds(20));
         var result = host.Run();
         GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
         PrintWarnings(extensionDiagnostics, log);

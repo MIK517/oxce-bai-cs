@@ -7,16 +7,16 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Engine.Widgets;
 
-/// <summary>What the host does after <see cref="ScreenApp.HandleInput"/>.</summary>
+/// <summary>What the host does after a step of the <see cref="ScreenApp"/>'s cycle.</summary>
 [Flags]
 public enum ScreenHostRequest
 {
     None = 0,
 
-    /// <summary>The window mode changed (Alt+Enter): the host applies <see cref="ScreenApp.WindowMode"/>.</summary>
+    /// <summary>The window mode changed (Alt+Enter, the options): the host applies <see cref="ScreenApp.WindowMode"/>.</summary>
     WindowModeChanged = 1,
 
-    /// <summary>Ctrl+G toggled <c>captureMouse</c>: the host grabs the mouse by <see cref="ScreenApp.MouseCaptured"/>.</summary>
+    /// <summary>Ctrl+G or the options changed <c>captureMouse</c>: the host grabs the mouse by <see cref="ScreenApp.MouseCaptured"/>.</summary>
     MouseCaptureChanged = 2,
 }
 
@@ -142,6 +142,37 @@ public sealed partial class ScreenApp
         if (Context.Language is { } language) Options = Options.With("language", language.Id);
     }
 
+    /// <summary>
+    /// The options screens' OK (<c>OptionsBaseState::btnOkClick</c>): <see cref="ApplyOptions"/>, then the display's settings, the base
+    /// resolution by the scale of the section the player is in and the display reset. The host changes the window when its mode is
+    /// another and takes the mouse capture again.
+    /// </summary>
+    /// <param name="options">The new options.</param>
+    /// <param name="battle">Whether the base resolution is the battlescape's.</param>
+    public void ChangeOptions(UserOptions options, bool battle)
+    {
+        var mode = WindowMode;
+        ApplyOptions(options);
+        var settings = DisplaySettings.FromOptions(options);
+        (_windowedWidth, _windowedHeight) = (settings.DisplayWidth, settings.DisplayHeight);
+        // A fullscreen window that stays one keeps the desktop's size.
+        if (settings.Fullscreen && Display.Settings.Fullscreen)
+            settings = settings with { DisplayWidth = Display.Settings.DisplayWidth, DisplayHeight = Display.Settings.DisplayHeight };
+        Display.Settings = settings;
+        Display.UpdateBattlescapeScale(change: battle);
+        Display.UpdateGeoscapeScale(change: !battle);
+        Display.ResetDisplay();
+        if (WindowMode != mode) _request |= ScreenHostRequest.WindowModeChanged;
+        _request |= ScreenHostRequest.MouseCaptureChanged;
+    }
+
+    /// <summary><c>Options::captureMouse</c> changed outside an OK: kept in the options, and the host takes it.</summary>
+    public void CaptureMouse(bool captured)
+    {
+        Options = Options.With("captureMouse", captured ? "true" : "false");
+        _request |= ScreenHostRequest.MouseCaptureChanged;
+    }
+
     /// <summary>The loaded content, its options and its language become the application's, on the loop's thread (ADR 0054); <see cref="ApplyOptions"/> has the refusals.</summary>
     public void SetContent(RuntimePresentationContent content, UserOptions options, Func<UserOptions, RuntimeLanguage> loadLanguage)
     {
@@ -173,7 +204,7 @@ public sealed partial class ScreenApp
     /// <see cref="LegacyLoopState"/>; <c>Timer::gameSlowSpeed</c> slows them as it does the reference's timers. Then the top
     /// state thinks.
     /// </summary>
-    public void Think()
+    public ScreenHostRequest Think()
     {
         var now = _ticks();
         var passed = unchecked(now - (_timeOfLastThink ?? now));
@@ -185,6 +216,7 @@ public sealed partial class ScreenApp
             (Compositor.Top as LegacyLoopState)?.Tick(interval);
         });
         Compositor.Think();
+        return TakeRequest(ScreenHostRequest.None);
     }
 
     /// <summary>The window's size now, which the host sets: a resize event of another size is late (<see cref="HandleInput"/>).</summary>

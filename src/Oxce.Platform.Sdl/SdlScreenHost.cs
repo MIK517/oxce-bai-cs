@@ -248,7 +248,7 @@ public sealed class SdlScreenHost : IGameHost
             if (PollEvents(window)) break;
             if (_app.RunningState != ScreenRunningState.Paused)
             {
-                _app.Think();
+                Apply(window, _app.Think());
                 if (_app.Compositor.Initialized && _app.FrameDue(Ticks())) Present(window, renderer, texture, _app.Compositor.Draw());
                 else _undrawn++;
             }
@@ -275,7 +275,7 @@ public sealed class SdlScreenHost : IGameHost
             Apply(window, _app.HandleInput(input));
             source = default;
         }
-        _app.FlushInput();
+        Apply(window, _app.FlushInput());
         return false;
     }
 

@@ -137,6 +137,23 @@ interfaces:
         color2: 58
       - id: text
         color: 59
+  - type: optionsMenu
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 2
+      - id: window
+        color: 60
+      - id: tooltip
+        color: 61
+        color2: 62
+      - id: button
+        color: 63
+        color2: 64
+      - id: confirmDefaults
+        color: 65
+      - id: confirmVideo
+        color: 66
   - type: errorMessages
     elements:
       - id: geoscapeColor

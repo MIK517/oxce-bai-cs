@@ -49,9 +49,12 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         _loadRequested = start.Arguments.LoadLastSave;
         App = new ScreenApp(start.Options.Load(), ticks, start.Log.Diagnostics);
         _baseline = App.Options;
+        Options = new GameOptions(App, start.Options.Load, options => GameContent.SaveOptions(options, start.Options, start.Log));
     }
 
     public ScreenApp App { get; }
+
+    public GameOptions Options { get; }
 
     /// <summary>The loaded game; null before the first load is done and while a restart loads.</summary>
     public GameContent? Content { get; private set; }
@@ -98,6 +101,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         CloseCampaign();
         GameContent.SaveOptions(App.Options, _start.Options, _start.Log);
         _baseline = App.Options;
+        Options.RestartNeeded = false;
         Content = null;
         Saves = null;
         App.DropContent();
@@ -219,6 +223,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     private void PushSave(OptionsOrigin origin, SaveRequest request) =>
         App.Compositor.Push(new SaveGameState(App.Context, this, origin, request, App.Compositor.Top!.Palette));
+
+    public void ShowCampaign() => (Session ?? throw new InvalidOperationException("There is no campaign to show.")).Show(App);
 
     public void CloseCampaign()
     {
@@ -542,8 +548,8 @@ internal static class GameCommand
             var display = game.App.Display;
             var x = (float)Math.Ceiling(logicalX * display.ScaleX) + display.CursorLeftBlackBand;
             var y = (float)Math.Ceiling(logicalY * display.ScaleY) + display.CursorTopBlackBand;
-            game.App.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1));
-            game.App.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, x, y, 1, 1));
+            game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1));
+            game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, x, y, 1, 1));
         }
     }
 

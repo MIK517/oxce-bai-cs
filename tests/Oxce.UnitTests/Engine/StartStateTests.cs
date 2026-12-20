@@ -263,6 +263,15 @@ internal sealed class MenuApplication : IGameApplication
 
     public LoadFailure? LoadFailure { get; set; }
 
+    /// <summary>The options' editing over a harness's application, which a test of the options gives.</summary>
+    public GameOptions Options { get; set; } = null!;
+
+    public int Shows { get; private set; }
+
+    public void ShowCampaign() => Shows++;
+
+    public int Restarts { get; private set; }
+
     public bool IsModActive(string modId) => ActiveMods.Contains(modId);
 
     public LoadFailure? LoadCampaign(string? fileName)
@@ -317,7 +326,7 @@ internal sealed class MenuApplication : IGameApplication
 
     public void Quit() => Quits++;
 
-    public void Restart() => throw new InvalidOperationException("No menu of this slice restarts.");
+    public void Restart() => Restarts++;
 }
 
 /// <summary>The saves the menu tests list and delete, in memory.</summary>
