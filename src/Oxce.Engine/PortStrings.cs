@@ -15,6 +15,8 @@ public static class PortStrings
     {
         // The main menu.
         ["PORT_MENU_UNSUPPORTED"] = "Not available yet: {0}",
+        ["PORT_CAMPAIGN_OPTION"] = "{1} cannot be changed in a running campaign yet: {0}",
+        ["PORT_CAMPAIGN_OPTIONS"] = "{1} and {2} more cannot be changed in a running campaign yet: {0}",
 
         // The battle screens.
         ["PORT_CUTSCENE"] = "Cutscene: {0}",

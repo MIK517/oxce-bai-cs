@@ -34,6 +34,9 @@ public readonly record struct ScreenWindowMode(
     (int X, int Y)? Position,
     bool Centered);
 
+/// <summary>The volumes of <c>Game::setVolume</c>, from 0 to 128.</summary>
+public readonly record struct GameVolumes(int Sound, int Music, int Interface);
+
 /// <summary>
 /// The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with
 /// its clock (Timer.cpp's <c>slowTick</c> on the host's ticks), the live interface options and the language, the
@@ -149,8 +152,33 @@ public sealed partial class ScreenApp
         Options = options;
         Context.Ui.Apply(options);
         ApplyInputOptions(options);
+        SetVolumes(options);
         Context.Language = _loadLanguage?.Invoke(options);
         if (Context.Language is { } language) Options = Options.With("language", language.Id);
+    }
+
+    /// <summary>The volumes in force: the options', or while a slider of the audio page moves the draft's.</summary>
+    public GameVolumes Volumes { get; private set; }
+
+    /// <summary><c>Game::setVolume</c>, called with the <see cref="Volumes"/> in force when it is set, then with every change. The audio branch sets it.</summary>
+    public Action<GameVolumes>? VolumesChanged
+    {
+        get;
+        set
+        {
+            field = value;
+            value?.Invoke(Volumes);
+        }
+    }
+
+    /// <summary>Takes the volumes of the options, which need not be the application's yet.</summary>
+    public void SetVolumes(UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var volumes = new GameVolumes(options.GetInt("soundVolume"), options.GetInt("musicVolume"), options.GetInt("uiVolume"));
+        if (volumes == Volumes) return;
+        Volumes = volumes;
+        VolumesChanged?.Invoke(volumes);
     }
 
     /// <summary>

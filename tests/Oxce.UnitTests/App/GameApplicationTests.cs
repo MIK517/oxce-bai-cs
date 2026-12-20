@@ -490,10 +490,7 @@ public sealed class GameApplicationTests : IDisposable
         var session = game.Session!;
         if (inBattle)
         {
-            var battles = session.Campaign.GetQuery<IBattleOutcomeQuery>()!;
-            var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = game.Content!.Content.RuntimeRules };
-            typeof(BattleState).GetProperty(nameof(BattleState.Turn))!.SetValue(battle, 5);
-            battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
+            SetBattle(game);
         }
         Setup(session).SaveRequested!(new CampaignSaveRequested(kind), inBattle);
         if (file is null)
@@ -977,7 +974,7 @@ public sealed class GameApplicationTests : IDisposable
 
         game.Options.Begin();
         game.Options.Set("strafe", "false");
-        game.Options.Cancel();
+        game.Options.Cancel(OptionsOrigin.Menu);
         Assert.Equal((true, true), (Saved.Load().GetBool("strafe"), game.App.Options.GetBool("strafe")));
     }
 
@@ -1072,6 +1069,131 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(320, game.App.Context.BaseWidth);
         Assert.NotSame(shown, Assert.Single(game.App.Compositor.States));
         AssertUntouched(game, session, content, [.. game.App.Compositor.States]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOptionsOverARunningCampaignReachItWholeOrNotAtAll(bool inBattle)
+    {
+        InstallCampaign();
+        Write("common/Language/en-US.yml", "en-US:\n  STR_SAMPLE: \"English\"\n");
+        Write("common/Language/de.yml", "de:\n  STR_SAMPLE: \"Deutsch\"\n");
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        var session = game.Session!;
+        var (campaign, setup) = (session.Campaign, Setup(session));
+        if (inBattle) SetBattle(game);
+        var battle = Battle(campaign);
+        var battleOptions = battle?.Options;
+        Assert.Equal(inBattle, battle is not null);
+        var (played, options, layer) = (campaign.UserOptions, campaign.Capture().Options, setup.Layer);
+        var content = game.Content;
+
+        // OK with what the application owns.
+        var page = OpenOptions();
+        Click(page.Video);
+        var video = Assert.IsType<OptionsVideoState>(game.App.Compositor.Top);
+        Click(video.Letterbox);
+        game.Options.Set("displayWidth", "800");
+        game.Options.Set("battleScrollSpeed", "9");
+        Click(video.Ok);
+        Assert.Equal((800, false, 9), (Saved.Load().GetInt("displayWidth"), Saved.Load().GetBool("keepAspectRatio"), game.App.Options.GetInt("battleScrollSpeed")));
+        // No.
+        Settle();
+        var question = Assert.IsType<OptionsConfirmState>(game.App.Compositor.Top);
+        question.No.MouseClick(InterfaceAction.MouseButton(false, 1, 0, 0));
+        Cycle();
+        Assert.Equal((640, false, 9), (Saved.Load().GetInt("displayWidth"), game.App.Options.GetBool("keepAspectRatio"), Saved.Load().GetInt("battleScrollSpeed")));
+        AssertPlaysOn();
+
+        // OK with an option of the campaign's beside it.
+        page = OpenOptions();
+        game.Options.Set("language", "de");
+        game.Options.Set("battleScrollSpeed", "5");
+        Click(page.Ok);
+        Assert.Contains(GameOptions.CampaignCode, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+        Assert.Equal(("en-US", "English", "en-US", 9), (game.App.Options.GetString("language"), game.App.Context.Language!.GetString("STR_SAMPLE").Text,
+            Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
+        Settle();
+        Cycle(Key(13));
+        Assert.Same(page, game.App.Compositor.Top);
+        // Cancel goes back to the pause menu, whose own closes it.
+        Click(page.Cancel);
+        var pause = Assert.IsType<PauseState>(game.App.Compositor.Top);
+        Assert.Equal(("en-US", 9), (game.App.Options.GetString("language"), game.App.Options.GetInt("battleScrollSpeed")));
+        Click(pause.Cancel);
+        AssertPlaysOn();
+
+        OptionsBaseState OpenOptions()
+        {
+            setup.Menu!(CampaignMenu.Pause, inBattle ? new BattleMenuState(0, PlayerTurn: true, Busy: false) : null);
+            Settle();
+            Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Options);
+            return inBattle ? Assert.IsType<OptionsBattlescapeState>(game.App.Compositor.Top) : Assert.IsType<OptionsGeoscapeState>(game.App.Compositor.Top);
+        }
+
+        void AssertPlaysOn()
+        {
+            Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+            Assert.Equal((session, campaign, content), (game.Session, session.Campaign, game.Content));
+            Assert.Same(played, campaign.UserOptions);
+            Assert.Equal(options, campaign.Options);
+            Assert.Same(layer, Setup(session).Layer);
+            Assert.Equal("English", setup.Localize("STR_SAMPLE"));
+            Assert.Same(battle, Battle(campaign));
+            Assert.Same(battleOptions, battle?.Options);
+        }
+    }
+
+    [Fact]
+    public void TheFoldersAreTheGamesAndOnlyAnExistingOneIsOpened()
+    {
+        Install();
+        Write("common/openxcom.png", "png");
+        var opened = new List<string>();
+        var game = Open();
+        RunToMenu();
+        var folders = game.GetFolders();
+        Assert.Equal(new FolderPaths(Path.Combine(Data, "standard", "xcom1"), Path.Combine(Data, "common"), User, Path.Combine(User, "xcom1"), User), folders with
+        {
+            GameData = Path.GetFullPath(folders.GameData),
+            EngineData = Path.GetFullPath(folders.EngineData),
+        });
+        // This run was given nothing to open them with.
+        game.OpenFolder(User);
+        Assert.Contains($"[INFO]\tThe folder is not opened in this run: '{User}'", Log);
+        game.Close();
+
+        game = Open(null, opened.Add);
+        game.OpenFolder(User);
+        var file = Path.Combine(User, "options.cfg");
+        game.OpenFolder(file);
+        game.OpenFolder("");
+        // With a separator at the end, so that the shell takes no program of that name.
+        game.OpenFolder(User + Path.DirectorySeparatorChar);
+        Assert.Equal([User + Path.DirectorySeparatorChar, User + Path.DirectorySeparatorChar], opened);
+        Assert.Contains($"[WARN]\tThere is no folder to open: '{file}'", Log);
+        game.Close();
+
+        game = Open(null, static _ => throw new System.ComponentModel.Win32Exception("no manager"));
+        game.OpenFolder(User);
+        Assert.Contains($"[WARN]\tThe folder '{User}' could not be opened: no manager", Log);
+    }
+
+    [Fact]
+    public void AFolderWhoseFileIsMissingIsAnEmptyLine()
+    {
+        // Only the engine's file can be: no content loads without BACKPALS.DAT.
+        Install();
+        var game = Open();
+        RunToMenu();
+        var folders = game.GetFolders();
+        Assert.Equal("", folders.EngineData);
+        Assert.Equal(Path.Combine(Data, "standard", "xcom1"), Path.GetFullPath(folders.GameData));
     }
 
     [Fact]
@@ -1184,6 +1306,8 @@ public sealed class GameApplicationTests : IDisposable
         RunToMenu();
         Assert.Equal("../outside", _game!.Content!.MasterId);
         Assert.Empty(_game.Saves!.List(automatic: true));
+        var folders = _game.GetFolders();
+        Assert.Equal((User, "", User), (folders.User, folders.Saves, folders.Config));
         Assert.Contains(Log, static line => line.Contains("'../outside' cannot name a folder", StringComparison.Ordinal));
     }
 
@@ -1258,12 +1382,14 @@ public sealed class GameApplicationTests : IDisposable
     public void TheTerminalsPromptIsTheFolderAsDosNamesIt(string? executable, bool windows, string expected) =>
         Assert.Equal(expected, GameApplication.DosPath(executable, windows));
 
-    private GameApplication Open(params string[] arguments) => Open(null, arguments);
+    private GameApplication Open(params string[] arguments) => Open(seed: null, openFolder: null, arguments);
 
-    private GameApplication Open(Func<ulong>? seed, params string[] arguments)
+    private GameApplication Open(Func<ulong>? seed, params string[] arguments) => Open(seed, null, arguments);
+
+    private GameApplication Open(Func<ulong>? seed, Action<string>? openFolder, params string[] arguments)
     {
         var start = GameStart.Begin(["-user", User, "-data", Data, .. arguments], _log, _console, _console, out _)!;
-        _game = new GameApplication(start, () => _now, _root, seed);
+        _game = new GameApplication(start, () => _now, _root, seed, openFolder);
         _game.App.WindowSized(640, 400);
         _game.Open();
         Cycle();
@@ -1294,6 +1420,20 @@ public sealed class GameApplicationTests : IDisposable
     /// <summary>What the application's composition gave the campaign's client.</summary>
     private static GeoscapeClientSetup Setup(GameSession session) =>
         (GeoscapeClientSetup)typeof(GeoscapeClient).GetField("_setup", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session.Client)!;
+
+    private static BattleState? Battle(CampaignState campaign)
+    {
+        var battles = campaign.GetQuery<IBattleOutcomeQuery>()!;
+        return (BattleState?)battles.GetType().GetProperty("Battle", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(battles);
+    }
+
+    private static void SetBattle(GameApplication game)
+    {
+        var battles = game.Session!.Campaign.GetQuery<IBattleOutcomeQuery>()!;
+        var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = game.Content!.Content.RuntimeRules };
+        typeof(BattleState).GetProperty(nameof(BattleState.Turn))!.SetValue(battle, 5);
+        battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
+    }
 
     private static void Place(GameApplication game)
     {

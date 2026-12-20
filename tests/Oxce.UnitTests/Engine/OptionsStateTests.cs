@@ -3,6 +3,8 @@ using Oxce.Core.Options;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
 using Oxce.TestSupport;
 using Xunit;
 
@@ -104,7 +106,7 @@ public sealed class OptionsStateTests
         var battle = _harness.Context.Content.GetPalette("PAL_BATTLESCAPE_1").Colors;
         // applyBattlescapeTheme's colour, on the page's own surfaces too.
         Assert.Equal(((byte)44, (byte)44, (byte)44, battle[1]), (page.Window.Color, page.Ok.Color, page.First.Color, page.Palette[1]));
-        _harness.Click(page.Audio);
+        _harness.Click(page.Controls);
         Assert.Equal(35, Assert.IsType<ErrorMessageState>(_harness.Top).Window.Color);
         _harness.Compositor.Pop();
         _harness.Cycle();
@@ -127,9 +129,7 @@ public sealed class OptionsStateTests
         var pressed = ScreenHarness.FrameHash(_harness.Frame(), _harness.Compositor.Palette);
         (TextButton Button, string Code)[] pages =
         [
-            (page.Audio, OptionsBaseState.AudioCode), (page.Controls, OptionsBaseState.ControlsCode),
-            (page.Geoscape, OptionsBaseState.GeoscapeCode), (page.Battlescape, OptionsBaseState.BattlescapeCode),
-            (page.Advanced, OptionsBaseState.AdvancedCode), (page.Folders, OptionsBaseState.FoldersCode),
+            (page.Controls, OptionsBaseState.ControlsCode), (page.Advanced, OptionsBaseState.AdvancedCode),
         ];
         foreach (var (button, code) in pages)
         {
@@ -171,23 +171,135 @@ public sealed class OptionsStateTests
     public void OkSavesAppliesAndReopensTheSection(OptionsOrigin origin, bool key)
     {
         var page = Open(origin);
-        Options.Set("mousewheelSpeed", "7");
+        // A campaign's own options change from the main menu only.
+        var (wheel, cancel) = origin == OptionsOrigin.Menu ? (7, 120) : (3, _harness.Context.Keys["keyCancel"]);
+        if (origin == OptionsOrigin.Menu)
+        {
+            Options.Set("mousewheelSpeed", "7");
+            Options.Set("keyCancel", "120");
+        }
         Options.Set("geoscapeScale", "1");
         Options.Set("battlescapeScale", "2");
-        Options.Set("keyCancel", "120");
+        Options.Set("keepAspectRatio", "false");
         Assert.Equal((3, 0), (_harness.Context.Ui.MousewheelSpeed, Applied.GetInt("geoscapeScale")));
         Assert.Empty(_saved);
         if (key) _harness.Key("keyOk");
         else _harness.Click(page.Ok);
         var saved = Assert.Single(_saved);
-        Assert.Equal((7, 1, 2), (saved.GetInt("mousewheelSpeed"), saved.GetInt("geoscapeScale"), saved.GetInt("battlescapeScale")));
-        Assert.Equal((7, 120), (_harness.Context.Ui.MousewheelSpeed, _harness.Context.Keys["keyCancel"]));
+        Assert.False(saved.GetBool("keepAspectRatio"));
+        Assert.Equal((wheel, 1, 2), (saved.GetInt("mousewheelSpeed"), saved.GetInt("geoscapeScale"), saved.GetInt("battlescapeScale")));
+        Assert.Equal((wheel, cancel), (_harness.Context.Ui.MousewheelSpeed, _harness.Context.Keys["keyCancel"]));
         // The scales need no confirmation; the base is the section's.
         Assert.Equal(origin == OptionsOrigin.Battlescape ? (640, 400) : (480, 300), (_harness.Context.BaseWidth, _harness.Context.BaseHeight));
         Assert.Equal(((480, 300), (640, 400)), (_harness.App.Display.GeoscapeBase, _harness.App.Display.BattlescapeBase));
         Assert.Equal(origin == OptionsOrigin.Menu ? 0 : 1, _application.Shows);
         if (origin == OptionsOrigin.Menu) Assert.IsType<MainMenuState>(Assert.Single(_harness.Compositor.States));
         Assert.Equal(0, _application.Restarts);
+    }
+
+    [Theory]
+    [InlineData(OptionsOrigin.Geoscape, 34)]
+    [InlineData(OptionsOrigin.Battlescape, 35)]
+    public void AnOkWithAnOptionTheCampaignPlaysWithIsRefusedWholeAndThePageStays(OptionsOrigin origin, int color)
+    {
+        var page = Open(origin, origin == OptionsOrigin.Battlescape ? 0 : null);
+        var before = Applied;
+        Options.Set("strafe", "true");
+        Options.Set("displayWidth", "800");
+        Options.Set("geoScrollSpeed", "55");
+        _harness.Cycle();
+        Assert.Equal(ScreenHostRequest.None, _harness.Cycle(OkKey()));
+        _harness.Cycle();
+        var message = Assert.IsType<ErrorMessageState>(_harness.Top);
+        Assert.Equal(("strafe cannot be changed in a running campaign yet: " + GameOptions.CampaignCode, color), (message.Message.Content, message.Window.Color));
+        Assert.Same(before, Applied);
+        Assert.Empty(_saved);
+        Assert.Equal((0, 640), (_application.Shows, _harness.App.WindowMode.Width));
+
+        ErrorMessageStateTests.OpenWindow(_harness);
+        _harness.Click(message.Ok);
+        Assert.Same(page, _harness.Top);
+        Assert.Equal((true, 800, 55), (Options.Draft.GetBool("strafe"), Options.Draft.GetInt("displayWidth"), Options.Draft.GetInt("geoScrollSpeed")));
+        // Without it the rest is applied.
+        Options.Set("strafe", "false");
+        _harness.Click(page.Ok);
+        Assert.IsType<OptionsConfirmState>(_harness.Top);
+        Assert.Equal((800, 55), (Applied.GetInt("displayWidth"), Assert.Single(_saved).GetInt("geoScrollSpeed")));
+    }
+
+    [Fact]
+    public void DefaultsTheCampaignCannotTakeLeaveTheDraftAsItWas()
+    {
+        var page = Open(OptionsOrigin.Geoscape, options: UserOptions.Defaults.With("strafe", "true").With("allowPreprime", UserOptions.Defaults.GetBool("allowPreprime") ? "false" : "true"));
+        Options.Set("geoScrollSpeed", "55");
+        Options.Set("geoscapeScale", "1");
+        _harness.Click(page.Defaults);
+        ErrorMessageStateTests.OpenWindow(_harness);
+        _harness.Click(((OptionsDefaultsState)_harness.Top).Yes);
+        // The language loaded is an option too, which the defaults leave empty.
+        Assert.Equal("language and 2 more cannot be changed in a running campaign yet: " + GameOptions.CampaignCode, Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
+        Assert.Equal(["language", "strafe", "allowPreprime"], Options.Refused);
+        Assert.Equal((55, 1, true), (Options.Draft.GetInt("geoScrollSpeed"), Options.Draft.GetInt("geoscapeScale"), Options.Draft.GetBool("strafe")));
+        Assert.Empty(_saved);
+        _harness.Compositor.Pop();
+        _harness.Cycle();
+        _harness.Click(page.Ok);
+        Assert.Equal((1, 55, 1), (_application.Shows, Assert.Single(_saved).GetInt("geoScrollSpeed"), Applied.GetInt("geoscapeScale")));
+    }
+
+    [Theory]
+    [InlineData(OptionsOrigin.Menu, false, 7)]
+    [InlineData(OptionsOrigin.Geoscape, true, 3)]
+    [InlineData(OptionsOrigin.Battlescape, true, 3)]
+    public void CancelOverACampaignLeavesWhatItPlaysWith(OptionsOrigin origin, bool strafe, int wheel)
+    {
+        // The file differs from the options in force: it could not be written, or was edited.
+        var page = Open(origin, options: UserOptions.Defaults.With("strafe", "true").With("debugUi", "true"));
+        _stored = UserOptions.Defaults.With("mousewheelSpeed", "7").With("geoScrollSpeed", "55");
+        _harness.Click(page.Cancel);
+        Assert.Equal((strafe, wheel, 55), (Applied.GetBool("strafe"), _harness.Context.Ui.MousewheelSpeed, Applied.GetInt("geoScrollSpeed")));
+        // The battle's windows have a copy of it.
+        Assert.Equal(strafe, _harness.Context.Ui.DebugUi);
+        Assert.Empty(_saved);
+    }
+
+    [Fact]
+    public void NoOptionOfTheCampaignTheBattleOrTheirClientsIsTheApplicationsOwn()
+    {
+        var keys = CampaignOptions.Fields.Select(static field => field.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var info in UserOptionCatalog.All.Where(static info => ApplicationOptions.Contains(info.Id)))
+        {
+            Assert.DoesNotContain(info.Id, keys);
+            Assert.NotEqual(UserOptionType.KeyBinding, info.Type);
+            // The battle plays the same whatever its value.
+            foreach (var text in new[] { "0", "1", "7" })
+                Assert.Equal(BattleOptions.Default, BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { [info.Id] = text }));
+        }
+        foreach (var id in new[]
+                 {
+                     "battleNotifyDeath", "language", "wordwrap", "autosave", "autosaveSlots", "oxceGeoAutosaveFrequency", "skipNextTurnScreen",
+                     "noAlienPanicMessages", "oxceHiddenMovementBackgroundChangeFrequency", "mousewheelSpeed", "changeValueByMouseWheel",
+                     "dragScrollTimeTolerance", "dragScrollPixelTolerance", "keyCancel", "instantPrime", "autoCombat",
+                 })
+            Assert.False(ApplicationOptions.Contains(id), id);
+        // The campaign's client has its own copy of the interface options (LayerScreenClient.CreateContext). Nothing in it reads these three.
+        Assert.Equal(["battleDragScrollButton", "geoDragScrollButton", "saveOrder"],
+            UserOptionCatalog.All.Where(static info => ApplicationOptions.Contains(info.Id) && IsCopied(info)).Select(static info => info.Id).Order(StringComparer.Ordinal));
+        Assert.True(IsCopied(UserOptionCatalog.All.Single(static info => info.Id == "debugUi")));
+
+        static bool IsCopied(UserOptionInfo info)
+        {
+            var defaults = Copy(UserOptions.Defaults);
+            string[] texts = info.Type == UserOptionType.Boolean ? ["true", "false"] : ["0", "1", "7"];
+            return texts.Any(text => !defaults.SequenceEqual(Copy(UserOptions.Defaults.With(info.Id, text))));
+        }
+
+        static object?[] Copy(UserOptions options)
+        {
+            var ui = new UiOptions();
+            ui.Apply(options);
+            return [.. typeof(UiOptions).GetProperties().Select(property => property.GetValue(ui))];
+        }
     }
 
     [Theory]

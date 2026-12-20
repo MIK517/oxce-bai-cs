@@ -41,6 +41,7 @@ public sealed class RuntimePresentationContent
         _surfaceSets = target.SurfaceSets ?? (static name => new RuntimeSurfaceSet(name, FrozenDictionary<int, RuntimeImage>.Empty));
         _isBattlescapeSurface = name => RuntimeSurfaces.IsBattlescapeSurface(name, context.ListFiles);
         _files = files;
+        HasSoundDefinitions = catalog.ResourceConfigSoundDefinitions.Rules.Count != 0;
         RefusedRules = context.RefusedRules;
     }
 
@@ -56,6 +57,9 @@ public sealed class RuntimePresentationContent
 
     /// <summary>The rules the families refused, reported to the build's diagnostics.</summary>
     public int RefusedRules { get; }
+
+    /// <summary>Whether <c>Mod::getSoundDefinitions</c> has any: the sounds are then the rules' and not one of UFO's two sets. Only a mod's <c>resourceConfig</c> file gives them; the reference ignores <c>soundDefs</c> elsewhere.</summary>
+    public bool HasSoundDefinitions { get; }
 
     public string FontName { get; }
 

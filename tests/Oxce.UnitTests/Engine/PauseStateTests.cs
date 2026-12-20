@@ -78,9 +78,14 @@ public sealed class PauseStateTests
         _harness.Click(state.Abandon);
         Assert.Equal(x, Assert.IsType<AbandonGameState>(_harness.Top).Window.X);
         _harness.Compositor.Pop();
+        _application.Options = new GameOptions(_harness.App, static () => UserOptions.Defaults, static _ => { });
         _harness.Click(state.Options);
-        var message = Assert.IsType<ErrorMessageState>(_harness.Top);
-        Assert.Equal(("Not available yet: " + PauseState.OptionsCode, inBattle ? 35 : 34), (message.Message.Content, message.Window.Color));
+        // The section's own page, with a draft begun.
+        OptionsBaseState page = inBattle ? Assert.IsType<OptionsBattlescapeState>(_harness.Top) : Assert.IsType<OptionsGeoscapeState>(_harness.Top);
+        Assert.Equal((inBattle ? OptionsOrigin.Battlescape : OptionsOrigin.Geoscape, state.Palette[100]), (page.Origin, page.Palette[100]));
+        Assert.Equal(640, _application.Options.Draft.GetInt("displayWidth"));
+        _harness.Click(page.Cancel);
+        Assert.Same(state, _harness.Top);
     }
 
     [Theory]
@@ -93,6 +98,10 @@ public sealed class PauseStateTests
         var state = Open(depth is { } level ? new BattleMenuState(level, PlayerTurn: true, Busy: false) : null);
         Check(state.Load, context => new ListLoadState(context, _application, origin, depth), static opened => opened.Window);
         Check(state.Save, context => new ListSaveState(context, _application, origin, depth), static opened => opened.Window);
+        _application.Options = new GameOptions(_harness.App, static () => UserOptions.Defaults, static _ => { });
+        _application.Options.Begin();
+        if (depth is null) Check(state.Options, context => new OptionsGeoscapeState(context, _application, origin, depth), static opened => opened.Window);
+        else Check(state.Options, context => new OptionsBattlescapeState(context, _application, origin, depth), static opened => opened.Window);
         Check(state.Abandon, context => new AbandonGameState(context, _application, origin, depth), static opened => opened.Window);
 
         void Check<T>(TextButton button, Func<ScreenContext, T> expected, Func<T, Window> window) where T : ScreenState

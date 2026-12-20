@@ -25,13 +25,10 @@ public enum CampaignMenu
 public sealed record BattleMenuState(int Depth, bool PlayerTurn, bool Busy);
 
 /// <summary>
-/// <c>PauseState</c>: load, save, abandon and options over the game. Its options buttons open a message with their refusal until
-/// those pages are ported.
+/// <c>PauseState</c>: load, save, abandon and options over the game.
 /// </summary>
 public sealed class PauseState : ScreenState
 {
-    public const string OptionsCode = "menu.pause-options-unsupported (Phase 8 branch 2 S11, OptionsGeoscapeState and OptionsBattlescapeState)";
-
     private const string Category = "pauseMenu";
 
     /// <param name="context">The screen context.</param>
@@ -80,7 +77,13 @@ public sealed class PauseState : ScreenState
         Abandon.OnMouseClick(_ => Context.Screens!.Push(new AbandonGameState(Context, application, origin, depth)));
 
         Options.SetText(Tr("STR_GAME_OPTIONS").Text);
-        Options.OnMouseClick(_ => Context.Screens!.Push(ErrorMessageState.ForUnsupported(this, OptionsCode, origin)));
+        Options.OnMouseClick(_ =>
+        {
+            application.Options.Begin();
+            Context.Screens!.Push(battle is null
+                ? new OptionsGeoscapeState(Context, application, origin)
+                : new OptionsBattlescapeState(Context, application, origin, depth));
+        });
 
         Cancel.SetText(Tr("STR_CANCEL_UC").Text);
         Cancel.OnMouseClick(_ => PopState());

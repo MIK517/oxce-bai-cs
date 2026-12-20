@@ -31,6 +31,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     private readonly GameStart _start;
     private readonly string? _workingFolder;
     private readonly Func<ulong> _seed;
+    private readonly Action<string>? _openFolder;
     private UserOptions _baseline;
     private ContentLoad? _load;
     private ManagedExtensionHost? _extensions;
@@ -41,11 +42,13 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
     /// <param name="workingFolder">The last place for the game's own files; null for the process's working directory.</param>
     /// <param name="seed">The seed of each new or loaded campaign; null for a random one.</param>
+    /// <param name="openFolder">Shows a folder in the system's file manager; null for a run that must not, which logs it.</param>
     /// <exception cref="NotSupportedException">The options ask for what is not ported.</exception>
-    public GameApplication(GameStart start, Func<uint> ticks, string? workingFolder = null, Func<ulong>? seed = null)
+    public GameApplication(GameStart start, Func<uint> ticks, string? workingFolder = null, Func<ulong>? seed = null, Action<string>? openFolder = null)
     {
         _start = start ?? throw new ArgumentNullException(nameof(start));
         _workingFolder = workingFolder;
+        _openFolder = openFolder;
         _seed = seed ?? GameSession.RandomSeed;
         _loadRequested = start.Arguments.LoadLastSave;
         App = new ScreenApp(start.Options.Load(), ticks, start.Log.Diagnostics);
@@ -68,6 +71,48 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         var modes = App.DisplayModes?.Invoke() ?? [];
         if (modes.Count == 0) _start.Log.Write(LogLevel.Warning, "Couldn't get display resolutions");
         return modes;
+    }
+
+    /// <summary>Set when no sound device opens, which is the audio branch's (Phase 8 branch 5).</summary>
+    public bool Mute => false;
+
+    public FolderPaths GetFolders()
+    {
+        var content = Content ?? throw new InvalidOperationException("The folders need the loaded content.");
+        var folder = _start.UserFolder;
+        return new FolderPaths(FolderOf(content.Files!, "GEODATA/BACKPALS.DAT"), FolderOf(content.Files!, "openxcom.png"), folder.Folder,
+            UserFolderChoice.IsFolderName(content.MasterId) ? folder.MasterFolder(content.MasterId) : "", folder.Folder);
+    }
+
+    public void OpenFolder(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            _start.Log.Write(LogLevel.Warning, $"There is no folder to open: '{path}'");
+            return;
+        }
+        if (_openFolder is null)
+        {
+            _start.Log.Write(LogLevel.Information, $"The folder is not opened in this run: '{path}'");
+            return;
+        }
+        try
+        {
+            // Without a separator at its end, Windows' shell may take the name of a program beside the folder (user.exe for user).
+            _openFolder(Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar);
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException or IOException)
+        {
+            _start.Log.Write(LogLevel.Warning, $"The folder '{path}' could not be opened: {error.Message}");
+        }
+    }
+
+    // The layered file's path without the part the game asks for; nothing without the file.
+    private static string FolderOf(VirtualFileCatalog files, string path)
+    {
+        if (!files.TryGet(path, out var file)) return "";
+        var source = file!.SourcePath;
+        return source.Replace('\\', '/').EndsWith("/" + path, StringComparison.OrdinalIgnoreCase) ? source[..^(path.Length + 1)] : source;
     }
 
     public string Program => GameVersion.Title;
@@ -328,10 +373,9 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         var options = App.Options;
         _load?.Dispose();
         _load = new ContentLoad(this);
-        // Options::mute is set when no sound device opens, which is the audio branch's.
         App.Compositor.SetState(new StartState(App.Context, this, _load, new StartScreenText(
             DosPath(Environment.ProcessPath, OperatingSystem.IsWindows()), GameVersion.Title, _start.Log.Path ?? GameLog.FileName,
-            restart, options.GetInt("oxceStartUpTextMode"), Mute: false, options.GetInt("preferredMusic") == MidiMusic)));
+            restart, options.GetInt("oxceStartUpTextMode"), Mute, options.GetInt("preferredMusic") == MidiMusic)));
     }
 
     // What the player changed in the window since the load began (its size, Alt+Enter, Ctrl+G) stays over what the load saved.
@@ -464,16 +508,22 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 /// <summary>The launch of the game itself, without a developer command.</summary>
 internal static class GameCommand
 {
+    // CrossPlatform::openExplorer. The path is an existing folder and ends in a separator, so no program is started from it.
+    private static void ShowFolder(string path)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+    }
+
     /// <summary>The game's window over the start screen until the player quits; the exit code.</summary>
     /// <param name="start">The start up to the first screen.</param>
-    /// <param name="smoke">An unattended run: it gives the window another width on the options' video page and answers the question after the OK with No, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
+    /// <param name="smoke">An unattended run: it opens each page of the options that is ported, gives the window another width on the options' video page and answers the question after the OK with No, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
     public static int Run(GameStart start, bool smoke = false)
     {
         ArgumentNullException.ThrowIfNull(start);
         GameApplication game;
         try
         {
-            game = new GameApplication(start, SdlScreenHost.Ticks);
+            game = new GameApplication(start, SdlScreenHost.Ticks, openFolder: smoke ? null : ShowFolder);
         }
         catch (NotSupportedException error)
         {
@@ -484,7 +534,7 @@ internal static class GameCommand
 
         using var open = game;
         uint? since = null;
-        bool menu = false, sized = false, reverted = false, geoscape = false, load = false, loaded = false, failed = false;
+        bool menu = false, pages = false, sized = false, reverted = false, geoscape = false, load = false, loaded = false, failed = false;
         int width = 0, chosenWidth = 0;
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
         {
@@ -534,6 +584,24 @@ internal static class GameCommand
                     if (!reverted && !HasWidth(width)) return failed = true;
                     reverted = true;
                     Click(load ? main.Load : main.NewGame);
+                    return false;
+                case OptionsVideoState video when !pages:
+                    Click(video.Audio);
+                    return false;
+                case OptionsAudioState audio:
+                    Click(audio.Geoscape);
+                    return false;
+                case OptionsGeoscapeState geoscapePage:
+                    Click(geoscapePage.Battlescape);
+                    return false;
+                case OptionsBattlescapeState battlescapePage:
+                    Click(battlescapePage.Folders);
+                    return false;
+                case OptionsFoldersState folders:
+                    pages = true;
+                    // Logged, as this run opens no file manager.
+                    Click(folders.UserFolder);
+                    Click(folders.Video);
                     return false;
                 case OptionsVideoState video when !sized:
                     sized = true;

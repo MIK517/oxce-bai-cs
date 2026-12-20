@@ -231,7 +231,7 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
   it needs only `ScreenApp` and two functions that read and save the options, so the pages' tests run the class the game runs. The app
   gives it the store. `IGameApplication` has what is the application's own: `Restart`, and `ShowCampaign`, which opens the geoscape
   (and its battle) again. The pages (S10 to S12) read `Draft` and write with `Set`; the menu that opens them calls `Begin`
-  (`backupDisplay`). S13 asks the host in `Apply`, before anything is saved, and adds the refusal to its outcome; the mod list
+  (`backupDisplay`). S13 asks the host in `Apply`, where S11 refuses a campaign's options, before anything is saved; the mod list
   (S14) sets `RestartNeeded` (`Options::reload`) as the pages do.
 - *The draft has the reference's two sets.* A display option is set in the second one; OK swaps them, and the first is what No or fifteen
   seconds bring back. What a key or the window changes meanwhile (Ctrl+G, Ctrl+U, Alt+Enter, a resize) is in the draft too, since both are
@@ -242,7 +242,8 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 - *Restore defaults* also resets what the active mods recommend or fix, and drops the entries of another fork from `options.cfg`; the
   mods' values come back at the next load, as in the reference. With Ctrl held it sets the reference developer's own values.
 - *`RestartNeeded`* acts at the OK in the main menu only. Set over a campaign it stays until then, or until a Cancel.
-- *Cancel* takes the saved options, so a mouse capture, a list's order or a `debugUi` changed since the last save goes back too, as there.
+- *Cancel* takes the saved options, so a mouse capture, a list's order or a `debugUi` changed since the last save goes back too, as there
+  (over a campaign not `debugUi`, see the short pages).
   The display options stay as the window has them, where the reference reads the saved ones and leaves the window.
 - *A window closed while the options are open* drops the draft, except a mouse capture already in force; the reference saves what the
   pages changed so far. Closed on the display's question, it leaves the new display in `options.cfg`, as does a crash: OK saved it before
@@ -276,6 +277,32 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 - *A campaign opened after the language changed* is in the new language on the 640x400 screens too. A running one follows in S13.
 - *The unattended runs* (`--sdl-menu-smoke`, `--campaign-sdl-smoke`) save options, so they refuse to start without a user folder of their
   own on the command line.
+
+**The short pages** (settled by S11).
+
+- *An OK over a campaign, until S13.* The host takes no options yet, so its answer to a change of an option the campaign, the battle or
+  their clients play with is a refusal, `menu.campaign-options-unsupported`, which names the option. As above, nothing is then stored or
+  applied, not even the display's part of the draft, and the page stays with the draft. Saving the change for the next load was the other
+  choice: a loaded save keeps its recorded options (ADR 0046), and the menus would have the new language and keys over a game with the old.
+- *What can change* is a list (`ApplicationOptions`): the display, the window and the mouse capture, the audio, the saves' order,
+  and those options of the geoscape's and the battlescape's pages that nothing in a campaign reads yet. An option not in it
+  is refused, so a new reader in a later branch takes its option out of the list, or applies it itself. `debugUi` is not in it: the
+  battle's windows have a copy from when the campaign was opened. Of these pages only `battleNotifyDeath` is refused, as is the video
+  page's language. S13 replaces the list with the host's answer.
+- *Restore defaults* sets every option, the language included, so over a campaign it is refused in practice. The page under the message has
+  not changed, so the draft from before the defaults comes back.
+- *Cancel over a campaign* takes the saved options except those outside the list, which keep their values in force. They differ from the
+  file when it could not be written, was edited outside the game, or Ctrl+U changed `debugUi`, and then the menus alone would follow it.
+- *The volumes.* `ScreenApp.Volumes` has those in force and `VolumesChanged` tells them when it is set, then at each change: at a slider's
+  step (from the draft), at OK and at Cancel. The audio branch sets it. The two sample sounds at a slider's release are that branch's too.
+- *The formats in use* are what the reference shows before any music or sound set is loaded, `Adlib` and `?`, until branch 5.
+  `IGameApplication.Mute`, which opens `OptionsNoAudioState`, is false until then.
+- *The folders* come from `IGameApplication.GetFolders`: text to show, which the page only gives back to `OpenFolder`. The game data's
+  folder is the one that holds `GEODATA/BACKPALS.DAT`, the engine's the one that holds `openxcom.png`, as in the reference; where a file
+  is missing, the line is empty in place of `<error1>` and `<error2>`. The config folder is the user folder (ADR 0046).
+- *A folder is opened* by the system's shell, only when it exists as a folder, so that no file is run; a failure is logged. The
+  unattended runs get no opener and log the folder.
+- *The pause menu* opens the geoscape's or the battlescape's page by the section it was opened from.
 
 **One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
 mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign

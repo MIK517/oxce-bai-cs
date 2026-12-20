@@ -1,3 +1,4 @@
+using System.Globalization;
 using Oxce.Engine.Widgets;
 
 namespace Oxce.Engine.Menus;
@@ -8,12 +9,8 @@ namespace Oxce.Engine.Menus;
 /// </summary>
 public abstract class OptionsBaseState : ScreenState
 {
-    public const string AudioCode = "menu.options-audio-unsupported (Phase 8 branch 2 S11, OptionsAudioState)";
     public const string ControlsCode = "menu.options-controls-unsupported (Phase 8 branch 2 S12, OptionsControlsState)";
-    public const string GeoscapeCode = "menu.options-geoscape-unsupported (Phase 8 branch 2 S11, OptionsGeoscapeState)";
-    public const string BattlescapeCode = "menu.options-battlescape-unsupported (Phase 8 branch 2 S11, OptionsBattlescapeState)";
     public const string AdvancedCode = "menu.options-advanced-unsupported (Phase 8 branch 2 S12, OptionsAdvancedState)";
-    public const string FoldersCode = "menu.options-folders-unsupported (Phase 8 branch 2 S11, OptionsFoldersState)";
 
     internal const string Category = "optionsMenu";
 
@@ -56,12 +53,14 @@ public abstract class OptionsBaseState : ScreenState
         SetWindowBackground(Window, Category);
 
         SetPage(Video, "STR_VIDEO", () => new OptionsVideoState(Context, Application, Origin, BattleDepth));
-        SetPage(Audio, "STR_AUDIO", AudioCode);
+        SetPage(Audio, "STR_AUDIO", () => Application.Mute
+            ? new OptionsNoAudioState(Context, Application, Origin, BattleDepth)
+            : new OptionsAudioState(Context, Application, Origin, BattleDepth));
         SetPage(Controls, "STR_CONTROLS", ControlsCode);
-        SetPage(Geoscape, "STR_GEOSCAPE_UC", GeoscapeCode);
-        SetPage(Battlescape, "STR_BATTLESCAPE_UC", BattlescapeCode);
+        SetPage(Geoscape, "STR_GEOSCAPE_UC", () => new OptionsGeoscapeState(Context, Application, Origin, BattleDepth));
+        SetPage(Battlescape, "STR_BATTLESCAPE_UC", () => new OptionsBattlescapeState(Context, Application, Origin, BattleDepth));
         SetPage(Advanced, "STR_ADVANCED", AdvancedCode);
-        SetPage(Folders, "STR_FOLDERS", FoldersCode);
+        SetPage(Folders, "STR_FOLDERS", () => new OptionsFoldersState(Context, Application, Origin, BattleDepth));
 
         Ok.SetText(Tr("STR_OK").Text);
         Ok.OnMouseClick(_ => Apply());
@@ -103,7 +102,7 @@ public abstract class OptionsBaseState : ScreenState
 
     internal IGameApplication Application { get; }
 
-    internal OptionsOrigin Origin { get; }
+    public OptionsOrigin Origin { get; }
 
     internal int? BattleDepth { get; }
 
@@ -137,6 +136,13 @@ public abstract class OptionsBaseState : ScreenState
         var display = RequireDisplay();
         var (width, height) = (display.BaseWidth, display.BaseHeight);
         var outcome = Application.Options.Apply(Origin);
+        if (outcome == OptionsOutcome.Refused)
+        {
+            var refused = Application.Options.Refused;
+            Context.Screens!.Push(ErrorMessageState.ForMenu(Context, PortStrings.Get(key => Tr(key).Text,
+                refused.Count == 1 ? "PORT_CAMPAIGN_OPTION" : "PORT_CAMPAIGN_OPTIONS", GameOptions.CampaignCode, refused[0], refused.Count - 1), Palette, Origin));
+            return;
+        }
         Recenter(display.BaseWidth - width, display.BaseHeight - height);
         switch (outcome)
         {
@@ -175,6 +181,52 @@ public abstract class OptionsBaseState : ScreenState
         });
     }
 
+    protected void Set(string id, bool value) => Application.Options.Set(id, value ? "true" : "false");
+
+    protected void Set(string id, int value) => Application.Options.Set(id, value.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>A button that stays pressed, with the tooltip of its text's key.</summary>
+    protected void SetToggle(ToggleTextButton button, string text, bool pressed)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        button.SetText(Tr(text).Text);
+        button.SetPressed(pressed);
+        AddTooltip(button, text + "_DESC");
+    }
+
+    /// <summary>The button of a flag.</summary>
+    protected void SetToggle(ToggleTextButton button, string text, string id)
+    {
+        SetToggle(button, text, Application.Options.Draft.GetBool(id));
+        button.OnMouseClick(_ => Set(id, button.IsPressed));
+    }
+
+    /// <summary>A list of texts with one selected; -1 selects none.</summary>
+    protected void SetList(ComboBox list, IReadOnlyList<string> options, int selected, Action<int> choose, string tooltip)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(choose);
+        list.SetOptions(options, translate: false);
+        if (selected >= 0) list.SetSelected(selected);
+        list.OnChange(_ => choose(list.Selected));
+        AddTooltip(list, tooltip);
+    }
+
+    /// <summary>The list of the mouse button that drags a map, or none.</summary>
+    protected void SetDragScroll(ComboBox list, string id) =>
+        SetList(list, [Tr("STR_DISABLED").Text, Tr("STR_LEFT_MOUSE_BUTTON").Text, Tr("STR_MIDDLE_MOUSE_BUTTON").Text, Tr("STR_RIGHT_MOUSE_BUTTON").Text],
+            Application.Options.Draft.GetInt(id), selected => Set(id, selected), "STR_DRAG_SCROLL_DESC");
+
+    /// <summary>The slider of a number, whose ends may be either way round; every step of a drag counts.</summary>
+    protected void SetSlider(Slider slider, string id, int minimum, int maximum, string tooltip)
+    {
+        ArgumentNullException.ThrowIfNull(slider);
+        slider.SetRange(minimum, maximum);
+        slider.SetValue(Application.Options.Draft.GetInt(id));
+        slider.OnChange(_ => Set(id, slider.Value));
+        AddTooltip(slider, tooltip);
+    }
+
     // btnGroupPress: the page opens in this one's place, also the one that is open.
     private void SetPage(TextButton button, string text, Func<OptionsBaseState> open)
     {
@@ -201,7 +253,7 @@ public abstract class OptionsBaseState : ScreenState
 
     private void Leave()
     {
-        Application.Options.Cancel();
+        Application.Options.Cancel(Origin);
         PopState();
     }
 

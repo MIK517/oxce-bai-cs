@@ -22,7 +22,7 @@ rules.
 | S8 saving (`ListSaveState`, `SaveGameState`, `PauseState`) and its callers | Ported (2026-12-19): a campaign from the menus is saved by the player, the keys and the rules |
 | S9 the options' frame (`OptionsBaseState`, `OptionsDefaultsState`, `OptionsConfirmState`) | Ported (2026-12-20): the draft, its OK, Cancel and defaults |
 | S10 `OptionsVideoState`, `SetWindowedRootState` | Ported (2026-12-20): the main menu opens the options |
-| S11 the audio, geoscape, battlescape and folder pages | Not started |
+| S11 the audio, geoscape, battlescape and folder pages | Ported (2026-12-20): the pause menu opens the options over a campaign |
 | S12 `OptionsControlsState`, `OptionsAdvancedState` | Not started |
 | S13 options in the running game (BA4, the set-options action) | Not started |
 | S14 `ModListState`, `ModConfirmExtendedState` | Not started |
@@ -353,6 +353,28 @@ The main menu's Options button opens it. The decisions and differences are in
 
 Tests: `OptionsVideoStateTests`, and tests in `OptionsStateTests`, `MainMenuStateTests`, `ScreenAppTests` and `GameApplicationTests`.
 
+## S11 — The short pages (2026-12-20)
+
+The main menu and the pause menu reach them. The decisions, with what an OK over a campaign does before S13, are in
+[ADR 0054](decisions/0054-menus-saves-and-options.md), "The short pages".
+
+| Reference | Port |
+|---|---|
+| `OptionsAudioState`, `OptionsNoAudioState`, `OptionsGeoscapeState`, `OptionsBattlescapeState`, `OptionsFoldersState` | the same names (`Oxce.Engine/Menus`) |
+| `Game::setVolume` | `ScreenApp.SetVolumes`, `Volumes`, `VolumesChanged` |
+| `Options::mute` | `IGameApplication.Mute` |
+| `CrossPlatform::openExplorer` | `IGameApplication.OpenFolder`, the shell's call in `GameCommand.ShowFolder` |
+| `PauseState::btnOptionsClick` | `GameOptions.Begin`, then the section's page |
+
+- Retired: `OptionsBaseState.AudioCode`, `GeoscapeCode`, `BattlescapeCode`, `FoldersCode` and `PauseState.OptionsCode`.
+- New: `menu.campaign-options-unsupported` (S13), an OK over a campaign with a change of an option outside `ApplicationOptions`.
+- Stored only: the geoscape's options (branch 7), the battlescape's but `battleNotifyDeath` (branch 3), the audio (branch 5).
+- `--sdl-menu-smoke` opens the five pages before it changes the display.
+- Not seen by a run: a real file manager, since the unattended runs and the tests open none.
+
+Tests: `OptionsPageTests`, and tests in `OptionsStateTests`, `PauseStateTests` and `GameApplicationTests` (an OK, a refused OK, a Cancel
+and a No over a running geoscape and a running battle).
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -369,20 +391,22 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; a `SaveSlot` is a
   developer command's only. Under `--campaign-sdl` the geoscape still ends its state at Esc, so the stack is empty and it quits.
   `GameContent.SaveOptions` runs at a normal exit only, not after a crash.
-- **The campaign from the menus, from S5 and S8 (S11, S13):** `GameApplication.StartCampaign`, `LoadCampaign`, `SaveCampaign`, `Session`,
+- **The campaign from the menus, from S5 and S8 (S13):** `GameApplication.StartCampaign`, `LoadCampaign`, `SaveCampaign`, `Session`,
   `CloseCampaign` (also by `Restart`, `Close`, `Dispose`); `SessionMenus` is what it gives `GameSession`. `GameApplication.OpenMenu`
-  opens `PauseState` over the geoscape or a battle, whose options button has `PauseState.OptionsCode` until S11.
+  opens `PauseState` over the geoscape or a battle, whose options button opens the options in that section.
   `ErrorMessageState.ForUnsupported` shows a refusal.
 - **The geoscape under a menu, from S3 (S13):** `LegacyLoopState` (`Covered`, `Client`), one state of the stack.
   `GameSession` reports its cover (`GeoscapeClient.Cover`) before each pump; `Revealed` runs when the menu is gone.
 - **Screens (S5 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`, `ScreenContext.KeyRepeat`;
   `MainMenuState`'s buttons, each with its refusal until the screen's slice replaces it.
-- **The options' frame, from S9 and S10 (S11 to S14):** a page derives from `OptionsBaseState`, calls `SetCategory` with its button, adds its
+- **The options' frame, from S9 to S11 (S12 to S14):** a page derives from `OptionsBaseState`, calls `SetCategory` with its button, adds its
   surfaces, then `CenterAllSurfaces`, and `AddTooltip` for each; it reads `Application.Options.Draft` and writes with `Set`. Its slice
-  gives `SetPage` the page instead of the refusal's code; `SetPage` puts it in the open page's place. `OptionsVideoState` is the model, with
-  its local functions for a toggle and a list. The opener
+  gives `SetPage` the page instead of the refusal's code; `SetPage` puts it in the open page's place. The frame has
+  `SetToggle`, `SetList` and `SetSlider` for an option's control; `OptionsGeoscapeState` is the simplest model. The opener
   calls `GameOptions.Begin` first. `GameOptions.RestartNeeded` is for the audio page, `lazyLoadResources` and the mod list.
-- **Options (S11 to S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply` and `ReadInteger` (an edit's
+- **Options over a campaign, from S11 (S13):** `ApplicationOptions.CampaignChanges` in `GameOptions.Apply` (`OptionsOutcome.Refused`,
+  `Refused`) and `Cancel`, which S13 replaces with the host's answer.
+- **Options (S12, S13):** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply` and `ReadInteger` (an edit's
   text), `LegacyKeyCodes.ToLegacy`, `KeyBindings`, `BattleOptions.FromUserOptions` and
   `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
 - **Mods (S14), from S1:** `InstalledMods` (`Catalog` and `Activation` for the mod list screen; `GameApplication` keeps the
@@ -396,23 +420,22 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S11, the short pages** (the plan's S11 row has the reference functions): `OptionsAudioState`, `OptionsNoAudioState`,
-`OptionsGeoscapeState`, `OptionsBattlescapeState` and `OptionsFoldersState` on S9's frame, as S10's page is.
+**S12, the lists** (the plan's S12 row has the reference functions): `OptionsControlsState` and `OptionsAdvancedState` on S9's frame.
 
-- The audio page stores its options and tells the application the volumes while a slider moves; they are heard from branch 5. Cancel puts the
-  stored ones back. `OptionsNoAudioState` opens when no sound device did (`Options::mute`, which is branch 5's, so never yet). The music and
-  sound formats set `GameOptions.RestartNeeded` where the reference sets `reload`.
-- The folders page opens the port's folders in the system's file manager (`CrossPlatform::openExplorer`): a service of the application, with
-  its native call in `Oxce.App` or `Oxce.Platform.Sdl`. The smoke runs and tests must not open one.
-- The pages end `OptionsBaseState.AudioCode`, `GeoscapeCode`, `BattlescapeCode` and `FoldersCode`; `ControlsCode` and `AdvancedCode` stay until S12.
-- The pause menu's options button opens the geoscape's or the battle's page by its origin after `GameOptions.Begin`, which ends
-  `PauseState.OptionsCode`. From there the player reaches the video page over a campaign for the first time: an OK reopens the campaign by
-  `IGameApplication.ShowCampaign` with the geoscape client's old options and language, until S13.
-- The fixture needs the categories `audioMenu`, `geoscapeMenu`, `battlescapeMenu` and `foldersMenu`.
+- The controls page lists the key bindings by category under the three owner buttons (OXC, OXCE, other). A click on a row waits for a key,
+  which `LegacyKeyCodes.ToLegacy` turns into the option's value; a right click unbinds it.
+- The advanced page lists the flags and numbers under the same three buttons: a left and a right click change a value within the
+  reference's range for that option. An option the active mods fix is greyed and cannot be changed. `lazyLoadResources` turned off sets
+  `GameOptions.RestartNeeded`.
+- The two pages end `OptionsBaseState.ControlsCode` and `AdvancedCode`, the last refusals of the frame's buttons.
+- Over a campaign nearly every option of both pages is refused at the OK until S13, by the same message; nothing is to be added for it.
+  Check each option of the advanced page against `ApplicationOptions`: an option that nothing reads yet may be added, one a campaign,
+  battle or client reads may not.
+- The fixture needs the categories `controlsMenu` and `advancedMenu`.
 
 Open:
 
-- What an OK over a campaign does before S13: whether the options the campaign plays with change at once or only with S13's set-options
-  action. ADR 0054 has the host asked first, so until then nothing may reach a running campaign or battle by halves.
+- Whether a key pressed for a binding may be one the frame or the window reacts to (Esc, Enter, Alt+Enter, Ctrl+G): follow the reference,
+  and test each.
 
-Uses from "Left to build on": "The application", "The campaign from the menus", "The options' frame", "Screens", "Options", "Tests".
+Uses from "Left to build on": "The options' frame", "Options", "Options over a campaign", "Screens", "Tests".

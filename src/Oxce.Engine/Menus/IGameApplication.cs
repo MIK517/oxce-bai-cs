@@ -55,6 +55,14 @@ public sealed record SaveRequest(SaveKind Kind)
     public int Day { get; init; }
 }
 
+/// <summary>The folders the options' page shows; empty where there is none.</summary>
+/// <param name="GameData">The original game's files.</param>
+/// <param name="EngineData">The data folder's <c>common</c>.</param>
+/// <param name="User">The user folder.</param>
+/// <param name="Saves">The active master's saves.</param>
+/// <param name="Config">The folder of <c>options.cfg</c>.</param>
+public sealed record FolderPaths(string GameData, string EngineData, string User, string Saves, string Config);
+
 /// <summary>The application itself as the menu screens ask it (ADR 0054); the app implements it.</summary>
 public interface IGameApplication
 {
@@ -78,6 +86,15 @@ public interface IGameApplication
     /// system names none.
     /// </summary>
     IReadOnlyList<(int Width, int Height)> GetDisplayModes();
+
+    /// <summary><c>Options::mute</c>: no sound device opened.</summary>
+    bool Mute { get; }
+
+    /// <summary>The folders the game uses.</summary>
+    FolderPaths GetFolders();
+
+    /// <summary><c>CrossPlatform::openExplorer</c>: shows a folder in the system's file manager; a failure is logged.</summary>
+    void OpenFolder(string path);
 
     /// <summary>Whether the mod is switched on in the player's whole list (<c>Options::mods</c>), also one the active master does not allow.</summary>
     bool IsModActive(string modId);

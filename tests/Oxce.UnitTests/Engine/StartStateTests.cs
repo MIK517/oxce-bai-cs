@@ -270,6 +270,16 @@ internal sealed class MenuApplication : IGameApplication
 
     public IReadOnlyList<(int Width, int Height)> GetDisplayModes() => DisplayModes;
 
+    public bool Mute { get; set; }
+
+    public FolderPaths Folders { get; set; } = new("D:\\UFO", "D:\\common", "D:\\user", "D:\\user\\xcom1", "D:\\cfg");
+
+    public FolderPaths GetFolders() => Folders;
+
+    public List<string> OpenedFolders { get; } = [];
+
+    public void OpenFolder(string path) => OpenedFolders.Add(path);
+
     public int Shows { get; private set; }
 
     public void ShowCampaign() => Shows++;

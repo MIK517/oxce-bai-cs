@@ -15,6 +15,9 @@ public enum OptionsOutcome
 
     /// <summary>An option needs the content loaded again.</summary>
     Restart,
+
+    /// <summary>The open campaign cannot take a changed option (<see cref="GameOptions.Refused"/>): nothing was applied or saved.</summary>
+    Refused,
 }
 
 /// <summary>
@@ -23,6 +26,9 @@ public enum OptionsOutcome
 /// </summary>
 public sealed class GameOptions
 {
+    /// <summary>The refusal of an option that the open campaign plays with.</summary>
+    public const string CampaignCode = "menu.campaign-options-unsupported (Phase 8 branch 2 S13)";
+
     private static readonly (string Id, string Text)[] DeveloperValues =
     [
         ("debug", "true"), ("language", "en-US"), ("musicVolume", "15"), ("soundVolume", "15"), ("uiVolume", "15"), ("keyFps", "0"),
@@ -47,6 +53,9 @@ public sealed class GameOptions
     // After an OK: the display that was in use before it.
     private UserOptions? _previous;
 
+    // Both sets as they were before the defaults, which a refusal brings back.
+    private (UserOptions Edited, UserOptions Display)? _beforeDefaults;
+
     /// <param name="app">The application the options are applied to.</param>
     /// <param name="load">The options as last saved.</param>
     /// <param name="save">Saves the options; a failure is its own to log.</param>
@@ -63,6 +72,9 @@ public sealed class GameOptions
     /// </summary>
     public bool RestartNeeded { get; set; }
 
+    /// <summary>The options the open campaign could not take at the last OK; empty when it was not refused.</summary>
+    public IReadOnlyList<string> Refused { get; private set; } = [];
+
     /// <summary>The options as the pages show them, with the display the player chose.</summary>
     public UserOptions Draft => Edited().WithFrom(_display, DisplayOptions.Ids);
 
@@ -71,9 +83,11 @@ public sealed class GameOptions
     {
         _edited = _display = _seen = _app.Options;
         _previous = null;
+        _beforeDefaults = null;
+        Refused = [];
     }
 
-    /// <summary>Changes an option of the draft. The mouse capture acts at once, as in the reference.</summary>
+    /// <summary>Changes an option of the draft. The mouse capture acts at once, as in the reference, and the volumes are told to the application.</summary>
     public void Set(string id, string text)
     {
         var edited = Edited();
@@ -83,6 +97,7 @@ public sealed class GameOptions
             return;
         }
         _edited = edited.With(id, text);
+        if (id is "soundVolume" or "musicVolume" or "uiVolume") _app.SetVolumes(_edited);
         if (id != "captureMouse") return;
         _app.CaptureMouse(_edited.GetBool(id));
         _seen = _app.Options;
@@ -114,14 +129,17 @@ public sealed class GameOptions
     /// <param name="developer">With the Ctrl key: the values the reference's developer prefers.</param>
     public void RestoreDefaults(bool developer)
     {
-        Edited();
+        _beforeDefaults = (Edited(), _display);
         _display = UserOptions.Defaults;
         _edited = developer
             ? DeveloperValues.Aggregate(UserOptions.Defaults, static (options, value) => options.With(value.Id, value.Text))
             : UserOptions.Defaults;
     }
 
-    /// <summary><c>OptionsBaseState::btnOkClick</c>: the draft becomes the application's options and is saved.</summary>
+    /// <summary>
+    /// <c>OptionsBaseState::btnOkClick</c>: the draft becomes the application's options and is saved. Over a campaign a change of an option
+    /// it plays with is refused before anything else (ADR 0054): the draft goes on, as it was before the defaults were restored.
+    /// </summary>
     public OptionsOutcome Apply(OptionsOrigin origin)
     {
         var previous = Edited();
@@ -131,8 +149,15 @@ public sealed class GameOptions
         {
             if (applied.GetInt(id) <= 0) applied = applied.With(id, previous.Get(id));
         }
+        Refused = origin == OptionsOrigin.Menu ? [] : ApplicationOptions.CampaignChanges(_app.Options, applied);
+        if (Refused.Count != 0)
+        {
+            if (_beforeDefaults is { } before) (_edited, _display) = before;
+            _beforeDefaults = null;
+            return OptionsOutcome.Refused;
+        }
         Change(applied, origin);
-        (_previous, _edited) = (previous, null);
+        (_previous, _edited, _beforeDefaults) = (previous, null, null);
         if (RestartNeeded && origin == OptionsOrigin.Menu) return OptionsOutcome.Restart;
         return DisplayOptions.NeedConfirmation(previous, applied) ? OptionsOutcome.ConfirmDisplay : OptionsOutcome.Applied;
     }
@@ -145,13 +170,16 @@ public sealed class GameOptions
         Change(_app.Options.WithFrom(previous, DisplayOptions.Ids), origin);
     }
 
-    /// <summary><c>OptionsBaseState::btnCancelClick</c>: the draft is dropped and the saved options count again. The window stays as it is.</summary>
-    public void Cancel()
+    /// <summary><c>OptionsBaseState::btnCancelClick</c>: the draft is dropped and the saved options count again. The window stays as it is, and so
+    /// does what an open campaign plays with, should the file differ: the menus and the campaign keep one language and one set of keys.</summary>
+    public void Cancel(OptionsOrigin origin)
     {
         Edited();
         _edited = null;
         RestartNeeded = false;
-        _app.ApplyOptions(_load().WithFrom(_app.Options, DisplayOptions.Ids));
+        var saved = _load();
+        _app.ApplyOptions(saved.WithFrom(_app.Options,
+            origin == OptionsOrigin.Menu ? DisplayOptions.Ids : DisplayOptions.Ids.Concat(ApplicationOptions.CampaignChanges(_app.Options, saved))));
         _app.CaptureMouse(_app.MouseCaptured);
     }
 

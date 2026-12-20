@@ -126,10 +126,8 @@ public sealed class OptionsVideoState : OptionsBaseState
 
         optionsTitle.SetText(Tr("STR_DISPLAY_OPTIONS").Text);
 
-        SetToggle(Letterbox, "STR_LETTERBOXED", draft.GetBool("keepAspectRatio"));
-        Letterbox.OnMouseClick(_ => Set("keepAspectRatio", Letterbox.IsPressed));
-        SetToggle(LockMouse, "STR_LOCK_MOUSE", draft.GetBool("captureMouse"));
-        LockMouse.OnMouseClick(_ => Set("captureMouse", LockMouse.IsPressed));
+        SetToggle(Letterbox, "STR_LETTERBOXED", "keepAspectRatio");
+        SetToggle(LockMouse, "STR_LOCK_MOUSE", "captureMouse");
         SetToggle(RootWindowedMode, "STR_FIXED_WINDOW_POSITION", draft.GetBool("rootWindowedMode"));
         RootWindowedMode.OnMouseClick(_ =>
         {
@@ -178,21 +176,6 @@ public sealed class OptionsVideoState : OptionsBaseState
                 Set(id, ModUserOptions.ReadInteger(edit.Content));
                 FindMode(Application.Options.Draft);
             });
-        }
-
-        void SetToggle(ToggleTextButton button, string text, bool pressed)
-        {
-            button.SetText(Tr(text).Text);
-            button.SetPressed(pressed);
-            AddTooltip(button, text + "_DESC");
-        }
-
-        void SetList(ComboBox list, IReadOnlyList<string> options, int selected, Action<int> choose, string tooltip)
-        {
-            list.SetOptions(options, translate: false);
-            if (selected >= 0) list.SetSelected(selected);
-            list.OnChange(_ => choose(list.Selected));
-            AddTooltip(list, tooltip);
         }
 
         void SetScales(ComboBox list, string id, string tooltip)
@@ -256,10 +239,6 @@ public sealed class OptionsVideoState : OptionsBaseState
             start = separator;
         }
     });
-
-    private void Set(string id, bool value) => Application.Options.Set(id, value ? "true" : "false");
-
-    private void Set(string id, int value) => Application.Options.Set(id, value.ToString(CultureInfo.InvariantCulture));
 
     // The first mode, from the largest, that is not larger than the size chosen.
     private void FindMode(UserOptions options)
