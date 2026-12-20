@@ -99,7 +99,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
         {
             if (Open(_steps[_index])) return;
         }
-        if (_report.Save is { } kind) Context.SaveRequested?.Invoke(kind);
+        if (_report.Save is { } kind) Context.SaveRequested?.Invoke(kind, false);
         ExitRequested = true;
     }
 

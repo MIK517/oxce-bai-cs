@@ -95,7 +95,6 @@ public sealed class PrivateGeoscapeScenarioTests
             Assert.Equal("Campaign saved.", client.Status);
             var before = campaign.Capture();
             Key(client, 0x40000042);
-            Key(client, 13);
             Assert.Equal("Campaign loaded.", client.Status);
             Assert.Equivalent(before, campaign.Capture(), strict: true);
         }

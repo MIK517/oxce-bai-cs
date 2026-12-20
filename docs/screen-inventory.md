@@ -8,12 +8,12 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 16, not ported 10, not started 179.
+States: 205; ported 19, not ported 10, not started 176.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
-| 2 `claude/menus-saves-options` | 27 | 10 | 0 | 17 |
+| 2 `claude/menus-saves-options` | 27 | 13 | 0 | 14 |
 | 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
@@ -36,7 +36,7 @@ States: 205; ported 16, not ported 10, not started 179.
 | `ListGamesState` | 2 | ported: `ListGamesState`, tested by `ListLoadStateTests` |
 | `ListLoadOriginalState` | 13 | not started |
 | `ListLoadState` | 2 | ported: `ListLoadState`, tested by `ListLoadStateTests` |
-| `ListSaveState` | 2 | not started |
+| `ListSaveState` | 2 | ported: `ListSaveState`, tested by `ListSaveStateTests` |
 | `LoadGameState` | 2 | ported: `LoadGameState`, tested by `LoadGameStateTests` |
 | `MainMenuState` | 2 | ported: `MainMenuState`, tested by `MainMenuStateTests` |
 | `ModConfirmExtendedState` | 2 | not started |
@@ -55,8 +55,8 @@ States: 205; ported 16, not ported 10, not started 179.
 | `OptionsGeoscapeState` | 2 | not started |
 | `OptionsNoAudioState` | 2 | not started |
 | `OptionsVideoState` | 2 | not started |
-| `PauseState` | 2 | not started |
-| `SaveGameState` | 2 | not started |
+| `PauseState` | 2 | ported: `PauseState`, tested by `PauseStateTests` |
+| `SaveGameState` | 2 | ported: `SaveGameState`, tested by `SaveGameStateTests` |
 | `SetWindowedRootState` | 2 | not started |
 | `SlideshowState` | 11 | not started |
 | `StartState` | 2 | ported: `StartState`, tested by `StartStateTests` |

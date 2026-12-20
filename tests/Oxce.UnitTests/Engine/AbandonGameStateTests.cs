@@ -76,16 +76,29 @@ public sealed class AbandonGameStateTests
     }
 
     [Fact]
-    public void AnIronmanCampaignIsNotLeftWithoutItsSave()
+    public void AnIronmanCampaignIsLeftOnlyAfterItsSave()
     {
         _application.Ironman = true;
-        var state = Open(OptionsOrigin.Geoscape);
+        _application.SaveFailure = "DISK FULL";
+        var state = Open(OptionsOrigin.Battlescape);
         _harness.Click(state.Yes);
-        ErrorMessageStateTests.OpenWindow(_harness);
-        Assert.Equal("Not available yet: " + AbandonGameState.IronmanCode, Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
+        Assert.IsType<SaveGameState>(_harness.Top);
         Assert.Equal(0, _application.Closes);
+        _harness.Advance(10, 12);
+        // The battle's own menu also saves with the geoscape's colours, as in the reference.
+        Assert.Equal(34, Assert.IsType<ErrorMessageState>(_harness.Top).Window.Color);
+        Assert.Equal((0, new SaveRequest(SaveKind.IronmanEnd)), (_application.Closes, Assert.Single(_application.Saved)));
+        ErrorMessageStateTests.OpenWindow(_harness);
         _harness.Key("keyOk");
         Assert.Same(state, _harness.Top);
+
+        _application.SaveFailure = null;
+        _harness.App.Display.BaseWidth = 400;
+        _harness.App.Display.ResetDisplay();
+        _harness.Click(state.Yes);
+        _harness.Advance(10, 12);
+        Assert.IsType<MainMenuState>(Assert.Single(_harness.Compositor.States));
+        Assert.Equal((1, 320), (_application.Closes, _harness.Context.BaseWidth));
     }
 
     private AbandonGameState Open(OptionsOrigin origin)

@@ -91,17 +91,17 @@ public sealed class NewGameStateTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
-    public void IronmanIsRefusedByNameAndStaysOff(byte button)
+    [InlineData(1, 1)]
+    [InlineData(3, 1)]
+    [InlineData(1, 2)]
+    [InlineData(1, 0)]
+    public void TheCampaignIsIronmanWhenItsButtonIsDown(byte button, int clicks)
     {
         var state = Open();
-        _harness.Click(state.Ironman.X + 5, state.Ironman.Y + 5, button);
-        ErrorMessageStateTests.OpenWindow(_harness);
-        Assert.Equal("Not available yet: " + NewGameState.IronmanCode, Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
-        Assert.False(state.Ironman.IsPressed);
-        _harness.Key("keyOk");
-        Assert.Same(state, _harness.Top);
+        for (var click = 0; click < clicks; click++) _harness.Click(state.Ironman.X + 5, state.Ironman.Y + 5, button);
+        Assert.Equal(clicks == 1, state.Ironman.IsPressed);
+        _harness.Click(state.Ok);
+        Assert.Equal(clicks == 1, _application.StartedIronman);
     }
 
     [Fact]

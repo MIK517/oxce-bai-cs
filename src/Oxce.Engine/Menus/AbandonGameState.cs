@@ -12,12 +12,10 @@ public enum OptionsOrigin
 
 /// <summary>
 /// <c>AbandonGameState</c>: asks before the campaign is left for the main menu. The battle's ambient sound, which Yes stops, is
-/// the audio branch's; an ironman campaign, which Yes saves, opens a message with its refusal until then.
+/// the audio branch's. An ironman campaign is saved first.
 /// </summary>
 public sealed class AbandonGameState : ScreenState
 {
-    public const string IronmanCode = "menu.ironman-end-unsupported (Phase 8 branch 2 S8, SaveGameState)";
-
     private const string Category = "geoscape";
 
     private readonly IGameApplication _application;
@@ -76,7 +74,7 @@ public sealed class AbandonGameState : ScreenState
     {
         if (_application.Ironman)
         {
-            Context.Screens!.Push(ErrorMessageState.ForUnsupported(this, IronmanCode));
+            Context.Screens!.Push(new SaveGameState(Context, _application, OptionsOrigin.Geoscape, new SaveRequest(SaveKind.IronmanEnd), Palette));
             return;
         }
         var display = Context.Display ?? throw new InvalidOperationException("Leaving a campaign needs the application's display.");

@@ -8,6 +8,7 @@ using Oxce.Engine.Widgets;
 using Oxce.Extensions;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Files;
@@ -58,6 +59,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     /// <summary>Game::_save: the open campaign; null in the menus.</summary>
     public GameSession? Session { get; private set; }
 
+    public string Program => GameVersion.Title;
+
     /// <summary>The saves of the active master; null before the first load is done and while a restart loads.</summary>
     public SaveCatalogue? Saves { get; private set; }
 
@@ -107,15 +110,15 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     private GameContent Loaded => Content ?? throw new InvalidOperationException("A campaign needs the loaded content.");
 
-    public string? StartCampaign(CampaignDifficulty difficulty)
+    public string? StartCampaign(CampaignDifficulty difficulty, bool ironman)
     {
         CloseCampaign();
         // The campaign plays with the options as they are now.
         Content = Loaded with { Options = App.Options };
         try
         {
-            var campaign = GameSession.CreateCampaign(Content, "", _seed(), difficulty);
-            Session = GameSession.Open(Content, _extensions!, _start.Log, campaign, save: null, Leave);
+            var campaign = GameSession.CreateCampaign(Content, "", _seed(), difficulty, ironman);
+            Session = GameSession.Open(Content, _extensions!, _start.Log, campaign, save: null, Menus);
             Session.Show(App);
             return null;
         }
@@ -150,8 +153,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
                 return new LoadFailure(EndedCode, Unsupported: true);
             }
 
-            // Without a slot until S8: the file that was read is never written, whatever folder it is in.
-            session = GameSession.Open(content, _extensions!, _start.Log, loaded.Campaign, save: null, Leave, loaded.Source);
+            session = GameSession.Open(content, _extensions!, _start.Log, loaded.Campaign, save: null, Menus, loaded.Source,
+                fileName ?? Saves!.NameInFolder(_start.Arguments.LoadThisSave));
         }
 #pragma warning disable CA1031 // A save is the player's file: whatever is wrong with it is told, and the campaign that was open goes on.
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -167,7 +170,55 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         return null;
     }
 
-    private void Leave() => App.Compositor.Push(new AbandonGameState(App.Context, this, OptionsOrigin.Geoscape));
+    public string? SaveCampaign(SaveRequest request)
+    {
+        var session = Session ?? throw new InvalidOperationException("There is no campaign to save.");
+        try
+        {
+            session.Save(request, App.Context.Language!.GetString("STR_INSTA_SAVE").Text);
+            return null;
+        }
+#pragma warning disable CA1031 // SaveGameState::think shows every failure and the game goes on.
+        catch (Exception error) when (error is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            _start.Log.Write(LogLevel.Error, $"The campaign could not be saved: {error}");
+            return error.Message;
+        }
+    }
+
+    private SessionMenus Menus => new(Saves!, OpenMenu, RequestSave,
+        () => App.Compositor.Push(new ListSaveState(App.Context, this, OptionsOrigin.Geoscape)));
+
+    // GeoscapeState::handle and BattlescapeState::handle; an ironman campaign has no quick saves.
+    private void OpenMenu(CampaignMenu menu, BattleMenuState? battle)
+    {
+        var origin = battle is null ? OptionsOrigin.Geoscape : OptionsOrigin.Battlescape;
+        if (menu == CampaignMenu.Pause) App.Compositor.Push(new PauseState(App.Context, this, battle));
+        else if (Ironman) return;
+        else if (menu == CampaignMenu.QuickLoad)
+            App.Compositor.Push(new LoadGameState(App.Context, this, origin, Saves!.QuickSave, App.Compositor.Top!.Palette));
+        else PushSave(origin, new SaveRequest(menu == CampaignMenu.QuickSave ? SaveKind.Quick : SaveKind.Instant));
+    }
+
+    private void RequestSave(CampaignSaveRequested request, bool inBattle)
+    {
+        var kind = request.Kind switch
+        {
+            CampaignSaveKind.Ironman => SaveKind.Ironman,
+            CampaignSaveKind.Autosave => SaveKind.AutoGeoscape,
+            // BattlescapeState::init.
+            _ when Ironman => SaveKind.Ironman,
+            _ => SaveKind.AutoBattlescape,
+        };
+        if (kind == SaveKind.AutoBattlescape && !Session!.Campaign.Options.Autosave) return;
+        // An autosave that waited behind the window that ended the campaign: the reference leaves for the cutscene and never opens it.
+        if (!Ironman && Session!.Campaign.Ending != 0) return;
+        PushSave(inBattle ? OptionsOrigin.Battlescape : OptionsOrigin.Geoscape, new SaveRequest(kind) { Day = request.Day });
+    }
+
+    private void PushSave(OptionsOrigin origin, SaveRequest request) =>
+        App.Compositor.Push(new SaveGameState(App.Context, this, origin, request, App.Compositor.Top!.Palette));
 
     public void CloseCampaign()
     {
@@ -448,7 +499,7 @@ internal static class GameCommand
         {
             if (game.App.Compositor is not { Initialized: true, Top: { } top }) return false;
             if (top is StartState { Failed: true } or ErrorMessageState) return failed = true;
-            if (top is StartState or GoToMainMenuState or LoadGameState) return false;
+            if (top is StartState or GoToMainMenuState or LoadGameState or SaveGameState) return false;
             // A second in each screen, which its window needs to open.
             var now = SdlScreenHost.Ticks();
             since ??= now;

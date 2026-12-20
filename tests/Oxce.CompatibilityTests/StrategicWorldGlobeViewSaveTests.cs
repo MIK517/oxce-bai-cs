@@ -86,7 +86,6 @@ public sealed class StrategicWorldGlobeViewSaveTests
         Assert.NotNull(client.Selected);
         client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, 0x4000004F, InputKeyModifiers.None));
         Key(client, 0x40000042);
-        Key(client, 13);
         Assert.Equal(1, loads);
         Assert.Null(client.Selected);
         var centre = client.View.CenterLongitude;

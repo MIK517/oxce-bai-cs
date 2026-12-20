@@ -52,8 +52,9 @@ public sealed class BattleAfterScreenTests
         var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? (static id => id))
         {
             Layer = ScreenHarness.BattleLayer(),
-            SaveRequested = kind =>
+            SaveRequested = (kind, inBattle) =>
             {
+                Assert.False(inBattle);
                 saves.Add(kind);
                 refusals.Add(arena.Campaign.QuerySaveRefusal());
             },

@@ -1,4 +1,5 @@
 using Oxce.Core.Options;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Savegames.Oxce;
 using Xunit;
@@ -34,15 +35,16 @@ public sealed class OxceSaveFilesTests
 
     [Theory]
     [InlineData(CampaignSaveKind.Ironman, false, false, "save.sav")]
+    [InlineData(CampaignSaveKind.Autosave, true, false, "_1_autogeo_.asav", 4)]
     [InlineData(CampaignSaveKind.Autosave, true, false, "_autogeo_.asav")]
     [InlineData(CampaignSaveKind.BattleTurnOne, true, true, "save.sav")]
     [InlineData(CampaignSaveKind.BattleTurnOne, true, false, "save.sav")]
     [InlineData(CampaignSaveKind.BattleTurnOne, false, true, "_2_autobattle_.asav")]
     [InlineData(CampaignSaveKind.BattleTurnOne, false, false, null)]
-    public void ARequestedSaveHasItsFile(CampaignSaveKind kind, bool ironman, bool autosave, string? file)
+    public void ARequestedSaveHasItsFile(CampaignSaveKind kind, bool ironman, bool autosave, string? file, int day = 0)
     {
         var options = UserOptions.Defaults.With("autosaveSlots", "3").With("oxceGeoAutosaveFrequency", "1").With("oxceGeoAutosaveSlots", "3");
-        Assert.Equal(file, OxceSaveFiles.ForRequest(kind, ironman, autosave, "save.sav", options, 10));
+        Assert.Equal(file, OxceSaveFiles.ForRequest(new CampaignSaveRequested(kind, Day: day), ironman, autosave, "save.sav", options, 10));
     }
 
     [Fact]

@@ -292,9 +292,24 @@ internal sealed class MenuApplication : IGameApplication
 
     public int Closes { get; private set; }
 
-    public string? StartCampaign(CampaignDifficulty difficulty)
+    public string Program => View.Program;
+
+    public List<SaveRequest> Saved { get; } = [];
+
+    public string? SaveFailure { get; set; }
+
+    public string? SaveCampaign(SaveRequest request)
+    {
+        Saved.Add(request);
+        return SaveFailure;
+    }
+
+    public bool? StartedIronman { get; private set; }
+
+    public string? StartCampaign(CampaignDifficulty difficulty, bool ironman)
     {
         Started.Add(difficulty);
+        StartedIronman = ironman;
         return StartFailure;
     }
 
@@ -331,6 +346,4 @@ internal sealed class MenuSaves : ISaveCatalogue
         Deleted.Add(fileName);
         return !DeleteFails && Entries.RemoveAll(entry => entry.FileName == fileName) != 0;
     }
-
-    public string TakeFile(string name, string? replaced) => throw new InvalidOperationException("No menu of this slice saves.");
 }

@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 20 | - |
-| [Oxce.Engine](#oxceengine) | 93 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 96 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 454 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 162 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 165 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -74,11 +74,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GameCommandLine` (internal class) [GameCommandLine.cs](../src/Oxce.App/GameCommandLine.cs) - The reference's command line (`Options.cpp:711-854`); the port's own commands are `Program`'s.
 - `GameContent` (internal record) [GameContent.cs](../src/Oxce.App/GameContent.cs) - The loaded game without a campaign: what stays while campaigns are opened and closed, until a restart loads other mods.
 - `GameLog` (internal class) [GameLog.cs](../src/Oxce.App/GameLog.cs) - `openxcom.log` (`Logger.h`, `CrossPlatform::log`): the logging provider of the app (ADR 0009, ADR 0054).
+- `SessionMenus` (internal record) [GameSession.cs](../src/Oxce.App/GameSession.cs) - What a campaign opened from the menus is given for saving.
 - `GameSession` (internal class) [GameSession.cs](../src/Oxce.App/GameSession.cs) - The open campaign (the reference's `Game::_save`): the campaign, the host session with the local player's handle, the extensions attached...
 - `GameStart` (internal class) [GameStart.cs](../src/Oxce.App/GameStart.cs) - The game's start up to its first screen (`Options::init`, `Options.cpp:883-933`): the folders, the options with the command line's values...
 - `GameVersion` (internal class) [GameVersion.cs](../src/Oxce.App/GameVersion.cs) - The port's version and the reference engine's whose mods it loads (`version.h`).
 - `SaveCatalogue` (internal class) [SaveCatalogue.cs](../src/Oxce.App/SaveCatalogue.cs) - The save files of one master (ADR 0054), the only place in the app that touches them: the list for the menus, the files' names, and the r...
-- `SaveSlot` (internal record) [SaveCatalogue.cs](../src/Oxce.App/SaveCatalogue.cs) - The file of an open campaign, which its saves replace.
+- `SaveSlot` (internal record) [SaveCatalogue.cs](../src/Oxce.App/SaveCatalogue.cs) - The file of a developer command's campaign, which its saves replace.
 
 ## Oxce.Core
 
@@ -149,7 +150,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 93 files.
+`src/Oxce.Engine` - 96 files.
 
 ### `Oxce.Engine`
 
@@ -273,6 +274,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MainMenuView` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - What the main menu shows of the loaded game.
 - `LoadRequest` (enum) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - What the command line asks the main menu to load.
 - `LoadFailure` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - Why a save was not loaded.
+- `SaveKind` (enum) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The kind of a save, which gives its file and the campaign's name (`SaveType`).
+- `SaveRequest` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - A save the application is to write.
 - `IGameApplication` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The application itself as the menu screens ask it (ADR 0054); the app implements it.
 - `GameLoadPhase` (enum) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - StartState's `LoadingPhase`.
 - `IGameLoad` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The load of the game's content on a worker, as the start screen follows it.
@@ -282,10 +285,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SaveList` (class) [ISaveCatalogue.cs](../src/Oxce.Engine/Menus/ISaveCatalogue.cs) - The order of the lists of saves (`ListGamesState::sortList`).
 - `ListGamesState` (class) [ListGamesState.cs](../src/Oxce.Engine/Menus/ListGamesState.cs) - `ListGamesState`: the saves in a list sorted by the player's `saveOrder`, the details of the one under the pointer, and the right click t...
 - `ListLoadState` (class) [ListLoadState.cs](../src/Oxce.Engine/Menus/ListLoadState.cs) - `ListLoadState`: the saves to load.
+- `ListSaveState` (class) [ListSaveState.cs](../src/Oxce.Engine/Menus/ListSaveState.cs) - `ListSaveState`: the player's saves, one of which a new save replaces, under a row for a new one.
 - `LoadGameState` (class) [LoadGameState.cs](../src/Oxce.Engine/Menus/LoadGameState.cs) - `LoadGameState`: "loading" over the screen that opened it, in that screen's palette, for the ten passes that show it; then the applicatio...
 - `GoToMainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `GoToMainMenuState`: takes the geoscape's base resolution and opens the main menu in its place.
 - `MainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `MainMenuState`.
 - `NewGameState` (class) [NewGameState.cs](../src/Oxce.Engine/Menus/NewGameState.cs) - `NewGameState`: the difficulty of a new campaign.
+- `CampaignMenu` (enum) [PauseState.cs](../src/Oxce.Engine/Menus/PauseState.cs) - What a key of the geoscape or the battlescape asks the application's menus for.
+- `BattleMenuState` (record) [PauseState.cs](../src/Oxce.Engine/Menus/PauseState.cs) - What the menus need of the battle they are opened over.
+- `PauseState` (class) [PauseState.cs](../src/Oxce.Engine/Menus/PauseState.cs) - `PauseState`: load, save, abandon and options over the game.
+- `SaveGameState` (class) [SaveGameState.cs](../src/Oxce.Engine/Menus/SaveGameState.cs) - `SaveGameState`: "saving" over the screen that opened it, in that screen's palette, for the ten passes that show it; then the application...
 - `StartScreenText` (record) [StartState.cs](../src/Oxce.Engine/Menus/StartState.cs) - What the start screen prints, which the app knows.
 - `StartState` (class) [StartState.cs](../src/Oxce.Engine/Menus/StartState.cs) - `StartState`: the terminal shown while a worker loads the content, with a font and two colours of its own, since nothing is loaded yet (A...
 
@@ -610,7 +618,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MonthlyReportAcknowledged` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs)
 - `SoldiersCommended` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - CommendationState: the soldiers medalled for this month's service, with what each was given.
 - `PsiTrainingReminder` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - PsiTrainingState: a base has a psi lab and soldiers train only at the month boundary.
-- `CampaignSaveRequested` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - SaveGameState after the monthly report: an ironman save, or an autosave when the option is on.
+- `CampaignSaveRequested` (record) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs) - A `SaveGameState` the campaign or the battle opens: an ironman campaign's save, or an autosave when the option is on.
 - `ICampaignMonthlyReportQuery` (interface) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs)
 - `CampaignState` (class) [CampaignMonthly.cs](../src/Oxce.Gameplay/Campaigns/CampaignMonthly.cs)
 - `SetSoldierTraining` (record) [CampaignPersonnel.cs](../src/Oxce.Gameplay/Campaigns/CampaignPersonnel.cs)
@@ -2143,7 +2151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 162 files.
+`tests/Oxce.UnitTests` - 165 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2163,7 +2171,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>161 test classes</summary>
+<details><summary>164 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2197,12 +2205,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `LayerScreenClientTests` ([LayerScreenClientTests.cs](../tests/Oxce.UnitTests/Engine/LayerScreenClientTests.cs))
 - `LegacyLoopStateTests` ([LegacyLoopStateTests.cs](../tests/Oxce.UnitTests/Engine/LegacyLoopStateTests.cs))
 - `ListLoadStateTests` ([ListLoadStateTests.cs](../tests/Oxce.UnitTests/Engine/ListLoadStateTests.cs))
+- `ListSaveStateTests` ([ListSaveStateTests.cs](../tests/Oxce.UnitTests/Engine/ListSaveStateTests.cs))
 - `LoadGameStateTests` ([LoadGameStateTests.cs](../tests/Oxce.UnitTests/Engine/LoadGameStateTests.cs))
 - `MainMenuStateTests` ([MainMenuStateTests.cs](../tests/Oxce.UnitTests/Engine/MainMenuStateTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
 - `NewGameStateTests` ([NewGameStateTests.cs](../tests/Oxce.UnitTests/Engine/NewGameStateTests.cs))
+- `PauseStateTests` ([PauseStateTests.cs](../tests/Oxce.UnitTests/Engine/PauseStateTests.cs))
 - `PortStringsTests` ([PortStringsTests.cs](../tests/Oxce.UnitTests/Engine/PortStringsTests.cs))
 - `PresentationRevisionGateTests` ([PresentationRevisionGateTests.cs](../tests/Oxce.UnitTests/Engine/PresentationRevisionGateTests.cs))
+- `SaveGameStateTests` ([SaveGameStateTests.cs](../tests/Oxce.UnitTests/Engine/SaveGameStateTests.cs))
 - `SaveListTests` ([SaveListTests.cs](../tests/Oxce.UnitTests/Engine/SaveListTests.cs))
 - `ScreenAppTests` ([ScreenAppTests.cs](../tests/Oxce.UnitTests/Engine/ScreenAppTests.cs))
 - `ScreenCompositorTests` ([ScreenCompositorTests.cs](../tests/Oxce.UnitTests/Engine/ScreenCompositorTests.cs))

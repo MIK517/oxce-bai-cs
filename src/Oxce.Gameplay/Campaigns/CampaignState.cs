@@ -97,6 +97,17 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     }
 
     public CampaignIdentity Identity { get; private set; }
+
+    /// <summary>
+    /// <c>SavedGame::setName</c>: the host names the campaign as the save it is about to write. It is no command: the name is the
+    /// save's, and no rule reads it.
+    /// </summary>
+    public void Rename(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        lock (_transactionGate) Identity = Identity with { Name = name };
+    }
+
     public CampaignOptions Options { get; internal init; } = new();
 
     /// <summary>SavedGame::_debug: every research counts as done for what a battle asks (<c>isResearched</c>).</summary>
@@ -734,7 +745,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         TestCapabilities.Value = _testCapabilities;
         try
         {
-            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles);
+            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles, UserOptions);
             _handlers.CopyTransientTo(shadow._handlers);
             return shadow;
         }

@@ -125,6 +125,18 @@ interfaces:
         color: 53
       - id: confirmDelete
         color: 54
+  - type: pauseMenu
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 1
+      - id: window
+        color: 56
+      - id: button
+        color: 57
+        color2: 58
+      - id: text
+        color: 59
   - type: errorMessages
     elements:
       - id: geoscapeColor

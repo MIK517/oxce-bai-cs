@@ -1,12 +1,15 @@
+using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
+using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Extensions;
 using Oxce.Formats.Yaml;
+using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
@@ -166,8 +169,8 @@ public sealed class GameApplicationTests : IDisposable
         Place(game);
         Cycle(Key(27));
         Settle();
-        var abandon = Assert.IsType<AbandonGameState>(game.App.Compositor.Top);
-        Assert.Equal((2, 20), (game.App.Compositor.States.Count, abandon.Window.X));
+        var pause = Assert.IsType<PauseState>(game.App.Compositor.Top);
+        Assert.Equal((2, 20, GameVersion.Title), (game.App.Compositor.States.Count, pause.Window.X, pause.Version.Content));
         var time = first.QueryOverview().Time;
         Settle();
         Assert.Equal(time, first.QueryOverview().Time);
@@ -178,6 +181,9 @@ public sealed class GameApplicationTests : IDisposable
         Assert.NotEqual(time, first.QueryOverview().Time);
         Cycle(Key(27));
         Settle();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Abandon);
+        Settle();
+        Assert.IsType<AbandonGameState>(game.App.Compositor.Top);
         var (content, left, host) = (game.Content, game.Session, game.Session.Host);
         Cycle(Key(13));
         Cycle();
@@ -187,7 +193,7 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Null(game.App.HostStep);
         Assert.Same(content, game.Content);
 
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Veteran));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Veteran, ironman: false));
         Assert.NotSame(host, game.Session!.Host);
         Assert.NotEqual(first.Identity.Id, game.Session.Campaign.Identity.Id);
         Assert.Empty(seeds);
@@ -204,10 +210,10 @@ public sealed class GameApplicationTests : IDisposable
         InstallCampaign();
         var game = Open();
         RunToMenu();
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         var session = game.Session!;
         var first = session.Campaign.Capture().RandomState;
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         Assert.NotEqual(first, game.Session!.Campaign.Capture().RandomState);
         AssertClosed(session);
         // After a crash the application is only disposed.
@@ -224,36 +230,433 @@ public sealed class GameApplicationTests : IDisposable
         RunToMenu();
         var changed = !game.App.Options.GetBool("canTransferCraftsWhileAirborne");
         game.App.ApplyOptions(game.App.Options.With("canTransferCraftsWhileAirborne", changed ? "true" : "false"));
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         var campaign = game.Session!.Campaign;
         Assert.Equal(CampaignOptions.FromUserOptions(game.App.Options), campaign.Capture().Options);
         Assert.Equal(changed, campaign.UserOptions!.GetBool("canTransferCraftsWhileAirborne"));
     }
 
     [Fact]
-    public void AnIronmanCampaignIsNotLeftFromTheGeoscape()
+    public void AnIronmanCampaignIsNamedByItsFirstSaveAndLeftWithItsLast()
+    {
+        InstallCampaign();
+        var game = Open();
+        var menu = RunToMenu();
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(User, "xcom1")).FullName, "Mine.sav"), "another");
+        Settle();
+        Click(menu.NewGame);
+        Settle();
+        var choice = Assert.IsType<NewGameState>(game.App.Compositor.Top);
+        Click(choice.Ironman);
+        Click(choice.Ok);
+        Settle();
+        Assert.True(game.Ironman);
+        // Not before the first base has its site and name.
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Place(game);
+        var campaign = game.Session!.Campaign;
+        var time = campaign.QueryOverview().Time;
+        Settle();
+        var list = Assert.IsType<ListSaveState>(game.App.Compositor.Top);
+        Assert.Equal((2, time), (game.App.Compositor.States.Count, campaign.QueryOverview().Time));
+        Cycle(Key(27));
+        Assert.Same(list, game.App.Compositor.Top);
+        ClickAt(60, list.List.GetRowY(0) + 2);
+        Cycle(GameInputEvent.TextEntry(0, 1, "Mine"));
+        Cycle(Key(13));
+        Settle();
+        // Another file of the name stays, and the game goes on.
+        Assert.Equal(["Mine.sav", "Mine_.sav"], SaveFiles());
+        Assert.Equal("Mine", campaign.Identity.Name);
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.NotEqual(time, campaign.QueryOverview().Time);
+
+        // An ironman campaign has no quick saves.
+        foreach (var key in new uint[] { 0x4000003E, 0x4000003F, 0x40000042 }) Cycle(Key(key));
+        Assert.Single(game.App.Compositor.States);
+        Cycle(Key(27));
+        Settle();
+        var pause = Assert.IsType<PauseState>(game.App.Compositor.Top);
+        Assert.Equal((false, false), (pause.Load.Visible, pause.Save.Visible));
+        Click(pause.Abandon);
+        Settle();
+        var left = campaign.QueryOverview().Time;
+        Cycle(Key(13));
+        Assert.IsType<SaveGameState>(game.App.Compositor.Top);
+        Settle();
+        Assert.IsType<MainMenuState>(Assert.Single(game.App.Compositor.States));
+        Assert.Null(game.Session);
+        Assert.Equal(["Mine.sav", "Mine_.sav"], SaveFiles());
+        Assert.Equal("another", File.ReadAllText(Path.Combine(User, "xcom1", "Mine.sav")));
+
+        // The loaded campaign keeps its file.
+        Assert.Null(game.LoadCampaign("Mine_.sav"));
+        Assert.Equal((true, "Mine", left), (game.Ironman, game.Session!.Campaign.Identity.Name, game.Session.Campaign.QueryOverview().Time));
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Ironman)));
+        Assert.Equal(["Mine.sav", "Mine_.sav"], SaveFiles());
+    }
+
+    [Fact]
+    public void ACampaignIsSavedFromThePauseMenuAndByTheKeysAndNamedByEachSave()
     {
         InstallCampaign();
         var game = Open();
         RunToMenu();
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
-        Assert.False(game.Ironman);
-        // No menu opens one before S8.
-        var snapshot = game.Session!.Campaign.Capture();
-        game.CloseCampaign();
-        var campaign = CampaignState.Restore(snapshot with { Identity = snapshot.Identity with { Ironman = true } }, game.Content!.Content, new SplitMix64RandomSource(1));
-        using var extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "none"), new DiagnosticCollector(), cancellationToken: TestContext.Current.CancellationToken);
-        var session = GameSession.Open(game.Content, extensions, _log, campaign, save: null);
-        typeof(GameApplication).GetProperty(nameof(GameApplication.Session))!.SetValue(game, session);
-        session.Show(game.App);
-        Assert.True(game.Ironman);
-        game.App.Compositor.Push(new AbandonGameState(game.App.Context, game, OptionsOrigin.Geoscape));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        Place(game);
+        Settle();
+        // A campaign that is not ironman is not asked for its name.
+        Assert.Single(game.App.Compositor.States);
+        var campaign = game.Session!.Campaign;
+        // A quick load without a quick save.
+        Cycle(Key(0x40000042));
+        Settle();
+        Assert.Same(campaign, game.Session.Campaign);
+
+        Cycle(Key(27));
+        Settle();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Save);
+        Settle();
+        var list = Assert.IsType<ListSaveState>(game.App.Compositor.Top);
+        ClickAt(60, list.List.GetRowY(0) + 2);
+        // A key comes before its text, as the window sends them.
+        Cycle(Key('a'), GameInputEvent.TextEntry(0, 1, "a:b"));
+        Click(list.Save);
+        Settle();
+        // The list and the pause are gone.
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal((["a_b.sav"], "a:b"), (SaveFiles(), campaign.Identity.Name), Compare);
+
+        Cycle(Key(0x4000003E)); // F5
+        var saved = campaign.QueryOverview().Time;
+        Settle();
+        Assert.Equal((["_quick_.asav", "a_b.sav"], "_quick_.asav"), (SaveFiles(), campaign.Identity.Name), Compare);
+        Assert.Equal("a:b", game.Saves!.List(automatic: false)[0].DisplayName);
+        Cycle(Key(0x4000003F)); // F6
+        Settle();
+        Assert.Contains(SaveFiles(), static file => file.StartsWith("Instasave_2", StringComparison.Ordinal) && file.EndsWith(".sav", StringComparison.Ordinal));
+        Assert.Equal(game.App.Context.Language!.GetString("STR_INSTA_SAVE").Text, campaign.Identity.Name);
+
+        Cycle(Key(0x40000042)); // F9, without a question
+        Assert.IsType<LoadGameState>(game.App.Compositor.Top);
+        RunUntil(static top => top is LegacyLoopState);
+        Assert.NotSame(campaign, game.Session!.Campaign);
+        Assert.Equal((saved, "_quick_.asav"), (game.Session.Campaign.QueryOverview().Time, game.Session.Campaign.Identity.Name));
+
+        static bool Compare((string[] Files, string Name) left, (string[] Files, string Name) right) => left.Files.SequenceEqual(right.Files) && left.Name == right.Name;
+    }
+
+    [Theory]
+    [InlineData("", "a")]
+    [InlineData("b", "ab")]
+    public void ASaveOverARowOfTheListReplacesThatSavesFile(string typed, string name)
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "other.sav", "Other");
+        var path = WriteSave(game, "a.sav", "a");
+        var (bytes, other) = (File.ReadAllBytes(path), File.ReadAllBytes(Path.Combine(User, "xcom1", "other.sav")));
+        Assert.Null(game.LoadCampaign("other.sav"));
+        Settle();
+        Cycle(Key(27));
+        Settle();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Save);
+        Settle();
+        var list = Assert.IsType<ListSaveState>(game.App.Compositor.Top);
+        var row = game.Saves!.List(automatic: false).ToList().FindIndex(static save => save.FileName == "a.sav");
+        ClickAt(60, list.List.GetRowY(row + 1) + 2);
+        if (typed.Length != 0) Cycle(Key(typed[0]), GameInputEvent.TextEntry(0, 1, typed));
+        Click(list.Save);
+        Settle();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal([name + ".sav", "other.sav"], SaveFiles());
+        Assert.Equal(name, game.Session!.Campaign.Identity.Name);
+        Assert.NotEqual(bytes, File.ReadAllBytes(Path.Combine(User, "xcom1", name + ".sav")));
+        Assert.Equal(other, File.ReadAllBytes(Path.Combine(User, "xcom1", "other.sav")));
+    }
+
+    [Theory]
+    // The 10th and the 20th, or every so many days passed; the slot is the day's.
+    [InlineData(false, true, "0", "3", 9, "_autogeo_.asav")]
+    [InlineData(false, true, "0", "3", 10, null)]
+    [InlineData(false, true, "5", "3", 14, "_0_autogeo_.asav")]
+    [InlineData(false, true, "5", "2", 14, "_1_autogeo_.asav")]
+    [InlineData(false, false, "5", "2", 14, null)]
+    [InlineData(true, false, "5", "2", 14, "a.sav")]
+    [InlineData(true, true, "5", "2", 14, "a.sav")]
+    public void TheDailySaveTakesItsFile(bool ironman, bool autosave, string frequency, string slots, int day, string? file)
+    {
+        InstallCampaign();
+        var game = Open("-oxceGeoAutosaveFrequency", frequency, "-oxceGeoAutosaveSlots", slots);
+        RunToMenu();
+        var path = WriteSave(game, "a.sav", "Alpha", snapshot => snapshot with
+        {
+            Time = new CampaignTime(1, day, 1, 1999, 23, 59, 55),
+            // A campaign whose calendar has begun.
+            MonthsPassed = 0,
+            DaysPassed = day,
+            Identity = snapshot.Identity with { Ironman = ironman },
+            Options = snapshot.Options with { Autosave = autosave },
+        });
+        var bytes = File.ReadAllBytes(path);
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Settle();
+        Assert.Equal(file is null || ironman ? ["a.sav"] : [file, "a.sav"], SaveFiles());
+        Assert.Equal(!ironman, bytes.SequenceEqual(File.ReadAllBytes(path)));
+        Assert.Equal(file is null || ironman ? "Alpha" : file, game.Session!.Campaign.Identity.Name);
+    }
+
+    [Theory]
+    [InlineData(false, true, "_autogeo_.asav")]
+    [InlineData(false, false, null)]
+    [InlineData(true, false, "a.sav")]
+    public void TheMonthlyReportsOkSavesThroughTheSameScreen(bool ironman, bool autosave, string? file)
+    {
+        InstallCampaign();
+        // Slots are the daily save's only.
+        var game = Open("-oxceGeoAutosaveFrequency", "9", "-oxceGeoAutosaveSlots", "3");
+        RunToMenu();
+        var path = WriteSave(game, "a.sav", "Alpha", snapshot => snapshot with
+        {
+            Time = new CampaignTime(1, 31, 1, 1999, 23, 59, 55),
+            Identity = snapshot.Identity with { Ironman = ironman },
+            Options = snapshot.Options with { Autosave = autosave },
+            ResearchScores = [.. snapshot.ResearchScores.Select(static _ => 1000)],
+        });
+        var bytes = File.ReadAllBytes(path);
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Settle();
+        Assert.NotEmpty(game.Session!.Client.Popups);
+        // The report's window has effects: a save now is refused with the reason and names nothing.
+        Assert.StartsWith("The campaign was not saved: ", game.SaveCampaign(new SaveRequest(SaveKind.Quick)), StringComparison.Ordinal);
+        Assert.Equal("Alpha", game.Session.Campaign.Identity.Name);
+        for (var windows = 0; game.Session.Client.Popups.Count != 0 && windows < 20; windows++) Cycle(Key(13));
+        Cycle();
+        _now += 50;
+        Cycle();
+        Assert.Equal(file is not null, game.App.Compositor.Top is SaveGameState);
+        Settle();
+        Assert.Equal(file is null || ironman ? ["a.sav"] : [file, "a.sav"], SaveFiles());
+        Assert.Equal(!ironman, bytes.SequenceEqual(File.ReadAllBytes(path)));
+    }
+
+    [Theory]
+    // After a mission.
+    [InlineData(CampaignSaveKind.Autosave, false, false, true, "_autogeo_.asav", 45)]
+    [InlineData(CampaignSaveKind.Ironman, false, true, true, "Alpha.sav", 45)]
+    // The battle's turn.
+    [InlineData(CampaignSaveKind.BattleTurnOne, true, false, true, "_1_autobattle_.asav", 55)]
+    [InlineData(CampaignSaveKind.BattleTurnOne, true, false, false, null, 55)]
+    [InlineData(CampaignSaveKind.BattleTurnOne, true, true, false, "Alpha.sav", 55)]
+    // A battle that ended the campaign.
+    [InlineData(CampaignSaveKind.Ironman, true, true, false, "Alpha.sav", 55)]
+    public void ASaveTheBattleAsksForIsOfItsKindInItsSectionsColours(CampaignSaveKind kind, bool inBattle, bool ironman, bool autosave, string? file, int color)
+    {
+        InstallCampaign();
+        var game = Open("-autosaveSlots", "3");
+        RunToMenu();
+        File.Move(WriteSave(game, "a.sav", "Alpha", snapshot => snapshot with
+        {
+            Identity = snapshot.Identity with { Ironman = ironman },
+            Options = snapshot.Options with { Autosave = autosave },
+        }), Path.Combine(_root, "outside.sav"));
+        _game!.Close();
+        game = Open("-autosaveSlots", "3", "-load", Path.Combine(_root, "outside.sav"));
+        RunUntil(static top => top is LegacyLoopState);
+        var session = game.Session!;
+        if (inBattle)
+        {
+            var battles = session.Campaign.GetQuery<IBattleOutcomeQuery>()!;
+            var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = game.Content!.Content.RuntimeRules };
+            typeof(BattleState).GetProperty(nameof(BattleState.Turn))!.SetValue(battle, 5);
+            battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
+        }
+        Setup(session).SaveRequested!(new CampaignSaveRequested(kind), inBattle);
+        if (file is null)
+        {
+            Assert.IsType<LegacyLoopState>(game.App.Compositor.Top);
+            return;
+        }
+        Assert.Equal(color, Assert.IsType<SaveGameState>(game.App.Compositor.Top).Status.Color);
+        for (var pass = 0; pass < 20 && game.App.Compositor.Top is SaveGameState; pass++) Cycle();
+        Assert.Equal([file], SaveFiles());
+    }
+
+    [Fact]
+    public void ASaveThatCannotBeMadeIsToldAndLoggedAndTheGameGoesOn()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        var session = game.Session!;
+        using (var release = new ManualResetEventSlim(false))
+        {
+            session.Host.Scheduler = new HeldScheduler(release);
+            using var other = session.Host.Attach(new PlayerId(2));
+            other.Submit(new Background());
+            Assert.Contains(SessionReasons.CommandRunning, game.SaveCampaign(new SaveRequest(SaveKind.Quick)), StringComparison.Ordinal);
+            release.Set();
+            session.Host.WaitForRun();
+        }
+        Assert.Equal((["a.sav"], "Alpha"), (SaveFiles(), session.Campaign.Identity.Name), static (left, right) => left.Item1.SequenceEqual(right.Item1) && left.Item2 == right.Item2);
+
+        // A folder has the name.
+        Directory.CreateDirectory(Path.Combine(User, "xcom1", "_quick_.asav"));
+        Cycle(Key(0x4000003E));
+        for (var pass = 0; pass < 20 && game.App.Compositor.Top is not ErrorMessageState; pass++) Cycle();
+        Assert.StartsWith(game.App.Context.Language!.GetString("STR_SAVE_UNSUCCESSFUL").Text, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+        Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe campaign could not be saved: ", StringComparison.Ordinal));
         Settle();
         Cycle(Key(13));
+        Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+        // The reference names the campaign before it writes.
+        Assert.Equal("_quick_.asav", session.Campaign.Identity.Name);
+    }
+
+    [Fact]
+    public void AnEndedCampaignReplacesNoSaveUntilItIsLeft()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Quick)));
+        var before = Files();
+        Assert.Equal(["_quick_.asav", "a.sav"], before.Keys);
+        game.Session!.Campaign.EndCampaign(2);
+
+        Cycle(Key(0x4000003E)); // F5
+        AssertRefused();
+        Cycle(Key(0x4000003F)); // F6
+        AssertRefused();
+        // The player's own save under another name: its file is not renamed either.
+        Cycle(Key(27));
         Settle();
-        Assert.Contains(AbandonGameState.IronmanCode, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
-        Assert.Same(session, game.Session);
-        game.CloseCampaign();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Save);
+        Settle();
+        var list = Assert.IsType<ListSaveState>(game.App.Compositor.Top);
+        ClickAt(60, list.List.GetRowY(1) + 2);
+        Cycle(GameInputEvent.TextEntry(0, 1, "b"));
+        Cycle(Key(13));
+        AssertRefused();
+        Assert.Equal("_quick_.asav", game.Session.Campaign.Identity.Name);
+        // An autosave that waited behind the window that ended the campaign is dropped without a message.
+        Setup(game.Session).SaveRequested!(new CampaignSaveRequested(CampaignSaveKind.Autosave, Day: 3), false);
+        Settle();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal(before, Files());
+        // The last good state is still there.
+        Cycle(Key(0x40000042)); // F9
+        RunUntil(static top => top is LegacyLoopState);
+        Assert.Equal(0, game.Session.Campaign.Ending);
+
+        SortedDictionary<string, string> Files() => new(SaveFiles().ToDictionary(static file => file, file => File.ReadAllText(Path.Combine(User, "xcom1", file))), StringComparer.Ordinal);
+
+        void AssertRefused()
+        {
+            Assert.IsType<SaveGameState>(game.App.Compositor.Top);
+            Settle();
+            Assert.EndsWith(GameSession.EndedCode, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+            Cycle(Key(13));
+            Settle();
+            Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+            // The clock's own words on an ended campaign, which take the keys.
+            for (var windows = 0; game.Session.Client.Popups.Count != 0 && windows < 5; windows++) Cycle(Key(13));
+            Assert.Empty(game.Session.Client.Popups);
+        }
+    }
+
+    [Fact]
+    public void AnIronmanCampaignsOwnSaveHoldsItsEnd()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha", static snapshot => snapshot with { Identity = snapshot.Identity with { Ironman = true } });
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        game.Session!.Campaign.EndCampaign(2);
+        Setup(game.Session).SaveRequested!(new CampaignSaveRequested(CampaignSaveKind.Ironman), false);
+        Settle();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal(["a.sav"], SaveFiles());
+        Assert.Equal(new LoadFailure(GameApplication.EndedCode, Unsupported: true), game.LoadCampaign("a.sav"));
+    }
+
+    [Theory]
+    [InlineData(null, 20, 45)]
+    [InlineData(0, 52, 55)]
+    [InlineData(1, 52, 55)]
+    public void AKeysMenuIsOfItsSection(int? depth, int x, int color)
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "_quick_.asav", "Alpha");
+        Assert.Null(game.LoadCampaign("_quick_.asav"));
+        Cycle();
+        // The aliens' turn.
+        var battle = depth is { } at ? new BattleMenuState(at, PlayerTurn: false, Busy: true) : null;
+        var open = Setup(game.Session!).Menu!;
+        open(CampaignMenu.Pause, battle);
+        var pause = Assert.IsType<PauseState>(game.App.Compositor.Top);
+        Assert.Equal((x, battle is null, battle is null), (pause.Window.X, pause.Save.Visible, pause.Options.Visible));
+        if (depth is { } level)
+            Assert.Equal(game.Content!.Content.Presentation.GetPalette(level == 0 ? "PAL_BATTLESCAPE" : "PAL_BATTLESCAPE_1").Colors[1], pause.Palette[1]);
+        game.App.Compositor.Pop();
+        foreach (var menu in new[] { CampaignMenu.QuickSave, CampaignMenu.InstantSave })
+        {
+            open(menu, battle);
+            Assert.Equal(color, Assert.IsType<SaveGameState>(game.App.Compositor.Top).Status.Color);
+            game.App.Compositor.Pop();
+        }
+        open(CampaignMenu.QuickLoad, battle);
+        Assert.Equal(color, Assert.IsType<LoadGameState>(game.App.Compositor.Top).Status.Color);
+    }
+
+    [Theory]
+    [InlineData("given.sav")]
+    [InlineData("../xcom1/given.sav")]
+    [InlineData(null)]
+    public void AnIronmanCampaignOfTheCommandLineKeepsItsFileOfTheMastersFolder(string? given)
+    {
+        InstallCampaign();
+        var first = Open();
+        RunToMenu();
+        // Its name is not the file's.
+        var written = WriteSave(first, "given.sav", "Alpha", static snapshot => snapshot with { Identity = snapshot.Identity with { Ironman = true } });
+        first.Close();
+        var game = Open("-load", given ?? written);
+        RunUntil(static top => top is LegacyLoopState);
+        var (session, bytes) = (game.Session!, File.ReadAllBytes(written));
+        Settle();
+        var revision = session.Host.Revision;
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Ironman)));
+        Assert.Equal(["given.sav"], SaveFiles());
+        Assert.NotEqual(bytes, File.ReadAllBytes(written));
+        // The name stays, so nothing a query shows has changed.
+        Assert.Equal(("Alpha", revision), (session.Campaign.Identity.Name, session.Host.Revision));
+    }
+
+    [Fact]
+    public void ASaveThatNamesTheCampaignMovesTheSessionsRevision()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        var revision = game.Session!.Host.Revision;
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Quick)));
+        Assert.Equal(("_quick_.asav", revision + 1), (game.Session.Campaign.QueryOverview().Name, game.Session.Host.Revision));
     }
 
     [Fact]
@@ -264,11 +667,11 @@ public sealed class GameApplicationTests : IDisposable
         var game = Open();
         RunToMenu();
         Assert.Equal(["initialized"], Steps());
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         game.Restart();
         RunToMenu();
         Assert.Equal(["initialized", "attached", "detached"], Steps());
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         game.Close();
         Assert.Equal(["initialized", "attached", "detached", "attached", "detached", "shut down"], Steps());
 
@@ -299,7 +702,7 @@ public sealed class GameApplicationTests : IDisposable
         Assert.NotEqual(time, campaign.QueryOverview().Time);
         // Esc leaves it as it does a new campaign.
         Cycle(Key(27));
-        Assert.IsType<AbandonGameState>(game.App.Compositor.Top);
+        Assert.IsType<PauseState>(game.App.Compositor.Top);
         game.Close();
         Assert.Equal([saved], Directory.GetFiles(Path.GetDirectoryName(saved)!));
         Assert.Equal(bytes, File.ReadAllBytes(saved));
@@ -314,7 +717,7 @@ public sealed class GameApplicationTests : IDisposable
         InstallCampaign();
         var game = Open();
         RunToMenu();
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         Cycle();
         var (session, content, states) = (game.Session!, game.Content, game.App.Compositor.States.ToArray());
         var path = Path.Combine(User, "xcom1", file);
@@ -336,7 +739,7 @@ public sealed class GameApplicationTests : IDisposable
         var game = Open();
         RunToMenu();
         WriteSave(game, "won.sav", "Won", static snapshot => snapshot with { Ending = 1 });
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         Cycle();
         var (session, content, states) = (game.Session!, game.Content, game.App.Compositor.States.ToArray());
         Assert.Equal(new LoadFailure(GameApplication.EndedCode, Unsupported: true), game.LoadCampaign("won.sav"));
@@ -350,7 +753,7 @@ public sealed class GameApplicationTests : IDisposable
         var game = Open();
         RunToMenu();
         WriteSave(game, "a.sav", "Alpha");
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         Cycle();
         var (session, content, states) = (game.Session!, game.Content, game.App.Compositor.States.ToArray());
         using (var release = new ManualResetEventSlim(false))
@@ -467,14 +870,15 @@ public sealed class GameApplicationTests : IDisposable
         RunUntil(static top => top is LegacyLoopState);
         Assert.Equal("Alpha", game.Session!.Campaign.Identity.Name);
         Settle();
-        // Nothing has a path but the load: no save and no delete follows it.
+        // Nothing has a path but the load: the saves go to the master's folder.
         Cycle(Key(0x4000003E)); // F5
+        Settle();
         Assert.ThrowsAny<ArgumentException>(() => game.Saves!.Delete("../../outside/given.sav"));
         Assert.ThrowsAny<ArgumentException>(() => game.Saves!.Exists("../../outside/given.sav"));
         game.Close();
         Assert.Equal([file], Directory.GetFileSystemEntries(outside));
         Assert.Equal(bytes, File.ReadAllBytes(file));
-        Assert.Empty(Directory.GetFiles(Path.Combine(User, "xcom1")));
+        Assert.Equal(["_quick_.asav"], SaveFiles());
     }
 
     [Fact]
@@ -526,14 +930,14 @@ public sealed class GameApplicationTests : IDisposable
         InstallCampaign();
         var game = Open();
         RunToMenu();
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         var session = game.Session!;
         game.Restart();
         Assert.Null(game.Session);
         AssertClosed(session);
         Assert.Null(game.App.HostStep);
         RunToMenu();
-        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
     }
 
     [Fact]
@@ -753,6 +1157,10 @@ public sealed class GameApplicationTests : IDisposable
             """);
     }
 
+    /// <summary>What the application's composition gave the campaign's client.</summary>
+    private static GeoscapeClientSetup Setup(GameSession session) =>
+        (GeoscapeClientSetup)typeof(GeoscapeClient).GetField("_setup", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session.Client)!;
+
     private static void Place(GameApplication game)
     {
         var campaign = game.Session!.Campaign;
@@ -775,6 +1183,8 @@ public sealed class GameApplicationTests : IDisposable
         game.Saves!.Write(file, change?.Invoke(snapshot) ?? snapshot, null, new OxceSaveWriteOptions { GlobeView = new(1.25, 0.5, 1) });
         return Path.Combine(User, "xcom1", file);
     }
+
+    private string[] SaveFiles() => [.. Directory.GetFiles(Path.Combine(User, "xcom1")).Select(static path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
 
     private void AssertUntouched(GameApplication game, GameSession session, GameContent? content, ScreenState[] states)
     {

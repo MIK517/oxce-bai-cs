@@ -93,7 +93,7 @@ installation. The reference's text (a DOS imitation) is ported with its terminal
   starting base's `globalTemplates` and `ufopediaRuleStatus` are left out with a warning until the branches that own them. A
   campaign that cannot be opened shows its reason over the difficulties and is logged; the reference has no such
   case.
-- *Leaving.* The geoscape's cancel key asks the application what to open (`AbandonGameState` until S8's pause). Yes closes the
+- *Leaving.* The geoscape's cancel key asks the application what to open (`PauseState`, with `AbandonGameState` behind it). Yes closes the
   session and keeps the content and the extensions. While the first base's site is chosen the key does nothing, as there.
 - *Extensions* are loaded with the content from the data folder's `extensions`, once for the process.
 
@@ -178,6 +178,36 @@ reference asks.
 - *Differences.* `-load` of another master's save is refused with a message; the reference loads it over the wrong rules. `-load` of a
   quick save that is not there is told. What the player pressed during the load is dropped, but releases, motions and the window's
   events are kept, where the reference empties the whole queue, a request to quit included.
+
+**Saving** (settled by S8).
+
+- *One path.* The pause menu's list, the quick and the instant key, the daily and the monthly save, the one after a mission, the
+  battle's at its turns and an ironman campaign's all open `SaveGameState`, which asks the application to write. The campaign takes the
+  name that kind of save gives it (a quick or automatic save the file's name), as in the reference; an ironman campaign keeps its own.
+- *A save that is refused* (the AI's turn runs, or a window with effects is open) is told with its reason and changes nothing, the
+  name included; the file of a save chosen in the list is renamed with the write, not at the click as in the reference, so it keeps its
+  name too. After a failed write the campaign keeps the new name, as in the reference, and the old file stays.
+- *A campaign that has ended* is saved only as an ironman campaign's own save, as in the reference, which leaves every other one for its
+  statistics at once. Until branch 10 does that, the port stays on the geoscape, and a save there would replace a good one by a
+  campaign that cannot be loaded: the named, the quick and the instant save are refused by name. An autosave that waited behind the
+  window that ended the campaign is dropped, as in the reference, which goes on to the cutscene and never opens it. The quick load
+  still works.
+- *An ironman campaign's file* is settled by its first save, or by the file it was loaded from, and kept. The reference makes the name from
+  the campaign's name at each save, so a renamed file gets a second one beside it. The name is asked for until there is one: an empty
+  name is asked for again.
+- *The campaign of `-load`* from outside the master's folder is saved in that folder; an ironman one gets a name there that no other
+  save has.
+- *The daily save* is the rules' event with the days passed, which pick its slot; `autosave` and the frequency are read there. The
+  host that plays a campaign without user options gets none. On a month's first day the report's own save is made first and
+  the daily one after it, as in the reference, where the daily save is a popup queued behind the report. Both wait until every window
+  is answered; the reference opens the report's save at its OK, above the medals' and the psi training's windows.
+- *Keys.* The quick save, the instant save, the quick load and the options key are the bound ones on the geoscape and the battlescape.
+  In a battle the options key first cancels an aim, as before. While the AI's turn runs the pause menu opens without its save and options,
+  as in the reference, and a quick save is refused with the reason, where the reference ignores it.
+- *Developer commands* have no menus: `--campaign-sdl` keeps its one file, its keys save to it and load from it at once, and the options key ends it.
+- *Differences.* A right click in the list of saves ends the choice of a row; the reference keeps the row, and its Save then gives that
+  save an empty name. Saving in the aliens' turn under the reference's debug mode waits for that mode. Closing the window saves nothing,
+  as in the reference, where the ironman save at the exit is compiled out.
 
 **Options are edited as a draft.** An options screen changes a draft `UserOptions` held by the app. OK asks the host
 first, when a campaign is open: after its refusal nothing is stored or applied, and the screen stays with the reason.

@@ -19,7 +19,7 @@ rules.
 | S5 the new campaign (`NewGameState`, `AbandonGameState`) | Ported (2026-12-19): a campaign is opened from the main menu and left for it |
 | S6 the save catalogue, headless | Ported (2026-12-19): the menus' list, the files' names, write, rename and delete |
 | S7 loading (`ListGamesState`, `ListLoadState`, `ConfirmLoadState`, `DeleteGameState`, `LoadGameState`) | Ported (2026-12-19): a save is loaded from the main menu, by `-continue` and by `-load` |
-| S8 saving (`ListSaveState`, `SaveGameState`, `PauseState`) and its callers | Not started |
+| S8 saving (`ListSaveState`, `SaveGameState`, `PauseState`) and its callers | Ported (2026-12-19): a campaign from the menus is saved by the player, the keys and the rules |
 | S9 the options' frame (`OptionsBaseState`, `OptionsDefaultsState`, `OptionsConfirmState`) | Not started |
 | S10 `OptionsVideoState`, `SetWindowedRootState` | Not started |
 | S11 the audio, geoscape, battlescape and folder pages | Not started |
@@ -59,11 +59,7 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
 - `CampaignUiAssets.Localize` and the layer's `ScreenContext` hold a language of their own, so neither follows
   `ScreenApp` (S13).
 - The geoscape's and the battle's clients compare their own key codes until branches 3 and 7 rebuild them, so a
-  rebound key works on the layer's screens and for the save, load and options keys (S8), not for the rest.
-- The daily autosave of `GeoscapeState::time1Day` is not in the port; the one after the monthly report
-  (`CampaignMonthly`) and the one after a mission (`BattleFinish`, asked by `BattleAfterScreen`) are. S8 adds the daily
-  one, with its event from the rules. The ironman saves at a campaign's end are in the port too (`CampaignEndings`,
-  `CampaignMonthly`, `BattleFinish`); S8 moves all of them to its path without losing one.
+  rebound key works on the layer's screens and for the save, load and options keys, not for the rest.
 - `CampaignBattles.SetBattle` overlays the campaign's `AllowPsiStrengthImprovement` on the battle's options and
   `BattleStatePersistence` does not (BA4, S13).
 - The `screen-harness` fixture has the menus' `mainMenu`, `errorMessages`, `newGameMenu` and `geoscape` categories; each screen's
@@ -284,6 +280,31 @@ Tests: `ListLoadStateTests`, `ConfirmLoadStateTests`, `DeleteGameStateTests`, `L
 and `BattleCampaignSaveTests` (compatibility), and tests in `MainMenuStateTests`, `GameApplicationTests`, `GameSessionTests`, `SaveCatalogueTests` and
 `OxceSaveAdapterTests`.
 
+## S8 — Saving (2026-12-19)
+
+The decisions and differences are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "Saving".
+
+| Reference | Port |
+|---|---|
+| `ListSaveState`, `SaveGameState`, `PauseState` | the same names (`Oxce.Engine/Menus`) |
+| `SaveType` | `SaveKind` in a `SaveRequest`; `IGameApplication.SaveCampaign` over `GameSession.Save` and `SaveCatalogue.Write` |
+| `SavedGame::setName` | `CampaignState.Rename`, by the host with each save, which moves the session's revision (`CampaignSession.NoteHostChange`) |
+| `GeoscapeState::handle`, `BattlescapeState::handle`, `btnOptionsClick` (`keyQuickSave`, `keyInstaSave`, `keyQuickLoad`, `keyGeoOptions`, `keyBattleOptions`) | `GeoscapeClient.MenuFor`, then `GeoscapeClientSetup.Menu` with a `CampaignMenu` and, over a battle, a `BattleMenuState` |
+| `GeoscapeState::time1Day`'s autosave | `CampaignState.RequestDailySave`, the capability "daily autosave" |
+| `GeoscapeState::init`'s `ListSaveState` for a new ironman campaign | `GameSession.Step` through `SessionMenus.NameCampaign` |
+| the saves the port's rules already asked for | `GeoscapeClientSetup.SaveRequested` (with whether it is over a battle) to `GameApplication.RequestSave` |
+
+- Retired: the geoscape's own F9 question and Esc popup, `NewGameState.IronmanCode`, `AbandonGameState.IronmanCode`.
+- Refusals: `menu.pause-options-unsupported` (S11); `campaign.save-ended-unsupported` (branch 10), a save of an ended campaign
+  that is not ironman. `battle.options-unsupported` is now only a developer command's message.
+- Not here: the touch buttons (ADR 0051), the base screens' quick save (the reference has none).
+- The smoke runs open a campaign and write no save. `GameApplicationTests` runs each kind of save over the application's real
+  composition. The saves a battle asks for are tested from its client (`BattleEndClientTests`, `BattleAfterScreenTests`,
+  `GeoscapeBattleHostTests`) and from the request to the file (`GameApplicationTests`), not in one run; S15 plays the whole way.
+
+Tests: `SaveGameStateTests`, `ListSaveStateTests`, `PauseStateTests`, and tests in `GameApplicationTests`, `GeoscapeClientTests`,
+`CampaignFoundationTests`, `SaveCatalogueTests`, `OxceSaveFilesTests`, `GeoscapeBattleHostTests`, `StrategicPromotionTests` and `StrategicWorldGeoscapeScenarioTests`.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -295,18 +316,17 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 - **The application, from S4 (S5 to S14):** `GameApplication` (`App`, `Content`, `QuitRequested`, `Close`) implements
   `IGameApplication`, which the menus ask; the other services of ADR 0054 go beside it. `Restart` saves the application's
   options, so a screen stores its mod list and gives its options to `ScreenApp.ApplyOptions` first (S9, S14); it has no caller
-  but a test. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; in one, the callers pass `battlescapeColor`, `TAC00.SCR` and `battlescapePalette` (S8): `ForMenu` and
+  but a test. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; `ForMenu` and
   `ForUnsupported` take the origin.
-- **The game, from S3 (S5 to S8, S13):** `GameContent`, what a restart drops; `GameContent.Create` builds it.
-  `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; it has one `SaveSlot`, which S8
-  replaces. Under `--campaign-sdl` the geoscape still ends its state at Esc, so the stack is empty and it quits.
+- **The game, from S3 (S13):** `GameContent`, what a restart drops; `GameContent.Create` builds it.
+  `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; a `SaveSlot` is a
+  developer command's only. Under `--campaign-sdl` the geoscape still ends its state at Esc, so the stack is empty and it quits.
   `GameContent.SaveOptions` runs at a normal exit only, not after a crash.
-- **The campaign from the menus, from S5 (S7, S8, S13):** `GameApplication.StartCampaign`, `Session`, `CloseCampaign` (also by
-  `Restart`, `Close`, `Dispose`). It opens the session without a `SaveSlot`, so F5, F9, the autosave and the save after a battle
-  do nothing or say so until S8. `GeoscapeClientSetup.Leave` is what Esc opens: `AbandonGameState` now, `PauseState` in S8, which
-  also passes `AbandonGameState` the battle's origin and depth. Refusals: `NewGameState.IronmanCode`, `AbandonGameState.IronmanCode`
-  (both S8). `ErrorMessageState.ForUnsupported` shows a refusal.
-- **The geoscape under a menu, from S3 (S8, S13):** `LegacyLoopState` (`Covered`, `Client`), one state of the stack.
+- **The campaign from the menus, from S5 and S8 (S11, S13):** `GameApplication.StartCampaign`, `LoadCampaign`, `SaveCampaign`, `Session`,
+  `CloseCampaign` (also by `Restart`, `Close`, `Dispose`); `SessionMenus` is what it gives `GameSession`. `GameApplication.OpenMenu`
+  opens `PauseState` over the geoscape or a battle, whose options button has `PauseState.OptionsCode` until S11.
+  `ErrorMessageState.ForUnsupported` shows a refusal.
+- **The geoscape under a menu, from S3 (S13):** `LegacyLoopState` (`Covered`, `Client`), one state of the stack.
   `GameSession` reports its cover (`GeoscapeClient.Cover`) before each pump; `Revealed` runs when the menu is gone.
 - **Screens (S5 on):** `ScreenState`, the widgets, `ScreenState.SetWindowBackground`, `PortStrings`, `ScreenContext.KeyRepeat`;
   `MainMenuState`'s buttons, each with its refusal until the screen's slice replaces it.
@@ -317,33 +337,25 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
   options. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can name a
   folder.
-- **Loading, from S7 (S8):** `ListGamesState` is the base of `ListSaveState` (`firstValidRow`, `UpdateList`, `PressRow`, `SaveAt`,
-  `DisableSort`). `ListLoadState` takes the origin and the battle's depth for the pause menu. `LoadGameState` with
-  `ISaveCatalogue.QuickSave` is the quick load of F9. `GameApplication.LoadCampaign` opens the campaign without a slot; `-load`'s file,
-  which may be outside the folder, must never become one.
-- **Saves, from S6 (S8):** `ISaveCatalogue` (`List`, `Delete`, `TakeFile`), `SaveList`, `SaveCatalogue.Write` and `Load`,
-  `OxceSaveFiles` (`ForInstant`, `ForGeoscape` with the days passed for the daily autosave and `ForName` for an ironman campaign have no
-  caller yet), `CampaignSaveRequested`, `HostSaveGuard`. The campaign's name changes with each save (`SaveGameState::think`,
-  `ListSaveState::saveGame`), which the host cannot do yet (S8). `TakeFile` renames before the write, as the reference does.
+- **The host's own change (S13):** `CampaignSession.NoteHostChange` moves the revision for a change that is no command.
+- **Saves, from S6 to S8 (S15):** `SaveCatalogue`, `SaveRequest`, `LoadGameState` and `SaveGameState` (ten passes before they act),
+  `HostSaveGuard`.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture, the ported table of `tools/generate-screen-inventory.py`.
 
 ## Next
 
-**S8, saving** (the plan's S8 row has the states and the reference functions): `ListSaveState`, `SaveGameState`, `PauseState` and their
-callers.
+**S9, the options' frame** (the plan's S9 row has the reference functions): `OptionsBaseState`, `OptionsDefaultsState`,
+`OptionsConfirmState`, tested in the harness only.
 
-- A campaign from the menus, new or loaded, gets its saves: the player's own, the quick save and quick load (F5, F9), the instant save,
-  the autosaves with the daily one of `GeoscapeState::time1Day`, and the ironman saves that the rules ask for, all through
-  `SaveCatalogue.Write`. The campaign opened by `-load` writes to the master's folder under a name of its own, never to the file it was
-  read from when that is elsewhere.
-- The campaign's name changes with each save (`SaveGameState::think`, `ListSaveState::saveGame`), which the host cannot do yet.
-- A save is refused while the AI's turn runs and while a window with effects is open (`HostSaveGuard`, `CaptureForSave`); the screen
-  shows the reason.
-- `PauseState` replaces `AbandonGameState` behind `GeoscapeClientSetup.Leave`, and opens the load list with its origin and the battle's
-  depth.
-- The ironman button and leaving an ironman campaign become possible (`NewGameState.IronmanCode`, `AbandonGameState.IronmanCode`).
+- The draft `UserOptions` held by the app, and the display's second set (`Options::backupDisplay`, `switchDisplay`). The decision is in
+  ADR 0054, "Options are edited as a draft".
+- `OptionsBaseState`: the tabs, the tooltips, OK, Cancel and `restart` by its origin (the main menu, the geoscape, a battle).
+- `OptionsDefaultsState` (`Options::resetDefault`) and `OptionsConfirmState` (the 15 seconds after a change of the display).
+- OK applies to `ScreenApp` at once: the window's mode, the scale, the mouse capture, the keys, the language. The geoscape's and the
+  battle's clients follow in S13. A changed mod list restarts through `StartState`, which S14 uses first.
+- No menu opens the frame yet: `menu.options-unsupported` stays in the main menu until S10 and `menu.pause-options-unsupported` in
+  the pause menu until S11. The tabs of pages that are not ported are refused by name.
 
-Uses from "Left to build on": "Saves", "Loading", "The application", "The campaign from the menus", "The geoscape under a menu",
-"Screens".
+Open: which services the options screens ask for (an interface beside `IGameApplication` or more of it).
 
-After it: S9, the options' frame.
+Uses from "Left to build on": "Host and stack", "The application", "Screens", "Options", "Tests".

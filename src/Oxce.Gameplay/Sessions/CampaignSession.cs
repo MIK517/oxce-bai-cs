@@ -105,8 +105,11 @@ public sealed class CampaignSession
         public CampaignCommandResult Execute(PlayerId actor, ICampaignCommand command) => target.Execute(command);
     }
 
-    /// <summary>The players' commands committed so far (<see cref="ISessionPort.Revision"/>).</summary>
+    /// <summary>The players' commands and the host's own changes so far (<see cref="ISessionPort.Revision"/>).</summary>
     public long Revision => Interlocked.Read(ref _revision);
+
+    /// <summary>The host changed what a query shows without a command (the campaign's name at a save): the revision moves, so every client refreshes (ADR 0037, rule 3).</summary>
+    public void NoteHostChange() => Interlocked.Increment(ref _revision);
 
     /// <summary>The host clock: speed, pause policy and the time advances it sends.</summary>
     public SessionClock Clock { get; }

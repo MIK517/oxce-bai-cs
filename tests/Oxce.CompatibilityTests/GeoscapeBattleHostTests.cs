@@ -1,8 +1,10 @@
 using Oxce.Core.Graphics;
+using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
@@ -40,7 +42,7 @@ public sealed class GeoscapeBattleHostTests
         var setup = new GeoscapeClientSetup(CampaignUiSession.ForCampaign(local, local, local) with { BattleFeed = new BattleSessionFeed(local) },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
-            SaveRequested = saves.Add,
+            SaveRequested = (request, _) => saves.Add(request.Kind),
             Layer = layer ?? ScreenHarness.BattleLayer(),
             SkipNextTurnScreen = skipNextTurnScreen,
             Save = save?.Invoke(host),
@@ -167,6 +169,73 @@ public sealed class GeoscapeBattleHostTests
     }
 
     [Fact]
+    public void TheBattlesKeysOpenTheApplicationsMenusAlsoWhileTheAiTurnRuns()
+    {
+        var campaign = Briefing();
+        List<(CampaignMenu, BattleMenuState?)> opened = [];
+        var client = Client(campaign, [], out var host, out var local, adjust: setup => setup with { Menu = (menu, battle) => opened.Add((menu, battle)) });
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        Key(client, ' ');
+        client.Tick(Step);
+        client.Tick(Step);
+        var screen = Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        // The screens before the battlescape have no menu.
+        Assert.Empty(opened);
+        uint[] keys = [27, 0x4000003E, 0x4000003F, 0x40000042];
+        CampaignMenu[] menus = [CampaignMenu.Pause, CampaignMenu.QuickSave, CampaignMenu.InstantSave, CampaignMenu.QuickLoad];
+        foreach (var key in keys) Key(client, key);
+        Assert.Equal(menus.Select(static menu => (menu, (BattleMenuState?)new BattleMenuState(0, PlayerTurn: true, Busy: false))), opened);
+        Assert.Equal("", screen.Message);
+
+        var scheduler = new ManualSessionScheduler();
+        host.Scheduler = scheduler;
+        opened.Clear();
+        Key(client, 'e');
+        Assert.True(screen.Model.EndTurnOpen);
+        foreach (var key in keys) Key(client, key);
+        Assert.Equal(menus, opened.Select(static menu => menu.Item1));
+        Assert.All(opened, static menu => Assert.True(menu.Item2!.Busy));
+        Assert.True(scheduler.RunNext());
+        client.Tick(Step);
+        Assert.False(local.Busy);
+    }
+
+    [Fact]
+    public void TheBattlesOptionsKeyIsItsOwnAndTheMenusKnowItsDepthAndWhoseTurnItIs()
+    {
+        var campaign = Briefing();
+        List<(CampaignMenu, BattleMenuState?)> opened = [];
+        var layer = ScreenHarness.BattleLayer(options: UserOptions.Defaults.With("keyGeoOptions", "111").With("keyBattleOptions", "112"));
+        var client = Client(campaign, [], out _, out var local, layer: layer, adjust: setup => setup with { Menu = (menu, battle) => opened.Add((menu, battle)) });
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        Key(client, ' ');
+        client.Tick(Step);
+        client.Tick(Step);
+        Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        Battle(campaign).Depth = 2;
+        Battle(campaign).MarkChanged();
+        client.Tick(Step);
+        Key(client, 'o');
+        Assert.Empty(opened);
+        Key(client, 'p');
+        Assert.Equal((CampaignMenu.Pause, new BattleMenuState(2, PlayerTurn: true, Busy: false)), Assert.Single(opened));
+        Battle(campaign).Side = BattleFaction.Hostile;
+        Battle(campaign).MarkChanged();
+        client.Tick(Step);
+        opened.Clear();
+        Key(client, 'p');
+        Assert.Equal((CampaignMenu.Pause, new BattleMenuState(2, PlayerTurn: false, Busy: false)), Assert.Single(opened));
+    }
+
+    [Fact]
     public void TheGeoscapeClientKeepsTheBattleContextAndStatusWhileTheAiTurnRunsAndTheBattleScreenStaysUp()
     {
         var saves = new List<CampaignSaveKind>();
@@ -232,7 +301,6 @@ public sealed class GeoscapeBattleHostTests
         Key(client, 0x4000003E);
         Assert.Equal(refused + "save when it ends.", client.Status);
         Key(client, 0x40000042);
-        Key(client, 13);
         Assert.Equal(refused + "load when it ends.", client.Status);
         Assert.Equal((0, 0), (written, loaded));
 

@@ -29,7 +29,7 @@ internal static class BattleEnding
             return null;
         }
         // The ending's ironman save (SavedGame's SAVE_IRONMAN, pushed above the cutscene) is the host's to make, as the turn's autosave is.
-        foreach (var request in result.Events.OfType<CampaignSaveRequested>()) context.SaveRequested?.Invoke(request.Kind);
+        foreach (var request in result.Events.OfType<CampaignSaveRequested>()) context.SaveRequested?.Invoke(request.Kind, true);
         if (Next(context, result.Events) is { } next) return next;
         refusal = UnexpectedCode;
         return null;

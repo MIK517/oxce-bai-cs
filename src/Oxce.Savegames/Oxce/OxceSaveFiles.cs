@@ -1,5 +1,6 @@
 using System.Globalization;
 using Oxce.Core.Options;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Savegames.Oxce;
@@ -52,23 +53,24 @@ public static class OxceSaveFiles
     public static string ForName(string name) => Sanitize(name) + Extension;
 
     /// <summary>
-    /// The file of a save the campaign or the battle asked for, or null for none. An ironman campaign has its one save; the battle's
-    /// turn save is otherwise its autosave when the <c>autosave</c> option is on (<c>BattlescapeState::init</c>).
+    /// The file of a save the campaign or the battle asked a developer command for, or null for none. An ironman campaign has its one
+    /// save; the battle's turn save is otherwise its autosave when the <c>autosave</c> option is on (<c>BattlescapeState::init</c>).
     /// </summary>
-    /// <param name="kind">What was asked for.</param>
+    /// <param name="request">What was asked for.</param>
     /// <param name="ironman">Whether the campaign has one save only.</param>
     /// <param name="autosave">The <c>autosave</c> option.</param>
     /// <param name="campaignFile">The campaign's own file.</param>
     /// <param name="options">The user's options, for the slots.</param>
     /// <param name="turn">The battle's turn.</param>
-    public static string? ForRequest(CampaignSaveKind kind, bool ironman, bool autosave, string campaignFile, UserOptions options, int turn)
+    public static string? ForRequest(CampaignSaveRequested request, bool ironman, bool autosave, string campaignFile, UserOptions options, int turn)
     {
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrEmpty(campaignFile);
-        return kind switch
+        return request.Kind switch
         {
             CampaignSaveKind.Ironman => campaignFile,
             CampaignSaveKind.BattleTurnOne => ironman ? campaignFile : autosave ? ForBattle(options, turn) : null,
-            _ => ForGeoscape(options, 0),
+            _ => ForGeoscape(options, request.Day),
         };
     }
 

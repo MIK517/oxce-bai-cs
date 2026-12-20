@@ -58,6 +58,21 @@ public sealed class SaveCatalogueTests : IDisposable
     }
 
     [Fact]
+    public void AnInstantSaveIsNamedByTheLocalTime() => Assert.Equal("Instasave_2026-02-01_00-45-10.sav", Open().InstantFile());
+
+    [Fact]
+    public void APathOfTheCommandLineHasANameOnlyInTheSavesFolder()
+    {
+        var catalogue = Open();
+        Assert.Equal("a.sav", catalogue.NameInFolder("a.sav"));
+        Assert.Equal("a.sav", catalogue.NameInFolder("./a.sav"));
+        Assert.Equal("a.sav", catalogue.NameInFolder(Path.Combine(Folder, "a.sav")));
+        Assert.Null(catalogue.NameInFolder("../a.sav"));
+        Assert.Null(catalogue.NameInFolder("sub/a.sav"));
+        Assert.Null(catalogue.NameInFolder(Path.Combine(_root, "a.sav")));
+    }
+
+    [Fact]
     public void TheListHasTheMastersSavesWithTheirTexts()
     {
         Put("b.sav", "name: Second\ntime: {minute: 5, hour: 7, day: 2, month: 2, year: 2001}\nmods: ['xcom1 ver: 1.0', 'extra ver: 2']\nironman: true\n---\n");
@@ -313,6 +328,8 @@ public sealed class SaveCatalogueTests : IDisposable
 
     private sealed class East : TimeProvider
     {
+        public override DateTimeOffset GetUtcNow() => Written;
+
         public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("East", TimeSpan.FromHours(2), "East", "East");
     }
 }

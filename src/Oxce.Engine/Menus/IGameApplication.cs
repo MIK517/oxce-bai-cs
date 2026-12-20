@@ -25,11 +25,44 @@ public enum LoadRequest
 /// <param name="Unsupported">Whether what comes after the load is of a later branch.</param>
 public sealed record LoadFailure(string Message, bool Unsupported = false);
 
+/// <summary>The kind of a save, which gives its file and the campaign's name (<c>SaveType</c>).</summary>
+public enum SaveKind
+{
+    /// <summary><c>SAVE_DEFAULT</c>: the name and the replaced save <c>ListSaveState</c> chose.</summary>
+    Named,
+    Quick,
+
+    /// <summary><c>SAVE_INSTA</c>: a file of its own for each second.</summary>
+    Instant,
+    AutoGeoscape,
+    AutoBattlescape,
+    Ironman,
+
+    /// <summary><c>SAVE_IRONMAN_END</c>: the save before an ironman campaign is left for the main menu.</summary>
+    IronmanEnd,
+}
+
+/// <summary>A save the application is to write.</summary>
+public sealed record SaveRequest(SaveKind Kind)
+{
+    /// <summary>The file name of the save a <see cref="SaveKind.Named"/> one replaces, which takes the new name's file; null for a new one.</summary>
+    public string? Replaced { get; init; }
+
+    /// <summary>The name a <see cref="SaveKind.Named"/> save gives the campaign.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>The campaign's days passed for the daily <see cref="SaveKind.AutoGeoscape"/>, which pick its slot; 0 for the others.</summary>
+    public int Day { get; init; }
+}
+
 /// <summary>The application itself as the menu screens ask it (ADR 0054); the app implements it.</summary>
 public interface IGameApplication
 {
     /// <summary>The main menu's texts, with the check of the data folders, which logs what it finds.</summary>
     MainMenuView OpenMainMenu();
+
+    /// <summary>The program's name and version.</summary>
+    string Program { get; }
 
     /// <summary>The save the command line asked for (<c>Options::getLoadLastSave</c>), once (<c>expendLoadLastSave</c>); none for <c>-continue</c> without a save.</summary>
     LoadRequest TakeLoadRequest();
@@ -47,6 +80,12 @@ public interface IGameApplication
     /// <param name="fileName">The save (<see cref="SaveEntry.FileName"/>); null for the file of <c>-load</c>.</param>
     LoadFailure? LoadCampaign(string? fileName);
 
+    /// <summary>
+    /// <c>SavedGame::save</c> of the open campaign in the active master's folder, named as the save's kind names it. Null when it was
+    /// written, else the message of the failure, which is logged and leaves the old file.
+    /// </summary>
+    string? SaveCampaign(SaveRequest request);
+
     /// <summary>The rules' <c>startingDifficulty</c>, as written: any number.</summary>
     int StartingDifficulty { get; }
 
@@ -54,7 +93,9 @@ public interface IGameApplication
     /// <c>Mod::newSave</c> and the geoscape over it, which becomes the application's only state. The message of a failure, after
     /// which no campaign is open and the stack is as it was; null when the campaign is open.
     /// </summary>
-    string? StartCampaign(CampaignDifficulty difficulty);
+    /// <param name="difficulty">The chosen difficulty.</param>
+    /// <param name="ironman">A campaign with one save only.</param>
+    string? StartCampaign(CampaignDifficulty difficulty, bool ironman);
 
     /// <summary><c>SavedGame::isIronman</c> of the open campaign; false without one.</summary>
     bool Ironman { get; }

@@ -84,7 +84,8 @@ public sealed class CampaignCapabilityRegistryTests
         Assert.Equal<string>(["months passed", "purchase limits", "monthly world scheduling", "monthly psi training", "monthly funding",
             "monthly report", "monthly alien base detection"], table.HandlerNames(CampaignTimeTrigger.OneMonth));
         Assert.Equal<string>(["days passed", "base daily loop", "alien mission research interruption",
-            "alien base activity and facility discovery", "dogfight experience cache"],
+            "alien base activity and facility discovery", "dogfight experience cache",
+            "daily autosave"],
             table.HandlerNames(CampaignTimeTrigger.OneDay));
         Assert.Equal<string>(["craft servicing", "transfers", "production", "mission site discovery"],
             table.HandlerNames(CampaignTimeTrigger.OneHour));

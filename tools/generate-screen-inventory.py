@@ -93,10 +93,13 @@ PORTED = {
     'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
     'ListGamesState': ('ListGamesState', 'ListLoadStateTests'),
     'ListLoadState': ('ListLoadState', 'ListLoadStateTests'),
+    'ListSaveState': ('ListSaveState', 'ListSaveStateTests'),
     'LoadGameState': ('LoadGameState', 'LoadGameStateTests'),
     'MainMenuState': ('MainMenuState', 'MainMenuStateTests'),
     'NewGameState': ('NewGameState', 'NewGameStateTests'),
     'NextTurnState': ('NextTurnState', 'BattleTurnStateTests'),
+    'PauseState': ('PauseState', 'PauseStateTests'),
+    'SaveGameState': ('SaveGameState', 'SaveGameStateTests'),
     'StartState': ('StartState', 'StartStateTests'),
 }
 

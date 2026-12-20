@@ -38,14 +38,6 @@ public interface ISaveCatalogue
 
     /// <summary><c>DeleteGameState::btnYesClick</c>: whether the file was deleted; the log has the reason of a failure.</summary>
     bool Delete(string fileName);
-
-    /// <summary>
-    /// <c>ListSaveState::saveGame</c>: the file for a save of the name, which is no existing file unless it is the replaced save's.
-    /// A replaced save of another name is renamed to it first; when that fails it stays as it was and the new save is another file.
-    /// </summary>
-    /// <param name="name">What the player typed.</param>
-    /// <param name="replaced">The file name of the save chosen in the list; null for a new one.</param>
-    string TakeFile(string name, string? replaced);
 }
 
 /// <summary>The order of the lists of saves (<c>ListGamesState::sortList</c>).</summary>

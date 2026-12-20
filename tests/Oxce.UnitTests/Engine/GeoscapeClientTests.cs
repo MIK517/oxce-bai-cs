@@ -1,6 +1,10 @@
+using Oxce.Core.Options;
+using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
@@ -153,13 +157,39 @@ public sealed class GeoscapeClientTests
     public void EscOpensTheApplicationsMenuWhenItHasOne()
     {
         var content = CampaignLogisticsTests.LoadFixture();
-        var leaves = 0;
-        var client = Client(Placed(content), content, leave: () => leaves++);
+        List<(CampaignMenu, BattleMenuState?)> opened = [];
+        var client = Client(Placed(content), content, save: static () => Assert.Fail("The menus save."), menu: (menu, battle) => opened.Add((menu, battle)));
         Key(client, 27);
-        Assert.Equal((1, false), (leaves, client.ExitRequested));
+        Key(client, 0x4000003E); // F5
+        Key(client, 0x4000003F); // F6
+        Key(client, 0x40000042); // F9
+        Assert.Equal([(CampaignMenu.Pause, null), (CampaignMenu.QuickSave, null), (CampaignMenu.InstantSave, null), (CampaignMenu.QuickLoad, null)], opened);
+        Assert.False(client.ExitRequested);
+        // The reference's base screens have no quick saves.
+        Key(client, 'b');
+        Key(client, 0x4000003E);
+        Key(client, 0x40000042);
+        Key(client, 27);
+        // A popup takes the keys.
+        Key(client, 'i');
+        Key(client, 0x4000003E);
+        Assert.Equal(4, opened.Count);
         client = Client(Placed(content), content);
         Key(client, 27);
         Assert.True(client.ExitRequested);
+    }
+
+    [Fact]
+    public void TheMenusKeysAreTheOptions()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        List<CampaignMenu> opened = [];
+        var options = UserOptions.Defaults.With("keyGeoOptions", "111").With("keyQuickSave", "112").With("keyInstaSave", "0").With("keyQuickLoad", "49");
+        var layer = new ScreenHarness(options: options).Context;
+        var client = Client(Placed(content), content, menu: (menu, _) => opened.Add(menu), layer: layer);
+        // Esc, F5, F6 and F9 are no keys of the menus now; an unbound option is not the key 0. A bound key comes before the port's own (1: the speed).
+        foreach (var key in new uint[] { 27, 0x4000003E, 0x4000003F, 0x40000042, 0, 'o', 'p', '1' }) Key(client, key);
+        Assert.Equal([CampaignMenu.Pause, CampaignMenu.QuickSave, CampaignMenu.QuickLoad], opened);
     }
 
     /// <summary>The logistics fixture whose starting base has also what <paramref name="startingBase"/> says.</summary>
@@ -344,19 +374,18 @@ public sealed class GeoscapeClientTests
     }
 
     [Fact]
-    public void ALoadWithoutASessionPortIsRefusedAndTheRunningSessionKeepsItsCover()
+    public void ALoadWithoutASessionPortIsRefusedAndTheRunningSessionKeepsItsClock()
     {
         var content = CampaignLogisticsTests.LoadFixture();
         var campaign = Placed(content);
         var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         using var local = host.Attach(PlayerId.Local);
         var client = Hosted(campaign, content, host, local, () => CampaignUiSession.ForCampaign(campaign, campaign, campaign));
-        Key(client, 0x40000042);
         client.Tick(Step);
-        Assert.True(host.Clock.Covered);
-        Key(client, 13);
+        Key(client, '3');
+        Key(client, 0x40000042);
         Assert.Contains("session port", client.Status, StringComparison.Ordinal);
-        Assert.True(host.Clock.Covered);
+        Assert.Equal((false, CampaignTimeSpeed.FiveMinutes), (host.Clock.Covered, client.Time.Speed));
         Assert.Equal(local.ClockView, client.Time);
     }
 
@@ -392,7 +421,7 @@ public sealed class GeoscapeClientTests
         client.Tick(Step);
         Assert.False(host.Clock.Covered);
 
-        Key(client, 0x40000042);
+        Key(client, 'i');
         Assert.Single(client.Popups);
         client.Tick(Step);
         Assert.True(host.Clock.Covered);
@@ -400,12 +429,12 @@ public sealed class GeoscapeClientTests
         client.Tick(Step);
         Assert.False(host.Clock.Covered);
 
-        // A load replaces the session: the cover the old popup held is released at once.
-        Key(client, 0x40000042);
+        // A load replaces the session: the cover the base screens held is released at once.
+        Key(client, 'b');
         client.Tick(Step);
         Assert.True(host.Clock.Covered);
-        Key(client, 13);
-        Assert.Equal("Campaign loaded.", client.Status);
+        Key(client, 0x40000042);
+        Key(client, 'y');
         Assert.False(host.Clock.Covered);
     }
 
@@ -423,7 +452,7 @@ public sealed class GeoscapeClientTests
         Assert.True(client.TimeCanRun);
 
         // A popup is a translucent screen above the globe; closing it removes the screen.
-        Key(client, 0x40000042);
+        Key(client, 'i');
         Assert.Equal(1, client.Screens.Count);
         Assert.True(client.Screens.Covers(client.Screens.Root!));
         Assert.False(client.TimeCanRun);
@@ -519,17 +548,38 @@ public sealed class GeoscapeClientTests
 
         Key(client, 0x4000003E);
         Assert.Equal(1, saves);
-        Key(client, 0x40000042);
-        Assert.Equal("Load saved campaign?", Assert.Single(client.Popups).Title);
-        // A popup takes the keys: F5 does not save behind it, Esc cancels the load.
+        // A popup takes the keys: nothing is saved or loaded behind it.
+        Key(client, 'i');
         Key(client, 0x4000003E);
-        Assert.Equal(1, saves);
-        Key(client, 27);
-        Assert.Equal(0, loads);
         Key(client, 0x40000042);
-        Key(client, 13);
+        Assert.Equal((1, 0), (saves, loads));
+        Key(client, 27);
+        Key(client, 0x40000042);
         Assert.Equal(1, loads);
         Assert.Equal("Campaign loaded.", client.Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AQuickLoadDropsTheSavesTheOldCampaignAskedFor(bool load)
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var snapshot = Placed(content).Capture();
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            Time = new CampaignTime(1, 9, 1, 1999, 23, 59, 55),
+            Options = snapshot.Options with { Autosave = true },
+        }, content, new SplitMix64RandomSource(0), userOptions: UserOptions.Defaults);
+        var loaded = Placed(content);
+        List<CampaignSaveRequested> asked = [];
+        var client = Client(campaign, content, load: () => Hosted(loaded), requested: asked.Add);
+        for (var tick = 0; tick < 100 && campaign.QueryOverview().Time.Day == 9; tick++) client.Tick(TimeSpan.FromMilliseconds(30));
+        Assert.Equal(10, campaign.QueryOverview().Time.Day);
+        Assert.Empty(asked);
+        if (load) Key(client, 0x40000042);
+        client.Tick(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(load ? 0 : 1, asked.Count);
     }
 
     [Fact]
@@ -581,7 +631,7 @@ public sealed class GeoscapeClientTests
         Key(client, 0x4000003E);
         Assert.Equal("Sauvegarde indisponible.", client.Status);
         Key(client, 0x40000042);
-        Assert.Equal("Load is unavailable for this session.", client.Status);
+        Assert.Equal("Loading is unavailable here.", client.Status);
     }
 
     [Fact]
@@ -602,7 +652,6 @@ public sealed class GeoscapeClientTests
         Key(client, 0x4000003E);
         Assert.Equal("Disk full.", client.Status);
         Key(client, 0x40000042);
-        Key(client, 13);
         Assert.Equal("No quick save.", client.Status);
         Assert.Empty(client.Popups);
         Assert.False(client.ExitRequested);
@@ -782,7 +831,7 @@ public sealed class GeoscapeClientTests
 
     private static GeoscapeClient Client(CampaignState campaign, RuntimeContent content, Action? save = null,
         Func<CampaignUiSession>? load = null, Func<string, string>? localize = null,
-        Func<CampaignUiSession, CampaignUiSession>? adjust = null, Action? leave = null)
+        Func<CampaignUiSession, CampaignUiSession>? adjust = null, Action<CampaignMenu, BattleMenuState?>? menu = null, ScreenContext? layer = null, Action<CampaignSaveRequested>? requested = null)
     {
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
@@ -794,7 +843,9 @@ public sealed class GeoscapeClientTests
         {
             Save = save,
             Load = load,
-            Leave = leave,
+            Menu = menu,
+            SaveRequested = requested is null ? null : (request, _) => requested(request),
+            Layer = layer,
         });
     }
 

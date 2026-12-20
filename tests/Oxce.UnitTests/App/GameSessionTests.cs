@@ -158,7 +158,7 @@ public sealed class GameSessionTests : IDisposable
         typeof(BattleState).GetProperty(nameof(BattleState.Turn))!.SetValue(battle, turn);
         battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
         var setup = (GeoscapeClientSetup)typeof(GeoscapeClient).GetField("_setup", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session.Client)!;
-        setup.SaveRequested!(CampaignSaveKind.BattleTurnOne);
+        setup.SaveRequested!(new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne), true);
         Assert.Equal([file], Directory.GetFiles(_root).Select(Path.GetFileName));
     }
 
@@ -190,7 +190,6 @@ public sealed class GameSessionTests : IDisposable
         var first = session.Host;
         app.HandleInput(Key(0x4000003E)); // F5
         app.HandleInput(Key(0x40000042)); // F9
-        app.HandleInput(Key(13));
         Assert.NotSame(first, session.Host);
         Check(session.Host);
 
@@ -291,7 +290,6 @@ public sealed class GameSessionTests : IDisposable
         var (campaign, host, saved) = (session.Campaign, session.Host, Time(session));
         Run(app);
         app.HandleInput(Key(0x40000042)); // F9
-        app.HandleInput(Key(13));
         Assert.NotSame(campaign, session.Campaign);
         Assert.NotSame(host, session.Host);
         Assert.Equal(saved, Time(session));

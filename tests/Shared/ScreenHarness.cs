@@ -79,7 +79,7 @@ internal sealed class ScreenHarness
     /// <paramref name="clock"/> (0 without one); <paramref name="language"/> gives the plural rules.
     /// </summary>
     internal static ScreenContext BattleLayer(IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null,
-        RuntimePresentationContent? content = null, string language = RuntimeLanguage.DefaultLanguage)
+        RuntimePresentationContent? content = null, string language = RuntimeLanguage.DefaultLanguage, UserOptions? options = null)
     {
         var extra = new Dictionary<string, IReadOnlyDictionary<string, string>>
         {
@@ -87,7 +87,7 @@ internal sealed class ScreenHarness
                 .GroupBy(static pair => pair.Key).ToDictionary(static group => group.Key, static group => group.Last().Value),
         };
         var context = LayerScreenClient.CreateContext(content ?? PublicContent,
-            RuntimeLanguage.Load(language, UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => true, extra), UserOptions.Defaults);
+            RuntimeLanguage.Load(language, UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => true, extra), options ?? UserOptions.Defaults);
         context.Clock = clock ?? (static () => 0);
         return context;
     }

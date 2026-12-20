@@ -1,5 +1,7 @@
 using System.Globalization;
 using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
@@ -17,12 +19,14 @@ public sealed record GeoscapeClientSetup(
     IndexedSpriteFont Font,
     Func<string, string> Localize)
 {
+    /// <summary>The quick save of a host without <see cref="Menu"/> (a developer command).</summary>
     public Action? Save { get; init; }
-    /// <summary>Makes a save the campaign requested: an ironman save, or the autosave (SaveGameState).</summary>
-    public Action<CampaignSaveKind>? SaveRequested { get; init; }
+    /// <summary>Makes a save the campaign requested: an ironman save, or an autosave (SaveGameState). The second argument tells a battle's, whose messages are over the battle.</summary>
+    public Action<CampaignSaveRequested, bool>? SaveRequested { get; init; }
+    /// <summary>The quick load of a host without <see cref="Menu"/>.</summary>
     public Func<CampaignUiSession>? Load { get; init; }
-    /// <summary>The geoscape's cancel key on the globe, which opens the application's menu; without one the client asks to exit.</summary>
-    public Action? Leave { get; init; }
+    /// <summary>The keys of the pause menu, the saves and the quick load, which the application's menus answer, with the battle they were pressed in; without it the options key asks to exit.</summary>
+    public Action<CampaignMenu, BattleMenuState?>? Menu { get; init; }
     public GlobeRenderOptions Options { get; init; } = new();
     /// <summary>Options::oxceShowETAMode: 0 (default) no ETA, 1 not for moving targets, 2 always.</summary>
     public int ShowEtaMode { get; init; }
@@ -31,7 +35,7 @@ public sealed record GeoscapeClientSetup(
     /// <summary>Opens the base screens; defaults to the indexed logistics client.</summary>
     public Func<CampaignUiSession, IIndexedLoopClient>? OpenBases { get; init; }
     /// <summary>The presentation layer's context the battle's layer screens open in (<see cref="Battlescape.BattleUiContext.Layer"/>); the app's composition builds it.</summary>
-    public Widgets.ScreenContext? Layer { get; init; }
+    public ScreenContext? Layer { get; init; }
     /// <summary>Options::skipNextTurnScreen.</summary>
     public bool SkipNextTurnScreen { get; init; }
     /// <summary>Options::noAlienPanicMessages.</summary>
@@ -48,8 +52,8 @@ public sealed record GeoscapeClientSetup(
 /// The geoscape: the globe on the left of a 640x400 frame (the reference 320x200 layout at 2x)
 /// and the clock and speed controls on the right. It owns the GeoscapeState behaviour that
 /// matters for play: time runs only while no popup, confirmation or base screen is open; popups
-/// queue and show one at a time; speed selection, timer resets, quick save and confirmed quick
-/// load. Base management opens the existing base screens on top.
+/// queue and show one at a time; speed selection, timer resets, and the keys of the pause menu and
+/// the quick saves. Base management opens the existing base screens on top.
 /// </summary>
 public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
 {
@@ -73,8 +77,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     private readonly ScreenNavigator _screens;
     private readonly Dictionary<GeoscapeMode, GeoscapeModeScreen> _modeScreens = [];
     private readonly List<PopupEntry> _popups = [];
-    /// <summary>A save the campaign requested (ironman or autosave), made once no window is open.</summary>
-    private CampaignSaveKind? _pendingSave;
+    /// <summary>The saves the campaign requested (ironman or autosave), made one at a tick once no window is open.</summary>
+    private readonly List<CampaignSaveRequested> _pendingSaves = [];
     private CampaignUiSession _session;
     private CampaignWorldOverview _world;
     private CampaignOverview _overview;
@@ -184,6 +188,9 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
             return Port.ClockView.TimeCanRun;
         }
     }
+
+    /// <summary>The geoscape is the player's: the world is entered, and no window, choice or other screen is above the globe.</summary>
+    public bool Idle => _worldReady && !Covered && !SessionBusy;
 
     /// <summary>The globe is covered when any screen sits above it: <see cref="ScreenNavigator.Covers"/> of the root.</summary>
     private bool Covered
@@ -299,10 +306,11 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
                 _globeDirty = redraw = true;
             }
         }
-        if (_pendingSave is { } save && _popups.Count == 0)
+        if (_popups.Count == 0 && _pendingSaves.Count != 0)
         {
-            _pendingSave = null;
-            if (_setup.SaveRequested is { } requested) Guard(() => requested(save));
+            var save = _pendingSaves[0];
+            _pendingSaves.RemoveAt(0);
+            if (_setup.SaveRequested is { } requested) Guard(() => requested(save, false));
         }
         // The client reports its cover; the host decides what that pauses and runs the clock and the dogfight timer.
         ReportCover(Covered || _entryBlocked is not null);
@@ -424,6 +432,11 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
             else HandleSelectionKey(key);
             return;
         }
+        if (MenuFor(_setup.Layer, key, "keyGeoOptions") is { } menu)
+        {
+            OpenMenu(menu);
+            return;
+        }
         switch (key)
         {
             case >= '1' and <= '6':
@@ -467,7 +480,38 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
                 OpenTarget(_selected);
                 _globeDirty = true;
                 break;
-            case 0x4000003E: // F5: GeoscapeState quick save
+        }
+    }
+
+    /// <summary>The menu a key opens by the key options, with the state's own options key; null for any other key.</summary>
+    internal static CampaignMenu? MenuFor(ScreenContext? layer, uint key, string optionsKey)
+    {
+        var keys = layer?.Keys ?? KeyBindings.Defaults;
+        if (key == 0) return null;
+        if (key == keys[optionsKey]) return CampaignMenu.Pause;
+        if (key == keys["keyQuickSave"]) return CampaignMenu.QuickSave;
+        if (key == keys["keyInstaSave"]) return CampaignMenu.InstantSave;
+        return key == keys["keyQuickLoad"] ? CampaignMenu.QuickLoad : null;
+    }
+
+    private void OpenMenu(CampaignMenu menu)
+    {
+        if (_setup.Menu is { } open)
+        {
+            open(menu, null);
+            return;
+        }
+        // A developer command's host has one save file and no menus.
+        switch (menu)
+        {
+            case CampaignMenu.Pause:
+                ExitRequested = true;
+                break;
+            case CampaignMenu.QuickLoad:
+                if (_setup.Load is null) _status = PortText("PORT_LOAD_UNAVAILABLE");
+                else Guard(LoadCampaign);
+                break;
+            default:
                 if (_setup.Save is null) _status = PortText("PORT_SAVE_UNAVAILABLE");
                 else Guard(() =>
                 {
@@ -475,19 +519,6 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
                     _setup.Save();
                     _status = PortText("PORT_CAMPAIGN_SAVED");
                 });
-                break;
-            case 0x40000042: // F9: quick load after confirmation
-                if (_setup.Load is null) _status = PortText("PORT_LOAD_UNAVAILABLE");
-                else Enqueue(new GeoscapePopup(PortText("PORT_LOAD_CAMPAIGN"), [PortText("PORT_UNSAVED_PROGRESS_LOST")],
-                    [new(_setup.Localize("STR_OK"), OkKey: true), new(_setup.Localize("STR_CANCEL_UC"), CancelKey: true)]),
-                    choice =>
-                    {
-                        if (choice == 0) Guard(LoadCampaign);
-                    });
-                break;
-            case 27:
-                if (_setup.Leave is { } leave) leave();
-                else ExitRequested = true;
                 break;
         }
     }
@@ -628,14 +659,14 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
 
     /// <param name="pushed">
     /// The windows a button's command opens: the reference pushes them on its state stack, so they show next, the last
-    /// pushed first, ahead of the geoscape's queued popups.
+    /// pushed first, ahead of the geoscape's queued popups. A save the command requests is made ahead of the waiting ones too.
     /// </param>
     private void Notify(IReadOnlyList<ICampaignEvent> events, bool pushed = false)
     {
         foreach (var notification in events)
         {
             // MonthlyReportState and SavedGame's ironman: the host saves once every window is answered.
-            if (notification is CampaignSaveRequested request) _pendingSave = _pendingSave is CampaignSaveKind.Ironman ? _pendingSave : request.Kind;
+            if (notification is CampaignSaveRequested request && !_pendingSaves.Contains(request)) _pendingSaves.Insert(pushed ? 0 : _pendingSaves.Count, request);
             var popups = GeoscapeNotifications.DescribeAll(notification, _world, _setup.Localize, _setup.Rules, _setup.ShowEtaMode, _setup.CurrencySymbol);
             for (var index = popups.Count - 1; index >= 0; index--)
             {
@@ -676,9 +707,9 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     {
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        // Time belongs to the geoscape: the base screens may not advance it behind its popups.
+        // Time belongs to the geoscape: the base screens may not advance it behind its popups. With the application's menus they save and load nothing, as in the reference.
         var bases = _setup.OpenBases?.Invoke(_session) ?? new CampaignLogisticsClient(_session, _setup.Font, _setup.Localize,
-            _setup.Save, _setup.Load is null ? null : () =>
+            _setup.Menu is null ? _setup.Save : null, _setup.Menu is not null || _setup.Load is null ? null : () =>
             {
                 var session = _setup.Load();
                 Replace(session);
@@ -721,7 +752,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         Port.TakeHostNotices();
         // Nothing owed by the old campaign's clock may run on the loaded one, nor a save it requested.
         Send(new InterruptClock());
-        _pendingSave = null;
+        _pendingSaves.Clear();
         ForgetBattle();
         _popups.Clear();
         _selected = null;

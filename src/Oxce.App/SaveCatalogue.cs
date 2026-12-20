@@ -84,6 +84,12 @@ internal sealed class SaveCatalogue(string? folder, string masterId, GameLog log
         }
     }
 
+    /// <summary>
+    /// <c>ListSaveState::saveGame</c>: the file for a save of the name, which is no existing file unless it is the replaced save's.
+    /// A replaced save of another name is renamed to it first; when that fails it stays as it was and the new save is another file.
+    /// </summary>
+    /// <param name="name">What the player typed.</param>
+    /// <param name="replaced">The file name of the save chosen in the list; null for a new one.</param>
     public string TakeFile(string name, string? replaced)
     {
         var file = OxceSaveFiles.ForName(name);
@@ -101,6 +107,20 @@ internal sealed class SaveCatalogue(string? folder, string masterId, GameLog log
         }
 
         return file;
+    }
+
+    /// <summary><c>SAVE_INSTA</c>'s file at this second.</summary>
+    public string InstantFile() => OxceSaveFiles.ForInstant(_clock.GetLocalNow().DateTime);
+
+    /// <summary>
+    /// The file name of <c>-load</c>'s path (<see cref="LoadNamed"/>) when that file is one of this folder's; null for a file
+    /// elsewhere, which is never written.
+    /// </summary>
+    public string? NameInFolder(string path)
+    {
+        var full = Path.GetFullPath(Path.Combine(Folder, path));
+        return string.Equals(Path.GetDirectoryName(full), Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder)),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ? Path.GetFileName(full) : null;
     }
 
     /// <summary>
@@ -192,7 +212,7 @@ internal sealed class SaveCatalogue(string? folder, string masterId, GameLog log
     private static bool IsFileError(Exception error) => error is IOException or UnauthorizedAccessException;
 }
 
-/// <summary>The file of an open campaign, which its saves replace.</summary>
+/// <summary>The file of a developer command's campaign, which its saves replace.</summary>
 internal sealed record SaveSlot(SaveCatalogue Saves, string FileName)
 {
     /// <summary>A file a developer command names, in any folder.</summary>

@@ -70,10 +70,11 @@ public sealed partial class GeoscapeClient
         _battle.FirstTurnStarted = RequestTurnOneSave;
         // The end turn command's autosave request (every autosaveFrequency turns) is made the same way, and other players' turns are replayed from the feed.
         _battle.AutosaveRequested = RequestTurnOneSave;
-        _battle.SaveRequested = kind =>
+        _battle.SaveRequested = (kind, inBattle) =>
         {
-            if (_setup.SaveRequested is { } requested) Guard(() => requested(kind));
+            if (_setup.SaveRequested is { } requested) Guard(() => requested(new CampaignSaveRequested(kind), inBattle));
         };
+        _battle.Menu = _setup.Menu is { } open ? (menu, battle) => open(menu, battle) : null;
         _battle.Feed = _session.BattleFeed;
         if (_session.Containment is { } containment && _session.EventWindows is { } windows)
         {
@@ -113,7 +114,7 @@ public sealed partial class GeoscapeClient
 
     private void RequestTurnOneSave()
     {
-        if (_setup.SaveRequested is { } requested) Guard(() => requested(CampaignSaveKind.BattleTurnOne));
+        if (_setup.SaveRequested is { } requested) Guard(() => requested(new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne), true));
     }
 
     private void ForgetBattle()

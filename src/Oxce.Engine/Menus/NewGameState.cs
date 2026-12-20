@@ -5,12 +5,10 @@ namespace Oxce.Engine.Menus;
 
 /// <summary>
 /// <c>NewGameState</c>: the difficulty of a new campaign. What <c>btnOkClick</c> does with the first base's site and name is the
-/// geoscape's (its client) and the campaign's. The ironman button opens a message with its refusal until the campaign can be saved.
+/// geoscape's (its client) and the campaign's.
 /// </summary>
 public sealed class NewGameState : ScreenState
 {
-    public const string IronmanCode = "menu.ironman-unsupported (Phase 8 branch 2 S8, ListSaveState)";
-
     private const string Category = "newGameMenu";
 
     private readonly IGameApplication _application;
@@ -60,12 +58,6 @@ public sealed class NewGameState : ScreenState
         }
 
         Ironman.SetText(Tr("STR_IRONMAN").Text);
-        // Any button toggles it, so any is refused.
-        Ironman.OnMouseClick(_ =>
-        {
-            Ironman.SetPressed(false);
-            Context.Screens!.Push(ErrorMessageState.ForUnsupported(this, IronmanCode));
-        }, 0);
 
         Ok.SetText(Tr("STR_OK").Text);
         Ok.OnMouseClick(_ => Start());
@@ -111,7 +103,7 @@ public sealed class NewGameState : ScreenState
 
     private void Start()
     {
-        if (_application.StartCampaign(Difficulty) is { } failure)
+        if (_application.StartCampaign(Difficulty, Ironman.IsPressed) is { } failure)
             Context.Screens!.Push(ErrorMessageState.ForMenu(Context, failure, Palette));
     }
 }
