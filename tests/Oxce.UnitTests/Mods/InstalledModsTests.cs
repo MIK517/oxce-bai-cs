@@ -37,8 +37,8 @@ public sealed class InstalledModsTests : IDisposable
 
     public void Dispose()
     {
-        // A recursive delete fails at a junction to a folder that is gone.
-        _links.ForEach(Directory.Delete);
+        // A recursive delete fails at a junction to a folder that is gone; outside Windows a link is a file to unlink, whose folder may be gone.
+        _links.ForEach(OperatingSystem.IsWindows() ? Directory.Delete : File.Delete);
         Directory.Delete(_root, recursive: true);
     }
 
@@ -331,7 +331,9 @@ public sealed class InstalledModsTests : IDisposable
 
         Assert.Equal(["xcom1", "addon"], mods.ActiveMods);
         Assert.Equal("linked", Read(Plan(mods).Plan!.VirtualFiles.GetRequired("sounds/a.ogg")));
-        Assert.Equal(["broken"], LeftOut(ModDiagnosticCodes.MissingMetadata));
+        // Windows lists a junction to a folder that is gone as a folder without metadata.yml; elsewhere stat fails, so getFolderContents lists it
+        // as a file, which scanModZip cannot open ("Ignoring zip").
+        Assert.Equal(["broken"], LeftOut(OperatingSystem.IsWindows() ? ModDiagnosticCodes.MissingMetadata : ModDiagnosticCodes.InvalidArchive));
     }
 
     [Theory]
