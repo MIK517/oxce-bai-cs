@@ -86,6 +86,8 @@ public sealed class RuntimeRuleLinkerTests
     [InlineData("startingBase: {}")]
     [InlineData("startingBase: {globalTemplates: {globalEquipmentLayoutName0: A}}", "globalTemplates")]
     [InlineData("startingBaseVeteran: {ufopediaRuleStatus: {STR_A: 1}}", "ufopediaRuleStatus")]
+    [InlineData("startingBase: {transfers: [{hours: 1}], research: [{project: STR_A}], productions: [{item: STR_B}], inBattlescape: true, retaliationTarget: true}",
+        "transfers", "research", "productions", "inBattlescape", "retaliationTarget")]
     public void TheStartingBasesKeysOfLaterBranchesAreNamedAndTheRulesStillLink(string yaml, params string[] keys)
     {
         using var fixture = new TemporaryModFixture(yaml);

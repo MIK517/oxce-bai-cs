@@ -256,7 +256,8 @@ public sealed class SdlScreenHost : IGameHost
     // resetDisplay's Options::displayWidth = getWidth(): the window's actual size becomes the display's.
     private void SyncWindowSize(SdlWindowHandle window)
     {
-        // A timeout (false) is tolerated: the size read is then the latest known, and a later resize event corrects it.
+        // A timeout (false) is passed on: ScreenApp.WindowSized keeps the size asked for, takes the resize events until it comes as the
+        // change's, and after two seconds counts the window's real size with or without an event (ScreenApp.EndSizeWait).
         var settled = SdlNative.SDL_SyncWindow(window.DangerousGetHandle());
         var (width, height) = WindowSize(window);
         _app.WindowSized(width, height, settled);

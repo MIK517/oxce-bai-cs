@@ -261,6 +261,8 @@ public sealed class UserOptionsTests : IDisposable
     [InlineData("mods:\n  - active: true\n    id: xcom1\n  - id: addon\n", "xcom1,-addon")]
     [InlineData("mods:\n  - active: 1\n    id: xcom1\noptions:\n  strafe: true\n", "xcom1")]
     [InlineData("options:\n  strafe: true\n", null)]
+    // reader["mods"].children() of a map are its values.
+    [InlineData("mods:\n  first:\n    id: xcom1\n    active: true\n  second:\n    id: addon\n", "xcom1,-addon")]
     [InlineData("mods: []\n", null)]
     [InlineData("mods: text\n", null)]
     // An old file, text that is not YAML and an option that stops the load come before the list is read.

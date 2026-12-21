@@ -43,7 +43,7 @@ public sealed class SaveMissingRulesTests
         var dirty = clean with
         {
             ScriptValues = tags,
-            Countries = [.. clean.Countries.Select(country => country with { ScriptValues = tags }), clean.Countries[0] with { RuleId = Gone }],
+            Countries = [.. clean.Countries.Select(country => country with { ScriptValues = tags }), clean.Countries[0] with { RuleId = Gone, ScriptValues = tags }],
             Regions = [.. clean.Regions, clean.Regions[0] with { RuleId = Gone }],
             CompletedResearch = [Gone, .. clean.CompletedResearch],
             DeadSoldiers = [new(new(Gone, 900), clean.Time)],
@@ -84,7 +84,7 @@ public sealed class SaveMissingRulesTests
             World = clean.World with
             {
                 Missions = [mission, mission with { Id = 50, RuleId = Gone }],
-                Ufos = [clean.World.Ufos[0] with { ScriptValues = tags }, clean.World.Ufos[0] with { UniqueId = 51, RuleId = Gone }],
+                Ufos = [clean.World.Ufos[0] with { ScriptValues = tags }, clean.World.Ufos[0] with { UniqueId = 51, RuleId = Gone, ScriptValues = tags }],
                 Events = [new(Gone, 30) { PreservationKey = "gone" }],
                 MissionSites = [new(52, "MISSION_SITE", Gone, "RACE_A", 0.1, 0.1, 100), new(53, Gone, "SITE_DEPLOY", "RACE_A", 0.1, 0.1, 100)],
                 AlienBases = [new(54, Gone, "RACE_A", 0.1, 0.1)],
@@ -311,12 +311,14 @@ public sealed class SaveMissingRulesTests
                         new(11, 5, CampaignTransferKind.Craft, "SHIP", 1, Craft: ship with { Id = 77, PreservationKey = "far" }),
                         new(12, 5, CampaignTransferKind.Craft, Gone, 1, Craft: ship with { RuleId = Gone, Id = 78, PreservationKey = "gone" }),
                         Travel(13, 5, Crew(803, "SHIP", 77)), Travel(14, 5, Crew(804, Gone, 78)), Travel(15, 5, Crew(805, "SHIP", 76)),
+                        // Not in the same transport: the craft travels in the 5-hour transfer, its crew arrives an hour later.
+                        Travel(16, 6, Crew(806, "SHIP", 77)),
                     ],
                 },
             ],
         };
         var loaded = Load(snapshot, out var messages).Bases[0];
-        Assert.Equal([("SHIP", ship.Id), ("", 0), ("SHIP", 77), ("", 0), ("", 0)], loaded.Soldiers
+        Assert.Equal([("SHIP", ship.Id), ("", 0), ("SHIP", 77), ("", 0), ("", 0), ("", 0)], loaded.Soldiers
             .Concat(loaded.Transfers.Select(static transfer => transfer.Soldier).OfType<SoldierSnapshot>())
             .Select(static soldier => (soldier.Personal!.CraftType, soldier.Personal.CraftId)));
         Assert.Equal(["craft GONE"], messages);
@@ -393,7 +395,12 @@ public sealed class SaveMissingRulesTests
             [
                 owner with
                 {
-                    Soldiers = [Change(owner.Soldiers[0]), .. owner.Soldiers.Skip(2)],
+                    Soldiers =
+                    [
+                        Change(owner.Soldiers[0]), .. owner.Soldiers.Skip(2),
+                        // A hand-edited save without an armor: the default too, and nothing is said (Soldier::load's getArmor("") is null).
+                        owner.Soldiers[0] with { Id = 903, PreservationKey = "bare", Personal = owner.Soldiers[0].Personal! with { Armor = "" } },
+                    ],
                     Transfers = [new(11, 5, CampaignTransferKind.Soldier, owner.Soldiers[1].RuleId, 1, Change(owner.Soldiers[1]))],
                 },
             ],
@@ -406,6 +413,7 @@ public sealed class SaveMissingRulesTests
             Assert.Equal(("ARMOR", "", "LARGE_ARMOR", "", "", 0),
                 (personal.Armor, personal.ReplacedArmor, personal.TransformedArmor, personal.PersonalEquipmentArmor, personal.CraftType, personal.CraftId));
         }
+        Assert.Equal("ARMOR", loaded.Bases[0].Soldiers[^1].Personal!.Armor);
         Assert.Equal(["armor GONE", "armor GONE", "armor GONE"], messages);
     }
 

@@ -30,6 +30,7 @@ public sealed class GameApplicationTests : IDisposable
     private readonly GameLog _log = new();
     private readonly StringWriter _console = new();
     private GameApplication? _game;
+    private GameStart? _start;
     private uint _now;
 
     private string Data => Path.Combine(_root, "data");
@@ -1182,6 +1183,7 @@ public sealed class GameApplicationTests : IDisposable
         game.Options.Set("keyCancel", "8");
         game.Options.Set("battleScrollSpeed", "5");
         game.Options.Set("oxceShowETAMode", "2");
+        game.Options.Set("mousewheelSpeed", "7");
         Click(page.Ok);
         Cycle();
         Assert.Equal(("de", "de", 5), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
@@ -1197,16 +1199,19 @@ public sealed class GameApplicationTests : IDisposable
         if (inBattle) Assert.NotSame(battleOptions, battle!.Options);
         // The geoscape's craft and target windows show the ETA as the advanced page sets it.
         Assert.Equal(2, Setup(session).ShowEtaMode);
+        // The layer's widgets read its interface options live.
+        Assert.Equal(7, layer.Ui.MousewheelSpeed);
         if (inBattle) Assert.Equal("Deutsch", session.Client.BattleContext!.Localize("STR_SAMPLE"));
 
         // Cancel with a file that differs from the options in force: the host takes the saved options and the clients follow them.
         var store = ((GameStart)typeof(GameApplication).GetField("_start", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(game)!).Options;
-        store.Save(store.Load().With("language", "en-US").With("oxceShowETAMode", "1"));
+        store.Save(store.Load().With("language", "en-US").With("oxceShowETAMode", "1").With("mousewheelSpeed", "4"));
         page = OpenOptions();
         Click(page.Cancel);
         Cycle();
         Assert.Equal(("en-US", 1), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetInt("oxceShowETAMode")));
         Assert.Equal(("English", "English", 1), (Setup(session).Localize("STR_SAMPLE"), layer.Language!.GetString("STR_SAMPLE").Text, Setup(session).ShowEtaMode));
+        Assert.Equal(4, layer.Ui.MousewheelSpeed);
         Assert.Equal(("en-US", 1), (game.Content!.Options.GetString("language"), game.Content.Options.GetInt("oxceShowETAMode")));
         if (inBattle) Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
 
@@ -1470,7 +1475,8 @@ public sealed class GameApplicationTests : IDisposable
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static Func<bool> ReleasedAfter(GameApplication game, Action action)
     {
-        var content = new WeakReference(game.Content);
+        // The rules and presentation every copy of GameContent shares, not one copy of the record.
+        var content = new WeakReference(game.Content!.Content);
         action();
         return () =>
         {
@@ -1517,6 +1523,69 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(line is null ? 0 : 1, Log.Count(text => text.StartsWith("[INFO]\tLoading ", StringComparison.Ordinal) && text.Contains("save", StringComparison.Ordinal)));
         if (line is not null) Assert.Contains("[INFO]\t" + line, Log);
         Assert.Equal(LoadRequest.None, _game.TakeLoadRequest());
+    }
+
+    [Fact]
+    public void ContinueWithoutASaveWaitsForTheFirstSaveThereIs()
+    {
+        InstallCampaign();
+        var game = Open("-continue");
+        RunToMenu();
+        Assert.Equal(LoadRequest.None, game.TakeLoadRequest());
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Equal(LoadRequest.Newest, game.TakeLoadRequest());
+        Assert.Equal(LoadRequest.None, game.TakeLoadRequest());
+    }
+
+    [Theory]
+    [InlineData("", true, false)]
+    [InlineData("-master xcom1", false, false)]
+    [InlineData("-fpsCounter true", true, true)]
+    public void TheIntroFollowsAChangeOfMasterSinceMasterAndTheFpsCounterIsRefusedInTheLog(string arguments, bool intro, bool fps)
+    {
+        Install();
+        Open(arguments.Length == 0 ? [] : arguments.Split(' '));
+        RunToMenu();
+        Assert.Equal((intro, fps), (Log.Contains("[INFO]\t" + GameApplication.IntroCode), Log.Contains("[INFO]\t" + GameApplication.FpsCounterCode)));
+    }
+
+    [Fact]
+    public void AMissingStringIsLoggedOnceOverARestart()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        game.App.Context.Language!.GetString("STR_S16_NOT_THERE");
+        game.Restart();
+        RunToMenu();
+        game.App.Context.Language!.GetString("STR_S16_NOT_THERE");
+        game.Close();
+        Assert.Single(Log, static line => line.Contains("STR_S16_NOT_THERE", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheGamesEndSavesTheOptionsButNotAfterACrash(bool crash)
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        File.Delete(Path.Combine(User, "options.cfg"));
+        var code = GameCommand.Play(_start!, game, () => crash ? throw new InvalidOperationException("broken") : 7, out var crashed);
+        Assert.Equal((crash ? 3 : 7, crash), (code, crashed));
+        Assert.Equal(!crash, File.Exists(Path.Combine(User, "options.cfg")));
+        Assert.Equal(crash ? 1 : 0, Directory.GetFiles(User, "crash-*.log").Length);
+    }
+
+    [Fact]
+    public void TheWindowsIconIsTheDataFoldersOwn()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "icon", "common"));
+        File.WriteAllBytes(Path.Combine(_root, "icon", "common", "openxcom.png"), [1, 2, 3]);
+        Assert.Equal([1, 2, 3], GameCommand.ReadIcon(Path.Combine(_root, "icon")).ToArray());
+        Assert.True(GameCommand.ReadIcon(Path.Combine(_root, "none")).IsEmpty);
+        Assert.True(GameCommand.ReadIcon(null).IsEmpty);
     }
 
     [Fact]
@@ -1629,6 +1698,7 @@ public sealed class GameApplicationTests : IDisposable
     private GameApplication Open(Func<ulong>? seed, Action<string>? openFolder, params string[] arguments)
     {
         var start = GameStart.Begin(["-user", User, "-data", Data, .. arguments], _log, _console, _console, out _)!;
+        _start = start;
         _game = new GameApplication(start, () => _now, _root, seed, openFolder);
         _game.App.WindowSized(640, 400);
         _game.Open();

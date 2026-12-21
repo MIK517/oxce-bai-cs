@@ -51,8 +51,8 @@ internal sealed class SaveCatalogue(string? folder, string masterId, GameLog log
                 {
                     var path = PathOf(file);
                     var header = OxceSaveHeader.ReadFile(path);
-                    var entry = Describe(file, header, File.GetLastWriteTimeUtc(path));
-                    if (header.IsOf(masterId)) saves.Add(entry);
+                    // getList asks _isCurrentGameType before anything of the save is described.
+                    if (header.IsOf(masterId)) saves.Add(Describe(file, header, File.GetLastWriteTimeUtc(path)));
                     else log.Write(LogLevel.Debug, "skipping save from inactive master: " + file);
                 }
                 catch (Exception error) when (IsFileError(error) || error is InvalidDataException or YamlFormatException)

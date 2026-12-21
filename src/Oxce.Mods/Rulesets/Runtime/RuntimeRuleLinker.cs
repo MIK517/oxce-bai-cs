@@ -1066,6 +1066,12 @@ public static class RuntimeRuleLinker
             // Mod::newSave gives both to the new campaign.
             DeferStartingBaseKey("globalTemplates", "the equipment templates are Phase 8 branch 4's and the craft loadouts branch 8's (SavedGame::loadTemplates)");
             DeferStartingBaseKey("ufopediaRuleStatus", "the articles' status is Phase 8 branch 10's (SavedGame::loadUfopediaRuleStatus)");
+            // Base::load reads these of the starting base too (Mod::newSave).
+            DeferStartingBaseKey("transfers", "the base's transfers are Phase 8 branch 9's (Base::load)");
+            DeferStartingBaseKey("research", "the base's research projects are Phase 8 branch 9's (Base::load)");
+            DeferStartingBaseKey("productions", "the base's productions are Phase 8 branch 9's (Base::load)");
+            DeferStartingBaseKey("inBattlescape", "a base in a battle is Phase 8 branch 6's (Base::load)");
+            DeferStartingBaseKey("retaliationTarget", "a base as the aliens' retaliation target is Phase 8 branch 6's (Base::load)");
 
             return new RuntimeStartingBaseTemplate(
                 variant,

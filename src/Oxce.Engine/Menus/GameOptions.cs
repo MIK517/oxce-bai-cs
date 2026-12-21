@@ -22,7 +22,7 @@ public enum OptionsOutcome
 
 /// <summary>
 /// The options as the options screens edit them (ADR 0054): a draft over the running application's options, with the display's second
-/// set in it. Nothing of the draft counts before <see cref="Apply"/> but the mouse capture.
+/// set in it. Nothing of the draft counts before <see cref="Apply"/> but the mouse capture and the volumes.
 /// </summary>
 public sealed class GameOptions
 {
@@ -195,6 +195,8 @@ public sealed class GameOptions
             _app.ApplyOptions(saved);
             _campaignChanged?.Invoke();
         }
+        // After a refusal the volumes a slider previewed give way to those in force (btnCancelClick's setVolume); the capture in force stays.
+        else _app.SetVolumes(_app.Options);
         _app.CaptureMouse(_app.MouseCaptured);
     }
 

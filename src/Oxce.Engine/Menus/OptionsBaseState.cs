@@ -238,5 +238,5 @@ public abstract class OptionsBaseState : ScreenState
         PopState();
     }
 
-    private Display RequireDisplay() => Context.Display ?? throw new InvalidOperationException("The options need the application's display.");
+    private protected Display RequireDisplay() => Context.Display ?? throw new InvalidOperationException("The options need the application's display.");
 }

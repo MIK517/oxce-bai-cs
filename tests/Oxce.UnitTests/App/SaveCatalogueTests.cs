@@ -156,6 +156,8 @@ public sealed class SaveCatalogueTests : IDisposable
         Put("tag.sav", "name: !!]ap {\n---\n");
         Put("good.sav", "name: Good\n---\n");
         Put("other.sav", "mods: [xcom2]\n---\n");
+        // Another master's save is skipped before its month is looked at.
+        Put("otherMonth.sav", "mods: [xcom2]\ntime: {month: 13}\n---\n");
         Directory.CreateDirectory(Path.Combine(Folder, "folder.sav"));
 
         Assert.Equal(["good.sav"], Open().List(automatic: true).Select(static save => save.FileName));
@@ -163,6 +165,8 @@ public sealed class SaveCatalogueTests : IDisposable
         foreach (var file in new[] { "broken.sav", "type.sav", "mission.sav", "month.sav", "zero.sav", "escape.sav", "scalar.sav", "tag.sav", "folder.sav" })
             Assert.Single(log, line => line.Contains("[ERROR]\t" + file + ": ", StringComparison.Ordinal));
         Assert.Single(log, static line => line.EndsWith("[DEBUG]\tskipping save from inactive master: other.sav", StringComparison.Ordinal));
+        Assert.Single(log, static line => line.EndsWith("[DEBUG]\tskipping save from inactive master: otherMonth.sav", StringComparison.Ordinal));
+        Assert.DoesNotContain(log, static line => line.Contains("[ERROR]\totherMonth.sav", StringComparison.Ordinal));
     }
 
     [Fact]

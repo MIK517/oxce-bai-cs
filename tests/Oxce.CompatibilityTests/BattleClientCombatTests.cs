@@ -247,7 +247,7 @@ public sealed class BattleClientCombatTests
         Press(context, BattlescapeClient.SpecialKey);
         Assert.Empty(model.Waypoints);
         // With a menu open (no aim) the button closes it and opens the special weapon's menu, as a hand button does (one rule for both).
-        Press(context, '\u001b');
+        context.Screens.HandleInput(ClickTile(screen, 12, 12, button: 3));
         Press(context, BattlescapeClient.RightHandKey);
         Assert.NotEqual(fist.Id, model.Menu!.ItemId);
         // (The client's menu is modal for keys and clicks, so this is the model's rule, the same as the hand buttons'.)
@@ -377,7 +377,7 @@ public sealed class BattleClientCombatTests
         const string Amp = "- type: GRENADE\n    battleType: 9\n    costMindControl: {time: 25}\n    costPanic: {time: 20}\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n";
         var (arena, _) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, Amp.Replace("\n", Nl, StringComparison.Ordinal)));
         arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 50 };
-        var (context, _, model) = ClientOf(arena);
+        var (context, screen, model) = ClientOf(arena);
         Press(context, BattlescapeClient.RightHandKey);
         Assert.Contains(BattleAimKind.MindControl, model.Menu!.Items.Select(static item => item.Kind));
         foreach (var kind in new[] { BattleAimKind.MindControl, BattleAimKind.Panic, BattleAimKind.Use })
@@ -388,7 +388,7 @@ public sealed class BattleClientCombatTests
             Assert.True(model.Choose(kind));
             Assert.Equal(kind, model.Aiming!.Value.Kind);
             Assert.Equal(revision, arena.Battle.Revision);
-            Press(context, '\u001b');
+            context.Screens.HandleInput(ClickTile(screen, 12, 12, button: 3));
         }
     }
 
@@ -500,17 +500,16 @@ public sealed class BattleClientCombatTests
         context.Screens.HandleInput(ClickTile(screen, 14, 10));
         Assert.False(Assert.IsType<Attack>(sent[^1]).ForceFire);
         Play(screen);
-        // The right click cancels an aim and the first Escape too; the second is the deselect refusal of branch 6.
+        // The right click cancels an aim; Escape is the options key, which leaves the aim (btnHelpClick opens the pause menu over it).
         context.Screens.HandleInput(ClickTile(screen, 12, 12, button: 3));
         Assert.Null(model.Aiming);
         Pick(context, model, BattleAimKind.SnapShot);
         context.Screens.HandleInput(ClickTile(screen, 12, 12, button: 3));
         Assert.Null(model.Aiming);
         Pick(context, model, BattleAimKind.SnapShot);
-        Press(context, '\u001b');
-        Assert.Null(model.Aiming);
         Press(context, '\u001b');
         Assert.Equal(BattlescapeClient.OptionsCode, screen.Message);
+        Assert.Equal(BattleAimKind.SnapShot, model.Aiming!.Value.Kind);
     }
 
     // ---- throwing, priming, melee, launching ----

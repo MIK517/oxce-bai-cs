@@ -212,11 +212,14 @@ public sealed class OptionsVideoState : OptionsBaseState
 
     public ToggleTextButton RootWindowedMode { get; }
 
-    /// <summary>The window's new size is shown.</summary>
+    /// <summary>The window's new size is shown, also under the display's question after an OK.</summary>
     public override void Resize(ref int deltaX, ref int deltaY)
     {
         base.Resize(ref deltaX, ref deltaY);
-        ShowSize(Application.Options.Draft);
+        // The window's size, which the draft has too: under the display's question after an OK there is no draft (Options::displayWidth).
+        var settings = RequireDisplay().Settings;
+        DisplayWidth.SetText(settings.DisplayWidth.ToString(CultureInfo.InvariantCulture));
+        DisplayHeight.SetText(settings.DisplayHeight.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>Ctrl+G, which the application has handled, changes the mouse capture's button too.</summary>

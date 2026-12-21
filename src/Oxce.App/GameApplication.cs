@@ -14,6 +14,7 @@ using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Files;
 using Oxce.Mods.Loading;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Platform.Sdl;
 
 /// <summary>
@@ -24,6 +25,9 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 {
     public const string EndedCode = "campaign.load-ended-unsupported (Phase 8 branch 10, StatisticsState)";
     public const string IntroCode = "menu.intro-unsupported (Phase 8 branch 11, CutsceneState)";
+
+    /// <summary>StartState shows the fps counter by <c>fpsCounter</c> once the content is loaded; the counter is branch 11's.</summary>
+    public const string FpsCounterCode = "menu.fps-counter-unsupported (Phase 8 branch 11, FpsCounter)";
 
     /// <summary><c>MUSIC_MIDI</c> (<c>Options.h</c>).</summary>
     private const int MidiMusic = 8;
@@ -37,6 +41,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     private ManagedExtensionHost? _extensions;
     private string _loadedMaster = "";
     private bool _loadRequested;
+    // Language::getString's set of missing keys, one for the process over every restart.
+    private LanguageWarnings? _languageWarnings;
 
     /// <param name="start">The start up to the first screen.</param>
     /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
@@ -51,6 +57,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         _openFolder = openFolder;
         _seed = seed ?? GameSession.RandomSeed;
         _loadRequested = start.Arguments.LoadLastSave;
+        // StartState's _oldMaster: the master -master chose before the first load, else none.
+        _loadedMaster = start.Arguments.MasterId;
         App = new ScreenApp(start.Options.Load(), ticks, start.Log.Diagnostics);
         _baseline = App.Options;
         Options = new GameOptions(App, start.Options.Load, options => GameContent.SaveOptions(options, start.Options, start.Log), SetCampaignOptions, UseCampaignContent);
@@ -367,14 +375,16 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     public LoadRequest TakeLoadRequest()
     {
         if (!_loadRequested) return LoadRequest.None;
-        _loadRequested = false;
         if (_start.Arguments.LoadThisSave.Length != 0)
         {
+            _loadRequested = false;
             _start.Log.Write(LogLevel.Information, "Loading saved game passed as parameter");
             return LoadRequest.CommandLineFile;
         }
 
+        // Only the list of saves expends it (ListLoadState::init), so -continue waits for the first save there is.
         if (Saves!.List(automatic: true).Count == 0) return LoadRequest.None;
+        _loadRequested = false;
         _start.Log.Write(LogLevel.Information, "Loading last saved game");
         return LoadRequest.Newest;
     }
@@ -468,6 +478,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         // The reference plays it above the main menu.
         if (_loadedMaster != content.MasterId && App.Options.GetBool("playIntro")) _start.Log.Write(LogLevel.Information, IntroCode);
         _loadedMaster = content.MasterId;
+        if (App.Options.GetBool("fpsCounter")) _start.Log.Write(LogLevel.Information, FpsCounterCode);
     }
 
     /// <summary>StartState::load on a thread of its own.</summary>
@@ -533,7 +544,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
                 if (!loaded.IsSuccess) throw new InvalidDataException(Describe(loaded));
                 log.Write(LogLevel.Information, "Data loaded successfully.");
                 log.Write(LogLevel.Information, "Loading language...");
-                var content = GameContent.Create(loaded, request, game._start.Options, log.Diagnostics, log);
+                var content = GameContent.Create(loaded, request, game._start.Options, log.Diagnostics, log,
+                    game._languageWarnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics));
                 RequireMenuResources(content);
                 // They stay loaded for the process, also over a restart.
                 game._extensions ??= ManagedExtensionHost.LoadFromDirectory(Path.Combine(game._start.DataFolder!, "extensions"), log.Diagnostics, cancellationToken: _stop.Token);
@@ -625,18 +637,8 @@ internal static class GameCommand
             WindowOpened = game.Open,
             ExitRequested = () => game.QuitRequested || smoke && SmokeEnded(),
         };
-        int result;
-        try
-        {
-            result = host.Run();
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            return CampaignSdlCommand.ReportCrash(start.Log, start.UserFolder, error);
-        }
-
-        game.Close();
-        if (!smoke) return result;
+        var result = Play(start, game, () => host.Run(), out var crashed);
+        if (!smoke || crashed) return result;
         var run = host.LastRunDiagnostics;
         Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}");
         if (released is { } free)
@@ -743,7 +745,7 @@ internal static class GameCommand
                     ClickAt(list.List.X + 20, list.List.GetRowY(0) + 2);
                     mods = modsAccepted = true;
                     memoryBefore = GC.GetTotalMemory(forceFullCollection: true);
-                    oldContent = new WeakReference(game.Content);
+                    oldContent = new WeakReference(game.Content!.Content);
                     Click(list.Ok);
                     return false;
                 case ModConfirmExtendedState question:
@@ -870,8 +872,33 @@ internal static class GameCommand
     internal static int SmokeResult(int result, bool failed, bool geoscape, bool load, bool loaded) =>
         result == 0 && (failed || !loaded && (load || !geoscape)) ? 1 : result;
 
+    /// <summary>
+    /// The end of Game::run: the options saved by <see cref="Close"/> after the frame loop ends; after an exception the loop let
+    /// through, a crash report and no save.
+    /// </summary>
+    internal static int Play(GameStart start, GameApplication game, Func<int> run, out bool crashed)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(run);
+        int result;
+        try
+        {
+            result = run();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            crashed = true;
+            return CampaignSdlCommand.ReportCrash(start.Log, start.UserFolder, error);
+        }
+
+        crashed = false;
+        game.Close();
+        return result;
+    }
+
     // The content is not loaded yet, so the icon is the data folder's own; the reference's is the executable's on Windows (ADR 0054).
-    private static ReadOnlyMemory<byte> ReadIcon(string? dataFolder)
+    internal static ReadOnlyMemory<byte> ReadIcon(string? dataFolder)
     {
         try
         {

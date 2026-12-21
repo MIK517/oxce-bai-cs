@@ -293,6 +293,18 @@ public sealed class OptionsVideoStateTests(OptionsVideoStateTests.Files files) :
     }
 
     [Fact]
+    public void AResizeUnderTheDisplaysQuestionShowsTheWindowsSizeOnThePageBelow()
+    {
+        var page = Open(UserOptions.Defaults.With("allowResize", "true"));
+        Type(page.DisplayWidth, "800");
+        _harness.Click(page.Ok);
+        ErrorMessageStateTests.OpenWindow(_harness);
+        Assert.IsType<OptionsConfirmState>(_harness.Top);
+        _harness.Cycle(GameInputEvent.Resize(0, 1, 960, 600));
+        Assert.Equal(("960", "600"), (page.DisplayWidth.Content, page.DisplayHeight.Content));
+    }
+
+    [Fact]
     public void ItsOwnButtonOpensThePageAgainInItsPlaceWithWhatWasChosen()
     {
         var page = Open();

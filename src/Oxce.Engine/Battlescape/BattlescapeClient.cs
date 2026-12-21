@@ -403,7 +403,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         // The game is busy while the AI's turn runs: all input but the menus' keys is swallowed, the pointer's too.
         if (Model.EndTurnOpen)
         {
-            if (input.Kind == GameInputEventKind.KeyPressed && !input.IsRepeat) OpenMenu(input.KeyCode, busy: true);
+            if (input.Kind == GameInputEventKind.KeyPressed && !input.IsRepeat) OpenMenu(input.KeyCode, input.Modifiers, busy: true);
             return false;
         }
         // The pointer moving only previews; any other input ends a replay in progress (the battle already holds its result).
@@ -435,7 +435,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         var shift = Shift(input);
         if (Model.Menu is { } menu) return MenuKey(menu, key, (input.Modifiers & InputKeyModifiers.Alt) != 0);
         if (Model.SkillMenu is { } skills) return SkillKey(skills, key);
-        if (key == KeyEscape && Model.CancelLast() || OpenMenu(key, busy: false)) return true;
+        // btnHelpClick: the options key opens the pause menu over an aim, which stays; only the right click cancels (BattlescapeState::mapClick).
+        if (OpenMenu(key, input.Modifiers, busy: false)) return true;
         switch (key)
         {
             case LeftHandKey or RightHandKey: HandButton(key == RightHandKey, 1); return true;
@@ -481,9 +482,9 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     /// <summary>
     /// <c>btnHelpClick</c> (without a button of its own here) and the quick save and load keys: the pause menu also in the aliens' turn, when nothing can be saved.
     /// </summary>
-    private bool OpenMenu(uint key, bool busy)
+    private bool OpenMenu(uint key, InputKeyModifiers modifiers, bool busy)
     {
-        if (Geoscape.GeoscapeClient.MenuFor(Context.Layer, key, "keyBattleOptions") is not { } menu) return false;
+        if (Geoscape.GeoscapeClient.MenuFor(Context.Layer, key, modifiers, "keyBattleOptions") is not { } menu) return false;
         if (Context.Menu is { } open) open(menu, new BattleMenuState(Depth, Model.Overview is { Side: BattleFaction.Player }, busy));
         else if (menu == CampaignMenu.Pause && !busy) Message = OptionsCode;
         else return false;

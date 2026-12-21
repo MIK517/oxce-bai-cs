@@ -376,7 +376,8 @@ public static class ModDiscovery
         var layer = archive.CreateLayer(
             prefix,
             new VirtualFileProvenance($"zip:{Path.GetFileName(archive.ArchivePath)}:{fallbackId}", metadata.Id, modPath));
-        if (layer.Entries.Count() + layer.Rulesets.Count <= 1)
+        // In compatibility mode the count before files that collide in case is the reference's (mapZip's mapped_count), done already.
+        if (options.ValidationMode != InputValidationMode.Compatibility && layer.Entries.Count() + layer.Rulesets.Count <= 1)
         {
             throw new InvalidDataException($"ZIP mod '{fallbackId}' does not contain any content beyond metadata.yml.");
         }

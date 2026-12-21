@@ -69,14 +69,16 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
     /// <param name="store">The user's options.</param>
     /// <param name="diagnostics">Told what is wrong with the language's files.</param>
     /// <param name="log">The game's log, which a missing string is reported to.</param>
-    public static GameContent Create(InstallationContentLoadResult loaded, InstallationLoadRequest request, IUserOptionsStore store, IDiagnosticSink diagnostics, GameLog log)
+    /// <param name="warnings">The process's missing strings, kept over a restart; a new set when null.</param>
+    public static GameContent Create(InstallationContentLoadResult loaded, InstallationLoadRequest request, IUserOptionsStore store, IDiagnosticSink diagnostics, GameLog log,
+        LanguageWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(loaded);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(log);
         var (content, files) = (loaded.Content!, loaded.VirtualFiles!);
         var campaign = content.RuntimeRules.Campaign;
-        var warnings = CampaignComposition.CreateLanguageWarnings(log.Diagnostics);
+        warnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics);
         var (assets, options) = CampaignComposition.LoadAssets(files, content.Presentation,
             ModUserOptions.Apply(store, campaign.RecommendedUserOptions, campaign.FixedUserOptions), CultureInfo.CurrentCulture.Name, diagnostics, warnings);
         return new GameContent(content, assets, options, request.MasterId, request.ActiveMods)

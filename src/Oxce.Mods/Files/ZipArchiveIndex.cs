@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 
 namespace Oxce.Mods.Files;
@@ -51,7 +52,10 @@ internal sealed class ZipArchiveIndex
             FileShare.Read,
             bufferSize: 81920,
             FileOptions.SequentialScan);
+        var methods = ReadCompressionMethods(input);
+        input.Position = 0;
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: false);
+        if (methods is not null && methods.Length != archive.Entries.Count) methods = null;
         if (archive.Entries.Count > options.MaximumEntries)
         {
             throw new InvalidDataException(
@@ -76,6 +80,12 @@ internal sealed class ZipArchiveIndex
                     topLevelDirectories.Add(directoryName);
                 }
 
+                continue;
+            }
+
+            // VFSLayer::mapZip leaves out what miniz cannot read: encrypted entries and methods other than stored and deflate.
+            if (entry.IsEncrypted || methods is not null && methods[index] is not (StoredMethod or DeflateMethod))
+            {
                 continue;
             }
 
@@ -134,6 +144,61 @@ internal sealed class ZipArchiveIndex
                     entry.EntryName);
             });
         return VirtualFileLayer.FromEntries(provenance, sources, ignoreRulesets);
+    }
+
+    private const ushort StoredMethod = 0;
+    private const ushort DeflateMethod = 8;
+
+    /// <summary>
+    /// The compression method of each central directory record, in the order of <see cref="ZipArchive.Entries"/>, which does not
+    /// expose it; null when the directory cannot be followed, and then every entry is kept.
+    /// </summary>
+    internal static ushort[]? ReadCompressionMethods(Stream input)
+    {
+        var length = input.Length;
+        var tailLength = (int)Math.Min(length, 22 + ushort.MaxValue);
+        if (tailLength < 22) return null;
+        var tail = new byte[tailLength];
+        input.Position = length - tailLength;
+        input.ReadExactly(tail);
+        var end = -1;
+        for (var at = tailLength - 22; at >= 0; --at)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(at)) == 0x06054b50) { end = at; break; }
+        }
+
+        if (end < 0) return null;
+        long count = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(end + 10));
+        long offset = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end + 16));
+        if (count == ushort.MaxValue || offset == uint.MaxValue)
+        {
+            // The ZIP64 end record, which the locator just before the end record points to.
+            if (end < 20 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end - 20)) != 0x07064b50) return null;
+            var record = new byte[56];
+            var recordAt = (long)BinaryPrimitives.ReadUInt64LittleEndian(tail.AsSpan(end - 12));
+            if (recordAt < 0 || recordAt > length - record.Length) return null;
+            input.Position = recordAt;
+            input.ReadExactly(record);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(record) != 0x06064b50) return null;
+            count = (long)BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(32));
+            offset = (long)BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(48));
+        }
+
+        if (count < 0 || count > length / 46 || offset < 0 || offset > length) return null;
+        var methods = new ushort[count];
+        var header = new byte[46];
+        input.Position = offset;
+        for (var index = 0; index < count; ++index)
+        {
+            if (input.Position > length - header.Length) return null;
+            input.ReadExactly(header);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(header) != 0x02014b50) return null;
+            methods[index] = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(10));
+            input.Position += BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28)) +
+                BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(30)) + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(32));
+        }
+
+        return methods;
     }
 
     private static string RemovePrefixSegments(string path, int segmentCount)

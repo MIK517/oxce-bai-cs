@@ -75,6 +75,9 @@ public sealed class GameSessionTests : IDisposable
 
     [Theory]
     [InlineData("{lon: 1.0, lat: 0.25}", 1.0, 0.86)]
+    // btnOkClick centres the globe whenever the base has a site, before it looks at the name.
+    [InlineData("{lon: 1.0, lat: 0.25, name: Home}", 1.0, 0.86)]
+    [InlineData("{name: Home}", 0, 0)]
     [InlineData("{}", 0, 0)]
     public void ANewCampaignLooksBelowABaseWhoseSiteTheRulesGive(string startingBase, double longitude, double latitude)
     {

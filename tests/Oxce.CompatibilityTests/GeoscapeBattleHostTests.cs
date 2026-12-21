@@ -58,8 +58,8 @@ public sealed class GeoscapeBattleHostTests
         return campaign;
     }
 
-    internal static void Key(GeoscapeClient client, uint key) =>
-        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
+    internal static void Key(GeoscapeClient client, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
+        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers));
 
     [Fact]
     public void TheHostLoopOpensTheBriefingAboveTheGeoscapeAndTheScreensCoverTheClock()
@@ -249,6 +249,8 @@ public sealed class GeoscapeBattleHostTests
         Battle(campaign).MarkChanged();
         client.Tick(Step);
         Key(client, 'o');
+        // The options key is a button's: with Shift held it does nothing.
+        Key(client, 'p', InputKeyModifiers.LeftShift);
         Assert.Empty(opened);
         Key(client, 'p');
         Assert.Equal((CampaignMenu.Pause, new BattleMenuState(2, PlayerTurn: true, Busy: false)), Assert.Single(opened));

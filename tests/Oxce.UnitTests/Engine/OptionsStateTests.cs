@@ -275,6 +275,19 @@ public sealed class OptionsStateTests
     }
 
     [Fact]
+    public void ARefusedCancelPutsBackTheVolumesInForceAndKeepsTheCaptureInForce()
+    {
+        var page = Open(OptionsOrigin.Battlescape, options: UserOptions.Defaults.With("strafe", "true"));
+        _stored = UserOptions.Defaults;
+        _refusal = "battle.fixed-option-unsupported";
+        Options.Set("soundVolume", "10");
+        Options.Set("captureMouse", "true");
+        Assert.Equal(10, _harness.App.Volumes.Sound);
+        _harness.Click(page.Cancel);
+        Assert.Equal((Applied.GetInt("soundVolume"), true, true), (_harness.App.Volumes.Sound, Applied.GetBool("captureMouse"), _harness.App.MouseCaptured));
+    }
+
+    [Fact]
     public void CancelOverACampaignAsksNoHostWhenTheFileIsWhatIsInForce()
     {
         var page = Open(OptionsOrigin.Geoscape);

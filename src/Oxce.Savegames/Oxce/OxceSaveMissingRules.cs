@@ -208,13 +208,13 @@ public static partial class OxceSaveAdapter
             return false;
         }
 
-        // Soldier::load: the first soldier type's armor for one that is gone, none for the other three; Base::load: no craft when it is not in the base.
+        // Soldier::load: the first soldier type's armor for one that is gone or not saved (silently then), none for the other three; Base::load: no craft when it is not in the base.
         // A crew in transit keeps the craft that travels with it, where Transfer::load forgets it.
         private SoldierSnapshot Soldier(SoldierSnapshot soldier, Func<string, int, bool>? hasCraft = null) => soldier.Personal is not { } personal ? soldier : soldier with
         {
             Personal = personal with
             {
-                Armor = personal.Armor.Length == 0 || Has(rules.Armors, personal.Armor, "armor")
+                Armor = personal.Armor.Length != 0 && Has(rules.Armors, personal.Armor, "armor")
                     ? personal.Armor : rules.Armors.GetExternalId(rules.Soldiers.Rules[0].Value.Armor),
                 ReplacedArmor = KnownArmor(personal.ReplacedArmor),
                 TransformedArmor = KnownArmor(personal.TransformedArmor),

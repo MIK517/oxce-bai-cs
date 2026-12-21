@@ -90,7 +90,8 @@ installation. The reference's text (a DOS imitation) is ported with its terminal
 - *Differences.* A starting base with a name and no site loses the name, since the player gives it one; the reference starts the
   world with it before the base has a site. A longitude is brought into one turn (a whole turn on the equator becomes the last
   value below it, since 0, 0 is no site), and a latitude beyond the poles or a value that is not finite starts no campaign. A
-  starting base's `globalTemplates` and `ufopediaRuleStatus` are left out with a warning until the branches that own them. A
+  starting base's `globalTemplates`, `ufopediaRuleStatus`, `transfers`, `research`, `productions`, `inBattlescape` and
+  `retaliationTarget` are left out with a warning until the branches that own them. A
   campaign that cannot be opened shows its reason over the difficulties and is logged; the reference has no such
   case.
 - *Leaving.* The geoscape's cancel key asks the application what to open (`PauseState`, with `AbandonGameState` behind it). Yes closes the
@@ -128,10 +129,12 @@ reference asks.
   an earlier failure left stays, where the reference's next save takes it away. The earlier port kept the replaced save as `.bak`, in
   two steps that could leave only the `.bak`. At the exit, where nothing can be tried again, a failure is printed and logged.
 - *The natural order of names* is that of Windows' `StrCmpLogicalW`, which the reference calls, written out so that it is the same on
-  every system (the reference has the locale's order elsewhere): punctuation in Windows' order, then numbers by value, then letters;
+  every system (the reference has the locale's order elsewhere): punctuation in Windows' order, the symbols of the game's font
+  (`¡` to `¿`, the fractions aside) among it, then numbers by value, then letters;
   hyphens, apostrophes, accents and case decide only between names otherwise the same. Compared with the real function over random
   names it differs in about one pair in a thousand with hyphens, apostrophes or leading zeros, where several of them compete, and
-  where fractions and digits of other scripts stand against numbers: Windows takes their value, the port sorts them as letters.
+  where fractions and digits of other scripts stand against numbers: Windows takes their value, the port sorts them as letters, and in about three pairs in a thousand of other letters of the font, which the invariant culture and Windows place
+  differently (`þ` against `z`).
 - *Saves equal in the order* follow by file name; the reference's sort leaves them in any order.
 - *Differences.* A month outside 1 to 12, which the reference looks up past its table, leaves the save out with a line in the log. An
   `autosaveFrequency` of 0 with several slots, a division by zero there, gives the one-file name. On Linux and macOS a save whose name
@@ -202,8 +205,12 @@ reference asks.
   the daily one after it, as in the reference, where the daily save is a popup queued behind the report. Both wait until every window
   is answered; the reference opens the report's save at its OK, above the medals' and the psi training's windows.
 - *Keys.* The quick save, the instant save, the quick load and the options key are the bound ones on the geoscape and the battlescape.
-  In a battle the options key first cancels an aim, as before. While the AI's turn runs the pause menu opens without its save and options,
-  as in the reference, and a quick save is refused with the reason, where the reference ignores it.
+  The options key is a button's there (`InteractiveSurface::keyboardPress`), so it does nothing with Ctrl, Alt or Shift held; the save and
+  load keys take any modifiers, as the states' `handle`. In a battle the options key opens the pause menu over an aim, which stays after
+  the menu; only the right click cancels an aim, as `BattlescapeState::mapClick` (the port's earlier Esc cancel is gone). While the AI's
+  turn runs the pause menu opens without its save and options, as in the reference; a quick save, an instant save or a quick load is
+  refused with the reason (ADR 0043's guard), where the reference, whose cursor stays visible in the aliens' turn, opens them between the
+  AI's steps and writes the save.
 - *Developer commands* have no menus: `--campaign-sdl` keeps its one file, its keys save to it and load from it at once, and the options key ends it.
 - *Differences.* A right click in the list of saves ends the choice of a row; the reference keeps the row, and its Save then gives that
   save an empty name. Saving in the aliens' turn under the reference's debug mode waits for that mode. Closing the window saves nothing,
@@ -211,8 +218,8 @@ reference asks.
 
 **Options are edited as a draft.** An options screen changes a draft `UserOptions` held by the app. OK asks the host
 first, when a campaign is open: after its refusal nothing is stored or applied, and the screen stays with the reason.
-After its yes the draft is stored, then applied. The reference saves first, but it has no refusal; stored first, a
-refused set would block the same battle at the next start. Cancel drops the draft. Two kinds of option act before OK,
+After its yes the draft is applied, then stored, so the language's ID is written once it has loaded. The reference saves
+first, but it has no refusal; a set stored before the host's answer would block the same battle at the next start when refused. Cancel drops the draft. Two kinds of option act before OK,
 as in the reference: the mouse capture at the click and the volumes while a slider moves. The app previews them from
 the draft, and Cancel puts the stored values back. The display options have their second set (the reference's `new*`
 variables, `backupDisplay` and `switchDisplay`) in the draft, so the fifteen-second confirmation can restore the old
@@ -243,7 +250,7 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
   mods' values come back at the next load, as in the reference. With Ctrl held it sets the reference developer's own values.
 - *`RestartNeeded`* acts at the OK in the main menu only. Set over a campaign it stays until then, or until a Cancel.
 - *Cancel* takes the saved options, so a mouse capture, a list's order or a `debugUi` changed since the last save goes back too, as there
-  (over a campaign not `debugUi`, see the short pages).
+  (over a campaign too since S13b, see its *Cancel* bullet).
   The display options stay as the window has them, where the reference reads the saved ones and leaves the window.
 - *A window closed while the options are open* drops the draft, except a mouse capture already in force; the reference saves what the
   pages changed so far. Closed on the display's question, it leaves the new display in `options.cfg`, as does a crash: OK saved it before
@@ -284,15 +291,17 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
   their clients play with is a refusal, `menu.campaign-options-unsupported`, which names the option. As above, nothing is then stored or
   applied, not even the display's part of the draft, and the page stays with the draft. Saving the change for the next load was the other
   choice: a loaded save keeps its recorded options (ADR 0046), and the menus would have the new language and keys over a game with the old.
-- *What can change* is a list (`ApplicationOptions`): the display, the window and the mouse capture, the audio, the saves' order,
-  and those options of the geoscape's and the battlescape's pages that nothing in a campaign reads yet. An option not in it
-  is refused, so a new reader in a later branch takes its option out of the list, or applies it itself. `debugUi` is not in it: the
-  battle's windows have a copy from when the campaign was opened. Of these pages only `battleNotifyDeath` is refused, as is the video
-  page's language. S13 replaces the list with the host's answer.
-- *Restore defaults* sets every option, the language included, so over a campaign it is refused in practice. The page under the message has
+- *What could change, until S13b* (which removed it; see *The options over a running campaign*), was a list (`ApplicationOptions`): the display, the window and the mouse capture, the audio, the saves' order,
+  and those options of the geoscape's and the battlescape's pages that nothing in a campaign read. An option not in it
+  was refused, so a new reader in a later branch takes its option out of the list, or applies it itself. `debugUi` was not in it: the
+  battle's windows had a copy from when the campaign was opened. Of these pages only `battleNotifyDeath` was refused, as was the video
+  page's language. S13b replaced the list with the host's answer, and keys, `debugUi` and the language are taken over a campaign.
+- *Restore defaults* sets every option, the language included, so over a campaign it was refused in practice until S13b; now the host
+  takes them when the battle can play them. The page under the message has
   not changed, so the draft from before the defaults comes back.
-- *Cancel over a campaign* takes the saved options except those outside the list, which keep their values in force. They differ from the
-  file when it could not be written, was edited outside the game, or Ctrl+U changed `debugUi`, and then the menus alone would follow it.
+- *Cancel over a campaign* (replaced by S13b's *Cancel*: the host gets the saved options whole) took the saved options except those
+  outside the list, which kept their values in force. They differ from the file when it could not be written, was edited outside the
+  game, or Ctrl+U changed `debugUi`, and then the menus alone would follow it.
 - *The volumes.* `ScreenApp.Volumes` has those in force and `VolumesChanged` tells them when it is set, then at each change: at a slider's
   step (from the draft), at OK and at Cancel. The audio branch sets it. The two sample sounds at a slider's release are that branch's too.
 - *The formats in use* are what the reference shows before any music or sound set is loaded, `Adlib` and `?`, until branch 5.
@@ -319,12 +328,12 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 - *Another list ends the choice*, and so does the page shown again after a question. The reference keeps the old row's number, and the next
   key then goes to the old option and is written into the new list's row, or past its end.
 - *The fixed options* come from `IGameApplication.FixedOptions`, without the six a mod cannot fix. They are greyed and a click does nothing.
-- *Over a campaign* the advanced page changes `playIntro`, `FPS` and `FPSInactive`, which the application reads, and the options no code
+- *Over a campaign, until S13b* (which removed the list), the advanced page changed `playIntro`, `FPS` and `FPSInactive`, which the application reads, and the options no code
   reads yet, also where the game plays one value (`customInitialBase`, `battleConfirmFireMode`). `ApplicationOptions` leaves out what the
   campaign, a battle or a load reads (`newSeedOnLoad`, the slots of the automatic saves), `oxceShowETAMode`, which the geoscape's
   client reads, and, though no code reads them either, `oxceSmartCtrlEquip`, `autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`,
-  `autoCombatDefaultHWP`, `autoCombatDefaultMindControl` and `autoCombatDefaultRemain`, until S13 decides on them. Every key is refused,
-  since the campaign's clients have a copy of them.
+  `autoCombatDefaultHWP`, `autoCombatDefaultMindControl` and `autoCombatDefaultRemain`, until S13 decided on them. Every key was refused,
+  since the campaign's clients had a copy of them. Since S13b the host is asked with every option, keys included.
 
 **One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
 mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign
@@ -348,7 +357,9 @@ composition (`CampaignComposition`), where the reference loads the languages aga
   reaches the geoscape's client with the rest. The campaign's content (what its clients and the quick load read) has the same fixed
   options over the application's: the reference's globals lose them to the defaults until the next load of the mods.
 - *Cancel* gives the campaign the saved options through the host when they differ from those in force, and its clients then take them
-  as after an OK, without showing the campaign again (the pause menu stays). After a refusal every option stays in force. Either way
+  as after an OK, without showing the campaign again (the pause menu stays). After a refusal every option stays in force, the mouse
+  capture as clicked included (it is in force from the click), and the volumes a slider previewed give way to those in force. This
+  differs: the reference's Cancel always takes the file's capture and volumes. Either way
   the menus and the campaign keep one language and one set of keys.
 - *The clients* are given the options when the campaign is shown again (`OptionsBaseState::restart`): the geoscape's client and an open
   battle's context take the new strings and options in place, and the layer's `ScreenContext` its language, keys and interface options,
@@ -391,6 +402,10 @@ S1 settled the rest of it:
   that is no ZIP is logged. (Strict mode opens only files named `.zip`.) `-master` with a master that is not in the
   saved list yet does not choose it: the listed masters are switched off and the default is chosen, as in the
   reference.
+- *Names with a leading dot.* Outside Windows the reference skips them in every folder it lists (`getFolderContents`); the port
+  skips them only where it counts a game folder's entries, so on Linux and macOS a `.git` folder or a `.DS_Store` in `mods` is
+  logged as a broken mod and a dot file counts towards a mod folder's two files. Windows, where the reference skips nothing,
+  is the same.
 
 **The log.** `openxcom.log` in the user folder is the reference's name and place, started anew at each launch, with
 the levels of `verboseLogging`. It receives the structured diagnostics through ADR 0009's `LoggingDiagnosticSink`, a
@@ -404,7 +419,9 @@ The wording of a line is not a contract.
 - *Differences.* The failure to write is logged once for a run of failures, not at every try, so the waiting lines stay
   bounded. A diagnostic of a file names the file and the line. The config folder and the search list are not listed, as the
   port has neither. `FileMap`'s verbose lines (each folder and ZIP it looks at, each file it maps) are not written; a mod that
-  is left out is. The keys of `PortStrings` are no missing strings.
+  is left out is. The keys of `PortStrings` are no missing strings. Three of the mod scan's errors that do not stop the
+  reference's start are warnings, since an error stops the port's: an invalid standard mod, a second mod with an ID already
+  mapped, and an add-on asking for another version of its master.
 
 **The command line.** Options start with `-`, `--` or `/`, in any case, and take the next argument as their value, whatever it
 looks like (`-continue`, `-help`, `-?` and `-version` take none); `--` ends them. An option without a value is logged and

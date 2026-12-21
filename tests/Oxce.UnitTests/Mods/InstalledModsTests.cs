@@ -271,6 +271,24 @@ public sealed class InstalledModsTests : IDisposable
     }
 
     [Fact]
+    public void EntriesMinizCannotReadAreLeftOutOfAZip()
+    {
+        Game("data/UFO", 9);
+        Zip("user/mods/lz.zip", ("metadata.yml", "id: lz\n"), ("a.rul", "a: 1\n"), ("b.png", "b"));
+        Zip("user/mods/enc.zip", ("metadata.yml", "id: enc\n"), ("a.rul", "a: [broken\n"), ("b.png", "b"));
+        Zip("user/mods/d64.zip", ("metadata.yml", "id: d64\n"), ("a.rul", "a: 1\n"));
+        // LZMA (14), the encryption flag, Deflate64 (9): .NET throws on the first and the last, miniz reads none of them.
+        PatchCentralRecord("user/mods/lz.zip", "metadata.yml", method: 14);
+        PatchCentralRecord("user/mods/enc.zip", "a.rul", flags: 1);
+        PatchCentralRecord("user/mods/d64.zip", "a.rul", method: 9);
+        // Two files before their names collide in case, as mapZip counts them: mapped with the later metadata.yml.
+        Zip("user/mods/dup.zip", ("metadata.yml", "id: first\n"), ("METADATA.YML", "id: dup\n"));
+        var mods = Refresh();
+        Assert.Equal(["dup", "enc", "xcom1"], mods.Catalog.Mods.Keys.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(_diagnostics.Snapshot(), static item => item.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
     public void MalformedMetadataInAZipStopsTheStart()
     {
         Game("data/UFO", 9);
@@ -327,6 +345,16 @@ public sealed class InstalledModsTests : IDisposable
         var mods = Refresh();
         Assert.Equal("7.0", mods.Catalog.Mods["xcom1"].Metadata.Version.Text);
         Assert.Equal(mapped ? ["common:directory"] : [], Plan(mods).Plan!.CommonLayers.Select(static layer => layer.Provenance.LayerId));
+    }
+
+    [Fact]
+    public void ANameWithALeadingDotCountsTowardsAGameFolderOnlyOnWindows()
+    {
+        Game("data/common", 5);
+        Write("data/common/.hidden", "data");
+        Game("data/UFO", 9);
+        Zip("data/standard.zip", ("xcom1/", ""), ("xcom1/metadata.yml", "id: xcom1\nisMaster: true\nversion: 7.0\n"), ("xcom1/a.rul", "a: 1\n"));
+        Assert.Equal(OperatingSystem.IsWindows(), Plan(Refresh()).Plan!.CommonLayers.Count != 0);
     }
 
     [Fact]
@@ -442,6 +470,24 @@ public sealed class InstalledModsTests : IDisposable
         var full = Path.Combine(_root, path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, text);
+    }
+
+    // Sets a central directory record's method or general purpose flags, which is what the readers look at.
+    private void PatchCentralRecord(string path, string name, ushort? method = null, ushort? flags = null)
+    {
+        var full = Path.Combine(_root, path);
+        var bytes = File.ReadAllBytes(full);
+        var key = System.Text.Encoding.ASCII.GetBytes(name);
+        for (var at = 0; at + 46 <= bytes.Length; ++at)
+        {
+            if (BitConverter.ToUInt32(bytes, at) != 0x02014b50 || BitConverter.ToUInt16(bytes, at + 28) != key.Length || !bytes.AsSpan(at + 46, key.Length).SequenceEqual(key)) continue;
+            if (method is { } m) BitConverter.TryWriteBytes(bytes.AsSpan(at + 10), m);
+            if (flags is { } f) BitConverter.TryWriteBytes(bytes.AsSpan(at + 8), f);
+            File.WriteAllBytes(full, bytes);
+            return;
+        }
+
+        Assert.Fail(name + " has no central record.");
     }
 
     private void Zip(string path, params (string Name, string Text)[] entries)

@@ -66,6 +66,11 @@ public sealed class SaveListTests
     [InlineData("é_b", "e_c")]
     [InlineData("a01b2", "a1b2")]
     [InlineData("a01", "A1")]
+    // The font's symbols are punctuation too.
+    [InlineData("§ Base", "1st")]
+    [InlineData("«Alpha»", "2 Bravo")]
+    [InlineData("£100", "100")]
+    [InlineData("µ", "a")]
     public void NamesAreInTheNaturalOrder(string first, string second)
     {
         Assert.True(NaturalOrder.Instance.Compare(first, second) < 0);
@@ -76,7 +81,7 @@ public sealed class SaveListTests
     [Fact]
     public void ThePunctuationIsInTheOrderOfWindows()
     {
-        const string Order = " !\"#$%&()*,./:;?@[\\]^_`{|}~+<=>0a";
+        const string Order = " !\"#$%&()*,./:;?@[\\]^_`{|}~¡¦¨¯´¸¿¢£¤¥+<=>±«»§©¬®°µ¶·0a";
         Assert.Equal(Order, string.Concat(Order.Reverse().Select(static c => $"x{c}y").Order(NaturalOrder.Instance).Select(static name => name[1])));
     }
 

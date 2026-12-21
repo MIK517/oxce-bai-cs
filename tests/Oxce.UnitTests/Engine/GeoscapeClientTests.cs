@@ -159,6 +159,9 @@ public sealed class GeoscapeClientTests
         var content = CampaignLogisticsTests.LoadFixture();
         List<(CampaignMenu, BattleMenuState?)> opened = [];
         var client = Client(Placed(content), content, save: static () => Assert.Fail("The menus save."), menu: (menu, battle) => opened.Add((menu, battle)));
+        // The options key is a button's (InteractiveSurface::keyboardPress): with Ctrl, Alt or Shift held it does nothing.
+        foreach (var held in new[] { InputKeyModifiers.LeftShift, InputKeyModifiers.RightControl, InputKeyModifiers.LeftAlt }) Key(client, 27, held);
+        Assert.Empty(opened);
         Key(client, 27);
         Key(client, 0x4000003E); // F5
         Key(client, 0x4000003F); // F6
@@ -856,8 +859,8 @@ public sealed class GeoscapeClientTests
         return CampaignUiSession.ForCampaign(port, port, port);
     }
 
-    private static void Key(GeoscapeClient client, uint key) =>
-        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
+    private static void Key(GeoscapeClient client, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
+        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers));
 
     private static void Click(GeoscapeClient client, int x, int y, byte button) =>
         client.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, button, 1));

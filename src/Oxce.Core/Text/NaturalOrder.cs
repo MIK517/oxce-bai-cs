@@ -10,8 +10,8 @@ namespace Oxce.Core.Text;
 /// </summary>
 public sealed class NaturalOrder : IComparer<string>
 {
-    // Windows' order of the punctuation that counts.
-    private const string Punctuation = " !\"#$%&()*,./:;?@[\\]^_`{|}~+<=>";
+    // Windows' order of the punctuation that counts, with the symbols of the game's font (Font.dat) among it.
+    private const string Punctuation = " !\"#$%&()*,./:;?@[\\]^_`{|}~¡¦¨¯´¸¿¢£¤¥+<=>±«»§©¬®°µ¶·";
 
     private static readonly CompareInfo Letters = CultureInfo.InvariantCulture.CompareInfo;
 

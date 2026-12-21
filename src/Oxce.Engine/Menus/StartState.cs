@@ -70,7 +70,7 @@ public sealed class StartState : ScreenState
 
         _timer.Start();
 
-        // The fps counter, hidden too, is branch 11's.
+        // The fps counter, hidden too, is branch 11's; the game logs its refusal when the option asks for it.
         Context.Screens?.Cursor.SetVisible(false);
 
         if (_text.TextMode >= 2) return;

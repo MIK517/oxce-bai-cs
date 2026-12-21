@@ -416,10 +416,10 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         switch (input.Kind)
         {
             case GameInputEventKind.KeyPressed when !input.IsRepeat:
-                HandleKey(input.KeyCode, pressed: true);
+                HandleKey(input.KeyCode, pressed: true, input.Modifiers);
                 break;
             case GameInputEventKind.KeyReleased:
-                HandleKey(input.KeyCode, pressed: false);
+                HandleKey(input.KeyCode, pressed: false, input.Modifiers);
                 break;
             case GameInputEventKind.PointerWheel when input.X < GlobeWidth:
                 if (input.DeltaY > 0) View.ZoomIn();
@@ -449,7 +449,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         Redraw();
     }
 
-    private void HandleKey(uint key, bool pressed)
+    private void HandleKey(uint key, bool pressed, InputKeyModifiers modifiers)
     {
         switch (key)
         {
@@ -465,7 +465,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
             else HandleSelectionKey(key);
             return;
         }
-        if (MenuFor(_setup.Layer, key, "keyGeoOptions") is { } menu)
+        if (MenuFor(_setup.Layer, key, modifiers, "keyGeoOptions") is { } menu)
         {
             OpenMenu(menu);
             return;
@@ -516,12 +516,16 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         }
     }
 
-    /// <summary>The menu a key opens by the key options, with the state's own options key; null for any other key.</summary>
-    internal static CampaignMenu? MenuFor(ScreenContext? layer, uint key, string optionsKey)
+    /// <summary>
+    /// The menu a key opens by the key options, with the state's own options key; null for any other key. The options key is a button's
+    /// (<c>InteractiveSurface::keyboardPress</c>), so it acts only without Ctrl, Alt or Shift held; the save and load keys are the state's own
+    /// <c>handle</c>'s and take any modifiers.
+    /// </summary>
+    internal static CampaignMenu? MenuFor(ScreenContext? layer, uint key, InputKeyModifiers modifiers, string optionsKey)
     {
         var keys = layer?.Keys ?? KeyBindings.Defaults;
         if (key == 0) return null;
-        if (key == keys[optionsKey]) return CampaignMenu.Pause;
+        if (key == keys[optionsKey]) return (modifiers & (InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift)) == 0 ? CampaignMenu.Pause : null;
         if (key == keys["keyQuickSave"]) return CampaignMenu.QuickSave;
         if (key == keys["keyInstaSave"]) return CampaignMenu.InstantSave;
         return key == keys["keyQuickLoad"] ? CampaignMenu.QuickLoad : null;

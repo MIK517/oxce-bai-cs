@@ -27,7 +27,7 @@ rules.
 | S13 options in the running game (BA4, the set-options action) | Ported (2026-12-21): S13a the factory and the host's action, S13b the options screens through it and the clients following |
 | S14 `ModListState`, `ModConfirmExtendedState` | Ported (2026-12-21): the main menu's Mods button opens the list, whose OK restarts after a change |
 | S15 the full flow | Ported (2026-12-21): the flow runs on the application's composition and in `--sdl-menu-smoke`; the old content is released after a restart |
-| S16 branch audit | Not started |
+| S16 branch audit | Done (2026-12-21): the branch against the reference, the plan and ADR 0054, every High and Medium finding closed |
 
 ## S0 — Planning (2026-12-19)
 
@@ -93,6 +93,10 @@ The game's start (S4) calls it. The decisions are in [ADR
 
 The audit's 13 findings are closed: ZIPs of one mod, empty IDs, linked folders, ZIPs with another extension, an add-on below
 a master, the working directory, a `metadata.yml` of several documents, the missing tests and the documents.
+The branch audit (S16) added: a ZIP's entries that miniz cannot read (encrypted, or neither stored nor deflate) are left out of
+the index (`ZipArchiveIndex.ReadCompressionMethods`), so such a `metadata.yml` leaves the mod out instead of stopping the start;
+in compatibility mode a ZIP mod is counted only before names collide in case, as `mapZip` counts; tests of a `mods` map and of
+dot names in a game folder; ADR 0054 records the dot names outside Windows and the three scan errors that are warnings.
 
 Tests: `InstalledModsTests`, `ModActivationReconcilerTests`, the mod list's tests in `UserOptionsTests`.
 
@@ -122,6 +126,8 @@ Tests: `InstalledModsTests`, `ModActivationReconcilerTests`, the mod list's test
 
 The audit's 12 findings are closed: the unreadable `options.cfg` of the developer commands, the `mods` folder without a data
 folder, the missing tests, the level of "No X-COM installations found", the buffer's limit, the scan lines and the documents.
+The branch audit (S16) added: the language's missing keys are one set for the process (`GameApplication` hands it to
+`GameContent.Create`), so a restart does not log them again.
 
 Tests: `GameLogTests`, `GameStartTests`, `CampaignSdlCommandTests`, `UserOptionArgumentsTests`, and tests in `RuntimeLanguageTests`, `ScreenInputTests`,
 `CampaignCompositionTests`, `InstalledModsTests`, `ModActivationReconcilerTests` and `UserOptionsTests`.
@@ -184,12 +190,16 @@ decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The sta
   file and line.
 - `--sdl-menu-smoke [game options]` runs the same launch unattended (S5 goes on into a new campaign): exit code 0, or 1 after a
   failed load or 150 seconds.
-- Refusals: `menu.new-battle-unsupported` (branch 11), `menu.options-unsupported` (S10),
+- Refusals: `menu.new-battle-unsupported` (branch 11), `menu.options-unsupported` (S10, retired),
   `menu.mods-unsupported` (S14, retired), each shown in `ErrorMessageState`; `menu.intro-unsupported` (branch 11) is only logged, as
-  the menu behind the intro is there.
+  the menu behind the intro is there, and so is `menu.fps-counter-unsupported` (branch 11) when `fpsCounter` is on (S16).
 
 Checked with the owned installation (`--sdl-menu-smoke`, the dummy video driver): xcom1, xcom2 and 40k with Rosigma reach the
 main menu. No test sees the flash on a real window.
+
+The branch audit (S16) added: `-continue` without a save stays armed until a save is there (only the list expends it, as
+`ListLoadState::init`); the intro's old master is `-master`'s, as `StartState`'s `_oldMaster`; `GameCommand.Play` (the frame loop,
+then `Close` or the crash report) and `GameCommand.ReadIcon` are tested.
 
 Tests: `StartStateTests`, `MainMenuStateTests`, `ErrorMessageStateTests`, `GameApplicationTests`.
 
@@ -212,7 +222,9 @@ the main menu. The decisions are in [ADR 0054](decisions/0054-menus-saves-and-op
   with `BaseNameState`).
 - The starting base's `globalTemplates` and `ufopediaRuleStatus`, which `Mod::newSave` gives to the new campaign, are named by a
   warning when the rules are linked (`OXCE-MOD-0022`) and left out until branches 4 and 8 (the templates) and 10 (the status); the
-  phase plan's hand-off has their rows.
+  phase plan's hand-off has their rows. So are, since the branch audit (S16), the keys `Base::load` reads of it beside them:
+  `transfers`, `research` and `productions` (branch 9), `inBattlescape` and `retaliationTarget` (branch 6). The audit also tested
+  the globe's centre for a starting base with a site and a name, and with a name only.
 - No mod of the private corpus gives its starting base a site; the public tests build one from the logistics fixture.
 - `--sdl-menu-smoke` goes on from the main menu: it clicks New Game and OK and ends a second after the geoscape opened. Checked
   with the owned installation for xcom1, xcom2 and 40k with Rosigma. It places no base and does not leave the campaign;
@@ -245,6 +257,8 @@ Headless: no screen shows it yet. The decisions are in [ADR 0054](decisions/0054
 - `YamlCompatibilityReader` turns the YAML library's own exceptions on damaged text into `YamlFormatException`, for every file it reads.
 - `--campaign-sdl` refuses a save path that names a folder before the window opens.
 - `-continue` counts the saves of the list, so an unreadable file or another master's is none.
+- The branch audit (S16): the symbols of the game's font (`¡` to `¿`) are punctuation in Windows' order in `NaturalOrder`, and
+  another master's save is skipped before it is described, so its month is not logged as an error.
 
 Tests: `SaveCatalogueTests`, `OxceSaveHeaderTests`, `OxceSaveFilesTests`, `SaveListTests`, and tests in `GameApplicationTests`,
 `GameSessionTests`, `UserFolderResolverTests`, `OxceSaveAdapterTests`, `YamlCompatibilityReaderTests`, `HostSaveGuardTests` and `PrivateCampaignSaveTests` (the headers of the corpus). All
@@ -276,6 +290,9 @@ The main menu's Load opens the list of saves; a left click loads one, a right cl
   A UFO save with an inactive mod and a country, facility, craft weapon, soldier, armor and item that the rules do not have loads through
   the question with a warning for each.
 
+The branch audit (S16) added: a soldier saved without an armor takes the first soldier type's default silently, as `Soldier::load`;
+tests that the tags of a gone country and UFO are not read, and that a crew travelling an hour after its craft loses it.
+
 Tests: `ListLoadStateTests`, `ConfirmLoadStateTests`, `DeleteGameStateTests`, `LoadGameStateTests`, `SaveMissingRulesTests`
 and `BattleCampaignSaveTests` (compatibility), and tests in `MainMenuStateTests`, `GameApplicationTests`, `GameSessionTests`, `SaveCatalogueTests` and
 `OxceSaveAdapterTests`.
@@ -302,6 +319,11 @@ The decisions and differences are in [ADR 0054](decisions/0054-menus-saves-and-o
   composition. The saves a battle asks for are tested from its client (`BattleEndClientTests`, `BattleAfterScreenTests`,
   `GeoscapeBattleHostTests`) and from the request to the file (`GameApplicationTests`), not in one run; S15 plays the whole way.
 
+The branch audit (S16) changed the keys: the options key does nothing with Ctrl, Alt or Shift held (a button's key,
+`InteractiveSurface::keyboardPress`), and in a battle it opens the pause menu over an aim, which stays; only the right click cancels an
+aim now, as in the reference (the Esc cancel from Phase 7 was the port's). ADR 0054's *Keys.* also says now that the reference writes a
+quick save in the aliens' turn, which the port refuses.
+
 Tests: `SaveGameStateTests`, `ListSaveStateTests`, `PauseStateTests`, and tests in `GameApplicationTests`, `GeoscapeClientTests`,
 `CampaignFoundationTests`, `SaveCatalogueTests`, `OxceSaveFilesTests`, `GeoscapeBattleHostTests`, `StrategicPromotionTests` and `StrategicWorldGeoscapeScenarioTests`.
 
@@ -325,6 +347,8 @@ The decisions and differences are in
   next step returns; the smoke runs use it.
 - Not here: `setVolume` (branch 5), `resetTouchButtonFlags` and `toggleTouchButtons` (ADR 0051). `ShowCampaign` keeps the geoscape's
   client, so it has its old options and language until S13.
+- The branch audit (S16) corrected ADR 0054: the draft is applied, then stored; `Cancel` over a campaign takes `debugUi` back too
+  since S13b; and `GameOptions`' summary names the volumes beside the mouse capture.
 
 Tests: `OptionsStateTests`, and tests in `GameApplicationTests`.
 
@@ -352,6 +376,11 @@ The main menu's Options button opens it. The decisions and differences are in
 
 Tests: `OptionsVideoStateTests`, and tests in `OptionsStateTests`, `MainMenuStateTests`, `ScreenAppTests` and `GameApplicationTests`.
 
+The branch audit (S16) fixed: a resize under the display's question after an OK (the player's, or a size the system altered late)
+crashed in the page below, which read a draft no longer edited; the page now shows the window's size, as `Options::displayWidth`
+(`OptionsVideoStateTests.AResizeUnderTheDisplaysQuestionShowsTheWindowsSizeOnThePageBelow`). `SdlScreenHost.SyncWindowSize`'s comment
+describes the timeout as `ScreenApp.WindowSized` takes it.
+
 ## S11 — The short pages (2026-12-20)
 
 The main menu and the pause menu reach them. The decisions, with what an OK over a campaign does before S13, are in
@@ -373,6 +402,8 @@ The main menu and the pause menu reach them. The decisions, with what an OK over
 
 Tests: `OptionsPageTests`, and tests in `OptionsStateTests`, `PauseStateTests` and `GameApplicationTests` (an OK, a refused OK, a Cancel
 and a No over a running geoscape and a running battle).
+
+The branch audit (S16) marked ADR 0054's S11 bullets on the list, the defaults and Cancel over a campaign as replaced by S13b.
 
 ## S12 — The lists (2026-12-20)
 
@@ -434,6 +465,11 @@ the ETA mode and a battle's refusal from the pause menu, the geoscape's and an o
 OK and after a Cancel the host took; the defaults under a mod's fixed options), `GeoscapeBattleHostTests` (an open
 battle's strings, options and keys). The smoke run plays the geoscape on fixed input and opens no options over a campaign.
 
+The branch audit (S16) fixed: a Cancel the host refuses put back the volumes in force over those a slider previewed (the capture as
+clicked stays, being in force; ADR 0054 states the difference) (`OptionsStateTests.ARefusedCancelPutsBackTheVolumesInForceAndKeepsTheCaptureInForce`);
+the composed test checks the layer's interface options (`mousewheelSpeed`) after an OK and a Cancel; ADR 0054's S9 and S12 bullets no
+longer state S11's refusals of keys and `debugUi` as the rule.
+
 ## S14 — The mods (2026-12-21)
 
 | Reference | Port |
@@ -475,7 +511,11 @@ loaded by the restart). The wheel, the scroll and the pointer's warp are tested 
   and prints the managed memory before and after it.
 - Measured (2026-12-21, xcom1 of the private installation with `battlescape.sav` of the vanilla UFO corpus in the user folder's
   `xcom1`): 27.6 MB before the restart, 28.4 MB after it, the old content released; the run took 45 s and exited 0.
-  `--campaign-sdl-smoke` exits 0 as before.
+  `--campaign-sdl-smoke` exits 0 as before. Since the branch audit (S16) the test and the smoke watch the content's `RuntimeContent`,
+  which every copy of `GameContent` shares, not one copy of the record, so a held loader or campaign copy fails them. The audit
+  measured 40k with Rosigma too: flat when both loads read the compiled cache (209.6 to 209.4 MB), but 95 MB higher after the
+  restart when the first load compiled the rules and the second read the cache (119.9 to 215.2 MB), so the cache's content is larger
+  in memory than the compiled one.
 - The smoke does not open the battle's screens of a loaded battle save beyond what the session shows, nor change an option a battle
   plays with; `GameApplicationTests.TheOptionsOverARunningCampaignReachItWholeOrNotAtAll` covers that.
 - Matrices: the saves matrix's "List of saves and file names" names the flow's evidence. No row of the matrices was left to this
@@ -512,8 +552,8 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 - **Options over a campaign, from S13b:** `GameOptions.Apply`/`Cancel` ask the host; `GameApplication.ShowCampaign` gives the
   clients the options and language in force (`CampaignComposition.UseOptions`). A new reader of an option reads the campaign's
   `UserOptions` or the client's setup, which follow.
-- **Options:** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`, `KeyBindings`, `BattleOptions.FromUserOptions` and
-  `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
+- **Options:** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`, `KeyBindings`, `BattleOptions.For`
+  (the one factory; `FromUserOptions` is only the first-load tests'), `BattleState.UnplayedOptionRefusal`.
 - **Mods, from S1 and S14:** `IGameApplication.GetMods` and `SaveMods`, `ModListState.Mods` and `Shown`; the restart from the list
   goes through `GameApplication.Restart`. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can
   name a folder. `ScreenContext.WarpMouse` for a later screen that moves the pointer.
@@ -526,12 +566,24 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S16, the branch audit** (the plan's S16 row): the whole branch against the reference, the plan and ADR 0054, its findings closed.
+The branch is complete (S0 to S16). What the next branches take over from it:
 
-- Refusals left in the menus, owned by later branches: `menu.new-battle-unsupported` (branch 11), `menu.intro-unsupported` (branch 11).
+- Refusals left in the menus: `menu.new-battle-unsupported` (branch 11), `menu.intro-unsupported` (branch 11),
+  `menu.fps-counter-unsupported` (branch 11, logged when `fpsCounter` is on), `menu.original-saves-unsupported` (branch 13, the list's
+  Original X-Com button), `campaign.load-ended-unsupported` and `campaign.save-ended-unsupported` (branch 10, `StatisticsState`).
+- Stored only, for their branches: the geoscape's options (branch 7), the battlescape's but `battleNotifyDeath` (branch 3), the audio
+  and `ScreenApp.VolumesChanged` (branch 5).
+- Low audit findings left open, cheap for whoever touches the code next:
+  - S10 A6: no test shows that `--sdl-menu-smoke` and `--campaign-sdl-smoke` call `GameCommand.HasSmokeFolder` (`Program.cs`); only the
+    check itself is tested.
+  - S13b L1: after Restore defaults the host gets `language` empty, where the reference holds the loaded ID; nothing in the campaign
+    reads it yet, so a first reader of the campaign's `language` must resolve it.
+  - S14 L3: `GameApplication.GetMods`' fallback to the installation's activation is unreachable after a start, and `SaveMods`' I/O
+    failure path (the log line) is untested.
+  - S14 L4: no test opens `ModListState` over `GameApplication` with the public fixture; `ModListStateTests` use a fake application.
 - `--sdl-menu-smoke` loads a battle save only when the user folder's master has one: put one of the private corpus's (for example
   `fixtures/private/saves/vanilla-ufo/battlescape/battlescape.sav`) in `<user>/xcom1` to cover it.
 
 Open: none known.
 
-Uses from "Left to build on": every entry; "Full flow" for the runs.
+Uses from "Left to build on": every entry, for the branches that add screens to the flow ("Full flow").
