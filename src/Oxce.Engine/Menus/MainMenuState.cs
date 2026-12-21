@@ -23,7 +23,6 @@ public sealed class GoToMainMenuState(ScreenContext context, IGameApplication ap
 public sealed class MainMenuState : ScreenState
 {
     public const string NewBattleCode = "menu.new-battle-unsupported (Phase 8 branch 11, NewBattleState)";
-    public const string ModsCode = "menu.mods-unsupported (Phase 8 branch 2 S14, ModListState)";
 
     private const string Category = "mainMenu";
 
@@ -81,7 +80,7 @@ public sealed class MainMenuState : ScreenState
         });
 
         Mods.SetText(Tr("STR_MODS").Text);
-        Mods.OnMouseClick(_ => Refuse(ModsCode));
+        Mods.OnMouseClick(_ => Context.Screens!.Push(new ModListState(Context, _application)));
 
         Quit.SetText(Tr("STR_QUIT").Text);
         Quit.OnMouseClick(_ => _application.Quit());

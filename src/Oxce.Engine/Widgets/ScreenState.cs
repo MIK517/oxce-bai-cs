@@ -66,6 +66,9 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// <summary>CrossPlatform::flashWindow: asks for the player's attention when the load is over. The host sets it.</summary>
     public Action? FlashWindow { get; set; }
 
+    /// <summary>SDL_WarpMouse: puts the system's pointer at a place of the window, in the window's pixels. The host sets it.</summary>
+    public Action<int, int>? WarpMouse { get; set; }
+
     /// <summary>LoadGameState::think's emptied event queue: what the player pressed during a long step is dropped. The app sets it.</summary>
     public Action? DiscardInput { get; set; }
 

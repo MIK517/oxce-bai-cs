@@ -96,6 +96,8 @@ PORTED = {
     'ListSaveState': ('ListSaveState', 'ListSaveStateTests'),
     'LoadGameState': ('LoadGameState', 'LoadGameStateTests'),
     'MainMenuState': ('MainMenuState', 'MainMenuStateTests'),
+    'ModConfirmExtendedState': ('ModConfirmExtendedState', 'ModListStateTests'),
+    'ModListState': ('ModListState', 'ModListStateTests'),
     'NewGameState': ('NewGameState', 'NewGameStateTests'),
     'NextTurnState': ('NextTurnState', 'BattleTurnStateTests'),
     'OptionsAdvancedState': ('OptionsAdvancedState', 'OptionsListStateTests'),

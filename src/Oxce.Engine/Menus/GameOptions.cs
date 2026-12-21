@@ -198,6 +198,15 @@ public sealed class GameOptions
         _app.CaptureMouse(_app.MouseCaptured);
     }
 
+    /// <summary><c>ModListState::btnCancelClick</c>'s <c>Options::load</c> from the main menu: the saved options count again, without a draft. The window
+    /// stays as it is, as after <see cref="Cancel"/>.</summary>
+    public void Reload()
+    {
+        RestartNeeded = false;
+        _app.ApplyOptions(_load().WithFrom(_app.Options, DisplayOptions.Ids));
+        _app.CaptureMouse(_app.MouseCaptured);
+    }
+
     private void Change(UserOptions options, OptionsOrigin origin)
     {
         _app.ChangeOptions(options, origin == OptionsOrigin.Battlescape);

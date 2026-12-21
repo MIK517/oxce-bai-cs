@@ -206,6 +206,40 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     public bool IsModActive(string modId) =>
         _load!.Mods!.Activation.Activations.Any(activation => activation.Enabled && activation.Id == modId);
 
+    public ModList GetMods()
+    {
+        var installed = _load?.Mods ?? throw new InvalidOperationException("The mod list needs the game's mods.");
+        var mods = installed.Catalog.Mods.Values.ToDictionary(static mod => mod.Metadata.Id, mod => Entry(mod.Metadata, installed.Catalog), StringComparer.Ordinal);
+        // The start's refresh always stored a list, in memory at least.
+        var list = _start.Options.LoadMods() ?? throw new InvalidOperationException("The mod list needs the list the start stored.");
+        return new ModList(mods, list, GameVersion.Engine.Name);
+
+        static ModEntry Entry(Oxce.Mods.Metadata.ModMetadata mod, ModCatalog catalog) =>
+            new(mod.Id, mod.Name, mod.Description, mod.Author, mod.Version.Text, mod.VersionDisplay, mod.IsMaster, mod.MasterId)
+            {
+                EngineOk = GameVersion.Engine.Supports(mod),
+                RequiredExtendedEngine = mod.RequiredExtendedEngine,
+                RequiredExtendedVersion = mod.RequiredExtendedVersion,
+                RequiredMasterVersion = mod.RequiredMasterVersion?.Text ?? "",
+                UnfitMasters = mod.RequiredMasterVersion is not { } required
+                    ? new HashSet<string>()
+                    : catalog.Mods.Values.Where(master => master.Metadata.IsMaster && !master.Metadata.Version.Satisfies(required))
+                        .Select(static master => master.Metadata.Id).ToHashSet(StringComparer.Ordinal),
+            };
+    }
+
+    public void SaveMods(IReadOnlyList<UserModEntry> mods)
+    {
+        try
+        {
+            _start.Options.Save(App.Options, mods);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _start.Log.Write(LogLevel.Warning, $"Failed to save the options: {error.Message}");
+        }
+    }
+
     public IReadOnlySet<string> FixedOptions =>
         Loaded.Content.RuntimeRules.Campaign.FixedUserOptions.Keys.Except(ModUserOptions.RemovedFixed, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
 
@@ -550,7 +584,7 @@ internal static class GameCommand
 
     /// <summary>The game's window over the start screen until the player quits; the exit code.</summary>
     /// <param name="start">The start up to the first screen.</param>
-    /// <param name="smoke">An unattended run: it opens each page of the options, gives the window another width on the options' video page and answers the question after the OK with No, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
+    /// <param name="smoke">An unattended run: it opens each page of the options, gives the window another width on the options' video page and answers the question after the OK with No, restarts from the mod list with its list as it was, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
     public static int Run(GameStart start, bool smoke = false)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -568,7 +602,7 @@ internal static class GameCommand
 
         using var open = game;
         uint? since = null;
-        bool menu = false, pages = false, sized = false, reverted = false, geoscape = false, load = false, loaded = false, failed = false;
+        bool menu = false, pages = false, sized = false, reverted = false, mods = false, modsAccepted = false, restarted = false, geoscape = false, load = false, loaded = false, failed = false;
         int width = 0, chosenWidth = 0;
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
         {
@@ -592,14 +626,16 @@ internal static class GameCommand
         game.Close();
         if (!smoke) return result;
         var run = host.LastRunDiagnostics;
-        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; new campaign reached: {geoscape}; save loaded: {loaded}");
-        if (failed) Console.Error.WriteLine("The load, the options, the new campaign or the save failed; openxcom.log has the reason.");
+        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; save loaded: {loaded}");
+        if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign or the save failed; openxcom.log has the reason.");
         return SmokeResult(result, failed, geoscape, load, loaded);
 
         bool SmokeEnded()
         {
             if (game.App.Compositor is not { Initialized: true, Top: { } top }) return false;
             if (top is StartState { Failed: true } or ErrorMessageState) return failed = true;
+            // The list's OK restarts the game: a new start screen, which the main menu after it needs.
+            if (top is StartState { StartText.Restart: true } && modsAccepted) restarted = true;
             if (top is StartState or GoToMainMenuState or LoadGameState or SaveGameState) return false;
             // A second in each screen, which its window needs to open.
             var now = SdlScreenHost.Ticks();
@@ -617,6 +653,12 @@ internal static class GameCommand
                     }
                     if (!reverted && !HasWidth(width)) return failed = true;
                     reverted = true;
+                    if (modsAccepted && !restarted) return failed = true;
+                    if (!mods)
+                    {
+                        Click(main.Mods);
+                        return false;
+                    }
                     Click(load ? main.Load : main.NewGame);
                     return false;
                 case OptionsVideoState video when !pages:
@@ -658,6 +700,22 @@ internal static class GameCommand
                     return false;
                 case OptionsConfirmState question:
                     if (!HasWidth(chosenWidth)) return failed = true;
+                    Click(question.No);
+                    return false;
+                case ModListState list:
+                    if (mods || list.Shown.Count == 0)
+                    {
+                        mods = true;
+                        Click(list.Cancel);
+                        return false;
+                    }
+                    // The first add-on switched and switched back: the list is as it was, and OK restarts as after a change.
+                    ClickAt(list.List.X + 20, list.List.GetRowY(0) + 2);
+                    ClickAt(list.List.X + 20, list.List.GetRowY(0) + 2);
+                    mods = modsAccepted = true;
+                    Click(list.Ok);
+                    return false;
+                case ModConfirmExtendedState question:
                     Click(question.No);
                     return false;
                 case NewGameState choice:

@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 110 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 112 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 455 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 169 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 170 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 110 files.
+`src/Oxce.Engine` - 112 files.
 
 ### `Oxce.Engine`
 
@@ -280,6 +280,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SaveKind` (enum) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The kind of a save, which gives its file and the campaign's name (`SaveType`).
 - `SaveRequest` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - A save the application is to write.
 - `FolderPaths` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The folders the options' page shows; empty where there is none.
+- `ModEntry` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - A mod the mod list shows, as `ModInfo` gives it.
+- `ModList` (record) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - What the mod list edits: `Options::getModInfos` and `Options::mods`.
 - `IGameApplication` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The application itself as the menu screens ask it (ADR 0054); the app implements it.
 - `GameLoadPhase` (enum) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - StartState's `LoadingPhase`.
 - `IGameLoad` (interface) [IGameApplication.cs](../src/Oxce.Engine/Menus/IGameApplication.cs) - The load of the game's content on a worker, as the start screen follows it.
@@ -293,6 +295,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `LoadGameState` (class) [LoadGameState.cs](../src/Oxce.Engine/Menus/LoadGameState.cs) - `LoadGameState`: "loading" over the screen that opened it, in that screen's palette, for the ten passes that show it; then the applicatio...
 - `GoToMainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `GoToMainMenuState`: takes the geoscape's base resolution and opens the main menu in its place.
 - `MainMenuState` (class) [MainMenuState.cs](../src/Oxce.Engine/Menus/MainMenuState.cs) - `MainMenuState`.
+- `ModConfirmExtendedState` (class) [ModConfirmExtendedState.cs](../src/Oxce.Engine/Menus/ModConfirmExtendedState.cs) - `ModConfirmExtendedState`: asks before a master or an add-on that this engine or the master does not fit is chosen.
+- `ModListState` (class) [ModListState.cs](../src/Oxce.Engine/Menus/ModListState.cs) - `ModListState`: the master and the player's list of mods, which the arrows and the wheel reorder and a click switches on or off.
 - `NewGameState` (class) [NewGameState.cs](../src/Oxce.Engine/Menus/NewGameState.cs) - `NewGameState`: the difficulty of a new campaign.
 - `OptionsAdvancedState` (class) [OptionsAdvancedState.cs](../src/Oxce.Engine/Menus/OptionsAdvancedState.cs) - `OptionsAdvancedState`: the flags and the numbers without a page of their own.
 - `OptionsAudioState` (class) [OptionsAudioState.cs](../src/Oxce.Engine/Menus/OptionsAudioState.cs) - `OptionsAudioState`: the volumes, the preferred formats and the mute in the background.
@@ -2170,7 +2174,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 169 files.
+`tests/Oxce.UnitTests` - 170 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2190,7 +2194,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>168 test classes</summary>
+<details><summary>169 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2228,6 +2232,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `LoadGameStateTests` ([LoadGameStateTests.cs](../tests/Oxce.UnitTests/Engine/LoadGameStateTests.cs))
 - `MainMenuStateTests` ([MainMenuStateTests.cs](../tests/Oxce.UnitTests/Engine/MainMenuStateTests.cs))
 - `ManagedAudioMixerTests` ([ManagedAudioMixerTests.cs](../tests/Oxce.UnitTests/Engine/ManagedAudioMixerTests.cs))
+- `ModListStateTests` ([ModListStateTests.cs](../tests/Oxce.UnitTests/Engine/ModListStateTests.cs))
 - `NewGameStateTests` ([NewGameStateTests.cs](../tests/Oxce.UnitTests/Engine/NewGameStateTests.cs))
 - `OptionsListStateTests` ([OptionsListStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsListStateTests.cs))
 - `OptionsPageTests` ([OptionsPageTests.cs](../tests/Oxce.UnitTests/Engine/OptionsPageTests.cs))
@@ -2530,7 +2535,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Shared/ScreenHarness.cs](../tests/Shared/ScreenHarness.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
 - `ScreenHarness` (class) - ADR 0049's screen harness (Phase 8 branch 1 S15): a `ScreenApp` driven as the SDL host drives it, without a window.
-- members: `UpdateSnapshotsVariable`, `PublicContent`, `RestyledContent`, `BattleLayer`, `BattleLayerStrings`, `NextTurnLines`, `AbortLines`, `WaveBriefing`, `LayerClick`, `LayerClick`, `App`, `Context`, `Compositor`, `Top`, `Pointer`, `Cycle`, `Advance`, `Move`, `Click`, `Press`, `Release`, `Click`, `Key`, `KeyCode`, `Type`, `Frame`, `Dump`, `Describe`, `MatchSnapshot`, `MatchSnapshot`, `MatchSnapshotHash`, `FrameHash`, `EncodePng`, `UpdateSnapshots`
+- members: `UpdateSnapshotsVariable`, `PublicContent`, `RestyledContent`, `BattleLayer`, `BattleLayerStrings`, `NextTurnLines`, `AbortLines`, `WaveBriefing`, `LayerClick`, `LayerClick`, `App`, `Context`, `Compositor`, `Top`, `Pointer`, `Cycle`, `Advance`, `Move`, `Click`, `Press`, `Release`, `Wheel`, `Click`, `Key`, `KeyCode`, `Type`, `Frame`, `Dump`, `Describe`, `MatchSnapshot`, `MatchSnapshot`, `MatchSnapshotHash`, `FrameHash`, `EncodePng`, `UpdateSnapshots`
 
 ### [tests/Shared/ScriptedDraws.cs](../tests/Shared/ScriptedDraws.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 

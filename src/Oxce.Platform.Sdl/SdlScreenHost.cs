@@ -69,6 +69,7 @@ public sealed class SdlScreenHost : IGameHost
             _app.DisplayModes = () => DisplayModes(window);
             // CrossPlatform::flashWindow does nothing outside Windows; a system that cannot flash is no fault.
             _app.Context.FlashWindow = OperatingSystem.IsWindows() ? () => SdlNative.SDL_FlashWindow(handle, SdlNative.FlashBriefly) : null;
+            _app.Context.WarpMouse = (x, y) => SdlNative.SDL_WarpMouseInWindow(handle, x, y);
             Apply(window, CreationSteps(mode), mode);
             SyncWindowSize(window);
             Require(SdlNative.SDL_StartTextInput(handle), "SDL_StartTextInput");
@@ -101,6 +102,7 @@ public sealed class SdlScreenHost : IGameHost
             _app.DesktopSize = null;
             _app.DisplayModes = null;
             _app.Context.FlashWindow = null;
+            _app.Context.WarpMouse = null;
             SdlNative.SDL_QuitSubSystem(SdlNative.InitVideo);
         }
     }

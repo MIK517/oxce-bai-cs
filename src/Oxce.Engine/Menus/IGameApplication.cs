@@ -1,3 +1,4 @@
+using Oxce.Core.Options;
 using Oxce.Gameplay.Campaigns;
 
 namespace Oxce.Engine.Menus;
@@ -63,6 +64,45 @@ public sealed record SaveRequest(SaveKind Kind)
 /// <param name="Config">The folder of <c>options.cfg</c>.</param>
 public sealed record FolderPaths(string GameData, string EngineData, string User, string Saves, string Config);
 
+/// <summary>A mod the mod list shows, as <c>ModInfo</c> gives it.</summary>
+/// <param name="Id">The mod's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Description">Its description.</param>
+/// <param name="Author">Its author.</param>
+/// <param name="Version">Its version as written (<c>getVersion</c>).</param>
+/// <param name="VersionDisplay">The version it shows (<c>getVersionDisplay</c>).</param>
+/// <param name="IsMaster">Whether it is a master.</param>
+/// <param name="Master">The master it builds on; empty for none.</param>
+public sealed record ModEntry(string Id, string Name, string Description, string Author, string Version, string VersionDisplay, bool IsMaster, string Master)
+{
+    /// <summary><c>isEngineOk</c>: this engine runs it.</summary>
+    public bool EngineOk { get; init; } = true;
+
+    /// <summary><c>getRequiredExtendedEngine</c>; empty for none.</summary>
+    public string RequiredExtendedEngine { get; init; } = "";
+
+    /// <summary><c>getRequiredExtendedVersion</c>; empty for none.</summary>
+    public string RequiredExtendedVersion { get; init; } = "";
+
+    /// <summary><c>getRequiredMasterVersion</c>; empty for none.</summary>
+    public string RequiredMasterVersion { get; init; } = "";
+
+    /// <summary>The masters whose version is below <see cref="RequiredMasterVersion"/>.</summary>
+    public IReadOnlySet<string> UnfitMasters { get; init; } = new HashSet<string>();
+
+    /// <summary><c>ModInfo::canActivate</c>: a master, a mod of no master or one of the active master.</summary>
+    public bool CanActivate(string masterId) => IsMaster || Master.Length == 0 || Master == masterId;
+
+    /// <summary><c>ModInfo::isParentMasterOk</c>.</summary>
+    public bool IsParentMasterOk(string masterId) => !UnfitMasters.Contains(masterId);
+}
+
+/// <summary>What the mod list edits: <c>Options::getModInfos</c> and <c>Options::mods</c>.</summary>
+/// <param name="Mods">The mods that can be loaded, by ID.</param>
+/// <param name="List">The player's list in its order, as last stored.</param>
+/// <param name="Engine"><c>OPENXCOM_VERSION_ENGINE</c>.</param>
+public sealed record ModList(IReadOnlyDictionary<string, ModEntry> Mods, IReadOnlyList<UserModEntry> List, string Engine);
+
 /// <summary>The application itself as the menu screens ask it (ADR 0054); the app implements it.</summary>
 public interface IGameApplication
 {
@@ -98,6 +138,12 @@ public interface IGameApplication
 
     /// <summary>Whether the mod is switched on in the player's whole list (<c>Options::mods</c>), also one the active master does not allow.</summary>
     bool IsModActive(string modId);
+
+    /// <summary>The mods as the game's last start found them and the list as last stored (<c>Options::getModInfos</c>, <c>Options::mods</c>).</summary>
+    ModList GetMods();
+
+    /// <summary><c>Options::save</c> with the mod list: the options in force and the list are stored together; a failure is logged.</summary>
+    void SaveMods(IReadOnlyList<UserModEntry> mods);
 
     /// <summary><c>Mod::getFixedUserOptions</c>: the options the loaded mods fix, which the player cannot change.</summary>
     IReadOnlySet<string> FixedOptions { get; }

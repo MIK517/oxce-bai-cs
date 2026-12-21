@@ -5,7 +5,7 @@
 # the battle client's briefing on the layer and the icons' height of the hidden movement message's y (S16c);
 # BACK01.SCR and BACK05.SCR, the briefing backgrounds the standard UFO and TFTD rules name (base defenses, T'leth),
 # for the private battles whose briefings open on the layer (S16c).
-# The mainMenu, errorMessages, newGameMenu (S5), geoscape (S5), saveMenus (S7), videoMenu (S10), audioMenu, geoscapeMenu, battlescapeMenu and foldersMenu (S11), controlsMenu and advancedMenu (S12) categories carry colours of the fixture's own for the menus (Phase 8 branch 2 S4).
+# The mainMenu, errorMessages, newGameMenu (S5), geoscape (S5), saveMenus (S7), videoMenu (S10), audioMenu, geoscapeMenu, battlescapeMenu and foldersMenu (S11), controlsMenu and advancedMenu (S12) and modsMenu (S14) categories carry colours of the fixture's own for the menus (Phase 8 branch 2 S4).
 fontName: Fonts.dat
 interfaces:
   - type: harness
@@ -210,6 +210,27 @@ interfaces:
         border: 85
       - id: disabledUserOption
         color: 90
+  - type: modsMenu
+    backgroundImage: BACK_HARNESS
+    elements:
+      - id: window
+        color: 100
+      - id: text
+        color: 101
+        color2: 102
+      - id: optionLists
+        color: 103
+        color2: 104
+        border: 105
+      - id: button1
+        color: 106
+        color2: 107
+      - id: button2
+        color: 108
+        color2: 109
+      - id: tooltip
+        color: 110
+        color2: 111
   - type: errorMessages
     elements:
       - id: geoscapeColor

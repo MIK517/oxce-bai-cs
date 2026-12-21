@@ -345,6 +345,15 @@ internal sealed class MenuApplication : IGameApplication
     public void Quit() => Quits++;
 
     public void Restart() => Restarts++;
+
+    public ModList Mods { get; set; } = new(new Dictionary<string, ModEntry>(), [], "Extended");
+
+    public ModList GetMods() => Mods;
+
+    /// <summary>The lists stored with the options.</summary>
+    public List<IReadOnlyList<UserModEntry>> SavedMods { get; } = [];
+
+    public void SaveMods(IReadOnlyList<UserModEntry> mods) => SavedMods.Add([.. mods]);
 }
 
 /// <summary>The saves the menu tests list and delete, in memory.</summary>

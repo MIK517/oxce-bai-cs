@@ -57,7 +57,7 @@ public sealed class MainMenuStateTests
         var state = Open(harness);
         foreach (var (button, code) in new[]
                  {
-                     (state.NewBattle, MainMenuState.NewBattleCode), (state.Mods, MainMenuState.ModsCode),
+                     (state.NewBattle, MainMenuState.NewBattleCode),
                  })
         {
             harness.Click(button);

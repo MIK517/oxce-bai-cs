@@ -161,6 +161,9 @@ internal static partial class SdlNative
     internal static partial bool SDL_FlashWindow(IntPtr window, int operation);
 
     [LibraryImport(LibraryName)]
+    internal static partial void SDL_WarpMouseInWindow(IntPtr window, float x, float y);
+
+    [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_SetWindowMouseGrab(IntPtr window, [MarshalAs(UnmanagedType.I1)] bool grabbed);
 

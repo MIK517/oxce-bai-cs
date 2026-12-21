@@ -1005,6 +1005,43 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     [Fact]
+    public void TheModListIsTheLastStartsAndTheListItStoresIsLoadedByTheRestart()
+    {
+        Install();
+        foreach (var (id, metadata) in new[]
+                 {
+                     ("addon", "master: xcom1\nauthor: someone\nrequiredMasterModVersion: \"99.0\"\n"),
+                     ("future", "requiredExtendedVersion: \"99.0\"\n"),
+                 })
+        {
+            Directory.CreateDirectory(Path.Combine(User, "mods", id));
+            File.WriteAllText(Path.Combine(User, "mods", id, "metadata.yml"), $"id: {id}\nname: {id}\n{metadata}");
+            File.WriteAllText(Path.Combine(User, "mods", id, "readme.txt"), "text");
+        }
+        var game = Open();
+        RunToMenu();
+        var mods = game.GetMods();
+        Assert.Equal("Extended", mods.Engine);
+        var addon = mods.Mods["addon"];
+        Assert.Equal(("someone", "xcom1", "99.0", true), (addon.Author, addon.Master, addon.RequiredMasterVersion, addon.EngineOk));
+        Assert.False(addon.IsParentMasterOk("xcom1"));
+        Assert.True(mods.Mods["xcom1"].IsMaster);
+        Assert.False(mods.Mods["future"].EngineOk);
+        Assert.Equal(Saved.LoadMods(), mods.List);
+        Assert.DoesNotContain(mods.List, static mod => mod.Id == "addon" && mod.Active);
+
+        UserModEntry[] list = [.. mods.List.Where(static mod => mod.Id == "addon").Select(static mod => mod with { Active = true }), .. mods.List.Where(static mod => mod.Id != "addon")];
+        game.SaveMods(list);
+        Assert.Equal(list, Saved.LoadMods());
+        game.Restart();
+        RunToMenu();
+        Assert.True(game.IsModActive("addon"));
+        Assert.Contains("addon", game.Content!.ActiveMods);
+        // The restart's repair puts the masters first again (Options::refreshMods).
+        Assert.Equal([new("xcom1", true), new("addon", true), new("future", false)], game.GetMods().List);
+    }
+
+    [Fact]
     public void ARestartForAnOptionKeepsItAndForgetsTheRequest()
     {
         Install();

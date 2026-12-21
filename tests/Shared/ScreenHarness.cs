@@ -219,6 +219,14 @@ internal sealed class ScreenHarness
 
     internal void Release(int x, int y, byte button = 1) => SendButton(GameInputEventKind.PointerReleased, x, y, button);
 
+    /// <summary>One notch of the wheel at a logical position: up for a positive <paramref name="notches"/>.</summary>
+    internal void Wheel(int x, int y, float notches)
+    {
+        Move(x, y);
+        var (windowX, windowY) = ToWindow(x, y);
+        Cycle(GameInputEvent.PointerWheel(0, 1, windowX, windowY, 0, notches));
+    }
+
     /// <summary>Clicks the middle of a surface.</summary>
     internal void Click(Surface surface, byte button = 1)
     {

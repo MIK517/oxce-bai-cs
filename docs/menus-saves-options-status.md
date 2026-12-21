@@ -25,7 +25,7 @@ rules.
 | S11 the audio, geoscape, battlescape and folder pages | Ported (2026-12-20): the pause menu opens the options over a campaign |
 | S12 `OptionsControlsState`, `OptionsAdvancedState` | Ported (2026-12-20): every button of the options' frame opens its page |
 | S13 options in the running game (BA4, the set-options action) | Ported (2026-12-21): S13a the factory and the host's action, S13b the options screens through it and the clients following |
-| S14 `ModListState`, `ModConfirmExtendedState` | Not started |
+| S14 `ModListState`, `ModConfirmExtendedState` | Ported (2026-12-21): the main menu's Mods button opens the list, whose OK restarts after a change |
 | S15 the full flow | Not started |
 | S16 branch audit | Not started |
 
@@ -185,7 +185,7 @@ decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The sta
 - `--sdl-menu-smoke [game options]` runs the same launch unattended (S5 goes on into a new campaign): exit code 0, or 1 after a
   failed load or 150 seconds.
 - Refusals: `menu.new-battle-unsupported` (branch 11), `menu.options-unsupported` (S10),
-  `menu.mods-unsupported` (S14), each shown in `ErrorMessageState`; `menu.intro-unsupported` (branch 11) is only logged, as
+  `menu.mods-unsupported` (S14, retired), each shown in `ErrorMessageState`; `menu.intro-unsupported` (branch 11) is only logged, as
   the menu behind the intro is there.
 
 Checked with the owned installation (`--sdl-menu-smoke`, the dummy video driver): xcom1, xcom2 and 40k with Rosigma reach the
@@ -434,6 +434,30 @@ the ETA mode and a battle's refusal from the pause menu, the geoscape's and an o
 OK and after a Cancel the host took; the defaults under a mod's fixed options), `GeoscapeBattleHostTests` (an open
 battle's strings, options and keys). The smoke run plays the geoscape on fixed input and opens no options over a campaign.
 
+## S14 — The mods (2026-12-21)
+
+| Reference | Port |
+|---|---|
+| `ModListState`, `ModConfirmExtendedState` | the same names (`Oxce.Engine/Menus`), opened by the main menu's Mods button |
+| `Options::getModInfos`, `Options::mods` | `IGameApplication.GetMods` (`ModList`, `ModEntry`): the catalogue of the last refresh (`InstalledMods`) and the list as last stored (`SessionUserOptionsStore.LoadMods`) |
+| `ModInfo::isEngineOk`, `isParentMasterOk`, `canActivate` | `ModEntry.EngineOk` (`ModEngineIdentity.Supports`), `IsParentMasterOk` (`UnfitMasters`, from `ModVersion.Satisfies`), `CanActivate` |
+| `btnOkClick`'s `Options::save` and `StartState` | `IGameApplication.SaveMods` (`IUserOptionsStore.Save(options, mods)` with the options in force), then `Restart` when `GameOptions.RestartNeeded` |
+| `SDL_WarpMouse` | `ScreenContext.WarpMouse`, in the window's pixels; `SdlScreenHost` sets it to `SDL_WarpMouseInWindow` |
+
+- The screen edits a copy of the list; Cancel drops it and forgets `RestartNeeded`, and takes the saved options again as the reference's
+  `Options::load` does (`GameOptions.Reload`), with the display options as the window has them, as the options' Cancel (ADR 0054). A change of the master, a switch or a move sets it, as
+  `Options::reload`. The list is not scanned again when the screen opens, as in the reference (its `refreshMods` there is commented out).
+- The restart repairs the list as the start does (`ModActivationReconciler`): the masters first again.
+- The tooltip of the box and the list: neither has one of its own, so entering and leaving clears it; hovering a mod shows `STR_MODS_TOOLTIP`.
+- The pointer follows a moved row as in the reference (the band, the scale and the cut to whole pixels).
+- Retired: `menu.mods-unsupported`.
+- `--sdl-menu-smoke` opens the mod list after the options: it switches the first add-on on and off and presses OK, so the game restarts
+  with the list as it was (a list without add-ons is cancelled). The run fails when no restarting start screen came before the main
+  menu again. Checked with xcom1: the second load, then the new campaign.
+
+Tests: `ModListStateTests`, and tests in `MainMenuStateTests` and `GameApplicationTests` (the catalogue's checks, the stored list
+loaded by the restart). The wheel, the scroll and the pointer's warp are tested on the harness only.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -444,7 +468,7 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   `CreateSetup`).
 - **The application, from S4 (S5 to S14):** `GameApplication` (`App`, `Content`, `QuitRequested`, `Close`) implements
   `IGameApplication`, which the menus ask; the other services of ADR 0054 go beside it. `Restart` saves the application's
-  options, so the mod list screen stores its list first (S14); its caller is the options' OK with `GameOptions.RestartNeeded`. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; `ForMenu` and
+  options (the mod list stores its list first); its callers are the options' OK and the mod list's, with `GameOptions.RestartNeeded`. `ErrorMessageState.ForMenu` is the message of every menu outside a battle; `ForMenu` and
   `ForUnsupported` take the origin.
 - **The game, from S3:** `GameContent`, what a restart drops; `GameContent.Create` builds it.
   `GameSession.Open`, `Load` and `Show` for the menus, `Dispose` to leave without a save; a `SaveSlot` is a
@@ -461,16 +485,15 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 - **The options' frame, from S9 to S12 (S14):** a page derives from `OptionsBaseState`, calls `SetCategory` with its button, adds its
   surfaces, then `CenterAllSurfaces`, and `AddTooltip` for each; it reads `Application.Options.Draft` and writes with `Set`. `SetPage` puts a page in the open one's place. The frame has
   `SetToggle`, `SetList` and `SetSlider` for an option's control; `OptionsGeoscapeState` is the simplest model. The opener
-  calls `GameOptions.Begin` first. `GameOptions.RestartNeeded` is for the mod list too.
+  calls `GameOptions.Begin` first.
 - **Options over a campaign, from S13b:** `GameOptions.Apply`/`Cancel` ask the host; `GameApplication.ShowCampaign` gives the
   clients the options and language in force (`CampaignComposition.UseOptions`). A new reader of an option reads the campaign's
   `UserOptions` or the client's setup, which follow.
 - **Options:** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`, `KeyBindings`, `BattleOptions.FromUserOptions` and
   `WithFixedUserOptions`, `BattleState.UnplayedOptionRefusal`.
-- **Mods (S14), from S1:** `InstalledMods` (`Catalog` and `Activation` for the mod list screen; `GameApplication` keeps the
-  last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
-  options. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can name a
-  folder.
+- **Mods, from S1 and S14:** `IGameApplication.GetMods` and `SaveMods`, `ModListState.Mods` and `Shown`; the restart from the list
+  goes through `GameApplication.Restart`. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can
+  name a folder. `ScreenContext.WarpMouse` for a later screen that moves the pointer.
 - **The host's set-options action, from S13a:** `BattleOptions.For(rules, user, campaign)` is the one factory.
 - **Saves, from S6 to S8 (S15):** `SaveCatalogue`, `SaveRequest`, `LoadGameState` and `SaveGameState` (ten passes before they act),
   `HostSaveGuard`.
@@ -478,14 +501,15 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 
 ## Next
 
-**S14, the mods** (the plan's S14 row, ADR 0054, "The mod list is in `options.cfg`"): `ModListState` (the master's choice, the
-activation, the arrows and the wheel moving rows, the `mods` folder, the restart) and `ModConfirmExtendedState`, opened by the main
-menu's Mods button, which is refused by name until then.
+**S15, the full flow** (the plan's S15 row): menu, new campaign, save, options, abandon, load (a geoscape and a battle save), a mod
+switched and the restart, through the harness on the app's real composition with a public fixture, and the same in the smoke run over
+the private installation; the memory after a restart measured; the matrices' rows.
 
-- The list's OK stores the list with the options (`IUserOptionsStore.Save(options, mods)`, `GameStart.Options`) and restarts through
-  `GameApplication.Restart` when the active mods or the master changed; `GameOptions.RestartNeeded` is set as the pages set it.
-- `InstalledMods` (`Catalog`, `Activation`) is what the screen reads; `GameApplication` keeps the last refresh.
+- `--sdl-menu-smoke` already goes through the options, the mod list's restart (with the list as it was), a new campaign and the first
+  save; it does not save, abandon or load a battle save.
+- Not settled (S0, "Not settled here"): whether the old content is released after a restart; S15 measures it.
+- Refusals left in the menus: `menu.new-battle-unsupported` (branch 11), `menu.intro-unsupported` (branch 11).
 
 Open: none known.
 
-Uses from "Left to build on": "Host and stack", "The application", "Mods", "The options' frame", "Tests".
+Uses from "Left to build on": "Host and stack", "The application", "The game", "The campaign from the menus", "Mods", "Saves", "Tests".
