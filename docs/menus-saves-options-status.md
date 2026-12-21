@@ -24,7 +24,7 @@ rules.
 | S10 `OptionsVideoState`, `SetWindowedRootState` | Ported (2026-12-20): the main menu opens the options |
 | S11 the audio, geoscape, battlescape and folder pages | Ported (2026-12-20): the pause menu opens the options over a campaign |
 | S12 `OptionsControlsState`, `OptionsAdvancedState` | Ported (2026-12-20): every button of the options' frame opens its page |
-| S13 options in the running game (BA4, the set-options action) | Not started |
+| S13 options in the running game (BA4, the set-options action) | S13a ported (2026-12-21): the factory and the host's action; the clients' side open |
 | S14 `ModListState`, `ModConfirmExtendedState` | Not started |
 | S15 the full flow | Not started |
 | S16 branch audit | Not started |
@@ -391,6 +391,23 @@ The decisions, with what a key waited for does besides, are in [ADR 0054](decisi
 
 Tests: `OptionsListStateTests`, and tests in `OptionsStateTests`, `ScreenInputTests` and `GameApplicationTests`.
 
+## S13a — The options factory and the host's set-options action (2026-12-21)
+
+The decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "One options factory and the set-options action".
+
+| Reference | Port |
+|---|---|
+| `Options::*` read by the battle | `BattleOptions.For(RuntimeRuleCatalog, UserOptions?, CampaignOptions?)`, the one factory of `CampaignBattles.SetBattle`, `BattleGenerator` and `BattleStatePersistence` (`BattleRestoreCampaign.Options`) |
+| the options screens writing `Options` | `CampaignState.SetOptions` (the campaign's `UserOptions`, `Options` by `CampaignOptions.WithUserOptions`, a running battle's options through `ICampaignBattleOptions`), `GameSession.SetOptions` (and `CampaignSession.NoteHostChange`) |
+
+- Refused before any change when a running battle cannot play the options (`BattleState.UnplayedOptionRefusal`: `autoCombat` on, a
+  value the rules model at one setting only), with the reason of its start. Without a battle nothing is refused; the next start refuses.
+- Under a mod that fixes such a value, its battle refuses every options change with that reason, as it refuses every command.
+- A change moves the battle's revision once and the session's once. `CampaignState.Options` has an internal setter now.
+- Nothing calls `GameSession.SetOptions` yet: `GameOptions.Apply` still refuses campaign options (`GameOptions.CampaignCode`).
+
+Tests: `CampaignSetOptionsTests`, and a test in `GameSessionTests`.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -427,32 +444,34 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   last refresh), `IUserOptionsStore.Save(options, mods)` for its OK, with `GameStart.Options` as the store of every save of the
   options. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can name a
   folder.
-- **The host's own change (S13):** `CampaignSession.NoteHostChange` moves the revision for a change that is no command.
+- **The host's set-options action, from S13a (S13b):** `GameSession.SetOptions(UserOptions)` returns the refusal or null (then
+  write `options.cfg`); the options must have `ModUserOptions.Apply` done. `BattleOptions.For(rules, user, campaign)` is the one factory.
 - **Saves, from S6 to S8 (S15):** `SaveCatalogue`, `SaveRequest`, `LoadGameState` and `SaveGameState` (ten passes before they act),
   `HostSaveGuard`.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture, the ported table of `tools/generate-screen-inventory.py`.
 
 ## Next
 
-**S13, options in the running game** (the plan's S13 row, and ADR 0054, "One options factory and the set-options action"). It is
-probably two parts: first the host's side, then the clients'.
+**S13b, the clients' side of options in the running game** (the plan's S13 row, ADR 0054, "The legacy clients get the new options and
+language"). S13a ported the host's side.
 
-- One `BattleOptions` factory (BA4) for `CampaignBattles.SetBattle`, `BattleStatePersistence` and `BattleGenerator`, from the user options,
-  the mods' fixed options and the campaign's psi strength option.
-- The host's set-options action: the campaign's `CampaignState.Options` (init-only today) and `UserOptions`, and a running battle's
-  `BattleOptions`, between commands. It refuses before any change, and before `options.cfg` is written, and moves the session's and the
-  battle's revisions. Each is tested.
-- The geoscape's and the battle client's options, keys and language given anew after it: their strings (`CampaignUiAssets`) and their own
-  `ScreenContext` (`LayerScreenClient.CreateContext`), with a test that changes the language from the pause menu in each.
-- It replaces `ApplicationOptions` in `GameOptions.Apply` and `Cancel`, and ends `GameOptions.CampaignCode`
-  (`menu.campaign-options-unsupported`). Values the battle's rules model at one setting only stay refused, by the reason the battle has.
+- `GameOptions.Apply` and `Cancel` over a campaign: ask the host (`IGameApplication` to `GameSession.SetOptions`) before `options.cfg`
+  is written, show its refusal by its reason, and drop `ApplicationOptions.CampaignChanges` and `GameOptions.CampaignCode`
+  (`menu.campaign-options-unsupported`). Values the battle's rules model at one setting only stay refused, by the battle's reason.
+  Where: `GameOptions` is built in `GameApplication` (line 56) without the session; `OptionsBaseState.Apply` shows `GameOptions.Refused`
+  (option IDs) by `PORT_CAMPAIGN_OPTION(S)`, which becomes the host's reason. Tests pinning today's refusal: `OptionsStateTests` (205,
+  231), `OptionsListStateTests` (200, 438), `OptionsPageTests` (380), `GameApplicationTests` (1121).
+- The geoscape's and the battle client's options, keys and language given anew after it: their strings (`CampaignUiAssets`) and their
+  own `ScreenContext` (`LayerScreenClient.CreateContext`), from `CampaignComposition`, with a test that changes the language from the
+  pause menu in each.
 
 Open:
 
 - What becomes of the eight options `ApplicationOptions` leaves out though nothing reads them (`oxceShowETAMode`, `oxceSmartCtrlEquip`,
   `autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`, `autoCombatDefaultHWP`, `autoCombatDefaultMindControl`,
-  `autoCombatDefaultRemain`): stored, as `customInitialBase` and `battleConfirmFireMode` are, or refused by name.
+  `autoCombatDefaultRemain`): stored, as `customInitialBase` and `battleConfirmFireMode` are, or refused by name. Neither the reference
+  nor ADR 0054 decides it.
 - Whether the draft from before the defaults still has to come back once the host takes the language and the keys.
 
 Uses from "Left to build on": "Host and stack", "The game", "The campaign from the menus", "The geoscape under a menu", "Options over a
-campaign", "Options", "The host's own change", "Tests".
+campaign", "Options", "The host's set-options action", "Tests".

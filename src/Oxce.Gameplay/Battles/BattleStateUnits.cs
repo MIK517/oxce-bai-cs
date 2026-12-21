@@ -23,10 +23,13 @@ internal sealed record BattleRestoreCampaign(Func<int, BattleSoldier?> Soldiers,
     /// <summary>The user options the campaign plays battles with, null before a host gives it any (<see cref="CampaignState.UserOptions"/>).</summary>
     public Oxce.Core.Options.UserOptions? UserOptions { get; init; }
 
+    /// <summary>The campaign's options, whose psi strength option its battles play with (<see cref="BattleOptions.For(Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog, Oxce.Core.Options.UserOptions?, Campaigns.CampaignOptions?)"/>).</summary>
+    public Campaigns.CampaignOptions? Options { get; init; }
+
     public static BattleRestoreCampaign From(CampaignState campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight, UserOptions = campaign.UserOptions };
+        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight, UserOptions = campaign.UserOptions, Options = campaign.Options };
     }
 }
 

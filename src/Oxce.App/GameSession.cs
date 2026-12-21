@@ -220,6 +220,20 @@ internal sealed class GameSession : IDisposable
         request, Campaign.Identity.Ironman, Campaign.Options.Autosave, _save!.FileName, Campaign.UserOptions ?? _content.Options, turn);
 
     /// <summary>
+    /// The host's set-options action (ADR 0054): the campaign and its running battle take the new options between commands
+    /// (<see cref="CampaignState.SetOptions"/>), and the session's revision moves once, so every attached client refreshes from its
+    /// queries. A refusal changes nothing; the caller writes <c>options.cfg</c> only after a null.
+    /// </summary>
+    /// <param name="options">The user options with the mods' recommended and fixed options applied.</param>
+    public CampaignReason? SetOptions(Oxce.Core.Options.UserOptions options)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (Campaign.SetOptions(options) is { } refusal) return refusal;
+        Host.NoteHostChange();
+        return null;
+    }
+
+    /// <summary>
     /// <c>SaveGameState::think</c>: names the campaign as the save's kind does and writes it in the master's folder. The name stays
     /// when the file cannot be written.
     /// </summary>

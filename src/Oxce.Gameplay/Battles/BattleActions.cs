@@ -152,7 +152,22 @@ internal sealed record BattleOptions
     public static BattleOptions For(IReadOnlyDictionary<string, string> fixedOptions, Oxce.Core.Options.UserOptions? userOptions) =>
         Default.WithFixedUserOptions(userOptions?.ToTextMap() ?? fixedOptions);
 
-    /// <summary>The options a battle plays with, read from the user's options (<see cref="For"/>).</summary>
+    /// <summary>
+    /// The one factory of the options a campaign's battle plays with (ADR 0054, BA4), for its generation, its restoration and its runtime, and for the host's set-options action:
+    /// the user options the host gave the campaign, else the defaults with the mods' fixed options over them (<see cref="For(IReadOnlyDictionary{string, string}, Oxce.Core.Options.UserOptions?)"/>),
+    /// and the campaign's own <c>allowPsiStrengthImprovement</c> (saved, fixable by a mod), so a psi attack trains its victim's psi strength as the labs do.
+    /// </summary>
+    /// <param name="rules">The campaign's rules, whose fixed user options apply without user options.</param>
+    /// <param name="userOptions">The campaign's user options; null before a host gives it any.</param>
+    /// <param name="campaignOptions">The campaign's options; null for a battle without a campaign, which reads the psi option from the user or fixed options.</param>
+    internal static BattleOptions For(RuntimeRuleCatalog rules, Oxce.Core.Options.UserOptions? userOptions, Campaigns.CampaignOptions? campaignOptions)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        var options = For(rules.Campaign.FixedUserOptions, userOptions);
+        return campaignOptions is null ? options : options with { AllowPsiStrengthImprovement = campaignOptions.AllowPsiStrengthImprovement };
+    }
+
+    /// <summary>The options a battle plays with, read from the user's options (<see cref="For(IReadOnlyDictionary{string, string}, Oxce.Core.Options.UserOptions?)"/>).</summary>
     public static BattleOptions FromUserOptions(Oxce.Core.Options.UserOptions userOptions)
     {
         ArgumentNullException.ThrowIfNull(userOptions);

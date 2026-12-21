@@ -342,7 +342,7 @@ internal sealed partial class BattleState
             // the recomputation only adds to them. The tile engine the load makes first takes the personal light from where the mods' fixed
             // oxceTogglePersonalLightType keeps it.
             // The load's sight reads the user options (Options::strafe, battleRealisticAccuracy, oxceEnableOffCentreShooting), so the battle takes them before it.
-            var loadOptions = BattleOptions.For(rules.Campaign.FixedUserOptions, campaign?.UserOptions);
+            var loadOptions = BattleOptions.For(rules, campaign?.UserOptions, campaign?.Options);
             battle.Options = loadOptions;
             battle.StartPersonalLighting(loadOptions.TogglePersonalLightType, campaign?.TogglePersonalLight);
             // The lighting reads stat bonuses (a flare's glow), which run the content's scripts, so the hooks are installed before it.

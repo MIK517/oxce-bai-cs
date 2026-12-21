@@ -31,11 +31,21 @@ internal interface ICampaignDeploymentHandOver
     string TargetRaceInBattlescape { get; }
 }
 
+/// <summary>The battle's side of the host's set-options action (<see cref="CampaignState.SetOptions"/>).</summary>
+internal interface ICampaignBattleOptions
+{
+    /// <summary>Why the running battle cannot be played with <paramref name="options"/>, the reason its start gives (<see cref="BattleState.UnplayedOptionRefusal"/>); null without a battle.</summary>
+    CampaignReason? OptionsRefusal(BattleOptions options);
+
+    /// <summary>The running battle plays with <paramref name="options"/> from its next command; its revision moves once. Nothing without a battle.</summary>
+    void UseOptions(BattleOptions options);
+}
+
 /// <summary>
 /// The campaign's battle (<c>SavedGame::_battleGame</c>): at most one, generated from the pending deployment
 /// request. While it exists the campaign refuses every strategic command and time.
 /// </summary>
-internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries, IBattleAiProgressQuery, IBattleOutcomeQuery
+internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapability, IBattleQuery, IBattleBriefingQuery, IBattleInventoryQuery, IBattleViewQuery, IBattleHostQueries, IBattleAiProgressQuery, IBattleOutcomeQuery, ICampaignBattleOptions
 {
     /// <summary>A save holding a battle restores the battle's map, which loads the installation's terrain files.</summary>
     internal const string RestoreNeedsTerrainFiles =
@@ -50,6 +60,18 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private BattleTerrainLoader? _loader;
     private IBattleTerrainFiles? _loaderFiles;
 
+    /// <inheritdoc/>
+    public CampaignReason? OptionsRefusal(BattleOptions options) =>
+        _battle is null ? null : BattleState.UnplayedOptionRefusal(campaign.Content, options);
+
+    /// <inheritdoc/>
+    public void UseOptions(BattleOptions options)
+    {
+        if (_battle is null) return;
+        _battle.Options = options;
+        _battle.MarkChanged();
+    }
+
     /// <summary>
     /// The battle the campaign holds, and the runtime that owns what its commands need (the campaign's stream, its link and the hooks), set once
     /// here when the battle is generated or restored; null for no battle.
@@ -58,12 +80,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     {
         _battle = battle;
         _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, ScriptHooksOf(battle),
-            // The options the host gave the campaign (the user options, with the mods' recommended and fixed ones applied), else the defaults with the ones the mods fix over them (Mod::loadAll), and the one the campaign already holds (saved, fixable by a mod): a psi attack trains
-            // its victim's psi strength as the labs do.
-            BattleOptions.For(campaign.Content.RuntimeRules.Campaign.FixedUserOptions, campaign.UserOptions) with
-            {
-                AllowPsiStrengthImprovement = campaign.Options.AllowPsiStrengthImprovement,
-            });
+            // The one factory (ADR 0054): the host's user options, else the mods' fixed ones, with the campaign's psi strength option.
+            BattleOptions.For(campaign.Content.RuntimeRules, campaign.UserOptions, campaign.Options));
     }
 
     /// <summary>
@@ -88,6 +106,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Query<IBattleHostQueries>(this);
         registry.Query<IBattleAiProgressQuery>(this);
         registry.Query<IBattleOutcomeQuery>(this);
+        registry.Query<ICampaignBattleOptions>(this);
         registry.Command<StartBattle>(command => Start(command));
         // The pre-battle flow needs the campaign's storage, layouts and trial, so its handlers stay here; they run through the runtime's fault path.
         registry.Command<BeginBriefing>(command => Guarded(() => BeginBriefing(command)));

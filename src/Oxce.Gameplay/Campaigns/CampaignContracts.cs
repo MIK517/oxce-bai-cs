@@ -104,7 +104,17 @@ public sealed record CampaignOptions(bool StorageLimitsEnforced = false, bool Ca
     public static CampaignOptions FromUserOptions(Oxce.Core.Options.UserOptions userOptions)
     {
         ArgumentNullException.ThrowIfNull(userOptions);
-        var options = new CampaignOptions();
+        return new CampaignOptions().WithUserOptions(userOptions);
+    }
+
+    /// <summary>
+    /// The options with every field that is a reference user option read from the user's options again, as the reference's campaign reads the current <c>Options</c>
+    /// (the host's set-options action, <see cref="CampaignState.SetOptions"/>); the port's own settings keep their values.
+    /// </summary>
+    public CampaignOptions WithUserOptions(Oxce.Core.Options.UserOptions userOptions)
+    {
+        ArgumentNullException.ThrowIfNull(userOptions);
+        var options = this;
         foreach (var field in Fields)
         {
             if (!field.IsUserOption) continue;

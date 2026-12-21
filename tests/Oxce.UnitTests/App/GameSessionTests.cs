@@ -225,6 +225,37 @@ public sealed class GameSessionTests : IDisposable
     }
 
     [Fact]
+    public void TheSetOptionsActionGivesTheCampaignItsOptionsAndMovesTheSessionsRevisionOnce()
+    {
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
+        var revision = session.Host.Revision;
+        var options = UserOptions.Defaults.With("canSellLiveAliens", "true");
+        Assert.Null(session.SetOptions(options));
+        Assert.Same(options, session.Campaign.UserOptions);
+        Assert.True(session.Campaign.Options.CanSellLiveAliens);
+        Assert.Equal(revision + 1, session.Host.Revision);
+    }
+
+    [Fact]
+    public void ARefusedSetOptionsChangesNothingAndLeavesTheSessionsRevision()
+    {
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
+        var campaign = session.Campaign;
+        // A battle at its fifth turn, which cannot play autoCombat (BattleState.UnplayedOptionRefusal).
+        var battles = campaign.GetQuery<IBattleOutcomeQuery>()!;
+        var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = campaign.Content.RuntimeRules };
+        battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
+        var (revision, played, options, battleOptions) = (session.Host.Revision, campaign.UserOptions, campaign.Options, battle.Options);
+        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, session.SetOptions(UserOptions.Defaults.With("autoCombat", "true").With("canSellLiveAliens", "true")));
+        Assert.Equal(revision, session.Host.Revision);
+        Assert.Same(played, campaign.UserOptions);
+        Assert.Same(options, campaign.Options);
+        Assert.Same(battleOptions, battle.Options);
+        session.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => session.SetOptions(UserOptions.Defaults));
+    }
+
+    [Fact]
     public void ASaveThatCannotTakeItsNameAtTheExitIsKeptAndToldAndLogged()
     {
         var user = AppUserFolder.Resolve(Path.Combine(_root, "user"))!;

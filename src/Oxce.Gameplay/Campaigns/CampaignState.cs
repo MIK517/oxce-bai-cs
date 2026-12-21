@@ -44,10 +44,34 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     /// <summary>
     /// The user's options the host gave this campaign, after the mods' recommended and fixed options were applied to them (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>):
-    /// every battle plays with them (<see cref="Battles.BattleOptions.For"/>). Null until the host sets it: the battle then reads the defaults with the content's fixed options over
+    /// every battle plays with them (<see cref="Battles.BattleOptions.For(Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog, Oxce.Core.Options.UserOptions?, CampaignOptions?)"/>, set again by <see cref="SetOptions"/>). Null until the host sets it: the battle then reads the defaults with the content's fixed options over
     /// them. Host state, not campaign state: a save does not hold it (ADR 0046).
     /// </summary>
     public Oxce.Core.Options.UserOptions? UserOptions { get; set; }
+
+    /// <summary>
+    /// The host's set-options action (ADR 0054, "One options factory and the set-options action"; the reference's options screens write <c>Options</c>, which the campaign and
+    /// the battle read at once): between commands, the campaign takes the new user options, its options read from them again (<see cref="CampaignOptions.WithUserOptions"/>),
+    /// and a running battle the options the one factory builds from them. Refused before any change when the running battle cannot be played with them (a value its rules model
+    /// at one setting only, <c>autoCombat</c> on), with the reason the same battle gives at its start; the campaign then keeps its options. It is no player's command; the battle's
+    /// revision moves once when it changes, and the host moves the session's (<c>CampaignSession.NoteHostChange</c>).
+    /// </summary>
+    /// <param name="options">The user options, with the mods' recommended and fixed options applied (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>).</param>
+    /// <returns>The refusal, or null when the options were set.</returns>
+    public CampaignReason? SetOptions(Oxce.Core.Options.UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        lock (_transactionGate)
+        {
+            var campaignOptions = Options.WithUserOptions(options);
+            var battle = _handlers.Query<Battles.ICampaignBattleOptions>();
+            var battleOptions = Battles.BattleOptions.For(_content.RuntimeRules, options, campaignOptions);
+            if (battle?.OptionsRefusal(battleOptions) is { } refusal) return refusal;
+            (UserOptions, Options) = (options, campaignOptions);
+            battle?.UseOptions(battleOptions);
+            return null;
+        }
+    }
 
     /// <summary>SavedGame::_missionStatistics, which commendations read; the debriefing adds an entry for each battle.</summary>
     internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private set; } = [];
@@ -108,7 +132,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         lock (_transactionGate) Identity = Identity with { Name = name };
     }
 
-    public CampaignOptions Options { get; internal init; } = new();
+    public CampaignOptions Options { get; internal set; } = new();
 
     /// <summary>SavedGame::_debug: every research counts as done for what a battle asks (<c>isResearched</c>).</summary>
     internal bool DebugModeEnabled => _debugMode;
