@@ -53,7 +53,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         _loadRequested = start.Arguments.LoadLastSave;
         App = new ScreenApp(start.Options.Load(), ticks, start.Log.Diagnostics);
         _baseline = App.Options;
-        Options = new GameOptions(App, start.Options.Load, options => GameContent.SaveOptions(options, start.Options, start.Log));
+        Options = new GameOptions(App, start.Options.Load, options => GameContent.SaveOptions(options, start.Options, start.Log), SetCampaignOptions, UseCampaignContent);
     }
 
     public ScreenApp App { get; }
@@ -167,9 +167,20 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     private GameContent Loaded => Content ?? throw new InvalidOperationException("A campaign needs the loaded content.");
 
-    // A campaign plays with the options and in the language as they are when it is opened.
-    private GameContent CampaignContent() =>
-        Loaded with { Options = App.Options, Assets = new CampaignUiAssets(Loaded.Assets.Font, App.Context.Language!) };
+    // The application's options the campaign's content was made from.
+    private UserOptions? _campaignOptions;
+
+    // A campaign plays with the options and in the language as they are when it is opened, with the mods' fixed options over them, which
+    // the defaults may have taken from the application's: the host is given the same (SetCampaignOptions).
+    private GameContent CampaignContent()
+    {
+        _campaignOptions = App.Options;
+        return Loaded with
+        {
+            Options = ModUserOptions.WithFixed(App.Options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions),
+            Assets = new CampaignUiAssets(Loaded.Assets.Font, App.Context.Language!),
+        };
+    }
 
     public string? StartCampaign(CampaignDifficulty difficulty, bool ironman)
     {
@@ -282,7 +293,27 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     private void PushSave(OptionsOrigin origin, SaveRequest request) =>
         App.Compositor.Push(new SaveGameState(App.Context, this, origin, request, App.Compositor.Top!.Palette));
 
-    public void ShowCampaign() => (Session ?? throw new InvalidOperationException("There is no campaign to show.")).Show(App);
+    public void ShowCampaign()
+    {
+        var session = Session ?? throw new InvalidOperationException("There is no campaign to show.");
+        // OptionsBaseState::restart: the geoscape and its battle are in the options and the language in force.
+        UseCampaignContent();
+        session.Show(App);
+    }
+
+    // The session, its clients and their layer take the options and the language in force, if they changed: after an OK, and after a
+    // Cancel that gave the campaign the saved options, which in the reference are the same variables everything reads.
+    private void UseCampaignContent()
+    {
+        if (Session is not { } session) return;
+        if (ReferenceEquals(_campaignOptions, App.Options) && ReferenceEquals(Content!.Assets.Language, App.Context.Language)) return;
+        Content = CampaignContent();
+        session.UseContent(Content);
+    }
+
+    // The host's set-options action (ADR 0054), with the mods' fixed options over the draft, which the defaults may have taken them from.
+    private string? SetCampaignOptions(UserOptions options) => Session?.SetOptions(
+        ModUserOptions.WithFixed(options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions))?.Code;
 
     public void CloseCampaign()
     {

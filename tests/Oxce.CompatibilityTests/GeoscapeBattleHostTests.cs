@@ -119,6 +119,31 @@ public sealed class GeoscapeBattleHostTests
     }
 
     [Fact]
+    public void NewOptionsReachTheOpenBattlesStringsOptionsAndLayer()
+    {
+        var layer = ScreenHarness.BattleLayer(new Dictionary<string, string> { ["STR_SAMPLE"] = "English" });
+        var client = Client(Briefing(), [], out _, out var local, layer: layer);
+        using var session = local;
+        client.Tick(Step);
+        var battle = client.BattleContext!;
+        Assert.Equal((false, 1), (battle.HideUnseenPanics, battle.HiddenMovementBackgroundChangeFrequency));
+
+        // OptionsBaseState::restart over the battle: the composition gives the layer's context its keys in place and the clients their strings.
+        LayerScreenClient.UseOptions(layer, layer.Language!, UserOptions.Defaults.With("keyCancel", "8"));
+        client.UseOptions(client.Setup with
+        {
+            Localize = static key => "DE " + key,
+            SkipNextTurnScreen = true,
+            HideUnseenPanics = true,
+            HiddenMovementBackgroundChangeFrequency = 3,
+        });
+        Assert.Same(battle, client.BattleContext);
+        Assert.Same(layer, client.Setup.Layer);
+        Assert.Equal(("DE STR_SAMPLE", "DE STR_SAMPLE", 8), (client.Setup.Localize("STR_SAMPLE"), battle.Localize("STR_SAMPLE"), layer.Keys["keyCancel"]));
+        Assert.Equal((true, true, 3), (battle.SkipNextTurnScreen, battle.HideUnseenPanics, battle.HiddenMovementBackgroundChangeFrequency));
+    }
+
+    [Fact]
     public void TheFirstTurnRequestsTheTurnOneSaveOnceAndTheBattlescapeFollows()
     {
         var saves = new List<CampaignSaveKind>();

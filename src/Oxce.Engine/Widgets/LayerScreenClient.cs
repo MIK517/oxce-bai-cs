@@ -46,11 +46,8 @@ public sealed class LayerScreenClient : IIndexedLoopClient
     public static ScreenContext CreateContext(RuntimePresentationContent content, RuntimeLanguage language, UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var context = new ScreenContext(content, language ?? throw new ArgumentNullException(nameof(language)))
-        {
-            Keys = KeyBindings.FromOptions(options),
-        };
-        context.Ui.Apply(options);
+        var context = new ScreenContext(content, language ?? throw new ArgumentNullException(nameof(language)));
+        UseOptions(context, language, options);
         var display = new Display(context, new DisplaySettings())
         {
             BaseWidth = ScreenContext.OriginalWidth,
@@ -58,6 +55,16 @@ public sealed class LayerScreenClient : IIndexedLoopClient
         };
         display.ResetDisplay();
         return context;
+    }
+
+    /// <summary>A context of <see cref="CreateContext"/> takes a new language and new options in place, so the screens open in it read them.</summary>
+    public static void UseOptions(ScreenContext context, RuntimeLanguage language, UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(options);
+        context.Language = language ?? throw new ArgumentNullException(nameof(language));
+        context.Keys = KeyBindings.FromOptions(options);
+        context.Ui.Apply(options);
     }
 
     public ScreenContext Context { get; }

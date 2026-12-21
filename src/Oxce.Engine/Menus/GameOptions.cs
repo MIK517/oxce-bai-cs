@@ -16,7 +16,7 @@ public enum OptionsOutcome
     /// <summary>An option needs the content loaded again.</summary>
     Restart,
 
-    /// <summary>The open campaign cannot take a changed option (<see cref="GameOptions.Refused"/>): nothing was applied or saved.</summary>
+    /// <summary>The host refused the options for the open campaign (<see cref="GameOptions.Refusal"/>): nothing was applied or saved.</summary>
     Refused,
 }
 
@@ -26,9 +26,6 @@ public enum OptionsOutcome
 /// </summary>
 public sealed class GameOptions
 {
-    /// <summary>The refusal of an option that the open campaign plays with.</summary>
-    public const string CampaignCode = "menu.campaign-options-unsupported (Phase 8 branch 2 S13)";
-
     private static readonly (string Id, string Text)[] DeveloperValues =
     [
         ("debug", "true"), ("language", "en-US"), ("musicVolume", "15"), ("soundVolume", "15"), ("uiVolume", "15"), ("keyFps", "0"),
@@ -40,6 +37,8 @@ public sealed class GameOptions
     private readonly ScreenApp _app;
     private readonly Func<UserOptions> _load;
     private readonly Action<UserOptions> _save;
+    private readonly Func<UserOptions, string?>? _setCampaign;
+    private readonly Action? _campaignChanged;
 
     // The globals of the reference: what the pages changed, with the display in use.
     private UserOptions? _edited;
@@ -59,8 +58,16 @@ public sealed class GameOptions
     /// <param name="app">The application the options are applied to.</param>
     /// <param name="load">The options as last saved.</param>
     /// <param name="save">Saves the options; a failure is its own to log.</param>
-    public GameOptions(ScreenApp app, Func<UserOptions> load, Action<UserOptions> save)
+    /// <param name="setCampaign">
+    /// The host's set-options action over the open campaign (ADR 0054): the reason of its refusal, or null when the campaign and its battle took the
+    /// options. Null for an application whose campaigns take every option.
+    /// </param>
+    /// <param name="campaignChanged">Gives the campaign's clients the options in force after a Cancel gave the campaign the saved ones.</param>
+    public GameOptions(ScreenApp app, Func<UserOptions> load, Action<UserOptions> save, Func<UserOptions, string?>? setCampaign = null,
+        Action? campaignChanged = null)
     {
+        _setCampaign = setCampaign;
+        _campaignChanged = campaignChanged;
         _app = app ?? throw new ArgumentNullException(nameof(app));
         _load = load ?? throw new ArgumentNullException(nameof(load));
         _save = save ?? throw new ArgumentNullException(nameof(save));
@@ -72,8 +79,8 @@ public sealed class GameOptions
     /// </summary>
     public bool RestartNeeded { get; set; }
 
-    /// <summary>The options the open campaign could not take at the last OK; empty when it was not refused.</summary>
-    public IReadOnlyList<string> Refused { get; private set; } = [];
+    /// <summary>Why the host refused the options at the last OK; null when it did not.</summary>
+    public string? Refusal { get; private set; }
 
     /// <summary>The options as the pages show them, with the display the player chose.</summary>
     public UserOptions Draft => Edited().WithFrom(_display, DisplayOptions.Ids);
@@ -84,7 +91,7 @@ public sealed class GameOptions
         _edited = _display = _seen = _app.Options;
         _previous = null;
         _beforeDefaults = null;
-        Refused = [];
+        Refusal = null;
     }
 
     /// <summary>Changes an option of the draft. The mouse capture acts at once, as in the reference, and the volumes are told to the application.</summary>
@@ -137,8 +144,9 @@ public sealed class GameOptions
     }
 
     /// <summary>
-    /// <c>OptionsBaseState::btnOkClick</c>: the draft becomes the application's options and is saved. Over a campaign a change of an option
-    /// it plays with is refused before anything else (ADR 0054): the draft goes on, as it was before the defaults were restored.
+    /// <c>OptionsBaseState::btnOkClick</c>: the draft becomes the application's options and is saved. Over a campaign the host is asked first
+    /// (ADR 0054): after its refusal nothing is applied or saved and the draft goes on, as it was before the defaults were restored, since
+    /// the page under the message has not changed.
     /// </summary>
     public OptionsOutcome Apply(OptionsOrigin origin)
     {
@@ -149,8 +157,8 @@ public sealed class GameOptions
         {
             if (applied.GetInt(id) <= 0) applied = applied.With(id, previous.Get(id));
         }
-        Refused = origin == OptionsOrigin.Menu ? [] : ApplicationOptions.CampaignChanges(_app.Options, applied);
-        if (Refused.Count != 0)
+        Refusal = origin == OptionsOrigin.Menu ? null : _setCampaign?.Invoke(applied);
+        if (Refusal is not null)
         {
             if (_beforeDefaults is { } before) (_edited, _display) = before;
             _beforeDefaults = null;
@@ -170,16 +178,23 @@ public sealed class GameOptions
         Change(_app.Options.WithFrom(previous, DisplayOptions.Ids), origin);
     }
 
-    /// <summary><c>OptionsBaseState::btnCancelClick</c>: the draft is dropped and the saved options count again. The window stays as it is, and so
-    /// does what an open campaign plays with, should the file differ: the menus and the campaign keep one language and one set of keys.</summary>
+    /// <summary><c>OptionsBaseState::btnCancelClick</c>: the draft is dropped and the saved options count again, the open campaign's too, as
+    /// <c>Options::load</c> gives them to the reference's. The window stays as it is. Should the file differ and the host refuse it, every option
+    /// stays as it is in force: the menus and the campaign keep one language and one set of keys.</summary>
     public void Cancel(OptionsOrigin origin)
     {
         Edited();
         _edited = null;
         RestartNeeded = false;
-        var saved = _load();
-        _app.ApplyOptions(saved.WithFrom(_app.Options,
-            origin == OptionsOrigin.Menu ? DisplayOptions.Ids : DisplayOptions.Ids.Concat(ApplicationOptions.CampaignChanges(_app.Options, saved))));
+        var saved = _load().WithFrom(_app.Options, DisplayOptions.Ids);
+        if (origin == OptionsOrigin.Menu || saved.ToTextMap().All(option => _app.Options.Get(option.Key) == option.Value))
+            _app.ApplyOptions(saved);
+        else if (_setCampaign?.Invoke(saved) is null)
+        {
+            // The campaign's clients follow the options it was given, as after an OK.
+            _app.ApplyOptions(saved);
+            _campaignChanged?.Invoke();
+        }
         _app.CaptureMouse(_app.MouseCaptured);
     }
 

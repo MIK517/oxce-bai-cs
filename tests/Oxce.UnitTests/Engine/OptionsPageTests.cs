@@ -32,6 +32,9 @@ public sealed class OptionsPageTests
 
     private readonly MenuApplication _application = new();
     private readonly List<UserOptions> _saved = [];
+    // The host's set-options action: what it was asked, and its answer.
+    private readonly List<UserOptions> _asked = [];
+    private string? _refusal;
     private readonly List<GameVolumes> _volumes = [];
     private ScreenHarness _harness = null!;
     private UserOptions _stored = UserOptions.Defaults;
@@ -370,20 +373,21 @@ public sealed class OptionsPageTests
     }
 
     [Fact]
-    public void OfTheBattlesPageOnlyTheDeathNotificationsAreTheRunningBattles()
+    public void TheBattlesPageIsTheHostsToRefuse()
     {
         var page = Open(Battlescape, origin: OptionsOrigin.Battlescape, battleDepth: 0);
         Drag(page.FireSpeed, left: false);
         _harness.Click(page.Tooltips);
         _harness.Click(page.Deaths);
+        _refusal = "battle.fixed-option-unsupported";
         _harness.Click(page.Ok);
-        Assert.Equal(["battleNotifyDeath"], Options.Refused);
+        Assert.Equal((_refusal, true), (Options.Refusal, Assert.Single(_asked).GetBool("battleNotifyDeath")));
         Assert.Empty(_saved);
         ErrorMessageStateTests.OpenWindow(_harness);
         _harness.Click(Assert.IsType<ErrorMessageState>(_harness.Top).Ok);
-        _harness.Click(page.Deaths);
+        _refusal = null;
         _harness.Click(page.Ok);
-        Assert.Equal((20, 1), (Assert.Single(_saved).GetInt("battleFireSpeed"), _application.Shows));
+        Assert.Equal((20, true, 1), (Assert.Single(_saved).GetInt("battleFireSpeed"), _saved[0].GetBool("battleNotifyDeath"), _application.Shows));
     }
 
     private OptionsAudioState Audio(ScreenContext context, OptionsOrigin origin, int? depth) => new(context, _application, origin, depth);
@@ -449,13 +453,20 @@ public sealed class OptionsPageTests
         int? battleDepth = null, RuntimePresentationContent? content = null) where T : OptionsBaseState
     {
         _saved.Clear();
+        _asked.Clear();
         _volumes.Clear();
         _stored = options ?? UserOptions.Defaults;
         _harness = new ScreenHarness(content, _stored, Strings);
         _harness.App.VolumesChanged = _volumes.Add;
-        _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add);
+        _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add, SetCampaign);
         _harness.Push(context => new MainMenuState(context, _application));
         Options.Begin();
         return _harness.Push(context => create(context, origin, battleDepth));
+    }
+
+    private string? SetCampaign(UserOptions options)
+    {
+        _asked.Add(options);
+        return _refusal;
     }
 }

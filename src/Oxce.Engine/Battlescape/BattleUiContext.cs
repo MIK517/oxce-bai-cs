@@ -43,7 +43,8 @@ public sealed class BattleUiContext
     public BattleViewer Viewer => Model.Viewer;
     public ScreenNavigator Screens { get; }
     public IndexedSpriteFont Font { get; }
-    public Func<string, string> Localize { get; }
+    /// <summary>The strings, which the options screens change over a running battle (<see cref="Geoscape.GeoscapeClient.UseOptions"/>).</summary>
+    public Func<string, string> Localize { get; internal set; }
 
     /// <summary>
     /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>): the rules of the <see cref="Layer"/>'s

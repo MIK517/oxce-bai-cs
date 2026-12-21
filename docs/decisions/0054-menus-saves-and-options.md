@@ -274,7 +274,7 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 - *An empty or zero size* is the window's present one, as in SDL 1.2, and is saved as that.
 - *The filters* are listed and stored only, with the shaders of every layer. The option's default shader matches no entry of the list, as in
   the reference, where the files' names are in lower case.
-- *A campaign opened after the language changed* is in the new language on the 640x400 screens too. A running one follows in S13.
+- *A campaign opened after the language changed* is in the new language on the 640x400 screens too. A running one follows since S13b.
 - *The unattended runs* (`--sdl-menu-smoke`, `--campaign-sdl-smoke`) save options, so they refuse to start without a user folder of their
   own on the command line.
 
@@ -321,8 +321,8 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 - *The fixed options* come from `IGameApplication.FixedOptions`, without the six a mod cannot fix. They are greyed and a click does nothing.
 - *Over a campaign* the advanced page changes `playIntro`, `FPS` and `FPSInactive`, which the application reads, and the options no code
   reads yet, also where the game plays one value (`customInitialBase`, `battleConfirmFireMode`). `ApplicationOptions` leaves out what the
-  campaign, a battle or a load reads (`newSeedOnLoad`, the slots of the automatic saves) and, though no code reads them either,
-  `oxceShowETAMode`, `oxceSmartCtrlEquip`, `autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`,
+  campaign, a battle or a load reads (`newSeedOnLoad`, the slots of the automatic saves), `oxceShowETAMode`, which the geoscape's
+  client reads, and, though no code reads them either, `oxceSmartCtrlEquip`, `autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`,
   `autoCombatDefaultHWP`, `autoCombatDefaultMindControl` and `autoCombatDefaultRemain`, until S13 decides on them. Every key is refused,
   since the campaign's clients have a copy of them.
 
@@ -339,6 +339,21 @@ revision once, and the battle's once when one is running, so every attached clie
 strings and a second `ScreenContext`. After the set-options action the app gives them new ones from the same
 composition (`CampaignComposition`), where the reference loads the languages again and rebuilds `GeoscapeState` and
 `BattlescapeState`.
+
+**The options over a running campaign** (settled by S13b).
+
+- *OK* asks the host with the draft and the mods' fixed options over it (the defaults may have taken them). A refusal is shown by its
+  reason's code; the draft from before the defaults comes back, as for the short pages, since the page under the message has not changed.
+  The list of S11 (`ApplicationOptions`) is gone, so the eight options the lists left out are stored as the others; `oxceShowETAMode`
+  reaches the geoscape's client with the rest. The campaign's content (what its clients and the quick load read) has the same fixed
+  options over the application's: the reference's globals lose them to the defaults until the next load of the mods.
+- *Cancel* gives the campaign the saved options through the host when they differ from those in force, and its clients then take them
+  as after an OK, without showing the campaign again (the pause menu stays). After a refusal every option stays in force. Either way
+  the menus and the campaign keep one language and one set of keys.
+- *The clients* are given the options when the campaign is shown again (`OptionsBaseState::restart`): the geoscape's client and an open
+  battle's context take the new strings and options in place, and the layer's `ScreenContext` its language, keys and interface options,
+  so the windows already open read them. The reference makes its states anew; the port keeps its clients, whose screens hold the
+  battle's view. The font is the content's. No base screen can be open under the options: they take the geoscape's input.
 
 **Campaign options of a loaded save.** The reference plays every campaign with the user's current options. ADR 0046
 keeps the options a save records, with the mods' fixed ones over them. The options screens change the running

@@ -36,6 +36,9 @@ public sealed class OptionsStateTests
 
     private readonly MenuApplication _application = new();
     private readonly List<UserOptions> _saved = [];
+    // The host's set-options action: what it was asked, and its answer.
+    private readonly List<UserOptions> _asked = [];
+    private string? _refusal;
     private ScreenHarness _harness = null!;
     private UserOptions _stored = UserOptions.Defaults;
 
@@ -107,11 +110,12 @@ public sealed class OptionsStateTests
         // applyBattlescapeTheme's colour, on the page's own surfaces too.
         Assert.Equal(((byte)44, (byte)44, (byte)44, battle[1]), (page.Window.Color, page.Ok.Color, page.First.Color, page.Palette[1]));
         Options.Set("strafe", "true");
+        _refusal = "battle.fixed-option-unsupported";
         _harness.Click(page.Ok);
         Assert.Equal(35, Assert.IsType<ErrorMessageState>(_harness.Top).Window.Color);
         _harness.Compositor.Pop();
         _harness.Cycle();
-        Options.Set("strafe", "false");
+        _refusal = null;
         _harness.Click(page.Defaults);
         var defaults = Assert.IsType<OptionsDefaultsState>(_harness.Top);
         Assert.Equal(((byte)44, battle[1]), (defaults.Window.Color, defaults.Palette[1]));
@@ -191,18 +195,21 @@ public sealed class OptionsStateTests
     [Theory]
     [InlineData(OptionsOrigin.Geoscape, 34)]
     [InlineData(OptionsOrigin.Battlescape, 35)]
-    public void AnOkWithAnOptionTheCampaignPlaysWithIsRefusedWholeAndThePageStays(OptionsOrigin origin, int color)
+    public void AnOkTheHostRefusesIsRefusedWholeByItsReasonAndThePageStays(OptionsOrigin origin, int color)
     {
         var page = Open(origin, origin == OptionsOrigin.Battlescape ? 0 : null);
         var before = Applied;
         Options.Set("strafe", "true");
         Options.Set("displayWidth", "800");
         Options.Set("geoScrollSpeed", "55");
+        _refusal = "battle.fixed-option-unsupported";
         _harness.Cycle();
         Assert.Equal(ScreenHostRequest.None, _harness.Cycle(OkKey()));
         _harness.Cycle();
         var message = Assert.IsType<ErrorMessageState>(_harness.Top);
-        Assert.Equal(("strafe cannot be changed in a running campaign yet: " + GameOptions.CampaignCode, color), (message.Message.Content, message.Window.Color));
+        Assert.Equal(("The running campaign cannot play with these options: battle.fixed-option-unsupported", color), (message.Message.Content, message.Window.Color));
+        // The host was asked before anything was stored or applied, with the display the player chose.
+        Assert.Equal((true, 800, 55), (Assert.Single(_asked).GetBool("strafe"), _asked[0].GetInt("displayWidth"), _asked[0].GetInt("geoScrollSpeed")));
         Assert.Same(before, Applied);
         Assert.Empty(_saved);
         Assert.Equal((0, 640), (_application.Shows, _harness.App.WindowMode.Width));
@@ -211,88 +218,71 @@ public sealed class OptionsStateTests
         _harness.Click(message.Ok);
         Assert.Same(page, _harness.Top);
         Assert.Equal((true, 800, 55), (Options.Draft.GetBool("strafe"), Options.Draft.GetInt("displayWidth"), Options.Draft.GetInt("geoScrollSpeed")));
-        // Without it the rest is applied.
-        Options.Set("strafe", "false");
+        // Once the host takes it, all of it is applied.
+        _refusal = null;
         _harness.Click(page.Ok);
+        Assert.Null(Options.Refusal);
         Assert.IsType<OptionsConfirmState>(_harness.Top);
-        Assert.Equal((800, 55), (Applied.GetInt("displayWidth"), Assert.Single(_saved).GetInt("geoScrollSpeed")));
+        Assert.Equal((true, 800, 55), (Applied.GetBool("strafe"), Applied.GetInt("displayWidth"), Assert.Single(_saved).GetInt("geoScrollSpeed")));
     }
 
     [Fact]
-    public void DefaultsTheCampaignCannotTakeLeaveTheDraftAsItWas()
+    public void TheMenusAskNoHost()
     {
-        var page = Open(OptionsOrigin.Geoscape, options: UserOptions.Defaults.With("strafe", "true").With("allowPreprime", UserOptions.Defaults.GetBool("allowPreprime") ? "false" : "true"));
+        var page = Open();
+        Options.Set("strafe", "true");
+        _refusal = "battle.fixed-option-unsupported";
+        _harness.Click(page.Ok);
+        Assert.Equal((0, null, true), (_asked.Count, Options.Refusal, Assert.Single(_saved).GetBool("strafe")));
+    }
+
+    [Fact]
+    public void DefaultsTheHostRefusesLeaveTheDraftAsItWas()
+    {
+        var page = Open(OptionsOrigin.Geoscape, options: UserOptions.Defaults.With("strafe", "true"));
         Options.Set("geoScrollSpeed", "55");
         Options.Set("geoscapeScale", "1");
         _harness.Click(page.Defaults);
         ErrorMessageStateTests.OpenWindow(_harness);
+        _refusal = "battle.auto-combat-unsupported";
         _harness.Click(((OptionsDefaultsState)_harness.Top).Yes);
-        // The language loaded is an option too, which the defaults leave empty.
-        Assert.Equal("language and 2 more cannot be changed in a running campaign yet: " + GameOptions.CampaignCode, Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
-        Assert.Equal(["language", "strafe", "allowPreprime"], Options.Refused);
+        Assert.Equal("The running campaign cannot play with these options: battle.auto-combat-unsupported", Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
+        Assert.False(Assert.Single(_asked).GetBool("strafe"));
+        // The page under the message has not changed.
         Assert.Equal((55, 1, true), (Options.Draft.GetInt("geoScrollSpeed"), Options.Draft.GetInt("geoscapeScale"), Options.Draft.GetBool("strafe")));
         Assert.Empty(_saved);
         _harness.Compositor.Pop();
         _harness.Cycle();
+        _refusal = null;
         _harness.Click(page.Ok);
         Assert.Equal((1, 55, 1), (_application.Shows, Assert.Single(_saved).GetInt("geoScrollSpeed"), Applied.GetInt("geoscapeScale")));
     }
 
     [Theory]
-    [InlineData(OptionsOrigin.Menu, false, 7)]
-    [InlineData(OptionsOrigin.Geoscape, true, 3)]
-    [InlineData(OptionsOrigin.Battlescape, true, 3)]
-    public void CancelOverACampaignLeavesWhatItPlaysWith(OptionsOrigin origin, bool strafe, int wheel)
+    [InlineData(OptionsOrigin.Menu, null, false, 0)]
+    [InlineData(OptionsOrigin.Geoscape, null, false, 1)]
+    [InlineData(OptionsOrigin.Battlescape, "battle.fixed-option-unsupported", true, 1)]
+    public void CancelGivesTheCampaignTheSavedOptionsUnlessItsHostRefusesThem(OptionsOrigin origin, string? refusal, bool strafe, int asked)
     {
         // The file differs from the options in force: it could not be written, or was edited.
         var page = Open(origin, options: UserOptions.Defaults.With("strafe", "true").With("debugUi", "true"));
         _stored = UserOptions.Defaults.With("mousewheelSpeed", "7").With("geoScrollSpeed", "55");
+        _refusal = refusal;
         _harness.Click(page.Cancel);
-        Assert.Equal((strafe, wheel, 55), (Applied.GetBool("strafe"), _harness.Context.Ui.MousewheelSpeed, Applied.GetInt("geoScrollSpeed")));
-        // The battle's windows have a copy of it.
-        Assert.Equal(strafe, _harness.Context.Ui.DebugUi);
+        Assert.Equal(asked, _asked.Count);
+        Assert.Equal((strafe, strafe ? 3 : 7, strafe ? 20 : 55, strafe), (Applied.GetBool("strafe"), _harness.Context.Ui.MousewheelSpeed, Applied.GetInt("geoScrollSpeed"), _harness.Context.Ui.DebugUi));
         Assert.Empty(_saved);
     }
 
     [Fact]
-    public void NoOptionOfTheCampaignTheBattleOrTheirClientsIsTheApplicationsOwn()
+    public void CancelOverACampaignAsksNoHostWhenTheFileIsWhatIsInForce()
     {
-        var keys = CampaignOptions.Fields.Select(static field => field.Key).ToHashSet(StringComparer.Ordinal);
-        foreach (var info in UserOptionCatalog.All.Where(static info => ApplicationOptions.Contains(info.Id)))
-        {
-            Assert.DoesNotContain(info.Id, keys);
-            Assert.NotEqual(UserOptionType.KeyBinding, info.Type);
-            // The battle plays the same whatever its value.
-            foreach (var text in new[] { "0", "1", "7", "true", "false" })
-                Assert.Equal(BattleOptions.Default, BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { [info.Id] = text }));
-        }
-        foreach (var id in new[]
-                 {
-                     "battleNotifyDeath", "language", "wordwrap", "autosave", "autosaveSlots", "oxceGeoAutosaveFrequency", "skipNextTurnScreen",
-                     "noAlienPanicMessages", "oxceHiddenMovementBackgroundChangeFrequency", "mousewheelSpeed", "changeValueByMouseWheel",
-                     "dragScrollTimeTolerance", "dragScrollPixelTolerance", "keyCancel", "instantPrime", "autoCombat",
-                     // What a load reads, and what the rules or a client model at one value.
-                     "newSeedOnLoad", "autoCombatControlPerUnit", "autoCombatDefaultHWP", "oxceSmartCtrlEquip", "oxceShowETAMode",
-                 })
-            Assert.False(ApplicationOptions.Contains(id), id);
-        // The campaign's client has its own copy of the interface options (LayerScreenClient.CreateContext). Nothing in it reads these three.
-        Assert.Equal(["battleDragScrollButton", "geoDragScrollButton", "saveOrder"],
-            UserOptionCatalog.All.Where(static info => ApplicationOptions.Contains(info.Id) && IsCopied(info)).Select(static info => info.Id).Order(StringComparer.Ordinal));
-        Assert.True(IsCopied(UserOptionCatalog.All.Single(static info => info.Id == "debugUi")));
-
-        static bool IsCopied(UserOptionInfo info)
-        {
-            var defaults = Copy(UserOptions.Defaults);
-            string[] texts = info.Type == UserOptionType.Boolean ? ["true", "false"] : ["0", "1", "7"];
-            return texts.Any(text => !defaults.SequenceEqual(Copy(UserOptions.Defaults.With(info.Id, text))));
-        }
-
-        static object?[] Copy(UserOptions options)
-        {
-            var ui = new UiOptions();
-            ui.Apply(options);
-            return [.. typeof(UiOptions).GetProperties().Select(property => property.GetValue(ui))];
-        }
+        var page = Open(OptionsOrigin.Geoscape);
+        // With the ID of the language loaded, as the application saves it.
+        _stored = Applied;
+        Options.Set("strafe", "true");
+        _harness.Click(page.Cancel);
+        Assert.Equal((0, false), (_asked.Count, Applied.GetBool("strafe")));
     }
 
     [Theory]
@@ -638,14 +628,21 @@ public sealed class OptionsStateTests
     private TestPage Open(OptionsOrigin origin = OptionsOrigin.Menu, int? battleDepth = null, UserOptions? options = null)
     {
         _saved.Clear();
+        _asked.Clear();
         _stored = options ?? UserOptions.Defaults;
         _harness = new ScreenHarness(strings: Strings, options: _stored);
-        _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add);
+        _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add, SetCampaign);
         _harness.Push(context => new MainMenuState(context, _application));
         Options.Begin();
         var page = _harness.Push(context => new TestPage(context, _application, origin, battleDepth));
         ErrorMessageStateTests.OpenWindow(_harness);
         return page;
+    }
+
+    private string? SetCampaign(UserOptions options)
+    {
+        _asked.Add(options);
+        return _refusal;
     }
 
     private OptionsConfirmState OpenConfirm(OptionsOrigin origin = OptionsOrigin.Menu)

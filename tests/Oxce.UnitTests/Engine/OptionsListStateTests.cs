@@ -25,6 +25,9 @@ public sealed class OptionsListStateTests
 
     private readonly MenuApplication _application = new();
     private readonly List<UserOptions> _saved = [];
+    // The host's set-options action: what it was asked, and its answer.
+    private readonly List<UserOptions> _asked = [];
+    private string? _refusal;
     private ScreenHarness _harness = null!;
     private UserOptions _stored = UserOptions.Defaults;
 
@@ -189,17 +192,11 @@ public sealed class OptionsListStateTests
         var page = Open(Controls, origin: origin);
         ClickRow(page, Row(page, "keyCancel"));
         _harness.KeyCode(ScreenApp.ReturnKey);
-        if (origin == OptionsOrigin.Menu)
-        {
-            Assert.Equal((13, 13), (Assert.Single(_saved).GetKey("keyCancel"), _harness.App.Options.GetKey("keyCancel")));
-            Assert.IsType<MainMenuState>(_harness.Top);
-            return;
-        }
-        // The running campaign has its own copy of the keys.
-        Assert.IsType<ErrorMessageState>(_harness.Top);
-        Assert.Equal(["keyCancel"], Options.Refused);
-        Assert.Empty(_saved);
-        Assert.Equal(13, Options.Draft.GetKey("keyCancel"));
+        Assert.Equal((13, 13), (Assert.Single(_saved).GetKey("keyCancel"), _harness.App.Options.GetKey("keyCancel")));
+        // A running campaign's host takes the keys, which its clients get when it is shown again.
+        Assert.Equal(origin == OptionsOrigin.Menu ? [] : [13], _asked.Select(static options => options.GetKey("keyCancel")));
+        Assert.Equal(origin == OptionsOrigin.Menu ? 0 : 1, _application.Shows);
+        if (origin == OptionsOrigin.Menu) Assert.IsType<MainMenuState>(_harness.Top);
     }
 
     [Fact]
@@ -429,13 +426,15 @@ public sealed class OptionsListStateTests
     }
 
     [Fact]
-    public void OverACampaignOnlyWhatItDoesNotPlayWithIsTaken()
+    public void OverACampaignTheHostsRefusalKeepsTheDraft()
     {
         var page = Open(Advanced, origin: OptionsOrigin.Geoscape);
         ClickRow(page, Row(page, "FPS"));
         ClickRow(page, Row(page, "strafe"));
+        _refusal = "battle.fixed-option-unsupported";
         _harness.Click(page.Ok);
-        Assert.Equal(["strafe"], Options.Refused);
+        Assert.Equal(_refusal, Options.Refusal);
+        Assert.True(Assert.Single(_asked).GetBool("strafe"));
         Assert.Empty(_saved);
         ErrorMessageStateTests.OpenWindow(_harness);
         _harness.Click(Assert.IsType<ErrorMessageState>(_harness.Top).Ok);
@@ -444,7 +443,7 @@ public sealed class OptionsListStateTests
         Assert.Same(page, _harness.Top);
         // The list shows the draft.
         Assert.Equal(("YES", "70"), (page.List.GetCellText(Row(page, "strafe"), 1), page.List.GetCellText(Row(page, "FPS"), 1)));
-        ClickRow(page, Row(page, "strafe"));
+        _refusal = null;
         _harness.Click(page.Ok);
         Assert.Equal((70, 70, 1), (Assert.Single(_saved).GetInt("FPS"), _harness.App.Options.GetInt("FPS"), _application.Shows));
     }
@@ -540,11 +539,18 @@ public sealed class OptionsListStateTests
         where T : OptionsListState
     {
         _saved.Clear();
+        _asked.Clear();
         _stored = options ?? UserOptions.Defaults;
         _harness = new ScreenHarness(null, _stored, Strings);
-        _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add);
+        _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add, SetCampaign);
         _harness.Push(context => new MainMenuState(context, _application));
         Options.Begin();
         return _harness.Push(context => create(context, origin, battleDepth));
+    }
+
+    private string? SetCampaign(UserOptions options)
+    {
+        _asked.Add(options);
+        return _refusal;
     }
 }

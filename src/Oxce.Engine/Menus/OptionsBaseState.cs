@@ -133,9 +133,8 @@ public abstract class OptionsBaseState : ScreenState
         var outcome = Application.Options.Apply(Origin);
         if (outcome == OptionsOutcome.Refused)
         {
-            var refused = Application.Options.Refused;
-            Context.Screens!.Push(ErrorMessageState.ForMenu(Context, PortStrings.Get(key => Tr(key).Text,
-                refused.Count == 1 ? "PORT_CAMPAIGN_OPTION" : "PORT_CAMPAIGN_OPTIONS", GameOptions.CampaignCode, refused[0], refused.Count - 1), Palette, Origin));
+            Context.Screens!.Push(ErrorMessageState.ForMenu(Context, PortStrings.Get(key => Tr(key).Text, "PORT_CAMPAIGN_OPTIONS_REFUSED",
+                Application.Options.Refusal), Palette, Origin));
             return;
         }
         Recenter(display.BaseWidth - width, display.BaseHeight - height);

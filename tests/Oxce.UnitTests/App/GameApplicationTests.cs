@@ -1071,7 +1071,9 @@ public sealed class GameApplicationTests : IDisposable
         Cycle();
         Assert.Equal(320, game.App.Context.BaseWidth);
         Assert.NotSame(shown, Assert.Single(game.App.Compositor.States));
-        AssertUntouched(game, session, content, [.. game.App.Compositor.States]);
+        // The campaign's content has the options in force, which the session's clients took.
+        Assert.Equal((content!.Content, 2), (game.Content!.Content, game.Content.Options.GetInt("battlescapeScale")));
+        AssertUntouched(game, session, game.Content, [.. game.App.Compositor.States]);
     }
 
     [Theory]
@@ -1089,7 +1091,13 @@ public sealed class GameApplicationTests : IDisposable
         Cycle();
         var session = game.Session!;
         var (campaign, setup) = (session.Campaign, Setup(session));
-        if (inBattle) SetBattle(game);
+        if (inBattle)
+        {
+            SetBattle(game);
+            // The battle's screens, which a battle without the player's units does not open by itself.
+            typeof(GeoscapeClient).GetMethod("OpenBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(session.Client, null);
+            Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
+        }
         var battle = Battle(campaign);
         var battleOptions = battle?.Options;
         Assert.Equal(inBattle, battle is not null);
@@ -1113,23 +1121,57 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal((640, false, 9), (Saved.Load().GetInt("displayWidth"), game.App.Options.GetBool("keepAspectRatio"), Saved.Load().GetInt("battleScrollSpeed")));
         AssertPlaysOn();
 
-        // OK with an option of the campaign's beside it.
+        // A value the battle's rules model at one setting only is refused by the battle's reason, and nothing changes.
         page = OpenOptions();
+        if (inBattle)
+        {
+            (played, battleOptions) = (campaign.UserOptions, battle!.Options);
+            game.Options.Set("battleInstantGrenade", "true");
+            game.Options.Set("language", "de");
+            Click(page.Ok);
+            Assert.EndsWith("battle.fixed-option-unsupported", Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+            Assert.Equal(("en-US", "English", "en-US"), (game.App.Options.GetString("language"), game.App.Context.Language!.GetString("STR_SAMPLE").Text,
+                Saved.Load().GetString("language")));
+            Assert.Same(played, campaign.UserOptions);
+            Assert.Same(battleOptions, battle.Options);
+            Settle();
+            Cycle(Key(13));
+            Assert.Same(page, game.App.Compositor.Top);
+            game.Options.Set("battleInstantGrenade", "false");
+        }
+
+        // OK with the language, a key and an option of the campaign's: the host takes them, and the campaign's clients follow.
         game.Options.Set("language", "de");
+        game.Options.Set("keyCancel", "8");
         game.Options.Set("battleScrollSpeed", "5");
+        game.Options.Set("oxceShowETAMode", "2");
         Click(page.Ok);
-        Assert.Contains(GameOptions.CampaignCode, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
-        Assert.Equal(("en-US", "English", "en-US", 9), (game.App.Options.GetString("language"), game.App.Context.Language!.GetString("STR_SAMPLE").Text,
-            Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
-        Settle();
-        Cycle(Key(13));
-        Assert.Same(page, game.App.Compositor.Top);
-        // Cancel goes back to the pause menu, whose own closes it.
+        Cycle();
+        Assert.Equal(("de", "de", 5), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
+        Assert.Equal(("de", 8), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetKey("keyCancel")));
+        Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+        Assert.Equal((session, campaign), (game.Session, session.Campaign));
+        Assert.NotSame(content, game.Content);
+        Assert.Same(game.App.Options, game.Content!.Options);
+        // The layer's context is the same, so the windows open in it read the new language and keys too.
+        Assert.Same(layer, Setup(session).Layer);
+        Assert.Equal(("Deutsch", "Deutsch", 8), (Setup(session).Localize("STR_SAMPLE"), layer!.Language!.GetString("STR_SAMPLE").Text, layer.Keys["keyCancel"]));
+        Assert.Same(battle, Battle(campaign));
+        if (inBattle) Assert.NotSame(battleOptions, battle!.Options);
+        // The geoscape's craft and target windows show the ETA as the advanced page sets it.
+        Assert.Equal(2, Setup(session).ShowEtaMode);
+        if (inBattle) Assert.Equal("Deutsch", session.Client.BattleContext!.Localize("STR_SAMPLE"));
+
+        // Cancel with a file that differs from the options in force: the host takes the saved options and the clients follow them.
+        var store = ((GameStart)typeof(GameApplication).GetField("_start", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(game)!).Options;
+        store.Save(store.Load().With("language", "en-US").With("oxceShowETAMode", "1"));
+        page = OpenOptions();
         Click(page.Cancel);
-        var pause = Assert.IsType<PauseState>(game.App.Compositor.Top);
-        Assert.Equal(("en-US", 9), (game.App.Options.GetString("language"), game.App.Options.GetInt("battleScrollSpeed")));
-        Click(pause.Cancel);
-        AssertPlaysOn();
+        Cycle();
+        Assert.Equal(("en-US", 1), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetInt("oxceShowETAMode")));
+        Assert.Equal(("English", "English", 1), (Setup(session).Localize("STR_SAMPLE"), layer.Language!.GetString("STR_SAMPLE").Text, Setup(session).ShowEtaMode));
+        Assert.Equal(("en-US", 1), (game.Content!.Options.GetString("language"), game.Content.Options.GetInt("oxceShowETAMode")));
+        if (inBattle) Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
 
         OptionsBaseState OpenOptions()
         {
@@ -1142,14 +1184,44 @@ public sealed class GameApplicationTests : IDisposable
         void AssertPlaysOn()
         {
             Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
-            Assert.Equal((session, campaign, content), (game.Session, session.Campaign, game.Content));
-            Assert.Same(played, campaign.UserOptions);
+            Assert.Equal((session, campaign), (game.Session, session.Campaign));
+            // The host took what the application owns too, which the campaign and its battle play the same with.
+            Assert.Same(game.App.Options, game.Content!.Options);
+            Assert.Equal(game.App.Options.GetInt("battleScrollSpeed"), campaign.UserOptions!.GetInt("battleScrollSpeed"));
             Assert.Equal(options, campaign.Options);
             Assert.Same(layer, Setup(session).Layer);
-            Assert.Equal("English", setup.Localize("STR_SAMPLE"));
+            Assert.Equal("English", Setup(session).Localize("STR_SAMPLE"));
             Assert.Same(battle, Battle(campaign));
-            Assert.Same(battleOptions, battle?.Options);
+            Assert.Equal(battleOptions, battle?.Options);
         }
+    }
+
+    [Fact]
+    public void TheDefaultsOverARunningCampaignKeepTheModsFixedOptionsInTheHostAndTheSessionsContent()
+    {
+        InstallCampaign("fixedUserOptions:\n  strafe: true\n  oxceMaxEquipmentLayoutTemplates: 15\n");
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        var session = game.Session!;
+        Assert.True(session.Campaign.UserOptions!.GetBool("strafe"));
+
+        Setup(session).Menu!(CampaignMenu.Pause, null);
+        Settle();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Options);
+        Click(Assert.IsType<OptionsGeoscapeState>(game.App.Compositor.Top).Defaults);
+        Settle();
+        Click(Assert.IsType<OptionsDefaultsState>(game.App.Compositor.Top).Yes);
+        Cycle();
+        // The application's options lost the fixed value to the defaults, as the reference's globals do until the next load of the mods.
+        Assert.False(game.App.Options.GetBool("strafe"));
+        // The host and the session's content, which the quick load reads, both have it, and the fixed pass ends with Mod::loadAll's check.
+        var played = session.Campaign.UserOptions!;
+        var content = (GameContent)typeof(GameSession).GetField("_content", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session)!;
+        Assert.Equal((true, true, 20), (played.GetBool("strafe"), content.Options.GetBool("strafe"), played.GetInt("oxceMaxEquipmentLayoutTemplates")));
+        Assert.Same(content, game.Content);
     }
 
     [Fact]
@@ -1400,9 +1472,9 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     // The screen-harness fixture with the logistics fixture's world and a globe's textures.
-    private void InstallCampaign()
+    private void InstallCampaign(string rules = "")
     {
-        Install();
+        Install(rules);
         var logistics = TestFixtures.PublicModsPath(Path.Combine("strategic-logistics", "logistics"));
         TestFixtures.CopyDirectory(Path.Combine(logistics, "SoldierName"), Path.Combine(Data, "standard", "xcom1", "SoldierName"));
         File.Copy(Path.Combine(logistics, "Ruleset", "logistics.rul"), Path.Combine(Data, "standard", "xcom1", "Ruleset", "logistics.rul"));

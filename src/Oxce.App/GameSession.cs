@@ -30,7 +30,7 @@ internal sealed class GameSession : IDisposable
     /// <summary>The refusal of a save of a campaign that has ended.</summary>
     public const string EndedCode = "campaign.save-ended-unsupported (Phase 8 branch 10, StatisticsState)";
 
-    private readonly GameContent _content;
+    private GameContent _content;
     private readonly ManagedExtensionHost _extensions;
     private readonly GameLog _log;
     private readonly SaveSlot? _save;
@@ -231,6 +231,18 @@ internal sealed class GameSession : IDisposable
         if (Campaign.SetOptions(options) is { } refusal) return refusal;
         Host.NoteHostChange();
         return null;
+    }
+
+    /// <summary>
+    /// After <see cref="SetOptions"/>: the content with the new options and language is the session's, which a quick load reads, and its clients take
+    /// them (<see cref="CampaignComposition.UseOptions"/>).
+    /// </summary>
+    public void UseContent(GameContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _content = content;
+        CampaignComposition.UseOptions(Client, content);
     }
 
     /// <summary>

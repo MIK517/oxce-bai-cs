@@ -13,7 +13,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | --- | ---: | --- |
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
-| [Oxce.Core](#oxcecore) | 22 | - |
+| [Oxce.Core](#oxcecore) | 21 | - |
 | [Oxce.Engine](#oxceengine) | 110 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
@@ -83,7 +83,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Core
 
-`src/Oxce.Core` - 22 files.
+`src/Oxce.Core` - 21 files.
 
 ### `Oxce.Core`
 
@@ -115,7 +115,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Core.Options`
 
-- `ApplicationOptions` (class) [ApplicationOptions.cs](../src/Oxce.Core/Options/ApplicationOptions.cs) - The options of the options pages that no running campaign, battle or client of theirs reads: the application applies them, or nothing doe...
 - `DisplayOptions` (class) [DisplayOptions.cs](../src/Oxce.Core/Options/DisplayOptions.cs) - The options that have a second set while the player edits them (the reference's `new*` variables, `Options::backupDisplay` and `switchDis...
 - `UserModEntry` (record struct) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - An entry of the options file's `mods` sequence (`Options::mods`): a mod's ID and whether the player has it switched on.
 - `IUserOptionsStore` (interface) [IUserOptionsStore.cs](../src/Oxce.Core/Options/IUserOptionsStore.cs) - Where the user's options persist.

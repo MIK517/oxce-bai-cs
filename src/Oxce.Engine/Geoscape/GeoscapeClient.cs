@@ -71,7 +71,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     private static readonly string[] SpeedLabels =
         ["STR_5_SECONDS", "STR_1_MINUTE", "STR_5_MINUTES", "STR_30_MINUTES", "STR_1_HOUR", "STR_1_DAY"];
 
-    private readonly GeoscapeClientSetup _setup;
+    private GeoscapeClientSetup _setup;
     private readonly IndexedSurface _frame = new(Width, Height);
     private readonly GlobeRenderer _renderer;
     private readonly ScreenNavigator _screens;
@@ -118,6 +118,39 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         EnterWorld();
         Refresh();
         Redraw();
+    }
+
+    /// <summary>What the client was set up with, its strings and options as <see cref="UseOptions"/> last gave them.</summary>
+    public GeoscapeClientSetup Setup => _setup;
+
+    /// <summary>
+    /// <c>OptionsBaseState::restart</c> after the options changed over the campaign: the strings and the options of <paramref name="setup"/> are the geoscape's
+    /// and its battle's from now on, as the reference loads the languages again and makes <c>GeoscapeState</c> and <c>BattlescapeState</c> anew. The rest
+    /// of the setup stays: the session, the hooks, the font (the content's) and the layer's context, which the caller gives the new language and keys
+    /// in place (<see cref="LayerScreenClient.UseOptions"/>), so the windows already open read them too.
+    /// </summary>
+    public void UseOptions(GeoscapeClientSetup setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        _setup = _setup with
+        {
+            Localize = setup.Localize,
+            ShowEtaMode = setup.ShowEtaMode,
+            SkipNextTurnScreen = setup.SkipNextTurnScreen,
+            HideUnseenPanics = setup.HideUnseenPanics,
+            HiddenMovementBackgroundChangeFrequency = setup.HiddenMovementBackgroundChangeFrequency,
+        };
+        if (_battle is { } battle)
+        {
+            battle.Localize = _setup.Localize;
+            battle.SkipNextTurnScreen = _setup.SkipNextTurnScreen;
+            battle.HideUnseenPanics = _setup.HideUnseenPanics;
+            battle.HiddenMovementBackgroundChangeFrequency = _setup.HiddenMovementBackgroundChangeFrequency;
+        }
+        // The globe's labels and targets are named again.
+        Refresh();
+        Redraw();
+        _revision++;
     }
 
     /// <summary>The globe's centre and zoom, for SavedGame's globeLon/globeLat/globeZoom.</summary>

@@ -51,16 +51,39 @@ internal static class CampaignComposition
     public static GeoscapeClientSetup CreateSetup(CampaignUiSession session, GameContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        var (presentation, assets, options) = (content.Content.Presentation, content.Assets, content.Options);
-        return new(session, content.Content.RuntimeRules, content.Geoscape, assets.Font, assets.Localize)
+        var (presentation, assets) = (content.Content.Presentation, content.Assets);
+        return WithOptions(new(session, content.Content.RuntimeRules, content.Geoscape, assets.Font, assets.Localize)
         {
             // ADR 0049's transition: the battle's briefing, next turn and message windows are the layer's, over its 640x400 screens.
-            Layer = LayerScreenClient.CreateContext(presentation, assets.Language, options),
-            SkipNextTurnScreen = options.GetBool("skipNextTurnScreen"),
-            HideUnseenPanics = options.GetBool("noAlienPanicMessages"),
-            HiddenMovementBackgroundChangeFrequency = options.GetInt("oxceHiddenMovementBackgroundChangeFrequency"),
+            Layer = LayerScreenClient.CreateContext(presentation, assets.Language, content.Options),
             VersionDisplay = content.VersionDisplay,
             CurrencySymbol = presentation.Constants.CurrencySymbol,
+        }, content);
+    }
+
+    /// <summary>
+    /// The set-options action's end for the local player (ADR 0054, "The legacy clients get the new options and language"): the geoscape's and its battle's
+    /// client take the strings and the options of <paramref name="content"/>, and their layer's context its language, keys and interface options.
+    /// </summary>
+    public static void UseOptions(GeoscapeClient client, GameContent content)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(content);
+        if (client.Setup.Layer is { } layer) LayerScreenClient.UseOptions(layer, content.Assets.Language, content.Options);
+        client.UseOptions(WithOptions(client.Setup, content));
+    }
+
+    // What of the setup the options and the language decide.
+    private static GeoscapeClientSetup WithOptions(GeoscapeClientSetup setup, GameContent content)
+    {
+        var options = content.Options;
+        return setup with
+        {
+            Localize = content.Assets.Localize,
+            SkipNextTurnScreen = options.GetBool("skipNextTurnScreen"),
+            HideUnseenPanics = options.GetBool("noAlienPanicMessages"),
+            ShowEtaMode = options.GetInt("oxceShowETAMode"),
+            HiddenMovementBackgroundChangeFrequency = options.GetInt("oxceHiddenMovementBackgroundChangeFrequency"),
         };
     }
 }
