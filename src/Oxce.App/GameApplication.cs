@@ -584,7 +584,14 @@ internal static class GameCommand
 
     /// <summary>The game's window over the start screen until the player quits; the exit code.</summary>
     /// <param name="start">The start up to the first screen.</param>
-    /// <param name="smoke">An unattended run: it opens each page of the options, gives the window another width on the options' video page and answers the question after the OK with No, restarts from the mod list with its list as it was, opens a new campaign from the main menu by the mouse, then, when the master has a save, the first one of the list, and ends one second after the last geoscape opened; a save of the command line is loaded alone. It fails when a load or the campaign did or it took too long.</param>
+    /// <param name="smoke">
+    /// An unattended run of the full flow: it opens each page of the options, gives the window another width on the options' video page
+    /// and answers the question after the OK with No, restarts from the mod list with its list as it was and measures the memory and
+    /// whether the old content was released, opens a new campaign from the main menu by the mouse, places its base, saves it from the
+    /// pause menu, changes a geoscape option over it, abandons it, loads its save from the main menu, then, when the master has a battle
+    /// save, abandons again and loads one of them (the folder's first, not the load screen's order), and ends one second after the last geoscape opened; a save of the command line is
+    /// loaded alone. It fails when a load, the campaign, its save or the restart's release did or it took too long.
+    /// </param>
     public static int Run(GameStart start, bool smoke = false)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -603,7 +610,12 @@ internal static class GameCommand
         using var open = game;
         uint? since = null;
         bool menu = false, pages = false, sized = false, reverted = false, mods = false, modsAccepted = false, restarted = false, geoscape = false, load = false, loaded = false, failed = false;
+        bool placed = false, saved = false, optionsChanged = false, battleLoad = false, battleLoaded = false, funds = false;
+        bool? released = null;
         int width = 0, chosenWidth = 0;
+        long memoryBefore = 0, memoryAfter = 0;
+        WeakReference? oldContent = null;
+        string? battleSave = null;
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
         {
             Icon = ReadIcon(start.DataFolder),
@@ -626,9 +638,11 @@ internal static class GameCommand
         game.Close();
         if (!smoke) return result;
         var run = host.LastRunDiagnostics;
-        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; save loaded: {loaded}");
-        if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign or the save failed; openxcom.log has the reason.");
-        return SmokeResult(result, failed, geoscape, load, loaded);
+        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}");
+        if (released is { } free)
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Managed memory before the restart: {memoryBefore / 1048576.0:F1} MB; after it: {memoryAfter / 1048576.0:F1} MB; the old content released: {free}"));
+        if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save or a load failed; openxcom.log has the reason.");
+        return SmokeResult(result, failed, geoscape, load, loaded && battleLoad == battleLoaded);
 
         bool SmokeEnded()
         {
@@ -659,6 +673,14 @@ internal static class GameCommand
                         Click(main.Mods);
                         return false;
                     }
+                    if (oldContent is not null && released is null)
+                    {
+                        // The first main menu after the restart: the content from before it is no longer held.
+                        memoryAfter = GC.GetTotalMemory(forceFullCollection: true);
+                        GC.WaitForPendingFinalizers();
+                        released = !oldContent.IsAlive;
+                        if (released == false) return failed = true;
+                    }
                     Click(load ? main.Load : main.NewGame);
                     return false;
                 case OptionsVideoState video when !pages:
@@ -669,6 +691,13 @@ internal static class GameCommand
                     return false;
                 case OptionsControlsState controls:
                     Click(controls.Geoscape);
+                    return false;
+                case OptionsGeoscapeState geoscapePage when geoscape:
+                    // Over the campaign: an option it plays with, through the host.
+                    funds = !game.App.Options.GetBool("showFundsOnGeoscape");
+                    Click(geoscapePage.ShowFunds);
+                    Click(geoscapePage.Ok);
+                    optionsChanged = true;
                     return false;
                 case OptionsGeoscapeState geoscapePage:
                     Click(geoscapePage.Battlescape);
@@ -713,6 +742,8 @@ internal static class GameCommand
                     ClickAt(list.List.X + 20, list.List.GetRowY(0) + 2);
                     ClickAt(list.List.X + 20, list.List.GetRowY(0) + 2);
                     mods = modsAccepted = true;
+                    memoryBefore = GC.GetTotalMemory(forceFullCollection: true);
+                    oldContent = new WeakReference(game.Content);
                     Click(list.Ok);
                     return false;
                 case ModConfirmExtendedState question:
@@ -722,24 +753,83 @@ internal static class GameCommand
                     Click(choice.Ok);
                     return false;
                 case ListLoadState list:
-                    // The middle of the first row.
+                    {
+                        // The row of the save this run made, then the battle save's.
+                        var name = battleLoad ? game.Saves!.List(automatic: false).Single(save => save.FileName == battleSave).DisplayName : SmokeSave;
+                        var row = Enumerable.Range(0, list.List.TextRowCount).FirstOrDefault(row => list.List.GetCellText(row, 0) == name, -1);
+                        if (row < 0) return failed = true;
+                        list.List.ScrollTo(row);
+                        ClickAt(list.List.X + 50, list.List.GetRowY(row) + 2);
+                        return false;
+                    }
+                case PauseState pause:
+                    Click(!saved ? pause.Save : !optionsChanged ? pause.Options : pause.Abandon);
+                    return false;
+                case ListSaveState list:
+                    // The new save's row, its name and the button.
                     ClickAt(list.List.X + 50, list.List.GetRowY(0) + 2);
+                    PressKey('s');
+                    game.App.SendInput(GameInputEvent.TextEntry(0, 0, SmokeSave));
+                    Click(list.Save);
+                    saved = true;
+                    return false;
+                case AbandonGameState abandon:
+                    // The option changed over the campaign is the one it plays with; the main menu loads after the abandon.
+                    if (game.Session!.Campaign.UserOptions!.GetBool("showFundsOnGeoscape") != funds) return failed = true;
+                    load = true;
+                    Click(abandon.Yes);
                     return false;
                 case ConfirmLoadState confirm:
                     Click(confirm.Yes);
                     return false;
                 case LegacyLoopState:
-                    // A campaign no click of this run opened is the command line's save.
-                    if (load || !menu) return loaded = true;
-                    geoscape = true;
-                    if (game.Saves!.List(automatic: true).Count == 0) return true;
-                    load = true;
-                    game.App.Compositor.SetState(new GoToMainMenuState(game.App.Context, game));
-                    game.CloseCampaign();
-                    return false;
+                    {
+                        // A campaign no click of this run opened is the command line's save.
+                        if (!menu) return loaded = true;
+                        var session = game.Session!;
+                        if (battleLoad)
+                        {
+                            if (session.Campaign.Capture().Battle is null) return failed = true;
+                            return battleLoaded = true;
+                        }
+                        if (load)
+                        {
+                            if (session.Campaign.Identity.Name != SmokeSave || session.Campaign.UserOptions!.GetBool("showFundsOnGeoscape") != funds) return failed = true;
+                            loaded = true;
+                            battleSave = game.Saves!.List(automatic: false).FirstOrDefault(save => save.Details.StartsWith(
+                                game.App.Context.Language!.GetString("STR_BATTLESCAPE").Text + ":", StringComparison.Ordinal))?.FileName;
+                            if (battleSave is null) return true;
+                            battleLoad = true;
+                        }
+                        else if (!geoscape)
+                        {
+                            geoscape = true;
+                            return false;
+                        }
+                        else if (!placed)
+                        {
+                            placed = true;
+                            PlaceBase(session);
+                            return false;
+                        }
+                        // The pause menu, by Esc.
+                        PressKey(27);
+                        return false;
+                    }
                 default:
                     return failed = true;
             }
+        }
+
+        // BuildNewBaseState: the globe centred on a site the rules give, clicked in its middle, and the base's name.
+        void PlaceBase(GameSession session)
+        {
+            var site = session.Campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
+            var client = session.Client;
+            client.View.Center(site.Longitude, site.Latitude);
+            client.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, client.View.CenterX, client.View.CenterY, 1, 1));
+            client.HandleInput(GameInputEvent.TextEntry(0, 0, SmokeSave));
+            client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, ScreenApp.ReturnKey, InputKeyModifiers.None));
         }
 
         // The options and the window itself, unless it is fullscreen.
@@ -763,6 +853,9 @@ internal static class GameCommand
             game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, x, y, 1, 1));
         }
     }
+
+    // The name of the unattended run's save and base.
+    private const string SmokeSave = "smoke";
 
     /// <summary>Whether an unattended run was given a user folder: it changes and saves options, which must not be the player's own.</summary>
     internal static bool HasSmokeFolder(IReadOnlyList<string> arguments, string? userFolderArgument, TextWriter error)

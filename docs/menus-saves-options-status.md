@@ -26,7 +26,7 @@ rules.
 | S12 `OptionsControlsState`, `OptionsAdvancedState` | Ported (2026-12-20): every button of the options' frame opens its page |
 | S13 options in the running game (BA4, the set-options action) | Ported (2026-12-21): S13a the factory and the host's action, S13b the options screens through it and the clients following |
 | S14 `ModListState`, `ModConfirmExtendedState` | Ported (2026-12-21): the main menu's Mods button opens the list, whose OK restarts after a change |
-| S15 the full flow | Not started |
+| S15 the full flow | Ported (2026-12-21): the flow runs on the application's composition and in `--sdl-menu-smoke`; the old content is released after a restart |
 | S16 branch audit | Not started |
 
 ## S0 — Planning (2026-12-19)
@@ -66,7 +66,7 @@ S12; S13 needs S9's apply step, and until it the legacy clients keep their old o
   slice adds its own from `interfaces.rul`'s names, with the port's own colours and images.
 
 **Not settled here**, for the slice to decide from measurement: whether the old content is released after a restart in
-the same process (S15 measures it; a leak is fixed there).
+the same process (S15 measures it; a leak is fixed there). Settled by S15: it is released, with no fix needed.
 
 ## S1 — The mod list and the user folder's `mods` (2026-12-19)
 
@@ -458,6 +458,29 @@ battle's strings, options and keys). The smoke run plays the geoscape on fixed i
 Tests: `ModListStateTests`, and tests in `MainMenuStateTests` and `GameApplicationTests` (the catalogue's checks, the stored list
 loaded by the restart). The wheel, the scroll and the pointer's warp are tested on the harness only.
 
+## S15 — The full flow (2026-12-21)
+
+- `GameApplicationTests.TheFullFlowRunsFromTheMenuThroughTheRestartTheCampaignItsSaveAndItsLoads`, on `GameApplication`'s own
+  composition over the screen-harness fixture with the logistics world: an add-on switched on in the mod list and the restart (the
+  content from before it is collected), a new campaign and its base, its save from the pause menu (`flow.sav`), a geoscape option
+  changed over it through the pause menu's options (the campaign takes it), the abandon, the save loaded from the main menu's list (its
+  name, base, header and the option as it is now), then a battle save written from the loaded campaign with a battle, the abandon again
+  and that save loaded from the list (the campaign holds the battle at its turn). The battle save needs a `GEODATA/LOFTEMPS.DAT`; the
+  test writes an empty template.
+- `--sdl-menu-smoke` runs the same flow over the private installation after the options' pages: the restart from the mod list, then the
+  new campaign, its base placed (`BuildNewBaseState` by the globe's middle and the name), the save named `smoke` from the pause menu,
+  `showFundsOnGeoscape` switched over the campaign, the abandon (which checks the campaign took the option), the save loaded from the
+  main menu's list by its row, then, when the list has a battle save (its details begin with `STR_BATTLESCAPE`), the abandon again and
+  that save, whose campaign must hold a battle. It fails when the old content is still held at the first main menu after the restart,
+  and prints the managed memory before and after it.
+- Measured (2026-12-21, xcom1 of the private installation with `battlescape.sav` of the vanilla UFO corpus in the user folder's
+  `xcom1`): 27.6 MB before the restart, 28.4 MB after it, the old content released; the run took 45 s and exited 0.
+  `--campaign-sdl-smoke` exits 0 as before.
+- The smoke does not open the battle's screens of a loaded battle save beyond what the session shows, nor change an option a battle
+  plays with; `GameApplicationTests.TheOptionsOverARunningCampaignReachItWholeOrNotAtAll` covers that.
+- Matrices: the saves matrix's "List of saves and file names" names the flow's evidence. No row of the matrices was left to this
+  slice otherwise.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details):
@@ -497,19 +520,18 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
 - **The host's set-options action, from S13a:** `BattleOptions.For(rules, user, campaign)` is the one factory.
 - **Saves, from S6 to S8 (S15):** `SaveCatalogue`, `SaveRequest`, `LoadGameState` and `SaveGameState` (ten passes before they act),
   `HostSaveGuard`.
+- **Full flow, from S15:** `GameApplicationTests.TheFullFlowRuns…` and `--sdl-menu-smoke` drive the whole branch; `GameCommand.Run`'s
+  smoke states are where a later screen of the flow is added.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture, the ported table of `tools/generate-screen-inventory.py`.
 
 ## Next
 
-**S15, the full flow** (the plan's S15 row): menu, new campaign, save, options, abandon, load (a geoscape and a battle save), a mod
-switched and the restart, through the harness on the app's real composition with a public fixture, and the same in the smoke run over
-the private installation; the memory after a restart measured; the matrices' rows.
+**S16, the branch audit** (the plan's S16 row): the whole branch against the reference, the plan and ADR 0054, its findings closed.
 
-- `--sdl-menu-smoke` already goes through the options, the mod list's restart (with the list as it was), a new campaign and the first
-  save; it does not save, abandon or load a battle save.
-- Not settled (S0, "Not settled here"): whether the old content is released after a restart; S15 measures it.
-- Refusals left in the menus: `menu.new-battle-unsupported` (branch 11), `menu.intro-unsupported` (branch 11).
+- Refusals left in the menus, owned by later branches: `menu.new-battle-unsupported` (branch 11), `menu.intro-unsupported` (branch 11).
+- `--sdl-menu-smoke` loads a battle save only when the user folder's master has one: put one of the private corpus's (for example
+  `fixtures/private/saves/vanilla-ufo/battlescape/battlescape.sav`) in `<user>/xcom1` to cover it.
 
 Open: none known.
 
-Uses from "Left to build on": "Host and stack", "The application", "The game", "The campaign from the menus", "Mods", "Saves", "Tests".
+Uses from "Left to build on": every entry; "Full flow" for the runs.

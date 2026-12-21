@@ -1353,6 +1353,134 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Single(Log, static line => line.Contains("menu.intro-unsupported", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The full flow on the application's own composition (Phase 8 branch 2 S15): a mod switched and the restart, which releases the
+    /// old content, a new campaign, its save, the options over it, the abandon, the load of the save and of a battle save.
+    /// </summary>
+    [Fact]
+    public void TheFullFlowRunsFromTheMenuThroughTheRestartTheCampaignItsSaveAndItsLoads()
+    {
+        InstallCampaign();
+        // The battle's voxel templates, which its load reads: one empty template.
+        Write("standard/xcom1/GEODATA/LOFTEMPS.DAT", new string('\0', 32));
+        Directory.CreateDirectory(Path.Combine(User, "mods", "addon"));
+        File.WriteAllText(Path.Combine(User, "mods", "addon", "metadata.yml"), "id: addon\nname: addon\nmaster: xcom1\n");
+        File.WriteAllText(Path.Combine(User, "mods", "addon", "readme.txt"), "text");
+        var game = Open();
+        var menu = RunToMenu();
+
+        // The add-on switched on, and the restart.
+        Settle();
+        Click(menu.Mods);
+        Settle();
+        var mods = Assert.IsType<ModListState>(game.App.Compositor.Top);
+        Assert.Equal("addon", mods.Shown[0]);
+        ClickAt(mods.List.X + 20, mods.List.GetRowY(0) + 2);
+        var old = ReleasedAfter(game, () => Click(mods.Ok));
+        menu = RunToMenu();
+        Assert.True(game.IsModActive("addon"));
+        Assert.True(old(), "The content from before the restart is still held.");
+
+        // A new campaign, its save from the pause menu.
+        Settle();
+        Click(menu.NewGame);
+        Settle();
+        Click(Assert.IsType<NewGameState>(game.App.Compositor.Top).Ok);
+        Cycle();
+        Place(game);
+        Settle();
+        var started = game.Session!.Campaign;
+        Pause();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Save);
+        Settle();
+        var list = Assert.IsType<ListSaveState>(game.App.Compositor.Top);
+        ClickAt(60, list.List.GetRowY(0) + 2);
+        Cycle(Key('f'), GameInputEvent.TextEntry(0, 1, "flow"));
+        Click(list.Save);
+        Settle();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal(["flow.sav"], SaveFiles());
+
+        // The options over it, which the campaign takes.
+        var funds = game.App.Options.GetBool("showFundsOnGeoscape");
+        Pause();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Options);
+        Settle();
+        var page = Assert.IsType<OptionsGeoscapeState>(game.App.Compositor.Top);
+        Click(page.ShowFunds);
+        Click(page.Ok);
+        Settle();
+        Assert.Equal(!funds, game.App.Options.GetBool("showFundsOnGeoscape"));
+        Assert.Equal(!funds, started.UserOptions!.GetBool("showFundsOnGeoscape"));
+        Assert.Same(started, game.Session!.Campaign);
+
+        // The abandon, then the load of the save from the main menu.
+        Abandon();
+        menu = Assert.IsType<MainMenuState>(Assert.Single(game.App.Compositor.States));
+        LoadFromMenu(menu, "flow");
+        var loaded = game.Session!.Campaign;
+        Assert.NotSame(started, loaded);
+        Assert.Equal(("flow", "Alpha"), (loaded.Identity.Name, loaded.QueryOverview().Bases[0].Name));
+        Assert.Equal(!funds, loaded.UserOptions!.GetBool("showFundsOnGeoscape"));
+
+        // A battle save: written from the loaded campaign with a battle, loaded from the menu after the abandon.
+        SetBattle(game);
+        game.Saves!.Write("battle.sav", loaded.Capture(), null, new OxceSaveWriteOptions());
+        Abandon();
+        menu = Assert.IsType<MainMenuState>(Assert.Single(game.App.Compositor.States));
+        LoadFromMenu(menu, "flow", row: game.Saves.List(automatic: false).ToList().FindIndex(static save => save.FileName == "battle.sav"));
+        var battle = Battle(game.Session!.Campaign);
+        Assert.NotNull(battle);
+        Assert.Equal((5, "STR_UFO_CRASH_RECOVERY"), (battle.Turn, battle.MissionType));
+        game.Close();
+
+        void Pause()
+        {
+            Cycle(Key(27));
+            Settle();
+        }
+
+        void Abandon()
+        {
+            Pause();
+            Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Abandon);
+            Settle();
+            Assert.IsType<AbandonGameState>(game.App.Compositor.Top);
+            Cycle(Key(13));
+            Cycle();
+            Assert.Null(game.Session);
+            Settle();
+        }
+
+        void LoadFromMenu(MainMenuState from, string name, int row = 0)
+        {
+            Click(from.Load);
+            Settle();
+            var load = Assert.IsType<ListLoadState>(game.App.Compositor.Top);
+            if (row == 0) Assert.Equal(name, load.List.GetCellText(0, 0));
+            ClickAt(60, load.List.GetRowY(row) + 2);
+            for (var pass = 0; pass < 200 && game.App.Compositor.Top is not LegacyLoopState; pass++) Settle();
+            Assert.True(game.App.Compositor.Top is LegacyLoopState, game.App.Compositor.Top + string.Join("\n", Log.Where(static line => line.StartsWith("[ERROR]", StringComparison.Ordinal))));
+            Settle();
+            Assert.Same(game.Session!.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+        }
+    }
+
+    // The content in force before the action, held weakly: whether it was collected once the restart it starts is done.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static Func<bool> ReleasedAfter(GameApplication game, Action action)
+    {
+        var content = new WeakReference(game.Content);
+        action();
+        return () =>
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            return !content.IsAlive;
+        };
+    }
+
     [Fact]
     public void ClosingTheWindowDuringTheLoadStopsItAndSavesTheOptions()
     {

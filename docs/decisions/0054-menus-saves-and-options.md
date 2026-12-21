@@ -450,4 +450,4 @@ start without any master, `No X-COM installations found` (`Options::refreshMods`
 - Branches 3, 4, 7 to 11 and 13 open their screens on the application's stack and reach the pause menu and the options
   from there.
 - The content is reloaded in the same process, so a restart must release the old content; the branch's last part
-  measures it.
+  measured it (S15: the old content is released, no fix needed).
