@@ -53,7 +53,7 @@ public sealed class GameApplicationTests : IDisposable
     public void TheGameLoadsBehindTheTerminalAndOpensTheMainMenu()
     {
         Install();
-        var app = Open().App;
+        var app = OpenLoading().App;
         Assert.Same(RuntimePresentationContent.Empty, app.Context.Content);
         var start = Assert.IsType<StartState>(app.Compositor.Top);
         Assert.StartsWith("\n" + GameApplication.DosPath(Environment.ProcessPath, OperatingSystem.IsWindows()) + ">openxcom", start.Output.Content, StringComparison.Ordinal);
@@ -1491,7 +1491,7 @@ public sealed class GameApplicationTests : IDisposable
     public void ClosingTheWindowDuringTheLoadStopsItAndSavesTheOptions()
     {
         Install();
-        var game = Open("-strafe", "true", "-allowResize", "true");
+        var game = OpenLoading("-strafe", "true", "-allowResize", "true");
         game.App.HandleInput(GameInputEvent.Resize(0, 1, 960, 600));
         game.Close();
         Assert.Null(game.Content);
@@ -1592,7 +1592,7 @@ public sealed class GameApplicationTests : IDisposable
     public void TheSavesAreTheActiveMastersInTheGamesLanguage()
     {
         Install();
-        var game = Open();
+        var game = OpenLoading();
         Assert.Null(game.Saves);
         RunToMenu();
         Directory.CreateDirectory(Path.Combine(User, "xcom1"));
@@ -1663,7 +1663,7 @@ public sealed class GameApplicationTests : IDisposable
     {
         Install();
         // MUSIC_GM is 7 and MUSIC_MIDI 8 (Options.h).
-        var game = Open("-oxceStartUpTextMode", textMode, "-preferredMusic", music);
+        var game = OpenLoading("-oxceStartUpTextMode", textMode, "-preferredMusic", music);
         var expected = new StartScreenText(GameApplication.DosPath(Environment.ProcessPath, OperatingSystem.IsWindows()), GameVersion.Title,
             _log.Path!, Restart: false, expectedMode, Mute: false, midi);
         Assert.Equal(expected, Assert.IsType<StartState>(game.App.Compositor.Top).StartText);
@@ -1697,13 +1697,28 @@ public sealed class GameApplicationTests : IDisposable
 
     private GameApplication Open(Func<ulong>? seed, Action<string>? openFolder, params string[] arguments)
     {
+        Create(seed, openFolder, arguments);
+        Cycle();
+        return _game!;
+    }
+
+    // The load started by the start screen's Init, but no Think, which alone publishes a load that has finished: a fast machine finishes
+    // it within the first cycle, so what the terminal shows while it runs is seen only before that.
+    private GameApplication OpenLoading(params string[] arguments)
+    {
+        Create(seed: null, openFolder: null, arguments);
+        _game!.App.BeginCycle(null);
+        _game.App.FlushInput();
+        return _game;
+    }
+
+    private void Create(Func<ulong>? seed, Action<string>? openFolder, string[] arguments)
+    {
         var start = GameStart.Begin(["-user", User, "-data", Data, .. arguments], _log, _console, _console, out _)!;
         _start = start;
         _game = new GameApplication(start, () => _now, _root, seed, openFolder);
         _game.App.WindowSized(640, 400);
         _game.Open();
-        Cycle();
-        return _game;
     }
 
     // The screen-harness fixture with the logistics fixture's world and a globe's textures.
