@@ -71,6 +71,33 @@ public sealed class RuntimeRuleLinkerTests
         Assert.Equal(engineers, template.Engineers);
     }
 
+    [Theory]
+    [InlineData("startingBase: {}", 0, 0, "", false)]
+    [InlineData("startingBase: {lon: 1.5, lat: -0.25, name: Home, fakeUnderwater: true}", 1.5, -0.25, "Home", true)]
+    public void TheStartingBasesSiteAndNameAreRead(string yaml, double longitude, double latitude, string name, bool underwater)
+    {
+        using var fixture = new TemporaryModFixture(yaml);
+        var snapshot = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root));
+        var template = Assert.Single(snapshot.Content.RuntimeRules.Campaign.StartingBases);
+        Assert.Equal((longitude, latitude, name, underwater), (template.Longitude, template.Latitude, template.Name, template.FakeUnderwater));
+    }
+
+    [Theory]
+    [InlineData("startingBase: {}")]
+    [InlineData("startingBase: {globalTemplates: {globalEquipmentLayoutName0: A}}", "globalTemplates")]
+    [InlineData("startingBaseVeteran: {ufopediaRuleStatus: {STR_A: 1}}", "ufopediaRuleStatus")]
+    [InlineData("startingBase: {transfers: [{hours: 1}], research: [{project: STR_A}], productions: [{item: STR_B}], inBattlescape: true, retaliationTarget: true}",
+        "transfers", "research", "productions", "inBattlescape", "retaliationTarget")]
+    public void TheStartingBasesKeysOfLaterBranchesAreNamedAndTheRulesStillLink(string yaml, params string[] keys)
+    {
+        using var fixture = new TemporaryModFixture(yaml);
+        var snapshot = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root));
+        Assert.True(snapshot.Capabilities.Has(ContentLoadStage.RuntimeLinked), Diagnostics(snapshot));
+        var deferred = snapshot.Diagnostics.Where(static item => item.Code == ModDiagnosticCodes.DeferredRuleProperty).ToArray();
+        Assert.Equal(keys, deferred.Select(static item => item.Context!.RelatedId));
+        Assert.All(deferred, static item => Assert.Equal(DiagnosticSeverity.Warning, item.Severity));
+    }
+
     [Fact]
     public void StrategicRulesUseDenseGenerationScopedHandlesAndLinkedRelationships()
     {

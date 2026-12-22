@@ -102,7 +102,7 @@ public sealed partial class GeoscapeClient
         }
         if (placement.First)
         {
-            BeginNaming(name => PlaceStartingBase(placement, name, longitude, latitude));
+            BeginNaming(name => PlaceStartingBase(placement.BaseIndex, name, longitude, latitude));
             return;
         }
         var tr = _setup.Localize;
@@ -133,9 +133,9 @@ public sealed partial class GeoscapeClient
         });
     }
 
-    private void PlaceStartingBase(PlacementState placement, string name, double longitude, double latitude)
+    private void PlaceStartingBase(int baseIndex, string name, double longitude, double latitude)
     {
-        var result = _session.Commands.Execute(new PlaceStartingBase(placement.BaseIndex, name, longitude, latitude));
+        var result = _session.Commands.Execute(new PlaceStartingBase(baseIndex, name, longitude, latitude));
         if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
             Push(Message(_setup.Localize(blocked.Reason)));

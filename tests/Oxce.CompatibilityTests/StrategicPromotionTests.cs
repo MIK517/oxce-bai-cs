@@ -1,7 +1,9 @@
 using System.IO;
+using Oxce.Core.Options;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -123,6 +125,22 @@ public sealed class StrategicPromotionTests
         // The capabilities restored the shadow's state: the campaign, the shadow and the adoption each restore once.
         // A staging verification run also stages the control's tick on a shadow, which restores once more.
         Assert.Equal((3, CampaignState.StageEveryTick ? 2 : 1), (restores[0], controlRestores[0]));
+    }
+
+    [Fact]
+    public void ADayThatIsPromotedAsksForItsDailySaveWithTheUsersOptions()
+    {
+        // Phase 8 branch 2 S8: the daily save reads its frequency from the user options, which the shadow takes from the campaign.
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = MidnightSnapshot(content);
+        var campaign = Build(content, snapshot with { Options = snapshot.Options with { Autosave = true } }, Variant.Marked);
+        campaign.UserOptions = UserOptions.Defaults.With("oxceGeoAutosaveFrequency", "1");
+        var before = CampaignState.PromotedTicks;
+
+        var events = campaign.Execute(new AdvanceCampaignTime(3)).Events;
+
+        Assert.Equal(before + 1, CampaignState.PromotedTicks);
+        Assert.Equal(new CampaignSaveRequested(CampaignSaveKind.Autosave, Day: snapshot.DaysPassed + 1), Assert.Single(events.OfType<CampaignSaveRequested>()));
     }
 
     [Fact]

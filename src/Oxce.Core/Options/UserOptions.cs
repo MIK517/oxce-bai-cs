@@ -73,6 +73,16 @@ public sealed class UserOptions
         return new UserOptions(values.ToFrozenDictionary(StringComparer.Ordinal), Unrecognized.ToFrozenDictionary(StringComparer.Ordinal));
     }
 
+    /// <summary>A copy with the given options as <paramref name="source"/> has them.</summary>
+    public UserOptions WithFrom(UserOptions source, IEnumerable<string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(ids);
+        var values = new Dictionary<string, string>(_values, StringComparer.Ordinal);
+        foreach (var id in ids) values[id] = source.Get(id);
+        return new UserOptions(values.ToFrozenDictionary(StringComparer.Ordinal), Unrecognized.ToFrozenDictionary(StringComparer.Ordinal));
+    }
+
     /// <summary>A copy with the flag set or cleared.</summary>
     public UserOptions WithRecommendedOptionsWereSet(bool value) =>
         With(UserOptionCatalog.RecommendedOptionsWereSetId, value ? "true" : "false");

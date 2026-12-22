@@ -23,19 +23,23 @@ public sealed class CampaignSaveRegressionFixtureTests
     }
 
     [Fact]
-    public void UnsupportedMonthBoundaryStopsWithoutChangingCalendarAndSurvivesReload()
+    public void ASoldierSavedWithoutAnArmorTakesTheDefaultOneAndTheMonthBoundaryPassesAndSurvivesReload()
     {
+        // Soldier::load gives a soldier without an armor the first soldier type's default, so the monthly accounting has a known armor.
         var content = LoadContent();
         var loaded = OxceSaveAdapter.Load(ReadFixture(), "legacy-soldier.sav", content,
             new SplitMix64RandomSource(0), Options());
+        var armor = content.RuntimeRules.Armors.GetExternalId(content.RuntimeRules.Soldiers.Rules[0].Value.Armor);
+        Assert.Equal(armor, Assert.Single(loaded.Campaign.Capture().Bases[0].Soldiers).Personal!.Armor);
         var result = loaded.Campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.Single(result.Events.OfType<CampaignActionBlocked>());
+        Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
+        Assert.Single(result.Events.OfType<MonthlyReportReady>());
         var yaml = OxceSaveAdapter.EmitLoadedCampaign(loaded.Campaign.Capture(), loaded.Source);
         var restored = OxceSaveAdapter.Load(yaml, "advanced.sav", content,
             new SplitMix64RandomSource(0), Options()).Campaign.Capture();
-        Assert.Equal(30, restored.DaysPassed);
-        Assert.Equal(-1, restored.MonthsPassed);
-        Assert.Equal(new CampaignTime(1, 31, 1, 1999, 23, 59, 55), restored.Time);
+        Assert.Equal(0, restored.MonthsPassed);
+        Assert.Equal(new CampaignTime(2, 1, 2, 1999, 0, 0, 0), restored.Time);
+        Assert.Equal(armor, Assert.Single(restored.Bases[0].Soldiers).Personal!.Armor);
     }
 
     [Fact]

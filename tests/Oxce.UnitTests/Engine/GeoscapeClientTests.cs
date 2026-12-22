@@ -1,6 +1,10 @@
+using Oxce.Core.Options;
+using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
@@ -70,6 +74,141 @@ public sealed class GeoscapeClientTests
         var after = campaign.QueryOverview().Time;
         Assert.Equal((before.Minute + 1) % 60, after.Minute);
         Assert.Equal(before.Second, after.Second);
+    }
+
+    [Fact]
+    public void AFirstBaseOnAFixedSiteOnlyAsksForItsNameAndIsOnTheGlobeMeanwhile()
+    {
+        var content = FixedBaseContent("{lon: -1.0, lat: 0.25}");
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        var unnamed = campaign.QueryOverview().Bases[0];
+        Assert.Equal((false, true), (unnamed.IsPlaced, unnamed.IsLocated));
+        Assert.Equal(Math.Tau - 1.0, unnamed.Longitude, 12);
+        // No land there: the rules' site is not checked.
+        Assert.NotNull(campaign.QueryBaseSite(unnamed.Longitude, unnamed.Latitude, true).UnavailableReason);
+        var client = Client(campaign, content);
+        Assert.Equal(("", null), (client.BaseName, client.PlacingBase));
+        Assert.Equal(unnamed.Longitude, Assert.Single(client.World.Bases).Longitude);
+        Assert.False(client.TimeCanRun);
+        Assert.Equal(-1, campaign.MonthsPassed);
+        client.HandleInput(GameInputEvent.TextEntry(0, 0, "Alpha"));
+        Key(client, 13);
+        Assert.Equal((null, null), (client.BaseName, client.PlacingBase));
+        var named = campaign.QueryOverview().Bases[0];
+        Assert.Equal(("Alpha", unnamed.Longitude, unnamed.Latitude), (named.Name, named.Longitude, named.Latitude));
+        Assert.Equal(0, campaign.MonthsPassed);
+        Assert.True(client.TimeCanRun);
+    }
+
+    [Fact]
+    public void AFirstBaseWithItsSiteAndNameStartsTheWorldAtOnce()
+    {
+        var content = FixedBaseContent("{lon: 1.0, lat: 0.25, name: Home, fakeUnderwater: true, crafts: [{type: SHIP}]}");
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        var first = campaign.Capture().Bases[0];
+        Assert.Equal(("Home", 1.0, 0.25, true), (first.Name, first.Longitude, first.Latitude, first.FakeUnderwater));
+        Assert.Equal((1.0, 0.25), (first.Crafts[0].Logistics!.Longitude, first.Crafts[0].Logistics!.Latitude));
+        var client = Client(campaign, content);
+        Assert.Equal((null, null, 0), (client.BaseName, client.PlacingBase, campaign.MonthsPassed));
+        Assert.True(client.TimeCanRun);
+    }
+
+    [Fact]
+    public void AFirstBaseWithANameAloneIsPlacedAndNamedByThePlayer()
+    {
+        var content = FixedBaseContent("{name: Home}");
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        Assert.Equal("", campaign.QueryOverview().Bases[0].Name);
+        var client = Client(campaign, content);
+        Assert.Equal((null, true, -1), (client.BaseName, client.PlacingBase, campaign.MonthsPassed));
+    }
+
+    [Theory]
+    [InlineData("{lon: 1.0}", 1.0, 0)]
+    [InlineData("{lat: 0.25}", 0, 0.25)]
+    // A whole turn on the equator is a site too, as the reference keeps the longitude as it is.
+    [InlineData("{lon: 6.283185307179586}", 6.283185307179586, 0)]
+    [InlineData("{lon: -12.566370614359172}", 6.283185307179586, 0)]
+    public void AFirstBaseOnTheEquatorOrThePrimeMeridianHasItsSite(string startingBase, double longitude, double latitude)
+    {
+        var content = FixedBaseContent(startingBase);
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        var first = campaign.QueryOverview().Bases[0];
+        Assert.True(first.IsLocated);
+        Assert.InRange(first.Longitude, 0, Math.BitDecrement(Math.Tau));
+        Assert.Equal(longitude, first.Longitude, 12);
+        Assert.Equal(latitude, first.Latitude);
+        var client = Client(campaign, content);
+        Assert.Equal(("", null), (client.BaseName, client.PlacingBase));
+        Assert.Single(client.World.Bases);
+    }
+
+    [Theory]
+    [InlineData("{lon: 1, lat: 2}")]
+    [InlineData("{lon: .nan, lat: 0.25}")]
+    [InlineData("{lon: .inf, lat: 0.25}")]
+    public void ASiteOffTheGlobeStartsNoCampaign(string startingBase)
+    {
+        var content = FixedBaseContent(startingBase);
+        Assert.Contains("no place on the globe", Assert.Throws<InvalidDataException>(() => TestFixtures.CreateLogisticsCampaign(content, "Fixed")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EscOpensTheApplicationsMenuWhenItHasOne()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        List<(CampaignMenu, BattleMenuState?)> opened = [];
+        var client = Client(Placed(content), content, save: static () => Assert.Fail("The menus save."), menu: (menu, battle) => opened.Add((menu, battle)));
+        // The options key is a button's (InteractiveSurface::keyboardPress): with Ctrl, Alt or Shift held it does nothing.
+        foreach (var held in new[] { InputKeyModifiers.LeftShift, InputKeyModifiers.RightControl, InputKeyModifiers.LeftAlt }) Key(client, 27, held);
+        Assert.Empty(opened);
+        Key(client, 27);
+        Key(client, 0x4000003E); // F5
+        Key(client, 0x4000003F); // F6
+        Key(client, 0x40000042); // F9
+        Assert.Equal([(CampaignMenu.Pause, null), (CampaignMenu.QuickSave, null), (CampaignMenu.InstantSave, null), (CampaignMenu.QuickLoad, null)], opened);
+        Assert.False(client.ExitRequested);
+        // The reference's base screens have no quick saves.
+        Key(client, 'b');
+        Key(client, 0x4000003E);
+        Key(client, 0x40000042);
+        Key(client, 27);
+        // A popup takes the keys.
+        Key(client, 'i');
+        Key(client, 0x4000003E);
+        Assert.Equal(4, opened.Count);
+        client = Client(Placed(content), content);
+        Key(client, 27);
+        Assert.True(client.ExitRequested);
+    }
+
+    [Fact]
+    public void TheMenusKeysAreTheOptions()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        List<CampaignMenu> opened = [];
+        var options = UserOptions.Defaults.With("keyGeoOptions", "111").With("keyQuickSave", "112").With("keyInstaSave", "0").With("keyQuickLoad", "49");
+        var layer = new ScreenHarness(options: options).Context;
+        var client = Client(Placed(content), content, menu: (menu, _) => opened.Add(menu), layer: layer);
+        // Esc, F5, F6 and F9 are no keys of the menus now; an unbound option is not the key 0. A bound key comes before the port's own (1: the speed).
+        foreach (var key in new uint[] { 27, 0x4000003E, 0x4000003F, 0x40000042, 0, 'o', 'p', '1' }) Key(client, key);
+        Assert.Equal([CampaignMenu.Pause, CampaignMenu.QuickSave, CampaignMenu.QuickLoad], opened);
+    }
+
+    /// <summary>The logistics fixture whose starting base has also what <paramref name="startingBase"/> says.</summary>
+    internal static RuntimeContent FixedBaseContent(string startingBase)
+    {
+        var root = Directory.CreateTempSubdirectory("oxce-fixed-base-").FullName;
+        try
+        {
+            TestFixtures.CopyDirectory(TestFixtures.PublicModsPath("strategic-logistics"), root);
+            File.WriteAllText(Path.Combine(root, TestFixtures.LogisticsModId, "Ruleset", "z-fixed.rul"), $"startingBase: {startingBase}\n");
+            return ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(root, TestFixtures.LogisticsModId)).Content;
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private sealed class Heard(List<SessionEvents> sink) : ISessionClient
@@ -238,19 +377,18 @@ public sealed class GeoscapeClientTests
     }
 
     [Fact]
-    public void ALoadWithoutASessionPortIsRefusedAndTheRunningSessionKeepsItsCover()
+    public void ALoadWithoutASessionPortIsRefusedAndTheRunningSessionKeepsItsClock()
     {
         var content = CampaignLogisticsTests.LoadFixture();
         var campaign = Placed(content);
         var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         using var local = host.Attach(PlayerId.Local);
         var client = Hosted(campaign, content, host, local, () => CampaignUiSession.ForCampaign(campaign, campaign, campaign));
-        Key(client, 0x40000042);
         client.Tick(Step);
-        Assert.True(host.Clock.Covered);
-        Key(client, 13);
+        Key(client, '3');
+        Key(client, 0x40000042);
         Assert.Contains("session port", client.Status, StringComparison.Ordinal);
-        Assert.True(host.Clock.Covered);
+        Assert.Equal((false, CampaignTimeSpeed.FiveMinutes), (host.Clock.Covered, client.Time.Speed));
         Assert.Equal(local.ClockView, client.Time);
     }
 
@@ -286,7 +424,7 @@ public sealed class GeoscapeClientTests
         client.Tick(Step);
         Assert.False(host.Clock.Covered);
 
-        Key(client, 0x40000042);
+        Key(client, 'i');
         Assert.Single(client.Popups);
         client.Tick(Step);
         Assert.True(host.Clock.Covered);
@@ -294,12 +432,12 @@ public sealed class GeoscapeClientTests
         client.Tick(Step);
         Assert.False(host.Clock.Covered);
 
-        // A load replaces the session: the cover the old popup held is released at once.
-        Key(client, 0x40000042);
+        // A load replaces the session: the cover the base screens held is released at once.
+        Key(client, 'b');
         client.Tick(Step);
         Assert.True(host.Clock.Covered);
-        Key(client, 13);
-        Assert.Equal("Campaign loaded.", client.Status);
+        Key(client, 0x40000042);
+        Key(client, 'y');
         Assert.False(host.Clock.Covered);
     }
 
@@ -317,7 +455,7 @@ public sealed class GeoscapeClientTests
         Assert.True(client.TimeCanRun);
 
         // A popup is a translucent screen above the globe; closing it removes the screen.
-        Key(client, 0x40000042);
+        Key(client, 'i');
         Assert.Equal(1, client.Screens.Count);
         Assert.True(client.Screens.Covers(client.Screens.Root!));
         Assert.False(client.TimeCanRun);
@@ -413,17 +551,38 @@ public sealed class GeoscapeClientTests
 
         Key(client, 0x4000003E);
         Assert.Equal(1, saves);
-        Key(client, 0x40000042);
-        Assert.Equal("Load saved campaign?", Assert.Single(client.Popups).Title);
-        // A popup takes the keys: F5 does not save behind it, Esc cancels the load.
+        // A popup takes the keys: nothing is saved or loaded behind it.
+        Key(client, 'i');
         Key(client, 0x4000003E);
-        Assert.Equal(1, saves);
-        Key(client, 27);
-        Assert.Equal(0, loads);
         Key(client, 0x40000042);
-        Key(client, 13);
+        Assert.Equal((1, 0), (saves, loads));
+        Key(client, 27);
+        Key(client, 0x40000042);
         Assert.Equal(1, loads);
         Assert.Equal("Campaign loaded.", client.Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AQuickLoadDropsTheSavesTheOldCampaignAskedFor(bool load)
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var snapshot = Placed(content).Capture();
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            Time = new CampaignTime(1, 9, 1, 1999, 23, 59, 55),
+            Options = snapshot.Options with { Autosave = true },
+        }, content, new SplitMix64RandomSource(0), userOptions: UserOptions.Defaults);
+        var loaded = Placed(content);
+        List<CampaignSaveRequested> asked = [];
+        var client = Client(campaign, content, load: () => Hosted(loaded), requested: asked.Add);
+        for (var tick = 0; tick < 100 && campaign.QueryOverview().Time.Day == 9; tick++) client.Tick(TimeSpan.FromMilliseconds(30));
+        Assert.Equal(10, campaign.QueryOverview().Time.Day);
+        Assert.Empty(asked);
+        if (load) Key(client, 0x40000042);
+        client.Tick(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(load ? 0 : 1, asked.Count);
     }
 
     [Fact]
@@ -475,7 +634,7 @@ public sealed class GeoscapeClientTests
         Key(client, 0x4000003E);
         Assert.Equal("Sauvegarde indisponible.", client.Status);
         Key(client, 0x40000042);
-        Assert.Equal("Load is unavailable for this session.", client.Status);
+        Assert.Equal("Loading is unavailable here.", client.Status);
     }
 
     [Fact]
@@ -496,7 +655,6 @@ public sealed class GeoscapeClientTests
         Key(client, 0x4000003E);
         Assert.Equal("Disk full.", client.Status);
         Key(client, 0x40000042);
-        Key(client, 13);
         Assert.Equal("No quick save.", client.Status);
         Assert.Empty(client.Popups);
         Assert.False(client.ExitRequested);
@@ -537,9 +695,137 @@ public sealed class GeoscapeClientTests
         throw new InvalidOperationException("The fixture globe has no ocean.");
     }
 
-    private static CampaignState Placed(RuntimeContent content)
+    [Fact]
+    public void AStateAboveTheGeoscapeStopsTimeAndTheGlobeStandsStillWhenItIsBack()
     {
-        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Geoscape");
+        var content = CampaignLogisticsTests.LoadFixture();
+        var client = Client(Placed(content), content);
+        var longitude = client.View.CenterLongitude;
+        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, 0x4000004F, InputKeyModifiers.None));
+        client.Tick(TimeSpan.FromMilliseconds(50));
+        Assert.NotEqual(longitude, client.View.CenterLongitude);
+        client.Cover();
+        Assert.False(client.Time.TimeCanRun);
+
+        // The arrow was released in the other state, which the geoscape never hears of.
+        client.Revealed();
+        longitude = client.View.CenterLongitude;
+        client.Tick(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(longitude, client.View.CenterLongitude);
+        Assert.True(client.Time.TimeCanRun);
+    }
+
+    [Fact]
+    public void AGlobeDraggedWhenAStateOpenedAboveItIsNotDraggedWhenItIsBack()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var client = Client(Placed(content), content);
+        var motion = GameInputEvent.PointerMotion(0, 0, 220, 200, 20, 0, 2);
+        Click(client, 200, 200, 2);
+        var longitude = client.View.CenterLongitude;
+        client.HandleInput(motion);
+        Assert.NotEqual(longitude, client.View.CenterLongitude);
+        client.Revealed(InputKeyModifiers.None);
+        longitude = client.View.CenterLongitude;
+        client.HandleInput(motion);
+        Assert.Equal(longitude, client.View.CenterLongitude);
+    }
+
+    [Theory]
+    [InlineData(true, InputKeyModifiers.None, LandingAnswer.No)]
+    [InlineData(true, InputKeyModifiers.LeftControl, LandingAnswer.Patrol)]
+    [InlineData(false, InputKeyModifiers.LeftControl, LandingAnswer.Patrol)]
+    public void CtrlIsWhatIsHeldWhenTheStateAboveIsGone(bool before, InputKeyModifiers held, LandingAnswer answer)
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var landing = new Landing();
+        var client = Client(Placed(content), content, adjust: session => session with { Landings = landing, Commands = landing });
+        var popup = Assert.Single(client.Popups);
+        if (before) client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, 0x400000E0, InputKeyModifiers.LeftControl));
+        var frame = client.Frame.Pixels.ToArray();
+        client.Revealed(held);
+        // ConfirmLandingState's button reads No or Patrol by the key.
+        Assert.Equal(before == (held != InputKeyModifiers.None), frame.AsSpan().SequenceEqual(client.Frame.Pixels));
+        Assert.NotNull(popup.Actions[^1].ControlAlternative);
+        // The lowest button of the window.
+        for (var y = GeoscapeClient.Height - 1; y >= 0 && landing.Answers.Count == 0; y--) Click(client, 256, y, 1);
+        Assert.Equal(answer, Assert.Single(landing.Answers).Answer);
+    }
+
+    [Theory]
+    [InlineData(InputKeyModifiers.None)]
+    [InlineData(InputKeyModifiers.LeftShift)]
+    public void ShiftIsWhatIsHeldWhenTheStateAboveIsGone(InputKeyModifiers held)
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        // The veteran's starting base has craft.
+        var client = Client(Placed(content, CampaignDifficulty.Veteran), content);
+        Key(client, 'i');
+        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, 0x400000E1, InputKeyModifiers.LeftShift));
+        client.Revealed(held);
+        var list = client.Popups[0];
+        Assert.IsType<InterceptRowIntent>(list.Actions[0].Intent);
+        // The list's highest button.
+        for (var y = 0; y < GeoscapeClient.Height && client.Popups.Count != 0 && ReferenceEquals(list, client.Popups[0]); y++) Click(client, 256, y, 1);
+        // Shift marks the craft for the wing and the list stays; without it the craft chooses its destination.
+        Assert.Equal(held == InputKeyModifiers.None, client.SelectingWing is not null);
+    }
+
+    [Fact]
+    public void TheTopOfTheGeoscapesOwnStackIsToldThatTheStateAboveIsGone()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var client = Client(Placed(content), content);
+        var screen = new Told();
+        client.Screens.Push(screen);
+        client.Revealed(InputKeyModifiers.LeftShift);
+        Assert.Equal([InputKeyModifiers.LeftShift], screen.Held);
+    }
+
+    private sealed class Landing : ICampaignLandingQuery, ICampaignCommandTarget
+    {
+        public List<AnswerLanding> Answers { get; } = [];
+
+        public IReadOnlyList<CampaignLandingConfirmation> QueryLandingConfirmations() =>
+            [new(4, 1, "STR_INTERCEPTOR", 2, new WorldTargetReference(WorldTargetKind.Ufo, "STR_UFO", 9, 0, 0), 3, 3, 0)];
+
+        public CampaignDeploymentRequest? QueryDeploymentRequest() => null;
+
+        public CampaignCommandResult Execute(ICampaignCommand command)
+        {
+            if (command is AnswerLanding answer) Answers.Add(answer);
+            return new([]);
+        }
+    }
+
+    private sealed class Told : IIndexedLoopClient, IRevealedScreen
+    {
+        public List<InputKeyModifiers> Held { get; } = [];
+
+        public IndexedSurface Frame { get; } = new(GeoscapeClient.Width, GeoscapeClient.Height);
+
+        public IndexedPalette Palette { get; } = IndexedPalette.CreateGrayscale();
+
+        public long PresentationRevision => 0;
+
+        public bool ExitRequested => false;
+
+        public void HandleInput(in GameInputEvent input)
+        {
+        }
+
+        public void Tick(TimeSpan fixedInterval)
+        {
+        }
+
+        public void Revealed() => throw new InvalidOperationException("The geoscape tells the held keys.");
+
+        public void Revealed(InputKeyModifiers held) => Held.Add(held);
+    }
+
+    private static CampaignState Placed(RuntimeContent content, CampaignDifficulty difficulty = CampaignDifficulty.Beginner)
+    {
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Geoscape", difficulty);
         // A base at exactly (0, 0) is hidden like Base::getMarker does, so place it elsewhere.
         var site = campaign.QueryBaseSites(true).First(site => site.Longitude != 0 || site.Latitude != 0);
         campaign.Execute(new PlaceStartingBase(0, "Alpha", site.Longitude, site.Latitude));
@@ -547,18 +833,22 @@ public sealed class GeoscapeClientTests
     }
 
     private static GeoscapeClient Client(CampaignState campaign, RuntimeContent content, Action? save = null,
-        Func<CampaignUiSession>? load = null, Func<string, string>? localize = null)
+        Func<CampaignUiSession>? load = null, Func<string, string>? localize = null,
+        Func<CampaignUiSession, CampaignUiSession>? adjust = null, Action<CampaignMenu, BattleMenuState?>? menu = null, ScreenContext? layer = null, Action<CampaignSaveRequested>? requested = null)
     {
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return new GeoscapeClient(new GeoscapeClientSetup(Hosted(campaign), content.RuntimeRules, assets, IndexedInterfaceFont.Create(),
+        return new GeoscapeClient(new GeoscapeClientSetup(adjust is null ? Hosted(campaign) : adjust(Hosted(campaign)), content.RuntimeRules, assets, IndexedInterfaceFont.Create(),
             localize ?? (static text => text))
         {
             Save = save,
             Load = load,
+            Menu = menu,
+            SaveRequested = requested is null ? null : (request, _) => requested(request),
+            Layer = layer,
         });
     }
 
@@ -569,8 +859,8 @@ public sealed class GeoscapeClientTests
         return CampaignUiSession.ForCampaign(port, port, port);
     }
 
-    private static void Key(GeoscapeClient client, uint key) =>
-        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
+    private static void Key(GeoscapeClient client, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
+        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers));
 
     private static void Click(GeoscapeClient client, int x, int y, byte button) =>
         client.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, button, 1));

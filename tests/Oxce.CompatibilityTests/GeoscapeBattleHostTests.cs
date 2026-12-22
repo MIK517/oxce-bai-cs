@@ -1,8 +1,10 @@
 using Oxce.Core.Graphics;
+using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
@@ -40,7 +42,7 @@ public sealed class GeoscapeBattleHostTests
         var setup = new GeoscapeClientSetup(CampaignUiSession.ForCampaign(local, local, local) with { BattleFeed = new BattleSessionFeed(local) },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
-            SaveRequested = saves.Add,
+            SaveRequested = (request, _) => saves.Add(request.Kind),
             Layer = layer ?? ScreenHarness.BattleLayer(),
             SkipNextTurnScreen = skipNextTurnScreen,
             Save = save?.Invoke(host),
@@ -56,8 +58,8 @@ public sealed class GeoscapeBattleHostTests
         return campaign;
     }
 
-    internal static void Key(GeoscapeClient client, uint key) =>
-        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
+    internal static void Key(GeoscapeClient client, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
+        client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers));
 
     [Fact]
     public void TheHostLoopOpensTheBriefingAboveTheGeoscapeAndTheScreensCoverTheClock()
@@ -117,6 +119,31 @@ public sealed class GeoscapeBattleHostTests
     }
 
     [Fact]
+    public void NewOptionsReachTheOpenBattlesStringsOptionsAndLayer()
+    {
+        var layer = ScreenHarness.BattleLayer(new Dictionary<string, string> { ["STR_SAMPLE"] = "English" });
+        var client = Client(Briefing(), [], out _, out var local, layer: layer);
+        using var session = local;
+        client.Tick(Step);
+        var battle = client.BattleContext!;
+        Assert.Equal((false, 1), (battle.HideUnseenPanics, battle.HiddenMovementBackgroundChangeFrequency));
+
+        // OptionsBaseState::restart over the battle: the composition gives the layer's context its keys in place and the clients their strings.
+        LayerScreenClient.UseOptions(layer, layer.Language!, UserOptions.Defaults.With("keyCancel", "8"));
+        client.UseOptions(client.Setup with
+        {
+            Localize = static key => "DE " + key,
+            SkipNextTurnScreen = true,
+            HideUnseenPanics = true,
+            HiddenMovementBackgroundChangeFrequency = 3,
+        });
+        Assert.Same(battle, client.BattleContext);
+        Assert.Same(layer, client.Setup.Layer);
+        Assert.Equal(("DE STR_SAMPLE", "DE STR_SAMPLE", 8), (client.Setup.Localize("STR_SAMPLE"), battle.Localize("STR_SAMPLE"), layer.Keys["keyCancel"]));
+        Assert.Equal((true, true, 3), (battle.SkipNextTurnScreen, battle.HideUnseenPanics, battle.HiddenMovementBackgroundChangeFrequency));
+    }
+
+    [Fact]
     public void TheFirstTurnRequestsTheTurnOneSaveOnceAndTheBattlescapeFollows()
     {
         var saves = new List<CampaignSaveKind>();
@@ -164,6 +191,75 @@ public sealed class GeoscapeBattleHostTests
         after.OpenBase(owner.Id);
         Assert.Equal(depth + 1, client.Screens.Count);
         Assert.IsType<CampaignLogisticsClient>(client.Screens.Top);
+    }
+
+    [Fact]
+    public void TheBattlesKeysOpenTheApplicationsMenusAlsoWhileTheAiTurnRuns()
+    {
+        var campaign = Briefing();
+        List<(CampaignMenu, BattleMenuState?)> opened = [];
+        var client = Client(campaign, [], out var host, out var local, adjust: setup => setup with { Menu = (menu, battle) => opened.Add((menu, battle)) });
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        Key(client, ' ');
+        client.Tick(Step);
+        client.Tick(Step);
+        var screen = Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        // The screens before the battlescape have no menu.
+        Assert.Empty(opened);
+        uint[] keys = [27, 0x4000003E, 0x4000003F, 0x40000042];
+        CampaignMenu[] menus = [CampaignMenu.Pause, CampaignMenu.QuickSave, CampaignMenu.InstantSave, CampaignMenu.QuickLoad];
+        foreach (var key in keys) Key(client, key);
+        Assert.Equal(menus.Select(static menu => (menu, (BattleMenuState?)new BattleMenuState(0, PlayerTurn: true, Busy: false))), opened);
+        Assert.Equal("", screen.Message);
+
+        var scheduler = new ManualSessionScheduler();
+        host.Scheduler = scheduler;
+        opened.Clear();
+        Key(client, 'e');
+        Assert.True(screen.Model.EndTurnOpen);
+        foreach (var key in keys) Key(client, key);
+        Assert.Equal(menus, opened.Select(static menu => menu.Item1));
+        Assert.All(opened, static menu => Assert.True(menu.Item2!.Busy));
+        Assert.True(scheduler.RunNext());
+        client.Tick(Step);
+        Assert.False(local.Busy);
+    }
+
+    [Fact]
+    public void TheBattlesOptionsKeyIsItsOwnAndTheMenusKnowItsDepthAndWhoseTurnItIs()
+    {
+        var campaign = Briefing();
+        List<(CampaignMenu, BattleMenuState?)> opened = [];
+        var layer = ScreenHarness.BattleLayer(options: UserOptions.Defaults.With("keyGeoOptions", "111").With("keyBattleOptions", "112"));
+        var client = Client(campaign, [], out _, out var local, layer: layer, adjust: setup => setup with { Menu = (menu, battle) => opened.Add((menu, battle)) });
+        using var session = local;
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Key(client, 27);
+        Key(client, ' ');
+        client.Tick(Step);
+        client.Tick(Step);
+        Assert.IsType<BattlescapeClient>(client.Screens.Top);
+        Battle(campaign).Depth = 2;
+        Battle(campaign).MarkChanged();
+        client.Tick(Step);
+        Key(client, 'o');
+        // The options key is a button's: with Shift held it does nothing.
+        Key(client, 'p', InputKeyModifiers.LeftShift);
+        Assert.Empty(opened);
+        Key(client, 'p');
+        Assert.Equal((CampaignMenu.Pause, new BattleMenuState(2, PlayerTurn: true, Busy: false)), Assert.Single(opened));
+        Battle(campaign).Side = BattleFaction.Hostile;
+        Battle(campaign).MarkChanged();
+        client.Tick(Step);
+        opened.Clear();
+        Key(client, 'p');
+        Assert.Equal((CampaignMenu.Pause, new BattleMenuState(2, PlayerTurn: false, Busy: false)), Assert.Single(opened));
     }
 
     [Fact]
@@ -232,7 +328,6 @@ public sealed class GeoscapeBattleHostTests
         Key(client, 0x4000003E);
         Assert.Equal(refused + "save when it ends.", client.Status);
         Key(client, 0x40000042);
-        Key(client, 13);
         Assert.Equal(refused + "load when it ends.", client.Status);
         Assert.Equal((0, 0), (written, loaded));
 
@@ -478,18 +573,5 @@ public sealed class GeoscapeBattleHostTests
         Key(client, 13);
         Assert.Equal("Start the battle", Assert.Single(client.Popups).Title);
         Assert.Null(campaign.GetQuery<IBattleQuery>()!.QueryBattle(BattleViewer.LocalPlayer));
-    }
-
-    [Theory]
-    [InlineData(CampaignSaveKind.Ironman, false, false, "save.sav")]
-    [InlineData(CampaignSaveKind.Autosave, true, false, "_autogeo_.asav")]
-    [InlineData(CampaignSaveKind.BattleTurnOne, true, true, "save.sav")]
-    [InlineData(CampaignSaveKind.BattleTurnOne, false, true, "_autobattle_.asav")]
-    [InlineData(CampaignSaveKind.BattleTurnOne, false, false, null)]
-    public void TheSavePolicyMapsEachRequestToItsFile(CampaignSaveKind kind, bool ironman, bool autosave, string? file)
-    {
-        var path = Path.Combine(Path.GetTempPath(), "policy", "save.sav");
-        var expected = file is null ? null : Path.Combine(Path.GetDirectoryName(path)!, file);
-        Assert.Equal(expected, BattleSavePolicy.PathFor(kind, ironman, autosave, path));
     }
 }

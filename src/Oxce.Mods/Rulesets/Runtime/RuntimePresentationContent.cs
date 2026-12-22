@@ -41,8 +41,12 @@ public sealed class RuntimePresentationContent
         _surfaceSets = target.SurfaceSets ?? (static name => new RuntimeSurfaceSet(name, FrozenDictionary<int, RuntimeImage>.Empty));
         _isBattlescapeSurface = name => RuntimeSurfaces.IsBattlescapeSurface(name, context.ListFiles);
         _files = files;
+        HasSoundDefinitions = catalog.ResourceConfigSoundDefinitions.Rules.Count != 0;
         RefusedRules = context.RefusedRules;
     }
+
+    /// <summary>The content of no mod and no file: what a screen that draws with nothing of the game's is shown with.</summary>
+    public static RuntimePresentationContent Empty { get; } = new(PresentationRuleCatalog.Empty(), files: null);
 
     private readonly VirtualFileCatalog? _files;
     private readonly Lazy<FrozenDictionary<string, RuntimeFont>> _fonts;
@@ -53,6 +57,9 @@ public sealed class RuntimePresentationContent
 
     /// <summary>The rules the families refused, reported to the build's diagnostics.</summary>
     public int RefusedRules { get; }
+
+    /// <summary>Whether <c>Mod::getSoundDefinitions</c> has any: the sounds are then the rules' and not one of UFO's two sets. Only a mod's <c>resourceConfig</c> file gives them; the reference ignores <c>soundDefs</c> elsewhere.</summary>
+    public bool HasSoundDefinitions { get; }
 
     public string FontName { get; }
 
@@ -69,12 +76,20 @@ public sealed class RuntimePresentationContent
     /// <param name="options">The user options.</param>
     /// <param name="systemLocale">The system's locale name, read when the <c>language</c> option is empty.</param>
     /// <param name="diagnostics">Told of a language file that is not UTF-8.</param>
-    public RuntimeLanguage LoadLanguage(UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null)
+    /// <param name="warnings">Told of the keys the language does not have.</param>
+    public RuntimeLanguage LoadLanguage(UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null, LanguageWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         return RuntimeLanguage.Load(options.GetString("language"), options.GetInt("wordwrap"), systemLocale, ReadSlice,
-            LanguageFileExists, Strings, diagnostics);
+            LanguageFileExists, Strings, diagnostics, warnings);
     }
+
+    /// <summary><c>Language::getList</c>: the IDs and names of the languages, which are the files of the first layer, <c>common</c>.</summary>
+    public IReadOnlyList<(string Id, string Name)> ListLanguages() =>
+        RuntimeLanguage.GetList(_files is { Layers.Count: > 0 } ? _files.List("Language", 0) : []);
+
+    /// <summary><c>FileMap::getVFolderContents</c>: the names of a folder's files over all layers, in lower case.</summary>
+    public IReadOnlyList<string> ListFiles(string folder) => _files?.List(folder) ?? [];
 
     // FileMap::fileExists: a path the catalog cannot look up (a ':' or a '..' segment from a hand-edited option) is
     // a miss, as the reference's lower-casing lookup finds no such file.

@@ -27,8 +27,9 @@ public static class SoldierNodeReader
         return -1;
     }
 
-    /// <summary><c>ScriptValuesBase::loadBase</c> for an owner's <c>tags</c>; an unknown tag is skipped when <paramref name="dropUnknown"/>, else it is invalid data.</summary>
-    public static ReadOnlyCollection<ScriptValueEntry> ReadScriptValues(YamlMappingNode owner, ScriptTagCatalog tags, string ownerType, bool dropUnknown = false)
+    /// <summary><c>ScriptValuesBase::loadBase</c> for an owner's <c>tags</c>; an unknown tag is skipped when <paramref name="dropUnknown"/> and told to <paramref name="unknown"/>, else it is invalid data.</summary>
+    public static ReadOnlyCollection<ScriptValueEntry> ReadScriptValues(YamlMappingNode owner, ScriptTagCatalog tags, string ownerType, bool dropUnknown = false,
+        Action<string>? unknown = null)
     {
         if (!owner.TryGet("tags", out var node)) return Array.AsReadOnly(Array.Empty<ScriptValueEntry>());
         // ScriptValuesBase::loadBase ignores a tags node that is not a map.
@@ -46,7 +47,11 @@ public static class SoldierNodeReader
             if (!tags.TryGetTag(type.Id, "Tag." + name, out var tag))
             {
                 // ScriptValuesBase::loadBase logs an unknown tag name and skips the entry.
-                if (dropUnknown) continue;
+                if (dropUnknown)
+                {
+                    unknown?.Invoke(name);
+                    continue;
+                }
                 throw new InvalidDataException($"Save references unknown {ownerType} tag '{name}'.");
             }
             if (tag!.ValueType == "RuleList")
@@ -68,18 +73,23 @@ public static class SoldierNodeReader
     private static string NoItem(string name) => name is "STR_NONE" or "\0" ? "" : name;
 
     /// <summary>
-    /// Soldier::load's <c>equipmentLayout</c> (or <c>personalEquipmentLayout</c>): an entry whose item, section or ammunition does not exist is logged and skipped. An entry
+    /// Soldier::load's <c>equipmentLayout</c> (or <c>personalEquipmentLayout</c>): an entry whose item, section or ammunition does not exist is told to <paramref name="leftOut"/> (with the missing name) and skipped. An entry
     /// with no item or section is skipped too, where <c>EquipmentLayoutItem::load</c> keeps it with a null type that <c>EquipmentLayoutItem::save</c> dereferences (a crash;
     /// ADR 0045, "The return-from-mission script (S10)").
     /// </summary>
-    public static ReadOnlyCollection<SoldierLayoutItem> ReadEquipmentLayout(YamlMappingNode soldier, RuntimeRuleCatalog rules, string key = "equipmentLayout")
+    public static ReadOnlyCollection<SoldierLayoutItem> ReadEquipmentLayout(YamlMappingNode soldier, RuntimeRuleCatalog rules, string key = "equipmentLayout",
+        Action<string>? leftOut = null)
     {
         var result = new List<SoldierLayoutItem>();
         foreach (var entry in Maps(soldier, key))
         {
             var item = entry.ReadString("itemType", "");
             var slot = entry.ReadString("slot", "");
-            if (!rules.Items.TryGet(item, out _) || !rules.Inventories.TryGet(slot, out _)) continue;
+            if (!rules.Items.TryGet(item, out _) || !rules.Inventories.TryGet(slot, out _))
+            {
+                leftOut?.Invoke(rules.Items.TryGet(item, out _) ? slot : item);
+                continue;
+            }
             var ammo = new string[4];
             Array.Fill(ammo, "");
             if (entry.TryGet("ammoItemSlots", out var slots))
@@ -94,7 +104,11 @@ public static class SoldierNodeReader
                     }
             }
             else if (entry.TryGet("ammoItem", out var single)) ammo[0] = NoItem(YamlValueReader.ReadString(single!));
-            if (ammo.Any(name => name.Length != 0 && !rules.Items.TryGet(name, out _))) continue;
+            if (ammo.FirstOrDefault(name => name.Length != 0 && !rules.Items.TryGet(name, out _)) is { } gone)
+            {
+                leftOut?.Invoke(gone);
+                continue;
+            }
             result.Add(new(item, slot, entry.ReadInt32("slotX", 0), entry.ReadInt32("slotY", 0), Array.AsReadOnly(ammo),
                 entry.ReadInt32("fuseTimer", -1), entry.ReadBoolean("fixed", false)));
         }

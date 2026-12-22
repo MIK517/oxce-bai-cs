@@ -60,6 +60,7 @@ internal static class CampaignTimeOrder
     public const int DayWorldMissionInterruption = 250;
     public const int DayWorldAlienBases = 300;
     public const int DayDogfightExperience = 400;
+    public const int DayAutosave = 500;
 
     // time1Hour: craft servicing loop, transfers, then production.
     public const int HourCraftServicing = 100;

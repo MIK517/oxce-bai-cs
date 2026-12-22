@@ -438,7 +438,11 @@ public sealed class BattleEndClientTests
             var (handle, context, _) = Playing(arena);
             using var _ = handle;
             List<CampaignSaveKind> saves = [];
-            context.SaveRequested = saves.Add;
+            context.SaveRequested = (kind, inBattle) =>
+            {
+                Assert.True(inBattle);
+                saves.Add(kind);
+            };
             context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
             context.Screens.HandleInput(Key(13));
             var ending = Assert.IsType<BattleEndingScreen>(context.Screens.Top);

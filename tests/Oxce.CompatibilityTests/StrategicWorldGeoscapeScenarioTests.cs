@@ -105,7 +105,6 @@ public sealed class StrategicWorldGeoscapeScenarioTests
         var view = client.CurrentView;
         client.View.Center(3.0, 0.5);
         Key(client, 0x40000042);
-        Key(client, 13);
         Assert.Equal("Campaign loaded.", client.Status);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.Equal(view, client.CurrentView);
@@ -186,7 +185,7 @@ public sealed class StrategicWorldGeoscapeScenarioTests
     }
 
     internal static GeoscapeClient Client(RuntimeContent content, CampaignUiSession session, Action save, Func<CampaignUiSession> load,
-        Action<CampaignSaveKind>? saveRequested = null)
+        Action<CampaignSaveRequested>? saveRequested = null)
     {
         var texture = new IndexedSurface(32, 32);
         texture.Clear(0x41);
@@ -198,7 +197,7 @@ public sealed class StrategicWorldGeoscapeScenarioTests
         {
             Save = save,
             Load = () => GeoscapeTestSessions.Hosted(load()),
-            SaveRequested = saveRequested,
+            SaveRequested = saveRequested is null ? null : (request, _) => saveRequested(request),
         });
     }
 
@@ -212,7 +211,7 @@ public sealed class StrategicWorldGeoscapeScenarioTests
             content, new SplitMix64RandomSource(5));
         List<CampaignSaveKind> saves = [];
         var client = Client(content, CampaignUiSession.ForCampaign(campaign, campaign, campaign), save: static () => { },
-            load: static () => throw new InvalidOperationException("No load in this test."), saveRequested: saves.Add);
+            load: static () => throw new InvalidOperationException("No load in this test."), saveRequested: request => saves.Add(request.Kind));
 
         for (var frame = 0; frame < 20 && client.Popups.Count == 0; frame++) client.Tick(SessionClock.GeoClock);
         Assert.Equal("STR_XCOM_PROJECT_MONTHLY_REPORT", client.Popups[0].Title);
@@ -227,6 +226,27 @@ public sealed class StrategicWorldGeoscapeScenarioTests
         }
         client.Tick(SessionClock.GeoClock);
         Assert.Equal([CampaignSaveKind.Autosave], saves);
+    }
+
+    [Fact]
+    public void TheMonthlyReportsSaveIsMadeBeforeTheDailyOneOfTheSameTick()
+    {
+        // The daily save is a popup queued behind the report, whose OK pushes its own save.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], "defeatScore: -100000\n");
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Two saves") with { Time = new(1, 31, 1, 1999, 23, 59, 55), DaysPassed = 30 },
+            content, new SplitMix64RandomSource(5), userOptions: Core.Options.UserOptions.Defaults.With("oxceGeoAutosaveFrequency", "1"));
+        List<CampaignSaveRequested> saves = [];
+        var client = Client(content, CampaignUiSession.ForCampaign(campaign, campaign, campaign), save: static () => { },
+            load: static () => throw new InvalidOperationException("No load in this test."), saveRequested: saves.Add);
+        for (var frame = 0; frame < 20 && client.Popups.Count == 0; frame++) client.Tick(SessionClock.GeoClock);
+        while (client.Popups.Count != 0) client.Choose(0);
+        Assert.Empty(saves);
+        client.Tick(TimeSpan.Zero);
+        Assert.Equal([new CampaignSaveRequested(CampaignSaveKind.Autosave)], saves);
+        client.Tick(TimeSpan.Zero);
+        Assert.Equal([new CampaignSaveRequested(CampaignSaveKind.Autosave), new CampaignSaveRequested(CampaignSaveKind.Autosave, Day: 31)], saves);
+        client.Tick(TimeSpan.Zero);
+        Assert.Equal(2, saves.Count);
     }
 
     private static void Key(GeoscapeClient client, uint key) =>

@@ -19,6 +19,7 @@ items:
   - type: CORPSE
     battleType: 11
   - type: SUPPLY
+    ignoreInCraftEquip: false
     costBuy: 199
     costSell: 100
     size: 1

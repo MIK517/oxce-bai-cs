@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Oxce.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Oxce.Core/Oxce.Core.csproj" />
     <ProjectReference Include="../Oxce.Formats/Oxce.Formats.csproj" />
     <ProjectReference Include="../Oxce.Gameplay/Oxce.Gameplay.csproj" />

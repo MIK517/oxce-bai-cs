@@ -30,7 +30,7 @@ public sealed class LayerScreenClient : IIndexedLoopClient
         ArgumentNullException.ThrowIfNull(state);
         Compositor = new ScreenCompositor(context)
         {
-            // The legacy host shows the system pointer: the game cursor would be a second one.
+            // The application's compositor draws the game cursor over the legacy frame: this one would be a second.
             MouseActive = false,
         };
         if (below is not null) Compositor.Push(new LegacyClientState(context, below));
@@ -46,11 +46,8 @@ public sealed class LayerScreenClient : IIndexedLoopClient
     public static ScreenContext CreateContext(RuntimePresentationContent content, RuntimeLanguage language, UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var context = new ScreenContext(content, language ?? throw new ArgumentNullException(nameof(language)))
-        {
-            Keys = KeyBindings.FromOptions(options),
-        };
-        context.Ui.Apply(options);
+        var context = new ScreenContext(content, language ?? throw new ArgumentNullException(nameof(language)));
+        UseOptions(context, language, options);
         var display = new Display(context, new DisplaySettings())
         {
             BaseWidth = ScreenContext.OriginalWidth,
@@ -58,6 +55,16 @@ public sealed class LayerScreenClient : IIndexedLoopClient
         };
         display.ResetDisplay();
         return context;
+    }
+
+    /// <summary>A context of <see cref="CreateContext"/> takes a new language and new options in place, so the screens open in it read them.</summary>
+    public static void UseOptions(ScreenContext context, RuntimeLanguage language, UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(options);
+        context.Language = language ?? throw new ArgumentNullException(nameof(language));
+        context.Keys = KeyBindings.FromOptions(options);
+        context.Ui.Apply(options);
     }
 
     public ScreenContext Context { get; }
@@ -218,11 +225,5 @@ public sealed class LegacyClientState(ScreenContext context, IIndexedLoopClient 
 
     public override IndexedPalette LegacyPalette => Client.Palette;
 
-    public override void DrawLegacy(IndexedSurface frame)
-    {
-        ArgumentNullException.ThrowIfNull(frame);
-        var source = Client.Frame;
-        if (source.Width == frame.Width && source.Height == frame.Height) source.Pixels.CopyTo(frame.Pixels);
-        else frame.Blit(source, 0, 0, transparent: false);
-    }
+    public override void DrawLegacy(IndexedSurface frame) => CopyFrame(Client, frame);
 }

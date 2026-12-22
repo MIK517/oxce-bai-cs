@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Oxce.Core.Random;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
@@ -79,8 +80,14 @@ public static class CampaignFactory
             var type = rules.Crafts.GetExternalId(craft.Rule);
             var allocated = NextId(ids, type);
             return new CampaignState.CraftState(craft.Rule, craft.Id > 0 ? craft.Id : allocated)
-            { Logistics = CraftLogistics.LoadStarting(rules.Crafts[craft.Rule].Value, craft.Template) };
+            { Logistics = WithCraftItems(CraftLogistics.LoadStarting(rules.Crafts[craft.Rule].Value, craft.Template)) };
         }).ToArray();
+        // Mod::newSave loads the base with Craft::load, which removes the items that a craft's inventory does not take.
+        CraftLogisticsState WithCraftItems(CraftLogisticsState state) => state with
+        {
+            Items = new ReadOnlyDictionary<string, int>(state.Items.Where(item => !rules.Items.GetRequiredValue(item.Key).Battle.IgnoreInCraftEquip)
+                .ToDictionary(StringComparer.Ordinal)),
+        };
         var soldiers = new List<CampaignState.SoldierState>();
         foreach (var soldier in template.Soldiers)
         {
@@ -168,8 +175,12 @@ public static class CampaignFactory
             };
         }
         if (template.AssignRandomSoldiers) StartingCrewAssignment.Assign(crafts, soldiers, rules);
+        var (longitude, latitude, baseName) = StartingSite(template);
+        for (var index = 0; index < crafts.Length; index++)
+            crafts[index] = crafts[index] with { Logistics = crafts[index].Logistics with { Longitude = longitude, Latitude = latitude } };
         var startingBase = new CampaignState.BaseState(
-            0, string.Empty, 0, 0, facilities, crafts, soldiers, items, template.Scientists, template.Engineers);
+            0, baseName, longitude, latitude, facilities, crafts, soldiers, items, template.Scientists, template.Engineers)
+        { FakeUnderwater = template.FakeUnderwater };
         var start = rules.Campaign.StartingTime;
         var identity = new CampaignIdentity(
             request.Id,
@@ -199,6 +210,21 @@ public static class CampaignFactory
             [startingBase],
             EmptyScriptValues(content, "GeoscapeGame"))
         { Options = request.Options }.InitializeNew();
+    }
+
+    /// <summary>
+    /// The rules' site and name of the first base. Without a site the player chooses it and the name, so a name alone is dropped
+    /// (the reference starts the world with it first and lets the player replace it, ADR 0054).
+    /// </summary>
+    private static (double Longitude, double Latitude, string Name) StartingSite(RuntimeStartingBaseTemplate template)
+    {
+        if (!double.IsFinite(template.Longitude) || !double.IsFinite(template.Latitude) || Math.Abs(template.Latitude) > Math.PI / 2)
+            throw new InvalidDataException("The starting base's location is no place on the globe.");
+        if (!CampaignState.HasSite(template.Longitude, template.Latitude)) return (0, 0, string.Empty);
+        var longitude = (template.Longitude % Math.Tau + Math.Tau) % Math.Tau;
+        // A whole turn on the equator is a site in the reference, which keeps the longitude as it is; 0, 0 would be none.
+        if (!CampaignState.HasSite(longitude, template.Latitude)) longitude = Math.BitDecrement(Math.Tau);
+        return (longitude, template.Latitude, template.Name);
     }
 
     private static int NextId(SortedDictionary<string, int> ids, string name)

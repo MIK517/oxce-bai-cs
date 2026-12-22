@@ -37,33 +37,53 @@ internal static class CampaignComposition
     /// written back to <c>language</c>.
     /// </summary>
     public static (CampaignUiAssets Assets, UserOptions Options) LoadAssets(VirtualFileCatalog files, RuntimePresentationContent presentation,
-        UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null)
+        UserOptions options, string systemLocale, IDiagnosticSink? diagnostics = null, LanguageWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var assets = CampaignUiAssets.Load(files, presentation, options, systemLocale, diagnostics);
+        var assets = CampaignUiAssets.Load(files, presentation, options, systemLocale, diagnostics, warnings);
         return (assets, options.With("language", assets.Language.Id));
     }
 
-    /// <summary>The geoscape client's setup from the loaded content, its UI assets and the user options; persistence is the caller's.</summary>
-    /// <param name="warn">Told once of each key option whose key this port cannot bind (ADR 0051).</param>
-    public static GeoscapeClientSetup CreateSetup(CampaignUiSession session, RuntimeContent content, GeoscapeAssets geoscape,
-        CampaignUiAssets assets, UserOptions options, string versionDisplay, Action<string> warn)
+    /// <summary>The language's warnings for the log; the port's own keys have their English in <see cref="PortStrings"/> and are no fault of a language.</summary>
+    public static LanguageWarnings CreateLanguageWarnings(IDiagnosticSink log) => new(log, PortStrings.English.ContainsKey);
+
+    /// <summary>The geoscape client's setup over the loaded content; persistence is the caller's.</summary>
+    public static GeoscapeClientSetup CreateSetup(CampaignUiSession session, GameContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        ArgumentNullException.ThrowIfNull(assets);
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(warn);
-        // ADR 0049's transition: the battle's briefing, next turn and message windows are the layer's, over its 640x400 screens.
-        var layer = LayerScreenClient.CreateContext(content.Presentation, assets.Language, options);
-        foreach (var untranslated in layer.Keys.Untranslated) warn(KeyBindings.Warning(untranslated));
-        return new(session, content.RuntimeRules, geoscape, assets.Font, assets.Localize)
+        var (presentation, assets) = (content.Content.Presentation, content.Assets);
+        return WithOptions(new(session, content.Content.RuntimeRules, content.Geoscape, assets.Font, assets.Localize)
         {
-            Layer = layer,
+            // ADR 0049's transition: the battle's briefing, next turn and message windows are the layer's, over its 640x400 screens.
+            Layer = LayerScreenClient.CreateContext(presentation, assets.Language, content.Options),
+            VersionDisplay = content.VersionDisplay,
+            CurrencySymbol = presentation.Constants.CurrencySymbol,
+        }, content);
+    }
+
+    /// <summary>
+    /// The set-options action's end for the local player (ADR 0054, "The legacy clients get the new options and language"): the geoscape's and its battle's
+    /// client take the strings and the options of <paramref name="content"/>, and their layer's context its language, keys and interface options.
+    /// </summary>
+    public static void UseOptions(GeoscapeClient client, GameContent content)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(content);
+        if (client.Setup.Layer is { } layer) LayerScreenClient.UseOptions(layer, content.Assets.Language, content.Options);
+        client.UseOptions(WithOptions(client.Setup, content));
+    }
+
+    // What of the setup the options and the language decide.
+    private static GeoscapeClientSetup WithOptions(GeoscapeClientSetup setup, GameContent content)
+    {
+        var options = content.Options;
+        return setup with
+        {
+            Localize = content.Assets.Localize,
             SkipNextTurnScreen = options.GetBool("skipNextTurnScreen"),
             HideUnseenPanics = options.GetBool("noAlienPanicMessages"),
+            ShowEtaMode = options.GetInt("oxceShowETAMode"),
             HiddenMovementBackgroundChangeFrequency = options.GetInt("oxceHiddenMovementBackgroundChangeFrequency"),
-            VersionDisplay = versionDisplay,
-            CurrencySymbol = content.Presentation.Constants.CurrencySymbol,
         };
     }
 }

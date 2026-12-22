@@ -101,6 +101,8 @@ OVERRIDES = {
     'A new {name} identity {id} is already held by another UFO.': 'input',
     'A new {marker} identity {id} is already held by another target.': 'input',
     'A new campaign requires at least one geographic country.': 'input',
+    "The starting base's location is no place on the globe.": 'input',
+    "The save's header has a turn and no mission.": 'input',
     'Unsupported stock kind.': 'invariant',
     # Restore-only checks of a loaded battle save, wrapped as "Battle save is corrupted: ..." (Phase 7 branch 2 audit).
     'Battle item ID {highest} leaves no ID for the next item.': 'input',
@@ -322,6 +324,8 @@ NOT_REASONS = {
     "{what} '{name}' is not a {owner} tag of the mods; it is left out.",  # a skipped battle save tag; the load goes on
     'Unit {owner} owns more than {SpecialWeaponSlots} special built-in items; item {item.Id} ({item.ItemType}) keeps its owner but takes no slot.',  # a restore note
     'No save was written on this exit.',  # a line of the host's crash report (audit UI7)
+    # A rule the save names and the active mods do not have: logged, left out, and the load goes on (Phase 8 branch 2 S7).
+    'Failed to load {kind} {id}: the active mods do not have it.',
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit

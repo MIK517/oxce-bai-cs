@@ -175,7 +175,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 campaign.Content.RuntimeRules.Countries.GetExternalId(country.Rule))),
             RegionIds = CampaignSnapshot.ReadOnly(campaign.RegionStates.Select(region =>
                 campaign.Content.RuntimeRules.Regions.GetExternalId(region.Rule))),
-            Bases = CampaignSnapshot.ReadOnly(campaign.BaseStates.Where(static owner => owner.IsPlaced)
+            Bases = CampaignSnapshot.ReadOnly(campaign.BaseStates.Where(static owner => owner.IsPlaced || owner.IsLocated)
                 .Select(owner => new CampaignWorldBase(owner.Id, owner.Name, owner.Longitude, owner.Latitude)
                 {
                     RadarRange = BaseRadarRange(owner),
@@ -474,9 +474,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             if (mission.Id <= 0) throw new InvalidDataException("Alien mission IDs must be positive.");
             if (mission.NextWave < 0 || mission.NextUfoCounter < 0 || mission.SpawnCountdown < 0 || mission.LiveUfos < 0)
                 throw new InvalidDataException("Alien mission counters cannot be negative.");
-            var rule = rules.AlienMissions.GetRequiredValue(mission.RuleId);
-            if (mission.NextWave > rule.Waves.Count)
-                throw new InvalidDataException($"Alien mission '{mission.RuleId}' has no wave {mission.NextWave}.");
+            // A wave past the rule's (a mod with fewer waves now) is no error: AlienMission::think sends nothing more.
             // AlienMission::load throws when the referenced alien base is missing.
             if (mission.AlienBase is { } alienBase && !_alienBases.Any(
                     candidate => candidate.Id == alienBase.Id && MarkerName(candidate.DeploymentId) == alienBase.TypeId))

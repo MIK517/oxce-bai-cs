@@ -79,7 +79,7 @@ internal sealed class ScreenHarness
     /// <paramref name="clock"/> (0 without one); <paramref name="language"/> gives the plural rules.
     /// </summary>
     internal static ScreenContext BattleLayer(IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null,
-        RuntimePresentationContent? content = null, string language = RuntimeLanguage.DefaultLanguage)
+        RuntimePresentationContent? content = null, string language = RuntimeLanguage.DefaultLanguage, UserOptions? options = null)
     {
         var extra = new Dictionary<string, IReadOnlyDictionary<string, string>>
         {
@@ -87,7 +87,7 @@ internal sealed class ScreenHarness
                 .GroupBy(static pair => pair.Key).ToDictionary(static group => group.Key, static group => group.Last().Value),
         };
         var context = LayerScreenClient.CreateContext(content ?? PublicContent,
-            RuntimeLanguage.Load(language, UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => true, extra), UserOptions.Defaults);
+            RuntimeLanguage.Load(language, UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => true, extra), options ?? UserOptions.Defaults);
         context.Clock = clock ?? (static () => 0);
         return context;
     }
@@ -186,9 +186,9 @@ internal sealed class ScreenHarness
     {
         ArgumentNullException.ThrowIfNull(events);
         var request = App.BeginCycle(Compositor.Initialized ? null : ToWindow(Pointer.X, Pointer.Y));
-        foreach (var input in events) App.HandleInput(input);
-        App.FlushInput();
-        if (App.RunningState != ScreenRunningState.Paused) Compositor.Think();
+        foreach (var input in events) request |= App.HandleInput(input);
+        request |= App.FlushInput();
+        if (App.RunningState != ScreenRunningState.Paused) request |= App.Think();
         return request;
     }
 
@@ -218,6 +218,14 @@ internal sealed class ScreenHarness
     internal void Press(int x, int y, byte button = 1) => SendButton(GameInputEventKind.PointerPressed, x, y, button);
 
     internal void Release(int x, int y, byte button = 1) => SendButton(GameInputEventKind.PointerReleased, x, y, button);
+
+    /// <summary>One notch of the wheel at a logical position: up for a positive <paramref name="notches"/>.</summary>
+    internal void Wheel(int x, int y, float notches)
+    {
+        Move(x, y);
+        var (windowX, windowY) = ToWindow(x, y);
+        Cycle(GameInputEvent.PointerWheel(0, 1, windowX, windowY, 0, notches));
+    }
 
     /// <summary>Clicks the middle of a surface.</summary>
     internal void Click(Surface surface, byte button = 1)

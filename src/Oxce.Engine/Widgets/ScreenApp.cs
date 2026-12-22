@@ -1,20 +1,22 @@
 using System.Globalization;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine.Input;
+using Oxce.Engine.Timing;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Engine.Widgets;
 
-/// <summary>What the host does after <see cref="ScreenApp.HandleInput"/>.</summary>
+/// <summary>What the host does after a step of the <see cref="ScreenApp"/>'s cycle.</summary>
 [Flags]
 public enum ScreenHostRequest
 {
     None = 0,
 
-    /// <summary>The window mode changed (Alt+Enter): the host applies <see cref="ScreenApp.WindowMode"/>.</summary>
+    /// <summary>The window mode changed (Alt+Enter, the options): the host applies <see cref="ScreenApp.WindowMode"/>.</summary>
     WindowModeChanged = 1,
 
-    /// <summary>Ctrl+G toggled <c>captureMouse</c>: the host grabs the mouse by <see cref="ScreenApp.MouseCaptured"/>.</summary>
+    /// <summary>Ctrl+G or the options changed <c>captureMouse</c>: the host grabs the mouse by <see cref="ScreenApp.MouseCaptured"/>.</summary>
     MouseCaptureChanged = 2,
 }
 
@@ -32,43 +34,85 @@ public readonly record struct ScreenWindowMode(
     (int X, int Y)? Position,
     bool Centered);
 
+/// <summary>The volumes of <c>Game::setVolume</c>, from 0 to 128.</summary>
+public readonly record struct GameVolumes(int Sound, int Music, int Interface);
+
 /// <summary>
 /// The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with
 /// its clock (Timer.cpp's <c>slowTick</c> on the host's ticks), the live interface options and the language, the
 /// <see cref="Display"/> from the user options and the <see cref="ScreenCompositor"/>. The host polls its events into
 /// <see cref="HandleInput"/> (and <see cref="FlushInput"/> after the poll) between the app's <see cref="BeginCycle"/> and
-/// the compositor's <c>Think</c>, which it skips while <see cref="RunningState"/> is paused, draws the compositor's frame
+/// <see cref="Think"/>, which it skips while <see cref="RunningState"/> is paused, draws the compositor's frame
 /// at <see cref="Placement"/> and maps the mouse by <see cref="ToLogical"/>.
 /// </summary>
 public sealed partial class ScreenApp
 {
+    /// <summary>The step the host session and the 640x400 clients advance by.</summary>
+    public static readonly TimeSpan FixedStep = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+
     /// <summary>SDLK_RETURN, the same in SDL 1.2 and SDL3.</summary>
     public const uint ReturnKey = 0x0000000d;
 
-    private readonly Func<UserOptions, RuntimeLanguage> _loadLanguage;
+    // Absent until the content is loaded.
+    private Func<UserOptions, RuntimeLanguage>? _loadLanguage;
+    private readonly IDiagnosticSink _diagnostics;
 
     // The windowed size (displayWidth and displayHeight), kept while the window is fullscreen: ADR 0051's desktop
     // fullscreen takes the desktop's size for the display without writing it into the options.
     private int _windowedWidth;
     private int _windowedHeight;
+
+    // How long a window may take to get the size asked for, in milliseconds.
+    private const uint SizeWait = 2000;
+
+    // When the host asked for a size the window did not have yet, and the size it had then: the events that bring the new one are not
+    // the player's.
+    private uint? _sizeAsked;
+    private (int Width, int Height) _sizeFound;
+
+    // The wait ended without the size asked for in a window the player cannot resize: a resize can only be that size, later still.
+    private bool _sizeOverdue;
     private uint _timeOfLastFrame;
+    private readonly FixedStepScheduler _scheduler = new(FixedStep, maximumCatchUpSteps: 8);
+    private uint? _timeOfLastThink;
 
     /// <summary>
     /// The app's composition with the language read from the content's files for the system's locale
     /// (CrossPlatform::getLocale; an empty name, the invariant culture's, falls back to <c>en-US</c> as an unknown one does).
+    /// The game gives its own loader, which also logs the strings a language does not have.
     /// </summary>
-    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks)
-        : this(content, options, ticks, o => content.LoadLanguage(o, CultureInfo.CurrentCulture.Name))
+    /// <param name="content">The presentation content.</param>
+    /// <param name="options">The user options.</param>
+    /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
+    /// <param name="diagnostics">Told of each key option without an SDL3 key once, and of a language file that is not UTF-8.</param>
+    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, IDiagnosticSink? diagnostics = null)
+        : this(content, options, ticks, o => content.LoadLanguage(o, CultureInfo.CurrentCulture.Name, diagnostics), diagnostics)
     {
     }
 
     /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
     /// <param name="loadLanguage">Game::loadLanguages for the given options.</param>
-    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, Func<UserOptions, RuntimeLanguage> loadLanguage)
+    /// <param name="diagnostics">Told of each key option without an SDL3 key once.</param>
+    public ScreenApp(RuntimePresentationContent content, UserOptions options, Func<uint> ticks, Func<UserOptions, RuntimeLanguage> loadLanguage, IDiagnosticSink? diagnostics = null)
+        : this(options, ticks, diagnostics, content, loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage)))
+    {
+    }
+
+    /// <summary>The application before its content is loaded (ADR 0054): without rules and without a language, until <see cref="SetContent"/>.</summary>
+    /// <param name="options">The user options.</param>
+    /// <param name="ticks">SDL_GetTicks: milliseconds since start.</param>
+    /// <param name="diagnostics">Told of each key option without an SDL3 key once.</param>
+    public ScreenApp(UserOptions options, Func<uint> ticks, IDiagnosticSink? diagnostics = null)
+        : this(options, ticks, diagnostics, RuntimePresentationContent.Empty, loadLanguage: null)
+    {
+    }
+
+    private ScreenApp(UserOptions options, Func<uint> ticks, IDiagnosticSink? diagnostics, RuntimePresentationContent content, Func<UserOptions, RuntimeLanguage>? loadLanguage)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(options);
-        _loadLanguage = loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage));
+        _loadLanguage = loadLanguage;
+        _diagnostics = diagnostics ?? NullDiagnosticSink.Instance;
         _ticks = ticks ?? throw new ArgumentNullException(nameof(ticks));
         Clock = new SlowTickClock(ticks);
         Context = new ScreenContext(content);
@@ -78,6 +122,7 @@ public sealed partial class ScreenApp
         Display = new Display(Context, DisplaySettings.FromOptions(options));
         Compositor = new ScreenCompositor(Context);
         Context.KeyRepeat = on => _keyRepeat = on;
+        Context.DiscardInput = () => _discardInput = true;
         (_windowedWidth, _windowedHeight) = (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
         ApplyOptions(options);
     }
@@ -107,10 +152,123 @@ public sealed partial class ScreenApp
         Options = options;
         Context.Ui.Apply(options);
         ApplyInputOptions(options);
-        var language = _loadLanguage(options);
-        Context.Language = language;
-        Options = Options.With("language", language.Id);
+        SetVolumes(options);
+        Context.Language = _loadLanguage?.Invoke(options);
+        if (Context.Language is { } language) Options = Options.With("language", language.Id);
     }
+
+    /// <summary>The volumes in force: the options', or while a slider of the audio page moves the draft's.</summary>
+    public GameVolumes Volumes { get; private set; }
+
+    /// <summary><c>Game::setVolume</c>, called with the <see cref="Volumes"/> in force when it is set, then with every change. The audio branch sets it.</summary>
+    public Action<GameVolumes>? VolumesChanged
+    {
+        get;
+        set
+        {
+            field = value;
+            value?.Invoke(Volumes);
+        }
+    }
+
+    /// <summary>Takes the volumes of the options, which need not be the application's yet.</summary>
+    public void SetVolumes(UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var volumes = new GameVolumes(options.GetInt("soundVolume"), options.GetInt("musicVolume"), options.GetInt("uiVolume"));
+        if (volumes == Volumes) return;
+        Volumes = volumes;
+        VolumesChanged?.Invoke(volumes);
+    }
+
+    /// <summary>
+    /// The options screens' OK (<c>OptionsBaseState::btnOkClick</c>): <see cref="ApplyOptions"/>, then the display's settings, the base
+    /// resolution by the scale of the section the player is in and the display reset. The host changes the window when its mode is
+    /// another and takes the mouse capture again.
+    /// </summary>
+    /// <param name="options">The new options.</param>
+    /// <param name="battle">Whether the base resolution is the battlescape's.</param>
+    public void ChangeOptions(UserOptions options, bool battle)
+    {
+        var mode = WindowMode;
+        var (width, height) = (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
+        ApplyOptions(options);
+        var settings = DisplaySettings.FromOptions(options);
+        (_windowedWidth, _windowedHeight) = (settings.DisplayWidth, settings.DisplayHeight);
+        // A fullscreen window has the desktop's size, so the scales that divide the screen divide that one at once (ADR 0054).
+        (int Width, int Height)? desktop = Display.Settings.Fullscreen ? (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight) : DesktopSize?.Invoke();
+        if (settings.Fullscreen && desktop is { } size) settings = settings with { DisplayWidth = size.Width, DisplayHeight = size.Height };
+        Display.Settings = settings;
+        Display.UpdateBattlescapeScale(change: battle);
+        Display.UpdateGeoscapeScale(change: !battle);
+        Display.ResetDisplay();
+        // The window still does not have the size asked for before: the frame goes on fitting the one it has.
+        if (_sizeAsked is not null && !settings.Fullscreen) TakeSize(width, height);
+        if (WindowMode != mode) _request |= ScreenHostRequest.WindowModeChanged;
+        _request |= ScreenHostRequest.MouseCaptureChanged;
+    }
+
+    /// <summary><c>Options::captureMouse</c> changed outside an OK: kept in the options, and the host takes it.</summary>
+    public void CaptureMouse(bool captured)
+    {
+        Options = Options.With("captureMouse", captured ? "true" : "false");
+        _request |= ScreenHostRequest.MouseCaptureChanged;
+    }
+
+    /// <summary>The loaded content, its options and its language become the application's, on the loop's thread (ADR 0054); <see cref="ApplyOptions"/> has the refusals.</summary>
+    public void SetContent(RuntimePresentationContent content, UserOptions options, Func<UserOptions, RuntimeLanguage> loadLanguage)
+    {
+        Context.Content = content ?? throw new ArgumentNullException(nameof(content));
+        _loadLanguage = loadLanguage ?? throw new ArgumentNullException(nameof(loadLanguage));
+        ApplyOptions(options);
+    }
+
+    /// <summary>Before a restart: the rules and the language are gone until the next <see cref="SetContent"/>.</summary>
+    public void DropContent()
+    {
+        Context.Content = RuntimePresentationContent.Empty;
+        Context.Language = null;
+        _loadLanguage = null;
+    }
+
+    /// <summary>
+    /// The application's fixed step (ADR 0054): the open campaign's host session is pumped here, whatever state is on top,
+    /// before the legacy client ticks, so a client sees each step before the next one runs. Absent without a campaign.
+    /// </summary>
+    public Action<TimeSpan>? HostStep { get; set; }
+
+    /// <summary>The fixed steps run so far.</summary>
+    public int Steps { get; private set; }
+
+    /// <summary>
+    /// Game::run's logic step, on every pass of the loop. First the fixed steps the passed time gives, at most eight, the rest
+    /// dropped (the first pass starts the count): each runs <see cref="HostStep"/> and then ticks the top when it is a
+    /// <see cref="LegacyLoopState"/>; <c>Timer::gameSlowSpeed</c> slows them as it does the reference's timers. Then the top
+    /// state thinks.
+    /// </summary>
+    public ScreenHostRequest Think()
+    {
+        var now = _ticks();
+        var passed = unchecked(now - (_timeOfLastThink ?? now));
+        _timeOfLastThink = now;
+        _scheduler.AdvanceBy(TimeSpan.FromTicks(passed * TimeSpan.TicksPerMillisecond / Clock.GameSlowSpeed), interval =>
+        {
+            Steps++;
+            HostStep?.Invoke(interval);
+            (Compositor.Top as LegacyLoopState)?.Tick(interval);
+        });
+        Compositor.Think();
+        return TakeRequest(ScreenHostRequest.None);
+    }
+
+    /// <summary>The window's size now, which the host sets: a resize event of another size is late (<see cref="HandleInput"/>).</summary>
+    public Func<(int Width, int Height)>? WindowSize { get; set; }
+
+    /// <summary>The size a fullscreen window gets on the display the window is on, which the host sets; null when the system does not tell.</summary>
+    public Func<(int Width, int Height)?>? DesktopSize { get; set; }
+
+    /// <summary>The sizes of the fullscreen modes of the display the window is on, the largest first, which the host sets.</summary>
+    public Func<IReadOnlyList<(int Width, int Height)>>? DisplayModes { get; set; }
 
     /// <summary>The window the host opens, or changes to after <see cref="ScreenHostRequest.WindowModeChanged"/>.</summary>
     public ScreenWindowMode WindowMode
@@ -180,11 +338,55 @@ public sealed partial class ScreenApp
     /// display's (resetDisplay's <c>Options::displayWidth = getWidth()</c>); the states are not resized. A windowed size
     /// is written back to <c>displayWidth</c>/<c>displayHeight</c>; a fullscreen one is not (ADR 0051's desktop fullscreen).
     /// </summary>
-    public void WindowSized(int width, int height)
+    /// <param name="width">The window's width.</param>
+    /// <param name="height">The window's height.</param>
+    /// <param name="settled">
+    /// Whether the system has finished the change the host asked for. If not, the window's size may still be the old one: the frame is drawn
+    /// by it, but the size asked for stays in the options, and the resize events that follow are the change's and not the player's. After two
+    /// seconds the window's size counts, whatever it is (<see cref="FlushInput"/>).
+    /// </param>
+    public void WindowSized(int width, int height, bool settled = true)
+    {
+        TakeSize(width, height);
+        (_sizeAsked, _sizeOverdue) = (null, false);
+        if (Display.Settings.Fullscreen) return;
+        if (settled || (width, height) == (_windowedWidth, _windowedHeight)) KeepWindowedSize();
+        else (_sizeAsked, _sizeFound) = (_ticks(), (width, height));
+    }
+
+    private void TakeSize(int width, int height)
     {
         Display.Settings = Display.Settings with { DisplayWidth = width, DisplayHeight = height };
         Display.ResetDisplay();
-        if (!Display.Settings.Fullscreen) KeepWindowedSize();
+    }
+
+    // A resize event while the size the host asked for is still to come, or overdue. The wait ends with that size or with EndSizeWait.
+    private bool TakeAskedSize(int width, int height)
+    {
+        if (_sizeAsked is null && !_sizeOverdue) return false;
+        TakeSize(width, height);
+        if (_sizeOverdue) KeepWindowedSize();
+        else if ((width, height) == (_windowedWidth, _windowedHeight)) _sizeAsked = null;
+        return true;
+    }
+
+    // After the poll, so that an event which was already waiting counts first. The system may refuse a size or give another one, without an
+    // event: then the window's size is kept, as resetDisplay does. One that changed during the wait to a size nobody asked for is the
+    // player's, where the player can resize the window.
+    private void EndSizeWait()
+    {
+        if (_sizeAsked is not { } asked || unchecked(_ticks() - asked) <= SizeWait) return;
+        var size = WindowSize?.Invoke() ?? (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight);
+        var wanted = (_windowedWidth, _windowedHeight);
+        if (Display.Settings.AllowResize && size != wanted && size != _sizeFound)
+        {
+            _sizeAsked = null;
+            Display.Resize(size.Width, size.Height, Compositor.States);
+            KeepWindowedSize();
+            return;
+        }
+        WindowSized(size.Width, size.Height);
+        _sizeOverdue = !Display.Settings.AllowResize && size != wanted;
     }
 
     private void KeepWindowedSize()

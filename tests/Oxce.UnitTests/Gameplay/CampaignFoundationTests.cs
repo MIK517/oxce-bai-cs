@@ -1,5 +1,7 @@
+using Oxce.Core.Options;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.TestSupport;
@@ -38,6 +40,49 @@ public sealed class CampaignFoundationTests
         snapshot.Time.Advance(out var expectedBoundary);
         Assert.Equal(monthly ? CampaignTimeTrigger.OneMonth : CampaignTimeTrigger.OneDay, expectedBoundary);
         Assert.Equal(monthly ? 1 : 2, advanced.Triggers.Count);
+    }
+
+    [Theory]
+    // GeoscapeState::time1Day reads the new day: the 10th and the 20th, or the days passed; other frequencies save never.
+    [InlineData("0", 9, 30, true)]
+    [InlineData("0", 19, 30, true)]
+    [InlineData("0", 10, 30, false)]
+    [InlineData("1", 5, 30, true)]
+    [InlineData("10", 5, 29, true)]
+    [InlineData("10", 9, 30, false)]
+    [InlineData("11", 9, 32, false)]
+    [InlineData("-1", 9, 32, false)]
+    [InlineData(null, 9, 32, false)]
+    public void TheDailySaveIsAskedForOnItsDays(string? frequency, int day, int daysPassed, bool due)
+    {
+        var content = LoadFixture();
+        foreach (var (ironman, autosave) in new[] { (false, true), (false, false), (true, false) })
+        {
+            var snapshot = Create(content).Capture();
+            snapshot = snapshot with
+            {
+                Time = new CampaignTime(1, day, 3, 1999, 23, 59, 55),
+                DaysPassed = daysPassed,
+                Identity = snapshot.Identity with { Ironman = ironman },
+                Options = snapshot.Options with { Autosave = autosave },
+            };
+            var options = frequency is null ? null : UserOptions.Defaults.With("oxceGeoAutosaveFrequency", frequency);
+            var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(0), userOptions: options);
+            var requests = campaign.Execute(new AdvanceCampaignTime(2)).Events.OfType<CampaignSaveRequested>().ToArray();
+            CampaignSaveRequested? expected = ironman ? new(CampaignSaveKind.Ironman) : autosave ? new(CampaignSaveKind.Autosave, Day: daysPassed + 1) : null;
+            Assert.Equal(due && expected is not null ? [expected] : [], requests);
+        }
+    }
+
+    [Fact]
+    public void ARenamedCampaignKeepsTheRestOfItsIdentity()
+    {
+        var campaign = Create(LoadFixture());
+        var identity = campaign.Identity;
+        campaign.Rename("");
+        Assert.Equal(identity with { Name = "" }, campaign.Identity);
+        Assert.Equal("", campaign.Capture().Identity.Name);
+        Assert.Throws<ArgumentNullException>(() => campaign.Rename(null!));
     }
 
     [Fact]
@@ -89,7 +134,7 @@ public sealed class CampaignFoundationTests
         var facility = Assert.Single(Assert.Single(snapshot.Bases).Facilities);
         var invalidBase = Assert.Single(snapshot.Bases) with
         {
-            Facilities = Array.AsReadOnly(new[] { facility, facility }),
+            Facilities = Array.AsReadOnly(new[] { facility with { X = 6 } }),
         };
         var invalid = snapshot with { Bases = Array.AsReadOnly(new[] { invalidBase }) };
 

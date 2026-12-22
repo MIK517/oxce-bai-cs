@@ -35,6 +35,16 @@ public sealed class PresentationRuleCatalog
     public PresentationSpecialRules Special { get; }
     public ContentLoadCapabilities Capabilities { get; }
 
+    /// <summary>No rules at all.</summary>
+    internal static PresentationRuleCatalog Empty() => new(
+        new(RequiredSection("interfaces"), []),
+        new(RequiredSection("musics"), []),
+        new(RequiredSection("soundDefs"), []),
+        new(RequiredSection("soundDefs"), []),
+        new(RequiredSection("customPalettes"), []),
+        new(RequiredSection("cutscenes"), []),
+        new PresentationSpecialRules(new Dictionary<string, SortedDictionary<string, string>>(), new Dictionary<string, List<ExtraSpriteDeclaration>>(), []));
+
     public static PresentationRuleCatalog Load(
         ModLoadPlan plan,
         IDiagnosticSink? diagnostics = null,

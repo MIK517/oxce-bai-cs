@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Oxce.Engine;
 using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.Rendering;
@@ -10,14 +12,20 @@ namespace Oxce.Platform.Sdl;
 /// changed by <see cref="ScreenApp.WindowMode"/> with the high-pixel-density flag, SDL3's text input on (SDL 1.2's
 /// <c>SDL_EnableUNICODE</c>), the system cursor hidden for the game's and the mouse grabbed by
 /// <see cref="ScreenApp.MouseCaptured"/>; each cycle begins the app's (with the mouse position for its refresh), hands
-/// the events to the app (and to <see cref="Input"/> with the pointer in logical coordinates), thinks and draws unless
-/// paused, and waits 1 ms, or 100 ms while slowed or paused; the frame goes into a texture of its size, recreated when the size changes (the
-/// base resolution or the 640x400 legacy frame), drawn at <see cref="ScreenApp.Placement"/> instead of SDL's letterbox.
+/// the events to the app, thinks and draws unless paused, and waits 1 ms, or 100 ms while slowed or paused; the frame goes into a
+/// texture of its size, recreated when the size changes (the base resolution or the 640x400 legacy frame), drawn at
+/// <see cref="ScreenApp.Placement"/> instead of SDL's letterbox.
 /// </summary>
-public sealed class SdlScreenHost
+public sealed class SdlScreenHost : IGameHost
 {
     private readonly ScreenApp _app;
     private readonly SdlWindowOptions _options;
+    private int _presented;
+    private int _undrawn;
+    private TimeSpan _presentation;
+    private TimeSpan _longestPresentation;
+    private TimeSpan _upload;
+    private TimeSpan _longestUpload;
 
     public SdlScreenHost(ScreenApp app, SdlWindowOptions options)
     {
@@ -31,17 +39,21 @@ public sealed class SdlScreenHost
     /// <summary>SDL_GetTicks, for <see cref="ScreenApp"/>'s clock; valid once the host has initialised SDL's video.</summary>
     public static uint Ticks() => unchecked((uint)SdlNative.SDL_GetTicks());
 
-    /// <summary>Each event the host polled, its pointer position already in the screens' logical coordinates.</summary>
-    public Action<GameInputEvent>? Input { get; init; }
-
-    /// <summary>Whether the game asked to quit (Game::quit).</summary>
+    /// <summary>Whether the game asked to quit (Game::quit), read at the start of each cycle.</summary>
     public Func<bool>? ExitRequested { get; init; }
 
-    public int PresentedFrames { get; private set; }
+    /// <summary>Called once the window is open and its size is the display's, before the first cycle: a state that takes a base resolution is opened here.</summary>
+    public Action? WindowOpened { get; init; }
+
+    /// <summary>What the last <see cref="Run"/> did; null before one ended by itself.</summary>
+    public SdlRunDiagnostics? LastRunDiagnostics { get; private set; }
 
     public int Run(CancellationToken cancellationToken = default)
     {
-        PresentedFrames = 0;
+        LastRunDiagnostics = null;
+        (_presented, _undrawn) = (0, 0);
+        _presentation = _longestPresentation = _upload = _longestUpload = TimeSpan.Zero;
+        var steps = _app.Steps;
         if (cancellationToken.IsCancellationRequested) return 0;
         if (!SdlNative.SDL_InitSubSystem(SdlNative.InitVideo)) throw Error("SDL_InitSubSystem(SDL_INIT_VIDEO)");
         try
@@ -50,6 +62,14 @@ public sealed class SdlScreenHost
             var handle = SdlNative.SDL_CreateWindow(_options.Title, mode.Width, mode.Height, WindowFlags(mode));
             if (handle == IntPtr.Zero) throw Error("SDL_CreateWindow");
             using var window = new SdlWindowHandle(handle);
+            SetIcon(window);
+            // SDL knows the window's size before it queues the event of a change, so an event of another size is an old one.
+            _app.WindowSize = () => WindowSize(window);
+            _app.DesktopSize = () => DesktopSize(window);
+            _app.DisplayModes = () => DisplayModes(window);
+            // CrossPlatform::flashWindow does nothing outside Windows; a system that cannot flash is no fault.
+            _app.Context.FlashWindow = OperatingSystem.IsWindows() ? () => SdlNative.SDL_FlashWindow(handle, SdlNative.FlashBriefly) : null;
+            _app.Context.WarpMouse = (x, y) => SdlNative.SDL_WarpMouseInWindow(handle, x, y);
             Apply(window, CreationSteps(mode), mode);
             SyncWindowSize(window);
             Require(SdlNative.SDL_StartTextInput(handle), "SDL_StartTextInput");
@@ -59,10 +79,15 @@ public sealed class SdlScreenHost
             var rendererHandle = SdlNative.SDL_CreateRenderer(handle, IntPtr.Zero);
             if (rendererHandle == IntPtr.Zero) throw Error("SDL_CreateRenderer");
             using var renderer = new SdlRendererHandle(rendererHandle);
+            var driver = SdlRuntimeInfo.CurrentVideoDriver ?? "unknown";
+            var rendererName = SdlRuntimeInfo.GetRendererName(rendererHandle) ?? "unknown";
             var texture = new FrameTexture();
             try
             {
+                WindowOpened?.Invoke();
                 RunLoop(window, renderer, texture, cancellationToken);
+                LastRunDiagnostics = new SdlRunDiagnostics(SdlRuntimeInfo.Version, driver, rendererName, _app.Steps - steps, _presented, _undrawn,
+                    _presentation, _longestPresentation, _upload, _longestUpload);
             }
             finally
             {
@@ -73,9 +98,59 @@ public sealed class SdlScreenHost
         }
         finally
         {
+            _app.WindowSize = null;
+            _app.DesktopSize = null;
+            _app.DisplayModes = null;
+            _app.Context.FlashWindow = null;
+            _app.Context.WarpMouse = null;
             SdlNative.SDL_QuitSubSystem(SdlNative.InitVideo);
         }
     }
+
+    // CrossPlatform::setWindowIcon: an icon that is missing or no PNG leaves the system's.
+    private unsafe void SetIcon(SdlWindowHandle window)
+    {
+        if (_options.Icon.IsEmpty) return;
+        fixed (byte* data = _options.Icon.Span)
+        {
+            var source = SdlNative.SDL_IOFromConstMem((IntPtr)data, (nuint)_options.Icon.Length);
+            if (source == IntPtr.Zero) return;
+            var surface = SdlNative.SDL_LoadPNG_IO(source, closeSource: true);
+            if (surface == IntPtr.Zero) return;
+            SdlNative.SDL_SetWindowIcon(window.DangerousGetHandle(), surface);
+            SdlNative.SDL_DestroySurface(surface);
+        }
+    }
+
+    private static (int Width, int Height) WindowSize(SdlWindowHandle window)
+    {
+        Require(SdlNative.SDL_GetWindowSize(window.DangerousGetHandle(), out var width, out var height), "SDL_GetWindowSize");
+        return (width, height);
+    }
+
+    // The desktop's mode of the window's display; null when SDL does not know it.
+    private static unsafe (int Width, int Height)? DesktopSize(SdlWindowHandle window)
+    {
+        var mode = (SdlDisplayMode*)SdlNative.SDL_GetDesktopDisplayMode(SdlNative.SDL_GetDisplayForWindow(window.DangerousGetHandle()));
+        return mode is null ? null : (mode->W, mode->H);
+    }
+
+    private static unsafe List<(int Width, int Height)> DisplayModes(SdlWindowHandle window)
+    {
+        var sizes = new List<(int Width, int Height)>();
+        var list = SdlNative.SDL_GetFullscreenDisplayModes(SdlNative.SDL_GetDisplayForWindow(window.DangerousGetHandle()), out var count);
+        if (list == IntPtr.Zero) return sizes;
+        for (var index = 0; index < count; index++)
+        {
+            var mode = ((SdlDisplayMode**)list)[index];
+            sizes.Add((mode->W, mode->H));
+        }
+        SdlNative.SDL_free(list);
+        return EachSizeOnce(sizes);
+    }
+
+    /// <summary>SDL_ListModes' sizes: SDL3 has the modes from the largest too, but once for each pixel format and refresh rate.</summary>
+    internal static List<(int Width, int Height)> EachSizeOnce(IEnumerable<(int Width, int Height)> modes) => [.. modes.Distinct()];
 
     /// <summary>Screen::makeVideoFlags in SDL3: high pixel density always, fullscreen, borderless and resizable by the mode.</summary>
     internal static ulong WindowFlags(ScreenWindowMode mode) =>
@@ -99,17 +174,6 @@ public sealed class SdlScreenHost
     /// <summary>Whether the texture is made again: none yet, or the frame's size changed (the base resolution or the legacy frame).</summary>
     internal static bool NeedsTexture(bool exists, int width, int height, int frameWidth, int frameHeight) =>
         !exists || width != frameWidth || height != frameHeight;
-
-    /// <summary>A pointer event with its position in the screens' logical coordinates.</summary>
-    internal static GameInputEvent ToLogical(ScreenApp app, in GameInputEvent input)
-    {
-        if (input.Kind is not (GameInputEventKind.PointerMoved or GameInputEventKind.PointerPressed or GameInputEventKind.PointerReleased))
-        {
-            return input;
-        }
-        var (x, y) = app.ToLogical((int)input.X, (int)input.Y);
-        return input with { X = (float)x, Y = (float)y };
-    }
 
     /// <summary>A call the host makes on its window to give it a mode.</summary>
     internal enum WindowStep
@@ -192,10 +256,11 @@ public sealed class SdlScreenHost
     // resetDisplay's Options::displayWidth = getWidth(): the window's actual size becomes the display's.
     private void SyncWindowSize(SdlWindowHandle window)
     {
-        // A timeout (false) is tolerated: the size read is then the latest known, and a later resize event corrects it.
-        SdlNative.SDL_SyncWindow(window.DangerousGetHandle());
-        Require(SdlNative.SDL_GetWindowSize(window.DangerousGetHandle(), out var width, out var height), "SDL_GetWindowSize");
-        _app.WindowSized(width, height);
+        // A timeout (false) is passed on: ScreenApp.WindowSized keeps the size asked for, takes the resize events until it comes as the
+        // change's, and after two seconds counts the window's real size with or without an event (ScreenApp.EndSizeWait).
+        var settled = SdlNative.SDL_SyncWindow(window.DangerousGetHandle());
+        var (width, height) = WindowSize(window);
+        _app.WindowSized(width, height, settled);
     }
 
     private void RunLoop(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, CancellationToken cancellationToken)
@@ -214,8 +279,9 @@ public sealed class SdlScreenHost
             if (PollEvents(window)) break;
             if (_app.RunningState != ScreenRunningState.Paused)
             {
-                _app.Compositor.Think();
+                Apply(window, _app.Think());
                 if (_app.Compositor.Initialized && _app.FrameDue(Ticks())) Present(window, renderer, texture, _app.Compositor.Draw());
+                else _undrawn++;
             }
             if (_options.MaximumRunTime is { } limit && SdlNative.SDL_GetTicks() - started >= (ulong)limit.TotalMilliseconds) break;
             SdlNative.SDL_Delay(_app.RunningState == ScreenRunningState.Running ? 1u : 100u);
@@ -238,10 +304,9 @@ public sealed class SdlScreenHost
             }
             if (EndsGame(input, DesktopQuitShortcut.CurrentPlatform)) return true;
             Apply(window, _app.HandleInput(input));
-            Input?.Invoke(ToLogical(_app, input));
             source = default;
         }
-        _app.FlushInput();
+        Apply(window, _app.FlushInput());
         return false;
     }
 
@@ -266,18 +331,25 @@ public sealed class SdlScreenHost
 
     private void Present(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, IndexedSurface frame)
     {
+        var started = Stopwatch.GetTimestamp();
         var rendererHandle = renderer.DangerousGetHandle();
         texture.Ensure(rendererHandle, frame.Width, frame.Height);
         IndexedFrameConverter.ConvertToRgba32(frame, _app.Compositor.Palette, texture.Rgba);
         Require(SdlNative.SDL_UpdateTexture(texture.Handle, IntPtr.Zero, texture.Address,
             checked(frame.Width * IndexedFrameConverter.RgbaBytesPerPixel)), "SDL_UpdateTexture");
-        Require(SdlNative.SDL_GetWindowSize(window.DangerousGetHandle(), out var windowWidth, out var windowHeight), "SDL_GetWindowSize");
+        var uploaded = Stopwatch.GetElapsedTime(started);
+        _upload += uploaded;
+        if (uploaded > _longestUpload) _longestUpload = uploaded;
+        var (windowWidth, windowHeight) = WindowSize(window);
         Require(SdlNative.SDL_GetRenderOutputSize(rendererHandle, out var outputWidth, out var outputHeight), "SDL_GetRenderOutputSize");
         var destination = ToPixels(_app.Placement, windowWidth, windowHeight, outputWidth, outputHeight);
         Require(SdlNative.SDL_RenderClear(rendererHandle), "SDL_RenderClear");
         Require(SdlNative.SDL_RenderTexture(rendererHandle, texture.Handle, IntPtr.Zero, in destination), "SDL_RenderTexture");
         Require(SdlNative.SDL_RenderPresent(rendererHandle), "SDL_RenderPresent");
-        PresentedFrames++;
+        _presented++;
+        var elapsed = Stopwatch.GetElapsedTime(started);
+        _presentation += elapsed;
+        if (elapsed > _longestPresentation) _longestPresentation = elapsed;
     }
 
     private static void Require(bool success, string operation)

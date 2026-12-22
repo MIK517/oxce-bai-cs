@@ -24,10 +24,11 @@ override later names, and the owning mod overrides all external layers. A missin
 unusable required resource removes the master and its dependent chain.
 
 Persisted activation reconciliation removes missing entries, moves masters before
-add-ons, adds newly discovered mods disabled, honors a still-available preferred master,
-repairs multiple enabled masters, and selects `xcom1`, then `xcom2`, then the first
-available master when automatic selection is required. The resulting state feeds the
-load planner directly.
+add-ons, adds newly discovered mods disabled and leaves exactly one master active. Phase 8
+branch 2 S1 brought its rules to the reference's `Options::refreshMods`: a preferred master
+counts only when the list names it, and of the listed, inactive masters the last of `xcom1`
+and `xcom2` is chosen ([ADR 0054](decisions/0054-menus-saves-and-options.md)). The resulting
+state feeds the load planner directly.
 
 The planner now requires a composition-provided `ModEngineIdentity` and enforces
 `requiredExtendedEngine` plus the reference four-component

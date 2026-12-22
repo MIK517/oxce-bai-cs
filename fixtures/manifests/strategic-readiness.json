@@ -14,7 +14,7 @@
     }
   },
   "inputs": [
-    { "path": "fixtures/public/mods/strategic-logistics/logistics/Ruleset/logistics.rul", "size": 3352, "sha256": "d6dbc40250e4ea8e9b8c3857bde10ff5d160a061967a91137aad6b55a14b9397" },
+    { "path": "fixtures/public/mods/strategic-logistics/logistics/Ruleset/logistics.rul", "size": 3382, "sha256": "b1ab6fcf4edb02ef3be03789307531303afbd34dc5432bbb05ae822e1aab6288" },
     { "path": "fixtures/public/mods/strategic-logistics/logistics/SoldierName/test.nam", "size": 140, "sha256": "327bf8baba548f2c71ac30b6c01f768b424c2c31681a89f64d850c60a76b4e2a" },
     { "path": "fixtures/public/mods/strategic-logistics/logistics/metadata.yml", "size": 93, "sha256": "96541ca5d20767174f5c1dea04d5e42a6cb9f5d8a3ba9b4344def2e37026f478" },
     { "path": "fixtures/public/savegames/strategic-bases.rul", "size": 4555, "sha256": "b87775be3de93afa0500894c281c7cfdf33dbb48bf5a44889dcc581149266640" },

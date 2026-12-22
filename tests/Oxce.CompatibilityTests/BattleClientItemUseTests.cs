@@ -148,9 +148,9 @@ public sealed class BattleClientItemUseTests
         // The aim stays after a psi attack, as after a shot; the psi line of the hand's amp aims too, and its click sends its kind.
         Assert.Equal((special.Id, BattleAimKind.Panic), model.Aiming);
         sent.Clear();
-        // The first press ends the replay and is dropped, the second one cancels the aim.
+        // The first press ends the replay and is dropped; the right click then cancels the aim (Escape is the options key).
         Press(context, '\u001b');
-        Press(context, '\u001b');
+        context.Screens.HandleInput(BattleClientMovementTests.ClickTile(screen, alien.X, alien.Y, button: 3));
         Assert.Null(model.Aiming);
         Assert.Equal("", screen.Message);
         Pick(context, model, BattleAimKind.MindControl);
@@ -564,21 +564,23 @@ public sealed class BattleClientItemUseTests
         // cancelCurrentAction ends targeting: the host's kept aim of a skill chosen during another aim ends with the client's, and its turn-only click is no longer taken.
         var (arena, gun) = BattleSkillTests.Open(Aim + Hit, distance: 1);
         var sent = new List<ICampaignCommand>();
-        var (context, _, model) = ClientOf(arena, sent);
+        var (context, screen, model) = ClientOf(arena, sent);
         Press(context, BattlescapeClient.SkillsKey);
         Press(context, '1');
         Press(context, BattlescapeClient.SkillsKey);
         Press(context, '2');
         Assert.Equal(new BattleSkillAim("SKILL_HIT", BattleAimKind.Hit, gun.Id, true, false), arena.Soldier.SkillAim);
         sent.Clear();
-        Press(context, '\u001b');
+        var cancel = BattleClientMovementTests.ClickTile(screen, arena.Alien.Position!.Value.X, arena.Alien.Position.Value.Y, button: 3);
+        context.Screens.HandleInput(cancel);
         Assert.Null(model.Aiming);
         Assert.Equal(new CancelAction(arena.Soldier.Id), Of(sent).Single());
         Assert.Null(arena.Soldier.SkillAim);
         // A weapon's own aim is the client's alone: its cancel sends nothing.
         Pick(context, model, BattleAimKind.AimedShot);
         sent.Clear();
-        Press(context, '\u001b');
+        context.Screens.HandleInput(cancel);
+        Assert.Null(model.Aiming);
         Assert.Empty(Of(sent));
     }
 

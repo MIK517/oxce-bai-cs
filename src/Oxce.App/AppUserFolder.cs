@@ -4,7 +4,7 @@ using Oxce.Formats.Yaml;
 /// <summary>The app's user folder (ADR 0046): the resolver over the real file system and environment, chosen once at launch.</summary>
 internal static class AppUserFolder
 {
-    /// <summary>Resolves the folder of <c>options.cfg</c> and the saves; <paramref name="forced"/> is the <c>--user-folder=</c> argument.</summary>
+    /// <summary>Resolves the folder of <c>options.cfg</c> and the saves; <paramref name="forced"/> is the <c>-user</c> or <c>--user-folder=</c> argument, empty for none.</summary>
     public static UserFolderChoice? Resolve(string? forced)
     {
         var platform = OperatingSystem.IsWindows() ? UserFolderPlatform.Windows
@@ -22,7 +22,7 @@ internal static class AppUserFolder
         try
         {
             var environment = UserFolderEnvironment.For(platform, AppContext.BaseDirectory, Variable);
-            var choice = UserFolderResolver.Resolve(environment, new PhysicalUserFolderFileSystem(), forced is null ? null : Path.GetFullPath(forced));
+            var choice = UserFolderResolver.Resolve(environment, new PhysicalUserFolderFileSystem(), string.IsNullOrEmpty(forced) ? null : Path.GetFullPath(forced));
             Console.WriteLine($"User folder: {choice.Folder} ({choice.Source})");
             return choice;
         }

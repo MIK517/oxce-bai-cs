@@ -1,6 +1,7 @@
 using Oxce.Core.Graphics;
 using Oxce.Core.Random;
 using Oxce.Core.Text;
+using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -42,7 +43,8 @@ public sealed class BattleUiContext
     public BattleViewer Viewer => Model.Viewer;
     public ScreenNavigator Screens { get; }
     public IndexedSpriteFont Font { get; }
-    public Func<string, string> Localize { get; }
+    /// <summary>The strings, which the options screens change over a running battle (<see cref="Geoscape.GeoscapeClient.UseOptions"/>).</summary>
+    public Func<string, string> Localize { get; internal set; }
 
     /// <summary>
     /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>): the rules of the <see cref="Layer"/>'s
@@ -95,8 +97,14 @@ public sealed class BattleUiContext
     /// </summary>
     public Action? AutosaveRequested { get; set; }
 
-    /// <summary>Called when finishing the battle asks for a save of a kind (the ironman save of a battle that ends the campaign); the host that owns the save hooks it.</summary>
-    public Action<CampaignSaveKind>? SaveRequested { get; set; }
+    /// <summary>
+    /// Called when finishing the battle asks for a save of a kind: the ironman save of a battle that ends the campaign, over the battle
+    /// (<c>true</c>), or the save after the debriefing, over the geoscape. The host that owns the save hooks it.
+    /// </summary>
+    public Action<CampaignSaveKind, bool>? SaveRequested { get; set; }
+
+    /// <summary>The keys of the pause menu, the saves and the quick load, which the host's menus answer; null for a host without menus.</summary>
+    public Action<CampaignMenu, BattleMenuState>? Menu { get; set; }
 
     /// <summary>What the windows after the debriefing read and open (<see cref="BattleAfterScreen"/>); null for a host that has none, which then closes the debriefing as before.</summary>
     public BattleAfterHooks? After { get; set; }

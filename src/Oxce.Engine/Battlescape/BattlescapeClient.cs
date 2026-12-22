@@ -1,4 +1,5 @@
 using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -25,7 +26,6 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     public static readonly IReadOnlyList<(char Key, string Code, string Owner)> LaterButtons =
     [
         ('s', "battle.unit-stats-unsupported", "Phase 8 (UnitInfoState)"),
-        ('o', "battle.options-unsupported", "Phase 8 (options, pause and save screens)"),
         ('m', "battle.minimap-unsupported", "Phase 8"),
     ];
 
@@ -47,8 +47,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     private const int TurnButtonsY = 256, TurnButtonHeight = 12, EndTurnX = MapWidth + 8, EndTurnWidth = 60, ZeroTimeUnitsX = EndTurnX + EndTurnWidth + 4, ZeroTimeUnitsWidth = 72,
         AbortX = ZeroTimeUnitsX + ZeroTimeUnitsWidth + 4, AbortWidth = 40;
 
-    /// <summary>Esc, which is the options menu's.</summary>
-    public const string OptionsCode = "battle.options-unsupported (Phase 8 (options, pause and save screens))";
+    /// <summary>The options key (Esc) with a host that has no menus.</summary>
+    public const string OptionsCode = "battle.options-unsupported (a developer command, which has no menus)";
 
     /// <summary>Reference handlers on other inputs, refused by owner: Ctrl-B (the info-only briefing) and the middle button over a unit (<c>AlienInventoryState</c>).</summary>
     public const string BriefingAgainCode = "battle.briefing-info-unsupported (Phase 8)";
@@ -400,8 +400,12 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
 
     protected override bool Handle(in GameInputEvent input)
     {
-        // The game is busy while the AI's turn runs: all input is swallowed, the pointer's too.
-        if (Model.EndTurnOpen) return false;
+        // The game is busy while the AI's turn runs: all input but the menus' keys is swallowed, the pointer's too.
+        if (Model.EndTurnOpen)
+        {
+            if (input.Kind == GameInputEventKind.KeyPressed && !input.IsRepeat) OpenMenu(input.KeyCode, input.Modifiers, busy: true);
+            return false;
+        }
         // The pointer moving only previews; any other input ends a replay in progress (the battle already holds its result).
         if (input.Kind == GameInputEventKind.PointerMoved) return Hover(input);
         // Releases, text and key repeats do not end it (the release of the click that started the walk follows it at once).
@@ -431,6 +435,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         var shift = Shift(input);
         if (Model.Menu is { } menu) return MenuKey(menu, key, (input.Modifiers & InputKeyModifiers.Alt) != 0);
         if (Model.SkillMenu is { } skills) return SkillKey(skills, key);
+        // btnHelpClick: the options key opens the pause menu over an aim, which stays; only the right click cancels (BattlescapeState::mapClick).
+        if (OpenMenu(key, input.Modifiers, busy: false)) return true;
         switch (key)
         {
             case LeftHandKey or RightHandKey: HandButton(key == RightHandKey, 1); return true;
@@ -442,13 +448,11 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
             case 'b' when (input.Modifiers & InputKeyModifiers.Control) != 0: Message = BriefingAgainCode; return true;
             case ReserveKneelKey: Report(Model.ToggleKneelReserve()); return true;
             case >= F1 and <= F1 + 3: Report(Model.Reserve((BattleReserveKind)(key - F1))); return true;
-            case KeyEscape when Model.CancelLast(): return true;
             case KeyTab: Report(Model.Next(backwards: shift)); return true;
             case 'k': Report(shift ? Model.Skip(byDistance: true) : Model.Skip()); return true;
             case 'r': Report(Model.ReselectSkipped()); return true;
             case 'c' when (input.Modifiers & InputKeyModifiers.Control) != 0: Model.Camera.ToggleShowAllLayers(); return true;
             case 'c' or HomeKey: Report(Model.CenterOnSelection()); return true;
-            case KeyEscape: Message = OptionsCode; return true;
             case EndTurnKey or KeyBackspace: Ended(); return true;
             case AbortKey: AbortButton(); return true;
             case ZeroTimeUnitsKey or KeyDelete: Report(Model.ClearTimeUnits()); return true;
@@ -473,6 +477,18 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
                 return true;
             }
         return replayed;
+    }
+
+    /// <summary>
+    /// <c>btnHelpClick</c> (without a button of its own here) and the quick save and load keys: the pause menu also in the aliens' turn, when nothing can be saved.
+    /// </summary>
+    private bool OpenMenu(uint key, InputKeyModifiers modifiers, bool busy)
+    {
+        if (Geoscape.GeoscapeClient.MenuFor(Context.Layer, key, modifiers, "keyBattleOptions") is not { } menu) return false;
+        if (Context.Menu is { } open) open(menu, new BattleMenuState(Depth, Model.Overview is { Side: BattleFaction.Player }, busy));
+        else if (menu == CampaignMenu.Pause && !busy) Message = OptionsCode;
+        else return false;
+        return true;
     }
 
     private static BattleReserveKind NextReserve(BattleReserveKind now) => now == BattleReserveKind.AutoShot ? BattleReserveKind.None : now + 1;

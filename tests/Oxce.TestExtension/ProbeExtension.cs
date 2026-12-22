@@ -64,6 +64,31 @@ public sealed class ProbeExtension : IManagedExtension, ICampaignExtension, IMan
     }
 }
 
+/// <summary>Keeps no state and reports each step of its life.</summary>
+public sealed class LifecycleExtension : IManagedExtension, ICampaignExtension
+{
+    private IExtensionContext? _context;
+
+    public void Initialize(IExtensionContext context, CancellationToken cancellationToken)
+    {
+        _context = context;
+        Report("initialized");
+    }
+
+    public void Shutdown(CancellationToken cancellationToken) => Report("shut down");
+
+    public void Attach(ExtensionCampaignCapabilities campaign, CancellationToken cancellationToken) => Report("attached");
+
+    public void OnEvent(ExtensionCampaignEvent campaignEvent)
+    {
+    }
+
+    public void Detach(CancellationToken cancellationToken) => Report("detached");
+
+    private void Report(string step) =>
+        _context!.Diagnostics.Report(new ExtensionDiagnostic("TESTEXT002", ExtensionDiagnosticSeverity.Information, step));
+}
+
 public sealed class ThrowOnEventExtension : IManagedExtension, ICampaignExtension
 {
     public void Initialize(IExtensionContext context, CancellationToken cancellationToken)

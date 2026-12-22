@@ -5,6 +5,7 @@
 # the battle client's briefing on the layer and the icons' height of the hidden movement message's y (S16c);
 # BACK01.SCR and BACK05.SCR, the briefing backgrounds the standard UFO and TFTD rules name (base defenses, T'leth),
 # for the private battles whose briefings open on the layer (S16c).
+# The mainMenu, errorMessages, newGameMenu (S5), geoscape (S5), saveMenus (S7), videoMenu (S10), audioMenu, geoscapeMenu, battlescapeMenu and foldersMenu (S11), controlsMenu and advancedMenu (S12) and modsMenu (S14) categories carry colours of the fixture's own for the menus (Phase 8 branch 2 S4).
 fontName: Fonts.dat
 interfaces:
   - type: harness
@@ -24,6 +25,8 @@ interfaces:
         border: 11
   - type: battlescape
     elements:
+      - id: textLoad
+        color: 55
       - id: icons
         size: [320, 56]
       - id: messageWindowBorder
@@ -46,6 +49,12 @@ interfaces:
       - id: infoBoxOKButton
         color: 27
         color2: 28
+      - id: optionLists
+        color: 86
+        color2: 87
+        border: 88
+      - id: disabledUserOption
+        color: 89
   - type: briefing
     elements:
       - id: window
@@ -60,6 +69,178 @@ interfaces:
     elements:
       - id: weight
         color: 26
+  - type: mainMenu
+    palette: PAL_GEOSCAPE
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 1
+      - id: window
+        color: 30
+      - id: button
+        color: 31
+        color2: 32
+      - id: text
+        color: 33
+      - id: battlescapeTheme
+        color: 44
+  - type: newGameMenu
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 2
+      - id: window
+        color: 36
+      - id: button
+        color: 37
+        color2: 38
+      - id: text
+        color: 39
+      - id: ironman
+        color: 40
+  - type: geoscape
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 3
+      - id: genericWindow
+        color: 41
+      - id: genericButton2
+        color: 42
+      - id: genericText
+        color: 43
+      - id: textLoad
+        color: 45
+  - type: saveMenus
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 2
+      - id: window
+        color: 46
+      - id: text
+        color: 47
+        color2: 48
+      - id: list
+        color: 49
+        color2: 50
+        border: 51
+      - id: button
+        color: 52
+      - id: confirmLoad
+        color: 53
+      - id: confirmDelete
+        color: 54
+  - type: pauseMenu
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 1
+      - id: window
+        color: 56
+      - id: button
+        color: 57
+        color2: 58
+      - id: text
+        color: 59
+  - type: optionsMenu
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 2
+      - id: window
+        color: 60
+      - id: tooltip
+        color: 61
+        color2: 62
+      - id: button
+        color: 63
+        color2: 64
+      - id: confirmDefaults
+        color: 65
+      - id: confirmVideo
+        color: 66
+  - type: videoMenu
+    elements:
+      - id: text
+        color: 67
+      - id: resolution
+        color: 68
+      - id: button
+        color: 69
+  - type: audioMenu
+    elements:
+      - id: text
+        color: 70
+      - id: button
+        color: 71
+  - type: geoscapeMenu
+    elements:
+      - id: text
+        color: 72
+      - id: button
+        color: 73
+  - type: battlescapeMenu
+    elements:
+      - id: text
+        color: 74
+      - id: button
+        color: 75
+  - type: foldersMenu
+    elements:
+      - id: text1
+        color: 76
+      - id: text2
+        color: 77
+  - type: controlsMenu
+    elements:
+      - id: button
+        color: 78
+      - id: optionLists
+        color: 79
+        color2: 80
+        border: 81
+  - type: advancedMenu
+    elements:
+      - id: button
+        color: 82
+      - id: optionLists
+        color: 83
+        color2: 84
+        border: 85
+      - id: disabledUserOption
+        color: 90
+  - type: modsMenu
+    backgroundImage: BACK_HARNESS
+    elements:
+      - id: window
+        color: 100
+      - id: text
+        color: 101
+        color2: 102
+      - id: optionLists
+        color: 103
+        color2: 104
+        border: 105
+      - id: button1
+        color: 106
+        color2: 107
+      - id: button2
+        color: 108
+        color2: 109
+      - id: tooltip
+        color: 110
+        color2: 111
+  - type: errorMessages
+    elements:
+      - id: geoscapeColor
+        color: 34
+      - id: geoscapePalette
+        color: 3
+      - id: battlescapeColor
+        color: 35
+      - id: battlescapePalette
+        color: -1
 # The next turn screen's backgrounds; a battle draws one of them.
 hiddenMovementBackgrounds:
   - TAC00.SCR

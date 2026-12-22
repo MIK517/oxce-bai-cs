@@ -14,7 +14,9 @@ namespace Oxce.CompatibilityTests;
 public sealed class StrategicWorldUfoSiteConversionTests
 {
     private static RuntimeContent Load(string? overlay = null) => StrategicReadinessTestContent.Load(
-        ["strategic-world.rul", "strategic-site-spawn.rul", "strategic-ufo-site-conversion.rul"], extraRules: overlay);
+        ["strategic-world.rul", "strategic-site-spawn.rul", "strategic-ufo-site-conversion.rul"],
+        // The fixture's VEHICLE item is a vehicle only with its unit; a save's vehicle without one is left out.
+        extraRules: "items: [{type: VEHICLE, fixedWeapon: true}]\nunits: [{type: VEHICLE, armor: ARMOR}]\n" + overlay);
 
     private static CampaignSnapshot Snapshot(RuntimeContent content, bool landing = false, bool custom = false, bool respawn = false)
     {

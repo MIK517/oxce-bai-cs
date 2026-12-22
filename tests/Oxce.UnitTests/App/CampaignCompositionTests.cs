@@ -1,4 +1,5 @@
 using System.Text;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
@@ -24,7 +25,7 @@ namespace Oxce.UnitTests.App;
 /// </summary>
 public sealed class CampaignCompositionTests
 {
-    private static (CampaignUiAssets Assets, RuntimeContent Content, UserOptions Options) Load(string option, string systemLocale = "en-US")
+    private static (CampaignUiAssets Assets, RuntimeContent Content, UserOptions Options) Load(string option, string systemLocale = "en-US", LanguageWarnings? warnings = null)
     {
         using var fixture = new TemporaryModFixture("""
             constants:
@@ -39,7 +40,7 @@ public sealed class CampaignCompositionTests
         Write("Language/OXCE/en-US.yml", "en-US:\n  STR_SHIELD: \"SHIELD>{0}\"\n");
         var plan = TestFixtures.CreatePlan(fixture.Root);
         var content = ContentSnapshotBuilder.Build(plan).Content;
-        var (assets, options) = CampaignComposition.LoadAssets(plan.VirtualFiles, content.Presentation, UserOptions.Defaults.With("language", option), systemLocale);
+        var (assets, options) = CampaignComposition.LoadAssets(plan.VirtualFiles, content.Presentation, UserOptions.Defaults.With("language", option), systemLocale, warnings: warnings);
         return (assets, content, options);
     }
 
@@ -110,22 +111,16 @@ public sealed class CampaignCompositionTests
     }
 
     [Fact]
-    public void AKeyOptionThisPortCannotBindIsToldOnce()
+    public void AMissingStringOfTheLegacyScreensReachesTheLogAndThePortsOwnDoesNot()
     {
-        var (assets, content, _) = Load("en-US");
-        List<string> warnings = [];
-        Setup(assets, content, out var plain, warn: warnings.Add);
-        plain.Dispose();
-        Assert.Empty(warnings);
-        // ADR 0051: 160 is SDL 1.2's SDLK_WORLD_0, which SDL3 has no key for.
-        var setup = Setup(assets, content, out var local, UserOptions.Defaults.With("keyCancel", "160"), warnings.Add);
-        using var _ = local;
-        Assert.Equal(["Key option keyCancel: SDL 1.2 key code 160 has no SDL3 key; the key is unbound."], warnings);
-        Assert.Equal([("keyCancel", 160)], setup.Layer!.Keys.Untranslated);
+        var log = new DiagnosticCollector();
+        var (assets, _, _) = Load("de", warnings: CampaignComposition.CreateLanguageWarnings(log));
+        Assert.Equal("No battle", PortStrings.Get(assets.Localize, "PORT_NO_BATTLE"));
+        Assert.Equal("STR_NONE", assets.Localize("STR_NONE"));
+        Assert.Equal("STR_NONE not found in de", Assert.Single(log.Snapshot()).Message);
     }
 
-    private static GeoscapeClientSetup Setup(CampaignUiAssets assets, RuntimeContent content, out SessionHandle handle,
-        UserOptions? options = null, Action<string>? warn = null)
+    private static GeoscapeClientSetup Setup(CampaignUiAssets assets, RuntimeContent content, out SessionHandle handle)
     {
         var campaign = TestFixtures.CreateLogisticsCampaign(CampaignLogisticsTests.LoadFixture(), "Composition");
         var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
@@ -133,7 +128,13 @@ public sealed class CampaignCompositionTests
         var local = CampaignComposition.AttachLocal(new CampaignSession(campaign, campaign, static () => TimeSpan.Zero), campaign);
         handle = local.Handle;
         var geoscape = new GeoscapeAssets(IndexedPalette.CreateGrayscale(), new Dictionary<int, IndexedSurface>(), new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
-        return CampaignComposition.CreateSetup(local.Ui, content, geoscape, assets, options ?? UserOptions.Defaults, "1.0",
-            warn ?? (static message => Assert.Fail(message)));
+        var setup = CampaignComposition.CreateSetup(local.Ui, new GameContent(content, assets, UserOptions.Defaults.With("skipNextTurnScreen", "true"), "fixture", ["fixture"])
+        {
+            Geoscape = geoscape,
+            LanguageWarnings = CampaignComposition.CreateLanguageWarnings(new DiagnosticCollector()),
+            VersionDisplay = "1.0",
+        });
+        Assert.Equal(("1.0", true), (setup.VersionDisplay, setup.SkipNextTurnScreen));
+        return setup;
     }
 }

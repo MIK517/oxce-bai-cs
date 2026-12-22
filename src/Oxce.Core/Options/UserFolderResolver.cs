@@ -90,12 +90,22 @@ public sealed record UserFolderChoice(string Folder, UserFolderSource Source)
     /// <summary>The options file's path in the folder.</summary>
     public string OptionsFilePath => JoinPath(Folder, UserFolderResolver.OptionsFileName);
 
+    /// <summary>Whether a mod's ID, which is its author's text, names a folder in the user folder: nothing outside it and not the folder itself.</summary>
+    public static bool IsFolderName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        // Windows drops the dots and spaces at a name's end, so a name of nothing else is the user folder.
+        return !name.AsSpan().Trim(". ").IsEmpty && !name.AsSpan().ContainsAny('/', '\\', ':') && !name.Contains('\0', StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The folder of a master mod's saves: <c>Options::getMasterUserFolder</c>'s <c>userFolder + masterMod + "/"</c> (Options.cpp:1466).
     /// </summary>
+    /// <exception cref="InvalidDataException">The ID is no <see cref="IsFolderName">folder name</see>.</exception>
     public string MasterFolder(string masterId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(masterId);
+        if (!IsFolderName(masterId)) throw new InvalidDataException($"'{masterId}' cannot name a folder in the user folder.");
         return JoinPath(Folder, masterId);
     }
 

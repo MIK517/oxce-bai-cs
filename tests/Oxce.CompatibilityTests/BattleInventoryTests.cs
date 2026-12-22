@@ -37,9 +37,9 @@ public sealed class BattleInventoryTests
     static BattleInventoryTests() => Assert.NotEqual(Rules, CostRules);
 
     private static (CampaignState Campaign, BattleState Battle, BattleUnit Soldier) Open(string? rules = null, bool firstTurn = false,
-        Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
+        Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, string? finalRules = null, IReadOnlyDictionary<string, int>? items = null)
     {
-        var (campaign, _) = Requested(rules ?? CostRules, "UFO_SUITED", adjust: adjust);
+        var (campaign, _) = Requested(rules ?? CostRules, "UFO_SUITED", items: items, adjust: adjust, finalRules: finalRules);
         Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
@@ -444,14 +444,16 @@ public sealed class BattleInventoryTests
     [Fact]
     public void ClosingThePreBattleInventorySavesEachSoldiersLayoutAndStartsTheFirstTurn()
     {
-        var (campaign, battle, soldier) = Open();
+        // A new campaign's craft starts without items that cannot go on it (Craft::load), so the supplies to pick up are put in the state.
+        var (campaign, battle, soldier) = Open(finalRules: "items:\n  - type: SUPPLY\n    ignoreInCraftEquip: true\n",
+            items: new Dictionary<string, int> { ["SUPPLY"] = 4 });
         Moved(campaign, new MoveInventoryItem(soldier.Id, Grenade, "STR_LEFT_HAND", 0, 0));
         Moved(campaign, new MoveInventoryItem(soldier.Id, OtherGroundSupply, "STR_BACK_PACK", 0, 0));
         Assert.Empty(Layout(campaign));
         var started = Assert.IsType<BattleFirstTurnStarted>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
         Assert.Equal(1, started.LayoutsSaved);
         var layout = Layout(campaign);
-        // The loaded gun keeps its clip's type; supplies (battle type 0) cannot go on a craft, so the layout skips them.
+        // The loaded gun keeps its clip's type; supplies (ignoreInCraftEquip) cannot go on a craft, so the layout skips them.
         Assert.Equal([("GUN", "STR_RIGHT_HAND", 0, 0, "CLIP"), ("GRENADE", "STR_LEFT_HAND", 0, 0, "")],
             layout.Select(static entry => (entry.ItemType, entry.Slot, entry.SlotX, entry.SlotY, entry.AmmoItems[0])));
         Assert.All(layout, static entry => Assert.Equal((-1, false), (entry.FuseTimer, entry.Fixed)));

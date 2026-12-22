@@ -8,12 +8,12 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 6, not ported 10, not started 189.
+States: 205; ported 33, not ported 10, not started 162.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
-| 2 `claude/menus-saves-options` | 27 | 0 | 0 | 27 |
+| 2 `claude/menus-saves-options` | 27 | 27 | 0 | 0 |
 | 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
 | 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
@@ -28,38 +28,38 @@ States: 205; ported 6, not ported 10, not started 189.
 
 | State | Branch | State of the port |
 |---|---|---|
-| `AbandonGameState` | 2 | not started |
-| `ConfirmLoadState` | 2 | not started |
+| `AbandonGameState` | 2 | ported: `AbandonGameState`, tested by `AbandonGameStateTests` |
+| `ConfirmLoadState` | 2 | ported: `ConfirmLoadState`, tested by `ConfirmLoadStateTests` |
 | `CutsceneState` | 11 | not started |
-| `DeleteGameState` | 2 | not started |
-| `ErrorMessageState` | 2 | not started |
-| `ListGamesState` | 2 | not started |
+| `DeleteGameState` | 2 | ported: `DeleteGameState`, tested by `DeleteGameStateTests` |
+| `ErrorMessageState` | 2 | ported: `ErrorMessageState`, tested by `ErrorMessageStateTests` |
+| `ListGamesState` | 2 | ported: `ListGamesState`, tested by `ListLoadStateTests` |
 | `ListLoadOriginalState` | 13 | not started |
-| `ListLoadState` | 2 | not started |
-| `ListSaveState` | 2 | not started |
-| `LoadGameState` | 2 | not started |
-| `MainMenuState` | 2 | not started |
-| `ModConfirmExtendedState` | 2 | not started |
-| `ModListState` | 2 | not started |
+| `ListLoadState` | 2 | ported: `ListLoadState`, tested by `ListLoadStateTests` |
+| `ListSaveState` | 2 | ported: `ListSaveState`, tested by `ListSaveStateTests` |
+| `LoadGameState` | 2 | ported: `LoadGameState`, tested by `LoadGameStateTests` |
+| `MainMenuState` | 2 | ported: `MainMenuState`, tested by `MainMenuStateTests` |
+| `ModConfirmExtendedState` | 2 | ported: `ModConfirmExtendedState`, tested by `ModListStateTests` |
+| `ModListState` | 2 | ported: `ModListState`, tested by `ModListStateTests` |
 | `NewBattleState` | 11 | not started |
-| `NewGameState` | 2 | not started |
+| `NewGameState` | 2 | ported: `NewGameState`, tested by `NewGameStateTests` |
 | `NotesState` | 10 | not started |
-| `OptionsAdvancedState` | 2 | not started |
-| `OptionsAudioState` | 2 | not started |
-| `OptionsBaseState` | 2 | not started |
-| `OptionsBattlescapeState` | 2 | not started |
-| `OptionsConfirmState` | 2 | not started |
-| `OptionsControlsState` | 2 | not started |
-| `OptionsDefaultsState` | 2 | not started |
-| `OptionsFoldersState` | 2 | not started |
-| `OptionsGeoscapeState` | 2 | not started |
-| `OptionsNoAudioState` | 2 | not started |
-| `OptionsVideoState` | 2 | not started |
-| `PauseState` | 2 | not started |
-| `SaveGameState` | 2 | not started |
-| `SetWindowedRootState` | 2 | not started |
+| `OptionsAdvancedState` | 2 | ported: `OptionsAdvancedState`, tested by `OptionsListStateTests` |
+| `OptionsAudioState` | 2 | ported: `OptionsAudioState`, tested by `OptionsPageTests` |
+| `OptionsBaseState` | 2 | ported: `OptionsBaseState`, tested by `OptionsStateTests` |
+| `OptionsBattlescapeState` | 2 | ported: `OptionsBattlescapeState`, tested by `OptionsPageTests` |
+| `OptionsConfirmState` | 2 | ported: `OptionsConfirmState`, tested by `OptionsStateTests` |
+| `OptionsControlsState` | 2 | ported: `OptionsControlsState`, tested by `OptionsListStateTests` |
+| `OptionsDefaultsState` | 2 | ported: `OptionsDefaultsState`, tested by `OptionsStateTests` |
+| `OptionsFoldersState` | 2 | ported: `OptionsFoldersState`, tested by `OptionsPageTests` |
+| `OptionsGeoscapeState` | 2 | ported: `OptionsGeoscapeState`, tested by `OptionsPageTests` |
+| `OptionsNoAudioState` | 2 | ported: `OptionsNoAudioState`, tested by `OptionsPageTests` |
+| `OptionsVideoState` | 2 | ported: `OptionsVideoState`, tested by `OptionsVideoStateTests` |
+| `PauseState` | 2 | ported: `PauseState`, tested by `PauseStateTests` |
+| `SaveGameState` | 2 | ported: `SaveGameState`, tested by `SaveGameStateTests` |
+| `SetWindowedRootState` | 2 | ported: `SetWindowedRootState`, tested by `OptionsVideoStateTests` |
 | `SlideshowState` | 11 | not started |
-| `StartState` | 2 | not started |
+| `StartState` | 2 | ported: `StartState`, tested by `StartStateTests` |
 | `StatisticsState` | 10 | not started |
 | `TestPaletteState` | 11 | not started |
 | `TestState` | 11 | not started |

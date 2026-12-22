@@ -34,6 +34,9 @@ public sealed record CampaignBaseOverview(
     int Engineers)
 {
     public bool IsPlaced => Name.Length != 0;
+
+    /// <summary>The base has a site (<c>Base::getMarker</c> is not -1). The rules can give the first base one that still needs its name.</summary>
+    public bool IsLocated => CampaignState.HasSite(Longitude, Latitude);
 }
 
 public sealed record CampaignFacilityOverview(

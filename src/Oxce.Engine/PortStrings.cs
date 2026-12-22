@@ -13,6 +13,10 @@ public static class PortStrings
     /// <summary>The English of every port key; <c>{0}</c>, <c>{1}</c>, ... are the arguments.</summary>
     public static IReadOnlyDictionary<string, string> English { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        // The main menu.
+        ["PORT_MENU_UNSUPPORTED"] = "Not available yet: {0}",
+        ["PORT_CAMPAIGN_OPTIONS_REFUSED"] = "The running campaign cannot play with these options: {0}",
+
         // The battle screens.
         ["PORT_CUTSCENE"] = "Cutscene: {0}",
         ["PORT_FOLLOW_UP_CUTSCENE"] = "cutscene {0}",
@@ -103,12 +107,10 @@ public static class PortStrings
         ["PORT_IMPACT_NOTHING"] = "nothing",
 
         // The geoscape.
-        ["PORT_SAVE_UNAVAILABLE"] = "Save is unavailable for this session.",
-        ["PORT_LOAD_UNAVAILABLE"] = "Load is unavailable for this session.",
+        ["PORT_SAVE_UNAVAILABLE"] = "Saving is unavailable here.",
+        ["PORT_LOAD_UNAVAILABLE"] = "Loading is unavailable here.",
         ["PORT_CAMPAIGN_SAVED"] = "Campaign saved.",
         ["PORT_CAMPAIGN_LOADED"] = "Campaign loaded.",
-        ["PORT_LOAD_CAMPAIGN"] = "Load saved campaign?",
-        ["PORT_UNSAVED_PROGRESS_LOST"] = "Unsaved progress will be lost.",
         ["PORT_WORLD_ENTRY_BLOCKED_REASON"] = "World entry is blocked: {0}",
         ["PORT_PLACE_A_BASE"] = "Place a base (B)",
         ["PORT_WORLD_ENTRY_BLOCKED"] = "World entry blocked",

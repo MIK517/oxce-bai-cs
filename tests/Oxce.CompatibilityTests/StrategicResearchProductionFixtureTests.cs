@@ -855,15 +855,18 @@ public sealed class StrategicResearchProductionFixtureTests
                 new("PRODUCT", 1, 0, -1, false, false, false, NoRandomOutput()),
             ],
         });
-        Reject(owner with { Scientists = 0, Research = [new("THEORY", 11, 0, 10)] });
-        Reject(owner with
+        // Staff and production beyond the capacity stay, as Base::load keeps them (Phase 8 branch 2 S7).
+        var crowded = CampaignState.Restore(snapshot with
         {
-            Engineers = 0,
-            Productions =
-            [
-                new("PRODUCT", 10, 0, 1, false, false, false, NoRandomOutput()),
-            ],
-        });
+            Bases = [owner with
+            {
+                Scientists = 0,
+                Engineers = 0,
+                Research = [new("THEORY", 11, 0, 10)],
+                Productions = [new("PRODUCT", 10, 0, 1, false, false, false, NoRandomOutput())],
+            }],
+        }, content, new SplitMix64RandomSource(snapshot.RandomState)).Capture().Bases[0];
+        Assert.Equal((11, 10), (crowded.Research[0].Assigned, crowded.Productions[0].Assigned));
 
         Reject(owner with { Research = [new("UNLOCK", 0, 0, 1), new("UNLOCK", 0, 0, 1)] });
         // Several projects of one production rule are not invalid: Base::load accepts them (S14c).

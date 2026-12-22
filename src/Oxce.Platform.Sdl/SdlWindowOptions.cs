@@ -1,45 +1,18 @@
 namespace Oxce.Platform.Sdl;
 
+/// <summary>What <see cref="SdlScreenHost"/> gives its window; its size, mode and position are the user options' (<c>ScreenApp.WindowMode</c>).</summary>
+/// <param name="Title">The caption (Game::Game's <c>SDL_WM_SetCaption</c>).</param>
 public sealed record SdlWindowOptions(string Title)
 {
-    public int Scale { get; init; } = 1;
+    /// <summary>The window's icon as a PNG file (CrossPlatform::setWindowIcon); empty for the system's own.</summary>
+    public ReadOnlyMemory<byte> Icon { get; init; }
 
-    public int TargetFrameRate { get; init; } = 60;
-
-    public TimeSpan SimulationStep { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
-
-    public int MaximumCatchUpSteps { get; init; } = 8;
-
-    public bool Resizable { get; init; } = true;
-
-    public bool ExitOnEscape { get; init; } = true;
-
-    /// <summary>Starts SDL3's text input for <c>SdlIndexedWindowHost</c>; <c>SdlScreenHost</c> always starts it, as Game.cpp's
-    /// <c>SDL_EnableUNICODE(1)</c> does, and ignores this.</summary>
-    public bool EnableTextInput { get; init; }
-
+    /// <summary>Ends the run after this time, for an unattended one.</summary>
     public TimeSpan? MaximumRunTime { get; init; }
 
     internal void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Title);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Scale);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(TargetFrameRate);
-        if (TargetFrameRate > 1000)
-        {
-            throw new ArgumentOutOfRangeException(nameof(TargetFrameRate));
-        }
-
-        if (SimulationStep <= TimeSpan.Zero || SimulationStep > TimeSpan.FromSeconds(1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(SimulationStep));
-        }
-
-        if (MaximumCatchUpSteps is < 1 or > 1024)
-        {
-            throw new ArgumentOutOfRangeException(nameof(MaximumCatchUpSteps));
-        }
-
         if (MaximumRunTime is { } maximumRunTime)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(maximumRunTime, TimeSpan.Zero, nameof(MaximumRunTime));

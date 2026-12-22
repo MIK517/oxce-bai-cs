@@ -30,7 +30,7 @@ The current runtime boundary, findings, and ordered follow-up work are recorded 
 | `Oxce.Extensions.Abstractions` | Versioned, implementation-independent contracts for trusted managed extensions |
 | `Oxce.Extensions` | Manual extension discovery/loading, capability adapters, lifecycle, diagnostics, and failure containment |
 | `Oxce.Platform.Sdl` | SDL3 native interop, windows, input devices, audio, GPU presentation |
-| `Oxce.App` | Composition root (the session, the player's port and the clients' setup: `CampaignComposition`), the host loop that pumps the session (`HostPumpedLoopClient`), command line, configuration, startup and fatal diagnostics |
+| `Oxce.App` | Composition root (the session, the player's port and the clients' setup: `CampaignComposition`), the loaded game (`GameContent`) and the open campaign the application's loop pumps (`GameSession`), command line, configuration, startup and fatal diagnostics |
 
 Tests and tooling are deliberately separate from production code. `tools/Oxce.FixtureTool`
 inspects, normalizes, hashes, and compares reference artifacts.

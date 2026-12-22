@@ -53,8 +53,13 @@ public sealed record SoldiersCommended(IReadOnlyList<CommendationAward> Awards) 
 /// <summary>PsiTrainingState: a base has a psi lab and soldiers train only at the month boundary.</summary>
 public sealed record PsiTrainingReminder(IReadOnlyList<int> BaseIds) : ICampaignEvent;
 
-/// <summary>SaveGameState after the monthly report: an ironman save, or an autosave when the option is on. A battle's request carries the turn it was asked at (the reference passes it to name the autosave).</summary>
-public sealed record CampaignSaveRequested(CampaignSaveKind Kind, int Turn = 0) : ICampaignEvent;
+/// <summary>
+/// A <c>SaveGameState</c> the campaign or the battle opens: an ironman campaign's save, or an autosave when the option is on.
+/// </summary>
+/// <param name="Kind">What is asked for.</param>
+/// <param name="Turn">The battle's turn it was asked at.</param>
+/// <param name="Day">The campaign's days passed for the daily save, which picks the autosave's slot; 0 for the save after a month or a mission.</param>
+public sealed record CampaignSaveRequested(CampaignSaveKind Kind, int Turn = 0, int Day = 0) : ICampaignEvent;
 
 public interface ICampaignMonthlyReportQuery
 {
@@ -95,6 +100,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
             static (_, highest) => highest >= CampaignTimeTrigger.OneMonth);
         registry.Transient("monthly report", this, static (source, shadow) =>
             (shadow._monthlyReport, shadow._monthlyReportTick) = (source._monthlyReport, source._monthlyReportTick));
+        registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayAutosave, "daily autosave", RequestDailySave);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthPsiTraining, "monthly psi training", TrainPsiMonthly);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthFunding, "monthly funding", _ =>
             MonthlyCycle.MonthlyFunding(Ledger, MonthlyCycle.CountryFunding(MonthlyCountries()), BaseMaintenance()));
@@ -199,6 +205,23 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
             .Where(static rule => rule.Value.Objective == RuntimeMissionObjective.Infiltration)
             .OrderBy(static rule => Encoding.UTF8.GetBytes(rule.Id), Comparer<byte[]>.Create(static (left, right) => left.AsSpan().SequenceCompareTo(right)))
             .Select(static rule => new MonthlyInfiltration(rule.Value.Points, rule.Value.MissionWeights))];
+
+    /// <summary>
+    /// The save of <c>GeoscapeState::time1Day</c>: on the 10th and the 20th, or every <c>oxceGeoAutosaveFrequency</c> days when it is
+    /// 1 to 10; none for any other value, nor for a campaign whose host gave it no user options. An ironman campaign has it without the <c>autosave</c> option.
+    /// </summary>
+    private void RequestDailySave(TimeEffects effects)
+    {
+        var due = UserOptions?.GetInt("oxceGeoAutosaveFrequency") switch
+        {
+            0 => Time.Day is 10 or 20,
+            >= 1 and <= 10 and var frequency => DaysPassed % frequency == 0,
+            _ => false,
+        };
+        if (!due) return;
+        if (Identity.Ironman) effects.Notify(new CampaignSaveRequested(CampaignSaveKind.Ironman));
+        else if (Options.Autosave) effects.Notify(new CampaignSaveRequested(CampaignSaveKind.Autosave, Day: DaysPassed));
+    }
 
     private CampaignCommandResult AcknowledgeReport()
     {

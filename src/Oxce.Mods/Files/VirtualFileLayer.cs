@@ -99,31 +99,47 @@ public sealed class VirtualFileLayer
             throw new DirectoryNotFoundException($"Virtual file layer directory '{root}' was not found.");
         }
 
-        var pending = new Stack<(string Path, int Depth)>();
-        var files = new List<VirtualFileSource>();
-        pending.Push((root, 0));
+        var files = EnumerateFiles(root, options).ToList();
+        files.Sort((left, right) => StringComparer.Ordinal.Compare(left.RelativePath, right.RelativePath));
+        return FromEntries(
+            new VirtualFileProvenance(layerId, modId, root),
+            files,
+            options.IgnoreRulesets);
+    }
+
+    /// <summary>
+    /// The files below a folder in no order (<c>ls_r</c>). Junctions and symbolic links are followed as in the reference, except one to a folder above it, whose files are there already.
+    /// </summary>
+    internal static IEnumerable<VirtualFileSource> EnumerateFiles(string directory, DirectoryScanOptions options)
+    {
+        var root = Path.GetFullPath(directory);
+        // The real folders are those the path goes through once its links are resolved, the innermost last.
+        var pending = new Stack<(string Path, int Depth, string[] RealFolders)>();
+        var count = 0;
+        pending.Push((root, 0, [LinkTarget(root) ?? root]));
         while (pending.Count != 0)
         {
             options.CancellationToken.ThrowIfCancellationRequested();
             var current = pending.Pop();
-            foreach (var child in Directory.EnumerateFileSystemEntries(current.Path))
+            foreach (var child in EnumerateEntries(current.Path))
             {
                 options.CancellationToken.ThrowIfCancellationRequested();
                 var attributes = File.GetAttributes(child);
-                if ((attributes & FileAttributes.ReparsePoint) != 0)
-                {
-                    continue;
-                }
-
                 if ((attributes & FileAttributes.Directory) != 0)
                 {
+                    var target = (attributes & FileAttributes.ReparsePoint) != 0 ? LinkTarget(child) : null;
+                    if (target is not null && current.RealFolders.Any(folder => IsWithin(folder, target)))
+                    {
+                        continue;
+                    }
+
                     if (current.Depth >= options.MaximumDepth)
                     {
                         throw new InvalidDataException(
                             $"Virtual file layer '{root}' exceeds the {options.MaximumDepth}-level directory limit.");
                     }
 
-                    pending.Push((child, current.Depth + 1));
+                    pending.Push((child, current.Depth + 1, [.. current.RealFolders, target ?? Path.Combine(current.RealFolders[^1], Path.GetFileName(child))]));
                     continue;
                 }
 
@@ -134,21 +150,38 @@ public sealed class VirtualFileLayer
                         $"Virtual file path exceeds the {options.MaximumRelativePathLength}-character limit.");
                 }
 
-                files.Add(new VirtualFileSource(relativePath, Path.GetFullPath(child)));
-                if (files.Count > options.MaximumFiles)
+                if (++count > options.MaximumFiles)
                 {
                     throw new InvalidDataException(
                         $"Virtual file layer '{root}' exceeds the {options.MaximumFiles}-file limit.");
                 }
+
+                yield return new VirtualFileSource(relativePath, Path.GetFullPath(child));
             }
         }
 
         options.CancellationToken.ThrowIfCancellationRequested();
-        files.Sort((left, right) => StringComparer.Ordinal.Compare(left.RelativePath, right.RelativePath));
-        return FromEntries(
-            new VirtualFileProvenance(layerId, modId, root),
-            files,
-            options.IgnoreRulesets);
+    }
+
+    private static string? LinkTarget(string directory) => Directory.ResolveLinkTarget(directory, returnFinalTarget: true)?.FullName;
+
+    private static bool IsWithin(string folder, string ancestor)
+    {
+        var relative = Path.GetRelativePath(ancestor, folder);
+        return !Path.IsPathRooted(relative) && relative.Split(Path.DirectorySeparatorChar)[0] != "..";
+    }
+
+    private static IEnumerable<string> EnumerateEntries(string directory)
+    {
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(directory);
+        }
+        catch (DirectoryNotFoundException) when ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+        {
+            // A link to a folder that is gone: the reference lists nothing there.
+            return [];
+        }
     }
 
     public bool TryGet(string relativePath, out VirtualFileEntry? entry) =>

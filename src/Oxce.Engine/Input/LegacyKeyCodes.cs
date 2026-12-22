@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Oxce.Engine.Input;
 
 /// <summary>
@@ -73,6 +75,64 @@ public static class LegacyKeyCodes
     /// <summary>The SDL 1.2 code of an SDL3 code, as the key binding screen writes it back; <see langword="null"/> for none.</summary>
     public static int? ToLegacy(int sdl3) =>
         IsShared(sdl3) ? sdl3 : ToOld.TryGetValue(sdl3, out var code) ? code : null;
+
+    /// <summary><c>SDL_GetKeyName</c> of SDL 1.2: its English name of a key, <c>unknown key</c> for a code without one.</summary>
+    public static string GetName(int legacy) => legacy switch
+    {
+        8 => "backspace",
+        9 => "tab",
+        12 => "clear",
+        13 => "return",
+        19 => "pause",
+        27 => "escape",
+        32 => "space",
+        // SDL 1.2 has no code for the percent sign.
+        (> 32 and <= 64 and not '%') or (>= 91 and <= 122) => ((char)legacy).ToString(),
+        127 => "delete",
+        >= 160 and <= 255 => string.Create(CultureInfo.InvariantCulture, $"world {legacy - 160}"),
+        >= 256 and <= 265 => string.Create(CultureInfo.InvariantCulture, $"[{legacy - 256}]"),
+        266 => "[.]",
+        267 => "[/]",
+        268 => "[*]",
+        269 => "[-]",
+        270 => "[+]",
+        271 => "enter",
+        272 => "equals",
+        273 => "up",
+        274 => "down",
+        275 => "right",
+        276 => "left",
+        277 => "insert",
+        278 => "home",
+        279 => "end",
+        280 => "page up",
+        281 => "page down",
+        >= 282 and <= 296 => string.Create(CultureInfo.InvariantCulture, $"f{legacy - 281}"),
+        300 => "numlock",
+        301 => "caps lock",
+        302 => "scroll lock",
+        303 => "right shift",
+        304 => "left shift",
+        305 => "right ctrl",
+        306 => "left ctrl",
+        307 => "right alt",
+        308 => "left alt",
+        309 => "right meta",
+        310 => "left meta",
+        311 => "left super",
+        312 => "right super",
+        313 => "alt gr",
+        314 => "compose",
+        315 => "help",
+        316 => "print screen",
+        317 => "sys req",
+        318 => "break",
+        319 => "menu",
+        320 => "power",
+        321 => "euro",
+        322 => "undo",
+        _ => "unknown key",
+    };
 
     // 0, Backspace, Tab, Return, Escape, the printable ASCII range and Delete.
     private static bool IsShared(int code) => code is 0 or 8 or 9 or 13 or 27 or (>= 32 and <= 127);

@@ -20,6 +20,10 @@ namespace Oxce.Savegames.Oxce;
 public static partial class OxceSaveAdapter
 {
     private static readonly string[] TransferPayloadKeys = ["soldier", "craft", "itemId", "scientists", "engineers"];
+
+    /// <summary>A save loaded without all of its mods.</summary>
+    public const string InactiveModsCode = "OXCE-SAVE-MODS";
+
     internal static readonly SourceSpan GeneratedSpan = new(
         "(generated OXCE save)", new SourcePosition(1, 1, 0), new SourcePosition(1, 1, 0));
 
@@ -116,7 +120,6 @@ public static partial class OxceSaveAdapter
             throw new ArgumentException("Save path has no parent directory.", nameof(path));
         Directory.CreateDirectory(directory);
         var temporary = Path.Combine(directory, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
-        var backup = target + ".bak";
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
@@ -128,14 +131,41 @@ public static partial class OxceSaveAdapter
                 stream.Flush(flushToDisk: true);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (File.Exists(target))
-                File.Replace(temporary, target, backup, ignoreMetadataErrors: true);
-            else
-                File.Move(temporary, target);
         }
-        finally
+        catch
         {
             if (File.Exists(temporary)) File.Delete(temporary);
+            throw;
+        }
+
+        TakeName(temporary, target);
+    }
+
+    /// <summary>
+    /// The end of <c>SaveGameState::think</c>'s save: the finished file takes the save's name in one step, so a failure leaves the
+    /// old save under it (<see cref="File.Replace(string, string, string?)"/> does not promise that). The finished file is then
+    /// kept as the reference's <c>.bak</c>, and the exception names it.
+    /// </summary>
+    /// <exception cref="IOException">The file did not take the name; where it is kept is in the message.</exception>
+    internal static void TakeName(string finished, string target)
+    {
+        try
+        {
+            File.Move(finished, target, overwrite: true);
+        }
+        catch (Exception error) when ((error is IOException or UnauthorizedAccessException) && File.Exists(finished))
+        {
+            var kept = target + ".bak";
+            try
+            {
+                File.Move(finished, kept, overwrite: true);
+            }
+            catch (Exception second) when (second is IOException or UnauthorizedAccessException)
+            {
+                kept = finished;
+            }
+
+            throw new IOException($"'{Path.GetFileName(target)}' could not be replaced; the save is kept in '{Path.GetFileName(kept)}'. {error.Message}", error);
         }
     }
 
@@ -163,12 +193,12 @@ public static partial class OxceSaveAdapter
                 "expenditures", "researchScores", "ids", "countries", "regions", "bases", "tags", "warned"]);
 
         var modLabels = Sequence(header, "mods").Select(YamlValueReader.ReadString).ToArray();
-        var modIds = modLabels.Select(SanitizeModName).ToArray();
+        var modIds = modLabels.Select(OxceSaveHeader.ModId).ToArray();
         if (modIds.Length == 0) modIds = ["xcom1"];
         if (!modIds.Contains(options.MasterId, StringComparer.Ordinal))
             throw new InvalidDataException($"Save does not target active master '{options.MasterId}'.");
         var missingMods = modIds.Where(id => !options.ActiveMods.Contains(id)).Distinct(StringComparer.Ordinal).ToArray();
-        if (missingMods.Length != 0)
+        if (missingMods.Length != 0 && options.CampaignMods is null)
             throw new InvalidDataException($"Save requires inactive mod(s): {string.Join(", ", missingMods)}.");
 
         var time = ReadTime(RequiredMap(header, "time"));
@@ -185,10 +215,11 @@ public static partial class OxceSaveAdapter
             campaignId,
             name,
             options.MasterId,
-            Array.AsReadOnly(modIds),
+            Array.AsReadOnly(options.CampaignMods?.ToArray() ?? modIds),
             created,
             header.ReadBoolean("ironman", false));
-        var world = ReadWorld(body, content);
+        var missing = new MissingRules(content.RuntimeRules);
+        var world = ReadWorld(body, content, missing);
         var markers = new WorldMarkerIndex(world.MissionSites, world.AlienBases, content, body);
         var difficultyValue = body.ReadInt32("difficulty", 0);
         if (difficultyValue is < 0 or > 4) throw new InvalidDataException("Save difficulty is outside 0..4.");
@@ -199,21 +230,24 @@ public static partial class OxceSaveAdapter
             body.ReadInt32("end", 0),
             body.ReadInt32("monthsPassed", -1),
             body.ReadInt32("daysPassed", 0),
-            body.ReadUInt64("rng", 0),
+            // SavedGame::load: without the save's state, or with newSeedOnLoad outside ironman, the random source goes on as it is.
+            body.TryGet("rng", out _) && (identity.Ironman || options.UserOptions?.GetBool("newSeedOnLoad") != true)
+                ? body.ReadUInt64("rng", 0)
+                : random.State,
             LongHistory(body, "funds", [0]),
             LongHistory(body, "maintenance", [0]),
             LongHistory(body, "incomes", [0]),
             LongHistory(body, "expenditures", [0]),
             IntHistory(body, "researchScores", [0]),
             ReadIds(body),
-            ReadCountries(body, content),
+            ReadCountries(body, content, missing),
             ReadRegions(body),
-            ReadBases(body, content, markers),
-            ReadScriptValues(body, content, "GeoscapeGame"))
+            ReadBases(body, content, markers, missing),
+            ReadScriptValues(body, content, "GeoscapeGame", missing))
         {
             World = world,
             Battle = ReadBattle(body, content, options.Diagnostics),
-            DeadSoldiers = ReadDeadSoldiers(body, content),
+            DeadSoldiers = ReadDeadSoldiers(body, content, missing),
             // SavedGame::load accepts repeated topics; the port keeps one entry per topic.
             CompletedResearch = Array.AsReadOnly(Sequence(body, "discovered").Select(YamlValueReader.ReadString)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()),
@@ -237,14 +271,19 @@ public static partial class OxceSaveAdapter
                 ? ReadOptions(RequireMap(optionsNode!, "oxcePortOptions"))
                 : ReadReferenceOptions(body),
         };
-        var campaign = CampaignState.Restore(snapshot, content, random, options.BattleTerrainFiles, options.UserOptions);
+        var campaign = CampaignState.Restore(missing.LeaveOut(snapshot, random), content, random, options.BattleTerrainFiles, options.UserOptions);
+        // Reported only after a successful load, as the encoding is.
+        if (missingMods.Length != 0)
+            options.Diagnostics?.Report(new DiagnosticEvent(InactiveModsCode, DiagnosticSeverity.Warning,
+                $"The save was made with mods that are not active: {string.Join(", ", missingMods)}."));
+        missing.ReportTo(options.Diagnostics);
         return new LoadedOxceCampaign(campaign,
             new OxceSaveDocument(header, body, Array.AsReadOnly(modLabels), new OxceGlobeView(
                 body.ReadDouble("globeLon", 0), body.ReadDouble("globeLat", 0), body.ReadInt32("globeZoom", 0))));
     }
 
     // SavedGame deadSoldiers: each soldier as it died, with SoldierDeath's time; the cause stays in the node.
-    private static ReadOnlyCollection<DeadSoldierSnapshot> ReadDeadSoldiers(YamlMappingNode body, RuntimeContent content)
+    private static ReadOnlyCollection<DeadSoldierSnapshot> ReadDeadSoldiers(YamlMappingNode body, RuntimeContent content, MissingRules missing)
     {
         var defaultSoldier = content.RuntimeRules.Soldiers.Rules.Count == 0 ? string.Empty : content.RuntimeRules.Soldiers.Rules[0].Id;
         return Array.AsReadOnly(Sequence(body, "deadSoldiers").Select(item =>
@@ -254,7 +293,7 @@ public static partial class OxceSaveAdapter
             var time = death is not null && death.TryGet("time", out var timeNode) ? ReadTime(RequireMap(timeNode!, "death time")) : (CampaignTime?)null;
             var cause = death is not null && death.TryGet("cause", out var causeNode) ? OxceBattleSave.ReadKill(causeNode!) : null;
             // A dead soldier's death is the snapshot's: it is written from DiedAt and Cause, over the node.
-            var soldier = ReadSoldier(map, defaultSoldier, content);
+            var soldier = ReadSoldier(map, defaultSoldier, content, missing);
             return new DeadSoldierSnapshot(soldier with { Personal = soldier.Personal is { } alive ? alive with { Death = null } : null }, time) { Cause = cause };
         }).ToArray());
     }
@@ -306,19 +345,20 @@ public static partial class OxceSaveAdapter
         _ => false,
     };
 
-    private static ReadOnlyCollection<CountrySnapshot> ReadCountries(YamlMappingNode body, RuntimeContent content) =>
+    private static ReadOnlyCollection<CountrySnapshot> ReadCountries(YamlMappingNode body, RuntimeContent content, MissingRules missing) =>
         Array.AsReadOnly(Sequence(body, "countries").Select(node =>
         {
             var map = RequireMap(node, "country");
+            var type = RequiredString(map, "type");
             return new CountrySnapshot(
-                RequiredString(map, "type"),
+                type,
                 IntHistory(map, "funding", null),
                 IntHistory(map, "activityXcom", [0]),
                 IntHistory(map, "activityAlien", [0]),
                 map.ReadBoolean("pact", false),
                 map.ReadBoolean("newPact", false),
                 map.ReadBoolean("cancelPact", false),
-                ReadScriptValues(map, content, "Country"));
+                ReadScriptValues(map, content, "Country", missing, content.RuntimeRules.Countries.TryGet(type, out _)));
         }).ToArray());
 
     private static ReadOnlyCollection<RegionSnapshot> ReadRegions(YamlMappingNode body) =>
@@ -332,7 +372,7 @@ public static partial class OxceSaveAdapter
         }).ToArray());
 
     private static ReadOnlyCollection<BaseSnapshot> ReadBases(
-        YamlMappingNode body, RuntimeContent content, WorldMarkerIndex markers)
+        YamlMappingNode body, RuntimeContent content, WorldMarkerIndex markers, MissingRules missing)
     {
         var entityIndex = IndexEntities(body);
         var defaultSoldier = content.RuntimeRules.Soldiers.Rules.Count == 0
@@ -355,12 +395,12 @@ public static partial class OxceSaveAdapter
             var crafts = Sequence(map, "crafts").Select(item =>
             {
                 var craft = RequireMap(item, "craft");
-                return ReadCraft(craft, position, markers, content);
+                return ReadCraft(craft, position, markers, content, missing);
             }).ToArray();
             var soldiers = Sequence(map, "soldiers").Select(item =>
             {
                 var soldier = RequireMap(item, "soldier");
-                return ReadSoldier(soldier, defaultSoldier, content);
+                return ReadSoldier(soldier, defaultSoldier, content, missing);
             }).ToArray();
             var items = ReadIntMap(map, "items");
             // Base::load skips projects whose rules are no longer defined and returns their staff.
@@ -368,11 +408,11 @@ public static partial class OxceSaveAdapter
             var research = KnownProjects(Maps(map, "research").Select(project => new ResearchProjectSnapshot(
                     RequiredString(project, "project"), project.ReadInt32("assigned", 0),
                     project.ReadInt32("spent", 0), project.ReadInt32("cost", 0))),
-                project => content.RuntimeRules.Research.TryGet(project.RuleId, out _),
+                project => missing.Has(content.RuntimeRules.Research, project.RuleId, "research"),
                 project => project.Assigned, ref scientists);
             var engineers = map.ReadInt32("engineers", 0);
             var productions = KnownProjects(Maps(map, "productions").Select(ReadProduction),
-                production => content.RuntimeRules.Manufacture.TryGet(production.RuleId, out _),
+                production => missing.Has(content.RuntimeRules.Manufacture, production.RuleId, "manufacture"),
                 production => production.Assigned, ref engineers);
             return new BaseSnapshot(
                 identified.Id, map.ReadString("name", string.Empty), position.Longitude,
@@ -380,7 +420,7 @@ public static partial class OxceSaveAdapter
                 Array.AsReadOnly(soldiers), items, scientists, engineers)
             {
                 Transfers = Array.AsReadOnly(Maps(map, "transfers").Select(transfer =>
-                    ReadTransfer(transfer, entityIndex.TransferIds[transfer], defaultSoldier, position, markers, content)).ToArray()),
+                    ReadTransfer(transfer, entityIndex.TransferIds[transfer], defaultSoldier, position, markers, content, missing)).ToArray()),
                 FakeUnderwater = map.ReadBoolean("fakeUnderwater", false),
                 RetaliationTarget = map.ReadBoolean("retaliationTarget", false),
                 InBattlescape = map.ReadBoolean("inBattlescape", false),
@@ -428,11 +468,14 @@ public static partial class OxceSaveAdapter
             ReadIntMap(production, "randomProductionInfo"));
     }
 
+    // ScriptValuesBase::loadBase logs and skips a tag that the mods do not have, for every owner that is loaded.
     private static ReadOnlyCollection<ScriptValueEntry> ReadScriptValues(
         YamlMappingNode owner,
         RuntimeContent content,
         string ownerType,
-        bool dropUnknown = false) => SoldierNodeReader.ReadScriptValues(owner, content.Tags, ownerType, dropUnknown);
+        MissingRules missing,
+        bool loaded = true) => SoldierNodeReader.ReadScriptValues(owner, content.Tags, ownerType, dropUnknown: true,
+            loaded ? tag => missing.Report($"{ownerType} tag", tag) : null);
 
     private static YamlMappingNode BuildHeader(
         CampaignSnapshot snapshot,
@@ -440,7 +483,7 @@ public static partial class OxceSaveAdapter
         OxceSaveWriteOptions options)
     {
         var labels = source is not null &&
-            source.ModLabels.Select(SanitizeModName).SequenceEqual(snapshot.Identity.ActiveMods)
+            source.ModLabels.Select(OxceSaveHeader.ModId).SequenceEqual(snapshot.Identity.ActiveMods)
             ? source.ModLabels
             : snapshot.Identity.ActiveMods;
         return Overlay(source?.Header,
@@ -930,18 +973,22 @@ public static partial class OxceSaveAdapter
             : MissionStatisticSnapshot.NoInjuryList,
     };
 
-    private static SoldierSnapshot ReadSoldier(YamlMappingNode map, string defaultSoldier, RuntimeContent content) =>
-        new(map.ReadString("type", defaultSoldier), map.ReadInt32("id", 0))
+    private static SoldierSnapshot ReadSoldier(YamlMappingNode map, string defaultSoldier, RuntimeContent content, MissingRules missing)
+    {
+        var type = map.ReadString("type", defaultSoldier);
+        return new(type, map.ReadInt32("id", 0))
         {
             PreservationKey = map.ReadString("oxcePortEntityKey", $"soldier:{YamlValueReader.ReadInt32(map, "id", 0)}"),
-            Personal = ReadSoldierPersonal(map, content),
+            Personal = ReadSoldierPersonal(map, content, missing, content.RuntimeRules.Soldiers.TryGet(type, out _)),
         };
+    }
 
-    private static SoldierPersonalState? ReadSoldierPersonal(YamlMappingNode map, RuntimeContent content)
+    private static SoldierPersonalState? ReadSoldierPersonal(YamlMappingNode map, RuntimeContent content, MissingRules missing, bool loaded)
     {
         if (!map.TryGet("initialStats", out _)) return null;
         var craft = map.TryGet("craft", out var node) ? RequireMap(node!, "soldier craft") : null;
         var diary = map.TryGet("diary", out var diaryNode) ? RequireMap(diaryNode!, "soldier diary") : null;
+        Action<string>? layoutLeftOut = loaded ? name => missing.Report("equipment layout entry with", name) : null;
         return new(map.ReadString("name", ""), map.ReadString("callsign", ""), map.ReadInt32("nationality", 0),
             map.ReadInt32("gender", 0), map.ReadInt32("look", 0), map.ReadInt32("lookVariant", 0), map.ReadString("armor", ""),
             Stats("initialStats"), Stats("currentStats"))
@@ -964,13 +1011,13 @@ public static partial class OxceSaveAdapter
             UfosShotDownTotal = diary is null ? 0 : diary.ReadInt32("ufosShotDownTotal", 0),
             UfosDamageTotal = diary is null ? 0 : diary.ReadInt32("ufosDamageTotal", 0),
             Diary = SoldierNodeReader.ReadDiary(diary),
-            ScriptValues = ReadScriptValues(map, content, "GeoscapeSoldier", dropUnknown: true),
+            ScriptValues = ReadScriptValues(map, content, "GeoscapeSoldier", missing, loaded),
             DailyDogfightExperience = SoldierNodeReader.ReadDogfightExperience(map),
             ReplacedArmor = map.ReadString("replacedArmor", ""),
             TransformedArmor = map.ReadString("transformedArmor", ""),
             PersonalEquipmentArmor = map.ReadString("personalEquipmentArmor", ""),
-            EquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules),
-            PersonalEquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, "personalEquipmentLayout"),
+            EquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, leftOut: layoutLeftOut),
+            PersonalEquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, "personalEquipmentLayout", layoutLeftOut),
             Death = map.TryGet("death", out var deathNode) ? SoldierNodeReader.ReadDeath(deathNode!) : null,
             Recovery = (float)map.ReadDouble("recovery", 0),
             PsiTraining = map.ReadBoolean("psiTraining", false),
@@ -985,26 +1032,20 @@ public static partial class OxceSaveAdapter
     }
 
     private static CraftSnapshot ReadCraft(YamlMappingNode map, (double Longitude, double Latitude) basePosition,
-        WorldMarkerIndex markers, RuntimeContent content)
+        WorldMarkerIndex markers, RuntimeContent content, MissingRules missing)
     {
         var type = RequiredString(map, "type");
         var id = map.ReadInt32("id", 0);
         var preservationKey = map.ReadString("oxcePortEntityKey", $"craft:{type}:{id}");
         var logistics = ReadCraftLogistics(map, preservationKey, basePosition, markers);
-        if (content.RuntimeRules.Crafts.TryGet(type, out var handle))
-        {
-            var rule = content.RuntimeRules.Crafts[handle].Value;
-            // Craft::Craft: one empty weapon slot per slot of the rule, which a craft without saved weapons keeps.
-            if (!map.TryGet("weapons", out _) && rule.WeaponSlots is > 0 and <= MaximumCraftWeaponSlots)
-                logistics = logistics with { Weapons = Array.AsReadOnly(new CraftWeaponSnapshot?[rule.WeaponSlots]) };
-            // Craft::load: a skin above the craft rule's maxSkinIndex, even a negative one, falls back to 0.
-            if (logistics.SkinIndex > rule.MaximumSkinIndex) logistics = logistics with { SkinIndex = 0 };
-        }
+        var loaded = content.RuntimeRules.Crafts.TryGet(type, out var handle);
+        // Craft::load: a skin above the craft rule's maxSkinIndex, even a negative one, falls back to 0.
+        if (loaded && logistics.SkinIndex > content.RuntimeRules.Crafts[handle].Value.MaximumSkinIndex) logistics = logistics with { SkinIndex = 0 };
         return new(type, id)
         {
             PreservationKey = preservationKey,
             Logistics = logistics,
-            ScriptValues = ReadScriptValues(map, content, "Craft"),
+            ScriptValues = ReadScriptValues(map, content, "Craft", missing, loaded),
         };
     }
 
@@ -1050,9 +1091,6 @@ public static partial class OxceSaveAdapter
         }
         return options;
     }
-
-    /// <summary>RuleCraft's weapon slot range (<c>Craft</c> keeps at most four weapons).</summary>
-    private const int MaximumCraftWeaponSlots = 4;
 
     /// <summary>
     /// Craft::load over the defaults of Craft::Craft: a missing key keeps the constructor's value (no fuel, damage or shield,
@@ -1128,7 +1166,7 @@ public static partial class OxceSaveAdapter
     }
 
     private static TransferSnapshot ReadTransfer(YamlMappingNode map, int id, string defaultSoldier,
-        (double Longitude, double Latitude) basePosition, WorldMarkerIndex markers, RuntimeContent content)
+        (double Longitude, double Latitude) basePosition, WorldMarkerIndex markers, RuntimeContent content, MissingRules missing)
     {
         RejectDuplicateKnownKeys(map, ["hours", "soldier", "craft", "itemId", "itemQty", "scientists", "engineers", "delivered", "oxcePortTransferId"]);
         var payloads = TransferPayloadKeys.Count(key => map.TryGet(key, out _));
@@ -1138,13 +1176,13 @@ public static partial class OxceSaveAdapter
         if (map.TryGet("soldier", out var soldierNode))
         {
             var soldier = RequireMap(soldierNode!, "transfer soldier");
-            var value = ReadSoldier(soldier, defaultSoldier, content);
+            var value = ReadSoldier(soldier, defaultSoldier, content, missing);
             return Preserve(new(id, hours, CampaignTransferKind.Soldier, value.RuleId, 1, value, Delivered: delivered));
         }
         if (map.TryGet("craft", out var craftNode))
         {
             var craft = RequireMap(craftNode!, "transfer craft");
-            var value = ReadCraft(craft, basePosition, markers, content);
+            var value = ReadCraft(craft, basePosition, markers, content, missing);
             return Preserve(new(id, hours, CampaignTransferKind.Craft, value.RuleId, 1, Craft: value, Delivered: delivered));
         }
         if (map.TryGet("itemId", out _))
@@ -1382,12 +1420,6 @@ public static partial class OxceSaveAdapter
         foreach (var entry in owner.Entries)
             if (entry.ScalarKey is { } key && keys.Contains(key) && !seen.Add(key))
                 throw new InvalidDataException($"Duplicate save field '{key}'.");
-    }
-
-    private static string SanitizeModName(string value)
-    {
-        var index = value.IndexOf(" ver: ", StringComparison.Ordinal);
-        return index < 0 ? value : value[..index];
     }
 
     private static Guid DeriveGuid(byte[] data)

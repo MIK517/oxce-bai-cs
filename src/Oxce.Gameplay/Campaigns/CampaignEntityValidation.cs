@@ -24,18 +24,27 @@ public sealed partial class CampaignState
         };
     }
 
-    private static CraftLogisticsState RestoreCraftLogistics(CraftLogisticsState state, RuntimeRuleCatalog rules)
+    // Craft::Craft makes as many weapon slots as the rule has, empty, and Craft::load fills them in order: weapons past them are left out.
+    // A rule outside this range is refused, as at a purchase and for a new campaign, so that no weapon is lost in silence.
+    private const int MaximumCraftWeaponSlots = 4;
+
+    private static CraftLogisticsState RestoreCraftLogistics(CraftLogisticsState state, string craftRuleId, RuntimeRuleCatalog rules)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (!double.IsFinite(state.Longitude) || !double.IsFinite(state.Latitude)) throw new InvalidDataException("Craft coordinates must be finite.");
-        if (state.Fuel < 0 || state.Damage < 0 || state.Weapons.Count > 4 || state.Vehicles.Count > MaximumLogisticsLines ||
+        if (state.Fuel < 0 || state.Damage < 0 || state.Vehicles.Count > MaximumLogisticsLines ||
             state.CustomSoldierDeployment.Count > MaximumLogisticsLines || state.CustomVehicleDeployment.Count > MaximumLogisticsLines)
             throw new InvalidDataException("Craft logistics values exceed their supported range.");
         if (state.Vehicles.Where(vehicle => vehicle.PreservationKey.Length != 0)
             .Select(vehicle => vehicle.PreservationKey).Distinct(StringComparer.Ordinal).Count() !=
             state.Vehicles.Count(vehicle => vehicle.PreservationKey.Length != 0))
             throw new InvalidDataException("Craft vehicle preservation identities must be unique.");
-        foreach (var weapon in state.Weapons.OfType<CraftWeaponSnapshot>())
+        var slots = rules.Crafts.GetRequiredValue(craftRuleId).WeaponSlots;
+        if (slots is < 0 or > MaximumCraftWeaponSlots)
+            throw new InvalidDataException($"Craft '{craftRuleId}' has {slots} weapon slots; its rule can have 0 to {MaximumCraftWeaponSlots}.");
+        var weapons = new CraftWeaponSnapshot?[slots];
+        for (var slot = 0; slot < Math.Min(weapons.Length, state.Weapons.Count); slot++) weapons[slot] = state.Weapons[slot];
+        foreach (var weapon in weapons.OfType<CraftWeaponSnapshot>())
         {
             rules.CraftWeapons.GetRequired(weapon.RuleId);
             if (weapon.Ammo < 0) throw new InvalidDataException("Craft weapon ammunition cannot be negative.");
@@ -53,7 +62,7 @@ public sealed partial class CampaignState
         }
         return state with
         {
-            Weapons = CampaignSnapshot.ReadOnly(state.Weapons),
+            Weapons = Array.AsReadOnly(weapons),
             Vehicles = CampaignSnapshot.ReadOnly(state.Vehicles),
             Items = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(state.Items, StringComparer.Ordinal)),
             CustomSoldierDeployment = new ReadOnlyDictionary<int, CraftDeploymentPoint>(new Dictionary<int, CraftDeploymentPoint>(

@@ -327,6 +327,20 @@ public sealed class BattleCampaignSaveTests
         }
     }
 
+    /// <summary>A mod's soldier type that is gone leaves its soldier out, and <c>SavedBattleGame::load</c> does not survive a unit without its soldier.</summary>
+    [Fact]
+    public void ABattleWhoseSoldiersTypeIsGoneIsRefused()
+    {
+        var (campaign, _) = Started();
+        var snapshot = AtFirstTurn(campaign);
+        snapshot = snapshot with
+        {
+            Bases = [.. snapshot.Bases.Select(static owner => owner with { Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { RuleId = "GONE" })] })],
+        };
+        Assert.EndsWith(", which the campaign does not have.",
+            Assert.Throws<InvalidDataException>(() => Load(OxceSaveAdapter.EmitNewCampaign(snapshot), campaign)).Message, StringComparison.Ordinal);
+    }
+
     private static string WithBattle(string text, Func<YamlMappingNode, YamlMappingNode> change)
     {
         var documents = YamlCompatibilityReader.Parse(text, "battle.sav").Documents;

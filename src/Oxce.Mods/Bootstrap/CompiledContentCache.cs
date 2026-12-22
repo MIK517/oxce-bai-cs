@@ -48,11 +48,11 @@ public sealed record CompiledContentCacheOptions
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaximumExpandedBytes);
     }
 
-    internal CompiledContentCacheOptions Resolve(string installationRoot) => this with
+    internal CompiledContentCacheOptions Resolve(string userFolder) => this with
     {
         DirectoryPath = Enabled
             ? Path.GetFullPath(DirectoryPath ??
-                Path.Combine(installationRoot, "user", "cache", "compiled-content"))
+                Path.Combine(userFolder, "cache", "compiled-content"))
             : null,
     };
 }

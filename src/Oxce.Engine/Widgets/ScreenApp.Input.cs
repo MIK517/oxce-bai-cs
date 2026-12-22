@@ -1,3 +1,4 @@
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine.Input;
 
@@ -35,9 +36,12 @@ public sealed partial class ScreenApp
     private readonly List<string> _keyWarnings = [];
     private readonly List<InterfaceAction> _actions = [];
     private GameInputEvent? _heldKey;
+    private ScreenState? _legacyKeyTop;
     private bool _dropText;
     private bool _keyRepeat;
+    private bool _discardInput;
     private bool _stopped;
+    private ScreenHostRequest _request;
     private bool _minimized;
     private uint _lastMouseMove;
     private double _throttledX;
@@ -64,7 +68,10 @@ public sealed partial class ScreenApp
         Context.Keys = KeyBindings.FromOptions(options);
         foreach (var untranslated in Context.Keys.Untranslated)
         {
-            if (_reportedKeys.Add(untranslated)) _keyWarnings.Add(KeyBindings.Warning(untranslated));
+            if (!_reportedKeys.Add(untranslated)) continue;
+            var warning = KeyBindings.Warning(untranslated);
+            _keyWarnings.Add(warning);
+            _diagnostics.Report(new DiagnosticEvent(KeyBindings.UntranslatedCode, DiagnosticSeverity.Warning, warning));
         }
         Context.KeyboardOn = options.GetInt("keyboardMode") switch
         {
@@ -105,7 +112,7 @@ public sealed partial class ScreenApp
             else request |= Dispatch(first.Value.Event);
             Requeue();
         }
-        return request;
+        return TakeRequest(request);
     }
 
     /// <summary>
@@ -114,7 +121,10 @@ public sealed partial class ScreenApp
     /// <list type="bullet">
     /// <item>A resize of a fullscreen window becomes the display's size (<see cref="WindowSized"/>); in a window it is
     /// ignored without <c>allowResize</c>, and with it (unless it is the display's size already: SDL3 sends no startup
-    /// resize, so no first event is skipped) resizes the display and the states and is written back.</item>
+    /// resize, so no first event is skipped) resizes the display and the states and is written back. An event whose size is
+    /// no longer the window's (<see cref="WindowSize"/>) is late and dropped: the desktop's, handled after leaving fullscreen,
+    /// would be saved as the window's. One that brings the size the host asked for late (<see cref="WindowSized"/>) is the
+    /// display's only.</item>
     /// <item>Focus and minimise events keep <see cref="Focused"/> and <see cref="RunningState"/> by <c>pauseMode</c>, and
     /// call <see cref="BackgroundMute"/> under <c>backgroundMute</c>.</item>
     /// <item>Mouse events (dropped while <see cref="ScreenCompositor.MouseActive"/> is off) set the running state back,
@@ -128,10 +138,16 @@ public sealed partial class ScreenApp
     /// toggles <c>fullscreen</c> (written back, the windowed size coming back with the window) and resets the display;
     /// Ctrl+G toggles <c>captureMouse</c>, written back; in debug mode Alt+F8 cycles the slow speed and Ctrl+U the debug
     /// interface. The keys still reach the screens.</item>
+    /// <item>A <see cref="LegacyLoopState"/> on top gets the events themselves, the pointer in its frame, repeated keys and
+    /// texts included; a text whose key changed the top is dropped, as SDL 1.2 has both in one event.</item>
     /// </list>
     /// </summary>
     public ScreenHostRequest HandleInput(in GameInputEvent input)
     {
+        // The poll after a state emptied the queue (ScreenContext.DiscardInput). The reference drops every event; here releases,
+        // motions and the window's events stay, so no button stays held and no size or quit is lost (ADR 0054).
+        if (_discardInput && input.Kind is GameInputEventKind.KeyPressed or GameInputEventKind.TextInput or GameInputEventKind.PointerPressed or GameInputEventKind.PointerWheel)
+            return ScreenHostRequest.None;
         if (_stopped)
         {
             _queued.AddLast(new Pending(input, null));
@@ -139,23 +155,49 @@ public sealed partial class ScreenApp
         }
         var request = Dispatch(input);
         Requeue();
+        return TakeRequest(request);
+    }
+
+    /// <summary>
+    /// <see cref="HandleInput"/> for an input that is not of the host's poll (a smoke run's script): what it asks of the host is returned by
+    /// the next step the host runs, or by the one it is sent in.
+    /// </summary>
+    public void SendInput(in GameInputEvent input) => _request |= HandleInput(input);
+
+    // A state asks the host for something from a handler or its think: the step that ran it returns it.
+    private ScreenHostRequest TakeRequest(ScreenHostRequest request)
+    {
+        request |= _request;
+        _request = ScreenHostRequest.None;
         return request;
     }
 
-    /// <summary>The end of the host's poll: a key press still waiting for its text is handed out without a character.</summary>
-    public void FlushInput()
+    /// <summary>
+    /// The end of the host's poll: a key press still waiting for its text is handed out without a character, and a window that did not get
+    /// the size asked for in time keeps the one it has (<see cref="WindowSized"/>).
+    /// </summary>
+    public ScreenHostRequest FlushInput()
     {
+        _discardInput = false;
         _dropText = false;
-        if (_stopped || _heldKey is not { } key) return;
-        _heldKey = null;
-        Send(KeyAction(key, 0));
-        Requeue();
+        if (!_stopped && _heldKey is { } key)
+        {
+            _heldKey = null;
+            Send(KeyAction(key, 0));
+            Requeue();
+        }
+        if (!_stopped) EndSizeWait();
+        return TakeRequest(ScreenHostRequest.None);
     }
 
     private ScreenHostRequest Dispatch(in GameInputEvent input)
     {
         // A dropped repeat's text is dropped until the next key or text event, whatever comes between.
-        if (input.Kind is GameInputEventKind.KeyPressed or GameInputEventKind.KeyReleased) _dropText = false;
+        if (input.Kind is GameInputEventKind.KeyPressed or GameInputEventKind.KeyReleased)
+        {
+            _dropText = false;
+            _legacyKeyTop = null;
+        }
         if (input.Kind != GameInputEventKind.TextInput)
         {
             if (_heldKey is { } held)
@@ -172,8 +214,9 @@ public sealed partial class ScreenApp
         switch (input.Kind)
         {
             case GameInputEventKind.WindowResized:
+                if (WindowSize?.Invoke() is { } actual && actual != (input.Width, input.Height)) return ScreenHostRequest.None;
                 if (Display.Settings.Fullscreen) WindowSized(input.Width, input.Height);
-                else if (Display.Settings.AllowResize &&
+                else if (!TakeAskedSize(input.Width, input.Height) && Display.Settings.AllowResize &&
                          (input.Width, input.Height) != (Display.Settings.DisplayWidth, Display.Settings.DisplayHeight))
                 {
                     Display.Resize(input.Width, input.Height, Compositor.States);
@@ -183,6 +226,7 @@ public sealed partial class ScreenApp
             case GameInputEventKind.FocusGained or GameInputEventKind.FocusLost:
                 Focused = input.Kind == GameInputEventKind.FocusGained;
                 UpdateRunningState();
+                if (LegacyTop) Send(InterfaceAction.FromEvent(input));
                 return ScreenHostRequest.None;
             case GameInputEventKind.WindowMinimized or GameInputEventKind.WindowRestored:
                 _minimized = input.Kind == GameInputEventKind.WindowMinimized;
@@ -200,7 +244,7 @@ public sealed partial class ScreenApp
                 return KeyPressed(input);
             case GameInputEventKind.KeyReleased:
                 Context.Modifiers = input.Modifiers;
-                Send(KeyAction(input, 0));
+                Send(LegacyTop ? InterfaceAction.FromEvent(input) : KeyAction(input, 0));
                 return ScreenHostRequest.None;
             case GameInputEventKind.TextInput:
                 TextEntered(input);
@@ -208,6 +252,22 @@ public sealed partial class ScreenApp
             default:
                 return ScreenHostRequest.None;
         }
+    }
+
+    private bool LegacyTop => Compositor.Top is LegacyLoopState;
+
+    // A pointer event in the legacy frame's pixels: its motion too, which the old host's renderer scaled.
+    private InterfaceAction LegacyPointer(in GameInputEvent input, double deltaX, double deltaY)
+    {
+        var fit = Placement;
+        var (x, y) = fit.ToFrame((int)input.X, (int)input.Y);
+        return InterfaceAction.FromEvent(input with
+        {
+            X = (float)x,
+            Y = (float)y,
+            DeltaX = (float)deltaX,
+            DeltaY = (float)deltaY,
+        });
     }
 
     private void UpdateRunningState()
@@ -243,6 +303,11 @@ public sealed partial class ScreenApp
         Context.HeldButtons = LegacyButtons(input.PointerButtons);
         var action = InterfaceAction.MouseMotion(PointerPosition.X, PointerPosition.Y, Context.HeldButtons, deltaX, deltaY);
         Compositor.Cursor.Handle(action);
+        if (LegacyTop)
+        {
+            var fit = Placement;
+            action = LegacyPointer(input, deltaX / fit.ScaleX, deltaY / fit.ScaleY);
+        }
         Send(action);
         return ScreenHostRequest.None;
     }
@@ -255,7 +320,9 @@ public sealed partial class ScreenApp
         var button = LegacyButton(input.PointerButton);
         var down = input.Kind == GameInputEventKind.PointerPressed;
         Context.HeldButtons = down ? Context.HeldButtons | InterfaceAction.ButtonMask(button) : Context.HeldButtons & ~InterfaceAction.ButtonMask(button);
-        _actions.Add(InterfaceAction.MouseButton(down, button, PointerPosition.X, PointerPosition.Y, Context.HeldButtons));
+        _actions.Add(LegacyTop
+            ? LegacyPointer(input, 0, 0)
+            : InterfaceAction.MouseButton(down, button, PointerPosition.X, PointerPosition.Y, Context.HeldButtons));
         SendAll();
     }
 
@@ -264,6 +331,11 @@ public sealed partial class ScreenApp
         if (!Compositor.MouseActive) return;
         RunningState = ScreenRunningState.Running;
         PointerPosition = ToLogical((int)input.X, (int)input.Y);
+        if (LegacyTop)
+        {
+            Send(LegacyPointer(input, input.DeltaX, input.DeltaY));
+            return;
+        }
         _wheel += input.DeltaY;
         // A notch per whole step; SDL3's fractional (smooth) steps add up.
         while (Math.Abs(_wheel) >= 1)
@@ -279,7 +351,16 @@ public sealed partial class ScreenApp
     private ScreenHostRequest KeyPressed(in GameInputEvent input)
     {
         Context.Modifiers = input.Modifiers;
-        if (input.IsRepeat && !_keyRepeat)
+        if (LegacyTop)
+        {
+            _legacyKeyTop = Compositor.Top;
+            if (input.IsRepeat)
+            {
+                Send(InterfaceAction.FromEvent(input));
+                return ScreenHostRequest.None;
+            }
+        }
+        else if (input.IsRepeat && !_keyRepeat)
         {
             _dropText = true;
             return ScreenHostRequest.None;
@@ -309,7 +390,8 @@ public sealed partial class ScreenApp
         {
             Compositor.ToggleDebugUi();
         }
-        _heldKey = input;
+        if (LegacyTop) Send(InterfaceAction.FromEvent(input));
+        else _heldKey = input;
         return request;
     }
 
@@ -318,6 +400,12 @@ public sealed partial class ScreenApp
         if (_dropText)
         {
             _dropText = false;
+            return;
+        }
+        if (_legacyKeyTop is { } taker && !ReferenceEquals(taker, Compositor.Top)) return;
+        if (LegacyTop)
+        {
+            Send(InterfaceAction.FromEvent(input));
             return;
         }
         var text = input.Text ?? string.Empty;

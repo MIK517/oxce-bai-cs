@@ -75,6 +75,12 @@ public sealed class InstallationLoadRequest
             engineIdentity,
             validationMode);
 
+    /// <summary>The scanned mods of the game's start (<see cref="InstalledMods.CreateLoadRequest"/>); null for a developer command, which scans the installation's own <c>user/mods</c>.</summary>
+    internal InstalledMods? Mods { get; init; }
+
+    /// <summary>The folder of the compiled content cache: the player's, or the installation's <c>user</c> folder for a developer command.</summary>
+    internal string UserFolder => Mods?.UserFolder ?? Path.Combine(ValidateAndGetRoot(), "user");
+
     internal string ValidateAndGetRoot()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(InstallationRoot);
@@ -169,15 +175,15 @@ public static class InstallationPlanBuilder
             var root = request.ValidateAndGetRoot();
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new InstallationLoadProgress(stage));
-            var options = new ModDiscoveryOptions
-            {
-                ExternalResourceRoots = [root],
-                CancellationToken = cancellationToken,
-            };
-            var standard = ModDiscovery.ScanDirectory(
-                Path.Combine(root, "standard"), sink, options);
-            var user = ModDiscovery.ScanDirectory(
-                Path.Combine(root, "user", "mods"), sink, options);
+            var discovery = request.Mods is not null ? null : ModDiscovery.Scan(
+                [new ModScanLocation(Path.Combine(root, "standard")), new ModScanLocation(Path.Combine(root, "user", "mods"))],
+                sink,
+                new ModDiscoveryOptions
+                {
+                    ExternalResourceRoots = [root],
+                    ValidationMode = request.ValidationMode,
+                    CancellationToken = cancellationToken,
+                });
             if (collector.HasSeverityAtLeast(DiagnosticSeverity.Error))
                 return Failure(InstallationLoadFailureKind.Discovery, stage,
                     "Installation discovery reported one or more errors.");
@@ -185,7 +191,7 @@ public static class InstallationPlanBuilder
             stage = InstallationLoadStage.Planning;
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new InstallationLoadProgress(stage));
-            var catalog = ModCatalog.Create(standard.Mods.Concat(user.Mods), standard.CommonLayers, sink);
+            var catalog = request.Mods?.Catalog ?? ModCatalog.Create(discovery!, sink);
             var plan = ModLoadPlanner.Create(
                 catalog,
                 request.ActiveMods.Select(static id => new ModActivation(id, true)),
@@ -195,7 +201,11 @@ public static class InstallationPlanBuilder
                 request.ValidationMode);
             if (!plan.IsValid || collector.HasSeverityAtLeast(DiagnosticSeverity.Error))
                 return Failure(InstallationLoadFailureKind.Planning, stage,
-                    "The selected mod set did not produce a valid load plan.");
+                    request.ValidationMode == InputValidationMode.Compatibility
+                        ? "Incompatible mods are active. Please upgrade OpenXcom."
+                        : "The selected mod set did not produce a valid load plan.");
+            request.Mods?.CreateMasterFolders(sink);
+            request.Mods?.ReportActiveMods(sink);
             return new InstallationPlanResult(
                 plan, collector.Snapshot(), collector.ReportedCount, collector.DroppedCount, null);
         }
@@ -273,7 +283,7 @@ public static class InstallationContentLoader
                 CancellationToken = cancellationToken,
                 Progress = relay,
             };
-            var cacheOptions = options.Cache.Resolve(request.ValidateAndGetRoot());
+            var cacheOptions = options.Cache.Resolve(request.UserFolder);
             string? cacheKey = null;
             if (cacheOptions.DirectoryPath is not null)
             {

@@ -44,10 +44,34 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     /// <summary>
     /// The user's options the host gave this campaign, after the mods' recommended and fixed options were applied to them (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>):
-    /// every battle plays with them (<see cref="Battles.BattleOptions.For"/>). Null until the host sets it: the battle then reads the defaults with the content's fixed options over
+    /// every battle plays with them (<see cref="Battles.BattleOptions.For(Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog, Oxce.Core.Options.UserOptions?, CampaignOptions?)"/>, set again by <see cref="SetOptions"/>). Null until the host sets it: the battle then reads the defaults with the content's fixed options over
     /// them. Host state, not campaign state: a save does not hold it (ADR 0046).
     /// </summary>
     public Oxce.Core.Options.UserOptions? UserOptions { get; set; }
+
+    /// <summary>
+    /// The host's set-options action (ADR 0054, "One options factory and the set-options action"; the reference's options screens write <c>Options</c>, which the campaign and
+    /// the battle read at once): between commands, the campaign takes the new user options, its options read from them again (<see cref="CampaignOptions.WithUserOptions"/>),
+    /// and a running battle the options the one factory builds from them. Refused before any change when the running battle cannot be played with them (a value its rules model
+    /// at one setting only, <c>autoCombat</c> on), with the reason the same battle gives at its start; the campaign then keeps its options. It is no player's command; the battle's
+    /// revision moves once when it changes, and the host moves the session's (<c>CampaignSession.NoteHostChange</c>).
+    /// </summary>
+    /// <param name="options">The user options, with the mods' recommended and fixed options applied (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>).</param>
+    /// <returns>The refusal, or null when the options were set.</returns>
+    public CampaignReason? SetOptions(Oxce.Core.Options.UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        lock (_transactionGate)
+        {
+            var campaignOptions = Options.WithUserOptions(options);
+            var battle = _handlers.Query<Battles.ICampaignBattleOptions>();
+            var battleOptions = Battles.BattleOptions.For(_content.RuntimeRules, options, campaignOptions);
+            if (battle?.OptionsRefusal(battleOptions) is { } refusal) return refusal;
+            (UserOptions, Options) = (options, campaignOptions);
+            battle?.UseOptions(battleOptions);
+            return null;
+        }
+    }
 
     /// <summary>SavedGame::_missionStatistics, which commendations read; the debriefing adds an entry for each battle.</summary>
     internal IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; private set; } = [];
@@ -97,7 +121,18 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     }
 
     public CampaignIdentity Identity { get; private set; }
-    public CampaignOptions Options { get; internal init; } = new();
+
+    /// <summary>
+    /// <c>SavedGame::setName</c>: the host names the campaign as the save it is about to write. It is no command: the name is the
+    /// save's, and no rule reads it.
+    /// </summary>
+    public void Rename(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        lock (_transactionGate) Identity = Identity with { Name = name };
+    }
+
+    public CampaignOptions Options { get; internal set; } = new();
 
     /// <summary>SavedGame::_debug: every research counts as done for what a battle asks (<c>isResearched</c>).</summary>
     internal bool DebugModeEnabled => _debugMode;
@@ -734,7 +769,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         TestCapabilities.Value = _testCapabilities;
         try
         {
-            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles);
+            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles, UserOptions);
             _handlers.CopyTransientTo(shadow._handlers);
             return shadow;
         }
@@ -763,6 +798,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             throw new ArgumentOutOfRangeException(nameof(command), "Latitude must be in [-π/2, π/2].");
         var target = _bases[command.BaseIndex];
         if (target.IsPlaced) throw new InvalidOperationException("The starting base is already placed.");
+        if (target.IsLocated)
+        {
+            // BaseNameState with a fixed location: the rules' site is taken as it is, land or not.
+            target.Name = command.Name;
+            _quotes.Clear();
+            return new CampaignCommandResult([new StartingBasePlaced(command.BaseIndex, command.Name, target.Longitude, target.Latitude)]);
+        }
         if (BaseSiteRestriction(command.Longitude, command.Latitude, true) is { } siteReason) return Blocked(siteReason);
         target.Name = command.Name;
         target.Longitude = command.Longitude;
@@ -774,6 +816,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         return new CampaignCommandResult(
             [new StartingBasePlaced(command.BaseIndex, command.Name, command.Longitude, command.Latitude)]);
     }
+
+    /// <summary><c>Base::getMarker</c>'s test (<c>AreSame</c>): a base at 0, 0 has not been placed yet.</summary>
+    internal static bool HasSite(double longitude, double latitude) =>
+        Math.Abs(longitude) > DoubleEpsilon || Math.Abs(latitude) > DoubleEpsilon;
+
+    /// <summary>C's <c>DBL_EPSILON</c>.</summary>
+    private const double DoubleEpsilon = 2.2204460492503131e-16;
 
     private void ValidateState()
     {
@@ -888,7 +937,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             rules.Crafts.GetRequired(craft.RuleId), PositiveId(craft.Id, "craft"))
         {
             PreservationKey = craft.PreservationKey,
-            Logistics = RestoreCraftLogistics(craft.Logistics, rules),
+            Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
             ScriptValues = RestoreScriptValues(content, "Craft", craft.ScriptValues)
         }).ToArray();
         var soldiers = source.Soldiers.Select(soldier => new SoldierState(
@@ -920,7 +969,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 Soldier = transfer.Soldier is { } soldier ? soldier with { Personal = RestorePersonal(soldier.Personal, rules) } : null,
                 Craft = transfer.Craft is { } craft ? craft with
                 {
-                    Logistics = RestoreCraftLogistics(craft.Logistics, rules),
+                    Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
                     ScriptValues = RestoreScriptValues(content, "Craft", craft.ScriptValues)?.Capture() ?? [],
                 } : null,
             });
@@ -1002,27 +1051,18 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         }
         if (state.Research.DistinctBy(project => project.Rule).Count() != state.Research.Count)
             throw new InvalidDataException("A base cannot contain duplicate research projects.");
-        if (UsedLaboratories(state) > AvailableLaboratories(state, rules))
-            throw new InvalidDataException("Assigned scientists exceed laboratory capacity.");
-        if (UsedWorkshopSpace(state, rules) > AvailableWorkshops(state, rules))
-            throw new InvalidDataException("Assigned production exceeds workshop capacity.");
+        // Staff beyond the laboratories or workshops is no error: Base::load keeps it when a mod's facility is gone, and no more can be assigned.
         if (!double.IsFinite(state.Longitude) || state.Longitude < 0 || state.Longitude >= 2 * Math.PI)
             throw new InvalidDataException("Base longitude must be in [0, 2π).");
         if (!double.IsFinite(state.Latitude) || state.Latitude < -Math.PI / 2 || state.Latitude > Math.PI / 2)
             throw new InvalidDataException("Base latitude must be in [-π/2, π/2].");
-        var occupied = new bool[BaseGridSize, BaseGridSize];
+        // Facilities that overlap (a mod changed a size) stay, as Base::load only logs them. Outside the grid the reference's base screen writes past its array.
         foreach (var facility in state.Facilities)
         {
             var definition = rules.Facilities[facility.Rule].Value;
             if (facility.X < 0 || facility.Y < 0 || facility.X + definition.SizeX > BaseGridSize ||
                 facility.Y + definition.SizeY > BaseGridSize)
                 throw new InvalidDataException("A base facility is outside the 6x6 base grid.");
-            for (var x = facility.X; x < facility.X + definition.SizeX; x++)
-                for (var y = facility.Y; y < facility.Y + definition.SizeY; y++)
-                {
-                    if (occupied[x, y]) throw new InvalidDataException("Base facilities overlap.");
-                    occupied[x, y] = true;
-                }
         }
     }
 
@@ -1053,7 +1093,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private static CampaignIdentity ValidateIdentity(CampaignIdentity identity)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        ArgumentException.ThrowIfNullOrWhiteSpace(identity.Name);
+        // SavedGame::_name is empty until the first save names the campaign.
+        ArgumentNullException.ThrowIfNull(identity.Name);
         ArgumentException.ThrowIfNullOrWhiteSpace(identity.MasterId);
         if (identity.ActiveMods.Count == 0 || !identity.ActiveMods.Contains(identity.MasterId, StringComparer.Ordinal))
             throw new InvalidDataException("The campaign mod list must contain its master.");
@@ -1149,6 +1190,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public List<ResearchProjectState> Research { get; } = [];
         public List<ProductionState> Productions { get; } = [];
         public bool IsPlaced => Name.Length != 0;
+        public bool IsLocated => HasSite(Longitude, Latitude);
 
         /// <summary>A copy with its own lists; the records inside, the item map and the production maps are shared.</summary>
         public BaseState Clone()

@@ -45,8 +45,25 @@ public static class ModUserOptions
             options = Load(options, fixedOptions, RemovedFixed);
             store.Save(options);
         }
+        return CheckTemplates(options);
+    }
+
+    // Mod::loadAll's check after the fixed options.
+    private static UserOptions CheckTemplates(UserOptions options)
+    {
         var templates = options.GetInt("oxceMaxEquipmentLayoutTemplates");
         return templates is < 10 or > MaxEquipmentLayoutTemplates || templates % 10 != 0 ? options.With("oxceMaxEquipmentLayoutTemplates", "20") : options;
+    }
+
+    /// <summary>
+    /// The fixed pass of <see cref="Apply"/> over options in hand, without a store: what the host is given when the options screens change the options of a running campaign,
+    /// whose draft may have lost a fixed value to the defaults.
+    /// </summary>
+    public static UserOptions WithFixed(UserOptions options, IReadOnlyDictionary<string, string> fixedOptions)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(fixedOptions);
+        return fixedOptions.Count == 0 ? options : CheckTemplates(Load(options, fixedOptions, RemovedFixed));
     }
 
     /// <summary>

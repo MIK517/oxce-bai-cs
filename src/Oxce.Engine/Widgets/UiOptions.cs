@@ -41,8 +41,18 @@ public sealed class UiOptions
 
     public int BattleDragScrollButton { get; set; }
 
+    /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
+    public int SaveOrder { get; private set; } = 3;
+
+    /// <summary>A click on a list's column: the order kept and written back, as the reference sets the global.</summary>
+    public void SetSaveOrder(int order)
+    {
+        SaveOrder = order;
+        OptionWritten?.Invoke("saveOrder", order.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     /// <summary>
-    /// Takes the options' values (<c>debugUi</c>, the wheel's and the drag scroll's) at start and after an options change.
+    /// Takes the options' values (<c>debugUi</c>, the wheel's, the drag scroll's and the saves' order) at start and after an options change.
     /// </summary>
     public void Apply(UserOptions options)
     {
@@ -54,5 +64,6 @@ public sealed class UiOptions
         DragScrollPixelTolerance = options.GetInt("dragScrollPixelTolerance");
         GeoDragScrollButton = options.GetInt("geoDragScrollButton");
         BattleDragScrollButton = options.GetInt("battleDragScrollButton");
+        SaveOrder = options.GetInt("saveOrder");
     }
 }

@@ -55,8 +55,8 @@ platform branch and the commented-out ones. The probe's 382 are the registered o
 
 ## The file
 
-`options.cfg` of the port is YAML with an `options` map. It is the port's own file, not the reference's: the reference's `mods`
-list (the active mods) is Phase 8's and is not written. The rules follow `Options::load` and `Options::save`, with the deviations named below:
+`options.cfg` of the port is YAML with an `options` map. It is the port's own file, not the reference's; the reference's `mods`
+list (the active mods) is in it since Phase 8 branch 2 ([ADR 0054](0054-menus-saves-and-options.md)). The rules follow `Options::load` and `Options::save`, with the deviations named below:
 
 - a value is read as rapidyaml reads a scalar (`readVal(default)`, `node.hpp:1610-1650`, `charconv.hpp:1454-1497, 2446-2483`): one
   leading `+` is skipped; a flag is `true`, `True`, `TRUE`, `false`, `False` or `FALSE` (no other casing) or any integer, non-zero
@@ -144,8 +144,8 @@ command-line folder used as given (`-user`). Where the list decides otherwise:
 - an existing candidate that cannot be written is skipped (the reference would fail at the save), and a forced folder that cannot be written is refused
   where the reference would use it.
 
-Left to Phase 8 (recorded in `docs/implementation-plan.md`, Phase 8): the `mods` folder the reference creates and scans in the user folder
-(`Options.cpp:1264-1268`, `:956-957`) and the `openxcom.log` it writes there (`:905`).
+The `mods` folder the reference creates and scans in the user folder (`Options.cpp:1264-1268`, `:956-957`), the `openxcom.log` it writes there
+(`:905`) and `-user` itself came with Phase 8 branch 2 ([ADR 0054](0054-menus-saves-and-options.md)).
 
 ## S18b
 

@@ -34,4 +34,11 @@ public static class ModDiagnosticCodes
     public const string InvalidRuntimeRuleLink = "OXCE-MOD-0030";
     public const string SkippedUfopaediaArticle = "OXCE-MOD-0031";
     public const string RefusedPresentationRule = "OXCE-MOD-0032";
+    public const string InvalidStandardMod = "OXCE-MOD-0033";
+    public const string UserFolderNotWritten = "OXCE-MOD-0034";
+    public const string MisplacedMaster = "OXCE-MOD-0035";
+    public const string MasterActivated = "OXCE-MOD-0036";
+    public const string ActiveMods = "OXCE-MOD-0037";
+    public const string MissingString = "OXCE-MOD-0038";
+    public const string PluralString = "OXCE-MOD-0039";
 }

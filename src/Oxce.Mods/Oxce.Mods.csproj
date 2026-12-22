@@ -4,4 +4,8 @@
     <ProjectReference Include="../Oxce.Formats/Oxce.Formats.csproj" />
     <ProjectReference Include="../Oxce.Scripting/Oxce.Scripting.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The reference's terminal font (src/Engine/DosFont.h), which the start screen draws with before any content is loaded (ADR 0054, NOTICE.md). -->
+    <EmbeddedResource Include="Rulesets/Runtime/DosFont.bmp" LogicalName="DosFont.bmp" />
+  </ItemGroup>
 </Project>

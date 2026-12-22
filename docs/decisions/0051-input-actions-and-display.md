@@ -28,7 +28,8 @@ can change at a state change, so the host recreates its texture when it does. Wi
 windowed with its saved position, resizable) follow the options and the options screen changes them live.
 Fullscreen is SDL3's desktop fullscreen, not the reference's video mode switch (S13c, 2026-12-14): the display takes the
 desktop's size while fullscreen, without writing it into `displayWidth`/`displayHeight` or resizing the states, and the
-window comes back at its saved size. After opening the window and after each mode change the host reads the window's
+window comes back at its saved size. (What an OK of the options does with the base resolution and with a window that gets its size
+late: [ADR 0054](0054-menus-saves-and-options.md), "The video page".) After opening the window and after each mode change the host reads the window's
 actual size into the display, as `resetDisplay` takes the surface's; SDL3 sends no resize for the requested size, so
 Game::run's `startupEvent` skip is not kept. The loop is the reference's: the top thinks on every pass, a frame is drawn
 by the `FPS` and `FPSInactive` options, and a resizable window is never smaller than 320x200.

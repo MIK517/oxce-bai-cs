@@ -1,7 +1,9 @@
 using Oxce.Core.Graphics;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
+using Oxce.Mods;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using Xunit;
@@ -105,6 +107,25 @@ public sealed class ScreenInputTests
     }
 
     [Fact]
+    public void AKeyHasSdl12sName()
+    {
+        string[] special =
+        [
+            "[0]", "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[.]", "[/]", "[*]", "[-]", "[+]", "enter", "equals",
+            "up", "down", "right", "left", "insert", "home", "end", "page up", "page down",
+            "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", "unknown key", "unknown key", "unknown key",
+            "numlock", "caps lock", "scroll lock", "right shift", "left shift", "right ctrl", "left ctrl", "right alt", "left alt", "right meta", "left meta",
+            "left super", "right super", "alt gr", "compose", "help", "print screen", "sys req", "break", "menu", "power", "euro", "undo", "unknown key",
+        ];
+        Assert.Equal(special, Enumerable.Range(256, special.Length).Select(LegacyKeyCodes.GetName));
+        int[] codes = [8, 9, 12, 13, 19, 27, 32, 33, 36, 38, 57, 64, 91, 96, 97, 122, 127, 160, 255];
+        int[] unnamed = [-1, 0, 1, 37, 65, 90, 123, 128, 159, 100000];
+        Assert.Equal(["backspace", "tab", "clear", "return", "pause", "escape", "space", "!", "$", "&", "9", "@", "[", "`", "a", "z", "delete", "world 0", "world 95"],
+            codes.Select(LegacyKeyCodes.GetName));
+        Assert.All(unnamed, static code => Assert.Equal("unknown key", LegacyKeyCodes.GetName(code)));
+    }
+
+    [Fact]
     public void TheActionMapTranslatesEveryKeyOptionAndUnbindsACodeTheTableLacks()
     {
         var keys = KeyBindings.FromOptions(UserOptions.Defaults.With("keyCancel", "160"));
@@ -119,6 +140,22 @@ public sealed class ScreenInputTests
         Assert.False(keys.Is(InterfaceAction.KeyboardKey(true, 0), "keyCancel"));
         Assert.False(keys.Is(InterfaceAction.MouseButton(true, 1, 0, 0), "keyOk"));
         Assert.Empty(KeyBindings.Defaults.Untranslated);
+    }
+
+    [Fact]
+    public void TheAppReportsAnUntranslatedKeyAndAMissingStringToTheLogOnce()
+    {
+        var diagnostics = new DiagnosticCollector();
+        var options = UserOptions.Defaults.With("keyOk", "160");
+        var content = WidgetsTests.SharedContext.Value.Content;
+        var warnings = new LanguageWarnings(diagnostics);
+        var app = new ScreenApp(content, options, static () => 0, o => content.LoadLanguage(o, "en-US", diagnostics, warnings), diagnostics);
+        app.ApplyOptions(options);
+        app.Context.Language!.GetString("STR_NO_SUCH_STRING");
+        app.ApplyOptions(options);
+        app.Context.Language!.GetString("STR_NO_SUCH_STRING");
+        Assert.Equal([KeyBindings.UntranslatedCode, ModDiagnosticCodes.MissingString], diagnostics.Snapshot().Select(static item => item.Code));
+        Assert.Equal(app.KeyWarnings[0], diagnostics.Snapshot()[0].Message);
     }
 
     [Fact]

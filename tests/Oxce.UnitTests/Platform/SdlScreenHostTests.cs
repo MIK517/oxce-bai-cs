@@ -3,6 +3,7 @@ using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Platform.Sdl;
+using Oxce.Rendering;
 using Oxce.UnitTests.Engine;
 using Xunit;
 
@@ -57,6 +58,12 @@ public sealed class SdlScreenHostTests
     }
 
     [Fact]
+    public void TheDisplayModesHaveEachSizeOnceInTheirOrder() =>
+        // SDL has 1920x1080 at two refresh rates, and 640x480 in two pixel formats.
+        Assert.Equal([(1920, 1080), (1920, 800), (640, 480)],
+            SdlScreenHost.EachSizeOnce([(1920, 1080), (1920, 1080), (1920, 800), (640, 480), (640, 480)]));
+
+    [Fact]
     public void TheTextureIsRecreatedOnlyWhenTheFramesSizeChanges()
     {
         Assert.True(SdlScreenHost.NeedsTexture(false, 0, 0, 320, 200));
@@ -76,16 +83,20 @@ public sealed class SdlScreenHostTests
     }
 
     [Fact]
-    public void PointerEventsReachTheInputInLogicalCoordinatesAndOthersUnchanged()
+    public void AFrameIsShownInTheHostWithoutTheGamesContentUntilEsc()
     {
-        var app = new ScreenApp(WidgetsTests.SharedContext.Value.Content, UserOptions.Defaults, () => 0, o =>
-            RuntimeLanguage.Load("", 0, "en-US", _ => [], _ => false, new Dictionary<string, IReadOnlyDictionary<string, string>>()));
-        app.Display.BaseWidth = 320;
-        app.Display.BaseHeight = 200;
-        app.Display.ResetDisplay();
-        var moved = SdlScreenHost.ToLogical(app, GameInputEvent.PointerMotion(0, 1, 101, 41, 3, 3, 0));
-        Assert.Equal((50.5f, 20.5f, 3f), (moved.X, moved.Y, moved.DeltaX));
-        var key = GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, 13, InputKeyModifiers.None);
-        Assert.Equal(key, SdlScreenHost.ToLogical(app, key));
+        var surface = new IndexedSurface(160, 100);
+        surface.SetPixel(159, 99, 9);
+        var palette = IndexedPalette.CreateGrayscale();
+        var app = SdlIndexedFramePresenter.CreateApp(surface, palette, 4, () => 0);
+        Assert.Equal((640, 400), (app.WindowMode.Width, app.WindowMode.Height));
+        app.BeginCycle();
+        var frame = app.Compositor.Draw();
+        Assert.Equal((160, 100, 9), (frame.Width, frame.Height, frame.GetPixel(159, 99)));
+        Assert.Equal((0, 0, 640, 400), app.Placement.Destination);
+        Assert.Equal(palette[9], app.Compositor.Palette[9]);
+        app.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, DesktopQuitShortcut.EscapeKey, InputKeyModifiers.None));
+        app.FlushInput();
+        Assert.Empty(app.Compositor.States);
     }
 }

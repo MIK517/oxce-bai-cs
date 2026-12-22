@@ -8,13 +8,16 @@ internal static partial class SdlNative
     internal const uint InitVideo = 0x00000020;
     internal const int TextureAccessStreaming = 1;
     internal const int ScaleModeNearest = 0;
-    internal const int LogicalPresentationLetterbox = 2;
     internal const ulong WindowResizable = 0x0000000000000020;
     internal const ulong WindowFullscreen = 0x0000000000000001;
     internal const ulong WindowBorderless = 0x0000000000000010;
     internal const ulong WindowHighPixelDensity = 0x0000000000002000;
     internal const int WindowPositionCentered = 0x2FFF0000;
     internal const int WindowPositionUndefined = 0x1FFF0000;
+
+    /// <summary>SDL_FLASH_BRIEFLY.</summary>
+    internal const int FlashBriefly = 1;
+
     internal const uint PixelFormatRgba32LittleEndian = 0x16762004;
     internal const uint PixelFormatRgba32BigEndian = 0x16462004;
     internal const uint EventQuit = 0x100;
@@ -65,6 +68,19 @@ internal static partial class SdlNative
     internal static partial IntPtr SDL_CreateWindow(string title, int width, int height, ulong flags);
 
     [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_IOFromConstMem(IntPtr memory, nuint size);
+
+    [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_LoadPNG_IO(IntPtr source, [MarshalAs(UnmanagedType.I1)] bool closeSource);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetWindowIcon(IntPtr window, IntPtr icon);
+
+    [LibraryImport(LibraryName)]
+    internal static partial void SDL_DestroySurface(IntPtr surface);
+
+    [LibraryImport(LibraryName)]
     internal static partial ulong SDL_GetTicks();
 
     [LibraryImport(LibraryName)]
@@ -100,6 +116,20 @@ internal static partial class SdlNative
     internal static partial bool SDL_GetWindowSize(IntPtr window, out int width, out int height);
 
     [LibraryImport(LibraryName)]
+    internal static partial uint SDL_GetDisplayForWindow(IntPtr window);
+
+    /// <summary>A <see cref="SdlDisplayMode"/> that SDL owns, or null.</summary>
+    [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_GetDesktopDisplayMode(uint display);
+
+    /// <summary>An array of pointers to <see cref="SdlDisplayMode"/>, freed by <see cref="SDL_free"/>, or null.</summary>
+    [LibraryImport(LibraryName)]
+    internal static partial IntPtr SDL_GetFullscreenDisplayModes(uint display, out int count);
+
+    [LibraryImport(LibraryName)]
+    internal static partial void SDL_free(IntPtr memory);
+
+    [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_GetRenderOutputSize(IntPtr renderer, out int width, out int height);
 
@@ -128,6 +158,13 @@ internal static partial class SdlNative
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_FlashWindow(IntPtr window, int operation);
+
+    [LibraryImport(LibraryName)]
+    internal static partial void SDL_WarpMouseInWindow(IntPtr window, float x, float y);
+
+    [LibraryImport(LibraryName)]
+    [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_SetWindowMouseGrab(IntPtr window, [MarshalAs(UnmanagedType.I1)] bool grabbed);
 
     [LibraryImport(LibraryName)]
@@ -147,31 +184,11 @@ internal static partial class SdlNative
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
-    internal static partial bool SDL_SetRenderLogicalPresentation(
-        IntPtr renderer,
-        int width,
-        int height,
-        int mode);
-
-    [LibraryImport(LibraryName)]
-    [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_PollEvent(ref SdlEvent sdlEvent);
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
-    internal static partial bool SDL_ConvertEventToRenderCoordinates(IntPtr renderer, ref SdlEvent sdlEvent);
-
-    [LibraryImport(LibraryName)]
-    [return: MarshalAs(UnmanagedType.I1)]
     internal static partial bool SDL_UpdateTexture(IntPtr texture, IntPtr rectangle, IntPtr pixels, int pitch);
-
-    [LibraryImport(LibraryName)]
-    [return: MarshalAs(UnmanagedType.I1)]
-    internal static partial bool SDL_RenderTexture(
-        IntPtr renderer,
-        IntPtr texture,
-        IntPtr sourceRectangle,
-        IntPtr destinationRectangle);
 
     [LibraryImport(LibraryName)]
     [return: MarshalAs(UnmanagedType.I1)]
@@ -210,6 +227,21 @@ internal static partial class SdlNative
 
     internal static string GetError() =>
         Marshal.PtrToStringUTF8(SDL_GetError()) ?? "SDL did not provide an error message";
+}
+
+/// <summary>SDL_DisplayMode.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct SdlDisplayMode
+{
+    internal uint Display;
+    internal uint Format;
+    internal int W;
+    internal int H;
+    internal float PixelDensity;
+    internal float RefreshRate;
+    internal int RefreshRateNumerator;
+    internal int RefreshRateDenominator;
+    internal IntPtr Internal;
 }
 
 /// <summary>SDL_FRect.</summary>

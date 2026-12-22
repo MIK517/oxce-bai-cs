@@ -29,6 +29,9 @@ public sealed class ScriptedLoopClient : IIndexedLoopClient
         _duration = duration;
     }
 
+    /// <summary>Where the script's inputs go; the inner client by default, or the application that hands them down to it.</summary>
+    public Action<GameInputEvent>? Send { get; init; }
+
     public IndexedSurface Frame => _inner.Frame;
     public IndexedPalette Palette => _inner.Palette;
     public long PresentationRevision => _inner.PresentationRevision;
@@ -60,7 +63,11 @@ public sealed class ScriptedLoopClient : IIndexedLoopClient
     {
         Elapsed += fixedInterval;
         while (_next < _script.Length && _script[_next].At <= Elapsed)
-            _inner.HandleInput(_script[_next++].Input);
+        {
+            var input = _script[_next++].Input;
+            if (Send is null) _inner.HandleInput(input);
+            else Send(input);
+        }
         var started = Stopwatch.GetTimestamp();
         _inner.Tick(fixedInterval);
         _tickDurations.Add(Stopwatch.GetElapsedTime(started));

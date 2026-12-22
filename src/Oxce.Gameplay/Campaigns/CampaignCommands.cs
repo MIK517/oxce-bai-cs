@@ -15,6 +15,7 @@ public sealed record AdvanceCampaignTime(int FiveSecondTicks) : ICampaignCommand
     public CampaignTimeSpeed SelectedSpeed { get; init; } = CampaignTimeSpeed.FiveSeconds;
 }
 
+/// <summary>Names the first base and puts it on its site. A base whose site the rules fixed (<see cref="CampaignBaseOverview.IsLocated"/>) keeps it and only takes the name.</summary>
 public sealed record PlaceStartingBase(int BaseIndex, string Name, double Longitude, double Latitude) : ICampaignCommand;
 
 public interface ICampaignEvent;

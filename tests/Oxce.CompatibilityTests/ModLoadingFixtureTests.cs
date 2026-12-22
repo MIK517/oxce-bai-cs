@@ -24,6 +24,7 @@ public sealed class ModLoadingFixtureTests
             catalog,
             [
                 new ModActivation("missing-from-disk", true),
+                new ModActivation("expansion", false),
                 new ModActivation("addon", true),
                 new ModActivation("other-master-addon", true),
             ],

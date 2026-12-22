@@ -159,4 +159,7 @@ public sealed class ScreenNavigator
 public interface IRevealedScreen
 {
     void Revealed();
+
+    /// <summary><see cref="Revealed()"/> with the modifier keys held now, for a screen that keeps them between its events.</summary>
+    void Revealed(InputKeyModifiers held) => Revealed();
 }
