@@ -165,7 +165,7 @@ internal sealed partial class BattleState
         private bool _areaOfEffect;
         private bool _hit;
         private readonly int _terrainMeleeTilePart;
-        // Where a hit's event goes among the raised ones: before the ammunition its state spent (ADR 0055); null for where the hit is worked out.
+        // Where a melee or psi attack's event goes among the raised ones: before the time units and ammunition its state spent (ADR 0055); null for where the attack is worked out.
         private readonly int? _place;
 
         public ExplosionState(BattleState battle, RuntimeRuleCatalog ruleCatalog, BattleAttack attack, BattlePosition center, BattlePosition before, int? tile,
@@ -233,7 +233,7 @@ internal sealed partial class BattleState
                 {
                     // Only a psi attack that is the item's own use keeps its power (and its blast, below); the others do no damage.
                     if (_attack.Type != BattleActionType.Use) _power = 0;
-                    if (!_battle.PsiAttack(_attack, struck))
+                    if (!_battle.PsiAttack(_attack, struck, _place))
                     {
                         _power = 0;
                         miss = true;
@@ -445,12 +445,14 @@ internal sealed partial class BattleState
         if (!RandomChance.Percent(Random, chance)) return false;
 
         // Placement searches from the side facing the attacker; the unit faces as the attacker does, else a random way (PlaceSpawnedUnit).
+        var place = Events.Count;
         var checkDirection = attack.Attacker is { } shooter ? (shooter.Direction + 4) % 8 : 0;
         if (PlaceSpawnedUnit(rule, SpawnOwner(attack), CampaignLink?.Difficulty ?? 0, position, checkInside: true, checkDirection,
                 attack.Attacker?.Direction, Random, new UnitEquipment(this, RequiredRules, Random)) is not { } unit)
             return false;
         // This happens fairly rarely, so do a full recalculation of the units in range.
         Sight().CalculateFov(unit.Position!.Value);
+        Events.Insert(place, new UnitSpawned(unit.Id, unit.RequiredPosition, unit.Direction));
         MarkChanged();
         return true;
     }

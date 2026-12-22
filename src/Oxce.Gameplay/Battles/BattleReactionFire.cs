@@ -151,6 +151,17 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
+    /// A turn that cost nothing (<c>chargeTUs</c> off): its <see cref="UnitTurned"/>, before what it showed, when the unit faces another way than the <paramref name="body"/> or
+    /// <paramref name="turret"/> direction it had. As with a turn before a shot, a turret that turns alone gives its own direction.
+    /// </summary>
+    private void RaiseFreeTurn(BattleUnit unit, int body, int turret, int place, bool turretAlone)
+    {
+        var (from, to) = turretAlone ? (turret, unit.DirectionTurret) : (body, unit.Direction);
+        var difference = Math.Abs(to - from);
+        if (difference != 0) Events.Insert(place, new UnitTurned(unit.Id, to, Math.Min(difference, 8 - difference), 0, BattleTurnStop.Arrived));
+    }
+
+    /// <summary>
     /// The start of a reaction state (<c>reactionShoot</c> of <c>init</c>): the unit it reacts to must still stand on the target tile, in play, and be the selected unit (the
     /// command's unit, else the battle's selection): a unit that landed without being the selected one draws reactions that cancel here. The reactor turns to it for free.
     /// Returns false when the reaction is cancelled.
@@ -161,7 +172,9 @@ internal sealed partial class BattleState
         var selected = _commandActor ?? (SelectedUnitId is { } id ? UnitById(id) : null);
         // target is dead: cancel the shot.
         if (victim is null || victim.IsOut || victim.IsOutThresholdExceeded || victim != selected) return false;
+        var (body, turret) = (unit.Direction, unit.DirectionTurret);
         unit.LookAtAndTurn(target);
+        RaiseFreeTurn(unit, body, turret, Events.Count, turretAlone: unit.TurretType != -1);
         return true;
     }
 }

@@ -59,7 +59,7 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// The items a side is shown, by ID: what lies on a floor it knows (the test of the tile views), what its units carry, their built-in weapons too, and the ammunition loaded in any of these.
-    /// What a unit of another side has in hand stays hidden, as in the other events.
+    /// What a unit of another side has in hand is not among them: its ID and type are in the unit's view (<see cref="BattleUnitView.RightHand"/>), its ammunition, fuse and charges stay hidden.
     /// </summary>
     private Dictionary<int, ShownItem> ShownItems(BattleFaction side)
     {
@@ -89,6 +89,7 @@ internal sealed partial class BattleState
 
     IReadOnlyCollection<int> IBattleFieldOutput.TellItems()
     {
+        TakeWrittenUnits();
         if (_itemWatch is not { } watch) return [];
         watch.Written = watch.Writes != _changes.ItemWrites;
         if (!watch.Written) return [];

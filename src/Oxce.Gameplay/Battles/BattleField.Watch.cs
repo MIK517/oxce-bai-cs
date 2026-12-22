@@ -150,6 +150,9 @@ internal sealed partial class BattleField
     private bool KnowsAnything(BattleFaction side, int tile) =>
         Map.DiscoveredFlags(tile, side) != 0 || side != BattleFaction.Player && Map.LastExplored(tile, side) > 0 || Map.UnitAt(tile) is not null;
 
+    /// <summary>Whether a side has nothing of the tile but a unit that stands on it: no part it knows, no smoke or fire (items are not looked at).</summary>
+    internal bool IsBare(BattleFaction side, int tile) => WasBare(side, tile, ContentOf(Map, tile));
+
     private bool WasBare(BattleFaction side, int tile, in TileContent before)
     {
         for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++)

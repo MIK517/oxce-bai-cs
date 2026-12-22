@@ -850,12 +850,14 @@ public sealed class BattleSkillTests
         var (arena, _) = Open(Scripted(Write + " set continue_action 0;" + SkillReturn));
         arena.Soldier.TimeUnits = 3;
         var result = new BattleRuntime(arena.Battle, arena.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, arena.Battle.Hooks).Execute(new UseSkill(arena.Soldier.Id, "SKILL_AIM"));
-        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(result.Events)).Message);
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(Actions(result.Events))).Message);
         Assert.Equal(7, arena.Soldier.Energy);
+        // What the script wrote while it decided is told before the choice.
+        Assert.Equal([typeof(BattleUnitsChanged), typeof(SkillUsed)], result.Events.Select(static raised => raised.GetType()));
         // The script goes on and the skill has no weapon: the same, with the result of the missing item.
         var (bare, _) = Open("  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n    scripts:\n      skillUseUnit: |\n        " + Write + SkillReturn + "\n");
         var bareResult = new BattleRuntime(bare.Battle, bare.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, bare.Battle.Hooks).Execute(new UseSkill(bare.Soldier.Id, "SKILL_MELEE"));
-        Assert.Equal(new SkillUsed(bare.Soldier.Id, "SKILL_MELEE", null, -1, false, "STR_SKILL_NEEDS_ITEM"), Assert.Single(bareResult.Events));
+        Assert.Equal(new SkillUsed(bare.Soldier.Id, "SKILL_MELEE", null, -1, false, "STR_SKILL_NEEDS_ITEM"), Assert.Single(Actions(bareResult.Events)));
         Assert.Equal(7, bare.Soldier.Energy);
         // The same when the command had marked the battle before the script ran, which moves the revision no further (audit BA6).
         var (marked, _) = Open(Scripted(Write + " set continue_action 0;" + SkillReturn));
@@ -867,7 +869,13 @@ public sealed class BattleSkillTests
             return runtime.RunOnLiveBattle(battle => battle.UseSkillAction(battle.ResearchGate, marked.Soldier.Id, "SKILL_AIM", -1, false));
         });
         Assert.Null(runtime.Fault);
-        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(markedResult.Events)).Message);
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(Actions(markedResult.Events))).Message);
+
+        // What the choice itself pays is told after it.
+        var (paying, _) = Open(Scripted("set spend_tu 1;" + SkillReturn));
+        var paid = Events(paying.Campaign.Execute(new UseSkill(paying.Soldier.Id, "SKILL_AIM")));
+        Assert.IsType<SkillUsed>(paid[0]);
+        Assert.Equal(93, Assert.Single(Assert.IsType<BattleUnitsChanged>(paid[1]).Units).Values!.TimeUnits);
     }
 
     [Fact]

@@ -152,6 +152,10 @@ internal static class BattleEventAudience
         Add<BattleSightChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
         // So are the items it is shown, whose values the other sides are not.
         Add<BattleItemsChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
+        // And the units it is shown, with the numbers of its own alone.
+        Add<BattleUnitsChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
+        Add<UnitSpawned>(e => [e.UnitId]);
+        Add<UnitRevived>(e => [e.UnitId]);
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
             : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 });

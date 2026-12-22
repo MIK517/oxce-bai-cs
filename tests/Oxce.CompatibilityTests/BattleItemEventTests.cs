@@ -79,6 +79,7 @@ public sealed class BattleItemEventTests
             Assert.Equal(changes + 1, battle.Changes);
         });
         var arena = new Arena(campaign, battle, battle.Units.Single(unit => unit.Id == first.Soldier.Id), battle.Units.Single(unit => unit.Id == first.Alien.Id), first.Rules);
+        Shared(arena);
         var spent = Values(Follow(arena, new Attack(first.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: At(15, 10)))).SelectMany(static raised => raised.Items);
         Assert.Equal((clip.Id, 11), spent.Select(static item => (item.ItemId, item.AmmoQuantity)).First());
     }
@@ -154,6 +155,8 @@ public sealed class BattleItemEventTests
         Assert.Equal(BattleUnitStatus.Standing, arena.Alien.Status);
         Assert.Equal(["15,10,0: "], woken.OfType<TileItemsChanged>().Select(Text));
         Assert.Equal([body.Id], Assert.Single(Values(woken)).HiddenItemIds);
+        // It stands up first.
+        Assert.Equal(new UnitRevived(arena.Alien.Id, At(15, 10), arena.Alien.Direction), woken[0]);
     }
 
     [Fact]

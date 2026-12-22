@@ -102,7 +102,7 @@ internal static partial class BattleScriptBindings
         });
 
         // The armor and the wounds: a side or body part out of range does nothing.
-        void SetArmor(BattleUnit unit, int side, int value) => unit.CurrentArmor[side] = Clamp(value, 0, unit.MaxArmor[side]);
+        void SetArmor(BattleUnit unit, int side, int value) => unit.SetCurrentArmor(side, Clamp(value, 0, unit.MaxArmor[side]));
         WriteUnit("BattleUnit.setArmor", (_, unit, args) =>
         {
             if ((uint)args[1].Scalar < SideMax) SetArmor(unit, args[1].Scalar, args[2].Scalar);
@@ -116,16 +116,16 @@ internal static partial class BattleScriptBindings
             var side = args[1].Scalar;
             if ((uint)side >= SideMax) return;
             unit.MaxArmor[side] = Clamp(args[2].Scalar, 0, BaseStatLimit);
-            unit.CurrentArmor[side] = Clamp(unit.CurrentArmor[side], 0, unit.MaxArmor[side]);
+            unit.SetCurrentArmor(side, Clamp(unit.CurrentArmor[side], 0, unit.MaxArmor[side]));
         });
         WriteUnit("BattleUnit.setFatalwounds", (_, unit, args) =>
         {
-            if ((uint)args[1].Scalar < BodyPartMax) unit.FatalWounds[args[1].Scalar] = Clamp(args[2].Scalar, 0, BaseStatLimit);
+            if ((uint)args[1].Scalar < BodyPartMax) unit.SetFatalWounds(args[1].Scalar, Clamp(args[2].Scalar, 0, BaseStatLimit));
         });
         WriteUnit("BattleUnit.addFatalwounds", (_, unit, args) =>
         {
             if ((uint)args[1].Scalar < BodyPartMax)
-                unit.FatalWounds[args[1].Scalar] = Clamp(Clamp(args[2].Scalar, -BaseStatLimit, BaseStatLimit) + unit.FatalWounds[args[1].Scalar], 0, BaseStatLimit);
+                unit.SetFatalWounds(args[1].Scalar, Clamp(Clamp(args[2].Scalar, -BaseStatLimit, BaseStatLimit) + unit.FatalWounds[args[1].Scalar], 0, BaseStatLimit));
         });
 
         // The maximum statistics; those with a current value pull it down with them (setMaxAndCurrStatScript).

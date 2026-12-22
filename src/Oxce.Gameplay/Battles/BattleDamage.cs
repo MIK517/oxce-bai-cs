@@ -307,8 +307,10 @@ internal sealed partial class BattleState
         // update state
         MoraleChange(armor, unit, -moraleLoss);
         var burningBefore = unit.Fire;
+        // (It catches fire after what the hit took, and before the flames are on it.)
+        var lit = fire > 0 && burningBefore == 0 ? Events.Count : 0;
         SetUnitFire(unit, fire);
-        if (unit.Fire > 0 && burningBefore == 0) Events.Add(new UnitIgnited(unit.Id, unit.Fire));
+        if (unit.Fire > 0 && burningBefore == 0) Events.Insert(lit, new UnitIgnited(unit.Id, unit.Fire));
 
         // check if this unit turns others into zombies
         if (RandomPercent(transformChance) && transforms && unit.SpawnUnit.Length == 0)
@@ -380,9 +382,11 @@ internal sealed partial class BattleState
     {
         if (target is null || target.Health <= 0) return false;
         var healthOrig = target.Health;
+        // The hit comes before what it took (ADR 0055).
+        var place = Events.Count;
         DamageUnit(target, relative, damage, type, attack);
         var healthDamage = healthOrig - target.Health;
-        Events.Add(new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health));
+        Events.Insert(place, new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health));
 
         // single place for firing/throwing/melee experience training
         if (attack.Attacker is { OriginalFaction: BattleFaction.Player }) AwardExperience(attack, target, rangeAttack);

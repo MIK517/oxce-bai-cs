@@ -81,7 +81,7 @@ internal sealed partial class BattleState
     /// attacker's side and controller, restores its time units, aborts what it was doing and recalculates the lighting and sight around it. Both credit the attacker's statistics
     /// once per victim. Returns whether the attack succeeded.
     /// </summary>
-    internal bool PsiAttack(in BattleAttack attack, BattleUnit? victim)
+    internal bool PsiAttack(in BattleAttack attack, BattleUnit? victim, int? place = null)
     {
         if (victim is null || attack.Attacker is not { } attacker || attack.Weapon is not { } weapon) return false;
         var combat = weapon.BattleRule.Combat;
@@ -95,8 +95,9 @@ internal sealed partial class BattleState
         // Experience for the victim, not the attacker.
         if (Options.AllowPsiStrengthImprovement && psiRequired) AddExperience(victim, TrainingKind.PsiStrength);
 
+        var at = place ?? Events.Count;
         var success = PsiAttackCalculate(attack, victim) > 0;
-        Events.Add(new UnitPsiAttacked(attacker.Id, weapon.Id, victim.Id, AimKindOf(attack.Type), success));
+        Events.Insert(at, new UnitPsiAttacked(attacker.Id, weapon.Id, victim.Id, AimKindOf(attack.Type), success));
         MarkChanged();
         if (!success)
         {
@@ -142,7 +143,7 @@ internal sealed partial class BattleState
             victim.MindControllerId = attacker.Id;
             // The unit is commanded through the attacker's controller until its holder's next turn starts, which gives it back (SavedBattleGame::endTurn, PrepareNewTurn).
             if (victim.HomeController is null && victim.Faction == victim.OriginalFaction) victim.HomeController = victim.Controller;
-            var place = Events.Count;
+            var turned = Events.Count;
             var converted = combat.ConvertToCivilian && victim.OriginalFaction == BattleFaction.Hostile;
             if (converted)
             {
@@ -176,7 +177,7 @@ internal sealed partial class BattleState
             // If all units from either faction are mind controlled, auto-end the mission.
             if (Side == BattleFaction.Player && Options.AllowPsionicCapture) AutoEndBattle();
             // The conversion comes before what it changed of either side's sight (ADR 0055).
-            Events.Insert(place, new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
+            Events.Insert(turned, new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
         }
         return true;
     }
@@ -306,13 +307,14 @@ internal sealed partial class BattleState
                 battle.PopState();
                 return;
             }
+            var place = battle.Events.Count;
             unit.SpendCost(cost);
             Performed = true;
             var height = victim.FloatHeightOf(battle.RequiredRules) + victim.HeightOf(battle.RequiredRules) / 2 - battle.Map.TerrainLevel(tile);
             var voxel = new BattlePosition(target.X * BattleGeometry.VoxelsPerTile + 8, target.Y * BattleGeometry.VoxelsPerTile + 8,
                 target.Z * BattleGeometry.VoxelsPerLevel + height);
             battle.PushFront(new ExplosionState(battle, battle.RequiredRules, new BattleAttack(type, unit, weapon, weapon), voxel, voxel, null,
-                lowerWeapon: false, range: 0, explosionCounter: 0));
+                lowerWeapon: false, range: 0, explosionCounter: 0, place: place));
         }
 
         public override void Think() => battle.PopState();

@@ -980,9 +980,8 @@ public sealed class BattleMeleeTests
         var gun = Gun(arena);
         var runtime = RuntimeOf(arena);
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Hit));
-        Assert.IsType<UnitMeleeAttacked>(result.Events[0]);
-        Assert.IsType<UnitHit>(result.Events[1]);
-        Assert.Equal(2, result.Events.Count);
+        // The strike, the time units it cost, and the hit (what it took is the AI's side's, which nobody watches).
+        Assert.Equal([typeof(UnitMeleeAttacked), typeof(BattleUnitsChanged), typeof(UnitHit)], result.Events.Select(static raised => raised.GetType()));
         Assert.Equal(80, arena.Soldier.TimeUnits);
         // A kind the battle does not know (the shots are in BattleShootingTests, the throw in BattleThrowingTests, the launch in BattleLaunchTests).
         var shot = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, (BattleAimKind)99));

@@ -450,10 +450,11 @@ internal sealed partial class BattleState
             if (stop == BattleTurnStop.Arrived && kneel && !unit.Floating && !unit.Kneeled)
             {
                 var kneelCost = unit.KneelChangeCost;
+                var kneelPlace = Events.Count;
                 if (unit.SpendTimeUnits(kneelCost))
                 {
                     unit.Kneel(!unit.Kneeled);
-                    Events.Add(new UnitKneeled(unit.Id, unit.Kneeled, kneelCost));
+                    Events.Insert(kneelPlace, new UnitKneeled(unit.Id, unit.Kneeled, kneelCost));
                     // Kneeling or standing up can reveal new terrain or units.
                     sight.CalculateFov(unit.RequiredPosition, 1, updateTiles: false);
                     CheckReactionFire(unit, new BattleReactionOrigin(BattleActionType.Kneel));

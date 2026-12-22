@@ -817,7 +817,9 @@ public sealed class BattleClientTurnTests
         // An alien is no unit of the side on turn.
         Assert.NotEqual("", Blocked(arena.Campaign.Execute(new ClearTimeUnits(arena.Alien.Id))));
         var done = arena.Campaign.Execute(new ClearTimeUnits(arena.Soldier.Id));
-        Assert.Equal(new TimeUnitsCleared(arena.Soldier.Id), Assert.Single(done.Events));
+        Assert.Equal(new TimeUnitsCleared(arena.Soldier.Id), done.Events[0]);
+        Assert.Equal(0, Assert.Single(Assert.IsType<BattleUnitsChanged>(done.Events[1]).Units).Values!.TimeUnits);
+        Assert.Equal(2, done.Events.Count);
     }
 
     private static string Blocked(CampaignCommandResult result) => Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code;

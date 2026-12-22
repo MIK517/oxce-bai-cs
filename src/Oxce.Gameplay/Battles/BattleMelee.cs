@@ -378,6 +378,9 @@ internal sealed partial class BattleState
         /// <summary>Whether a hit was struck.</summary>
         public bool Performed { get; private set; }
 
+        /// <summary>Where the event of the attack goes among the raised ones.</summary>
+        private int _place;
+
         private bool SpendTimeUnits()
         {
             if (cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None)
@@ -385,6 +388,8 @@ internal sealed partial class BattleState
                 Result = ShortfallMessage(shortfall);
                 return false;
             }
+            // The attack comes before what it cost (ADR 0055).
+            _place = battle.Events.Count;
             unit.SpendCost(cost);
             return true;
         }
@@ -462,7 +467,6 @@ internal sealed partial class BattleState
         private void PerformMeleeAttack(int part)
         {
             unit.Status = BattleUnitStatus.Aiming;
-            var place = battle.Events.Count;
             battle.SpendAmmoForHit(weapon);
             // offset the damage voxel ever so slightly so that the target knows which side the attack came from; large units may cause it to offset too much, so the sides are clamped
             var from = unit.RequiredPosition;
@@ -470,7 +474,7 @@ internal sealed partial class BattleState
             Performed = true;
             _reaction = true;
             battle.PushFront(new ExplosionState(battle, battle.RequiredRules, new BattleAttack(BattleActionType.Hit, unit, weapon, _ammo), damage, damage, null,
-                lowerWeapon: true, range: 0, explosionCounter: 0, terrainMeleeTilePart: part, place));
+                lowerWeapon: true, range: 0, explosionCounter: 0, terrainMeleeTilePart: part, _place));
         }
 
         public override void Think()

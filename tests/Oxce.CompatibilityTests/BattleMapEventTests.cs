@@ -251,24 +251,24 @@ public sealed class BattleMapEventTests
         // A command's turn, and the same turn before an attack and by the AI; everything is forgotten first, so each of them shows something.
         var arena = Night();
         arena.Forget();
-        Assert.Equal("UnitTurned BattleSightChanged", Order(Follow(arena, new TurnUnit(arena.Soldier.Id, At(10, 15)))));
+        Assert.Equal("UnitTurned BattleSightChanged BattleUnitsChanged", Order(Follow(arena, new TurnUnit(arena.Soldier.Id, At(10, 15)))));
 
         var (shooting, gun, _) = BattleShootingTests.Load();
         Shared(shooting);
         shooting.Soldier.TimeUnits = shooting.Soldier.TurnCost(shooting.Rules);
         shooting.Forget();
-        Assert.Equal("UnitTurned BattleSightChanged UnitAttackStopped", Order(Follow(shooting, new Attack(shooting.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: At(10, 5)))));
+        Assert.Equal("UnitTurned BattleSightChanged BattleUnitsChanged UnitAttackStopped", Order(Follow(shooting, new Attack(shooting.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: At(10, 5)))));
 
         // The AI's turn and the kneel at its end: each before its own sight (another unit sees the kneeling one again).
         arena = Night();
         arena.Alien.TimeUnits = 60;
         arena.Forget();
         var turned = Follow(arena, battle => battle.AiTurn(arena.Alien, At(15, 15), BattleActionType.SnapShot, kneel: true));
-        Assert.Equal("UnitTurned BattleSightChanged UnitKneeled BattleSightChanged", Order(turned));
+        Assert.Equal("UnitTurned BattleSightChanged BattleUnitsChanged UnitKneeled BattleUnitsChanged BattleSightChanged", Order(turned));
 
         arena = Night();
         arena.Forget();
-        Assert.Equal("UnitKneeled BattleSightChanged", Order(Follow(arena, new KneelUnit(arena.Soldier.Id))));
+        Assert.Equal("UnitKneeled BattleUnitsChanged BattleSightChanged", Order(Follow(arena, new KneelUnit(arena.Soldier.Id))));
     }
 
     [Fact]
@@ -280,8 +280,8 @@ public sealed class BattleMapEventTests
         arena.See();
         arena.Forget();
         var events = Follow(arena, new WalkUnit(arena.Soldier.Id, At(10, 12), IgnoreSpottedEnemies: true));
-        Assert.Equal("UnitKneeled BattleSightChanged UnitWalkTurned BattleSightChanged UnitWalkTurned BattleSightChanged UnitStepped BattleSightChanged " +
-            "UnitWalkOpenedDoor TileDoorChanged BattleSightChanged UnitStepped BattleSightChanged UnitWalkEnded", Order(events));
+        Assert.Equal("UnitKneeled BattleUnitsChanged BattleSightChanged UnitWalkTurned BattleSightChanged UnitWalkTurned BattleSightChanged UnitStepped BattleUnitsChanged BattleSightChanged " +
+            "UnitWalkOpenedDoor TileDoorChanged BattleSightChanged BattleUnitsChanged BattleSightChanged UnitStepped BattleUnitsChanged BattleSightChanged UnitWalkEnded", Order(events));
     }
 
     [Fact]

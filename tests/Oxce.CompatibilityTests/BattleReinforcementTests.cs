@@ -20,13 +20,13 @@ public sealed class BattleReinforcementTests
     private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
 
     /// <summary>A custom-unit group of the wave: <paramref name="quantity"/> aliens with an empty item set.</summary>
-    private static string Aliens(int quantity, string extra = "") => $"{{customUnitType: ALIEN, alienRank: 3, lowQty: {quantity}, highQty: {quantity}, itemSets: [[]]{extra}}}";
+    internal static string Aliens(int quantity, string extra = "") => $"{{customUnitType: ALIEN, alienRank: 3, lowQty: {quantity}, highQty: {quantity}, itemSets: [[]]{extra}}}";
 
     /// <summary>A wave of turn 1 that uses no nodes and every block, unless <paramref name="more"/> says otherwise.</summary>
-    private static string Wave(string group, string more = "useSpawnNodes: false, mapBlockFilterType: 0", string type = "W") =>
+    internal static string Wave(string group, string more = "useSpawnNodes: false, mapBlockFilterType: 0", string type = "W") =>
         $"{{type: {type}, turns: [1], {more}, data: [{group}]}}";
 
-    private static Arena Open(string wave) => OpenWith(wave, static rules => rules);
+    internal static Arena Open(string wave) => OpenWith(wave, static rules => rules);
 
     /// <summary>The arena with the wave, and the rules edited further by <paramref name="edit"/>.</summary>
     private static Arena OpenWith(string wave, Func<string, string> edit)

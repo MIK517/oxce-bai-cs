@@ -111,10 +111,11 @@ internal sealed partial class BattleState
             return BattleMovementReasons.KneelTimeUnitsReserved;
         if (unit.TimeUnits < cost) return BattleMovementReasons.KneelNotEnoughTimeUnits;
         var sight = Sight();
+        var place = Events.Count;
         unit.TimeUnits -= cost;
         unit.Kneel(!unit.Kneeled);
-        // The kneel's event comes before what it shows (ADR 0055) and what the reactions raise (the first one starts at once, on the empty list).
-        if (raise) Events.Add(new UnitKneeled(unitId, unit.Kneeled, cost));
+        // The kneel's event comes before what it cost and shows (ADR 0055) and what the reactions raise (the first one starts at once, on the empty list).
+        if (raise) Events.Insert(place, new UnitKneeled(unitId, unit.Kneeled, cost));
         // Kneeling or standing up can reveal new terrain or units: update the field of view of everyone through this position, tiles skipped
         // (updateSoldierInfo updates the unit's own, which also covers its tiles).
         sight.CalculateFov(position, 1, updateTiles: false);

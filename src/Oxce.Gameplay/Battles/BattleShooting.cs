@@ -467,13 +467,14 @@ internal sealed partial class BattleState
                 if (!battle.Contains(newTarget)) newTarget = _unit.RequiredPosition;
 
                 // turn to look at the new target
+                var place = battle.Events.Count;
                 action.Target = newTarget;
                 _unit.LookAtAndTurn(newTarget);
 
                 // we're done, spend time units and energy; and don't check the remaining candidates anymore
                 defender.SpendTimeUnits(combat.CloseQuartersTuCostGlobal);
                 defender.SpendEnergy(combat.CloseQuartersEnergyCostGlobal);
-                battle.Events.Add(new UnitCloseQuartersFailed(_unit.Id, defender.Id, newTarget, _unit.TurretType != -1 ? _unit.DirectionTurret : _unit.Direction,
+                battle.Events.Insert(place, new UnitCloseQuartersFailed(_unit.Id, defender.Id, newTarget, _unit.TurretType != -1 ? _unit.DirectionTurret : _unit.Direction,
                     combat.CloseQuartersTuCostGlobal, combat.CloseQuartersEnergyCostGlobal));
                 Touched = true;
                 break;

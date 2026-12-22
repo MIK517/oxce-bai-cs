@@ -266,9 +266,9 @@ internal static class BattleAcceptanceTurns
         Assert.Equal((live.Side, live.Turn, live.PendingOutcome is null), (reloaded.Side, reloaded.Turn, reloaded.PendingOutcome is null));
         reloaded.Validate(placement: false);
         // What a side sees changed is left out: a load works the light and the sight out anew, where the live battle's may be older (the sun under a roof that burned away), so the
-        // same turn changes other tiles, and with them the items a side comes to know. Each is compared with its own battle's view (BattleSideModel).
-        liveEvents = [.. liveEvents.Where(static raised => raised is not (BattleSightChanged or BattleItemsChanged))];
-        reloadedEvents = [.. reloadedEvents.Where(static raised => raised is not (BattleSightChanged or BattleItemsChanged))];
+        // same turn changes other tiles, and with them the items and units a side comes to know (their values are compared as state below). Each is compared with its own battle's view (BattleSideModel).
+        liveEvents = [.. liveEvents.Where(static raised => raised is not (BattleSightChanged or BattleItemsChanged or BattleUnitsChanged))];
+        reloadedEvents = [.. reloadedEvents.Where(static raised => raised is not (BattleSightChanged or BattleItemsChanged or BattleUnitsChanged))];
         for (var index = 0; index < Math.Min(liveEvents.Count, reloadedEvents.Count); index++)
             Assert.True(Describe(liveEvents[index]) == Describe(reloadedEvents[index]),
                 $"{label}, turn index {turn}: the reload's event {index} is {Describe(reloadedEvents[index])}, the live battle's {Describe(liveEvents[index])}.");

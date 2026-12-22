@@ -24,6 +24,7 @@ internal sealed partial class BattleState
         _shownUnits = sides.ToDictionary(static side => side, side => _units.Where(unit => IsShownTo(side, unit)).Select(static unit => unit.Id).ToHashSet());
         Field.Watch(sides);
         WatchItems(sides);
+        WatchUnits(sides);
     }
 
     /// <summary>The command is over.</summary>
@@ -31,6 +32,7 @@ internal sealed partial class BattleState
     {
         _shownUnits = null;
         _itemWatch = null;
+        _unitWatch = null;
         Field.Unwatch();
     }
 
@@ -44,20 +46,22 @@ internal sealed partial class BattleState
         if (_shownUnits is null || !_shownUnits.TryGetValue(side, out var shown)) return;
         var appeared = new List<BattleUnitView>();
         var seen = new HashSet<int>();
+        var changed = new SortedSet<int>(tiles);
+        TakeBareStands(side, changed);
         foreach (var unit in _units)
         {
             if (!IsShownTo(side, unit)) continue;
             seen.Add(unit.Id);
-            if (!shown.Contains(unit.Id)) appeared.Add(ViewOf(side, unit));
+            if (!shown.Contains(unit.Id)) appeared.Add(Told(side, unit));
         }
         int[] hidden = [.. shown.Where(id => !seen.Contains(id)).Order()];
         _shownUnits[side] = seen;
         var views = new List<BattleTileView>();
         var showsItems = false;
-        if (tiles.Count != 0)
+        if (changed.Count != 0)
         {
             var withItems = PlacesWithItems();
-            foreach (var tile in tiles)
+            foreach (var tile in changed)
                 if (TileViewOf(side, tile, withItems) is { } view)
                 {
                     views.Add(view);
@@ -66,6 +70,7 @@ internal sealed partial class BattleState
         }
         if (views.Count != 0 || appeared.Count != 0 || hidden.Length != 0) Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden));
         TellItemValues(side, showsItems);
+        TellUnitValues(side, hidden);
     }
 
     /// <summary>The unit changes sides with what it sees: its old side stops seeing its tiles and its new one sees them, which both are told.</summary>
@@ -74,14 +79,19 @@ internal sealed partial class BattleState
         Field.NoteSightOf(unit, unit.Faction);
         Field.NoteSightOf(unit, faction);
         unit.Faction = faction;
-        // What it carries is shown to its new side and no longer to its old one.
+        // What it carries is shown to its new side and no longer to its old one, and so are its values (the setter notes the unit).
         _changes.NoteItem();
     }
 
     /// <summary>The unit as a side that sees it is shown it.</summary>
-    private BattleUnitView ViewOf(BattleFaction side, BattleUnit unit) => new(unit.Id, unit.Faction, unit.Position)
+    private BattleUnitView ViewOf(BattleFaction side, BattleUnit unit, IReadOnlyDictionary<int, HeldPair> hands) => new(unit.Id, unit.Faction, unit.Position)
     {
-        ControllerSlot = unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1,
+        Fire = unit.Fire,
+        RightHand = hands.GetValueOrDefault(unit.Id).Right,
+        LeftHand = hands.GetValueOrDefault(unit.Id).Left,
+        Values = unit.Faction != side ? null : new BattleUnitValues(unit.TimeUnits, unit.Energy, unit.Health, unit.StunLevel, unit.Morale, unit.Mana,
+            Array.AsReadOnly([.. unit.FatalWounds]), Array.AsReadOnly([.. unit.CurrentArmor])),
+        ControllerSlot = SlotOf(unit),
         IsOut = unit.IsOut,
         Whereabouts = unit.Position ?? RestingPosition(unit) ?? CarrierPosition(unit, side),
     };
@@ -112,7 +122,7 @@ internal sealed partial class BattleState
         var floorShown = Field.Knows(side, tile, BattleTilePart.Floor);
         BattleTileItemView[] items = floorShown && withItems.Contains(position)
             ? [.. ItemsOnTile(position).Select(static item => new BattleTileItemView(item.Id, item.ItemType))] : [];
-        int? standing = Map.UnitAt(tile) is { } unitId && UnitById(unitId) is { } unit && !unit.IsOut && Sees(side, unit) ? unitId : null;
+        int? standing = Map.UnitAt(tile) is { } unitId && UnitById(unitId) is { } unit && !unit.IsOut && IsShownTo(side, unit) ? unitId : null;
         var smoke = floorShown ? Map.Smoke(tile) : 0;
         var fire = floorShown ? Map.Fire(tile) : 0;
         if (parts.Count == 0 && items.Length == 0 && standing is null && smoke == 0 && fire == 0) return null;

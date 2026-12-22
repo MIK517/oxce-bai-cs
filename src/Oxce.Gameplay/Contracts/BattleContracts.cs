@@ -149,9 +149,36 @@ public interface IBattleBriefingQuery
     BattleBriefing? QueryBriefing();
 }
 
+/// <summary>An item in a unit's hand (<c>getRightHandWeapon</c>, <c>getLeftHandWeapon</c>), as whoever sees the unit is shown it: which one and its type, not its ammunition or fuse.</summary>
+public sealed record BattleHeldItemView(int ItemId, string ItemType);
+
+/// <summary>
+/// A unit's numbers, which only its own side is shown: time units, energy, health (0 or less for a dead unit), stun, morale, mana, the fatal wounds by body part (<c>UnitBodyPart</c>: head, torso, right
+/// and left arm, right and left leg) and the armor left by side (<c>UnitSide</c>: front, left, right, rear, under, then the four that rules leave at 0).
+/// </summary>
+public sealed record BattleUnitValues(int TimeUnits, int Energy, int Health, int Stun, int Morale, int Mana, IReadOnlyList<int> FatalWounds, IReadOnlyList<int> Armor)
+{
+    /// <summary>Equal by the numbers, those of the two lists included.</summary>
+    public bool Equals(BattleUnitValues? other) => other is not null && (TimeUnits, Energy, Health, Stun, Morale, Mana) == (other.TimeUnits, other.Energy, other.Health, other.Stun, other.Morale, other.Mana) &&
+        FatalWounds.SequenceEqual(other.FatalWounds) && Armor.SequenceEqual(other.Armor);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(TimeUnits, Energy, Health, Stun, Morale, Mana);
+}
+
 /// <summary>A unit as a viewer sees it.</summary>
 public sealed record BattleUnitView(int Id, BattleFaction Faction, BattlePosition? Position)
 {
+    /// <summary>The turns it still burns (<c>BattleUnit::getFire</c>), 0 when it does not: the flames are drawn on every unit that is seen.</summary>
+    public int Fire { get; init; }
+
+    /// <summary>What it holds, null for an empty hand. A built-in weapon is among them: whether one is drawn is its rule's (<c>fixedWeaponShow</c>), and sprite scripts read it either way.</summary>
+    public BattleHeldItemView? RightHand { get; init; }
+    public BattleHeldItemView? LeftHand { get; init; }
+
+    /// <summary>The unit's numbers for a viewer of the side it fights for now, null for any other.</summary>
+    public BattleUnitValues? Values { get; init; }
+
     /// <summary>The player slot that controls the unit (ADR 0038), or -1 for the AI.</summary>
     public int ControllerSlot { get; init; } = -1;
 

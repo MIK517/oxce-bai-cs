@@ -214,15 +214,15 @@ internal sealed partial class BattleState
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
-        user.SpendCost(cost);
         var place = Events.Count;
+        user.SpendCost(cost);
         var wasUnconscious = target.Status == BattleUnitStatus.Unconscious;
         var canContinue = MedikitUse(user, weapon, target, action, bodyPart, out var healing);
         // The screen of a normal medikit goes on with the same unit (one that woke stands beside the user now), until a use says it cannot.
         if (canContinue && weapon.BattleRule.Medikit.Type == RuntimeMedikit.Normal) SetMedikitScreen(user, weapon, target);
         else CloseMedikitScreen(user);
         MedikitRemoveIfEmpty(weapon);
-        // The use comes before what it changed: the charge, a unit that woke or died, a spent medikit (ADR 0055).
+        // The use comes before what it changed: the time units, the charge, a unit that woke or died, a spent medikit (ADR 0055).
         Events.Insert(place, new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
             MedikitScreenView(weapon, target)));
         MarkChanged();
@@ -351,6 +351,7 @@ internal sealed partial class BattleState
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+        var place = Events.Count;
         user.SpendCost(cost);
         var origin = user.RequiredPosition;
         var blips = new List<BattleScanBlip>();
@@ -363,7 +364,7 @@ internal sealed partial class BattleState
                     var frame = Math.Min(unit.MotionPoints / 5, 5);
                     if (frame >= 0) blips.Add(new BattleScanBlip(at, frame));
                 }
-        Events.Add(new ItemScanned(user.Id, weapon.Id, user.Direction, blips));
+        Events.Insert(place, new ItemScanned(user.Id, weapon.Id, user.Direction, blips));
         NonTargetUse(user, weapon);
         return null;
     }
@@ -395,11 +396,12 @@ internal sealed partial class BattleState
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+        var place = Events.Count;
         user.SpendCost(cost);
         var stats = victim.Stats;
         var armor = new int[BattleUnit.SideUnder + 1];
         Array.Copy(victim.CurrentArmor, armor, armor.Length);
-        Events.Add(new MindProbed(user.Id, weapon.Id, victim.Id, new BattleMindProbeView(victim.Id, victim.SoldierId, victim.UnitType, victim.Faction, victim.TimeUnits, stats.TimeUnits,
+        Events.Insert(place, new MindProbed(user.Id, weapon.Id, victim.Id, new BattleMindProbeView(victim.Id, victim.SoldierId, victim.UnitType, victim.Faction, victim.TimeUnits, stats.TimeUnits,
             victim.Energy, stats.Stamina, victim.Health, stats.Health, victim.StunLevel, victim.Morale, victim.Mana, stats.Mana, victim.FatalWounds.Sum(), stats.Firing, stats.Throwing,
             stats.Strength, stats.Reactions, stats.Melee, stats.PsiStrength, stats.PsiSkill, stats.Bravery, armor)));
         MarkChanged();

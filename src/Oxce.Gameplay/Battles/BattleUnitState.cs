@@ -55,7 +55,7 @@ internal sealed partial class BattleUnit
         set
         {
             if (InAction(field) && InAction(value)) field = value;
-            else Set(ref field, value);
+            else SetShown(ref field, value);
         }
     }
 
@@ -102,7 +102,7 @@ internal sealed partial class BattleUnit
     public bool SkillMenuCheck { get; set; }
 
     public int[] FatalWounds { get; } = new int[BodyParts];
-    public int Fire { get; set => Set(ref field, value); }
+    public int Fire { get; set => SetShown(ref field, value); }
 
     /// <summary>BattleUnit::getExpStats (the eight saved fields).</summary>
     public BattleUnitStats Experience { get; set => Set(ref field, value); }

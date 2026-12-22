@@ -406,7 +406,7 @@ internal sealed partial class BattleState
     /// BattleUnit::calculateEnviDamage: the worst fire the unit stood in hurts it (with fire damage, and may set it alight for up to five turns scaled
     /// by its armor's resistance), then the worst smoke (with smoke damage); both are then forgotten.
     /// </summary>
-    private void CalculateEnvironmentDamage(BattleUnit unit)
+    internal void CalculateEnvironmentDamage(BattleUnit unit)
     {
         if (unit.FireMaxHit != 0)
         {
@@ -422,8 +422,9 @@ internal sealed partial class BattleState
                 if (unit.Fire < burnTime)
                 {
                     var burningBefore = unit.Fire;
+                    var place = Events.Count;
                     SetUnitFire(unit, burnTime);
-                    if (unit.Fire > 0 && burningBefore == 0) Events.Add(new UnitIgnited(unit.Id, unit.Fire));
+                    if (unit.Fire > 0 && burningBefore == 0) Events.Insert(place, new UnitIgnited(unit.Id, unit.Fire));
                 }
             }
         }
@@ -436,8 +437,9 @@ internal sealed partial class BattleState
     private void HurtByEnvironment(BattleUnit unit, int damage, RuntimeItemDamageRule type, int sideOverride = -1, int bodyPartOverride = -1)
     {
         var healthBefore = unit.Health;
+        var place = Events.Count;
         DamageUnit(unit, new BattlePosition(0, 0, 0), damage, type, default, sideOverride, bodyPartOverride);
-        Events.Add(new UnitHit(unit.Id, -1, healthBefore - unit.Health, unit.Health));
+        Events.Insert(place, new UnitHit(unit.Id, -1, healthBefore - unit.Health, unit.Health));
     }
 }
 

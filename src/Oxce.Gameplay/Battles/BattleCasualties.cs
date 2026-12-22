@@ -168,12 +168,12 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// The tile of the unit that carries <paramref name="unit"/> as a body, or null (<c>btnVisibleUnitClick</c> centers on the carrier). A viewer learns the tile only of a carrier it
-    /// sees (its own, or one it has spotted).
+    /// sees, by the views' and events' own test (<see cref="IsShownTo"/>).
     /// </summary>
     internal BattlePosition? CarrierPosition(BattleUnit unit, BattleFaction viewer)
     {
         var body = _items.Find(item => item.CorpseUnitId == unit.Id && item.OwnerUnitId is not null);
-        return body is { OwnerUnitId: { } carrier } && UnitById(carrier) is { IsOut: false, Position: { } at } holder && Sees(viewer, holder) ? at : null;
+        return body is { OwnerUnitId: { } carrier } && UnitById(carrier) is { IsOut: false, Position: { } at } holder && IsShownTo(viewer, holder) ? at : null;
     }
 
     /// <summary>
@@ -294,6 +294,7 @@ internal sealed partial class BattleState
                 }
                 else if (victim.StunLevel >= victim.Health && victim.Status != BattleUnitStatus.Unconscious)
                 {
+                    var place = Events.Count;
                     // Morale changes when an enemy is stunned (only the first time).
                     if (RequiredRules.Campaign.Combat.StunningImprovesMorale && murderer is not null && !victim.Statistics.WasUnconscious &&
                         (victim.OriginalFaction == BattleFaction.Player && murderer.Faction == BattleFaction.Hostile ||
@@ -306,7 +307,7 @@ internal sealed partial class BattleState
                     }
                     victim.Statistics = victim.Statistics with { WasUnconscious = true };
                     pushed.Add(BeginDeath(victim, NoDamageType, noSound: true));
-                    Events.Add(new UnitKnockedOut(victim.Id, murderer?.Id ?? -1));
+                    Events.Insert(place, new UnitKnockedOut(victim.Id, murderer?.Id ?? -1));
                 }
                 else if (victim.HaveNoFloorBelow && victim.MovementType != MovementTypeFly)
                 {
@@ -411,6 +412,8 @@ internal sealed partial class BattleState
     private PendingDeath Perish(BattleUnit victim, BattleUnit? murderer, BattleUnitKillSnapshot kill,
         RuntimeItemDamageRule? damageType, bool hiddenExplosion, bool terrainExplosion)
     {
+        // The death comes before the morale and the sight that go with it (ADR 0055).
+        var place = Events.Count;
         var moraleLossWhenKilled = MoraleLossWhenKilled(victim);
         if (murderer is not null)
         {
@@ -475,7 +478,7 @@ internal sealed partial class BattleState
         else if (terrainExplosion) type = HighExplosiveType;
         else type = NoDamageType; // no murderer and no terrain explosion: a fatal wound
         var death = BeginDeath(victim, type, noSound);
-        Events.Add(new UnitDied(victim.Id, murderer?.Id ?? -1));
+        Events.Insert(place, new UnitDied(victim.Id, murderer?.Id ?? -1));
 
         // One of our own died: the memorial records the murderer in the cause.
         if (victim.SoldierId is { } soldierId)
@@ -859,6 +862,7 @@ internal sealed partial class BattleState
         if (!HasSpawnUnit(unit)) return null;
 
         ItemDropInventory(tile, unit, deleteFixedItems: true);
+        var spawnPlace = Events.Count;
         var direction = unit.Direction;
         var faction = (BattleFaction)unit.SpawnUnitFaction;
         ClearTile(unit);
@@ -885,6 +889,7 @@ internal sealed partial class BattleState
         ApplyGravity(tile);
         created.DontReselect = true;
         MarkChanged();
+        Events.Insert(spawnPlace, new UnitSpawned(created.Id, tile, direction));
         Events.Add(new UnitConverted(unit.Id, created.Id));
         return created;
     }
@@ -932,6 +937,7 @@ internal sealed partial class BattleState
             if (unit.Status != BattleUnitStatus.Unconscious || unit.IsOutThresholdExceeded || original is not { } at || !Contains(at)) continue;
             var onTile = UnitOnTile(Map.TileIndex(at));
             var largeUnit = onTile is not null && onTile != unit && onTile.IsBigUnit;
+            var place = Events.Count;
             if (!PlaceUnitNearPosition(unit, at, largeUnit)) continue;
 
             // Recover from unconscious.
@@ -950,6 +956,8 @@ internal sealed partial class BattleState
                     unit.TimeUnits = unit.TimeUnits * RequiredRules.Campaign.Combat.TuRecoveryWakeUpNewTurn / 100;
             }
             RemoveUnconsciousBodyItem(unit);
+            // The unit stands up before its body is gone and its values have recovered (ADR 0055).
+            Events.Insert(place, new UnitRevived(unit.Id, unit.RequiredPosition, unit.Direction));
             MarkChanged();
         }
     }

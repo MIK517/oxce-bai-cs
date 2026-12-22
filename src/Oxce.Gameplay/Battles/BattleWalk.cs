@@ -364,6 +364,8 @@ internal sealed partial class BattleState
                 // now start moving
                 direction = pathfinder.DequeuePath();
                 if (falling) direction = BattleUnit.DirectionDown;
+                // (The step comes before what it cost, ADR 0055.)
+                var stepPlace = events.Count;
                 if (unit.SpendTimeUnits(tu))
                 {
                     timeUnitsSpent += tu;
@@ -376,7 +378,7 @@ internal sealed partial class BattleState
                         changed = true;
                         steps++;
                         energySpent += energy;
-                        events.Add(new UnitStepped(unit.Id, from, unit.Position!.Value, direction, tu, energy));
+                        events.Insert(stepPlace, new UnitStepped(unit.Id, from, unit.Position!.Value, direction, tu, energy));
                     }
                 }
                 return false;
@@ -386,6 +388,7 @@ internal sealed partial class BattleState
             if (unit.Status == BattleUnitStatus.Turning)
             {
                 var paid = 0;
+                var turnPlace = events.Count;
                 if (beforeFirstStep)
                 {
                     // except before the first step.
@@ -399,7 +402,7 @@ internal sealed partial class BattleState
                 timeUnitsSpent += paid;
                 unit.Turn(false);
                 changed = true;
-                events.Add(new UnitWalkTurned(unit.Id, unit.Direction, paid));
+                events.Insert(turnPlace, new UnitWalkTurned(unit.Id, unit.Direction, paid));
                 sight.CalculateFov(unit);
                 if (Spotted())
                 {

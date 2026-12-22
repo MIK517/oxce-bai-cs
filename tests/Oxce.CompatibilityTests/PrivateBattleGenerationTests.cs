@@ -519,21 +519,22 @@ public sealed class PrivateBattleGenerationTests
         }
     }
 
-    /// <summary>A viewer's tiles show a unit only when it is the viewer's side's or the side spotted it.</summary>
+    /// <summary>A viewer's tiles show a unit only when it is the viewer's side's, the side spotted it or, for X-COM's, its armor always shows it.</summary>
     internal static void AssertOtherSidesSeeOnlyTheirOwn(CampaignState campaign, BattleState battle)
     {
         var view = campaign.GetQuery<IBattleViewQuery>()!;
         foreach (var faction in Enum.GetValues<BattleFaction>())
         {
             var viewer = new BattleViewer(faction);
+            bool Seen(BattleUnit unit) => unit.Faction == faction || (faction == BattleFaction.Player ? unit.IsVisibleToPlayer(battle.RequiredRules) : unit.IsSpottedBy(faction));
             for (var level = 0; level < battle.Height; level++)
                 foreach (var tile in view.QueryLevel(viewer, level)!.Tiles.Where(static tile => tile.UnitId is not null))
                 {
                     var unit = battle.Units.Single(candidate => candidate.Id == tile.UnitId);
-                    Assert.True(unit.Faction == faction || unit.IsSpottedBy(faction), $"{faction} sees unit {unit.Id}, which it did not spot.");
+                    Assert.True(Seen(unit), $"{faction} sees unit {unit.Id}, which it did not spot.");
                 }
             Assert.All(campaign.GetQuery<IBattleQuery>()!.QueryBattle(viewer)!.Units, unit =>
-                Assert.True(unit.Faction == faction || battle.Units.Single(candidate => candidate.Id == unit.Id).IsSpottedBy(faction)));
+                Assert.True(Seen(battle.Units.Single(candidate => candidate.Id == unit.Id))));
         }
     }
 

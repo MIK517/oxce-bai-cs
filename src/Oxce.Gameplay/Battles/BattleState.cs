@@ -362,8 +362,9 @@ internal sealed partial class BattleState
     {
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         var units = new List<BattleUnitView>();
+        var hands = HeldItems();
         foreach (var unit in _units)
-            if (Sees(viewer.Faction, unit)) units.Add(ViewOf(viewer.Faction, unit));
+            if (IsShownTo(viewer.Faction, unit)) units.Add(ViewOf(viewer.Faction, unit, hands));
         return new BattleOverview(MissionType, DeploymentId, Width, Length, Height, Turn, Side, TurnLimit, Revision,
             units.AsReadOnly())
         {
@@ -504,10 +505,10 @@ internal sealed partial class BattleUnit
     public BattleFaction Faction
     {
         get => _faction;
-        set => Set(ref _faction, Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value)));
+        set => SetShown(ref _faction, Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value)));
     }
 
-    public BattleController Controller { get; set => Set(ref field, value); }
+    public BattleController Controller { get; set => SetShown(ref field, value); }
 
     private BattleFaction _faction;
 
@@ -525,11 +526,18 @@ internal sealed partial class BattleUnit
 
     private void Set<T>(ref T field, T value) => BattleChangeCounter.Set(Changes, ref field, value);
 
+    /// <summary>A value that a side is shown of the unit (<see cref="BattleUnitView"/>): the battle tells it with <see cref="BattleUnitsChanged"/>.</summary>
+    private void SetShown<T>(ref T field, T value)
+    {
+        Set(ref field, value);
+        Changes?.NoteUnit(Id);
+    }
+
     /// <summary>One side of <see cref="CurrentArmor"/>.</summary>
-    internal void SetCurrentArmor(int side, int value) => Set(ref CurrentArmor[side], value);
+    internal void SetCurrentArmor(int side, int value) => SetShown(ref CurrentArmor[side], value);
 
     /// <summary>One body part of <see cref="FatalWounds"/>.</summary>
-    internal void SetFatalWounds(int part, int value) => Set(ref FatalWounds[part], value);
+    internal void SetFatalWounds(int part, int value) => SetShown(ref FatalWounds[part], value);
 
     /// <summary>BattleUnit::getType: the soldier type or the unit rule.</summary>
     public string UnitType { get; init; } = "";
@@ -562,12 +570,12 @@ internal sealed partial class BattleUnit
     public BattleUnitStats Stats { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getTimeUnits, getEnergy, getHealth, getMana, getMorale, getStunlevel.</summary>
-    public int TimeUnits { get; set => Set(ref field, value); }
-    public int Energy { get; set => Set(ref field, value); }
-    public int Health { get; set => Set(ref field, value); }
-    public int Mana { get; set => Set(ref field, value); }
-    public int Morale { get; set => Set(ref field, value); } = 100;
-    public int StunLevel { get; set => Set(ref field, value); }
+    public int TimeUnits { get; set => SetShown(ref field, value); }
+    public int Energy { get; set => SetShown(ref field, value); }
+    public int Health { get; set => SetShown(ref field, value); }
+    public int Mana { get; set => SetShown(ref field, value); }
+    public int Morale { get; set => SetShown(ref field, value); } = 100;
+    public int StunLevel { get; set => SetShown(ref field, value); }
 
     /// <summary>BattleUnit::isVIP: a civilian the deployment marks as a VIP.</summary>
     public bool IsVip { get; set; }

@@ -38,7 +38,7 @@ public sealed class BattleShootingTests
         return (arena, armed.Gun, armed.Clip);
     }
 
-    private static CampaignReason? Fire(Arena arena, BattleItem gun, BattleAimKind kind = BattleAimKind.AimedShot, int x = 15, int y = 10, int z = 0, bool force = false,
+    internal static CampaignReason? Fire(Arena arena, BattleItem gun, BattleAimKind kind = BattleAimKind.AimedShot, int x = 15, int y = 10, int z = 0, bool force = false,
         BattleResearchGate? research = null) =>
         arena.Battle.ShootAction(research ?? BattleResearchGate.Everything, arena.Soldier.Id, gun.Id, kind, new BattlePosition(x, y, z), force);
 
@@ -322,7 +322,7 @@ public sealed class BattleShootingTests
 
     // ---- close quarters combat ----
 
-    private const string CloseQuarters = "\nenableCloseQuartersCombat: 1\ncloseQuartersTuCostGlobal: 12\ncloseQuartersEnergyCostGlobal: 8\n";
+    internal const string CloseQuarters = "\nenableCloseQuartersCombat: 1\ncloseQuartersTuCostGlobal: 12\ncloseQuartersEnergyCostGlobal: 8\n";
 
     [Fact]
     public void ANeighbourWhoCanStrikeMakesTheShooterRollAndAFailedRollSpendsItsTimeAndTurnsTheShot()

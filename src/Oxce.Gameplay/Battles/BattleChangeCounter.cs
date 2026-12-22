@@ -25,6 +25,23 @@ internal sealed class BattleChangeCounter
     /// <summary>An item was written, or the battle's items or who holds them changed, which is counted elsewhere or not at all.</summary>
     public void NoteItem() => ItemWrites++;
 
+    /// <summary>
+    /// The units of whom a value that a side is shown was written since <see cref="TakeUnitWrites"/>, or that changed sides or controller (<see cref="BattleState"/>'s TellUnitValues looks at them
+    /// again). What a unit has in its hands is an item's write.
+    /// </summary>
+    private readonly HashSet<int> _unitWrites = [];
+
+    public void NoteUnit(int unitId) => _unitWrites.Add(unitId);
+
+    /// <summary>Takes the units written since the last call.</summary>
+    public int[] TakeUnitWrites()
+    {
+        if (_unitWrites.Count == 0) return [];
+        int[] written = [.. _unitWrites];
+        _unitWrites.Clear();
+        return written;
+    }
+
     /// <summary>A property's setter: writes the value, and counts it when it is another one.</summary>
     public static void Set<T>(BattleChangeCounter? counter, ref T field, T value)
     {

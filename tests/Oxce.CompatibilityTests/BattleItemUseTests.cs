@@ -16,12 +16,12 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleItemUseTests
 {
-    private const string Kit = "- type: GUN\n    battleType: 6\n    weight: 1\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    costUse: {time: 10}\n    woundRecovery: 1\n" +
+    internal const string Kit = "- type: GUN\n    battleType: 6\n    weight: 1\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    costUse: {time: 10}\n    woundRecovery: 1\n" +
         "    healthRecovery: 5\n    stunRecovery: 10\n    energyRecovery: 20\n    moraleRecovery: 7\n    painKillerRecovery: 0.5";
 
     private const string GunText = "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]\n    weight: 1";
-    private const string Scanner = "- type: GUN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}";
-    private const string Probe = "- type: GUN\n    battleType: 8\n    weight: 1\n    costUse: {time: 12}";
+    internal const string Scanner = "- type: GUN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}";
+    internal const string Probe = "- type: GUN\n    battleType: 8\n    weight: 1\n    costUse: {time: 12}";
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
     internal static (Arena Arena, BattleItem Item, BattleUnit Buddy) Use(string item = Kit, string unitExtra = "", bool big = false, bool lying = true, string soldierExtra = "", string global = "", bool buddyIsSoldier = true)
@@ -169,7 +169,10 @@ public sealed class BattleItemUseTests
         Assert.Equal(1, arena.Soldier.Statistics.AppliedStimulant);
         Assert.Equal(1, arena.Soldier.Statistics.RevivedSoldier);
         // A wound is left, so the screen can go on, on the unit beside the user.
-        var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        var raised = arena.Battle.Events.Drain();
+        Assert.Equal(2, raised.Count);
+        var used = Assert.IsType<MedikitUsed>(raised[0]);
+        Assert.Equal(new UnitRevived(buddy.Id, buddy.Position.Value, buddy.Direction), raised[1]);
         Assert.True(used.Revived);
         Assert.True(used.CanContinue);
         Assert.Equal((kit.Id, buddy.Id), arena.Soldier.MedikitScreen);
@@ -185,7 +188,9 @@ public sealed class BattleItemUseTests
         Run(arena, kit);
         arena.Battle.Events.Drain();
         Assert.Null(Press(arena, kit, BattleMedikitAction.Stimulant));
-        var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        var raised = arena.Battle.Events.Drain();
+        Assert.Equal([typeof(MedikitUsed), typeof(UnitRevived)], raised.Select(static one => one.GetType()));
+        var used = (MedikitUsed)raised[0];
         Assert.Equal((true, false), (used.Revived, used.CanContinue));
         Assert.Null(arena.Soldier.MedikitScreen);
         Assert.Equal((BattleUnitStatus.Standing, 0), (buddy.Status, buddy.TimeUnits));
@@ -415,7 +420,10 @@ public sealed class BattleItemUseTests
         buddy.FatalWounds[BattleUnit.BodyPartLeftLeg] = 2;
         Assert.Null(Run(arena, kit));
         Assert.Equal(90, arena.Soldier.TimeUnits);
-        var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        var raised = arena.Battle.Events.Drain();
+        var used = Assert.IsType<MedikitUsed>(raised[0]);
+        // (The stimulant wakes the unit.)
+        Assert.Equal(action == BattleMedikitAction.Stimulant ? [typeof(UnitRevived)] : [], raised.Skip(1).Select(static one => one.GetType()));
         Assert.Equal((action, part), (used.Action, used.BodyPart));
         Assert.Equal((2, 3, 2, 2), action switch
         {

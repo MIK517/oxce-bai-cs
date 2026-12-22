@@ -17,7 +17,7 @@ rules.
 | S3 the map's events | Done, audited (2026-12-22) |
 | S3b the turn after a mind control | Done, audited (2026-12-22) |
 | S4 the items' events, event delivery (UI8) | Done, audited (2026-12-22) |
-| S4b the units' events | Not started |
+| S4b the units' events | Done (2026-12-22) |
 | S5 shot and throw payloads | Not started |
 | S6 the other payloads | Not started |
 | S7 the battlescape's resources | Not started |
@@ -81,9 +81,7 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
   programs in Rosigma; no program of the corpus is a `vaporParticleWeapon` (S12).
 - The script bindings run over the live `BattleState` only (`BattleScriptHost`), so the runner over views is new (S12).
 - `BattleState.FactionsKnowing` stamps a fire for the side on turn whether it knows the tile or not, and `LevelView`
-  does not (S3). `Sees`, which the views use, leaves out a unit in an `alwaysVisible` armor, and the events' stamps
-  count it (S8).
-- `ReviveUnconsciousUnits` raises nothing; only a medikit's use tells that the target woke (S4b).
+  does not (S3).
 - `BattleObstacle` is collected by `BattleSight` when the caller gives a list, and no caller outside the tests does
   (S5). A scanner does not record the turn it showed a unit (S15). The 1.0 data check of `CHRYS.PCK` is not ported (S7).
 - `BattleUnitInfo` has `WoundedUnitIds` and `BurningUnitIds`, not the units passing out (S18). `CustomMarker` is saved
@@ -209,7 +207,7 @@ X-COM: `calculateTilesInFOV` adds two for a tile and `clearVisibleTiles` takes o
 
 **Tests.** `BattleSideModel` is set from a side's view, applies the filtered events and must equal the next view: in
 `BattleMapEventTests` after every command, in the acceptance turns after every end turn, and for both sides when a
-second slot plays the aliens. It holds parts, smoke, fire, shade, sight and the units seen, since S4 the items; units on tiles are S4b's.
+second slot plays the aliens. It holds parts, smoke, fire, shade, sight and the units seen, since S4 the items, since S4b the units on tiles and their values.
 The comparison of a live battle's events with a reloaded one's leaves `BattleSightChanged` out, as a load works out light and
 sight anew.
 
@@ -225,12 +223,7 @@ no difference to see in the single turns. The number of events of an end turn, w
 
 Most are the smoke of a new turn, one event per tile; they need no further joining.
 
-**Left for S4b.** A known tile with nothing on it is in no view, so its side has no shade, sight or explored turn for it. When a unit (a flying one above all)
-comes to stand there, the tile enters the view and must be told whole, as `BattleField.WasBare` does for parts, smoke and fire and S4 for items; `BattleSideModel` drops such
-tiles (`IsBare`) and shows the gap once it holds units.
-
-**Left for S8.** A UFO door's frame is in no tile view (only its event tells it, and `BattleSideModel` ignores it), and
-`BattleTileView.UnitId` still uses `Sees`, which leaves out a unit in an `alwaysVisible` armor.
+**Left for S8.** A UFO door's frame is in no tile view (only its event tells it, and `BattleSideModel` ignores it).
 
 **Audit (2026-12-22).** No High, two Medium, six Low findings, all closed: tests with a real mind control of a second player's alien and the turn that
 gives it back, which found that the side a unit returns to was not told what it sees through it (`ChangeFaction` now notes both sides); one order of
@@ -279,20 +272,58 @@ after a change missed them, and their changes were not told. Three of the privat
 (87 items), 18.2 s and 18.1 s for three of `vanilla-tftd/battlescape 2.sav` (165) and 285 s and 276 s for four of `rosigma/battlescape 1.sav` (242), whose single turns differ by up to 5 s from run to run. An end turn has 0 to 23
 `TileItemsChanged` and 0 to 26 `BattleItemsChanged` with up to 64 items in them, among 33 to 1,681 events.
 
+## S4b — The units' events (2026-12-22)
+
+**Three events** (`BattleEventContracts.cs`), and one that was missing in two places.
+- `UnitSpawned`: a unit's place and direction, for who sees it. Raised by the zombie conversion (before `UnitConverted`, which sums it up), an item's spawned unit and every reinforcement.
+- `UnitRevived`: an unconscious unit back on its feet, with its place (perhaps a neighbouring tile) and direction, whatever woke it. Its body item goes by `TileItemsChanged`.
+- `BattleUnitsChanged`: for each watched side, the units it was shown of which something changed, as whole `BattleUnitView`s: faction, controller, being out, fire, hands and, for its own units, `Values` (time units,
+  energy, health, stun, morale, mana, wounds, armor). A unit's place is not among them: the steps, falls, revivals and the sight tell it.
+- `UnitTurned` for the free turn of a reacting unit and of a berserk or panicking one before its shot, with a cost of 0.
+
+**What a side gets of another side's unit.** Its fire and the items in its hands by ID and type, as the reference draws both; no numbers, ammunition or fuse (ADR 0055).
+
+**Joined like the items'** (`BattleStateUnitEvents.cs`). The setters of the shown values note their unit (`SetShown`, `BattleChangeCounter.NoteUnit`), the hands are compared when an item was written, and before the
+battle's next event the noted units are compared with what each side was told last. The order is: parts and smoke, the tiles' items, then for each side its sight, its items' values and its units' values.
+A value written back is not told.
+
+**After the act.** The audit of S4 asked for this. These take their event's place before the first write, the cost included: a step, a walk's turn, a kneel, a shot's failed close quarters check, a melee
+or psi attack, a medikit, a scanner, a mind probe, a skill, a hit (also by fire and smoke at a turn's end and by environmental conditions; bleeding raises no `UnitHit`, only `BattleUnitsChanged` tells it), a fire, a death, a stun, a spawn and a revival. Two orders changed by it: `UnitHit` comes before the
+`UnitIgnited` of the same hit, and a psi attack's event before what scripts write while it is decided. A new turn's recovery is told before `BattleSideChanged`, which sums up.
+
+**Bare tiles.** A tile of which a side has no part, smoke or fire is in no view until a unit that the side sees stands there. It is told whole then (`TakeBareStands`), which closes the gap S3 left.
+
+**Closed on the way.**
+- `setArmor`, `addArmor`, `setArmorMax`, `setFatalwounds` and `addFatalwounds` of a script wrote the arrays directly. The change counter and the runtime's guard saw them (`WriteUnit` marks every write), but nothing noted the unit for
+  `BattleUnitsChanged`; they use the noting setters now.
+- A tile's unit in the views (`BattleTileView.UnitId`) uses the same test as the events (`IsShownTo`), so X-COM sees a unit in an `alwaysVisible` armor there too. That was left for S8.
+
+**Tests.** `BattleUnitEventTests`, and `BattleSideModel` with the tiles' units and the units' places and values, which must equal the next view after every command of the event tests and every acceptance turn.
+Undoing these lines one at a time (26 of them: the orders, the free turns, the bare tiles, the views' test of a seen unit) fails a test each time.
+
+**Cost.** Little. Timed inside the code (Release, one run each), the units' watch takes 14 ms in the whole test of `vanilla-ufo/battlescape 2.sav`, whose four end turns take 4.9 s, and 24 ms in that of
+`vanilla-tftd/battlescape 2.sav` (27.4 s for four). All the joining of S3, S4 and S4b together takes 0.12 s and 0.19 s. S4 had 7.7 s for the four turns of the first save and 18.2 s for three of the second, which take
+23.3 s now: the events do not explain that difference, and it was not looked into (one run each, the machine's load not recorded).
+
+**Left for S6.** Free turns that still raise nothing: the way a unit faces at a walk's end (`BattleWalk.cs`), the turn between a spray's shots (`BattleShooting.cs`) and two of the AI's (`BattleAiMoves.cs`, `BattleAiAttacks.cs`).
+
+**Left for S8.** `Whereabouts`, the place of a unit that is out, is in no event when its body is carried or moved.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
 own](menus-saves-options-status.md#left-to-build-on)):
 
 - **S1:** `BattleScenario` for a battle test's setup; `BattleState.Changes` to ask whether anything was written between two
-  points (S4b's values' event can start from the same setters);
+  points;
   `CampaignState.ScriptTags` for the tag values in the views (S8, S12).
 - **S2:** `BattleField` for every change of a tile and of what a side sees; `BattleFieldTests`' `World` for a field without a battle.
-- **S3:** `BattleEvents`' `settle` callback, which places joined events before the next one (S4b's values can join the same way);
-  `BattleField.Knows` for an item's audience (S4); `BattleSideModel`, to which each slice adds what its events carry (S4, S4b) and
+- **S3:** `BattleEvents`' `settle` callback, which places joined events before the next one;
+  `BattleField.Knows` for an item's audience (S4); `BattleSideModel`, to which each slice adds what its events carry and
   from which S8's client model can start; `BattleTestSupport.Actions` for a test that means only what was done.
-- **S4:** `BattleStateItemEvents.cs` as the model of joined values (S4b); `ShownItems`, the one place that says which items a side is shown, and `QueryItems`, whose view gets the owner's hand, the wounds
+- **S4:** `ShownItems`, the one place that says which items a side is shown, and `QueryItems`, whose view gets the owner's hand, the wounds
   and the scripts' fields in S8, which also decides what stays of the fuse and ammunition of an item on a floor; `BattleSideFollower` (tests: a command or rule followed for both sides); a stamp lives as long as its event, so an event can be filtered later from its original.
+- **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for the free turns that still raise nothing (S6).
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **Until S9 replaces it:** `LayerScreenClient`, `LegacyClientState`.
@@ -313,19 +344,13 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S4b — the units' events**, about 1,100 lines. Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), the events and their audiences in [ADR
-0055](decisions/0055-battle-map.md) ("The event list").
+**S5 — the shot and throw payloads.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), the fields in [ADR 0055](decisions/0055-battle-map.md) ("Payload fields").
 
-- A unit spawned on the map (the zombie conversion, a summoned unit, reinforcements seen at once); an unconscious unit back on its feet with its position and direction
-  (`ReviveUnconsciousUnits` raises nothing today; its body item is told by `TileItemsChanged`); a free turn towards a target as `UnitTurned` (`BattleReactionFire`, `BattlePanic`'s `FreeTurnState`).
-- Its shown values: time units, energy, health, stun, morale, fatal wounds, fire, armor and the items in its hands, with a step, a shot, a hit, a medikit, a script, and at a new turn's recovery,
-  bleeding and stun loss. Join them until the next event as the items' are (`BattleStateItemEvents.cs`: a write counter, then a comparison with what each side was told),
-  and keep the act first (`Events.Count` before the first write, then `Insert`; a cost is paid before that place in some rules, so take it earlier there).
-- Decide what a viewer gets of the items in the hands of a unit of another side that it sees (`ShownItems` leaves them out; the reference draws them, and the presentation scripts read them). S8's views follow.
-- A unit that comes to stand on a known tile with nothing else on it: the tile enters the view and must be told whole, as the first item's is (`BattleField.Settle`'s `filled`, `WasBare`).
-- Tests: `BattleSideModel` with the tiles' units and the units' values, over the arenas and the acceptance turns; one oracle deployment or two; the cost of a turn against S3's and S4's figures.
-
-Then S5, the shot and throw payloads.
+- The item rules' presentation fields in the runtime projection (`bulletSprite`, `bulletSpeed`, `vapor*`, `fireSound`, `explosionSpeed`, `hit*`, `melee*`, `psi*`).
+- `UnitFired` and the throw with the projectile's look, each voxel's shadow height and its two flags (`castedShade`, `isVoxelVisible`), `followProjectiles`, the fire sound, a shotgun's other pellets and the realistic rolls.
+- The obstacles of a shot or throw without a line of fire, in `UnitAttackStopped` and `BattleAimView`: `BattleSight` collects `BattleObstacle` when the caller gives a list, and no caller does yet.
+- The trajectory is masked per viewer in `BattleEventAudience`; the new fields of a voxel must be masked with it.
+- The act stays before what it changed: `Events.Count` before the first write, the cost included, then `Insert`.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists
 them (S10 A6 with S9 or S23, which touch the smoke runs).
@@ -333,4 +358,4 @@ them (S10 A6 with S9 or S23, which touch the smoke runs).
 Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; S18b
 builds the rules and S19 the client. No question is open.
 
-Uses from "Left to build on": S1's, S3's and S4's entries, "Events and queries".
+Uses from "Left to build on": S1's, S3's and S4b's entries, "Events and queries".

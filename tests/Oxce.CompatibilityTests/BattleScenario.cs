@@ -171,7 +171,7 @@ internal static partial class BattleScenario
     private const string ClipText = "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 1";
     private const string GrenadeText = "- type: GRENADE\n    battleType: 4\n    weight: 1";
 
-    private static readonly BattlePosition Front = new(-6, 0, 10);
+    internal static readonly BattlePosition Front = new(-6, 0, 10);
 
     /// <summary>The base armor piercing type: health from the damage, a quarter to stun, a tenth to armor, no random stun or wounds.</summary>
     internal static RuntimeItemDamageRule Plain { get; } = RuntimeItemDamageRule.Predefined(1) with
