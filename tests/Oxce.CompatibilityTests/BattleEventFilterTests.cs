@@ -229,6 +229,70 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
+    public void AShotsLookAndVoxelsAreMaskedWithItsPathAndItsRollIsXcomsAndItsOwnSides()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        battle.Side = BattleFaction.Hostile;
+        for (var tile = 0; tile < battle.Map.TileCount; tile++) battle.Map.SetVisibility(tile, 0);
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(2, 0, 0)), 1);
+        BattlePosition[] path = [new(8, 8, 0), new(24, 8, 0), new(40, 8, 0)];
+        BattleVoxelCover[] covers = [new(1, true, true), new(2, false, true), new(3, true, false)];
+        var look = new BattleProjectileLook(35, "", 1, 2, 3, 4, 5, true, false, true);
+        var roll = new BattleAccuracyRoll(null, 40, 50, 0, 12, BattleAccuracyOutcome.Hit);
+        var shot = new UnitFired(alien.Id, 40, 41, BattleAimKind.SnapShot, path, 4) { Look = look, Covers = covers, FireSound = 9, Roll = roll };
+        battle.Events.Add(shot);
+        var (player, hostile) = Shown(campaign, shot);
+        Assert.Same(shot, Assert.Single(hostile));
+        var seen = Assert.IsType<UnitFired>(Assert.Single(player));
+        Assert.Equal((look, 9, roll), (seen.Look, seen.FireSound, seen.Roll));
+        Assert.Equal([path[2]], seen.Trajectory);
+        Assert.Equal([covers[2]], seen.Covers);
+        // Over no tile X-COM sees there is the sound alone, and the roll that the option writes on its screen.
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(2, 0, 0)), 0);
+        var unseen = shot with { FireSound = 8 };
+        battle.Events.Add(unseen);
+        var heard = Assert.IsType<UnitFired>(Assert.Single(Shown(campaign, unseen).Player));
+        Assert.Equal((null, 8, roll), (heard.Look, heard.FireSound, heard.Roll));
+        Assert.Empty(heard.Covers);
+        // X-COM's own roll is not another side's to know, whether or not that side sees the shooter.
+        var own = shot with { UnitId = FirstVehicle };
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, true);
+        battle.Events.Add(own);
+        var told = Shown(campaign, own);
+        Assert.Equal(roll, Assert.IsType<UnitFired>(Assert.Single(told.Player)).Roll);
+        Assert.Equal((FirstVehicle, null), (Assert.IsType<UnitFired>(Assert.Single(told.Hostile)).UnitId, ((UnitFired)told.Hostile[0]).Roll));
+    }
+
+    [Fact]
+    public void APelletIsShownWhereItsVoxelIsSeenWithoutAnUnseenShooter()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        battle.Side = BattleFaction.Hostile;
+        for (var tile = 0; tile < battle.Map.TileCount; tile++) battle.Map.SetVisibility(tile, 0);
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(2, 0, 0)), 1);
+        battle.Field.ClearVisibleTiles(alien);
+        alien.AddVisibleTile(battle.Map.TileIndex(new BattlePosition(2, 0, 0)));
+        var there = new UnitPelletLanded(alien.Id, 40, 41, new BattlePosition(40, 8, 3), 0, 26, 10);
+        var elsewhere = there with { Voxel = new BattlePosition(8, 8, 3) };
+        battle.Events.Add(there);
+        battle.Events.Add(elsewhere);
+        var (player, hostile) = Shown(campaign, there, elsewhere);
+        Assert.Equal<ICampaignEvent>([there with { UnitId = -1, ItemId = -1, AmmoItemId = -1 }], player);
+        // The side on turn too is told only of a hit on a tile it sees: the reference asks for the tile, whoever's turn it is.
+        Assert.Equal<ICampaignEvent>([there], hostile);
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        var known = there with { Sprite = 27 };
+        battle.Events.Add(known);
+        Assert.Same(known, Assert.Single(Shown(campaign, known).Player));
+        battle.Side = BattleFaction.Player;
+        var own = there with { UnitId = FirstVehicle };
+        var dark = own with { Voxel = new BattlePosition(8, 8, 3) };
+        battle.Events.Add(own);
+        battle.Events.Add(dark);
+        Assert.Same(own, Assert.Single(Shown(campaign, own, dark).Player));
+    }
+
+    [Fact]
     public void AMeleeStrikeShowsTheSideTheViewerSeesAndIsDroppedWhenItSeesNeither()
     {
         var (campaign, battle, _, alien) = Playing();

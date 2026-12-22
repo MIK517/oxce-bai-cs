@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 358 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 361 | Core, Mods, Scripting |
+| [Oxce.Mods](#oxcemods) | 114 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 463 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 464 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 171 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -528,7 +528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 358 files.
+`src/Oxce.Gameplay` - 361 files.
 
 ### `Oxce.Gameplay`
 
@@ -979,6 +979,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IBattlePlayerQueries` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
 - `BattleAiProgress` (record) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them ar...
 - `IBattleAiProgressQuery` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The published progress of the running AI turn.
+- `BattleProjectileLook` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - How a projectile looks and flies (`Projectile::Projectile`): the ammunition's values, with the weapon's where the ammunition has none.
+- `BattleVoxelCover` (record struct) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - What the drawing asks the host about one voxel of a flight (`Map::drawTerrain`): the height the shadow falls on under it (`TileEngine::ca...
+- `BattleAccuracyOutcome` (enum) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - What a roll of the realistic accuracy came to, as `applyAccuracyRealistic` prints it.
+- `BattleAccuracyRoll` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - The roll of a shot under `battleRealisticAccuracy`, for the line that `battleRealisticDisplayRolls` (X-COM's shots) and `battleRealisticD...
+- `BattleObstacleView` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - Something that stopped a line of fire (`Tile::setObstacle`), which `Map` pulses for 2.5 seconds: a part of the tile, or with `Part` null...
+- `UnitPelletLanded` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - One of a shotgun's other pellets landed (`ProjectileFlyBState::think`, whose first pellet is `UnitFired`'s): the voxel, what it hit (`Uni...
 - `BattleReserveKind` (enum) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The time units a side keeps for a shot (`btnReserveClick`'s four buttons: none, snap, aimed and auto).
 - `SetTimeUnitReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve button of the battlescape (`BattlescapeState::btnReserveClick` calling `BattlescapeGame::setTUReserved`): the saved time unit r...
 - `ToggleKneelReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The kneel reserve button (`btnReserveKneelClick`): the saved `kneelReserved` is flipped.
@@ -1076,7 +1082,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 113 files.
+`src/Oxce.Mods` - 114 files.
 
 ### `Oxce.Mods`
 
@@ -1402,6 +1408,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeItemDamageRule` (record) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs) - The projection of a `RuleDamageType` (`RuleDamageType.cpp`, the predefined types of `Mod::Mod` and an item's `damageType`, `blastRadius`...
 - `RuntimeItemDamageRule.IDamageRoll` (interface) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs) - A way to pick the number between two bounds: a draw, the lowest, or the highest.
 - `RuntimeDamageConversions` (record) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs)
+- `RuntimeItemAnimation` (record struct) [RuntimeItemPresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemPresentation.cs) - An animation of an item rule: its first frame in the set (-1 for none) and how many frames it has (`hitAnimFrames` and the others; 0 or l...
+- `RuntimeItemVapor` (record struct) [RuntimeItemPresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemPresentation.cs) - What a projectile leaves behind it (`RuleItem::getVaporColor`, `getVaporDensity`, `getVaporProbability`): the colour (an index of the tra...
+- `RuntimeItemPresentation` (record) [RuntimeItemPresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemPresentation.cs) - The keys of an item rule that only its drawing and its sounds read (`RuleItem::load`), with every index moved into its mod's range as `Mo...
 - `TextDirection` (enum) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language.h's TextDirection.
 - `TextWrapping` (enum) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language.h's TextWrapping, the `wordwrap` option's values.
 - `LanguageWarnings` (class) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language::getString's warnings, each key once for as long as the game runs (the static `notFoundIds`): one object outlives the languages...
@@ -1709,7 +1718,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 463 files.
+`tests/Oxce.CompatibilityTests` - 464 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1734,7 +1743,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>444 test classes</summary>
+<details><summary>445 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1804,6 +1813,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleOracleTests` ([BattleOracleTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleTests.cs))
 - `BattlePanicTests` ([BattlePanicTests.cs](../tests/Oxce.CompatibilityTests/BattlePanicTests.cs))
 - `BattlePathfindingTests` ([BattlePathfindingTests.cs](../tests/Oxce.CompatibilityTests/BattlePathfindingTests.cs))
+- `BattleProjectileEventTests` ([BattleProjectileEventTests.cs](../tests/Oxce.CompatibilityTests/BattleProjectileEventTests.cs))
 - `BattlePsiTests` ([BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs))
 - `BattleReactionFireTests` ([BattleReactionFireTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionFireTests.cs))
 - `BattleReactionTests` ([BattleReactionTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionTests.cs))

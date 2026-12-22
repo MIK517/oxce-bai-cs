@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.EquipmentProduction;
 using Oxce.Mods.Rulesets.Items;
@@ -77,7 +78,7 @@ public sealed class RuntimeBattleEquipment
 
     /// <summary>The battle's fields of an item rule, with the mod's category replacements and combat globals applied.</summary>
     internal static RuntimeBattleItem ItemOf(TypedRule<ItemRule> rule, IReadOnlyDictionary<string, string> categoryReplacements,
-        CampaignCombatSettings combat)
+        CampaignCombatSettings combat, ResolvedResourceCatalog resources)
     {
         var values = rule.Value.Values;
         return new RuntimeBattleItem(
@@ -123,6 +124,7 @@ public sealed class RuntimeBattleEquipment
             FuseTrigger = new RuntimeFuseTrigger(rule.Value.FuseTriggers.DefaultBehavior, rule.Value.FuseTriggers.ThrowTrigger,
                     rule.Value.FuseTriggers.ProximityTrigger, rule.Value.FuseTriggers.ProximityExplode, rule.Value.FuseTriggers.ThrowExplode),
             Combat = CombatOf(rule.Value, combat),
+            Presentation = RuntimeItemPresentation.Of(rule.Value, resources),
         };
     }
 
@@ -452,6 +454,9 @@ public sealed record RuntimeBattleItem(
 
     /// <summary>RuleItem::getInventoryMoveCostPercent (<c>inventoryMoveCost: {basePercent}</c>).</summary>
     public int InventoryMoveCostPercent { get; init; } = 100;
+
+    /// <summary>What only the item's drawing and sounds read (<see cref="RuntimeItemPresentation"/>).</summary>
+    public RuntimeItemPresentation Presentation { get; init; } = RuntimeItemPresentation.Default;
 
     /// <summary>RuleItem::getCost* and getFlat*, resolved (see <see cref="RuntimeItemActionCosts"/>).</summary>
     public RuntimeItemActionCosts ActionCosts { get; init; } = RuntimeItemActionCosts.Default;

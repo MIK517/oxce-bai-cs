@@ -139,8 +139,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Soldier was not found." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:33`
 - "The AI's turn does not end." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:121`
 - "The AI's {action.Type} of unit {unit.Id} names no weapon." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:335`
-- "The action has no actor." — `Oxce.Gameplay/Battles/BattleActions.cs:351`
-- "The action is not a shot." — `Oxce.Gameplay/Battles/BattleShooting.cs:316` (+1)
+- "The action has no actor." — `Oxce.Gameplay/Battles/BattleActions.cs:360`
+- "The action is not a shot." — `Oxce.Gameplay/Battles/BattleShooting.cs:325` (+1)
 - "The base defense has no base to generate the map from." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:230`
 - "The battle does not know this command." — `Oxce.Gameplay/Contracts/BattleReasons.cs:113`
 - "The battle has no campaign link to read the difficulty from." — `Oxce.Gameplay/Battles/BattleFirstTurn.cs:212`
@@ -741,7 +741,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Armor transformation target {target} does not exist." — `Oxce.Gameplay/Battles/BattleNextStageArmor.cs:38`
 - "Armor transformation target {transformedId} does not exist." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs:329`
 - "Armor transformation target {transformed} does not exist." — `Oxce.Gameplay/Battles/BattleState.cs:100`
-- "Armor {armorId} does not exist." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:288` (+1)
+- "Armor {armorId} does not exist." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:302` (+1)
 - "Armor {unit.ArmorId} has {armor.Loftemps.Count} line of fire templates for its {unit.ArmorSize * unit.ArmorSize} tiles." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:124`
 - "Armor {unit.ArmorId} refers to line of fire template {template}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:122`
 - "Assigned project staff cannot be negative." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:447`
@@ -827,9 +827,9 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Battle save unit {id} 'genUnitArmor' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:53`
 - "Battle save unit {id} 'genUnitType' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:51`
 - "Battle save unit {id} of unit '{type}' in armor '{armor}' is not a unit of the mods; it is left out." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:58`
-- "Battle save unit {saved.Id} is soldier {saved.Id}, which the campaign does not have." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:509`
-- "Battle save unit {saved.Id} names unknown unit '{saved.UnitType}' or armor '{saved.ArmorId}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:525`
-- "Battle save unit {saved.Id}: soldier {saved.Id} wears unknown armor '{personal.Armor}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:514`
+- "Battle save unit {saved.Id} is soldier {saved.Id}, which the campaign does not have." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:523`
+- "Battle save unit {saved.Id} names unknown unit '{saved.UnitType}' or armor '{saved.ArmorId}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:539`
+- "Battle save unit {saved.Id}: soldier {saved.Id} wears unknown armor '{personal.Armor}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:528`
 - "Battle save unit {unit.UnitType} (id: {unit.Id}) has an invalid 'status: {(int)unit.Status}' (the reference logs the save as corrupted)." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:72`
 - "Battle tag '{name}' has the {valueType} value type, which the content compiler never declares." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:308`
 - "Battle unit {Id} has no line of fire template {entry}." — `Oxce.Gameplay/Battles/BattleUnitSight.cs:138`

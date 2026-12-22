@@ -260,6 +260,89 @@ public sealed class BattleRealisticShotTests
         Assert.InRange(Math.Abs((double)(aimed.Z - shot.Origin.Z) * (expected.X - shot.Origin.X) - (double)(expected.Z - shot.Origin.Z) * (aimed.X - shot.Origin.X)) / aimed.X, 0, 2);
     }
 
+    // ---- the display of the roll ----
+
+    [Fact]
+    public void TheRollIsKeptOnlyWhileItsOptionShowsIt()
+    {
+        var (arena, gun) = Realistic();
+        BattleAccuracyRoll? Rolled(int draw, double accuracy = 0.5)
+        {
+            var shot = Shot(arena, gun, [draw]);
+            Apply(shot, accuracy);
+            return shot.Projectile.Roll;
+        }
+
+        Assert.Null(Rolled(1));
+        arena.Battle.Options = arena.Battle.Options with { RealisticDisplayOthersRolls = true };
+        Assert.Null(Rolled(1));
+        arena.Battle.Options = arena.Battle.Options with { RealisticDisplayRolls = true, RealisticDisplayOthersRolls = false };
+        Assert.Equal(new BattleAccuracyRoll(100, 50, 50, 0, 1, BattleAccuracyOutcome.Hit), Rolled(1));
+        Assert.Equal(new BattleAccuracyRoll(100, 50, 50, 0, 51, BattleAccuracyOutcome.Miss), Rolled(51));
+        // Half of the excess over 100 is the sniper bonus, in the chances too (140 and 20), only with the option.
+        Assert.Equal(new BattleAccuracyRoll(100, 160, 160, 20, 1, BattleAccuracyOutcome.Hit), Rolled(1, 1.4));
+        arena.Battle.Options = arena.Battle.Options with { RealisticImprovedAimed = false };
+        Assert.Equal(new BattleAccuracyRoll(100, 140, 140, 0, 1, BattleAccuracyOutcome.Hit), Rolled(1, 1.4));
+        var fixedRolls = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleRealisticDisplayRolls"] = "true" });
+        var fixedOthers = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleRealisticDisplayOthersRolls"] = "true" });
+        Assert.Equal((true, false, false, true), (fixedRolls.RealisticDisplayRolls, fixedRolls.RealisticDisplayOthersRolls, fixedOthers.RealisticDisplayRolls, fixedOthers.RealisticDisplayOthersRolls));
+        // The other sides' rolls have an option of their own.
+        arena.Soldier.Faction = BattleFaction.Hostile;
+        Assert.Null(Rolled(1));
+        arena.Battle.Options = arena.Battle.Options with { RealisticDisplayOthersRolls = true };
+        Assert.NotNull(Rolled(1));
+    }
+
+    [Fact]
+    public void ARollInTheCoverIsCoverOrProtectAndAnUnseenTargetHasNoExposure()
+    {
+        var (arena, gun) = Realistic(global: "constants:\n  suicideProtectionDistance: 0");
+        arena.Battle.Options = arena.Battle.Options with { RealisticDisplayRolls = true };
+        arena.Put(13, 10, 0, BattleTilePart.ObjectPart, Post);
+        var probe = Shot(arena, gun, [1]);
+        var exposure = Exposure(probe).Exposure;
+        var chance = Round(100 * (0.9 * 0.7 * exposure + 0.9 * 0.3));
+        var shot = Shot(arena, gun, [chance + 1]);
+        Apply(shot, 0.9);
+        Assert.Equal(new BattleAccuracyRoll(Round(exposure * 100), chance, 90, 0, chance + 1, BattleAccuracyOutcome.Cover), shot.Projectile.Roll);
+        // A splash weapon is not sent at cover near the shooter: the same roll misses instead.
+        var (near, splash) = Realistic(clip: "damageType: 3");
+        near.Battle.Options = near.Battle.Options with { RealisticDisplayRolls = true };
+        near.Put(13, 10, 0, BattleTilePart.ObjectPart, Post);
+        var part = Exposure(Shot(near, splash, [1])).Exposure;
+        var over = Round(100 * (0.9 * 0.7 * part + 0.9 * 0.3)) + 1;
+        Assert.InRange(over, 2, 90);
+        var guarded = Shot(near, splash, [over]);
+        Apply(guarded, 0.9);
+        Assert.Equal((BattleAccuracyOutcome.Protect, over), (guarded.Projectile.Roll!.Outcome, guarded.Projectile.Roll.Roll));
+        arena.Battle.SetSpotted(arena.Alien, BattleFaction.Player, false);
+        var unseen = Shot(arena, gun, [1]);
+        Apply(unseen, 0.9);
+        Assert.Null(unseen.Projectile.Roll!.Exposure);
+    }
+
+    [Fact]
+    public void AShotTheRealisticAccuracyDoesNotRollSaysSoForXcomsUnitsOnly()
+    {
+        var (arena, gun) = Realistic();
+        arena.Battle.Options = arena.Battle.Options with { RealisticDisplayRolls = true, RealisticDisplayOthersRolls = true };
+        var classic = new BattleAccuracyRoll(null, 0, 0, 0, 0, BattleAccuracyOutcome.Classic);
+        BattleAccuracyRoll? Rolled()
+        {
+            var shot = Shot(arena, gun, [0]);
+            shot.Action.SprayTargeting = true;
+            Apply(shot, 1.0);
+            return shot.Projectile.Roll;
+        }
+
+        Assert.Equal(classic, Rolled());
+        arena.Soldier.Faction = BattleFaction.Hostile;
+        Assert.Null(Rolled());
+        arena.Soldier.Faction = BattleFaction.Player;
+        arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = false };
+        Assert.Null(Rolled());
+    }
+
     // ---- protection ----
 
     private static Setup Protected(string clip = "")

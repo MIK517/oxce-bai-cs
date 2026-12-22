@@ -136,7 +136,11 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
 /// (after the range and sight adjustments, 0 out of range) and the chance to hit it becomes with the mod's hit chance tables.
 /// </summary>
 public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, BattlePosition Target, bool Usable, string Reason, int TimeUnits, bool CanPay,
-    string ShortfallReason, bool InRange, bool HasLineOfFire, int Accuracy, int HitChance);
+    string ShortfallReason, bool InRange, bool HasLineOfFire, int Accuracy, int HitChance)
+{
+    /// <summary>With no line of fire, the parts and units the viewer knows that stopped it, which the reference pulses once the shot is refused; else empty. Only X-COM's side has them.</summary>
+    public IReadOnlyList<BattleObstacleView> Obstacles { get; init; } = [];
+}
 
 /// <summary>
 /// An attack with a weapon in the hand of a unit of the side on turn (<c>ActionMenuState</c>'s choice, then <c>BattlescapeGame::primaryAction</c> for a shot and

@@ -92,13 +92,24 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
 
 **Payload fields.** Resolved by the host at the moment the reference reads them:
 
-- *A shot or throw:* the bullet or item sprite, speed, vapour colour, density and probability, the fire sound, the
-  trajectory (masked per viewer, as today) with, for each voxel, the height its shadow falls on (`castedShade`) and two
+- *A shot or throw:* the bullet sprite or the item's type, the ammunition's and the weapon's speed apart (the fire speed
+  options they are added to are the client's), vapour colour, density and probability, the fire sound (a throw plays the
+  mod's `ITEM_THROW`), the trajectory (masked per viewer, as today) with, for each voxel, the height its shadow falls on (`castedShade`) and two
   flags from `isVoxelVisible`: whether the shadow's voxel and whether the bullet's own voxel is uncovered. That function
-  knows no side: it is false only when an object part above the voxel, in the same tile, covers it. The side's sight is
+  knows no side: it is false only when an object part covers the voxel, looking from it up to the top of its level and as
+  far east and south as up, so perhaps in a neighbouring tile. The side's sight is
   the trajectory's mask (`_projectileInFOV`), which the port has. Also whether the camera follows the shot
   (`followProjectiles` of the weapon's action; Alt held is the client's own); the extra pellets' ends and hits, which
-  have no trajectory of their own; the realistic rolls, only while an option may show them.
+  have no trajectory of their own (`UnitPelletLanded`, one for each that hits, shown to a side that sees its tile, on its
+  own turn too, as `_explosionInFOV` asks; the reference draws all the explosions of the moment once one of them is seen,
+  and the port decides pellet by pellet, since the others would tell a side what was hit in the dark); the
+  realistic rolls, only while an option may show them, to X-COM's viewers, on whose screen the reference writes them, and
+  to the shooter's own side. A viewer that sees no voxel of the flight gets no look, but the sound.
+- *A sound drawn from a list:* the host picks it from the state of the game's stream, salted, without drawing from it
+  (`BattleState.DrawSound`). A stream of its own would need its state in the save, or a reload would play other sounds than
+  the live battle; `Seedless` also picks the built-in weapons of a unit that comes later. The reference draws it from the game's
+  (`RuleItem::getRandomSound`), so its later draws differ from the port's, as with the animation draws of ADR 0040 and
+  0041.
 - *An explosion or hit:* its kind, first sprite, frames, frame delay and sound after the reference's chain of choices
   (`ExplosionBState::init`, `explode`), hit or miss, and the power for the number of sprites. The random offsets of a
   blast's sprites are the client's own.
@@ -108,10 +119,13 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
 - *A shot or throw without a line of fire:* the tile parts and units that stopped it (`Tile::setObstacle`), which `Map`
   pulses for 2.5 seconds. `UnitAttackStopped` carries them, for the unit's own side. An attack refused before it changed
   anything raises no event, so the client reads them from the aim query (`BattleAimView`), which finds the same ones:
-  the battle is unchanged and the search draws no random number. Both leave out a part that the viewer's view does not
-  show and a unit the viewer does not see. The reference draws neither a hidden unit nor a tile whose floor is
-  undiscovered (it is black); it would pulse an undiscovered wall on a discovered floor, which the port's view leaves
-  out of the drawing altogether.
+  the battle is unchanged and the search draws no random number. For a throw the
+  query looks for the straight line first, as the flight does, because the origin that finds it is the arcs' too. An
+  alien's reaction on X-COM's turn marks nothing in the reference either (`canTargetUnit`'s scan for the AI and
+  `validateThrow` mark for X-COM's units only). A panicking unit's arcing shot without an arc raises the event with no
+  reason. The event and the query leave out a part that the viewer's view does not show and a unit the viewer does not see. The reference draws
+  neither a hidden unit nor a tile whose floor is undiscovered (it is black); it would pulse an undiscovered wall on a
+  discovered floor, which the port's view leaves out of the drawing altogether.
 
 The hit log and the diary lines stay out: they are text of branch 4's windows.
 

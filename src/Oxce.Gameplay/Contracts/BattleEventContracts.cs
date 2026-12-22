@@ -88,16 +88,40 @@ public sealed record UnitIgnited(int UnitId, int Turns) : ICampaignEvent;
 /// viewer's own turn; otherwise the list can be empty or have gaps, and its last voxel need not be where the flight ended) and what it ended in (the
 /// reference's <c>VoxelType</c>: -1 empty, 0 floor, 1 west wall, 2 north wall, 3 object, 4 unit, 5 out of the map). The impact follows as the blast or the hit.
 /// </summary>
-public sealed record UnitFired(int UnitId, int ItemId, int AmmoItemId, BattleAimKind Kind, IReadOnlyList<BattlePosition> Trajectory, int Impact) : ICampaignEvent;
+public sealed record UnitFired(int UnitId, int ItemId, int AmmoItemId, BattleAimKind Kind, IReadOnlyList<BattlePosition> Trajectory, int Impact) : ICampaignEvent
+{
+    /// <summary>How the projectile looks and flies; null for a viewer whose side saw none of its voxels.</summary>
+    public BattleProjectileLook? Look { get; init; }
+
+    /// <summary>For each voxel of <see cref="Trajectory"/> where its shadow falls and what covers it, masked with it.</summary>
+    public IReadOnlyList<BattleVoxelCover> Covers { get; init; } = [];
+
+    /// <summary>
+    /// The sound of the shot in <c>BATTLE.CAT</c> (<c>getFireSound</c>: one of the ammunition's, or of the weapon's when the ammunition has none, drawn by the host), -1 for none. A throw has none here: it plays the mod's
+    /// <c>ITEM_THROW</c>. The reference plays it for an unseen shot too.
+    /// </summary>
+    public int FireSound { get; init; } = -1;
+
+    /// <summary>The roll of the realistic accuracy, while an option shows it, for X-COM's viewers (whose screen the reference writes it on) and the shooter's own side; else null.</summary>
+    public BattleAccuracyRoll? Roll { get; init; }
+}
 
 /// <summary>
 /// An attack that turned its unit stopped before it fired (<c>ProjectileFlyBState::init</c>'s checks, or the turn running out of time units): the reason is the
 /// reference's message key (<c>STR_NOT_ENOUGH_TIME_UNITS</c>, <c>STR_NO_AMMUNITION_LOADED</c>, <c>STR_OUT_OF_RANGE</c>, <c>STR_NO_LINE_OF_FIRE</c>, <c>STR_NO_TRAJECTORY</c>); empty when
 /// the reference gives none. An attack that stops before changing anything is a refusal instead. A shot that did fire raises it too after its last event when the action
 /// ended with a message (<c>popState</c> shows it whatever the outcome): <c>STR_FAILED_CQB_CHECK</c> after a failed close quarters check on the player's turn, or
-/// <c>STR_NO_LINE_OF_FIRE</c> / <c>STR_NO_TRAJECTORY</c> for a later shot of a burst.
+/// <c>STR_NO_LINE_OF_FIRE</c> / <c>STR_NO_TRAJECTORY</c> for a later shot of a burst. A panicking unit's arcing shot without an arc raises it too, with no reason,
+/// when it has <see cref="Obstacles"/> to show.
 /// </summary>
-public sealed record UnitAttackStopped(int UnitId, int ItemId, BattleAimKind Kind, string Reason) : ICampaignEvent;
+public sealed record UnitAttackStopped(int UnitId, int ItemId, BattleAimKind Kind, string Reason) : ICampaignEvent
+{
+    /// <summary>
+    /// What stopped the lines of the first shot or the arcs of a throw of X-COM's unit on its turn, as its side knows it (<c>Map::enableObstacles</c>); empty for any other reason. An attack that is
+    /// refused raises no event: <see cref="BattleAimView.Obstacles"/> has the same.
+    /// </summary>
+    public IReadOnlyList<BattleObstacleView> Obstacles { get; init; } = [];
+}
 
 /// <summary>
 /// A close quarters combat check failed before a shot (the mod's <c>enableCloseQuartersCombat</c>): the shooter, the neighbour who struck first, the tile the shot is

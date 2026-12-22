@@ -29,10 +29,11 @@ internal static class BattleEventAudience
         /// The voxels of a projectile's path whose tiles the viewer's side saw when the shot was stamped (<c>Map::draw</c>'s <c>_projectileInFOV</c>: the side on turn draws the
         /// whole flight, any other viewer the voxels over the tiles its units see); the same list when it saw them all or the stamp has no path.
         /// </summary>
-        public IReadOnlyList<BattlePosition> KnownPath(IReadOnlyList<BattlePosition> voxels)
+        /// <remarks>Any list with an entry for each voxel is masked the same way.</remarks>
+        public IReadOnlyList<T> KnownPath<T>(IReadOnlyList<T> voxels)
         {
             if (knowsPath is null) return voxels;
-            List<BattlePosition>? known = null;
+            List<T>? known = null;
             for (var index = 0; index < voxels.Count; index++)
             {
                 if (knowsPath(index))
@@ -106,13 +107,17 @@ internal static class BattleEventAudience
         Add<UnitConverted>(e => [e.UnitId, e.NewUnitId], show: (e, v) => v.Id(e.UnitId) < 0 && v.Id(e.NewUnitId) < 0 ? null : e with { UnitId = v.Id(e.UnitId), NewUnitId = v.Id(e.NewUnitId) });
         Add<UnitIgnited>(e => [e.UnitId]);
         // A shot shows the part of its trajectory over the tiles the viewer's side saw (all of it on the viewer's own turn), whoever fired it; an unseen shooter loses its ID and its
-        // weapon and ammunition.
+        // weapon and ammunition. The look is that of the projectile it saw; the sound is heard either way. A roll is written on X-COM's screen, and is the shooter's own side's to know.
         Add<UnitFired>(e => [e.UnitId], show: (e, v) =>
         {
             var path = v.KnownPath(e.Trajectory);
-            if (v.Id(e.UnitId) < 0) return e with { UnitId = -1, ItemId = -1, AmmoItemId = -1, Trajectory = path };
-            return ReferenceEquals(path, e.Trajectory) ? e : e with { Trajectory = path };
+            if (!ReferenceEquals(path, e.Trajectory)) e = e with { Trajectory = path, Covers = v.KnownPath(e.Covers), Look = path.Count == 0 ? null : e.Look };
+            if (e.Roll is not null && v.Faction != BattleFaction.Player && !v.Owns(e.UnitId)) e = e with { Roll = null };
+            return v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1 } : e;
         });
+        // A pellet's hit is seen on a tile the viewer's side sees, whoever fired it and whoever's turn it is (_explosionInFOV asks for the tile alone, not for X-COM's turn as _projectileInFOV does).
+        Add<UnitPelletLanded>(e => [e.UnitId], show: (e, v) => v.KnownPath([e.Voxel]).Count == 0 ? null
+            : v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1 } : e);
         // Why an attack stopped is the attacker's own side's message (popState warns the player's side only).
         Add<UnitAttackStopped>(e => [e.UnitId], own: true);
         Add<UnitCloseQuartersFailed>(e => [e.UnitId, e.DefenderId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
@@ -191,8 +196,13 @@ internal static class BattleEventAudience
     internal static (int[] Ids, bool Own)? Named(ICampaignEvent battleEvent) =>
         Rules.TryGetValue(battleEvent.GetType(), out var rule) ? (rule.Ids(battleEvent), rule.Own) : null;
 
-    /// <summary>The voxels a projectile flew over (a shot's, a throw's or a launch leg's trajectory); null for an event with none.</summary>
-    internal static IReadOnlyList<BattlePosition>? PathOf(ICampaignEvent battleEvent) => battleEvent is UnitFired fired ? fired.Trajectory : null;
+    /// <summary>The voxels a projectile flew over (a shot's, a throw's or a launch leg's trajectory) or a pellet landed on; null for an event with none.</summary>
+    internal static IReadOnlyList<BattlePosition>? PathOf(ICampaignEvent battleEvent) => battleEvent switch
+    {
+        UnitFired fired => fired.Trajectory,
+        UnitPelletLanded pellet => [pellet.Voxel],
+        _ => null,
+    };
 
     /// <summary>The place a change of the map happens at; null for an event with no place rule.</summary>
     internal static (BattlePosition Tile, BattleTilePart Part)? PlaceOf(ICampaignEvent battleEvent) =>

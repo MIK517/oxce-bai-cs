@@ -125,8 +125,7 @@ public sealed class RuntimeBattleRules
     /// the declaring mod's range, whether or not the mod supplies that sound; a shared index and -1 (Mod::NO_SOUND) stay.
     /// </summary>
     private static int Sound(RuleIndexReference reference, ResolvedResourceCatalog resources) =>
-        reference.Index >= resources.SharedSoundCounts.GetValueOrDefault("BATTLE.CAT")
-            ? checked(reference.Index + resources.ModOffsets.GetValueOrDefault(reference.ModId)) : reference.Index;
+        RuntimeItemPresentation.Sound(reference, resources);
 
     private static ReadOnlyCollection<T> List<T>(IEnumerable<T> source) => Array.AsReadOnly(source.ToArray());
 

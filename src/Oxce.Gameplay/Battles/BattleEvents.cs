@@ -12,7 +12,7 @@ namespace Oxce.Gameplay.Battles;
 /// What the map's component noted and has not told yet (<see cref="BattleField.Settle"/>) is raised first by whatever adds to the sink or reads it, and dropped when it is emptied.
 /// </summary>
 internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = null, Func<BattlePosition, BattleTilePart, byte>? factionsKnowing = null,
-    Func<BattlePosition, byte>? factionsSeeingTile = null, Action? settle = null, Action? forget = null)
+    Func<BattlePosition, bool, byte>? factionsSeeingTile = null, Action? settle = null, Action? forget = null)
 {
     private readonly List<ICampaignEvent> _events = [];
     // A stamp lives as long as its event, by the event's identity: a batch can be filtered after later commands (a recording, a late join, a command answered within another).
@@ -62,7 +62,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
         _stamps.Add(battleEvent, new BattleEventStamp(masks, owners, path: PathMasks(battleEvent)));
     }
 
-    /// <summary>For a shot, the factions that see the tile of each voxel of its path now (a run of voxels in one tile is asked once); null for any other event.</summary>
+    /// <summary>For a shot, the factions that see the tile of each voxel of its path now, the side on turn all of it (a run of voxels in one tile is asked once); for a pellet, those that see the tile it landed on; null for any other event.</summary>
     private byte[]? PathMasks(ICampaignEvent battleEvent)
     {
         if (factionsSeeingTile is null || BattleEventAudience.PathOf(battleEvent) is not { } voxels) return null;
@@ -75,7 +75,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
             if (tile != at)
             {
                 tile = at;
-                mask = factionsSeeingTile(at);
+                mask = factionsSeeingTile(at, battleEvent is UnitFired);
             }
             masks[index] = mask;
         }

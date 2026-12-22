@@ -3,6 +3,7 @@ using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Formats.Yaml;
 using Oxce.Scripting.Runtime;
 using System.IO.Compression;
@@ -199,6 +200,77 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal(1003, terrain.Ambience);
             Assert.Equal([1, 1002], terrain.RandomAmbience);
         }
+    }
+
+    [Fact]
+    public void AnItemsSpritesAndSoundsAreMovedIntoItsModsRange()
+    {
+        // RuleItem::load: an index past its set's shared count is the mod's own (a thousand on for the second mod here, a hundredth of that for a transparency table); -1 and a shared one stay.
+        using var installation = new TemporaryInstallation();
+        var cat = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", "SAMPLE2.CAT");
+        Directory.CreateDirectory(Path.GetDirectoryName(cat)!);
+        File.WriteAllBytes(cat, [16, 0, 0, 0, 1, 0, 0, 0, 17, 0, 0, 0, 1, 0, 0, 0, 0xAA, 0xBB]);
+        File.AppendAllText(Path.Combine(installation.Root, "standard", "runtime-addon", "Ruleset", "patch.rul"), """
+
+            items:
+              - type: SHARED_LOOK
+                bulletSprite: 10
+                bulletSpeed: 3
+                explosionSpeed: 4
+                fireSound: 1
+                psiAnimation: 0
+              - type: PLAIN_LOOK
+              - type: OWN_LOOK
+                bulletSprite: 11
+                vaporColor: 2
+                vaporDensity: 6
+                vaporProbability: 7
+                vaporColorSurface: 0
+                fireSound: [1, 2]
+                hitSound: 3
+                hitMissSound: 4
+                meleeSound: 5
+                meleeHitSound: 6
+                meleeMissSound: 7
+                psiSound: 8
+                psiMissSound: 9
+                explosionHitSound: 10
+                hitAnimation: 20
+                hitAnimFrames: 2
+                hitMissAnimation: 21
+                hitMissAnimFrames: 3
+                meleeAnimation: 22
+                meleeAnimFrames: 4
+                meleeMissAnimation: 23
+                meleeMissAnimFrames: 5
+                psiAnimation: 24
+                psiAnimFrames: 6
+                psiMissAnimation: 25
+                psiMissAnimFrames: 7
+            """);
+        var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(result.IsSuccess, result.DescribeFailure());
+        RuntimeItemPresentation Of(string type)
+        {
+            Assert.True(result.Content!.RuntimeRules.TryGetBattleItem(type, out var item));
+            return item!.Presentation;
+        }
+
+        var shared = Of("SHARED_LOOK");
+        Assert.Equal((350, 3, 4), (shared.BulletSprite, shared.BulletSpeed, shared.ExplosionSpeed)); // the first frame of the eleventh and last shared bullet
+        Assert.Equal([1], shared.FireSounds);
+        Assert.Equal((RuntimeItemVapor.None, RuntimeItemVapor.None), (shared.VaporAt(0), shared.VaporAt(1)));
+        Assert.Equal((RuntimeItemAnimation.None, RuntimeItemAnimation.None, RuntimeItemAnimation.None), (shared.HitMiss, shared.MeleeMiss, shared.PsiMiss));
+        Assert.Equal((new RuntimeItemAnimation(0, -1), new RuntimeItemAnimation(0, -1)), (shared.Hit, shared.Melee));
+        Assert.Equal(-1, Of("PLAIN_LOOK").BulletSprite);
+        var own = Of("OWN_LOOK");
+        Assert.Equal(385 + 1000, own.BulletSprite);
+        Assert.Equal((new RuntimeItemVapor(12, 6, 7), new RuntimeItemVapor(10, 0, 15)), (own.VaporAt(3), own.VaporAt(0)));
+        Assert.Equal([1, 1002], own.FireSounds);
+        Assert.Equal([1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010],
+            new[] { own.HitSounds, own.HitMissSounds, own.MeleeSounds, own.MeleeHitSounds, own.MeleeMissSounds, own.PsiSounds, own.PsiMissSounds, own.ExplosionHitSounds }.Select(Assert.Single));
+        Assert.Equal([new(1020, 2), new(1021, 3), new(1022, 4), new(1023, 5), new(1024, 6), new(1025, 7)],
+            new[] { own.Hit, own.HitMiss, own.Melee, own.MeleeMiss, own.Psi, own.PsiMiss });
     }
 
     [Fact]

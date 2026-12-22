@@ -92,6 +92,13 @@ internal sealed record BattleOptions
     /// <summary><c>Options::battleRealisticShotDispersion</c> (1, the slot of the mod's deviations: 0 realistic, 1 normal; read by the realistic accuracy's miss).</summary>
     public int RealisticShotDispersion { get; init; } = 1;
 
+    /// <summary>
+    /// <c>Options::battleRealisticDisplayRolls</c> and <c>battleRealisticDisplayOthersRolls</c> (off): the rolls of the realistic accuracy are shown, for X-COM's units and for the others
+    /// (<see cref="UnitFired.Roll"/>). They change no rule.
+    /// </summary>
+    public bool RealisticDisplayRolls { get; init; }
+    public bool RealisticDisplayOthersRolls { get; init; }
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 
@@ -199,6 +206,8 @@ internal sealed record BattleOptions
                 "battleRealisticImprovedLof" => options with { RealisticImprovedLof = Flag(text) },
                 "battleRealisticCoverEfficiency" => options with { RealisticCoverEfficiency = Number(text) },
                 "battleRealisticShotDispersion" => options with { RealisticShotDispersion = Number(text) },
+                "battleRealisticDisplayRolls" => options with { RealisticDisplayRolls = Flag(text) },
+                "battleRealisticDisplayOthersRolls" => options with { RealisticDisplayOthersRolls = Flag(text) },
                 "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
                 "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
                 "aiCheatMode" => options with { AiCheatMode = Number(text) },

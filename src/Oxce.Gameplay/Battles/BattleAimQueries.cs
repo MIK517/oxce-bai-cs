@@ -415,19 +415,23 @@ internal sealed partial class BattleState
         if (Options.RealisticAccuracy) (accuracy, hitChance) = RealisticCursor(unit, weapon, type, target, unitOnTile, sight, distanceSquared, sprayTargeting);
 
         bool lineOfFire;
+        var obstacles = Side == BattleFaction.Player ? new List<BattleObstacle>() : null;
         if (type == BattleActionType.Throw || ArcingShot(weapon, type))
         {
             // ProjectileFlyBState::init lifts a throw to the level above a tile with a terrain level of -24.
             var arcAction = action;
             if (type == BattleActionType.Throw && Map.TerrainLevel(targetTile) == -24 && target.Z + 1 < Map.Height)
                 arcAction = new BattleAimAction(unit, type, weapon, target with { Z = target.Z + 1 }) { ForceFire = forceFire && Options.ForceFire, CtrlPressed = forceFire };
+            // ProjectileFlyBState::init looks for the target voxel of a throw too, as a shot does: it marks what stops those lines before the arcs, and the origin it leaves on the action (the left or
+            // right one, with oxceEnableOffCentreShooting) is the one the arcs start from.
+            if (type == BattleActionType.Throw) ChooseTargetVoxel(arcAction, unit.RequiredPosition, obstacles: obstacles);
             var projectile = new BattleProjectile(this, RequiredRules, arcAction, unit.RequiredPosition, default);
-            var arc = projectile.FindArc(null, out _, out _, out _, out var forced);
+            var arc = projectile.FindArc(obstacles, out _, out _, out _, out var forced);
             lineOfFire = forced || arc != BattleVoxelType.OutOfBounds;
         }
         else
         {
-            var choice = ChooseTargetVoxel(action, unit.RequiredPosition);
+            var choice = ChooseTargetVoxel(action, unit.RequiredPosition, obstacles: obstacles);
             lineOfFire = choice.HasLineOfFire;
             if (choice.Voxel is { } voxel)
             {
@@ -438,6 +442,28 @@ internal sealed partial class BattleState
         }
 
         return new BattleAimView(unit.Id, weapon.Id, kind, target, usable.Usable, usable.Usable ? "" : usable.Message, cost.Time, canPay, ShortfallMessage(shortfall),
-            !outOfRange, lineOfFire, accuracy, hitChance);
+            !outOfRange, lineOfFire, accuracy, hitChance)
+        {
+            Obstacles = lineOfFire || outOfRange || obstacles is null ? [] : ObstaclesKnownTo(unit.Faction, obstacles),
+        };
+    }
+
+    /// <summary>
+    /// The obstacles of a line of fire as <c>Map::drawTerrain</c> pulses them, each once, in the order they were met: a part the side knows, or the unit that stands on the tile if the side is shown
+    /// it (a unit that only reaches up into the tile is drawn with its own, which was not marked). A line that ended in nothing or outside the map marks nothing that is drawn.
+    /// </summary>
+    private BattleObstacleView[] ObstaclesKnownTo(BattleFaction side, IEnumerable<BattleObstacle> obstacles)
+    {
+        var views = new List<BattleObstacleView>();
+        foreach (var (tile, type) in obstacles.Distinct())
+        {
+            if (type is BattleVoxelType.Empty or BattleVoxelType.OutOfBounds) continue;
+            if (type != BattleVoxelType.Unit)
+            {
+                if (Field.Knows(side, tile, (BattleTilePart)(int)type)) views.Add(new BattleObstacleView(Map.PositionOf(tile), (BattleTilePart)(int)type));
+            }
+            else if (UnitOnTile(tile) is { } unit && IsShownTo(side, unit)) views.Add(new BattleObstacleView(Map.PositionOf(tile), null, unit.Id));
+        }
+        return views.Count == 0 ? [] : [.. views]; // (an empty view equals another: both hold the one empty array)
     }
 }

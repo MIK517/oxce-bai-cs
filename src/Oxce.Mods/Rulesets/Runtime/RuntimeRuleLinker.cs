@@ -318,7 +318,7 @@ public static class RuntimeRuleLinker
                             Array.AsReadOnly(pair.Value.ToArray()))).ToArray())),
                 MonthlyMaintenance = rule.Value.Values.GetInteger("monthlyMaintenance"),
                 MonthlySalary = rule.Value.Values.GetInteger("monthlySalary"),
-                Battle = RuntimeBattleEquipment.ItemOf(rule, categoryReplacements, content.CampaignStart.Settings.Combat),
+                Battle = RuntimeBattleEquipment.ItemOf(rule, categoryReplacements, content.CampaignStart.Settings.Combat, resources),
             });
 
         cancellationToken.ThrowIfCancellationRequested();

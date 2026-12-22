@@ -57,6 +57,20 @@ internal sealed partial class BattleState
 
     private const ulong RestoredSeedlessSeed = 0x5EED_1E55_0000_0001UL;
 
+    /// <summary>Separates a sound's pick from the game's next draw, which starts from the same state.</summary>
+    private const ulong SoundSalt = 0x5EED_50D5_7C49_B2E1UL;
+
+    /// <summary>
+    /// <c>RuleItem::getRandomSound</c>: one of the sounds, -1 for an empty list. The pick follows from the state of the game's stream (<see cref="Random"/>) and draws nothing from it (ADR 0055): the play does
+    /// not depend on how many sounds a rule lists, and since a save holds that state, a reloaded battle plays the sounds the live one does. A stream without a state, which only a test has, gives the first pick of the salt.
+    /// </summary>
+    private int DrawSound(IReadOnlyList<int> sounds) => sounds.Count switch
+    {
+        0 => -1,
+        1 => sounds[0],
+        _ => sounds[new SplitMix64RandomSource(((Random as IStatefulRandomSource)?.State ?? 0) ^ SoundSalt).NextExclusive(sounds.Count)],
+    };
+
     /// <summary>
     /// The game's <c>RNG::generate</c> for the rules that draw during a battle command (a fire catching, the damage a hit rolls). The campaign
     /// hands its stream to the battle before a command runs (and a trial copy runs on it with the stream put back after); a battle built by hand
@@ -104,13 +118,13 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The factions that see a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a shot's path (<c>Map::draw</c>'s <c>_projectileInFOV</c>): the side on
-    /// turn always, the player through a visible tile (<c>Tile::getVisible</c>, the count of its units that see it), any other faction through a tile one of its
+    /// The factions that see a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a shot's path (<c>Map::draw</c>'s <c>_projectileInFOV</c>, with
+    /// <paramref name="sideOnTurn"/>: the side on turn always) or of a pellet's hit (<c>_explosionInFOV</c>, which asks for the tile alone): the player through a visible tile (<c>Tile::getVisible</c>, the count of its units that see it), any other faction through a tile one of its
     /// units sees (<c>BattleUnit::getVisibleTiles</c>), not one it explored before.
     /// </summary>
-    private byte FactionsSeeingTile(BattlePosition tile)
+    private byte FactionsSeeingTile(BattlePosition tile, bool sideOnTurn)
     {
-        var mask = (byte)(1 << (int)Side);
+        var mask = sideOnTurn ? (byte)(1 << (int)Side) : (byte)0;
         if (!Contains(tile)) return mask;
         var index = Map.TileIndex(tile);
         if (Map.IsVisible(index)) mask |= (byte)(1 << (int)BattleFaction.Player);

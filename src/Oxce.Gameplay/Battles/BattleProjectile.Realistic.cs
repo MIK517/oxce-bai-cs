@@ -5,8 +5,8 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The realistic accuracy's half of <c>Projectile</c> (Phase 7 branch 8 S19b4): <c>applyAccuracyRealistic</c>, <c>shotNeedsProtection</c> and <c>calculateMissingTrajectoryRA</c>. A shot under
 /// <c>battleRealisticAccuracy</c> rolls its chance to hit (the cursor's number with the cover and the sniper bonus) and aims at an exposed voxel of the target on a hit, at a voxel that covers it
-/// on a hit to cover, and at a deviation round the visible part of it on a miss. A launch, a throw, an arcing shot, a shotgun's and a spray's shot keep the classic accuracy. The debug
-/// display of the rolls (<c>battleRealisticDisplayRolls</c>) is Phase 8's.
+/// on a hit to cover, and at a deviation round the visible part of it on a miss. A launch, a throw, an arcing shot, a shotgun's and a spray's shot keep the classic accuracy. The
+/// display of the rolls (<c>battleRealisticDisplayRolls</c>) is <see cref="Roll"/>.
 /// </summary>
 internal sealed partial class BattleProjectile
 {
@@ -137,6 +137,7 @@ internal sealed partial class BattleProjectile
         var accuracyCheck = Generate(1, 100);
         var hitSuccessful = accuracyCheck <= coveredChanceToHit;
         var hitToCover = !hitSuccessful && accuracyCheck <= rawChanceToHit;
+        var hitNoSuicide = false;
 
         // Calculate the final target point.
         if (hitSuccessful && exposedCount > 0) target = exposed[Generate(0, exposedCount - 1)]; // "hitting" a visible unit: a random exposed voxel
@@ -154,10 +155,20 @@ internal sealed partial class BattleProjectile
         {
             // "Hitting" the cover.
             if (ShotNeedsProtection(origin, covered, shooter.Faction, distanceVoxels))
+            {
+                hitNoSuicide = true;
                 target = CalculateMissingTrajectory(origin, target, shooter, targetUnit, distanceVoxels, exposed);
+            }
             else target = covered[Generate(0, covered.Count - 1)]; // a random covered voxel
         }
         else target = CalculateMissingTrajectory(origin, target, shooter, targetUnit, distanceVoxels, exposed); // we missed: a line of fire with a realistic deviation
+
+        if (ShowsRolls)
+        {
+            var outcome = hitSuccessful ? BattleAccuracyOutcome.Hit : hitNoSuicide ? BattleAccuracyOutcome.Protect : hitToCover ? BattleAccuracyOutcome.Cover : BattleAccuracyOutcome.Miss;
+            Roll = new BattleAccuracyRoll(targetUnit is not null && targetUnit.IsVisibleToPlayer(_rules) ? Round(exposure * 100) : null, coveredChanceToHit, rawChanceToHit,
+                options.RealisticImprovedAimed && isSniperShot ? snipingBonus : 0, accuracyCheck, outcome);
+        }
 
         if (extendLine)
         {
